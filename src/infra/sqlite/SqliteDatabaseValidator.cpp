@@ -71,16 +71,20 @@ namespace ssa::infra::sqlite {
                         {}};
             }
             const auto actualVersion = version.columnInt64(0);
-            const auto currentVersion = domain::ColumnCatalog::schemaVersion();
-            if (actualVersion != 0 && actualVersion != currentVersion) {
+            const auto legacyVersion = domain::ColumnCatalog::legacySchemaVersion();
+            if (actualVersion != 0 && actualVersion != legacyVersion) {
                 return {ports::DatabaseValidationStatus::Invalid,
                         "Schema incompativel: versao " + std::to_string(actualVersion) +
-                            " nao suportada (atual " + std::to_string(currentVersion) + ")",
+                            " nao suportada (aceitas 0 e " + std::to_string(legacyVersion) + ")",
                         {}};
             }
             const auto actual = schema(database);
             for (const auto& expected : domain::ColumnCatalog::schemaColumns()) {
                 const auto found = actual.find(expected.key);
+                // Both apps add valores_originais on the first real write, not at creation.
+                if (found == actual.end() && expected.key == "valores_originais") {
+                    continue;
+                }
                 if (found == actual.end()) {
                     return {ports::DatabaseValidationStatus::Invalid,
                             "Schema incompativel: coluna ausente " + expected.key,

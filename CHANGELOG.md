@@ -14,6 +14,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Alterado
 
+- Banco: o schema passa a ser o mesmo do app Python (config/schema.sql executado igual):
+  mesma ordem de colunas, ids com AUTOINCREMENT, views `ssas`/`ssa_chamados`, indices do
+  Python e `user_version` 0. A reimportacao completa recria as tabelas e os ids voltam a 1.
 - Importacao: cada planilha e lida uma unica vez para a memoria e conferida antes e depois
   (tamanho, data e identidade). Arquivo alterado durante a leitura, ou aberto com bloqueio
   exclusivo (`source_in_use`), fica na pasta e e importado na proxima rodada; arquivo

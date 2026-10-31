@@ -16,11 +16,11 @@
 #include "query/SqlQueryText.h"
 
 #include <QDebug>
+#include <QFile>
 #include <QString>
 #include <sqlite3.h>
 
 #include <algorithm>
-#include <array>
 #include <charconv>
 #include <memory>
 #include <optional>
@@ -62,6 +62,7 @@ namespace ssa::infra::sqlite {
             sqlite3_free(error);
         }
 
+        // True when the database still carries the stamp older C++ builds wrote.
         bool usesLegacySchemaVersion(sqlite3* db,
                                      const std::atomic_bool* busyCancellationObserved = nullptr) {
             SqliteStatement version(db, "PRAGMA user_version", busyCancellationObserved);
@@ -70,14 +71,58 @@ namespace ssa::infra::sqlite {
                                             "sqlite user_version query returned no row");
             }
             const auto actualVersion = version.columnInt64(0);
-            const auto currentVersion = domain::ColumnCatalog::schemaVersion();
-            if (actualVersion != 0 && actualVersion != currentVersion) {
+            const auto legacyVersion = domain::ColumnCatalog::legacySchemaVersion();
+            if (actualVersion != 0 && actualVersion != legacyVersion) {
                 throw ports::OperationError(
                     "Falha ao validar versao do schema SQLite",
                     "unsupported sqlite user_version=" + std::to_string(actualVersion) +
-                        " current=" + std::to_string(currentVersion));
+                        " supported=0," + std::to_string(legacyVersion));
             }
-            return actualVersion == 0;
+            return actualVersion == legacyVersion;
+        }
+
+        bool hasTable(sqlite3* db, const std::string& name,
+                      const std::atomic_bool* busyCancellationObserved) {
+            SqliteStatement statement(db,
+                                      "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?",
+                                      busyCancellationObserved);
+            statement.bindTextOneBased(1, name);
+            return statement.step();
+        }
+
+        // The Python app's config/schema.sql, run verbatim: sqlite_master keeps each
+        // statement's text, so both apps create the same schema.
+        void createCanonicalSchema(sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
+            QFile file(QStringLiteral(":/sql/schema.sql"));
+            if (!file.open(QIODevice::ReadOnly)) {
+                throw std::runtime_error("cannot read the canonical schema resource: " +
+                                         file.errorString().toStdString());
+            }
+            // A CRLF checkout must not change the stored DDL text.
+            const auto script = file.readAll().replace("\r", "");
+            executeSql(db, script.toStdString(), busyCancellationObserved);
+            // Same statement as the Python import. valores_originais follows on the first real
+            // write (here and in Python), so its ALTER comes after this one in both apps.
+            executeSql(db, "ALTER TABLE ssa_table ADD COLUMN \"data_arquivo_origem\" TEXT",
+                       busyCancellationObserved);
+        }
+
+        // A full rescan starts from the canonical schema as the Python app starts from a new
+        // file: ids and sequences restart and this run rebuilds every derived table.
+        void recreateCanonicalSchema(sqlite3* db,
+                                     const std::atomic_bool* busyCancellationObserved) {
+            executeSql(db,
+                       "DROP VIEW IF EXISTS ssas; DROP VIEW IF EXISTS ssa_chamados; "
+                       "DROP TABLE IF EXISTS ssa_table; DROP TABLE IF EXISTS ssa_event_records; "
+                       "DROP TABLE IF EXISTS ssa_table_derived_counts; "
+                       "DROP TABLE IF EXISTS ssa_table_derived_counts_meta; "
+                       "DROP TABLE IF EXISTS ssa_derivada_matrix; "
+                       "DROP TABLE IF EXISTS ssa_derivada_source; "
+                       "DROP TABLE IF EXISTS ssa_derivada_closure; "
+                       "DROP TABLE IF EXISTS ssa_derivada_summary; "
+                       "DROP TABLE IF EXISTS ssa_derivada_sync_run",
+                       busyCancellationObserved);
+            createCanonicalSchema(db, busyCancellationObserved);
         }
 
         std::string createConsolidationJournalSql() {
@@ -389,37 +434,6 @@ namespace ssa::infra::sqlite {
             return dirtyCanonicalLedgerHasRows(db, tableName, predicate, busyCancellationObserved);
         }
 
-        // Columns used by interactive filters/sorts/distinct lookups. Indexing them
-        // turns the common browse/filter/distinct queries from full table scans into
-        // index lookups on large datasets. IF NOT EXISTS keeps this idempotent and
-        // safe to re-run on existing databases. Only columns actually present in the
-        // configured schema are indexed, so custom imports without these columns do
-        // not raise "no such column".
-        std::vector<std::string>
-        createFilterIndexesSql(const std::string& tableName,
-                               const std::vector<domain::ColumnDef>& columns) {
-            static constexpr std::array filterColumns = {
-                std::string_view{"situacao"}, std::string_view{"setor_executor"},
-                std::string_view{"derivada_de"}, std::string_view{"semana_programada"},
-                std::string_view{"semana_executada"}};
-            std::unordered_set<std::string_view> present;
-            for (const auto& column : columns) {
-                present.insert(column.key);
-            }
-            std::vector<std::string> statements;
-            for (const auto column : filterColumns) {
-                if (present.find(column) == present.end()) {
-                    continue;
-                }
-                const auto name = "idx_" + tableName + "_" + std::string{column};
-                statements.push_back("CREATE INDEX IF NOT EXISTS " +
-                                     query::quoteTableIdentifier(name) + " ON " +
-                                     query::quoteTableIdentifier(tableName) + " (" +
-                                     query::quoteColumnIdentifier(std::string{column}) + ")");
-            }
-            return statements;
-        }
-
         std::string insertSql(const std::string& tableName,
                               const std::vector<domain::ColumnDef>& columns) {
             std::ostringstream sql;
@@ -538,6 +552,10 @@ namespace ssa::infra::sqlite {
                                 const std::vector<domain::ColumnDef>& columns,
                                 const std::atomic_bool* busyCancellationObserved) {
             ensureConsolidationJournalSchema(db, busyCancellationObserved);
+            if (tableName == domain::ColumnCatalog::schemaTableName() &&
+                !hasTable(db, tableName, busyCancellationObserved)) {
+                createCanonicalSchema(db, busyCancellationObserved);
+            }
             executeSql(db, createTableSql(tableName, columns), busyCancellationObserved);
             ensureDerivedCountSummary(db, tableName, columns, busyCancellationObserved);
         }
@@ -545,7 +563,7 @@ namespace ssa::infra::sqlite {
         void bootstrapSchema(sqlite3* db, const std::string& tableName,
                              const std::vector<domain::ColumnDef>& columns,
                              const std::atomic_bool* busyCancellationObserved) {
-            const bool stampLegacySchemaVersion =
+            const bool resetLegacySchemaVersion =
                 usesLegacySchemaVersion(db, busyCancellationObserved);
             const auto uniqueIndexName =
                 "ux_" + tableName + "_" + std::string{domain::kSsaNumberColumnKey};
@@ -553,14 +571,16 @@ namespace ssa::infra::sqlite {
                              createUniqueSsaNumberIndexSql(tableName), busyCancellationObserved);
             ensureDirtyCanonicalLedger(db, tableName, columns, busyCancellationObserved);
             ensureStatusLastIndex(db, tableName, columns, busyCancellationObserved);
-            for (const auto& indexSql : createFilterIndexesSql(tableName, columns)) {
-                executeSql(db, indexSql, busyCancellationObserved);
-            }
-            if (stampLegacySchemaVersion) {
+            // Older C++ builds added these; the shared schema indexes the same columns.
+            for (const auto column : {"situacao", "setor_executor", "derivada_de",
+                                      "semana_programada", "semana_executada"}) {
                 executeSql(db,
-                           "PRAGMA user_version = " +
-                               std::to_string(domain::ColumnCatalog::schemaVersion()),
+                           "DROP INDEX IF EXISTS " +
+                               query::quoteTableIdentifier("idx_" + tableName + "_" + column),
                            busyCancellationObserved);
+            }
+            if (resetLegacySchemaVersion) {
+                executeSql(db, "PRAGMA user_version = 0", busyCancellationObserved);
             }
         }
 
@@ -803,7 +823,9 @@ namespace ssa::infra::sqlite {
                 });
                 ensureSchemaTables(db, this->tableName, columns, busy.cancellationObserved());
                 bool normalizedExistingRows = false;
-                if (replaceAll) {
+                if (replaceAll && this->tableName == domain::ColumnCatalog::schemaTableName()) {
+                    recreateCanonicalSchema(db, busy.cancellationObserved());
+                } else if (replaceAll) {
                     dropLegacySsaNumberIndex(db, this->tableName, busy.cancellationObserved());
                     executeSql(db, "DELETE FROM " + query::quoteTableIdentifier(this->tableName),
                                busy.cancellationObserved());

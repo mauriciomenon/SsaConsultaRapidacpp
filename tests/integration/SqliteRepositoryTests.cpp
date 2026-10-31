@@ -1421,46 +1421,11 @@ TEST_CASE("sqlite maintenance port runs vacuum analyze") {
     const SqliteFixture fixture;
     ssa::infra::sqlite::SqliteMaintenancePort maintenance(fixture.path);
 
-    REQUIRE_FALSE(hasIndex(fixture.path, "idx_ssa_table_derivada_de"));
-
     const auto result = maintenance.vacuumAnalyze();
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
-    REQUIRE(hasIndex(fixture.path, "idx_ssa_table_derivada_de"));
-}
-
-TEST_CASE("sqlite maintenance rolls back mutation when precommit index creation fails") {
-    const SqliteFixture fixture;
-    executeSql(fixture.path, "DROP TABLE ssa_table;"
-                             "CREATE TABLE ssa_table(numero_ssa TEXT);"
-                             "INSERT INTO ssa_table VALUES('202500099');");
-    ssa::infra::sqlite::SqliteMaintenancePort maintenance(fixture.path);
-
-    const auto result = maintenance.resetDatabase();
-
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Failed);
-    REQUIRE(result.message == "sqlite maintenance failed");
-    REQUIRE(result.diagnostic.find("no such column: derivada_de") != std::string::npos);
-    {
-        ssa::infra::sqlite::SqliteConnection connection(fixture.path);
-        ssa::infra::sqlite::SqliteStatement count(connection.handle(),
-                                                  "SELECT COUNT(*) FROM ssa_table");
-        REQUIRE(count.step());
-        ssa::infra::sqlite::SqliteStatement integrity(connection.handle(),
-                                                      "PRAGMA integrity_check");
-        REQUIRE(integrity.step());
-        REQUIRE(count.columnInt64(0) == 1);
-        REQUIRE(integrity.columnText(0) == "ok");
-    }
-
-    executeSql(fixture.path, "ALTER TABLE ssa_table ADD COLUMN derivada_de TEXT");
-    const auto retry = maintenance.resetDatabase();
-    REQUIRE(retry.status == ssa::ports::WorkflowStatus::Succeeded);
-    ssa::infra::sqlite::SqliteConnection retryConnection(fixture.path);
-    ssa::infra::sqlite::SqliteStatement retryCount(retryConnection.handle(),
-                                                   "SELECT COUNT(*) FROM ssa_table");
-    REQUIRE(retryCount.step());
-    REQUIRE(retryCount.columnInt64(0) == 0);
+    // The shared schema indexes derivada_de (idx_derivada_de_not_null); maintenance adds none.
+    REQUIRE_FALSE(hasIndex(fixture.path, "idx_ssa_table_derivada_de"));
 }
 
 TEST_CASE("sqlite maintenance rejects a stopped token before changing data") {
