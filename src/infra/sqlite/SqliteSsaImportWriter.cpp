@@ -162,6 +162,25 @@ namespace ssa::infra::sqlite {
             }
         }
 
+        // The journal exists only while a move is pending, so a settled database has the
+        // same tables as one written by the Python app.
+        void dropEmptyConsolidationJournal(sqlite3* db,
+                                           const std::atomic_bool* busyCancellationObserved) {
+            if (!hasTable(db, std::string{kConsolidationJournalTable}, busyCancellationObserved)) {
+                return;
+            }
+            {
+                SqliteStatement pending(
+                    db, "SELECT 1 FROM " + std::string{kConsolidationJournalTable} + " LIMIT 1",
+                    busyCancellationObserved);
+                if (pending.step()) {
+                    return;
+                }
+            }
+            executeSql(db, "DROP TABLE " + std::string{kConsolidationJournalTable},
+                       busyCancellationObserved);
+        }
+
         std::filesystem::path journalPath(const std::string& value) {
             return std::filesystem::absolute(
                        qt::toFileSystemPath(
@@ -551,7 +570,7 @@ namespace ssa::infra::sqlite {
         void ensureSchemaTables(sqlite3* db, const std::string& tableName,
                                 const std::vector<domain::ColumnDef>& columns,
                                 const std::atomic_bool* busyCancellationObserved) {
-            ensureConsolidationJournalSchema(db, busyCancellationObserved);
+            dropEmptyConsolidationJournal(db, busyCancellationObserved);
             if (tableName == domain::ColumnCatalog::schemaTableName() &&
                 !hasTable(db, tableName, busyCancellationObserved)) {
                 createCanonicalSchema(db, busyCancellationObserved);
@@ -1115,6 +1134,10 @@ namespace ssa::infra::sqlite {
                 throw std::logic_error("sqlite import session is closed");
             }
             throwIfCanceled(stopToken);
+            if (moves.empty()) {
+                return;
+            }
+            ensureConsolidationJournalSchema(connection.handle(), busy.cancellationObserved());
             SqliteStatement insertJournal(
                 connection.handle(),
                 "INSERT INTO " + std::string{kConsolidationJournalTable} +
@@ -1390,6 +1413,7 @@ namespace ssa::infra::sqlite {
                                             "consolidation journal entry was not removed");
             }
         }
+        dropEmptyConsolidationJournal(connection.handle(), busy.cancellationObserved());
         transaction.commit();
     }
 
