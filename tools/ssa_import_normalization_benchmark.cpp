@@ -433,7 +433,7 @@ namespace {
     [[nodiscard]] bool prewarmSample(const std::filesystem::path& databasePath,
                                      const std::size_t rows, std::string& error) {
         try {
-            const auto columns = ssa::domain::ColumnCatalog::all();
+            const auto columns = ssa::domain::ColumnCatalog::schemaColumns();
             const ssa::infra::sqlite::SqliteSsaImportWriter writer(
                 ssa::infra::sqlite::SqliteSsaImportWriterTestAccess::access(), databasePath,
                 {columns.begin(), columns.end()});
@@ -472,7 +472,7 @@ namespace {
             error = "invalid worker scenario or phase";
             return std::nullopt;
         }
-        const auto columns = ssa::domain::ColumnCatalog::all();
+        const auto columns = ssa::domain::ColumnCatalog::schemaColumns();
         const ssa::infra::sqlite::SqliteSsaImportWriter writer(
             ssa::infra::sqlite::SqliteSsaImportWriterTestAccess::access(), databasePath,
             {columns.begin(), columns.end()});

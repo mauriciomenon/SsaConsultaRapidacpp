@@ -285,7 +285,7 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
         const auto databasePath = root / "data" / "ssas.db";
         std::filesystem::create_directories(databasePath.parent_path());
         const auto baseline = currentRssBytes();
-        const auto columns = ssa::domain::ColumnCatalog::all();
+        const auto columns = ssa::domain::ColumnCatalog::schemaColumns();
         ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, databasePath,
                                                                   {columns.begin(), columns.end()});
         const auto result =

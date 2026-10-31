@@ -4614,7 +4614,8 @@ TEST_CASE("initial data setup publishes the database with its processed workbook
         REQUIRE(sqlite3_open((projectRoot / "data" / "ssas.db").string().c_str(), &db) ==
                 SQLITE_OK);
         REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
-        REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_import_consolidation_journal") == 0);
+        REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM sqlite_master WHERE "
+                              "name='ssa_import_consolidation_journal'") == 0);
         REQUIRE(sqlite3_close(db) == SQLITE_OK);
         std::vector<std::filesystem::path> dataFiles;
         for (const auto& entry :
