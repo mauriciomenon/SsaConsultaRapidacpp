@@ -42,8 +42,12 @@ namespace ssa::infra::importing {
                                const std::stop_token& stopToken) {
         const auto ssaNumberKey = std::string{domain::kSsaNumberColumnKey};
         // The full path is unique per file; a batch without one (tests, SAM) uses its source.
+        // UTF-8 explicitly: generic_string() throws on MSVC for names outside the ANSI code page.
+        const auto sourcePath = batch.sourcePath.generic_u8string();
         const auto sourceName =
-            batch.sourcePath.empty() ? std::to_string(source) : batch.sourcePath.generic_string();
+            batch.sourcePath.empty()
+                ? std::to_string(source)
+                : std::string{reinterpret_cast<const char*>(sourcePath.data()), sourcePath.size()};
         for (auto& row : batch.rows) {
             throwIfStopped(stopToken);
             if (!rowValue(row, ssaNumberKey).empty()) {
