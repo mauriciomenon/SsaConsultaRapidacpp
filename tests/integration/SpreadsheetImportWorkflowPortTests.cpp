@@ -2424,23 +2424,34 @@ TEST_CASE("sqlite consolidation journal migrates legacy identity columns during 
         insert.bindTextOneBased(1, source.string());
         insert.bindTextOneBased(2, destination.string());
         insert.executeAndReset();
+        insert.bindTextOneBased(1, (root / "docs_entrada" / "other.xlsx").string());
+        insert.bindTextOneBased(2, (root / "docs_entrada" / "processadas" / "other.xlsx").string());
+        insert.executeAndReset();
     }
 
     const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
                                                            importColumns());
     const auto legacy = writer.pendingConsolidation();
-    REQUIRE(legacy.size() == 1);
+    REQUIRE(legacy.size() == 2);
     REQUIRE(legacy.front().sourceIdentity.empty());
     REQUIRE_FALSE(legacy.front().sourceSize.has_value());
 
-    writer.completeConsolidation(legacy);
+    writer.completeConsolidation({legacy.front()});
+    {
+        // A pending entry keeps the journal, now with the identity columns.
+        ssa::infra::sqlite::SqliteConnection connection(dbPath);
+        REQUIRE(scalarInt(connection.handle(), "SELECT COUNT(*) FROM pragma_table_info("
+                                               "'ssa_import_consolidation_journal') WHERE name IN "
+                                               "('source_identity', 'source_size')") == 2);
+        REQUIRE(scalarInt(connection.handle(),
+                          "SELECT COUNT(*) FROM ssa_import_consolidation_journal") == 1);
+    }
 
+    writer.completeConsolidation({legacy.back()});
     ssa::infra::sqlite::SqliteConnection connection(dbPath);
-    REQUIRE(scalarInt(connection.handle(), "SELECT COUNT(*) FROM pragma_table_info("
-                                           "'ssa_import_consolidation_journal') WHERE name IN "
-                                           "('source_identity', 'source_size')") == 2);
-    REQUIRE(scalarInt(connection.handle(),
-                      "SELECT COUNT(*) FROM ssa_import_consolidation_journal") == 0);
+    // Nothing pending: the journal is gone, as in a database written by the Python app.
+    REQUIRE(scalarInt(connection.handle(), "SELECT COUNT(*) FROM sqlite_master WHERE "
+                                           "name='ssa_import_consolidation_journal'") == 0);
 }
 
 TEST_CASE("consolidation cleanup rejects a future schema after lookup") {
@@ -2600,7 +2611,8 @@ TEST_CASE("spreadsheet workflow resumes committed consolidation after process de
         REQUIRE_FALSE(std::filesystem::exists(source));
         REQUIRE(std::filesystem::exists(destination));
         REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
-        REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_import_consolidation_journal") == 0);
+        REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM sqlite_master WHERE "
+                              "name='ssa_import_consolidation_journal'") == 0);
         REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
         REQUIRE(sqlite3_close(db) == SQLITE_OK);
 
@@ -2809,7 +2821,11 @@ TEST_CASE("sqlite consolidation journal survives process death around cleanup co
         sqlite3* db = nullptr;
         REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
         REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
-        REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_import_consolidation_journal") ==
+        // A committed cleanup leaves no journal; an interrupted one keeps its entry.
+        REQUIRE(scalarInt(db, committed
+                                  ? "SELECT COUNT(*) FROM sqlite_master WHERE "
+                                    "name='ssa_import_consolidation_journal'"
+                                  : "SELECT COUNT(*) FROM ssa_import_consolidation_journal") ==
                 (committed ? 0 : 1));
         REQUIRE(sqlite3_close(db) == SQLITE_OK);
 
