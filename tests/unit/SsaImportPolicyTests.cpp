@@ -39,7 +39,9 @@ TEST_CASE("strict SSA number matches the Python normalize_strict rules") {
         {"1234", ""},
         {"-", ""},
         {"", ""},
-        {"2025\xC3\xA9" "12345", ""}, // a non-ASCII letter
+        {"2025\xC3\xA9"
+         "12345",
+         ""}, // a non-ASCII letter
     };
     for (const auto& [input, expected] : cases) {
         INFO(input);
