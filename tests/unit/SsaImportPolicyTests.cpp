@@ -10,6 +10,43 @@
 #include <utility>
 #include <vector>
 
+TEST_CASE("strict SSA number matches the Python normalize_strict rules") {
+    using ssa::domain::SsaImportPolicy;
+    const std::vector<std::pair<std::string, std::string>> cases{
+        {"202512345", "202512345"},
+        {"  202512345\t", "202512345"},
+        {"\xC2\xA0"
+         "202512345\xE3\x80\x80",
+         "202512345"},
+        {"202512345.0", "202512345"},
+        {"202512345.000", "202512345"},
+        {"2025-12345", "202512345"},
+        {"2025 12345", "202512345"},
+        {"2025--12345", "202512345"},
+        {"198012345", "198012345"},
+        {"205012345", "205012345"},
+        {"2025-22222", ""}, // dash with five identical trailing digits
+        {"202522222", "202522222"},
+        {"197912345", ""}, // year below 1980
+        {"205112345", ""}, // year above 2050
+        {"123456789", ""},
+        {"XX202512345YY", ""},
+        {"2025/12345", ""},
+        {"2025 12345.0", ""}, // the decimal artifact needs plain digits
+        {"202512345.5", ""},
+        {"2025123456", ""},
+        {"20251234", ""},
+        {"1234", ""},
+        {"-", ""},
+        {"", ""},
+        {"2025\xC3\xA9" "12345", ""}, // a non-ASCII letter
+    };
+    for (const auto& [input, expected] : cases) {
+        INFO(input);
+        REQUIRE(SsaImportPolicy::normalizeStrictNumber(input) == expected);
+    }
+}
+
 TEST_CASE("SSA originals preserve scalar types and canonical UTF8 JSON") {
     using Policy = ssa::domain::SsaImportPolicy;
     Policy::Values row{

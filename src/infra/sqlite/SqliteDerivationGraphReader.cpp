@@ -36,8 +36,10 @@ namespace ssa::infra::sqlite {
             std::set<std::pair<std::string, std::string>> seen;
             std::vector<derivation::SourceEdge> edges;
             while (statement.step()) {
-                auto child = domain::SsaImportPolicy::normalizeNumber(statement.columnText(0));
-                auto parent = domain::SsaImportPolicy::normalizeNumber(statement.columnText(1));
+                auto child =
+                    domain::SsaImportPolicy::normalizeStrictNumber(statement.columnText(0));
+                auto parent =
+                    domain::SsaImportPolicy::normalizeStrictNumber(statement.columnText(1));
                 if (child.empty() || parent.empty() || child == parent ||
                     !seen.emplace(parent, child).second) {
                     continue;
@@ -88,7 +90,8 @@ namespace ssa::infra::sqlite {
             SqliteStatement statement(db, "SELECT numero_ssa FROM ssa_table");
             std::set<std::string> numbers;
             while (statement.step()) {
-                if (auto number = domain::SsaImportPolicy::normalizeNumber(statement.columnText(0));
+                if (auto number =
+                        domain::SsaImportPolicy::normalizeStrictNumber(statement.columnText(0));
                     !number.empty()) {
                     numbers.insert(std::move(number));
                 }

@@ -841,6 +841,75 @@ namespace ssa::domain {
         return text;
     }
 
+    std::string SsaImportPolicy::normalizeStrictNumber(const std::string_view value) {
+        // Byte length of the Python whitespace character (str.isspace) at value[index], or 0.
+        const auto spaceLength = [value](const std::size_t index) -> std::size_t {
+            const auto byte = static_cast<unsigned char>(value[index]);
+            if ((byte >= 0x09 && byte <= 0x0D) || (byte >= 0x1C && byte <= 0x20)) {
+                return 1;
+            }
+            const auto rest = value.substr(index);
+            for (const std::string_view space :
+                 {"\xC2\x85", "\xC2\xA0", "\xE1\x9A\x80", "\xE2\x80\xA8", "\xE2\x80\xA9",
+                  "\xE2\x80\xAF", "\xE2\x81\x9F", "\xE3\x80\x80"}) {
+                if (rest.starts_with(space)) {
+                    return space.size();
+                }
+            }
+            // U+2000..U+200A
+            const bool enSpaces = rest.size() >= 3 && rest[0] == '\xE2' && rest[1] == '\x80' &&
+                                  static_cast<unsigned char>(rest[2]) <= 0x8A &&
+                                  static_cast<unsigned char>(rest[2]) >= 0x80;
+            return enSpaces ? 3 : 0;
+        };
+        std::size_t begin = 0;
+        while (begin < value.size() && spaceLength(begin) != 0) {
+            begin += spaceLength(begin);
+        }
+        std::size_t end = begin;
+        for (std::size_t index = begin; index < value.size();) {
+            const auto length = spaceLength(index);
+            index += length == 0 ? 1 : length;
+            if (length == 0) {
+                end = index;
+            }
+        }
+        auto text = value.substr(begin, end - begin);
+        // strip_canonical_decimal_artifact: "202512345.0" (digits, '.', zeros only) keeps the
+        // digits.
+        if (const auto dot = text.find('.');
+            dot != std::string_view::npos && dot > 0 && dot + 1 < text.size() &&
+            std::ranges::all_of(text.substr(0, dot), ascii::isDigit) &&
+            text.find_first_not_of('0', dot + 1) == std::string_view::npos) {
+            text = text.substr(0, dot);
+        }
+        std::string digits;
+        bool hadDash = false;
+        for (std::size_t index = 0; index < text.size();) {
+            if (ascii::isDigit(text[index])) {
+                digits.push_back(text[index++]);
+            } else if (text[index] == '-') {
+                hadDash = true;
+                ++index;
+            } else if (const auto length = spaceLength(begin + index); length != 0) {
+                index += length;
+            } else {
+                return {};
+            }
+        }
+        if (digits.size() != 9) {
+            return {};
+        }
+        const auto year = std::stoi(digits.substr(0, 4));
+        if (year < 1980 || year > 2050) {
+            return {};
+        }
+        if (hadDash && digits.find_first_not_of(digits[4], 4) == std::string::npos) {
+            return {};
+        }
+        return digits;
+    }
+
     std::optional<std::string> SsaImportPolicy::normalizeIntegerCount(const std::string& value) {
         const auto text = trimWhitespace(value);
         long long parsed = 0;

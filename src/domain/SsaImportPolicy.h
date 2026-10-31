@@ -57,6 +57,10 @@ namespace ssa::domain {
         };
 
         [[nodiscard]] static std::string normalizeNumber(const std::string& value);
+        // Python normalize_strict (shared/numero_ssa.py), used by its derivadas sync: 9 digits with
+        // year 1980..2050; only digits, '-' and Unicode whitespace; "YYYY-" with five identical
+        // trailing digits is rejected. Empty when invalid.
+        [[nodiscard]] static std::string normalizeStrictNumber(std::string_view value);
         // Empty text is null; nullopt is a numeric value that cannot become int64.
         [[nodiscard]] static std::optional<std::string>
         normalizeIntegerCount(const std::string& value);
