@@ -34,7 +34,8 @@
   C++ contra Python (0ee77228): mesmas 46087 SSAs; `situacao`, `arquivo_origem`,
   `setor_executor`, `semana_cadastro`, `responsavel_execucao`, `derivada_de`
   sem diferenca; `descricao_ssa` so difere em espacos. O vencedor e o mesmo.
-- [LOCAL-PENDING] Memoria do lote unico: full rescan dos 437 xlsx com pico de
+- [DECIDIDO 2026-10-31: custo aceito, limite do ssa_import_rss_250k em 1,5 GiB]
+  Memoria do lote unico: full rescan dos 437 xlsx com pico de
   1447 MB e 1229 s (antes da otimizacao: 1786 MB). A gravacao por arquivo
   antiga ficava em 87 MB. O peso vem dos grupos por SSA da rodada: cada campo
   vencedor retem a chave do candidato, com o JSON canonico usado no desempate
