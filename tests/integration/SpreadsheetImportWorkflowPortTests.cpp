@@ -87,9 +87,9 @@ namespace {
         int discardCalls = 0;
     };
 
+    // The columns the CLI and the desktop pass to the writer (no display-only columns).
     std::vector<ssa::domain::ColumnDef> importColumns() {
-        const auto columns = ssa::domain::ColumnCatalog::all();
-        return {columns.begin(), columns.end()};
+        return ssa::domain::ColumnCatalog::schemaColumns();
     }
 
     ssa::infra::sqlite::SqliteSsaImportWriterAccess sqliteWriterAccess() {
@@ -2324,7 +2324,7 @@ TEST_CASE("sqlite import survives process death before and after commit") {
                 (commitBeforeKill ? 1 : 0));
         REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM sqlite_schema WHERE type='index' AND "
                               "name='idx_ssa_table_numero_ssa'") == 0);
-        REQUIRE(scalarInt(db, "PRAGMA user_version") == (commitBeforeKill ? 1 : 0));
+        REQUIRE(scalarInt(db, "PRAGMA user_version") == 0);
         if (commitBeforeKill) {
             REQUIRE(scalarText(db, "SELECT sql FROM sqlite_master WHERE "
                                    "name='ux_ssa_table_numero_ssa'") == kFullUniqueSsaIndexSql);
@@ -8633,6 +8633,9 @@ TEST_CASE("spreadsheet import workflow full rescan replaces existing rows") {
     REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600011'") == 0);
+    // Like the Python app's new database: the second full rescan restarts ids and sequence.
+    REQUIRE(scalarInt(db, "SELECT id FROM ssa_table") == 1);
+    REQUIRE(scalarInt(db, "SELECT seq FROM sqlite_sequence WHERE name='ssa_table'") == 1);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 

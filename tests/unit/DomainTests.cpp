@@ -65,7 +65,7 @@ TEST_CASE("column catalog exposes the shared GUI CLI SQLite schema dictionary") 
     const auto schema = ssa::domain::ColumnCatalog::schemaColumns();
 
     REQUIRE(ssa::domain::ColumnCatalog::schemaTableName() == "ssa_table");
-    REQUIRE(ssa::domain::ColumnCatalog::schemaVersion() == 1);
+    REQUIRE(ssa::domain::ColumnCatalog::legacySchemaVersion() == 1);
     const auto storage = ssa::domain::ColumnCatalog::storageColumns();
     REQUIRE(schema.size() == storage.size());
     for (std::size_t index = 0; index < schema.size(); ++index) {

@@ -160,20 +160,38 @@ TEST_CASE("DataSetupBootstrap: SqliteSsaImportWriter creates an idempotent empty
     ssa::infra::sqlite::SqliteConnection database(databasePath,
                                                   ssa::infra::sqlite::SqliteOpenMode::ReadOnly);
     REQUIRE(scalarText(database.handle(), "PRAGMA integrity_check") == "ok");
-    REQUIRE(scalarText(database.handle(), "PRAGMA user_version") ==
-            std::to_string(ssa::domain::ColumnCatalog::schemaVersion()));
+    REQUIRE(scalarText(database.handle(), "PRAGMA user_version") == "0");
     REQUIRE(scalarText(database.handle(),
                        "SELECT name FROM sqlite_master WHERE type='table' AND name='ssa_table'") ==
             "ssa_table");
     REQUIRE(scalarText(database.handle(), "SELECT COUNT(*) FROM ssa_table") == "0");
 
-    for (const auto name : {"ux_ssa_table_numero_ssa", "idx_ssa_table_import_dirty_canonical",
-                            "idx_ssa_table_status_last_numero_ssa_desc", "idx_ssa_table_situacao",
-                            "idx_ssa_table_setor_executor", "idx_ssa_table_derivada_de",
-                            "idx_ssa_table_semana_programada", "idx_ssa_table_semana_executada"}) {
+    for (const auto name :
+         {"ux_ssa_table_numero_ssa", "idx_ssa_table_import_dirty_canonical",
+          "idx_ssa_table_status_last_numero_ssa_desc", "idx_situacao", "idx_setor_executor",
+          "idx_derivada_de_not_null", "idx_semana_programada", "idx_semana_executada",
+          "idx_ssa_event_records_lookup"}) {
         INFO(name);
         REQUIRE(hasIndex(database.handle(), name));
     }
+    // The shared schema replaced the indexes older C++ builds created on the same columns.
+    for (const auto name :
+         {"idx_ssa_table_situacao", "idx_ssa_table_setor_executor", "idx_ssa_table_derivada_de",
+          "idx_ssa_table_semana_programada", "idx_ssa_table_semana_executada"}) {
+        INFO(name);
+        REQUIRE_FALSE(hasIndex(database.handle(), name));
+    }
+    REQUIRE(scalarText(database.handle(),
+                       "SELECT COUNT(*) FROM sqlite_master WHERE type='view' AND "
+                       "name IN ('ssas', 'ssa_chamados')") == "2");
+    // Python's schema.sql text, then its ALTER statement: the stored DDL is identical.
+    // valores_originais is added on the first real write, in both apps.
+    const auto ddl =
+        scalarText(database.handle(), "SELECT sql FROM sqlite_master WHERE name='ssa_table'");
+    REQUIRE(ddl.starts_with("CREATE TABLE ssa_table (\n    -- Chave"));
+    REQUIRE(ddl.find("id INTEGER PRIMARY KEY AUTOINCREMENT,") != std::string::npos);
+    REQUIRE(ddl.ends_with(", \"data_arquivo_origem\" TEXT)"));
+    REQUIRE(ddl.find('\r') == std::string::npos);
 }
 
 TEST_CASE("DataSetupPort creates the canonical tree and a valid empty database") {

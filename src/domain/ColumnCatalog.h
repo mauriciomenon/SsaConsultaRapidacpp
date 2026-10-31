@@ -32,7 +32,8 @@ namespace ssa::domain {
         [[nodiscard]] static constexpr std::string_view schemaTableName() noexcept {
             return "ssa_table";
         }
-        [[nodiscard]] static constexpr int schemaVersion() noexcept {
+        // user_version stamped by C++ builds before the schema shared with Python (which uses 0).
+        [[nodiscard]] static constexpr int legacySchemaVersion() noexcept {
             return 1;
         }
         [[nodiscard]] static std::vector<ColumnDef> schemaColumns();

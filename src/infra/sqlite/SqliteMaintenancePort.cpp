@@ -88,13 +88,6 @@ namespace ssa::infra::sqlite {
                     return rollback(std::move(*result));
                 }
             }
-            if (auto result =
-                    executeMaintenanceSql(connection,
-                                          "CREATE INDEX IF NOT EXISTS idx_ssa_table_derivada_de "
-                                          "ON ssa_table (derivada_de)",
-                                          busy.cancellationObserved())) {
-                return rollback(std::move(*result));
-            }
             if (stopToken.stop_requested()) {
                 return rollback(canceled());
             }
