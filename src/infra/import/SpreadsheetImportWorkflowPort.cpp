@@ -1762,8 +1762,17 @@ namespace ssa::infra::importing {
                     file.originalPath.empty() ? file.workbookPath : file.originalPath;
                 try {
                     runRows.add(std::move(batch), file.summaryIndex, stopToken);
-                } catch (const std::system_error&) {
-                    return discardBeforeCommit(rollbackSession(*writeSession, canceled(operation)));
+                } catch (const std::system_error& error) {
+                    if (error.code() == std::make_error_code(std::errc::operation_canceled)) {
+                        return discardBeforeCommit(
+                            rollbackSession(*writeSession, canceled(operation)));
+                    }
+                    fileResult.reason = "operation_failed";
+                    ++failedFiles;
+                    return discardBeforeCommit(rollbackSession(
+                        *writeSession,
+                        failed(operation, files, totalSummary, failedFiles,
+                               "file=" + file.originalFilename + "; " + error.what())));
                 } catch (const ports::OperationError& error) {
                     // An invalid row rejects its own file before it joins the run.
                     if (!atomicBatch) {
