@@ -27,6 +27,10 @@ namespace ssa::infra::importing {
                                     const std::function<void()>& afterFirstChunkRead = {});
 
       private:
+        struct WorkbookSheet {
+            std::string relationshipId;
+            std::string name;
+        };
         struct WorksheetRelationshipRequest {
             const std::string& xml;
             const std::string& relationshipId;
@@ -34,8 +38,8 @@ namespace ssa::infra::importing {
 
         [[nodiscard]] static std::vector<std::string>
         parseSharedStrings(const std::string& xml, const std::stop_token& stopToken);
-        [[nodiscard]] static std::vector<std::string>
-        relationshipIdsForWorkbookSheets(const std::string& xml, const std::stop_token& stopToken);
+        [[nodiscard]] static std::vector<WorkbookSheet>
+        workbookSheets(const std::string& xml, const std::stop_token& stopToken);
         [[nodiscard]] static std::string
         worksheetEntryForRelationship(const WorksheetRelationshipRequest& request,
                                       const std::stop_token& stopToken);

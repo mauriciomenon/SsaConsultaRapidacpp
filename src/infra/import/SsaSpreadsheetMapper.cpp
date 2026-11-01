@@ -15,6 +15,8 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
+#include <cmath>
 #include <iterator>
 #include <optional>
 #include <span>
@@ -82,6 +84,34 @@ namespace ssa::infra::importing {
                 }
             }
             Policy::setOriginalValues(row, originals);
+        }
+
+        // Python text of a cell in the extractor capture frame: TextParser turns its default NA
+        // strings into NaN, the xlsx reader keeps an integral float as int, then str().strip().
+        std::optional<std::string> pandasText(const RawCell& cell) {
+            static constexpr std::array<std::string_view, 19> naValues{
+                "",     "#N/A",   "#N/A N/A", "#NA",  "-1.#IND", "-1.#QNAN", "-NaN",
+                "-nan", "1.#IND", "1.#QNAN",  "<NA>", "N/A",     "NA",       "NULL",
+                "NaN",  "None",   "n/a",      "nan",  "null"};
+            if (cell.kind == RawCell::Kind::Missing ||
+                (cell.kind == RawCell::Kind::String &&
+                 std::ranges::find(naValues, cell.value) != naValues.end())) {
+                return std::nullopt;
+            }
+            if (cell.kind == RawCell::Kind::Number &&
+                cell.value.find_first_of(".eE") != std::string::npos) {
+                // The reader already validated this number.
+                double value = 0;
+                static_cast<void>(std::from_chars(cell.value.data(),
+                                                  cell.value.data() + cell.value.size(), value));
+                if (value == std::trunc(value)) {
+                    std::array<char, 400> buffer{};
+                    const auto written = std::to_chars(buffer.data(), buffer.data() + buffer.size(),
+                                                       value + 0.0, std::chars_format::fixed, 0);
+                    return std::string{buffer.data(), written.ptr};
+                }
+            }
+            return std::string{domain::SsaImportPolicy::stripPythonWhitespace(cell.value)};
         }
 
         void throwIfMappingCanceled(const std::stop_token& stopToken) {
@@ -397,7 +427,8 @@ namespace ssa::infra::importing {
 
     SsaImportBatch SsaSpreadsheetMapper::map(SpreadsheetTable table, const FileMetadata& metadata,
                                              const std::stop_token& stopToken,
-                                             const MappingCheckpoint& afterFirstRowMapped) {
+                                             const MappingCheckpoint& afterFirstRowMapped,
+                                             domain::SsaEventCapture* events) {
         throwIfMappingCanceled(stopToken);
         SsaImportBatch batch;
         batch.sourcePath = table.sourcePath;
@@ -443,6 +474,11 @@ namespace ssa::infra::importing {
             std::ranges::any_of(columnMap.columns, [](const auto& column) {
                 return column.second == "num_reprogramacoes";
             });
+        const bool capturesEvents =
+            events != nullptr && std::ranges::any_of(columnMap.columns, [](const auto& column) {
+                return std::ranges::find(domain::kSsaEventMarkerColumns, column.second) !=
+                       domain::kSsaEventMarkerColumns.end();
+            });
         bool checkpointCalled = false;
         for (std::size_t rowIndex = firstDataRow; rowIndex < table.rows.size(); ++rowIndex) {
             throwIfMappingCanceled(stopToken);
@@ -466,6 +502,17 @@ namespace ssa::infra::importing {
                     continue;
                 }
                 row.emplace(columnKey, table.rows[rowIndex][columnIndex]);
+            }
+            if (capturesEvents) {
+                domain::SsaEventCapture::Texts texts;
+                for (const auto& [key, cell] : raw) {
+                    if (auto text = pandasText(cell)) {
+                        texts.emplace(key, std::move(*text));
+                    }
+                }
+                events->addRow(table.sheetName,
+                               table.firstRowNumber + static_cast<long long>(rowIndex),
+                               std::move(texts));
             }
             // Nulls are dropped before the conversions; row validation comes after them.
             domain::SsaImportPolicy::dropNullValues(row);

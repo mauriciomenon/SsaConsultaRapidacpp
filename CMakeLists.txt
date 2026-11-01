@@ -92,6 +92,7 @@ add_library(
   src/domain/ColumnCatalog.cpp
   src/domain/ColumnValuePriorityPolicy.cpp
   src/domain/DerivationGraph.cpp
+  src/domain/SsaEventRecords.cpp
   src/domain/SsaImportGroup.cpp
   src/domain/SsaImportPolicy.cpp
   src/domain/SsaRelationGraph.cpp
@@ -169,6 +170,7 @@ add_library(
   src/infra/sqlite/SqliteDerivationGraphReader.cpp
   src/infra/sqlite/SqliteDerivedCountSummary.cpp
   src/infra/sqlite/SqliteMaintenancePort.cpp
+  src/infra/sqlite/SqliteSsaEventRecordWriter.cpp
   src/infra/sqlite/SqliteSsaImportWriter.cpp
   src/infra/sqlite/SqliteSsaRepository.cpp
   src/infra/preferences/JsonUserPreferencesStore.cpp
@@ -579,6 +581,7 @@ if(SSA_BUILD_TESTS)
     tests/unit/CliControllerTests.cpp
     tests/unit/DerivationGraphTests.cpp
     tests/unit/DomainTests.cpp
+    tests/unit/SsaEventRecordsTests.cpp
     tests/unit/SsaImportGroupTests.cpp
     tests/unit/SsaImportPolicyTests.cpp
     tests/unit/SearchParserTests.cpp

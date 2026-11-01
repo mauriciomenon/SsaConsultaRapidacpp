@@ -1,5 +1,6 @@
 #pragma once
 
+#include "domain/SsaEventRecords.h"
 #include "infra/import/SpreadsheetTable.h"
 
 #include <functional>
@@ -25,10 +26,12 @@ namespace ssa::infra::importing {
         [[nodiscard]] static SsaImportBatch map(SpreadsheetTable table,
                                                 const std::stop_token& stopToken,
                                                 const MappingCheckpoint& afterFirstRowMapped);
+        // events, when given, receives every data row of a sheet with an event marker column.
         [[nodiscard]] static SsaImportBatch map(SpreadsheetTable table,
                                                 const FileMetadata& metadata,
                                                 const std::stop_token& stopToken,
-                                                const MappingCheckpoint& afterFirstRowMapped = {});
+                                                const MappingCheckpoint& afterFirstRowMapped = {},
+                                                domain::SsaEventCapture* events = nullptr);
     };
 
 } // namespace ssa::infra::importing

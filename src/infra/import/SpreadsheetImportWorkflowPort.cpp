@@ -199,6 +199,7 @@ namespace ssa::infra::importing {
 
         struct ChunkedWorkbookImportResult {
             SsaImportBatch batch; // every mapped row of the workbook, folded once accepted
+            std::vector<domain::SsaEventRecord> events;
             std::size_t validRows{0};
             bool invalidFullBatch{false};
         };
@@ -215,6 +216,7 @@ namespace ssa::infra::importing {
             std::vector<std::string> headerRow;
             result.batch.sourcePath = file.workbookPath;
             std::optional<SsaSpreadsheetMapper::FileMetadata> metadata;
+            domain::SsaEventCapture events;
             XlsxWorkbookReader::readSheetChunks(
                 file.workbookPath, rowsPerChunk,
                 [&](SpreadsheetTable table, const bool firstInSheet, const bool) {
@@ -238,8 +240,8 @@ namespace ssa::infra::importing {
                     } else {
                         table.headerRow = headerRow;
                     }
-                    auto worksheetBatch =
-                        SsaSpreadsheetMapper::map(std::move(table), *metadata, stopToken);
+                    auto worksheetBatch = SsaSpreadsheetMapper::map(std::move(table), *metadata,
+                                                                    stopToken, {}, &events);
                     if (worksheetBatch.mappingStatus ==
                         SpreadsheetMappingStatus::HeaderNotRecognized) {
                         if (mappedWorksheet) {
@@ -273,6 +275,10 @@ namespace ssa::infra::importing {
                     std::ranges::move(worksheetBatch.rows, std::back_inserter(result.batch.rows));
                 },
                 stopToken, afterFirstSourceChunkRead);
+            if (metadata) {
+                result.events = events.finish({metadata->sourceFilename, metadata->sheetTimestamp,
+                                               metadata->sourceTimestamp});
+            }
             if (invalidTrailingWorksheet) {
                 result.batch.mappingStatus = SpreadsheetMappingStatus::HeaderNotRecognized;
             } else if (!fatalMapping) {
@@ -1554,6 +1560,8 @@ namespace ssa::infra::importing {
         pendingOutcomes.reserve(files.files.size());
         // Rows of the accepted files, written once per SSA at the end of the run.
         SsaImportRunRows runRows;
+        // Python stages the events of a file only with its valid rows.
+        domain::SsaEventRecordSet runEvents;
         // Generic incremental imports isolate a rejected workbook inside its savepoint.
         // Full rescans and SAM snapshots are one atomic batch.
         ImportStagingResult unconsolidatedStaging;
@@ -1839,6 +1847,9 @@ namespace ssa::infra::importing {
                     file.originalPath.empty() ? file.workbookPath : file.originalPath;
                 try {
                     runRows.add(std::move(batch), file.summaryIndex, stopToken);
+                    for (auto& event : chunkedWorkbookResult.events) {
+                        runEvents.add(std::move(event));
+                    }
                 } catch (const std::system_error& error) {
                     if (error.code() == std::make_error_code(std::errc::operation_canceled)) {
                         return discardBeforeCommit(
@@ -1934,6 +1945,7 @@ namespace ssa::infra::importing {
             }
             const auto runWrite =
                 writeSession->write(runRows.resolve(stopToken), pendingOutcomes.size(), 0);
+            writeSession->writeEventRecords(runEvents);
             for (const auto& [source, counts] : runWrite.bySource) {
                 auto& fileResult = importSummary.files[source];
                 fileResult.inserts = counts.rowsInserted;

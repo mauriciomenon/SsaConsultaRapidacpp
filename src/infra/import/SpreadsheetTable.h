@@ -26,6 +26,9 @@ namespace ssa::infra::importing {
         std::string sourceCreatedTimestamp;
         // Same row/column positions as rows; omitted cells in a sheet are empty strings.
         std::vector<std::vector<RawCell>> rawRows;
+        // Workbook sheet name and the 1-based Excel row number of rows[0].
+        std::string sheetName;
+        long long firstRowNumber = 1;
     };
 
 } // namespace ssa::infra::importing
