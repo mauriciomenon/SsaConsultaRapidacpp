@@ -10,18 +10,30 @@ Status: ABERTO | EM ANDAMENTO | FEITO | BLOQUEADO (motivo). Ordem aprovada: P1, 
 |---|---|---|---|---|---|
 | P0 | - | Paridade do banco com o Python (S1a-S4, R7) | FEITO | 91a068f | dump_db2 inteiro identico ao Python em 40 e 437; CI ok |
 | P1 | curto | Falha do sync de derivadas no rescan completo = erro critico (decisao do usuario 2026-11-01) | FEITO | [P1] | teste "full rescan does not publish when the derivadas sync fails": Failed e banco atual intacto; 68 testes de rescan/derivadas ok |
-| P2 | curto | Testes instaveis sob ctest -j 6: ssa_qt_sam_refresh_tests (SEGFAULT visto), ssa_qml_details_timeout | ABERTO | - | - |
+| P2 | curto | Testes instaveis sob ctest -j 6: ssa_qt_sam_refresh_tests (SEGFAULT visto), ssa_qml_details_timeout, ssa_qml_workflow_progress_dialog_tests | FEITO | [P2] | 2 suites completas -j 6: 828/828; causas e residuo abaixo (secao Plano ativo, notas P2) |
 | P3 | curto | Riscos de importacao (revisao 28/10): consolidacao aceita conteudo alterado apos o plano; junction escapa da raiz; ordem das abas muda aceitacao; >64 arquivos nunca NoChanges | ABERTO | - | - |
 | P4 | curto | Lacunas S1c: importar banco nao leva analytics; limpar dados nao toca analytics | ABERTO | - | - |
 | P5 | medio | Release de `rev` para `master` (pacotes Windows/Debian/macOS; merge so com pedido explicito) | ABERTO | - | - |
 | P6 | medio | Paridade de comportamento: rescan republica sempre e conta tudo como novo (A5/B2/B4); `nome__N` sem hash (B3) | ABERTO | - | - |
 | P7 | medio | Desvios conhecidos de ssa_event_records (marcador nao ASCII, celula de erro, UPDATE com banco real) | ABERTO | - | - |
-| P8 | medio | Limpeza: 3 copias de executeSql; std::regex no parser de data; teste de progresso lento | ABERTO | - | - |
+| P8 | medio | Limpeza: 3 copias de executeSql; std::regex no parser de data | ABERTO | - | - |
 | P9 | medio | Desempenho: rescan 437 de ~2,3 para ~3,5 min apos S2/S3/S1c; medir antes de otimizar | ABERTO | - | - |
 | P10 | longo | Busca geral com FTS5 (L2) | ABERTO | - | - |
 | P11 | longo | Pacote Arch de volta ao release (RELEASE-ARCH) | ABERTO | - | - |
 | P12 | longo | Teste de paridade Python x C++ automatico no CI | ABERTO | - | - |
 | P13 | longo | L6 (LIMIT/OFFSET int64), L7 (SELECT * nos detalhes), UX-TABLE (linhas grossas) | ABERTO | - | - |
+
+Notas P2 (2026-11-01):
+- ssa_qt_sam_refresh_tests: o filho criava o sentinela e so depois gravava o PID; sob carga o
+  teste lia o arquivo vazio (`validPid` falso), saia com a tarefa ainda rodando sobre variaveis
+  locais destruidas (SEGFAULT) e deixava processo registrado para o teste seguinte. Correcao:
+  QSaveFile (arquivo so aparece com o PID). Residuo: com os 8 nucleos ocupados por lacos
+  artificiais ainda ha StartFailed/FailedToStop por prazo (5 s de parada forcada); nao aparece
+  na suite -j 6. Nao mexer em prazos de producao sem caso real.
+- ssa_qml_details_timeout: so a 1a execucao apos novo link passava de 12 s (cache QML/antivirus);
+  limite do script 12 -> 40 s e do ctest 15 -> 45 s, mesmo contrato.
+- ssa_qml_workflow_progress_dialog_tests: 4600 linhas numa TextArea (11-43 s, limite 30 s). O
+  teste confere os valores reais 4000/500 e exercita o corte com 40/5 (mesma regra); 2,9 s.
 
 ## Paridade de derivadas com o Python (branch `rev`) - 2026-10-31
 
@@ -114,11 +126,11 @@ Status: ABERTO | EM ANDAMENTO | FEITO | BLOQUEADO (motivo). Ordem aprovada: P1, 
 
 ## Relatorio de importacao e paridade com o Python (branch `rev`) - 2026-10-28
 
-- [LOCAL-PENDING] `ssa_qml_workflow_progress_dialog_tests` leva de 11 s a 43 s
+- [FEITO P2] `ssa_qml_workflow_progress_dialog_tests` levava de 11 s a 43 s
   (limite 30 s) por causa de `dialog_keeps_at_most_the_newest_progress_lines`,
   que anexa 4600 linhas ao TextArea; A/B entre HEAD e o relatorio novo mostra a
   mesma faixa. Reduzir a carga do teste (menos linhas ou TextArea sem layout).
-- [LOCAL-PENDING] `ssa_qt_sam_refresh_tests` falha sob `ctest -j 8` e passa
+- [FEITO P2] `ssa_qt_sam_refresh_tests` falhava sob `ctest -j 8` e passava
   isolado (27/27 em duas execucoes). Em 30/10 a falha foi um acesso invalido
   (0xc0000005) em `ScrapReportSamRefreshPort::discardArtifacts()` chamado por
   `fetch()`, no teste `forced_shutdown_tracks_a_tree_when_the_leader_exits_during_start`:
@@ -1935,5 +1947,5 @@ Matriz completa de acertos, adicoes, erros e ordem de execucao:
   pacote gravou `config\logs\ssa.log` e `config\ssa_cpp_preferences.json` em
   `%USERPROFILE%\.ssaconsultarapida`, que permanecem apos fechar.
 - [PENDING] [RELEASE-ARCH] O job Arch saiu do `release.yml` em 2026-10-26: a imagem `archlinux` nao tem variante arm64 ("no matching manifest for linux/arm64/v8") e o `install-qt-action` roda `apt-get` dentro do conteiner Arch. Para voltar: x86_64 com o Qt do pacman (o script exige a familia 6.11, conferir a versao do repositorio Arch) e aarch64 por imagem Arch Linux ARM ou VM. Os pacotes Arch seguem gerados por `scripts/package-arch.sh` no host Arch.
-- [LOCAL-PENDING] ssa_qt_sam_refresh_tests falha no Windows sob ctest -j 6 (13-19 s) e passa sozinho
+- [FEITO P2] ssa_qt_sam_refresh_tests falhava no Windows sob ctest -j 6 (13-19 s) e passava sozinho
   (11-12 s); o CI passa. Investigar timeout ou espera fixa no teste antes de chamar de instavel.

@@ -597,45 +597,54 @@ ApplicationWindow {
                 return area->property("text").toString().split(QLatin1Char('\n'));
             };
 
+            // Python parity: at most 4000 lines, trimmed in batches of 500 past 4500. The
+            // trimming runs below with 40/5 (same rule, 100 times fewer lines): appending 4600
+            // lines to a TextArea took 11-43 s and broke the 30 s test budget.
+            auto* dialog = window->findChild<QObject*>(QStringLiteral("workflowProgressDialog"));
+            QVERIFY(dialog != nullptr);
+            QCOMPARE(dialog->property("maxLogLines").toInt(), 4000);
+            QCOMPARE(dialog->property("logTrimBatch").toInt(), 500);
+            QVERIFY(dialog->setProperty("maxLogLines", 40));
+            QVERIFY(dialog->setProperty("logTrimBatch", 5));
+
             workflow.start(QStringLiteral("Reescaneamento em andamento"));
-            // Python parity: at most 4000 lines, trimmed in batches of 500 past 4500.
-            for (int index = 1; index <= 4600; ++index) {
+            for (int index = 1; index <= 49; ++index) {
                 workflow.output(QStringLiteral("linha %1").arg(index));
             }
             workflow.error(QStringLiteral("aviso <b>literal</b>"));
 
             // The report keeps every line, even those trimmed from the view.
             QVariant report;
-            QVERIFY(QMetaObject::invokeMethod(
-                window->findChild<QObject*>(QStringLiteral("workflowProgressDialog")), "reportText",
-                Q_RETURN_ARG(QVariant, report)));
+            QVERIFY(
+                QMetaObject::invokeMethod(dialog, "reportText", Q_RETURN_ARG(QVariant, report)));
             QVERIFY(report.toString().contains(QStringLiteral("linha 1\nlinha 2\n")));
-            QVERIFY(report.toString().contains(QStringLiteral("linha 4600\n")));
+            QVERIFY(report.toString().contains(QStringLiteral("linha 49\n")));
 
+            // Trimmed once at line 46 (past 40 + 5) to the newest 40, then 3 more lines.
             const auto outputLines = lines(output);
-            QCOMPARE(outputLines.size(), 4099);
-            QCOMPARE(outputLines.first(), QStringLiteral("linha 502"));
-            QCOMPARE(outputLines.last(), QStringLiteral("linha 4600"));
+            QCOMPARE(outputLines.size(), 43);
+            QCOMPARE(outputLines.first(), QStringLiteral("linha 7"));
+            QCOMPARE(outputLines.last(), QStringLiteral("linha 49"));
             // Log lines are plain text: markup in a file name is shown, not rendered.
             QCOMPARE(lines(errors), QStringList{QStringLiteral("aviso <b>literal</b>")});
 
             workflow.finish(true, false, QStringLiteral("Concluido"), QStringLiteral("ok"));
             workflow.start(QStringLiteral("Importacao em andamento"));
-            for (int index = 1; index <= 4501; ++index) {
+            for (int index = 1; index <= 46; ++index) {
                 workflow.output(QStringLiteral("nova %1").arg(index));
             }
             // A new session starts counting from zero.
-            QCOMPARE(lines(output).size(), 4000);
-            QCOMPARE(lines(output).first(), QStringLiteral("nova 502"));
+            QCOMPARE(lines(output).size(), 40);
+            QCOMPARE(lines(output).first(), QStringLiteral("nova 7"));
 
             // Qt also breaks lines on CR and U+2028; they must count as lines too.
             workflow.finish(true, false, QStringLiteral("Concluido"), QStringLiteral("ok"));
             workflow.start(QStringLiteral("Importacao em andamento"));
-            for (int index = 1; index <= 2300; ++index) {
+            for (int index = 1; index <= 23; ++index) {
                 workflow.output(QStringLiteral("a %1\rb %1\u2028c %1").arg(index));
             }
-            QVERIFY(lines(output).size() <= 4500);
-            QCOMPARE(lines(output).last(), QStringLiteral("c 2300"));
+            QVERIFY(lines(output).size() <= 45);
+            QCOMPARE(lines(output).last(), QStringLiteral("c 23"));
         }
 
         void real_view_model_routes_import_and_rescan_progress() {

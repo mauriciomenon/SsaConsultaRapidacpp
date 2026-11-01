@@ -44,8 +44,9 @@ Dialog {
     title: (terminal ? terminalLabel : operationLabel) + (totalFiles > 0 ? " - " + currentFile + "/" + totalFiles : "")
 
     // Python parity (rescan_progress_dialog MAX_OUTPUT_BLOCKS): keep the newest 4000 lines.
-    readonly property int maxLogLines: 4000
-    readonly property int logTrimBatch: 500
+    // Writable only so a test can check the trimming with small numbers.
+    property int maxLogLines: 4000
+    property int logTrimBatch: 500
 
     function appendLine(area, scrollBar, rawLine) {
         if (rawLine.length === 0)

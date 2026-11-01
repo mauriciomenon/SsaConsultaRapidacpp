@@ -17,7 +17,9 @@ execute_process(
   RESULT_VARIABLE result
   OUTPUT_VARIABLE output
   ERROR_VARIABLE error
-  TIMEOUT 12)
+  # The first launch after a relink rebuilds the QML cache and is scanned by the antivirus
+  # (measured 12.3 s on Windows Debug, then 5-9 s); the cap only bounds a hang.
+  TIMEOUT 40)
 string(TIMESTAMP finished "%s" UTC)
 math(EXPR elapsed "${finished} - ${started}")
 
