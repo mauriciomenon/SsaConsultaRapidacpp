@@ -74,6 +74,7 @@ namespace {
         void executeSql(const std::string& sql) const {
             sqlite3* db = nullptr;
             REQUIRE(sqlite3_open(dbPath_.string().c_str(), &db) == SQLITE_OK);
+            ssa::infra::sqlite::SqliteActivityAnalyticsProjection::attachSidecar(db);
             execute(db, sql);
             REQUIRE(sqlite3_close(db) == SQLITE_OK);
         }
@@ -81,6 +82,7 @@ namespace {
         void capture(const int isoYearWeek, std::string observedDate, std::string revision) const {
             sqlite3* db = nullptr;
             REQUIRE(sqlite3_open(dbPath_.string().c_str(), &db) == SQLITE_OK);
+            ssa::infra::sqlite::SqliteActivityAnalyticsProjection::attachSidecar(db);
             const ssa::infra::sqlite::ActivityAnalyticsCaptureContext context{
                 .observedIsoYearWeek = isoYearWeek,
                 .observedDate = std::move(observedDate),
@@ -137,6 +139,7 @@ namespace {
                                  const ssa::query::SqlQuery& query) {
         sqlite3* db = nullptr;
         REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+        ssa::infra::sqlite::SqliteActivityAnalyticsProjection::attachSidecar(db);
         sqlite3_stmt* statement = nullptr;
         const std::string explainSql = "EXPLAIN QUERY PLAN " + query.sql;
         INFO(explainSql);

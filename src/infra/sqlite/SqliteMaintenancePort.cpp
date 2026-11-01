@@ -1,5 +1,6 @@
 #include "infra/sqlite/SqliteMaintenancePort.h"
 
+#include "infra/sqlite/SqliteActivityAnalyticsProjection.h"
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteDatabaseWriteLock.h"
 #include "infra/sqlite/SqliteProgressHandler.h"
@@ -42,8 +43,10 @@ namespace ssa::infra::sqlite {
     }
 
     ports::WorkflowResult SqliteMaintenancePort::resetDatabase(const std::stop_token stopToken) {
-        return runCommittedMaintenance("DELETE FROM ssa_table", stopToken,
-                                       "database reset completed");
+        static const std::string sql =
+            "DELETE FROM ssa_table; " +
+            std::string{SqliteActivityAnalyticsProjection::kDropSidecarTablesSql};
+        return runCommittedMaintenance(sql.c_str(), stopToken, "database reset completed");
     }
 
     ports::WorkflowResult SqliteMaintenancePort::cleanData(const std::stop_token stopToken) {
@@ -67,6 +70,8 @@ namespace ssa::infra::sqlite {
             SqliteConnection connection(databasePath_, SqliteOpenMode::ReadWrite);
             SqliteBusyHandler busy(connection.handle(), stopToken);
             SqliteProgressHandler progress(connection.handle(), stopToken);
+            SqliteActivityAnalyticsProjection::attachSidecar(connection.handle(),
+                                                             busy.cancellationObserved());
             SqliteWriteTransaction transaction(connection.handle(), busy.cancellationObserved());
 
             auto rollback = [&](ports::WorkflowResult result) {

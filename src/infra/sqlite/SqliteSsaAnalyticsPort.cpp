@@ -1,5 +1,6 @@
 #include "infra/sqlite/SqliteSsaAnalyticsPort.h"
 
+#include "infra/sqlite/SqliteActivityAnalyticsProjection.h"
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteDatabaseWriteLock.h"
 #include "infra/sqlite/SqliteProgressHandler.h"
@@ -221,7 +222,9 @@ namespace ssa::infra::sqlite {
         ProjectionState projectionState(sqlite3* db,
                                         const std::atomic_bool* busyCancellationObserved) {
             SqliteStatement tables(
-                db, "SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name IN (?, ?, ?)",
+                db,
+                "SELECT COUNT(*) FROM analytics.sqlite_schema WHERE type='table' AND "
+                "name IN (?, ?, ?)",
                 busyCancellationObserved);
             tables.bindTextOneBased(1, "activity_analytics_meta");
             tables.bindTextOneBased(2, "activity_analytics_snapshot");
@@ -452,6 +455,8 @@ namespace ssa::infra::sqlite {
         SqliteConnection connection(dbPath_);
         SqliteBusyHandler busy(connection.handle(), stopToken);
         SqliteProgressHandler progress(connection.handle(), stopToken);
+        SqliteActivityAnalyticsProjection::attachSidecar(connection.handle(),
+                                                         busy.cancellationObserved());
         SqliteReadTransaction transaction(connection.handle(), stopToken,
                                           busy.cancellationObserved());
 
@@ -510,6 +515,8 @@ namespace ssa::infra::sqlite {
         SqliteConnection connection(dbPath_);
         SqliteBusyHandler busy(connection.handle(), stopToken);
         SqliteProgressHandler progress(connection.handle(), stopToken);
+        SqliteActivityAnalyticsProjection::attachSidecar(connection.handle(),
+                                                         busy.cancellationObserved());
         SqliteReadTransaction transaction(connection.handle(), stopToken,
                                           busy.cancellationObserved());
         if (!eventMetric) {
@@ -540,6 +547,8 @@ namespace ssa::infra::sqlite {
         SqliteConnection connection(dbPath_);
         SqliteBusyHandler busy(connection.handle(), stopToken);
         SqliteProgressHandler progress(connection.handle(), stopToken);
+        SqliteActivityAnalyticsProjection::attachSidecar(connection.handle(),
+                                                         busy.cancellationObserved());
         SqliteReadTransaction transaction(connection.handle(), stopToken,
                                           busy.cancellationObserved());
 
@@ -563,6 +572,8 @@ namespace ssa::infra::sqlite {
         SqliteConnection connection(dbPath_);
         SqliteBusyHandler busy(connection.handle(), stopToken);
         SqliteProgressHandler progress(connection.handle(), stopToken);
+        SqliteActivityAnalyticsProjection::attachSidecar(connection.handle(),
+                                                         busy.cancellationObserved());
         SqliteReadTransaction transaction(connection.handle(), stopToken,
                                           busy.cancellationObserved());
         const auto state = projectionState(connection.handle(), busy.cancellationObserved());
@@ -592,6 +603,8 @@ namespace ssa::infra::sqlite {
         SqliteConnection connection(dbPath_, SqliteOpenMode::ReadWrite);
         SqliteBusyHandler busy(connection.handle(), stopToken);
         SqliteProgressHandler progress(connection.handle(), stopToken);
+        SqliteActivityAnalyticsProjection::attachSidecar(connection.handle(),
+                                                         busy.cancellationObserved());
         SqliteWriteTransaction transaction(connection.handle(), busy.cancellationObserved());
         const auto state = projectionState(connection.handle(), busy.cancellationObserved());
         if (!state.available) {

@@ -66,6 +66,7 @@ namespace {
     sqlite3* openReadWrite(const std::filesystem::path& path) {
         sqlite3* db = nullptr;
         REQUIRE(sqlite3_open(path.string().c_str(), &db) == SQLITE_OK);
+        ssa::infra::sqlite::SqliteActivityAnalyticsProjection::attachSidecar(db);
         return db;
     }
 
@@ -295,7 +296,7 @@ TEST_CASE("activity analytics initializer validates metadata and the complete me
 
         CHECK(repaired.changed);
         db = openReadWrite(path);
-        REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' "
+        REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM analytics.sqlite_master WHERE type='table' "
                               "AND name='activity_analytics_point'") == 1);
         CHECK(scalarInt(db, "SELECT SUM(count) FROM activity_analytics_point "
                             "WHERE dataset='SSA' AND metric='pending'") > 0);
@@ -305,7 +306,7 @@ TEST_CASE("activity analytics initializer validates metadata and the complete me
     SECTION("incompatible point table") {
         sqlite3* db = openReadWrite(path);
         execute(db, "DROP TABLE activity_analytics_point");
-        execute(db, "CREATE TABLE activity_analytics_point(id INTEGER PRIMARY KEY)");
+        execute(db, "CREATE TABLE analytics.activity_analytics_point(id INTEGER PRIMARY KEY)");
         REQUIRE(sqlite3_close(db) == SQLITE_OK);
 
         REQUIRE_THROWS_AS(ssa::infra::sqlite::SqliteActivityAnalyticsInitializer::initialize(
@@ -503,7 +504,7 @@ TEST_CASE("activity analytics initializer validates metadata and the complete me
     SECTION("point person role null is rejected") {
         sqlite3* db = openReadWrite(path);
         execute(db, "ALTER TABLE activity_analytics_point RENAME TO activity_analytics_point_old");
-        execute(db, "CREATE TABLE activity_analytics_point("
+        execute(db, "CREATE TABLE analytics.activity_analytics_point("
                     "dataset TEXT, observed_iso_week INTEGER, metric TEXT, division TEXT, "
                     "sector TEXT, person_role TEXT, person TEXT, registration_iso_week INTEGER, "
                     "deadline_source_state TEXT, deadline_offset_days INTEGER, count INTEGER)");
@@ -531,7 +532,7 @@ TEST_CASE("activity analytics initializer validates metadata and the complete me
         execute(db, "UPDATE activity_analytics_meta SET active_source_revision='' "
                     "WHERE dataset='SSA'");
         execute(db, "ALTER TABLE activity_analytics_point RENAME TO activity_analytics_point_old");
-        execute(db, "CREATE TABLE activity_analytics_point("
+        execute(db, "CREATE TABLE analytics.activity_analytics_point("
                     "dataset TEXT, observed_iso_week INTEGER, metric TEXT, division TEXT, "
                     "sector TEXT, person_role TEXT, person TEXT, registration_iso_week INTEGER, "
                     "deadline_source_state TEXT, deadline_offset_days INTEGER, count INTEGER)");
@@ -559,7 +560,7 @@ TEST_CASE("activity analytics initializer validates metadata and the complete me
         execute(
             db,
             "ALTER TABLE activity_analytics_snapshot RENAME TO activity_analytics_snapshot_old");
-        execute(db, "CREATE TABLE activity_analytics_snapshot("
+        execute(db, "CREATE TABLE analytics.activity_analytics_snapshot("
                     "dataset TEXT, observed_iso_week, metric TEXT, source_revision TEXT, "
                     "source_fingerprint TEXT, observed_date TEXT, complete INTEGER, reason TEXT)");
         execute(db, "INSERT INTO activity_analytics_snapshot SELECT dataset, "
@@ -609,6 +610,42 @@ TEST_CASE("activity analytics initializer validates metadata and the complete me
     }
 }
 
+TEST_CASE("activity analytics initializer moves tables an older build kept in main") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = createFixture(directory, "ssas.db");
+    REQUIRE(ssa::infra::sqlite::SqliteActivityAnalyticsInitializer::initialize(path, 202605,
+                                                                               "2026-02-01")
+                .changed);
+    sqlite3* db = openReadWrite(path);
+    const auto points = scalarInt(db, "SELECT COUNT(*) FROM activity_analytics_point");
+    REQUIRE(points > 0);
+    for (const std::string table :
+         {"activity_analytics_meta", "activity_analytics_snapshot", "activity_analytics_point"}) {
+        execute(db, "CREATE TABLE main." + table + " AS SELECT * FROM analytics." + table);
+    }
+    execute(db, "CREATE INDEX main.idx_activity_analytics_point_lookup ON "
+                "activity_analytics_point(dataset, metric, observed_iso_week)");
+    execute(db, std::string{
+                    ssa::infra::sqlite::SqliteActivityAnalyticsProjection::kDropSidecarTablesSql});
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+    REQUIRE(std::filesystem::remove(
+        ssa::infra::sqlite::SqliteActivityAnalyticsProjection::sidecarPath(path)));
+
+    const auto migrated = ssa::infra::sqlite::SqliteActivityAnalyticsInitializer::initialize(
+        path, 202605, "2026-02-01");
+
+    CHECK_FALSE(migrated.changed);
+    db = openReadWrite(path);
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM main.sqlite_master "
+                        "WHERE name LIKE '%activity_analytics%'") == 0);
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM analytics.activity_analytics_point") == points);
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM analytics.activity_analytics_snapshot") == 6);
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM analytics.sqlite_master WHERE type='index' "
+                        "AND name LIKE 'idx_activity_analytics_point_%'") == 2);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
 TEST_CASE("activity analytics initializer honors cancellation before mutation") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
@@ -621,7 +658,7 @@ TEST_CASE("activity analytics initializer honors cancellation before mutation") 
                       std::system_error);
 
     sqlite3* db = openReadWrite(path);
-    CHECK(scalarInt(db, "SELECT COUNT(*) FROM sqlite_master "
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM analytics.sqlite_master "
                         "WHERE type='table' AND name LIKE 'activity_analytics_%'") == 0);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
@@ -631,7 +668,7 @@ TEST_CASE("activity analytics initializer rolls projection failure back") {
     REQUIRE(directory.isValid());
     const auto path = createFixture(directory, "ssas.db");
     sqlite3* db = openReadWrite(path);
-    execute(db, "CREATE TABLE activity_analytics_point(id INTEGER PRIMARY KEY)");
+    execute(db, "CREATE TABLE analytics.activity_analytics_point(id INTEGER PRIMARY KEY)");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 
     REQUIRE_THROWS_AS(ssa::infra::sqlite::SqliteActivityAnalyticsInitializer::initialize(
@@ -639,11 +676,11 @@ TEST_CASE("activity analytics initializer rolls projection failure back") {
                       ssa::ports::OperationError);
 
     db = openReadWrite(path);
-    CHECK(scalarInt(db, "SELECT COUNT(*) FROM sqlite_master "
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM analytics.sqlite_master "
                         "WHERE type='table' AND name='activity_analytics_point'") == 1);
-    CHECK(scalarInt(db, "SELECT COUNT(*) FROM sqlite_master "
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM analytics.sqlite_master "
                         "WHERE type='table' AND name='activity_analytics_meta'") == 0);
-    CHECK(scalarInt(db, "SELECT COUNT(*) FROM sqlite_master "
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM analytics.sqlite_master "
                         "WHERE type='table' AND name='activity_analytics_snapshot'") == 0);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
@@ -660,7 +697,7 @@ TEST_CASE("activity analytics initializer requires the database write lock") {
                       ssa::ports::OperationError);
 
     sqlite3* db = openReadWrite(path);
-    CHECK(scalarInt(db, "SELECT COUNT(*) FROM sqlite_master "
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM analytics.sqlite_master "
                         "WHERE type='table' AND name LIKE 'activity_analytics_%'") == 0);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }

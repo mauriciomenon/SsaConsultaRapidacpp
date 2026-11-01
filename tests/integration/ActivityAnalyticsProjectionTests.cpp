@@ -65,6 +65,7 @@ namespace {
                     "'2026-02-10','Dentro do Prazo'),"
                     "('202600005','ADM','SMIN-C',202603,'Sol E','Plan E','Exec E',"
                     "'2026-03-01','Dentro do Prazo')");
+        ssa::infra::sqlite::SqliteActivityAnalyticsProjection::attachSidecar(db);
         return db;
     }
 
@@ -147,7 +148,7 @@ TEST_CASE("activity analytics projection rolls schema and points back with its c
     CHECK(result.changed);
     execute(db, "ROLLBACK");
 
-    CHECK(scalarInt(db, "SELECT COUNT(*) FROM sqlite_master "
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM analytics.sqlite_master "
                         "WHERE type='table' AND name LIKE 'activity_analytics_%'") == 0);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
@@ -190,7 +191,7 @@ TEST_CASE("activity analytics projection honors cancellation before mutation") {
     REQUIRE_THROWS_AS(ssa::infra::sqlite::SqliteActivityAnalyticsProjection::capture(
                           db, "ssa_table", captureContext(), stopSource.get_token()),
                       std::system_error);
-    CHECK(scalarInt(db, "SELECT COUNT(*) FROM sqlite_master "
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM analytics.sqlite_master "
                         "WHERE type='table' AND name LIKE 'activity_analytics_%'") == 0);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
@@ -206,7 +207,7 @@ TEST_CASE("activity analytics projection rejects invalid observed dates before m
         REQUIRE_THROWS_AS(ssa::infra::sqlite::SqliteActivityAnalyticsProjection::capture(
                               db, "ssa_table", context),
                           std::invalid_argument);
-        CHECK(scalarInt(db, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' "
+        CHECK(scalarInt(db, "SELECT COUNT(*) FROM analytics.sqlite_master WHERE type='table' "
                             "AND name LIKE 'activity_analytics_%'") == 0);
     }
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
@@ -416,6 +417,7 @@ TEST_CASE("sqlite import publishes canonical rows and analytics in one finish") 
     CHECK(summary.rowsWritten == 1);
     sqlite3* db = nullptr;
     REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    ssa::infra::sqlite::SqliteActivityAnalyticsProjection::attachSidecar(db);
     CHECK(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600101'") == 1);
     CHECK(scalarInt(db, "SELECT COUNT(*) FROM activity_analytics_snapshot "
                         "WHERE observed_iso_week=202605") == 6);
@@ -447,6 +449,10 @@ TEST_CASE("sqlite import fingerprints canonical rows without consolidation moves
     REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
     CHECK(summary.rowsWritten == 1);
     CHECK(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600102'") == 1);
+    // The C++-only analytics live in the sidecar; main keeps the Python schema.
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM sqlite_master "
+                        "WHERE name LIKE '%activity_analytics%'") == 0);
+    ssa::infra::sqlite::SqliteActivityAnalyticsProjection::attachSidecar(db);
     CHECK(scalarInt(db, "SELECT COUNT(*) FROM activity_analytics_snapshot") == 6);
     CHECK(scalarText(db, "SELECT source_fingerprint FROM activity_analytics_snapshot LIMIT 1")
               .size() == 16);

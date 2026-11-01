@@ -572,6 +572,7 @@ namespace ssa::infra::sqlite {
                                 const std::vector<domain::ColumnDef>& columns,
                                 const std::atomic_bool* busyCancellationObserved) {
             dropEmptyConsolidationJournal(db, busyCancellationObserved);
+            SqliteActivityAnalyticsProjection::moveTablesOutOfMain(db, busyCancellationObserved);
             if (tableName == domain::ColumnCatalog::schemaTableName() &&
                 !hasTable(db, tableName, busyCancellationObserved)) {
                 createCanonicalSchema(db, busyCancellationObserved);
@@ -802,6 +803,7 @@ namespace ssa::infra::sqlite {
             }
         }
         SqliteConnection connection(databasePath, SqliteOpenMode::ReadWriteCreate, sqliteBusyWait);
+        SqliteActivityAnalyticsProjection::attachSidecar(connection.handle());
         SqliteWriteTransaction transaction(connection.handle());
         ensureSchemaTables(connection.handle(), tableName, columns, nullptr);
         bootstrapSchema(connection.handle(), tableName, columns, nullptr);
@@ -836,6 +838,7 @@ namespace ssa::infra::sqlite {
               progress(connection.handle(), stopToken), stopToken(std::move(stopToken)),
               columns(configuredColumns), tableName(std::move(tableName)) {
             auto* db = connection.handle();
+            SqliteActivityAnalyticsProjection::attachSidecar(db, busy.cancellationObserved());
             transaction = std::make_unique<SqliteWriteTransaction>(db, busy.cancellationObserved());
             try {
                 std::erase_if(columns, [](const domain::ColumnDef& column) {

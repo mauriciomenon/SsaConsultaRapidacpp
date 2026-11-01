@@ -1,5 +1,6 @@
 #include "domain/ColumnCatalog.h"
 #include "infra/import/SpreadsheetImportWorkflowPort.h"
+#include "infra/sqlite/SqliteActivityAnalyticsProjection.h"
 #include "infra/sqlite/SqliteConnection.h"
 #include "ports/IWorkflowPorts.h"
 
@@ -200,6 +201,7 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
         ssa::infra::sqlite::SqliteConnection connection(
             databasePath, ssa::infra::sqlite::SqliteOpenMode::ReadOnly);
         auto* database = connection.handle();
+        ssa::infra::sqlite::SqliteActivityAnalyticsProjection::attachSidecar(database);
         return {.rows = scalarCount(database, "SELECT COUNT(*) FROM ssa_table"),
                 .snapshots =
                     scalarCount(database, "SELECT COUNT(*) FROM activity_analytics_snapshot "
