@@ -989,6 +989,7 @@ namespace ssa::infra::importing {
         std::string diagnostic;
         bool warning = false;
         bool anySuccess = false;
+        bool anyChange = false;
         bool hadFailure = false;
         bool hadRejection = false;
         std::size_t completedBatchCount = 0;
@@ -1014,6 +1015,7 @@ namespace ssa::infra::importing {
             }
             warning = warning || batchResult.warning;
             anySuccess = anySuccess || batchResult.ok();
+            anyChange = anyChange || batchResult.status == ports::WorkflowStatus::Succeeded;
             hadFailure = hadFailure || batchResult.status == ports::WorkflowStatus::Failed;
             hadRejection = hadRejection || batchResult.status == ports::WorkflowStatus::Rejected;
             if (batchResult.status == ports::WorkflowStatus::Canceled ||
@@ -1031,8 +1033,10 @@ namespace ssa::infra::importing {
                     totalSummary));
             }
         }
+        // Batches that only read unchanged workbooks report NoChanges, as a single batch does.
         const auto status = hadFailure   ? ports::WorkflowStatus::Failed
-                            : anySuccess ? ports::WorkflowStatus::Succeeded
+                            : anyChange  ? ports::WorkflowStatus::Succeeded
+                            : anySuccess ? ports::WorkflowStatus::NoChanges
                                          : ports::WorkflowStatus::Rejected;
         warning = warning || hadFailure || hadRejection;
         return complete(
