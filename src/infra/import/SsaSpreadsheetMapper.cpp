@@ -57,7 +57,8 @@ namespace ssa::infra::importing {
                         saved = std::to_string(integer);
                     }
                 } else if (key == "derivada_de") {
-                    saved = Policy::normalizeNumber(saved);
+                    // The stored value: Python keeps derivada_de only under normalize_strict.
+                    saved = Policy::normalizeStrictNumber(saved);
                 }
                 const bool missing = cell.kind == Kind::Missing;
                 if (((missing || cell.value.empty()) && saved.empty()) ||

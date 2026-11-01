@@ -32,6 +32,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   (tamanho, data e identidade). Arquivo alterado durante a leitura, ou aberto com bloqueio
   exclusivo (`source_in_use`), fica na pasta e e importado na proxima rodada; arquivo
   aberto no Excel e lido e aceito so se duas leituras forem identicas.
+- Importacao: `derivada_de` invalido (inclusive ano fora de 1980-2050) fica vazio e so essa
+  derivacao e descartada; numero de SSA relacionada invalido fica como texto. O arquivo nao e
+  mais recusado por isso, como no Python.
 - Importacao: celula de duracao do Excel (formato `[h]:mm:ss`) e gravada como o Excel
   mostra, em horas totais ("25:02:03"), como no Python.
 - Importacao: `data_cadastro` vazia recebe a primeira data entre `desde`, `desde_1`,

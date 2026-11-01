@@ -1283,16 +1283,21 @@ namespace ssa::domain {
             issue != ImportedRowIssue::None) {
             return issue;
         }
+        // As the Python storage: an invalid derivada_de (normalize_strict) drops only that edge,
+        // and an invalid related SSA keeps its text; neither rejects the row.
+        if (const auto parent = row.find("derivada_de"); parent != row.end()) {
+            if (auto reference = normalizeStrictNumber(parent->second); reference.empty()) {
+                row.erase(parent);
+            } else {
+                parent->second = std::move(reference);
+            }
+        }
         for (auto& [key, value] : row) {
-            if ((key != "derivada_de" && !key.starts_with("numero_ssa_relacionada_")) ||
-                value.empty()) {
-                continue;
+            if (key.starts_with("numero_ssa_relacionada_")) {
+                if (auto reference = normalizeNumber(value); !reference.empty()) {
+                    value = std::move(reference);
+                }
             }
-            auto reference = normalizeNumber(value);
-            if (reference.empty()) {
-                return ImportedRowIssue::InvalidReference;
-            }
-            value = std::move(reference);
         }
         long long parsed = 0;
         for (const auto& [key, value] : row) {

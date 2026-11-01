@@ -3812,6 +3812,47 @@ TEST_CASE("rescan materializes the derivadas sheets after the commit as the Pyth
                        "FROM ssa_derivada_sync_run") == "db_field,sheet_derivadas:ok:1");
 }
 
+TEST_CASE("an invalid derivada_de drops only that edge as the Python import") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto inputDirectory = root / "docs_entrada";
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(inputDirectory);
+    std::filesystem::create_directories(dbPath.parent_path());
+    ssa::infra::sqlite::SqliteSsaImportWriter::createEmpty(dbPath, importColumns());
+    const auto ssaRow = [](const int number, const std::string& ssa, const std::string& parent) {
+        const auto n = std::to_string(number);
+        const auto a = "A" + n;
+        const auto b = "B" + n;
+        const auto c = "C" + n;
+        const auto d = "D" + n;
+        return row(number, {inlineCell(a.c_str(), ssa), inlineCell(b.c_str(), "Item " + ssa),
+                            inlineCell(c.c_str(), "2026-07-01"), inlineCell(d.c_str(), parent)});
+    };
+    writeWorkbook(inputDirectory / "Consulta SSA.xlsx",
+                  row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
+                          inlineCell("C1", "Data de emissao"), inlineCell("D1", "Derivada de")}) +
+                      ssaRow(2, "202600901", "") + ssaRow(3, "202600902", "202600901") +
+                      ssaRow(4, "202600903", "ABC") + ssaRow(5, "202600904", "197912345"));
+    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
+                                                              importColumns(), false);
+
+    const auto result = port.rescan({ssa::ports::RescanMode::Full});
+
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(result.ok());
+    ssa::infra::sqlite::SqliteConnection verification(dbPath);
+    REQUIRE(scalarText(verification.handle(),
+                       "SELECT group_concat(numero_ssa || ':' || COALESCE(derivada_de, '-'), ';') "
+                       "FROM (SELECT * FROM ssa_table ORDER BY numero_ssa)") ==
+            "202600901:-;202600902:202600901;202600903:-;202600904:-");
+    REQUIRE(scalarText(verification.handle(),
+                       "SELECT group_concat(parent_ssa || '>' || child_ssa) "
+                       "FROM ssa_derivada_matrix WHERE active = 1") == "202600901>202600902");
+}
+
 TEST_CASE("mixed external import writes one derivadas sync run as the Python round") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
@@ -4338,7 +4379,7 @@ TEST_CASE("external import resolves an SSA repeated in one workbook by content")
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
-TEST_CASE("external import rejects a malformed related SSA through the full workflow") {
+TEST_CASE("external import keeps a malformed related SSA as text as the Python import") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
 
@@ -4360,20 +4401,12 @@ TEST_CASE("external import rejects a malformed related SSA through the full work
 
     const auto result = port.importExternalFiles({.files = {source}});
 
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Failed);
-    REQUIRE(result.message.find("failed=1") != std::string::npos);
-    REQUIRE(result.diagnostic.find("invalid SSA reference in import batch") != std::string::npos);
-    REQUIRE(result.importSummary.has_value());
-    REQUIRE(result.importSummary->failed == 1);
-    REQUIRE(result.importSummary->files.front().reason == "operation_failed");
-    REQUIRE(std::filesystem::exists(source));
-    REQUIRE_FALSE(std::filesystem::exists(inputDirectory / "processadas"));
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
-    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND "
-                          "name='ssa_table'") == 0);
-    REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
-    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
+    ssa::infra::sqlite::SqliteConnection verification(dbPath);
+    REQUIRE(scalarText(verification.handle(), "SELECT numero_ssa_relacionada_1 FROM ssa_table "
+                                              "WHERE numero_ssa = '202600719'") == "INVALID-REF");
 }
 
 TEST_CASE("full rescan removes the working copy a killed rescan left next to the database") {
@@ -6608,8 +6641,9 @@ TEST_CASE("sqlite import normalizes formatted references before inserting rows")
     REQUIRE(summary.rowsWritten == 2);
     sqlite3* db = nullptr;
     REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
-    REQUIRE(scalarText(db, "SELECT derivada_de FROM ssa_table WHERE numero_ssa='202600525'") ==
-            "202600524");
+    // Python normalize_strict: a dash before ".0" is not a decimal artifact, so no edge.
+    REQUIRE(scalarText(db, "SELECT COALESCE(derivada_de, '<null>') FROM ssa_table "
+                           "WHERE numero_ssa='202600525'") == "<null>");
     REQUIRE(scalarText(db, "SELECT numero_ssa_relacionada_1 FROM ssa_table WHERE "
                            "numero_ssa='202600525'") == "202600524");
     REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
@@ -11008,7 +11042,7 @@ TEST_CASE("import run warns about an open row newer than a stored terminal row")
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
-TEST_CASE("import run rejects a file with an invalid row before it joins the run") {
+TEST_CASE("import run keeps a file with an invalid related SSA in the run as Python") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
@@ -11035,16 +11069,15 @@ TEST_CASE("import run rejects a file with an invalid row before it joins the run
         {.files = reversed ? std::vector{valid, broken} : std::vector{broken, valid}});
 
     INFO(result.message);
-    REQUIRE(result.importSummary.has_value());
-    const auto& rejected = fileResultNamed(*result.importSummary, broken.filename().string());
-    REQUIRE(rejected.status == ssa::ports::ImportFileStatus::Failed);
-    REQUIRE(rejected.reason == "operation_failed");
-    REQUIRE(fileResultNamed(*result.importSummary, valid.filename().string()).status ==
-            ssa::ports::ImportFileStatus::Applied);
-    REQUIRE(result.diagnostic.find("invalid SSA reference in import batch") != std::string::npos);
+    REQUIRE(result.ok());
     sqlite3* db = nullptr;
     REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
-    REQUIRE(ssaTableDump(db) == "202600911|ADM|Fixed|SSA_15-07-2026_0900AM.xlsx");
+    // The newer file wins 202600911; the other row of the older file is imported too.
+    REQUIRE(scalarText(db, "SELECT group_concat(numero_ssa || '|' || descricao_ssa || '|' || "
+                           "arquivo_origem, ';') FROM (SELECT * FROM ssa_table "
+                           "ORDER BY numero_ssa)") ==
+            "202600911|Fixed|SSA_15-07-2026_0900AM.xlsx;"
+            "202600912|Valid but in the broken file|SSA_14-07-2026_0900AM.xlsx");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
