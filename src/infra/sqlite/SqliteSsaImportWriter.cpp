@@ -745,8 +745,8 @@ namespace ssa::infra::sqlite {
                                           ? std::string{}
                                           : domain::SsaImportPolicy::normalizeNumber(raw);
                     if (!trimmed.empty() && normalized.empty()) {
-                        throw ports::OperationError("Falha ao validar referencias SSA existentes",
-                                                    "invalid SSA reference in existing database");
+                        // Python stores an invalid related SSA as text: keep it.
+                        normalized = raw;
                     }
                     requiresStorageNormalization =
                         requiresStorageNormalization ||

@@ -27,9 +27,6 @@ namespace ssa::infra::importing {
         case Issue::InvalidNumber:
             throw ports::OperationError("Falha ao validar identificador SSA importado",
                                         "invalid SSA number in import batch");
-        case Issue::InvalidReference:
-            throw ports::OperationError("Falha ao validar referencia SSA importada",
-                                        "invalid SSA reference in import batch");
         case Issue::InvalidInteger:
             throw ports::OperationError("Falha ao validar valor numerico importado",
                                         "invalid integer value in import batch");

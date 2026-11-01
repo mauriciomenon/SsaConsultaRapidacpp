@@ -97,7 +97,7 @@ namespace ssa::domain {
         [[nodiscard]] static bool isOpenAfterTerminal(const Values& open, const Values& terminal);
         [[nodiscard]] static SourceProfile classifySourceProfile(const std::string& filename);
         [[nodiscard]] static RowValidationIssue validateRow(const Values& row);
-        enum class ImportedRowIssue { None, InvalidNumber, InvalidReference, InvalidInteger };
+        enum class ImportedRowIssue { None, InvalidNumber, InvalidInteger };
         // Header presence is required: an absent row key can also mean an empty cell.
         [[nodiscard]] static ImportedRowIssue normalizeImportedCounts(Values& row,
                                                                       bool hasReprogrammingColumn);
