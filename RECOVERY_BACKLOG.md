@@ -19,9 +19,10 @@ Status: ABERTO | EM ANDAMENTO | FEITO | BLOQUEADO (motivo). Ordem aprovada: P1, 
 | P7 | medio | Desvios conhecidos de ssa_event_records (marcador nao ASCII, celula de erro, UPDATE com banco real) | ABERTO | - | - |
 | P8 | medio | Limpeza: 3 copias de executeSql; std::regex no parser de data | ABERTO | - | - |
 | P9 | medio | Desempenho: rescan 437 de ~2,3 para ~3,5 min apos S2/S3/S1c; medir antes de otimizar | ABERTO | - | - |
-| P10 | longo | Busca geral com FTS5 (L2) | ABERTO | - | - |
+| P10 | longo | Busca geral com FTS5 (L2) | BLOQUEADO (decisao: arquivo `.search.db` separado) | - | Codex 2026-11-01: sqlite do vcpkg sem FTS5 (precisa feature fts5); FTS5 trigram em arquivo separado mantem o banco igual ao Python; base real 98.567 linhas: LIKE 284-439 ms, trigram + LIKE de conferencia 6-20 ms (14x a 76x); indice leva 24 s e 250 MiB |
 | P11 | longo | Pacote Arch de volta ao release (RELEASE-ARCH) | ABERTO | - | - |
 | P12 | longo | Teste de paridade Python x C++ automatico no CI | ABERTO | - | - |
+| P14 | curto | Fidelidade do banco (decisao unica pedida pela sessao Python: U1, U2, U3, R8). R8 medido 2026-11-01, uma planilha por variante: C++ recusa a planilha inteira por qualquer linha invalida; Python mantem linha sem descricao (NULL) e com semana invalida; sem data valida o Python preenche data_cadastro por fallback (desde, desde_1, data_inicio_programada, data_programacao) e so descarta a linha se todos estiverem vazios; sem numero recusa nos dois. U2: celula de erro do Excel (`t="e"`) o C++ grava o texto, o Python NULL (patch pronto em scratchpad ext/error_cells_null.patch, segurado). U3: 44 SSAs das 437 com data_cadastro vinda do fallback nos dois apps. U1: arquivo identico em processadas vira nome__1 | BLOQUEADO (decisao do usuario) | - | casos s2/val_*, caseErr2 |
 | P13 | longo | L6 (LIMIT/OFFSET int64), L7 (SELECT * nos detalhes), UX-TABLE (linhas grossas) | ABERTO | - | - |
 
 Notas P2 (2026-11-01):
