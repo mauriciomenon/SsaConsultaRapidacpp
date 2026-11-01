@@ -17,6 +17,12 @@
   ou objeto aborta a rodada; numero SSA nao inteiro falha so em aba com marcador; ramo de marcador
   estrutural do Python nao portado. Caminho UPDATE (evento repetido com data mais nova) so em
   teste unitario.
+- [FEITO] S1c: activity_analytics_* em `<stem>.analytics.db` (ATTACH). dump_db2 do banco inteiro
+  (tabelas, sqlite_master, user_version) identico ao Python em docs_base e docs_full.
+- [PENDING] S1c: limpar dados nao zera o arquivo de analytics (so remove linhas sem numero SSA,
+  que os graficos nao contam); importar banco pela configuracao inicial nao leva o arquivo de
+  analytics da origem (semana atual recalculada); com o banco em WAL os dois arquivos fazem
+  commit separado (snapshot da semana pode ficar uma importacao atras ate a proxima captura).
 - [PENDING] Falha do sync de derivadas no rescan completo publica o banco com aviso; no
   Python o erro e critico. Decidir se o C++ deve recusar a publicacao.
 - [PENDING] Tres copias de `executeSql` (SqliteSsaImportWriter, SqliteDerivedCountSummary,

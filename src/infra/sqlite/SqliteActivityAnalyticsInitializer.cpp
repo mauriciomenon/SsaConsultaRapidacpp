@@ -27,7 +27,8 @@ namespace ssa::infra::sqlite {
                 db,
                 "SELECT SUM(name='activity_analytics_meta'), "
                 "SUM(name='activity_analytics_snapshot'), "
-                "SUM(name='activity_analytics_point') FROM sqlite_master WHERE type='table' "
+                "SUM(name='activity_analytics_point') FROM analytics.sqlite_master WHERE "
+                "type='table' "
                 "AND name IN ('activity_analytics_meta', 'activity_analytics_snapshot', "
                 "'activity_analytics_point')",
                 busyCancellationObserved);
@@ -245,7 +246,11 @@ namespace ssa::infra::sqlite {
         SqliteConnection connection(dbPath, SqliteOpenMode::ReadWrite);
         SqliteBusyHandler busy(connection.handle(), stopToken);
         SqliteProgressHandler progress(connection.handle(), stopToken);
+        SqliteActivityAnalyticsProjection::attachSidecar(connection.handle(),
+                                                         busy.cancellationObserved());
         SqliteWriteTransaction transaction(connection.handle(), busy.cancellationObserved());
+        SqliteActivityAnalyticsProjection::moveTablesOutOfMain(connection.handle(),
+                                                               busy.cancellationObserved());
         throwIfCanceled(stopToken);
         diagnostics::traceStartupEvent("analytics_classify_start", "thread=gui");
         const auto baselineState =

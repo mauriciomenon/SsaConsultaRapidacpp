@@ -3,6 +3,7 @@
 #include "domain/ColumnCatalog.h"
 #include "infra/import/ImportFileConsolidator.h"
 #include "infra/import/SpreadsheetImportWorkflowPort.h"
+#include "infra/sqlite/SqliteActivityAnalyticsProjection.h"
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteDatabaseBackup.h"
 #include "infra/sqlite/SqliteDatabaseValidator.h"
@@ -289,6 +290,10 @@ namespace ssa::infra::importing {
                     return complete({false, "Configuracao de dados cancelada", {}, databasePath});
                 }
 
+                // An analytics sidecar without its database belongs to a removed one; the new
+                // database starts without it and the next start of the app builds it again.
+                std::filesystem::remove(
+                    sqlite::SqliteActivityAnalyticsProjection::sidecarPath(databasePath));
                 // The processed copies reach the project tree only together with the database.
                 std::vector<std::filesystem::path> movedCopies;
                 const auto failWithoutCopies = [&](ports::DataSetupResult result) {

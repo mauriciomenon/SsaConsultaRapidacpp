@@ -13,6 +13,7 @@
 #include "infra/import/SsaSpreadsheetMapper.h"
 #include "infra/import/XlsxPackage.h"
 #include "infra/import/XlsxWorkbookReader.h"
+#include "infra/sqlite/SqliteActivityAnalyticsProjection.h"
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteDatabaseValidator.h"
 #include "infra/sqlite/SqliteDerivadasPort.h"
@@ -3245,6 +3246,9 @@ TEST_CASE("spreadsheet import workflow stages xlsx and writes sqlite rows") {
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
     REQUIRE(scalarText(db, "SELECT setor_executor FROM ssa_table WHERE numero_ssa='202600001'") ==
             "MEL1");
+    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM sqlite_master "
+                          "WHERE name LIKE '%activity_analytics%'") == 0);
+    ssa::infra::sqlite::SqliteActivityAnalyticsProjection::attachSidecar(db);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM activity_analytics_snapshot") == 6);
     const auto analyticsRevision =
         scalarText(db, "SELECT active_source_revision FROM activity_analytics_meta");
@@ -3279,8 +3283,9 @@ TEST_CASE("spreadsheet import workflow rolls analytics failure back before commi
 
     sqlite3* db = nullptr;
     REQUIRE(sqlite3_open(databasePath.string().c_str(), &db) == SQLITE_OK);
-    REQUIRE(sqlite3_exec(db, "CREATE TABLE activity_analytics_point(broken TEXT)", nullptr, nullptr,
-                         nullptr) == SQLITE_OK);
+    ssa::infra::sqlite::SqliteActivityAnalyticsProjection::attachSidecar(db);
+    REQUIRE(sqlite3_exec(db, "CREATE TABLE analytics.activity_analytics_point(broken TEXT)",
+                         nullptr, nullptr, nullptr) == SQLITE_OK);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 
     ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, databasePath,
@@ -3298,11 +3303,14 @@ TEST_CASE("spreadsheet import workflow rolls analytics failure back before commi
     REQUIRE(sqlite3_open(databasePath.string().c_str(), &db) == SQLITE_OK);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600901'") == 0);
-    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM sqlite_master WHERE "
+    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM sqlite_master "
+                          "WHERE name LIKE '%activity_analytics%'") == 0);
+    ssa::infra::sqlite::SqliteActivityAnalyticsProjection::attachSidecar(db);
+    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM analytics.sqlite_master WHERE "
                           "name='activity_analytics_snapshot'") == 0);
-    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM sqlite_master WHERE "
+    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM analytics.sqlite_master WHERE "
                           "name='activity_analytics_meta'") == 0);
-    REQUIRE(scalarText(db, "SELECT sql FROM sqlite_master WHERE "
+    REQUIRE(scalarText(db, "SELECT sql FROM analytics.sqlite_master WHERE "
                            "name='activity_analytics_point'")
                 .find("broken TEXT") != std::string::npos);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
@@ -8809,6 +8817,50 @@ TEST_CASE("spreadsheet import workflow full rescan replaces existing rows") {
     // Like the Python app's new database: the second full rescan restarts ids and sequence.
     REQUIRE(scalarInt(db, "SELECT id FROM ssa_table") == 1);
     REQUIRE(scalarInt(db, "SELECT seq FROM sqlite_sequence WHERE name='ssa_table'") == 1);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
+TEST_CASE("full rescan publishes the analytics sidecar with the database") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto inputDirectory = root / "docs_entrada";
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(inputDirectory);
+    std::filesystem::create_directories(dbPath.parent_path());
+    const auto header =
+        row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
+                inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")});
+    writeWorkbook(inputDirectory / "first.xlsx",
+                  header + row(2, {inlineCell("A2", "202600020"), inlineCell("B2", "SPG"),
+                                   inlineCell("C2", "Primeira"), inlineCell("D2", "2026-07-01")}));
+    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
+                                                              importColumns());
+    const auto first = port.rescan({ssa::ports::RescanMode::Full});
+    INFO(first.message);
+    INFO(first.diagnostic);
+    REQUIRE(first.ok());
+    writeWorkbook(inputDirectory / "second.xlsx",
+                  header + row(2, {inlineCell("A2", "202600021"), inlineCell("B2", "APG"),
+                                   inlineCell("C2", "Segunda"), inlineCell("D2", "2026-07-02")}));
+
+    const auto second = port.rescan({ssa::ports::RescanMode::Full});
+
+    INFO(second.diagnostic);
+    REQUIRE(second.ok());
+    sqlite3* db = nullptr;
+    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 2);
+    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM sqlite_master "
+                          "WHERE name LIKE '%activity_analytics%'") == 0);
+    ssa::infra::sqlite::SqliteActivityAnalyticsProjection::attachSidecar(db);
+    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM activity_analytics_snapshot") == 6);
+    // The published analytics describe the published rows, not the first rescan.
+    REQUIRE(scalarText(db, "SELECT source_fingerprint FROM activity_analytics_snapshot "
+                           "WHERE metric='pending'") ==
+            ssa::infra::sqlite::SqliteActivityAnalyticsProjection::canonicalSourceFingerprint(
+                db, "ssa_table"));
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 

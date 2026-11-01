@@ -5,6 +5,7 @@
 #include "infra/import/SourceFileCapture.h"
 #include "infra/import/SsaSpreadsheetMapper.h"
 #include "infra/import/XlsxWorkbookReader.h"
+#include "infra/sqlite/SqliteActivityAnalyticsProjection.h"
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteDatabaseBackup.h"
 #include "infra/sqlite/SqliteDatabaseWriteLock.h"
@@ -331,11 +332,20 @@ namespace ssa::infra::importing {
                 throw ports::OperationError(safeMessage, std::string{operation} +
                                                              " failed: source database missing");
             }
-            sqlite::backupSqliteDatabase(
-                source, destination, stopToken, busyWait,
-                {safeMessage, operation,
-                 publication ? "sqlite backup publication init" : "sqlite backup copy init"},
-                publication ? snapshotLocked : nullptr);
+            const sqlite::SqliteBackupMessages messages{
+                safeMessage, operation,
+                publication ? "sqlite backup publication init" : "sqlite backup copy init"};
+            // The analytics sidecar travels with its database, ahead of it: when the sidecar
+            // cannot be published the database stays untouched. A source without one has no
+            // analytics to carry.
+            const auto sidecar = sqlite::SqliteActivityAnalyticsProjection::sidecarPath(source);
+            if (std::filesystem::exists(sidecar)) {
+                sqlite::backupSqliteDatabase(
+                    sidecar, sqlite::SqliteActivityAnalyticsProjection::sidecarPath(destination),
+                    stopToken, busyWait, messages);
+            }
+            sqlite::backupSqliteDatabase(source, destination, stopToken, busyWait, messages,
+                                         publication ? snapshotLocked : nullptr);
         }
 
         std::unique_ptr<QLockFile> acquireImportLock(const std::filesystem::path& path,
