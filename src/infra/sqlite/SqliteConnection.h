@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <stop_token>
 #include <string>
+#include <string_view>
 
 namespace ssa::infra::sqlite {
 
@@ -115,8 +116,11 @@ namespace ssa::infra::sqlite {
     };
 
     // Runs every statement of a script (sqlite3_exec). A cancel observed by SQLite surfaces as
-    // operation_canceled, any other error as ports::OperationError.
+    // operation_canceled, any other error as ports::OperationError(userMessage) whose diagnostic
+    // starts with `operation`.
     void executeSqlScript(sqlite3* db, const std::string& script,
-                          const std::atomic_bool* busyCancellationObserved = nullptr);
+                          const std::atomic_bool* busyCancellationObserved = nullptr,
+                          std::string_view operation = "sqlite script",
+                          const char* userMessage = "Falha ao atualizar o banco de dados");
 
 } // namespace ssa::infra::sqlite

@@ -40,29 +40,6 @@ namespace ssa::infra::sqlite {
         constexpr std::string_view kConsolidationJournalTable = "ssa_import_consolidation_journal";
         constexpr std::string_view kFileSavepoint = "ssa_import_file";
 
-        void executeSql(sqlite3* db, const std::string& sql,
-                        const std::atomic_bool* busyCancellationObserved = nullptr) {
-            char* error = nullptr;
-            const int rc = sqlite3_exec(db, sql.c_str(), nullptr, nullptr, &error);
-            const bool busyCanceled = (rc == SQLITE_BUSY || rc == SQLITE_LOCKED) &&
-                                      busyCancellationObserved != nullptr &&
-                                      busyCancellationObserved->load(std::memory_order_relaxed);
-            if (rc == SQLITE_INTERRUPT || busyCanceled) {
-                sqlite3_free(error);
-                throw std::system_error(std::make_error_code(std::errc::operation_canceled),
-                                        "sqlite import canceled");
-            }
-            if (rc != SQLITE_OK) {
-                const std::string message = error == nullptr ? sqlite3_errmsg(db) : error;
-                sqlite3_free(error);
-                throw ports::OperationError(
-                    "Falha ao atualizar o banco de dados",
-                    "sqlite import command failed: rc=" + std::to_string(rc) + " extended_rc=" +
-                        std::to_string(sqlite3_extended_errcode(db)) + " message=" + message);
-            }
-            sqlite3_free(error);
-        }
-
         // True when the database still carries the stamp older C++ builds wrote.
         bool usesLegacySchemaVersion(sqlite3* db,
                                      const std::atomic_bool* busyCancellationObserved = nullptr) {
@@ -101,28 +78,29 @@ namespace ssa::infra::sqlite {
             }
             // A CRLF checkout must not change the stored DDL text.
             const auto script = file.readAll().replace("\r", "");
-            executeSql(db, script.toStdString(), busyCancellationObserved);
+            executeSqlScript(db, script.toStdString(), busyCancellationObserved);
             // Same statement as the Python import. valores_originais follows on the first real
             // write (here and in Python), so its ALTER comes after this one in both apps.
-            executeSql(db, "ALTER TABLE ssa_table ADD COLUMN \"data_arquivo_origem\" TEXT",
-                       busyCancellationObserved);
+            executeSqlScript(db, "ALTER TABLE ssa_table ADD COLUMN \"data_arquivo_origem\" TEXT",
+                             busyCancellationObserved);
         }
 
         // A full rescan starts from the canonical schema as the Python app starts from a new
         // file: ids and sequences restart and this run rebuilds every derived table.
         void recreateCanonicalSchema(sqlite3* db,
                                      const std::atomic_bool* busyCancellationObserved) {
-            executeSql(db,
-                       "DROP VIEW IF EXISTS ssas; DROP VIEW IF EXISTS ssa_chamados; "
-                       "DROP TABLE IF EXISTS ssa_table; DROP TABLE IF EXISTS ssa_event_records; "
-                       "DROP TABLE IF EXISTS ssa_table_derived_counts; "
-                       "DROP TABLE IF EXISTS ssa_table_derived_counts_meta; "
-                       "DROP TABLE IF EXISTS ssa_derivada_matrix; "
-                       "DROP TABLE IF EXISTS ssa_derivada_source; "
-                       "DROP TABLE IF EXISTS ssa_derivada_closure; "
-                       "DROP TABLE IF EXISTS ssa_derivada_summary; "
-                       "DROP TABLE IF EXISTS ssa_derivada_sync_run",
-                       busyCancellationObserved);
+            executeSqlScript(
+                db,
+                "DROP VIEW IF EXISTS ssas; DROP VIEW IF EXISTS ssa_chamados; "
+                "DROP TABLE IF EXISTS ssa_table; DROP TABLE IF EXISTS ssa_event_records; "
+                "DROP TABLE IF EXISTS ssa_table_derived_counts; "
+                "DROP TABLE IF EXISTS ssa_table_derived_counts_meta; "
+                "DROP TABLE IF EXISTS ssa_derivada_matrix; "
+                "DROP TABLE IF EXISTS ssa_derivada_source; "
+                "DROP TABLE IF EXISTS ssa_derivada_closure; "
+                "DROP TABLE IF EXISTS ssa_derivada_summary; "
+                "DROP TABLE IF EXISTS ssa_derivada_sync_run",
+                busyCancellationObserved);
             createCanonicalSchema(db, busyCancellationObserved);
         }
 
@@ -148,18 +126,18 @@ namespace ssa::infra::sqlite {
 
         void ensureConsolidationJournalSchema(
             sqlite3* db, const std::atomic_bool* busyCancellationObserved = nullptr) {
-            executeSql(db, createConsolidationJournalSql(), busyCancellationObserved);
+            executeSqlScript(db, createConsolidationJournalSql(), busyCancellationObserved);
             if (!consolidationJournalHasColumn(db, "source_identity", busyCancellationObserved)) {
-                executeSql(db,
-                           "ALTER TABLE ssa_import_consolidation_journal "
-                           "ADD COLUMN source_identity TEXT",
-                           busyCancellationObserved);
+                executeSqlScript(db,
+                                 "ALTER TABLE ssa_import_consolidation_journal "
+                                 "ADD COLUMN source_identity TEXT",
+                                 busyCancellationObserved);
             }
             if (!consolidationJournalHasColumn(db, "source_size", busyCancellationObserved)) {
-                executeSql(db,
-                           "ALTER TABLE ssa_import_consolidation_journal "
-                           "ADD COLUMN source_size INTEGER",
-                           busyCancellationObserved);
+                executeSqlScript(db,
+                                 "ALTER TABLE ssa_import_consolidation_journal "
+                                 "ADD COLUMN source_size INTEGER",
+                                 busyCancellationObserved);
             }
         }
 
@@ -178,8 +156,8 @@ namespace ssa::infra::sqlite {
                     return;
                 }
             }
-            executeSql(db, "DROP TABLE " + std::string{kConsolidationJournalTable},
-                       busyCancellationObserved);
+            executeSqlScript(db, "DROP TABLE " + std::string{kConsolidationJournalTable},
+                             busyCancellationObserved);
         }
 
         std::filesystem::path journalPath(const std::string& value) {
@@ -335,10 +313,10 @@ namespace ssa::infra::sqlite {
                 return;
             }
             if (hasNamedIndex(db, tableName, indexName, busyCancellationObserved)) {
-                executeSql(db, "DROP INDEX " + query::quoteTableIdentifier(indexName),
-                           busyCancellationObserved);
+                executeSqlScript(db, "DROP INDEX " + query::quoteTableIdentifier(indexName),
+                                 busyCancellationObserved);
             }
-            executeSql(db, createSql, busyCancellationObserved);
+            executeSqlScript(db, createSql, busyCancellationObserved);
         }
 
         void ensureStatusLastIndex(sqlite3* db, const std::string& tableName,
@@ -393,8 +371,8 @@ namespace ssa::infra::sqlite {
                                              const std::atomic_bool* busyCancellationObserved) {
             for (const auto& indexName : legacyDirtyCanonicalIndexNames(tableName)) {
                 if (hasNamedIndex(db, tableName, indexName, busyCancellationObserved)) {
-                    executeSql(db, "DROP INDEX " + query::quoteTableIdentifier(indexName),
-                               busyCancellationObserved);
+                    executeSqlScript(db, "DROP INDEX " + query::quoteTableIdentifier(indexName),
+                                     busyCancellationObserved);
                 }
             }
         }
@@ -403,8 +381,8 @@ namespace ssa::infra::sqlite {
                                       const std::atomic_bool* busyCancellationObserved) {
             const auto indexName = legacySsaNumberIndexName(tableName);
             if (hasNamedIndex(db, tableName, indexName, busyCancellationObserved)) {
-                executeSql(db, "DROP INDEX " + query::quoteTableIdentifier(indexName),
-                           busyCancellationObserved);
+                executeSqlScript(db, "DROP INDEX " + query::quoteTableIdentifier(indexName),
+                                 busyCancellationObserved);
             }
         }
 
@@ -428,15 +406,16 @@ namespace ssa::infra::sqlite {
                 db, tableName, uniqueIndexName, uniqueIndexSql, busyCancellationObserved);
             if (!hasTrustedUniqueIndex &&
                 hasNamedIndex(db, tableName, uniqueIndexName, busyCancellationObserved)) {
-                executeSql(db, "DROP INDEX " + query::quoteTableIdentifier(uniqueIndexName),
-                           busyCancellationObserved);
+                executeSqlScript(db, "DROP INDEX " + query::quoteTableIdentifier(uniqueIndexName),
+                                 busyCancellationObserved);
             }
             if (!hasTrustedUniqueIndex) {
                 dropLegacySsaNumberIndex(db, tableName, busyCancellationObserved);
                 const auto ledgerIndexName = dirtyCanonicalLedgerIndexName(tableName);
                 if (hasNamedIndex(db, tableName, ledgerIndexName, busyCancellationObserved)) {
-                    executeSql(db, "DROP INDEX " + query::quoteTableIdentifier(ledgerIndexName),
-                               busyCancellationObserved);
+                    executeSqlScript(db,
+                                     "DROP INDEX " + query::quoteTableIdentifier(ledgerIndexName),
+                                     busyCancellationObserved);
                 }
                 dropLegacyDirtyCanonicalIndexes(db, tableName, busyCancellationObserved);
                 return true;
@@ -577,7 +556,7 @@ namespace ssa::infra::sqlite {
                 !hasTable(db, tableName, busyCancellationObserved)) {
                 createCanonicalSchema(db, busyCancellationObserved);
             }
-            executeSql(db, createTableSql(tableName, columns), busyCancellationObserved);
+            executeSqlScript(db, createTableSql(tableName, columns), busyCancellationObserved);
             ensureDerivedCountSummary(db, tableName, columns, busyCancellationObserved);
         }
 
@@ -595,13 +574,13 @@ namespace ssa::infra::sqlite {
             // Older C++ builds added these; the shared schema indexes the same columns.
             for (const auto column : {"situacao", "setor_executor", "derivada_de",
                                       "semana_programada", "semana_executada"}) {
-                executeSql(db,
-                           "DROP INDEX IF EXISTS " +
-                               query::quoteTableIdentifier("idx_" + tableName + "_" + column),
-                           busyCancellationObserved);
+                executeSqlScript(db,
+                                 "DROP INDEX IF EXISTS " +
+                                     query::quoteTableIdentifier("idx_" + tableName + "_" + column),
+                                 busyCancellationObserved);
             }
             if (resetLegacySchemaVersion) {
-                executeSql(db, "PRAGMA user_version = 0", busyCancellationObserved);
+                executeSqlScript(db, "PRAGMA user_version = 0", busyCancellationObserved);
             }
         }
 
@@ -693,10 +672,10 @@ namespace ssa::infra::sqlite {
             }
             selectSql += " FROM " + query::quoteTableIdentifier(tableName) + " WHERE " +
                          dirtyCanonicalPredicate(columns);
-            executeSql(db,
-                       "CREATE TEMP TABLE ssa_import_normalized_numbers (normalized TEXT "
-                       "PRIMARY KEY NOT NULL)",
-                       busyCancellationObserved);
+            executeSqlScript(db,
+                             "CREATE TEMP TABLE ssa_import_normalized_numbers (normalized TEXT "
+                             "PRIMARY KEY NOT NULL)",
+                             busyCancellationObserved);
             SqliteStatement seen(
                 db, "INSERT OR IGNORE INTO ssa_import_normalized_numbers(normalized) VALUES(?)",
                 busyCancellationObserved);
@@ -850,8 +829,9 @@ namespace ssa::infra::sqlite {
                     recreateCanonicalSchema(db, busy.cancellationObserved());
                 } else if (replaceAll) {
                     dropLegacySsaNumberIndex(db, this->tableName, busy.cancellationObserved());
-                    executeSql(db, "DELETE FROM " + query::quoteTableIdentifier(this->tableName),
-                               busy.cancellationObserved());
+                    executeSqlScript(db,
+                                     "DELETE FROM " + query::quoteTableIdentifier(this->tableName),
+                                     busy.cancellationObserved());
                 } else {
                     if (normalizeExistingSsaNumbersIfNeeded(db, this->tableName, columns,
                                                             busy.cancellationObserved())) {
@@ -931,8 +911,8 @@ namespace ssa::infra::sqlite {
                 throw std::logic_error("sqlite import file scope is already open");
             }
             throwIfCanceled(stopToken);
-            executeSql(connection.handle(), "SAVEPOINT " + std::string{kFileSavepoint},
-                       busy.cancellationObserved());
+            executeSqlScript(connection.handle(), "SAVEPOINT " + std::string{kFileSavepoint},
+                             busy.cancellationObserved());
             fileScope = FileScopeState{summary, {}};
         }
 
@@ -944,8 +924,8 @@ namespace ssa::infra::sqlite {
             if (state != State::Active) {
                 return;
             }
-            executeSql(connection.handle(), "RELEASE " + std::string{kFileSavepoint},
-                       busy.cancellationObserved());
+            executeSqlScript(connection.handle(), "RELEASE " + std::string{kFileSavepoint},
+                             busy.cancellationObserved());
         }
 
         void rollbackFileScope() {
@@ -967,10 +947,10 @@ namespace ssa::infra::sqlite {
             if (state != State::Active) {
                 return;
             }
-            executeSql(connection.handle(), "ROLLBACK TO " + std::string{kFileSavepoint},
-                       busy.cancellationObserved());
-            executeSql(connection.handle(), "RELEASE " + std::string{kFileSavepoint},
-                       busy.cancellationObserved());
+            executeSqlScript(connection.handle(), "ROLLBACK TO " + std::string{kFileSavepoint},
+                             busy.cancellationObserved());
+            executeSqlScript(connection.handle(), "RELEASE " + std::string{kFileSavepoint},
+                             busy.cancellationObserved());
             // Rolling back the file may also have removed its lazily added column.
             prepareStatements();
         }
@@ -1071,10 +1051,10 @@ namespace ssa::infra::sqlite {
                 });
                 domain::SsaImportPolicy::setOriginalValues(merged.values, originals);
                 if (!hasOriginals && !originals.empty()) {
-                    executeSql(connection.handle(),
-                               "ALTER TABLE " + query::quoteTableIdentifier(tableName) +
-                                   " ADD COLUMN valores_originais TEXT",
-                               busy.cancellationObserved());
+                    executeSqlScript(connection.handle(),
+                                     "ALTER TABLE " + query::quoteTableIdentifier(tableName) +
+                                         " ADD COLUMN valores_originais TEXT",
+                                     busy.cancellationObserved());
                     prepareStatements();
                 }
                 auto& statement = existing.empty() ? *insert : *update;

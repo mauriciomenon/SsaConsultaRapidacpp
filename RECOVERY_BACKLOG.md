@@ -17,7 +17,7 @@ Status: ABERTO | EM ANDAMENTO | FEITO | BLOQUEADO (motivo). Ordem aprovada: P1, 
 | P5 | medio | Release de `rev` para `master` (pacotes Windows/Debian/macOS; merge so com pedido explicito) | ABERTO | - | - |
 | P6 | medio | Paridade de comportamento: rescan republica sempre e conta tudo como novo (A5/B2/B4); `nome__N` sem hash (B3) | ABERTO | - | Nao e diferenca: importacao explicita com mais de 64 arquivos faz um sync por lote de 64 nos dois apps (Python rescan_worker _run_explicit_import_batches) |
 | P7 | medio | Desvios conhecidos de ssa_event_records (marcador nao ASCII, celula de erro, UPDATE com banco real) | ABERTO | - | - |
-| P8 | medio | Limpeza: 3 copias de executeSql; std::regex no parser de data | ABERTO | - | - |
+| P8 | medio | Limpeza: 3 copias de executeSql; std::regex no parser de data | FEITO | [P8] | As 3 copias viraram `executeSqlScript` (SqliteConnection) com operacao e mensagem por modulo; mensagens ao usuario mantidas. std::regex mantido: o parser roda uma vez por arquivo (memo) e segue o `re` do Python; removido o parse duplicado que comparava o resultado com ele mesmo. Suite completa 834/834 |
 | P9 | medio | Desempenho: rescan 437 de ~2,3 para ~3,5 min apos S2/S3/S1c; medir antes de otimizar | ABERTO | - | - |
 | P10 | longo | Busca geral com FTS5 (L2) | BLOQUEADO (decisao: arquivo `.search.db` separado) | - | Codex 2026-11-01: sqlite do vcpkg sem FTS5 (precisa feature fts5); FTS5 trigram em arquivo separado mantem o banco igual ao Python; base real 98.567 linhas: LIKE 284-439 ms, trigram + LIKE de conferencia 6-20 ms (14x a 76x); indice leva 24 s e 250 MiB |
 | P11 | longo | Pacote Arch de volta ao release (RELEASE-ARCH) | ABERTO | - | - |
@@ -115,7 +115,7 @@ Notas P2 (2026-11-01):
   por conteudo. O Python tambem guarda a rodada inteira (pico a medir). Reter o
   JSON so para precedencias empatadas quebraria o determinismo (depende da ordem
   de chegada); a opcao viavel e uma representacao menor que preserve a ordem.
-- [LOCAL-PENDING] O parser de data no nome do arquivo usa `std::regex` (paridade com
+- [RESOLVED P8] O parser de data no nome do arquivo usa `std::regex` (paridade com
   `utils/file_metadata.py`) e roda por linha via `fileDateKey`; medir no full rescan
   e trocar por parser manual se o tempo piorar.
 - [LOCAL-PENDING] `valores_originais`, residuos da revisao Codex: (1) com conteudo

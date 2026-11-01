@@ -78,27 +78,8 @@ namespace ssa::infra::sqlite {
 
         void executeSql(sqlite3* db, const std::string& sql,
                         const std::atomic_bool* busyCancellationObserved) {
-            char* error = nullptr;
-            const int result = sqlite3_exec(db, sql.c_str(), nullptr, nullptr, &error);
-            const bool canceled = result == SQLITE_INTERRUPT ||
-                                  ((result == SQLITE_BUSY || result == SQLITE_LOCKED) &&
-                                   busyCancellationObserved != nullptr &&
-                                   busyCancellationObserved->load(std::memory_order_relaxed));
-            if (canceled) {
-                sqlite3_free(error);
-                throw std::system_error(std::make_error_code(std::errc::operation_canceled),
-                                        "activity analytics projection canceled");
-            }
-            if (result != SQLITE_OK) {
-                const std::string message = error == nullptr ? sqlite3_errmsg(db) : error;
-                sqlite3_free(error);
-                throw ports::OperationError(
-                    "Falha ao atualizar analises",
-                    "activity analytics SQL failed: rc=" + std::to_string(result) +
-                        " extended_rc=" + std::to_string(sqlite3_extended_errcode(db)) +
-                        " message=" + message);
-            }
-            sqlite3_free(error);
+            executeSqlScript(db, sql, busyCancellationObserved, "activity analytics SQL",
+                             "Falha ao atualizar analises");
         }
 
         void validateContext(const ActivityAnalyticsCaptureContext& context) {

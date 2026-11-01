@@ -442,12 +442,7 @@ namespace ssa::domain {
             };
             thread_local std::optional<Memo> memo;
             if (!memo || memo->filename != value) {
-                const auto first = parseFilenameTimestamp(value);
-                const auto second = parseFilenameTimestamp(value);
-                if (first != second) {
-                    throw std::runtime_error("Filename timestamp validation mismatch: " + value);
-                }
-                memo = Memo{value, first};
+                memo = Memo{value, parseFilenameTimestamp(value)};
             }
             return memo->timestamp;
         }
