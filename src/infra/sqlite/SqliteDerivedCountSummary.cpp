@@ -25,26 +25,8 @@ namespace ssa::infra::sqlite {
 
         void executeSql(sqlite3* db, const std::string& sql,
                         const std::atomic_bool* busyCancellationObserved) {
-            char* error = nullptr;
-            const int rc = sqlite3_exec(db, sql.c_str(), nullptr, nullptr, &error);
-            const bool busyCanceled = (rc == SQLITE_BUSY || rc == SQLITE_LOCKED) &&
-                                      busyCancellationObserved != nullptr &&
-                                      busyCancellationObserved->load(std::memory_order_relaxed);
-            if (rc == SQLITE_INTERRUPT || busyCanceled) {
-                sqlite3_free(error);
-                throw std::system_error(std::make_error_code(std::errc::operation_canceled),
-                                        "sqlite derived count summary canceled");
-            }
-            if (rc != SQLITE_OK) {
-                const std::string message = error == nullptr ? sqlite3_errmsg(db) : error;
-                sqlite3_free(error);
-                throw ports::OperationError(
-                    "Falha ao atualizar resumo de derivadas",
-                    "sqlite derived count summary failed: rc=" + std::to_string(rc) +
-                        " extended_rc=" + std::to_string(sqlite3_extended_errcode(db)) +
-                        " message=" + message);
-            }
-            sqlite3_free(error);
+            executeSqlScript(db, sql, busyCancellationObserved, "sqlite derived count summary",
+                             "Falha ao atualizar resumo de derivadas");
         }
 
         bool supportsSummary(const std::vector<domain::ColumnDef>& columns) {
