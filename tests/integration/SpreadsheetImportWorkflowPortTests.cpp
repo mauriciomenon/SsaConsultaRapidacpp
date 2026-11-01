@@ -7659,6 +7659,38 @@ TEST_CASE("full rescan progress follows processing order across root and process
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
+TEST_CASE("external import of more than 64 unchanged files reports no changes") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto sourceDirectory = root / "external";
+    const auto inputDirectory = root / "docs_entrada";
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(sourceDirectory);
+    std::filesystem::create_directories(dbPath.parent_path());
+    std::vector<std::filesystem::path> files;
+    for (std::size_t index = 0; index < 65; ++index) {
+        const auto workbook = sourceDirectory / ("unchanged_" + std::to_string(index) + ".xlsx");
+        writeWorkbook(workbook,
+                      row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao"),
+                              inlineCell("C1", "Data Cadastro")}) +
+                          row(2, {inlineCell("A2", std::to_string(202602000 + index)),
+                                  inlineCell("B2", "Unchanged windowed import"),
+                                  inlineCell("C2", "2026-07-14")}));
+        files.push_back(workbook);
+    }
+    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
+                                                              importColumns(), false);
+    REQUIRE(port.importExternalFiles({.files = files}).status ==
+            ssa::ports::WorkflowStatus::Succeeded);
+
+    const auto result = port.importExternalFiles({.files = files});
+
+    INFO(result.message);
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::NoChanges);
+    REQUIRE(result.message.find("batches=2") != std::string::npos);
+}
+
 TEST_CASE("external import processes selected files in blocks of 64") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());

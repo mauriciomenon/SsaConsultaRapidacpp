@@ -12,10 +12,10 @@ Status: ABERTO | EM ANDAMENTO | FEITO | BLOQUEADO (motivo). Ordem aprovada: P1, 
 | P1 | curto | Falha do sync de derivadas no rescan completo = erro critico (decisao do usuario 2026-11-01) | FEITO | [P1] | teste "full rescan does not publish when the derivadas sync fails": Failed e banco atual intacto; 68 testes de rescan/derivadas ok |
 | P1b | curto | Falha parcial das derivadas so loga quais arestas foram descartadas (pai/filho invalido, aponta para si), por origem (planilha ou ssa_table.derivada_de); total continua critica (refinamento do usuario 2026-11-01, Python bd39102c) | FEITO | [P1b] | teste "derivadas reader lists every dropped edge"; 49 testes de derivadas ok; dump docs_base identico |
 | P2 | curto | Testes instaveis sob ctest -j 6: ssa_qt_sam_refresh_tests (SEGFAULT visto), ssa_qml_details_timeout, ssa_qml_workflow_progress_dialog_tests | FEITO | [P2] | 2 suites completas -j 6: 828/828; causas e residuo abaixo (secao Plano ativo, notas P2) |
-| P3 | curto | Riscos de importacao (revisao 28/10): consolidacao aceita conteudo alterado apos o plano; junction escapa da raiz; ordem das abas muda aceitacao; >64 arquivos nunca NoChanges | ABERTO | - | - |
+| P3 | curto | Riscos de importacao (revisao 28/10): (a) consolidacao aceita conteudo alterado apos o plano; (b) junction escapa da raiz; (c) ordem das abas muda aceitacao; (d) >64 arquivos nunca NoChanges | EM ANDAMENTO | [P3d] | (d) FEITO: teste "external import of more than 64 unchanged files reports no changes"; (a)(b)(c) abertos |
 | P4 | curto | Lacunas S1c: importar banco nao leva analytics; limpar dados nao toca analytics | ABERTO | - | - |
 | P5 | medio | Release de `rev` para `master` (pacotes Windows/Debian/macOS; merge so com pedido explicito) | ABERTO | - | - |
-| P6 | medio | Paridade de comportamento: rescan republica sempre e conta tudo como novo (A5/B2/B4); `nome__N` sem hash (B3) | ABERTO | - | - |
+| P6 | medio | Paridade de comportamento: rescan republica sempre e conta tudo como novo (A5/B2/B4); `nome__N` sem hash (B3); importacao explicita com mais de 64 arquivos grava um sync_run por lote de 64 (Python: 1 por rodada) | ABERTO | - | - |
 | P7 | medio | Desvios conhecidos de ssa_event_records (marcador nao ASCII, celula de erro, UPDATE com banco real) | ABERTO | - | - |
 | P8 | medio | Limpeza: 3 copias de executeSql; std::regex no parser de data | ABERTO | - | - |
 | P9 | medio | Desempenho: rescan 437 de ~2,3 para ~3,5 min apos S2/S3/S1c; medir antes de otimizar | ABERTO | - | - |
