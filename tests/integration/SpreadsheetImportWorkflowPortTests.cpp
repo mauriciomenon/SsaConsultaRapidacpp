@@ -4871,7 +4871,9 @@ TEST_CASE("initial data setup publishes the database with its processed workbook
              std::filesystem::recursive_directory_iterator(projectRoot / "data")) {
             dataFiles.push_back(entry.path().filename());
         }
-        REQUIRE(dataFiles == std::vector<std::filesystem::path>{"ssas.db"});
+        // The analytics the import built travel with the database, as in a rescan.
+        std::ranges::sort(dataFiles);
+        REQUIRE(dataFiles == std::vector<std::filesystem::path>{"ssas.analytics.db", "ssas.db"});
         // Only the processed workbook reaches docs_entrada, and no private area is left.
         std::vector<std::string> inputEntries;
         for (const auto& entry :

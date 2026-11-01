@@ -282,6 +282,36 @@ TEST_CASE("DataSetupPort copies and validates a populated database") {
     REQUIRE(scalarText(database.handle(), "SELECT numero_ssa FROM ssa_table") == "202600001");
 }
 
+TEST_CASE("DataSetupPort carries the source analytics sidecar with the database") {
+    const TemporaryDirectory temporary;
+    const auto source = temporary.path() / "source.db";
+    const auto projectRoot = temporary.path() / "selected-root";
+    const auto destination = projectRoot / "data" / "ssas.db";
+    ssa::infra::sqlite::SqliteSsaImportWriter::createEmpty(
+        source, ssa::domain::ColumnCatalog::schemaColumns());
+    insertSsa(source, "202600001");
+    {
+        ssa::infra::sqlite::SqliteConnection sidecar(
+            temporary.path() / "source.analytics.db",
+            ssa::infra::sqlite::SqliteOpenMode::ReadWriteCreate);
+        ssa::infra::sqlite::executeSqlScript(
+            sidecar.handle(), "CREATE TABLE history (week TEXT); INSERT INTO history VALUES "
+                              "('2026-W40');");
+    }
+    ssa::infra::importing::DataSetupPort port(ssa::platform::publishFileExclusively);
+
+    const auto result = port.execute({.action = ssa::ports::DataSetupAction::ImportDatabase,
+                                      .projectRoot = projectRoot,
+                                      .sourceDatabase = source});
+
+    INFO(result.message << " | " << result.diagnostic);
+    REQUIRE(result.ok);
+    ssa::infra::sqlite::SqliteConnection carried(projectRoot / "data" / "ssas.analytics.db",
+                                                 ssa::infra::sqlite::SqliteOpenMode::ReadOnly);
+    REQUIRE(scalarText(carried.handle(), "SELECT week FROM history") == "2026-W40");
+    REQUIRE(std::filesystem::is_regular_file(destination));
+}
+
 TEST_CASE("DataSetupPort copies committed rows still in the source WAL") {
     const TemporaryDirectory temporary;
     const auto source = temporary.path() / "source.db";
