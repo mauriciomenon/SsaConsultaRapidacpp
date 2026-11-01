@@ -30,7 +30,15 @@ Notas P2 (2026-11-01):
   locais destruidas (SEGFAULT) e deixava processo registrado para o teste seguinte. Correcao:
   QSaveFile (arquivo so aparece com o PID). Residuo: com os 8 nucleos ocupados por lacos
   artificiais ainda ha StartFailed/FailedToStop por prazo (5 s de parada forcada); nao aparece
-  na suite -j 6. Nao mexer em prazos de producao sem caso real.
+  na suite -j 6.
+- [P2b] Revisto sob carga (8 nucleos ocupados, Codex): (1) 4 testes saiam por QVERIFY com a
+  tarefa ainda rodando sobre locais destruidos (acesso invalido, crash); guardas de join.
+  (2) Producao: apos drenar o job, o Qt tinha so 25 ms para marcar o lider encerrado
+  (FailedToStop falso); agora usa o prazo de parada forcada inteiro (5 s). (3) Prazos de
+  fixture 2 s -> 10 s e 500 ms -> 5 s; espera do handle do processo apos Drained.
+  Resultado sob carga: sem crash; 1 de 3 rodadas verde; nas outras o filho levou >10 s so
+  para iniciar (rodada de 180-290 s contra 20 s normal). Nenhum prazo finito passa nisso;
+  o prazo real de producao e 180 s.
 - ssa_qml_details_timeout: so a 1a execucao apos novo link passava de 12 s (cache QML/antivirus);
   limite do script 12 -> 40 s e do ctest 15 -> 45 s, mesmo contrato.
 - ssa_qml_workflow_progress_dialog_tests: 4600 linhas numa TextArea (11-43 s, limite 30 s). O
