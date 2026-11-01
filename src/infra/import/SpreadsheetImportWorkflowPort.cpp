@@ -2028,6 +2028,12 @@ namespace ssa::infra::importing {
         if (derivadasSyncFailed) {
             qWarning().noquote() << QString::fromStdString(derivadas.diagnostic);
         }
+        // Full rescan: a working copy whose derivadas graph failed is never published (the
+        // Python import treats this failure as critical; owner decision 2026-11-01).
+        if (replaceAll && derivadasSyncFailed) {
+            return discardBeforeCommit(
+                failed(operation, files, totalSummary, 1, derivadas.diagnostic));
+        }
 
         importSummary.accepted = pendingOutcomes.size();
         auto diagnostic = files.diagnostic;

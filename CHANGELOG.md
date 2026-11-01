@@ -36,6 +36,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   lado do banco; `ssas.db` passa a ter so as tabelas do Python. Um banco antigo e migrado sozinho
   (o historico semanal e mantido). Ao copiar o banco, leve os dois arquivos para manter o
   historico; sem o segundo, a semana atual e recalculada na abertura.
+- Reimportacao completa: se a atualizacao das derivadas falhar, o banco novo nao e publicado e o
+  banco atual fica como estava (erro critico, como no Python).
 - Importacao: `derivada_de` invalido (inclusive ano fora de 1980-2050) fica vazio e so essa
   derivacao e descartada; numero de SSA relacionada invalido fica como texto. O arquivo nao e
   mais recusado por isso, como no Python.

@@ -1,5 +1,28 @@
 # Recovery Backlog
 
+## Plano ativo (fonte unica de status) - atualizado 2026-11-01
+
+Regra: cada item muda de status no mesmo commit que o entrega; a mensagem do commit leva a marca
+`[Pn]` (`git log --grep='\[P1\]'` acha a entrega), e a evidencia fica na tabela.
+Status: ABERTO | EM ANDAMENTO | FEITO | BLOQUEADO (motivo). Ordem aprovada: P1, P2, P3, P4, P5.
+
+| ID | Prazo | Item | Status | Commit | Evidencia |
+|---|---|---|---|---|---|
+| P0 | - | Paridade do banco com o Python (S1a-S4, R7) | FEITO | 91a068f | dump_db2 inteiro identico ao Python em 40 e 437; CI ok |
+| P1 | curto | Falha do sync de derivadas no rescan completo = erro critico (decisao do usuario 2026-11-01) | FEITO | [P1] | teste "full rescan does not publish when the derivadas sync fails": Failed e banco atual intacto; 68 testes de rescan/derivadas ok |
+| P2 | curto | Testes instaveis sob ctest -j 6: ssa_qt_sam_refresh_tests (SEGFAULT visto), ssa_qml_details_timeout | ABERTO | - | - |
+| P3 | curto | Riscos de importacao (revisao 28/10): consolidacao aceita conteudo alterado apos o plano; junction escapa da raiz; ordem das abas muda aceitacao; >64 arquivos nunca NoChanges | ABERTO | - | - |
+| P4 | curto | Lacunas S1c: importar banco nao leva analytics; limpar dados nao toca analytics | ABERTO | - | - |
+| P5 | medio | Release de `rev` para `master` (pacotes Windows/Debian/macOS; merge so com pedido explicito) | ABERTO | - | - |
+| P6 | medio | Paridade de comportamento: rescan republica sempre e conta tudo como novo (A5/B2/B4); `nome__N` sem hash (B3) | ABERTO | - | - |
+| P7 | medio | Desvios conhecidos de ssa_event_records (marcador nao ASCII, celula de erro, UPDATE com banco real) | ABERTO | - | - |
+| P8 | medio | Limpeza: 3 copias de executeSql; std::regex no parser de data; teste de progresso lento | ABERTO | - | - |
+| P9 | medio | Desempenho: rescan 437 de ~2,3 para ~3,5 min apos S2/S3/S1c; medir antes de otimizar | ABERTO | - | - |
+| P10 | longo | Busca geral com FTS5 (L2) | ABERTO | - | - |
+| P11 | longo | Pacote Arch de volta ao release (RELEASE-ARCH) | ABERTO | - | - |
+| P12 | longo | Teste de paridade Python x C++ automatico no CI | ABERTO | - | - |
+| P13 | longo | L6 (LIMIT/OFFSET int64), L7 (SELECT * nos detalhes), UX-TABLE (linhas grossas) | ABERTO | - | - |
+
 ## Paridade de derivadas com o Python (branch `rev`) - 2026-10-31
 
 - [FEITO] S2: sync de derivadas (`SqliteDerivadasSync`) apos o commit do import e na
@@ -23,7 +46,7 @@
   que os graficos nao contam); importar banco pela configuracao inicial nao leva o arquivo de
   analytics da origem (semana atual recalculada); com o banco em WAL os dois arquivos fazem
   commit separado (snapshot da semana pode ficar uma importacao atras ate a proxima captura).
-- [PENDING] Falha do sync de derivadas no rescan completo publica o banco com aviso; no
+- [FEITO P1] (agora erro critico, nao publica) Falha do sync de derivadas no rescan completo publicava o banco com aviso; no
   Python o erro e critico. Decidir se o C++ deve recusar a publicacao.
 - [PENDING] Tres copias de `executeSql` (SqliteSsaImportWriter, SqliteDerivedCountSummary,
   SqliteActivityAnalyticsProjection) podem usar `executeSqlScript` de SqliteConnection.

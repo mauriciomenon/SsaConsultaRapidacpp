@@ -3820,6 +3820,36 @@ TEST_CASE("rescan materializes the derivadas sheets after the commit as the Pyth
                        "FROM ssa_derivada_sync_run") == "db_field,sheet_derivadas:ok:1");
 }
 
+TEST_CASE("full rescan does not publish when the derivadas sync fails") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto inputDirectory = root / "docs_entrada";
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(inputDirectory);
+    std::filesystem::create_directories(dbPath.parent_path());
+    ssa::infra::sqlite::SqliteSsaImportWriter::createEmpty(dbPath, importColumns());
+    writeWorkbook(inputDirectory / "Consulta SSA.xlsx",
+                  row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
+                          inlineCell("C1", "Data de emissao")}) +
+                      row(2, {inlineCell("A2", "202600951"), inlineCell("B2", "Item"),
+                              inlineCell("C2", "2026-07-01")}));
+    // A derivadas sheet without parent/child columns makes the sync refuse to write.
+    writeWorkbook(inputDirectory / "SSAs Derivadas e Relacionadas_01-07-2026.xlsx",
+                  row(1, {inlineCell("A1", "other"), inlineCell("B1", "value")}) +
+                      row(2, {inlineCell("A2", "a"), inlineCell("B2", "b")}));
+    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
+                                                              importColumns(), false);
+
+    const auto result = port.rescan({ssa::ports::RescanMode::Full});
+
+    INFO(result.message);
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Failed);
+    REQUIRE(result.diagnostic.find("derivadas_sync_failed") != std::string::npos);
+    ssa::infra::sqlite::SqliteConnection verification(dbPath);
+    REQUIRE(scalarText(verification.handle(), "SELECT COUNT(*) FROM ssa_table") == "0");
+}
+
 TEST_CASE("an invalid derivada_de drops only that edge as the Python import") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
