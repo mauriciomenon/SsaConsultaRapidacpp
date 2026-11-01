@@ -406,7 +406,9 @@ namespace ssa::infra::sqlite {
                 ". Nenhuma aresta foi alterada.");
         }
         const auto timestamp = utcNow();
-        auto sources = readDbFieldEdges(db, busy);
+        std::vector<std::string> droppedDbEdges;
+        auto sources = readDbFieldEdges(db, busy, &droppedDbEdges);
+        importing::logDroppedEdges("ssa_table.derivada_de", droppedDbEdges);
         const auto dbEdges = sources.size();
         sources.insert(sources.end(), input.sheetEdges.begin(), input.sheetEdges.end());
         const auto knownSsas = readKnownSsas(db, busy);

@@ -26,8 +26,10 @@ namespace ssa::infra::sqlite {
     };
 
     // Python collect_db_edges: strict numbers, no self-loops, one edge per pair, in row order.
+    // `dropped` (optional) receives each skipped row as text for the warning log.
     [[nodiscard]] std::vector<domain::derivation::SourceEdge>
-    readDbFieldEdges(sqlite3* db, const std::atomic_bool* busyCancellationObserved = nullptr);
+    readDbFieldEdges(sqlite3* db, const std::atomic_bool* busyCancellationObserved = nullptr,
+                     std::vector<std::string>* dropped = nullptr);
     // Every valid (strict) numero_ssa of ssa_table.
     [[nodiscard]] std::set<std::string>
     readKnownSsas(sqlite3* db, const std::atomic_bool* busyCancellationObserved = nullptr);

@@ -40,17 +40,30 @@ namespace ssa::infra::sqlite {
 
     // Python collect_db_edges: strict numbers, no self-loops, one edge per pair.
     std::vector<derivation::SourceEdge>
-    readDbFieldEdges(sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
+    readDbFieldEdges(sqlite3* db, const std::atomic_bool* busyCancellationObserved,
+                     std::vector<std::string>* dropped) {
         SqliteStatement statement(
             db, "SELECT numero_ssa, derivada_de FROM ssa_table WHERE derivada_de IS NOT NULL",
             busyCancellationObserved);
         std::set<std::pair<std::string, std::string>> seen;
         std::vector<derivation::SourceEdge> edges;
         while (statement.step()) {
-            auto child = domain::SsaImportPolicy::normalizeStrictNumber(statement.columnText(0));
-            auto parent = domain::SsaImportPolicy::normalizeStrictNumber(statement.columnText(1));
-            if (child.empty() || parent.empty() || child == parent ||
-                !seen.emplace(parent, child).second) {
+            const auto rawChild = statement.columnText(0);
+            const auto rawParent = statement.columnText(1);
+            auto child = domain::SsaImportPolicy::normalizeStrictNumber(rawChild);
+            auto parent = domain::SsaImportPolicy::normalizeStrictNumber(rawParent);
+            const char* reason = child.empty()     ? "filho invalido"
+                                 : parent.empty()  ? "pai invalido"
+                                 : child == parent ? "aponta para si"
+                                                   : nullptr;
+            if (reason != nullptr) {
+                if (dropped != nullptr) {
+                    dropped->push_back("numero_ssa='" + rawChild + "' derivada_de='" + rawParent +
+                                       "' (" + reason + ")");
+                }
+                continue;
+            }
+            if (!seen.emplace(parent, child).second) {
                 continue;
             }
             edges.push_back({std::move(parent), std::move(child),

@@ -5,6 +5,9 @@
 #include "infra/import/SpreadsheetTable.h"
 #include "infra/import/XlsxWorkbookReader.h"
 
+#include "qt/FilesystemPath.h"
+
+#include <QDebug>
 #include <QString>
 
 #include <algorithm>
@@ -115,12 +118,21 @@ namespace ssa::infra::importing {
         // its first row.
         class FileEdges final {
           public:
+            // `where` names the row; a dropped edge is kept as text for the warning log.
             void add(const std::string& parentValue, const std::string& childValue,
-                     std::optional<std::string> label) {
+                     std::optional<std::string> label, const std::string& where) {
                 auto parent = domain::SsaImportPolicy::normalizeStrictNumber(parentValue);
                 auto child = domain::SsaImportPolicy::normalizeStrictNumber(childValue);
-                if (parent.empty() || child.empty() || parent == child ||
-                    !seen_.emplace(parent, child).second) {
+                const char* reason = parent.empty()    ? "pai invalido"
+                                     : child.empty()   ? "filho invalido"
+                                     : parent == child ? "aponta para si"
+                                                       : nullptr;
+                if (reason != nullptr) {
+                    dropped_.push_back(where + ": pai='" + parentValue + "' filho='" + childValue +
+                                       "' (" + reason + ")");
+                    return;
+                }
+                if (!seen_.emplace(parent, child).second) {
                     return;
                 }
                 edges_.push_back(
@@ -128,14 +140,22 @@ namespace ssa::infra::importing {
                      derivation::kSourceFlagSheet, derivation::kRelationSheet, std::move(label)});
             }
 
-            [[nodiscard]] std::vector<derivation::SourceEdge> take() {
-                return std::move(edges_);
+            void moveInto(DerivadasSourceResult& result) {
+                result.edges = std::move(edges_);
+                result.droppedEdges = std::move(dropped_);
             }
 
           private:
             std::set<std::pair<std::string, std::string>> seen_;
             std::vector<derivation::SourceEdge> edges_;
+            std::vector<std::string> dropped_;
         };
+
+        std::string rowLabel(const SpreadsheetTable& table, const std::size_t index) {
+            auto label =
+                "linha " + std::to_string(table.firstRowNumber + static_cast<long long>(index));
+            return table.sheetName.empty() ? label : "aba " + table.sheetName + " " + label;
+        }
 
         // Python collect_sheet_edges, standard path: header row 0 of every sheet.
         DerivadasSourceResult readStandardSheets(const std::vector<SpreadsheetTable>& tables,
@@ -156,13 +176,15 @@ namespace ssa::infra::importing {
                     continue;
                 }
                 const auto label = resolveColumn(header, "relation_label", kLabelAliases);
-                for (const auto& row : rows.subspan(1)) {
+                for (std::size_t index = 1; index < rows.size(); ++index) {
                     throwIfCanceled(stopToken);
+                    const auto& row = rows[index];
                     edges.add(cell(row, *parent), cell(row, *child),
-                              label ? relationLabel(cell(row, *label)) : std::nullopt);
+                              label ? relationLabel(cell(row, *label)) : std::nullopt,
+                              rowLabel(table, index));
                 }
             }
-            result.edges = edges.take();
+            edges.moveInto(result);
             result.parseEvidence = !result.edges.empty();
             return result;
         }
@@ -216,8 +238,9 @@ namespace ssa::infra::importing {
                     continue;
                 }
                 detected = true;
-                for (const auto& row : rows.subspan(kVisualHeaderRow + 1)) {
+                for (std::size_t index = kVisualHeaderRow + 1; index < rows.size(); ++index) {
                     throwIfCanceled(stopToken);
+                    const auto& row = rows[index];
                     for (const auto& group : groups) {
                         const auto parentValue = cell(row, group.parent);
                         auto label = relationLabel(cell(row, group.relation));
@@ -226,14 +249,15 @@ namespace ssa::infra::importing {
                             domain::SsaImportPolicy::normalizeStrictNumber(parentValue).empty()) {
                             continue;
                         }
-                        edges.add(parentValue, cell(row, group.child), std::move(label));
+                        edges.add(parentValue, cell(row, group.child), std::move(label),
+                                  rowLabel(table, index));
                     }
                 }
             }
             if (!detected) {
                 return std::nullopt;
             }
-            result.edges = edges.take();
+            edges.moveInto(result);
             result.parseEvidence = true;
             return result;
         }
@@ -331,6 +355,19 @@ namespace ssa::infra::importing {
 
     } // namespace
 
+    void logDroppedEdges(const std::string& origin, const std::vector<std::string>& dropped) {
+        if (dropped.empty()) {
+            return;
+        }
+        std::string joined;
+        for (const auto& entry : dropped) {
+            joined += (joined.empty() ? "" : "; ") + entry;
+        }
+        qWarning().noquote() << "Derivadas:" << dropped.size() << "ligacao(oes) descartada(s) em"
+                             << QString::fromStdString(origin) << ":"
+                             << QString::fromStdString(joined);
+    }
+
     bool DerivadasSourceReader::isDerivadasSheetFile(const std::string& fileName) {
         const auto stripped = domain::SsaImportPolicy::stripPythonWhitespace(fileName);
         const auto folded =
@@ -357,12 +394,16 @@ namespace ssa::infra::importing {
             }
             const auto extension = lowercaseExtension(source);
             if (extension == ".csv" || extension == ".txt" || extension == ".tsv") {
-                return readDelimited(source, extension == ".tsv" ? '\t' : ',', stopToken,
-                                     afterFirstParsingChunk);
+                auto result = readDelimited(source, extension == ".tsv" ? '\t' : ',', stopToken,
+                                            afterFirstParsingChunk);
+                logDroppedEdges(qt::toUtf8(source.filename()), result.droppedEdges);
+                return result;
             }
             if (extension == ".xlsx" || extension == ".xlsm") {
-                return parseTables(XlsxWorkbookReader::readSheets(source, stopToken), true,
-                                   stopToken);
+                auto result =
+                    parseTables(XlsxWorkbookReader::readSheets(source, stopToken), true, stopToken);
+                logDroppedEdges(qt::toUtf8(source.filename()), result.droppedEdges);
+                return result;
             }
             return {
                 DerivadasSourceStatus::Rejected, {}, "derivadas source format is not supported"};
