@@ -20,6 +20,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   `ssa_derivada_*` com as mesmas linhas do Python: todas as relacoes (nao so "Derivada da")
   com o rotulo, varios pais por SSA, linhas invalidas ignoradas sem recusar a planilha.
   Planilha sem colunas pai/filho reconhecidas ainda e recusada sem alterar nada.
+- Importacao: selecao com planilhas de SSAs e de derivadas e importada numa rodada so; uma
+  rodada so com planilhas de derivadas, ou sem arquivo novo apos uma falha, atualiza o grafo
+  de derivadas como no Python.
 - Banco: o schema passa a ser o mesmo do app Python (config/schema.sql executado igual):
   mesma ordem de colunas, ids com AUTOINCREMENT, views `ssas`/`ssa_chamados`, indices do
   Python e `user_version` 0. A reimportacao completa recria as tabelas e os ids voltam a 1.

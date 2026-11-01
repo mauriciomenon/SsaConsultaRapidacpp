@@ -342,7 +342,9 @@ namespace {
         Q_OBJECT
 
       private slots:
-        void view_model_reports_derivadas_failure_in_mixed_import_summary() {
+        void view_model_sends_mixed_import_to_one_regular_round() {
+            // The derivadas sheets of a mixed selection are synced by the regular round, as the
+            // Python import; the derivadas port (failing here) is never called.
             auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(
                 std::make_shared<SummaryImportPort>(), nullptr, nullptr,
                 std::make_shared<FailingDerivadasPort>());
@@ -351,8 +353,6 @@ namespace {
                 &model, &ssa::presentation::WorkflowCommandViewModel::progressSessionFinished);
             QSignalSpy errors(&model,
                               &ssa::presentation::WorkflowCommandViewModel::progressErrorLine);
-            QSignalSpy outputs(&model,
-                               &ssa::presentation::WorkflowCommandViewModel::progressOutputLine);
 
             model.importExternalFiles(
                 {QUrl::fromLocalFile("/tmp/Consulta SSA - 24-07-2026_0829AM.xlsx"),
@@ -361,44 +361,8 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
 
             QVERIFY(model.lastSucceeded());
-            QVERIFY(model.lastWarning());
-            QVERIFY2(!model.lastMessage().contains(QStringLiteral("nenhuma falha")),
-                     qPrintable(model.lastMessage()));
-            QCOMPARE(model.lastMessage(),
-                     QStringLiteral("Importacao parcial concluida: 2 arquivos examinados; "
-                                    "1 aplicado; 1 falhou; 3 SSAs inseridas"));
-            QCOMPARE(finished.at(0).at(2).toString(),
-                     QStringLiteral("Importacao parcial concluida"));
-            QStringList errorLines;
-            for (const auto& call : errors) {
-                errorLines.push_back(call.at(0).toString());
-            }
-            QVERIFY2(errorLines.contains(QStringLiteral("[FALHOU] SSAs Derivadas e "
-                                                        "Relacionadas_24-07-2026_0829AM.xlsx - "
-                                                        "falha operacional")),
-                     qPrintable(errorLines.join(QStringLiteral(" | "))));
-
-            QStringList outputLines;
-            for (const auto& call : outputs) {
-                outputLines.push_back(call.at(0).toString());
-            }
-            const auto appliedLine = std::ranges::find_if(outputLines, [](const QString& line) {
-                return line.startsWith(
-                    QStringLiteral("[OK] Consulta SSA - 24-07-2026_0829AM.xlsx: 3 SSAs novas | "
-                                   "modificado 2026-08-06 09:06:12 | "));
-            });
-            QVERIFY2(appliedLine != outputLines.end(),
-                     qPrintable(outputLines.join(QStringLiteral(" || "))));
-            QVERIFY2(appliedLine->endsWith(QStringLiteral(" | 1,5 s")), qPrintable(*appliedLine));
-            QVERIFY2(std::ranges::any_of(outputLines,
-                                         [](const QString& line) {
-                                             return line.startsWith(QStringLiteral(
-                                                        "Resumo: 2 arquivos examinados; "
-                                                        "1 aplicado; ")) &&
-                                                    line.contains(QStringLiteral("1 falhou")) &&
-                                                    line.contains(QStringLiteral("; duracao "));
-                                         }),
-                     qPrintable(outputLines.join(QStringLiteral(" || "))));
+            QVERIFY2(!model.lastWarning(), qPrintable(model.lastMessage()));
+            QCOMPARE(errors.count(), 0);
         }
 
         void destructor_requests_stop_without_callback() {

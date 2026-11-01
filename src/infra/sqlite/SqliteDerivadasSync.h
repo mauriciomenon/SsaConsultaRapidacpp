@@ -38,6 +38,11 @@ namespace ssa::infra::sqlite {
         std::size_t activeEdges{0};
     };
 
+    // Python _needs_db_only_derivadas_sync: with no file in the round, the derivada_de edges
+    // still need a sync when the last run failed or the stored graph is missing or stale.
+    [[nodiscard]] bool derivadasNeedDbOnlySync(sqlite3* db,
+                                               const std::atomic_bool* busyCancellationObserved);
+
     // Runs on a connection without an open transaction; the caller holds the database write
     // lock. A failure after the run row was written leaves it with status 'error', as Python.
     [[nodiscard]] DerivadasSyncReport

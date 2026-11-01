@@ -5,13 +5,11 @@
 - [FEITO] S2: sync de derivadas (`SqliteDerivadasSync`) apos o commit do import e na
   importacao manual. Prova `dump_db2.py`: as 5 tabelas `ssa_derivada_*` (linhas, sync_run e
   DDL) iguais ao Python em docs_base (40) e docs_full (437).
-- [PENDING] Importacao explicita mista (planilhas + derivadas) grava 2 sync_run no C++
-  (import regular, depois `SqliteDerivadasPort`); o Python grava 1. Rotear as planilhas de
-  derivadas para o import regular em `SsaWorkflowService::importExternalFiles`.
-- [PENDING] O C++ nao porta `_needs_db_only_derivadas_sync`: sem arquivo novo e sem planilha
-  de derivadas, o sync nao roda (o Python roda quando o ultimo run falhou ou a contagem
-  mudou). Na importacao incremental o C++ passa so as planilhas de derivadas novas; o Python
-  passa todas as da raiz de docs_entrada.
+- [FEITO] Importacao explicita mista: uma rodada regular e um unico sync_run, como o
+  Python (`SsaWorkflowService::importExternalFiles`). Rodada so com planilhas de derivadas
+  sincroniza em vez de recusar; rodada sem arquivo roda o sync so pelo banco quando o
+  Python roda (`derivadasNeedDbOnlySync`). Prova em rodadas (docs_base sem 2 planilhas, +2,
+  sem mudanca, sem arquivo apos run com erro): tabelas de derivadas iguais ao Python em todas.
 - [PENDING] Falha do sync de derivadas no rescan completo publica o banco com aviso; no
   Python o erro e critico. Decidir se o C++ deve recusar a publicacao.
 - [PENDING] Tres copias de `executeSql` (SqliteSsaImportWriter, SqliteDerivedCountSummary,

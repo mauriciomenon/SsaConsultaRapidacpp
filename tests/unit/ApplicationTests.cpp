@@ -250,7 +250,7 @@ TEST_CASE("workflow service reports missing adapters explicitly") {
     REQUIRE(derivadas.status == ssa::ports::WorkflowStatus::NotImplemented);
 }
 
-TEST_CASE("workflow service routes derivadas reports outside the regular XLSX import") {
+TEST_CASE("workflow service imports a mixed selection in one regular round") {
     const auto regular = std::make_shared<CapturingImportPort>();
     const auto derivadas = std::make_shared<CapturingDerivadasPort>();
     const ssa::application::SsaWorkflowService workflows(regular, nullptr, nullptr, derivadas);
@@ -260,186 +260,26 @@ TEST_CASE("workflow service routes derivadas reports outside the regular XLSX im
 
     const auto result = workflows.importExternalFiles(request);
 
+    // The regular round reads the derivadas sheets in its single sync, as the Python import.
     REQUIRE(result.ok());
     REQUIRE(regular->requests.size() == 1);
-    REQUIRE(regular->requests.front().files ==
-            std::vector<std::filesystem::path>{request.files.front()});
-    REQUIRE(derivadas->requests.size() == 1);
-    REQUIRE(derivadas->requests.front().files ==
-            std::vector<std::filesystem::path>{request.files.back()});
-}
-
-TEST_CASE("workflow service preserves a successful SSA import when derivadas import warns") {
-    const auto regular = std::make_shared<CapturingImportPort>();
-    const auto derivadas = std::make_shared<CapturingDerivadasPort>();
-    derivadas->nextResult = {ssa::ports::WorkflowStatus::Succeeded,
-                             "derivadas import completed; 0 applied; 0 duplicates; 0 missing "
-                             "parents; 1 missing child",
-                             true, "missing_child_ssa=202699999"};
-    const ssa::application::SsaWorkflowService workflows(regular, nullptr, nullptr, derivadas);
-    const ssa::ports::ImportExternalFilesRequest request{
-        {"Consulta SSA - 24-07-2026_0829AM.xlsx",
-         "SSAs Derivadas e Relacionadas_24-07-2026_0829AM.xlsx"}};
-
-    const auto result = workflows.importExternalFiles(request);
-
-    REQUIRE(result.ok());
-    REQUIRE(result.warning);
-    REQUIRE(result.diagnostic.find("missing_child_ssa=202699999") != std::string::npos);
-}
-
-TEST_CASE("workflow service preserves a successful SSA import when derivadas import rejects") {
-    const auto regular = std::make_shared<CapturingImportPort>();
-    const auto derivadas = std::make_shared<CapturingDerivadasPort>();
-    derivadas->nextResult = {ssa::ports::WorkflowStatus::Rejected,
-                             "derivadas source contains a self-loop"};
-    const ssa::application::SsaWorkflowService workflows(regular, nullptr, nullptr, derivadas);
-    const ssa::ports::ImportExternalFilesRequest request{
-        {"Consulta SSA - 24-07-2026_0829AM.xlsx",
-         "SSAs Derivadas e Relacionadas_24-07-2026_0829AM.xlsx"}};
-
-    const auto result = workflows.importExternalFiles(request);
-
-    REQUIRE(result.ok());
-    REQUIRE(result.warning);
-    REQUIRE(result.message.find("regular import completed") != std::string::npos);
-    REQUIRE(result.diagnostic.find("self-loop") != std::string::npos);
-}
-
-TEST_CASE("workflow service names failed derivadas files in UTF-8") {
-    struct SummaryImportPort final : ssa::ports::IImportWorkflowPort {
-        [[nodiscard]] ssa::ports::WorkflowResult
-        importExternalFiles(const ssa::ports::ImportExternalFilesRequest&,
-                            std::stop_token = {}) override {
-            return {ssa::ports::WorkflowStatus::Succeeded,
-                    "regular import completed",
-                    false,
-                    {},
-                    ssa::ports::ImportSummary{}};
-        }
-        [[nodiscard]] ssa::ports::WorkflowResult rescan(const ssa::ports::RescanRequest&,
-                                                        std::stop_token = {}) override {
-            return {ssa::ports::WorkflowStatus::Succeeded, "rescan completed"};
-        }
-    };
-    const auto derivadas = std::make_shared<CapturingDerivadasPort>();
-    derivadas->nextResult = {ssa::ports::WorkflowStatus::Failed, "derivadas import failed"};
-    const ssa::application::SsaWorkflowService workflows(std::make_shared<SummaryImportPort>(),
-                                                         nullptr, nullptr, derivadas);
-    // An accented letter plus one outside every ANSI code page: on Windows path::string()
-    // garbles the first and throws on the second.
-    const ssa::ports::ImportExternalFilesRequest request{
-        {"Consulta SSA - 24-07-2026_0829AM.xlsx",
-         std::filesystem::path{u8"SSAs Derivadas e Relacionadas_\u00f3\u6f22.xlsx"}}};
-
-    const auto result = workflows.importExternalFiles(request);
-
-    REQUIRE(derivadas->requests.size() == 1);
-    REQUIRE(result.importSummary.has_value());
-    REQUIRE(result.importSummary->files.size() == 1);
-    REQUIRE(result.importSummary->files.front().source ==
-            "SSAs Derivadas e Relacionadas_\xc3\xb3\xe6\xbc\xa2.xlsx");
-}
-
-TEST_CASE("workflow service reports applied derivadas over unchanged SSA workbooks as changed") {
-    const auto regular = std::make_shared<CapturingImportPort>();
-    const auto derivadas = std::make_shared<CapturingDerivadasPort>();
-    struct NoChangesPort final : ssa::ports::IImportWorkflowPort {
-        [[nodiscard]] ssa::ports::WorkflowResult
-        importExternalFiles(const ssa::ports::ImportExternalFilesRequest&,
-                            std::stop_token = {}) override {
-            return {ssa::ports::WorkflowStatus::NoChanges,
-                    "no changes",
-                    false,
-                    {},
-                    ssa::ports::ImportSummary{}};
-        }
-        [[nodiscard]] ssa::ports::WorkflowResult rescan(const ssa::ports::RescanRequest&,
-                                                        std::stop_token = {}) override {
-            return {ssa::ports::WorkflowStatus::Succeeded, "rescan completed"};
-        }
-    };
-    const ssa::application::SsaWorkflowService workflows(std::make_shared<NoChangesPort>(), nullptr,
-                                                         nullptr, derivadas);
-    const ssa::ports::ImportExternalFilesRequest request{
-        {"Consulta SSA - 24-07-2026_0829AM.xlsx",
-         "SSAs Derivadas e Relacionadas_24-07-2026_0829AM.xlsx"}};
-
-    const auto result = workflows.importExternalFiles(request);
-
-    // The GUI refreshes unless the result says NoChanges; the derivadas did change the database.
-    REQUIRE(derivadas->requests.size() == 1);
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
-}
-
-TEST_CASE("workflow service lists derivadas files skipped after a failed SSA import") {
-    struct FailingSummaryImportPort final : ssa::ports::IImportWorkflowPort {
-        [[nodiscard]] ssa::ports::WorkflowResult
-        importExternalFiles(const ssa::ports::ImportExternalFilesRequest&,
-                            std::stop_token = {}) override {
-            ssa::ports::ImportSummary summary;
-            summary.discovered = 1;
-            summary.failed = 1;
-            summary.files.push_back({.source = "Consulta SSA - 24-07-2026_0829AM.xlsx",
-                                     .status = ssa::ports::ImportFileStatus::Failed,
-                                     .reason = "operation_failed"});
-            return {
-                ssa::ports::WorkflowStatus::Failed, "regular import failed", false, {}, summary};
-        }
-        [[nodiscard]] ssa::ports::WorkflowResult rescan(const ssa::ports::RescanRequest&,
-                                                        std::stop_token = {}) override {
-            return {ssa::ports::WorkflowStatus::Succeeded, "rescan completed"};
-        }
-    };
-    const auto derivadas = std::make_shared<CapturingDerivadasPort>();
-    const ssa::application::SsaWorkflowService workflows(
-        std::make_shared<FailingSummaryImportPort>(), nullptr, nullptr, derivadas);
-    const ssa::ports::ImportExternalFilesRequest request{
-        {"Consulta SSA - 24-07-2026_0829AM.xlsx",
-         "SSAs Derivadas e Relacionadas_24-07-2026_0829AM.xlsx"}};
-
-    const auto result = workflows.importExternalFiles(request);
-
-    // Derivadas edges need the SSA rows, so they are not imported, but the file must not vanish.
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Failed);
+    REQUIRE(regular->requests.front().files == request.files);
     REQUIRE(derivadas->requests.empty());
-    REQUIRE(result.importSummary.has_value());
-    REQUIRE(result.importSummary->discovered == 2);
-    REQUIRE(result.importSummary->rejected == 1);
-    REQUIRE(result.importSummary->files.size() == 2);
-    const auto& skipped = result.importSummary->files.back();
-    REQUIRE(skipped.source == "SSAs Derivadas e Relacionadas_24-07-2026_0829AM.xlsx");
-    REQUIRE(skipped.status == ssa::ports::ImportFileStatus::Rejected);
-    REQUIRE(skipped.reason == "derivadas_not_run");
 }
 
-TEST_CASE("workflow service lists skipped derivadas files when the failure has no summary") {
-    struct FailingImportPort final : ssa::ports::IImportWorkflowPort {
-        [[nodiscard]] ssa::ports::WorkflowResult
-        importExternalFiles(const ssa::ports::ImportExternalFilesRequest&,
-                            std::stop_token = {}) override {
-            return {ssa::ports::WorkflowStatus::Failed, "database is locked"};
-        }
-        [[nodiscard]] ssa::ports::WorkflowResult rescan(const ssa::ports::RescanRequest&,
-                                                        std::stop_token = {}) override {
-            return {ssa::ports::WorkflowStatus::Succeeded, "rescan completed"};
-        }
-    };
+TEST_CASE("workflow service sends a derivadas-only selection to the derivadas import") {
+    const auto regular = std::make_shared<CapturingImportPort>();
     const auto derivadas = std::make_shared<CapturingDerivadasPort>();
-    const ssa::application::SsaWorkflowService workflows(std::make_shared<FailingImportPort>(),
-                                                         nullptr, nullptr, derivadas);
+    const ssa::application::SsaWorkflowService workflows(regular, nullptr, nullptr, derivadas);
     const ssa::ports::ImportExternalFilesRequest request{
-        {"Consulta SSA - 24-07-2026_0829AM.xlsx",
-         "SSAs Derivadas e Relacionadas_24-07-2026_0829AM.xlsx"}};
+        {std::filesystem::path{u8"SSAs Derivadas e Relacionadas_\u00f3\u6f22.xlsx"}}};
 
     const auto result = workflows.importExternalFiles(request);
 
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Failed);
-    REQUIRE(result.importSummary.has_value());
-    REQUIRE(result.importSummary->files.size() == 1);
-    REQUIRE(result.importSummary->files.front().source ==
-            "SSAs Derivadas e Relacionadas_24-07-2026_0829AM.xlsx");
-    REQUIRE(result.importSummary->files.front().reason == "derivadas_not_run");
+    REQUIRE(result.ok());
+    REQUIRE(regular->requests.empty());
+    REQUIRE(derivadas->requests.size() == 1);
+    REQUIRE(derivadas->requests.front().files == request.files);
 }
 
 TEST_CASE("unavailable workflow adapter reports not implemented explicitly") {
