@@ -1577,6 +1577,38 @@ TEST_CASE("consolidation journal rejects paths outside the input root") {
     REQUIRE_FALSE(std::filesystem::exists(inputDirectory / "processadas"));
 }
 
+#ifdef _WIN32
+TEST_CASE("consolidation refuses a processadas junction that leaves the input root") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto inputDirectory = root / "docs_entrada";
+    const auto outside = root / "outside";
+    const auto source = inputDirectory / "source.xlsx";
+    std::filesystem::create_directories(inputDirectory);
+    std::filesystem::create_directories(outside);
+    createSparseFile(source, 1);
+    const ssa::infra::importing::ImportFileConsolidator stager(inputDirectory);
+    const auto plan = stager.plan({{{source}, true}});
+    REQUIRE(plan.error.empty());
+    // A real junction (mklink /J), not a symlink: is_symlink() is false for it on Windows.
+    REQUIRE(QProcess::execute(
+                QStringLiteral("cmd.exe"),
+                {QStringLiteral("/c"), QStringLiteral("mklink"), QStringLiteral("/J"),
+                 QDir::toNativeSeparators(ssa::qt::toQString(inputDirectory / "processadas")),
+                 QDir::toNativeSeparators(ssa::qt::toQString(outside))}) == 0);
+
+    const auto result = stager.consolidate(plan);
+
+    INFO(result.error);
+    REQUIRE(result.failed == 1);
+    REQUIRE(result.moved == 0);
+    REQUIRE(std::filesystem::exists(source));
+    REQUIRE(std::filesystem::is_empty(outside));
+}
+#endif
+
 TEST_CASE("consolidation rejects a source replaced after journal planning") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
@@ -1597,6 +1629,30 @@ TEST_CASE("consolidation rejects a source replaced after journal planning") {
 
     std::filesystem::rename(source, original);
     createSparseFile(source, 1);
+    const auto result = stager.consolidate(plan);
+
+    REQUIRE(result.failed == 1);
+    REQUIRE(result.error == "consolidation source identity does not match journal");
+    REQUIRE(std::filesystem::exists(source));
+    REQUIRE_FALSE(std::filesystem::exists(plan.entries.front().moves.front().destination));
+}
+
+TEST_CASE("consolidation rejects a source rewritten in place after planning") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+
+    const auto inputDirectory =
+        std::filesystem::path{tempDir.path().toStdString()} / "docs_entrada";
+    const auto source = inputDirectory / "source.xlsx";
+    std::filesystem::create_directories(inputDirectory);
+    createSparseFile(source, 1);
+
+    const ssa::infra::importing::ImportFileConsolidator stager(inputDirectory);
+    const auto plan = stager.plan({{{source}, true}});
+    REQUIRE(plan.error.empty());
+    // Same file id and size, new content: only the mtime moves.
+    std::filesystem::last_write_time(source, std::filesystem::last_write_time(source) +
+                                                 std::chrono::seconds{5});
     const auto result = stager.consolidate(plan);
 
     REQUIRE(result.failed == 1);
