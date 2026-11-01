@@ -308,6 +308,22 @@ TEST_CASE("derivadas import skips invalid rows and self loops as Python") {
     REQUIRE(fixture.sheetEdges() == Rows{"202600001|202600002|<null>"});
 }
 
+TEST_CASE("derivadas reader lists every dropped edge with its row and values") {
+    const Fixture fixture;
+    const auto source = fixture.path("dropped.csv");
+    writeText(source, "parent_ssa,child_ssa\n202600003,202600003\nabc,202600002\n"
+                      "202600001,xyz\n202600001,202600002\n");
+
+    const auto result = ssa::infra::importing::DerivadasSourceReader::read(source);
+
+    REQUIRE(result.ok());
+    REQUIRE(result.edges.size() == 1);
+    REQUIRE(result.droppedEdges ==
+            Rows{"linha 2: pai='202600003' filho='202600003' (aponta para si)",
+                 "linha 3: pai='abc' filho='202600002' (pai invalido)",
+                 "linha 4: pai='202600001' filho='xyz' (filho invalido)"});
+}
+
 TEST_CASE("derivadas import keeps every parent of a child as Python") {
     const Fixture fixture;
     const auto source = fixture.path("multiparent.csv");

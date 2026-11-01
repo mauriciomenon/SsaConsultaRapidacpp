@@ -29,6 +29,8 @@ namespace ssa::infra::importing {
         // evidence is not a derivadas source and must not change the stored sheet edges.
         bool missingColumns = false;
         bool parseEvidence = false;
+        // Rows skipped as invalid parent, invalid child or self-loop, for the warning log.
+        std::vector<std::string> droppedEdges;
 
         [[nodiscard]] bool ok() const {
             return status == DerivadasSourceStatus::Succeeded;
@@ -37,6 +39,10 @@ namespace ssa::infra::importing {
             return parseEvidence || !missingColumns;
         }
     };
+
+    // Python _log_dropped_edges: one warning per origin listing every dropped edge (a partial
+    // failure only logs; the round goes on).
+    void logDroppedEdges(const std::string& origin, const std::vector<std::string>& dropped);
 
     // Python collect_sheet_edges (armazenamento/derivadas_sync.py): every sheet with header
     // row 0 and parent/child columns found by name or alias; invalid rows and self-loops are
