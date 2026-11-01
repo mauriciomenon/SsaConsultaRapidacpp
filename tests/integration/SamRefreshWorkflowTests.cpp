@@ -255,7 +255,8 @@ namespace {
         request.executorSectors = {"IEE3", "MEL4"};
         request.scope = "consulta";
         request.intervalMinutes = 60;
-        request.processTimeout = std::chrono::seconds{2};
+        // 2 s timed out the fake uv child under CPU load; no test relies on this default expiring.
+        request.processTimeout = std::chrono::seconds{10};
         return request;
     }
 
@@ -481,9 +482,15 @@ namespace {
 
             auto future =
                 QtConcurrent::run([&] { return port.fetch(request, stopSource.get_token()); });
+            // An early QVERIFY return must not leave the worker using this stack frame.
+            const auto joinWorker = qScopeGuard([&] {
+                stopSource.request_stop();
+                future.waitForFinished();
+                qunsetenv("SSA_TEST_SENTINEL_PATH");
+            });
             QElapsedTimer startupDeadline;
             startupDeadline.start();
-            while (!QFileInfo::exists(sentinelPath) && startupDeadline.elapsed() < 3'000) {
+            while (!QFileInfo::exists(sentinelPath) && startupDeadline.elapsed() < 10'000) {
                 QTest::qWait(10);
             }
             QVERIFY2(QFileInfo::exists(sentinelPath), "descendant did not start");
@@ -535,7 +542,7 @@ namespace {
             });
             QElapsedTimer startupDeadline;
             startupDeadline.start();
-            while (!QFileInfo::exists(sentinelPath) && startupDeadline.elapsed() < 3'000) {
+            while (!QFileInfo::exists(sentinelPath) && startupDeadline.elapsed() < 10'000) {
                 QTest::qWait(10);
             }
             QVERIFY2(QFileInfo::exists(sentinelPath), "descendant did not start");
@@ -575,9 +582,15 @@ namespace {
                 QCoreApplication::applicationFilePath().toStdString());
 
             auto future = QtConcurrent::run([&] { return port.fetch(request); });
+            // An early QVERIFY return must not leave the worker using this stack frame.
+            const auto joinWorker = qScopeGuard([&] {
+                static_cast<void>(ssa::platform::SupervisedProcess::forceStopAll());
+                future.waitForFinished();
+                qunsetenv("SSA_TEST_SENTINEL_PATH");
+            });
             QElapsedTimer startupDeadline;
             startupDeadline.start();
-            while (!QFileInfo::exists(sentinelPath) && startupDeadline.elapsed() < 3'000) {
+            while (!QFileInfo::exists(sentinelPath) && startupDeadline.elapsed() < 10'000) {
                 QTest::qWait(10);
             }
             QVERIFY2(QFileInfo::exists(sentinelPath), "descendant did not start");
@@ -603,8 +616,9 @@ namespace {
             QVERIFY(ssa::platform::SupervisedProcess::forceStopAll());
             qunsetenv("SSA_TEST_SENTINEL_PATH");
 
-            QVERIFY2(!processExists(descendantPid),
-                     "descendant survived the forced shutdown barrier");
+            // The kernel drops an exiting process from the job just before its handle signals.
+            QTRY_VERIFY2_WITH_TIMEOUT(!processExists(descendantPid),
+                                      "descendant survived the forced shutdown barrier", 3'000);
 
             QTemporaryDir retryRoot;
             QVERIFY(retryRoot.isValid());
@@ -639,9 +653,15 @@ namespace {
                 QCoreApplication::applicationFilePath().toStdString());
 
             auto future = QtConcurrent::run([&] { return port.fetch(request); });
+            // An early QVERIFY return must not leave the worker using this stack frame.
+            const auto joinWorker = qScopeGuard([&] {
+                static_cast<void>(ssa::platform::SupervisedProcess::forceStopAll());
+                future.waitForFinished();
+                qunsetenv("SSA_TEST_SENTINEL_PATH");
+            });
             QElapsedTimer startupDeadline;
             startupDeadline.start();
-            while (!QFileInfo::exists(sentinelPath) && startupDeadline.elapsed() < 3'000) {
+            while (!QFileInfo::exists(sentinelPath) && startupDeadline.elapsed() < 10'000) {
                 QTest::qWait(10);
             }
             QVERIFY2(QFileInfo::exists(sentinelPath), "descendant did not start");
@@ -665,8 +685,10 @@ namespace {
             QCOMPARE(forceStopStatus, ssa::platform::ForceStopRequestStatus::Drained);
             future.waitForFinished();
 
-            QVERIFY2(!processExists(descendantPid),
-                     "verified drain left an early-exit descendant running");
+            // The kernel drops an exiting process from the job just before its handle signals.
+            QTRY_VERIFY2_WITH_TIMEOUT(!processExists(descendantPid),
+                                      "verified drain left an early-exit descendant running",
+                                      3'000);
             QVERIFY(ssa::platform::SupervisedProcess::forceStopAll());
         }
 
@@ -690,7 +712,7 @@ namespace {
             });
             QElapsedTimer startupDeadline;
             startupDeadline.start();
-            while (!QFileInfo::exists(sentinelPath) && startupDeadline.elapsed() < 3'000) {
+            while (!QFileInfo::exists(sentinelPath) && startupDeadline.elapsed() < 10'000) {
                 QTest::qWait(10);
             }
             QVERIFY2(QFileInfo::exists(sentinelPath), "descendant did not start");
@@ -804,7 +826,7 @@ namespace {
                 [&] { return ssa::platform::SupervisedProcess::run(firstRequest); });
             QElapsedTimer startupDeadline;
             startupDeadline.start();
-            while (!QFileInfo::exists(firstSentinel) && startupDeadline.elapsed() < 3'000) {
+            while (!QFileInfo::exists(firstSentinel) && startupDeadline.elapsed() < 10'000) {
                 QTest::qWait(10);
             }
             QVERIFY2(QFileInfo::exists(firstSentinel), "supervised process did not start");
@@ -832,7 +854,8 @@ namespace {
             ssa::platform::SupervisedProcessRequest secondRequest;
             secondRequest.program = QCoreApplication::applicationFilePath();
             secondRequest.arguments = {QStringLiteral("--sentinel-child"), secondSentinel};
-            secondRequest.timeout = std::chrono::milliseconds{500};
+            // 500 ms raced the child writing its sentinel under CPU load; 5 s as in the test above.
+            secondRequest.timeout = std::chrono::seconds{5};
             const auto secondResult = ssa::platform::SupervisedProcess::run(secondRequest);
 
             QCOMPARE(secondResult.status, ssa::platform::SupervisedProcessStatus::TimedOut);
@@ -1085,6 +1108,12 @@ namespace {
                 QCoreApplication::applicationFilePath().toStdString());
 
             auto future = QtConcurrent::run([&] { return port.fetch(request); });
+            // An early QVERIFY return must not leave the worker using this stack frame.
+            const auto joinWorker = qScopeGuard([&] {
+                static_cast<void>(ssa::platform::SupervisedProcess::forceStopAll());
+                future.waitForFinished();
+                qunsetenv("SSA_TEST_SENTINEL_PATH");
+            });
             QElapsedTimer forceStopTimer;
             forceStopTimer.start();
             QVERIFY(ssa::platform::SupervisedProcess::requestForceStopAll() !=

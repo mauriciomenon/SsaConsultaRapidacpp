@@ -362,10 +362,12 @@ namespace ssa::platform {
                 process.kill();
             }
             const auto forcedDeadline = std::chrono::steady_clock::now() + kForcedStopTimeout;
-            while (job.active() && std::chrono::steady_clock::now() < forcedDeadline) {
+            // Qt may report the leader finished only after the tree drains; give it the same
+            // budget.
+            while ((job.active() || process.state() != QProcess::NotRunning) &&
+                   std::chrono::steady_clock::now() < forcedDeadline) {
                 waitOnePollInterval(process);
             }
-            process.waitForFinished(static_cast<int>(kPollInterval.count()));
             return !job.active() && process.state() == QProcess::NotRunning;
         }
 #else
@@ -408,10 +410,12 @@ namespace ssa::platform {
                 process.kill();
             }
             const auto forcedDeadline = std::chrono::steady_clock::now() + kForcedStopTimeout;
-            while (treeActive(processGroup) && std::chrono::steady_clock::now() < forcedDeadline) {
+            // Qt may report the leader finished only after the tree drains; give it the same
+            // budget.
+            while ((treeActive(processGroup) || process.state() != QProcess::NotRunning) &&
+                   std::chrono::steady_clock::now() < forcedDeadline) {
                 waitOnePollInterval(process);
             }
-            process.waitForFinished(static_cast<int>(kPollInterval.count()));
             return !treeActive(processGroup) && process.state() == QProcess::NotRunning;
         }
 #endif

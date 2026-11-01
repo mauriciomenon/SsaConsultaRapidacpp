@@ -88,6 +88,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Atualizacao SAM: o encerramento de um processo nao e mais dado como falho quando o
+  sistema esta lento e o processo termina logo depois da arvore de filhos.
 - Importacao: uma planilha regravada no lugar (mesmo arquivo e tamanho, conteudo novo)
   depois de lida nao e mais movida para `processadas`; fica pendente para a proxima rodada.
 - Importacao (Windows): o arquivo processado nao pode mais sair da pasta de entrada se
