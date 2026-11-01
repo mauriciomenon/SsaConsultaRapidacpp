@@ -3768,6 +3768,50 @@ TEST_CASE("import uses the captured mtime when a workbook is replaced after disc
                                : std::string{}));
 }
 
+TEST_CASE("rescan materializes the derivadas sheets after the commit as the Python import") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto inputDirectory = root / "docs_entrada";
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(inputDirectory);
+    std::filesystem::create_directories(dbPath.parent_path());
+    ssa::infra::sqlite::SqliteSsaImportWriter::createEmpty(dbPath, importColumns());
+    writeWorkbook(inputDirectory / "Consulta SSA.xlsx",
+                  row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
+                          inlineCell("C1", "Data de emissao")}) +
+                      row(2, {inlineCell("A2", "202600601"), inlineCell("B2", "Parent"),
+                              inlineCell("C2", "2026-07-01")}) +
+                      row(3, {inlineCell("A3", "202600602"), inlineCell("B3", "Child"),
+                              inlineCell("C3", "2026-07-02")}));
+    writeWorkbook(inputDirectory / "SSAs Derivadas e Relacionadas_01-07-2026.xlsx",
+                  row(1, {inlineCell("A1", "SSAs Derivadas e Relacionadas")}) +
+                      row(2, {inlineCell("A2", "N\xC3\xBAmero da SSA"),
+                              inlineCell("B2", "Rela\xC3\xA7\xC3\xA3o"),
+                              inlineCell("C2", "N\xC3\xBAmero da SSA")}) +
+                      row(3, {inlineCell("A3", "202600602"), inlineCell("B3", "Derivada da"),
+                              inlineCell("C3", "202600601")}));
+    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
+                                                              importColumns(), false);
+
+    const auto result = port.rescan({ssa::ports::RescanMode::Full});
+
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(result.ok());
+    ssa::infra::sqlite::SqliteConnection verification(dbPath);
+    REQUIRE(scalarText(verification.handle(), "SELECT COALESCE(derivada_de, '') FROM ssa_table "
+                                              "WHERE numero_ssa = '202600602'")
+                .empty());
+    REQUIRE(scalarText(verification.handle(),
+                       "SELECT parent_ssa || '>' || child_ssa || ':' || source_flags || ':' || "
+                       "relation_raw_label FROM ssa_derivada_matrix WHERE active = 1") ==
+            "202600601>202600602:2:Derivada da");
+    REQUIRE(scalarText(verification.handle(),
+                       "SELECT managed_sources || ':' || status || ':' || sheet_edges "
+                       "FROM ssa_derivada_sync_run") == "db_field,sheet_derivadas:ok:1");
+}
+
 TEST_CASE("external import falls back to the original source modification time") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());

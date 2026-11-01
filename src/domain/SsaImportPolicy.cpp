@@ -841,40 +841,52 @@ namespace ssa::domain {
         return text;
     }
 
-    std::string SsaImportPolicy::normalizeStrictNumber(const std::string_view value) {
-        // Byte length of the Python whitespace character (str.isspace) at value[index], or 0.
-        const auto spaceLength = [value](const std::size_t index) -> std::size_t {
-            const auto byte = static_cast<unsigned char>(value[index]);
+    namespace {
+
+        // Byte length of the Python whitespace character (str.isspace) at the start of text, or 0.
+        std::size_t pythonSpaceLength(const std::string_view text) {
+            const auto byte = static_cast<unsigned char>(text.front());
             if ((byte >= 0x09 && byte <= 0x0D) || (byte >= 0x1C && byte <= 0x20)) {
                 return 1;
             }
-            const auto rest = value.substr(index);
             for (const std::string_view space :
                  {"\xC2\x85", "\xC2\xA0", "\xE1\x9A\x80", "\xE2\x80\xA8", "\xE2\x80\xA9",
                   "\xE2\x80\xAF", "\xE2\x81\x9F", "\xE3\x80\x80"}) {
-                if (rest.starts_with(space)) {
+                if (text.starts_with(space)) {
                     return space.size();
                 }
             }
             // U+2000..U+200A
-            const bool enSpaces = rest.size() >= 3 && rest[0] == '\xE2' && rest[1] == '\x80' &&
-                                  static_cast<unsigned char>(rest[2]) <= 0x8A &&
-                                  static_cast<unsigned char>(rest[2]) >= 0x80;
+            const bool enSpaces = text.size() >= 3 && text[0] == '\xE2' && text[1] == '\x80' &&
+                                  static_cast<unsigned char>(text[2]) <= 0x8A &&
+                                  static_cast<unsigned char>(text[2]) >= 0x80;
             return enSpaces ? 3 : 0;
-        };
+        }
+
+    } // namespace
+
+    std::string_view SsaImportPolicy::stripPythonWhitespace(const std::string_view value) {
         std::size_t begin = 0;
-        while (begin < value.size() && spaceLength(begin) != 0) {
-            begin += spaceLength(begin);
+        while (begin < value.size()) {
+            const auto length = pythonSpaceLength(value.substr(begin));
+            if (length == 0) {
+                break;
+            }
+            begin += length;
         }
         std::size_t end = begin;
         for (std::size_t index = begin; index < value.size();) {
-            const auto length = spaceLength(index);
+            const auto length = pythonSpaceLength(value.substr(index));
             index += length == 0 ? 1 : length;
             if (length == 0) {
                 end = index;
             }
         }
-        auto text = value.substr(begin, end - begin);
+        return value.substr(begin, end - begin);
+    }
+
+    std::string SsaImportPolicy::normalizeStrictNumber(const std::string_view value) {
+        auto text = stripPythonWhitespace(value);
         // strip_canonical_decimal_artifact: "202512345.0" (digits, '.', zeros only) keeps the
         // digits.
         if (const auto dot = text.find('.');
@@ -891,7 +903,7 @@ namespace ssa::domain {
             } else if (text[index] == '-') {
                 hadDash = true;
                 ++index;
-            } else if (const auto length = spaceLength(begin + index); length != 0) {
+            } else if (const auto length = pythonSpaceLength(text.substr(index)); length != 0) {
                 index += length;
             } else {
                 return {};

@@ -432,4 +432,21 @@ namespace ssa::infra::sqlite {
         return active_;
     }
 
+    void executeSqlScript(sqlite3* db, const std::string& script,
+                          const std::atomic_bool* busyCancellationObserved) {
+        char* error = nullptr;
+        const int rc = sqlite3_exec(db, script.c_str(), nullptr, nullptr, &error);
+        const std::string detail = error == nullptr ? sqlite3_errmsg(db) : error;
+        sqlite3_free(error);
+        if (isCanceledResult(rc, busyCancellationObserved)) {
+            throw std::system_error(std::make_error_code(std::errc::operation_canceled),
+                                    "sqlite script canceled");
+        }
+        if (rc != SQLITE_OK) {
+            throw ports::OperationError("Falha ao atualizar o banco de dados",
+                                        sqliteErrorMessage(db, "sqlite script", rc) +
+                                            " detail=" + detail);
+        }
+    }
+
 } // namespace ssa::infra::sqlite

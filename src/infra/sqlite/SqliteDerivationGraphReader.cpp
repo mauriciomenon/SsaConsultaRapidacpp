@@ -29,56 +29,6 @@ namespace ssa::infra::sqlite {
             return statement.columnText(column);
         }
 
-        // Python collect_db_edges: strict numbers, no self-loops, one edge per pair.
-        std::vector<derivation::SourceEdge> readDbFieldEdges(sqlite3* db) {
-            SqliteStatement statement(
-                db, "SELECT numero_ssa, derivada_de FROM ssa_table WHERE derivada_de IS NOT NULL");
-            std::set<std::pair<std::string, std::string>> seen;
-            std::vector<derivation::SourceEdge> edges;
-            while (statement.step()) {
-                auto child =
-                    domain::SsaImportPolicy::normalizeStrictNumber(statement.columnText(0));
-                auto parent =
-                    domain::SsaImportPolicy::normalizeStrictNumber(statement.columnText(1));
-                if (child.empty() || parent.empty() || child == parent ||
-                    !seen.emplace(parent, child).second) {
-                    continue;
-                }
-                edges.push_back({std::move(parent), std::move(child),
-                                 std::string{derivation::kSourceDbField}, derivation::kSourceFlagDb,
-                                 derivation::kRelationDbField, std::nullopt});
-            }
-            return edges;
-        }
-
-        std::vector<derivation::SourceEdge> readStoredSources(sqlite3* db) {
-            SqliteStatement statement(
-                db, "SELECT parent_ssa, child_ssa, source_name, source_flag, relation_type, "
-                    "relation_raw_label FROM ssa_derivada_source WHERE is_active = 1");
-            std::vector<derivation::SourceEdge> sources;
-            while (statement.step()) {
-                sources.push_back(
-                    {statement.columnText(0), statement.columnText(1), statement.columnText(2),
-                     static_cast<unsigned>(statement.columnInt64(3)),
-                     static_cast<int>(statement.columnInt64(4)), nullableText(statement, 5)});
-            }
-            return sources;
-        }
-
-        std::vector<derivation::MatrixEdge> readStoredMatrix(sqlite3* db) {
-            SqliteStatement statement(
-                db, "SELECT parent_ssa, child_ssa, source_flags, relation_type, relation_raw_label "
-                    "FROM ssa_derivada_matrix WHERE active = 1 ORDER BY parent_ssa, child_ssa");
-            std::vector<derivation::MatrixEdge> edges;
-            while (statement.step()) {
-                edges.push_back({statement.columnText(0), statement.columnText(1),
-                                 static_cast<unsigned>(statement.columnInt64(2)),
-                                 static_cast<int>(statement.columnInt64(3)),
-                                 nullableText(statement, 4)});
-            }
-            return edges;
-        }
-
         std::optional<std::string> readLastOkFingerprint(sqlite3* db) {
             SqliteStatement statement(
                 db, "SELECT graph_fingerprint FROM ssa_derivada_sync_run WHERE status = 'ok' "
@@ -86,20 +36,82 @@ namespace ssa::infra::sqlite {
             return statement.step() ? nullableText(statement, 0) : std::nullopt;
         }
 
-        std::set<std::string> readKnownSsas(sqlite3* db) {
-            SqliteStatement statement(db, "SELECT numero_ssa FROM ssa_table");
-            std::set<std::string> numbers;
-            while (statement.step()) {
-                if (auto number =
-                        domain::SsaImportPolicy::normalizeStrictNumber(statement.columnText(0));
-                    !number.empty()) {
-                    numbers.insert(std::move(number));
-                }
-            }
-            return numbers;
-        }
-
     } // namespace
+
+    // Python collect_db_edges: strict numbers, no self-loops, one edge per pair.
+    std::vector<derivation::SourceEdge>
+    readDbFieldEdges(sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
+        SqliteStatement statement(
+            db, "SELECT numero_ssa, derivada_de FROM ssa_table WHERE derivada_de IS NOT NULL",
+            busyCancellationObserved);
+        std::set<std::pair<std::string, std::string>> seen;
+        std::vector<derivation::SourceEdge> edges;
+        while (statement.step()) {
+            auto child = domain::SsaImportPolicy::normalizeStrictNumber(statement.columnText(0));
+            auto parent = domain::SsaImportPolicy::normalizeStrictNumber(statement.columnText(1));
+            if (child.empty() || parent.empty() || child == parent ||
+                !seen.emplace(parent, child).second) {
+                continue;
+            }
+            edges.push_back({std::move(parent), std::move(child),
+                             std::string{derivation::kSourceDbField}, derivation::kSourceFlagDb,
+                             derivation::kRelationDbField, std::nullopt});
+        }
+        return edges;
+    }
+
+    std::vector<derivation::SourceEdge>
+    readStoredSources(sqlite3* db,
+
+                      const std::atomic_bool* busyCancellationObserved) {
+        SqliteStatement statement(
+            db,
+            "SELECT parent_ssa, child_ssa, source_name, source_flag, relation_type, "
+            "relation_raw_label FROM ssa_derivada_source WHERE is_active = 1",
+            busyCancellationObserved);
+        std::vector<derivation::SourceEdge> sources;
+        while (statement.step()) {
+            sources.push_back(
+                {statement.columnText(0), statement.columnText(1), statement.columnText(2),
+                 static_cast<unsigned>(statement.columnInt64(3)),
+                 static_cast<int>(statement.columnInt64(4)), nullableText(statement, 5)});
+        }
+        return sources;
+    }
+
+    std::vector<derivation::MatrixEdge>
+    readStoredMatrix(sqlite3* db,
+
+                     const std::atomic_bool* busyCancellationObserved) {
+        SqliteStatement statement(
+            db,
+            "SELECT parent_ssa, child_ssa, source_flags, relation_type, relation_raw_label "
+            "FROM ssa_derivada_matrix WHERE active = 1 ORDER BY parent_ssa, child_ssa",
+            busyCancellationObserved);
+        std::vector<derivation::MatrixEdge> edges;
+        while (statement.step()) {
+            edges.push_back({statement.columnText(0), statement.columnText(1),
+                             static_cast<unsigned>(statement.columnInt64(2)),
+                             static_cast<int>(statement.columnInt64(3)),
+                             nullableText(statement, 4)});
+        }
+        return edges;
+    }
+
+    std::set<std::string> readKnownSsas(sqlite3* db,
+
+                                        const std::atomic_bool* busyCancellationObserved) {
+        SqliteStatement statement(db, "SELECT numero_ssa FROM ssa_table", busyCancellationObserved);
+        std::set<std::string> numbers;
+        while (statement.step()) {
+            if (auto number =
+                    domain::SsaImportPolicy::normalizeStrictNumber(statement.columnText(0));
+                !number.empty()) {
+                numbers.insert(std::move(number));
+            }
+        }
+        return numbers;
+    }
 
     DerivationGraphSnapshot readDerivationGraph(sqlite3* db) {
         SqliteReadTransaction transaction(db);

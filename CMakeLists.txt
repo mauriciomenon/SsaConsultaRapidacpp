@@ -165,6 +165,7 @@ add_library(
   src/infra/sqlite/SqliteDatabaseBackup.cpp
   src/infra/sqlite/SqliteDatabaseValidator.cpp
   src/infra/sqlite/SqliteDerivadasPort.cpp
+  src/infra/sqlite/SqliteDerivadasSync.cpp
   src/infra/sqlite/SqliteDerivationGraphReader.cpp
   src/infra/sqlite/SqliteDerivedCountSummary.cpp
   src/infra/sqlite/SqliteMaintenancePort.cpp
@@ -178,7 +179,8 @@ add_library(
 target_include_directories(ssa_infra PUBLIC src)
 target_link_libraries(ssa_infra PUBLIC ssa_domain ssa_ports ssa_query
                                        ${SSA_SQLITE_TARGET} Qt6::Core miniz)
-# Byte copy of the Python app's config/schema.sql: both apps run the same DDL text.
+# Byte copies of the Python app's DDL (config/schema.sql and the derivadas_schema.py
+# statements): both apps run the same DDL text.
 qt_add_resources(
   ssa_infra
   "ssa_schema"
@@ -187,7 +189,8 @@ qt_add_resources(
   BASE
   src/infra/sqlite/sql
   FILES
-  src/infra/sqlite/sql/schema.sql)
+  src/infra/sqlite/sql/schema.sql
+  src/infra/sqlite/sql/derivadas_schema.sql)
 
 if(SSA_BUILD_ARROW_TOOL)
   find_package(Arrow CONFIG REQUIRED)
