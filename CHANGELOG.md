@@ -11,6 +11,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   no mesmo formato do Python. Nao aparece na tela; mudanca so no original nao grava.
 - Janela de progresso da importacao: botao "..." no canto do titulo com "Copiar
   relatorio", "Salvar relatorio (.txt)" e "Abrir arquivo de log".
+- Banco: tabela `ssa_event_records` com os eventos das planilhas hierarquicas (desvios,
+  reprogramacoes, parciais), com as mesmas linhas e ids do Python.
 
 ### Alterado
 

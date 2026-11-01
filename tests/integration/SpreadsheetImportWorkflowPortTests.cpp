@@ -11863,3 +11863,62 @@ TEST_CASE("an empty data_cadastro takes the first Python fallback date and keeps
             "{\"data_cadastro\":\"\",\"desde_1\":\"08/07/2026 15:50:41\"}");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
+
+TEST_CASE("full rescan writes the hierarchical events of a report in key order") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto inputDirectory = root / "docs_entrada";
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(inputDirectory);
+    std::filesystem::create_directories(dbPath.parent_path());
+    // The report layout: a title row, the header on row 2, a child row under its SSA.
+    writeWorkbook(
+        inputDirectory / "SSAscomReprogramacoes_16-07-2026_0849AM.xlsx",
+        row(1, {inlineCell("D1", "Relatorio")}) +
+            row(2, {inlineCell("A2", "Numero SSA"), inlineCell("B2", "Descricao"),
+                    inlineCell("C2", "Data Cadastro"), inlineCell("D2", "Reprogramacoes"),
+                    inlineCell("E2", "Situacao de Reprogramacao")}) +
+            row(3, {inlineCell("A3", "202600002"), inlineCell("B3", "Two"),
+                    inlineCell("C3", "2026-07-14"), inlineCell("D3", "Reprogramacao #1"),
+                    inlineCell("E3", "(SPG)")}) +
+            row(4, {inlineCell("D4", "Reprogramacao #2"), inlineCell("E4", "(APV)")}) +
+            row(5, {inlineCell("A5", "202600001"), inlineCell("B5", "One"),
+                    inlineCell("C5", "2026-07-14"), inlineCell("D5", "Reprogramacao #1")}) +
+            row(6, {inlineCell("A6", "202600003"), inlineCell("B6", "Three"),
+                    inlineCell("C6", "2026-07-14")}));
+    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
+                                                              importColumns());
+    ssa::ports::RescanRequest request;
+    request.mode = ssa::ports::RescanMode::Full;
+    request.execution.rowsPerChunk = 3; // the SSA of row 3 has its child in the next chunk
+
+    const auto result = port.rescan(request);
+
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(result.ok());
+    sqlite3* db = nullptr;
+    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    REQUIRE(scalarText(db, "SELECT group_concat(line, char(10)) FROM (SELECT id || '|' || "
+                           "numero_ssa || '|' || record_type || '|' || record_order || '|' || "
+                           "record_label || '|' || payload_json || '|' || arquivo_origem || '|' "
+                           "|| data_planilha || '|' || data_arquivo_origem || '|' || "
+                           "source_sheet || '|' || source_row AS line FROM ssa_event_records "
+                           "ORDER BY id)") ==
+            "1|202600001|num_reprogramacoes|1|Reprogramacao #1|"
+            R"j({"num_reprogramacoes":"Reprogramacao #1","situacao_reprogramacao":null}|)j"
+            "SSAscomReprogramacoes_16-07-2026_0849AM.xlsx|2026-07-16T08:49:00|"
+            "2026-07-16 08:49:00|Consulta SSA|5\n"
+            "2|202600002|num_reprogramacoes|1|Reprogramacao #1|"
+            R"j({"num_reprogramacoes":"Reprogramacao #1","situacao_reprogramacao":"(SPG)"}|)j"
+            "SSAscomReprogramacoes_16-07-2026_0849AM.xlsx|2026-07-16T08:49:00|"
+            "2026-07-16 08:49:00|Consulta SSA|3\n"
+            "3|202600002|num_reprogramacoes|2|Reprogramacao #2|"
+            R"j({"num_reprogramacoes":"Reprogramacao #2","situacao_reprogramacao":"(APV)"}|)j"
+            "SSAscomReprogramacoes_16-07-2026_0849AM.xlsx|2026-07-16T08:49:00|"
+            "2026-07-16 08:49:00|Consulta SSA|4");
+    REQUIRE(scalarInt(db, "SELECT seq FROM sqlite_sequence WHERE name='ssa_event_records'") == 3);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}

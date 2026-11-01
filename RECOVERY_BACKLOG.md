@@ -10,6 +10,13 @@
   sincroniza em vez de recusar; rodada sem arquivo roda o sync so pelo banco quando o
   Python roda (`derivadasNeedDbOnlySync`). Prova em rodadas (docs_base sem 2 planilhas, +2,
   sem mudanca, sem arquivo apos run com erro): tabelas de derivadas iguais ao Python em todas.
+- [FEITO] S3: `ssa_event_records` (SsaEventRecords + SqliteSsaEventRecordWriter). Igual ao Python
+  (linhas, ids, sqlite_sequence) em docs_base, docs_full e em 2 rodadas incrementais.
+- [PENDING] S3, desvios conhecidos (nao ocorrem nos dados reais): marcador "textual" so com letras
+  ASCII; celula de erro do Excel diferente de #N/A conta como presente; payload gravado com numero
+  ou objeto aborta a rodada; numero SSA nao inteiro falha so em aba com marcador; ramo de marcador
+  estrutural do Python nao portado. Caminho UPDATE (evento repetido com data mais nova) so em
+  teste unitario.
 - [PENDING] Falha do sync de derivadas no rescan completo publica o banco com aviso; no
   Python o erro e critico. Decidir se o C++ deve recusar a publicacao.
 - [PENDING] Tres copias de `executeSql` (SqliteSsaImportWriter, SqliteDerivedCountSummary,

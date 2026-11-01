@@ -11,6 +11,7 @@
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteDerivedCountSummary.h"
 #include "infra/sqlite/SqliteProgressHandler.h"
+#include "infra/sqlite/SqliteSsaEventRecordWriter.h"
 #include "ports/OperationError.h"
 #include "qt/FilesystemPath.h"
 #include "query/SqlQueryText.h"
@@ -1255,6 +1256,15 @@ namespace ssa::infra::sqlite {
         const importing::SsaImportWriteSummary batchSummary{.files = fileCount,
                                                             .skippedRows = skippedRows};
         return storage_->write(rows, batchSummary);
+    }
+
+    void SqliteSsaImportWriter::WriteSession::writeEventRecords(
+        const domain::SsaEventRecordSet& events) {
+        if (storage_->state != Storage::State::Active) {
+            throw std::logic_error("sqlite import session is closed");
+        }
+        persistSsaEventRecords(storage_->connection.handle(), events, storage_->stopToken,
+                               storage_->busy.cancellationObserved());
     }
 
     void SqliteSsaImportWriter::WriteSession::beginFile() {
