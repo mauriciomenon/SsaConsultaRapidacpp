@@ -5,6 +5,7 @@
 #include "infra/import/LegacySpreadsheetConverter.h"
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteDatabaseWriteLock.h"
+#include "infra/sqlite/SqliteDerivadasSync.h"
 #include "infra/sqlite/SqliteProgressHandler.h"
 #include "ports/OperationError.h"
 #include "qt/FilesystemPath.h"
@@ -14,11 +15,8 @@
 #include <sqlite3.h>
 
 #include <algorithm>
-#include <map>
 #include <memory>
 #include <optional>
-#include <ranges>
-#include <set>
 #include <string>
 #include <system_error>
 
@@ -68,27 +66,16 @@ namespace ssa::infra::sqlite {
             return importFailed("invalid derivadas source result");
         }
 
-        ports::WorkflowResult importSucceeded(const std::size_t applied,
-                                              const std::size_t duplicates,
-                                              const std::size_t missingParents,
-                                              const std::size_t missingChildren,
-                                              const std::size_t sourcesWithoutEdges,
-                                              std::string missingChildrenDiagnostic = {}) {
-            std::string message = "derivadas import completed; " + std::to_string(applied) +
-                                  " applied; " + std::to_string(duplicates) + " duplicate";
-            if (duplicates != 1) {
-                message += 's';
+        ports::WorkflowResult importSucceeded(const DerivadasSyncReport& report,
+                                              const std::size_t sourcesWithoutEdges) {
+            std::string message = "derivadas import completed; " +
+                                  std::to_string(report.sheetEdges) + " sheet relations; " +
+                                  std::to_string(report.activeEdges) + " active relations";
+            if (report.unchanged) {
+                message = "derivadas import completed; derivation graph unchanged";
             }
-            message += "; " + std::to_string(missingParents) + " missing parent";
-            if (missingParents != 1) {
-                message += 's';
-            }
-            message += "; " + std::to_string(missingChildren) + " missing child";
-            if (missingChildren != 1) {
-                message += 's';
-            }
-            // A workbook without any "derivada de" row is accepted, but the operator must
-            // still learn that it contributed nothing instead of reading a plain success.
+            // A workbook without any relation row is accepted, but the operator must still
+            // learn that it contributed nothing instead of reading a plain success.
             if (sourcesWithoutEdges > 0) {
                 message += "; " + std::to_string(sourcesWithoutEdges) + " source";
                 if (sourcesWithoutEdges != 1) {
@@ -96,27 +83,9 @@ namespace ssa::infra::sqlite {
                 }
                 message += " without derivation relations";
             }
-            return {applied == 0 ? ports::WorkflowStatus::NoChanges
-                                 : ports::WorkflowStatus::Succeeded,
-                    std::move(message),
-                    missingParents > 0 || missingChildren > 0 || sourcesWithoutEdges > 0,
-                    std::move(missingChildrenDiagnostic)};
-        }
-
-        std::string missingChildrenDiagnostic(const std::set<std::string>& missingChildren) {
-            if (missingChildren.empty()) {
-                return {};
-            }
-            std::string diagnostic = "missing_child_ssa=";
-            bool first = true;
-            for (const auto& child : missingChildren) {
-                if (!first) {
-                    diagnostic += ',';
-                }
-                diagnostic += child;
-                first = false;
-            }
-            return diagnostic;
+            return {report.unchanged ? ports::WorkflowStatus::NoChanges
+                                     : ports::WorkflowStatus::Succeeded,
+                    std::move(message), sourcesWithoutEdges > 0};
         }
 
         void reportProgress(const ports::ImportDerivationsRequest& request,
@@ -174,7 +143,6 @@ namespace ssa::infra::sqlite {
         if (!temporaryDirectory.isValid()) {
             return {importing::DerivadasSourceStatus::Failed,
                     {},
-                    0,
                     "cannot create legacy XLS import directory"};
         }
         const auto temporaryRoot = qt::toFileSystemPath(temporaryDirectory.path());
@@ -182,19 +150,17 @@ namespace ssa::infra::sqlite {
         output.replace_extension(".xlsx");
         const auto conversion = converter.convertToXlsx({source, output}, stopToken);
         if (conversion.status == importing::LegacySpreadsheetConversionStatus::Canceled) {
-            return {importing::DerivadasSourceStatus::Canceled, {}, 0, "derivadas import canceled"};
+            return {importing::DerivadasSourceStatus::Canceled, {}, "derivadas import canceled"};
         }
         if (conversion.status == importing::LegacySpreadsheetConversionStatus::ToolUnavailable) {
             return {importing::DerivadasSourceStatus::Rejected,
                     {},
-                    0,
                     "Legacy XLS import requires LibreOffice",
                     conversion.diagnostic};
         }
         if (!conversion.ok() || !conversion.diagnostic.empty()) {
             return {importing::DerivadasSourceStatus::Failed,
                     {},
-                    0,
                     conversion.message.empty() ? "legacy XLS conversion failed"
                                                : conversion.message,
                     conversion.diagnostic};
@@ -242,7 +208,7 @@ namespace ssa::infra::sqlite {
                 return importFailed("legacy XLS converter is not configured");
             }
 
-            importing::DerivadasEdgeMerger merger;
+            DerivadasSyncInput input;
             std::size_t sourcesWithoutEdges = 0;
             for (std::size_t index = 0; index < request.files.size(); ++index) {
                 const auto& source = request.files[index];
@@ -255,19 +221,12 @@ namespace ssa::infra::sqlite {
                                ports::WorkflowProgressLevel::Information, currentFile,
                                static_cast<int>(currentFile * 50 / request.files.size()), fileName,
                                "Lendo planilha de derivadas");
-                auto sourceResult = readSource(source, *legacyConverter_, stopToken,
-                                               checkpoints.afterFirstParsingChunk);
+                const auto sourceResult = readSource(source, *legacyConverter_, stopToken,
+                                                     checkpoints.afterFirstParsingChunk);
                 if (!sourceResult.ok()) {
                     return sourceFailure(sourceResult);
                 }
-                const auto mergeResult =
-                    merger.add(sourceResult.edges, stopToken, checkpoints.afterFirstEdgeMerged);
-                if (mergeResult.status == importing::DerivadasMergeStatus::Canceled) {
-                    return importCanceled();
-                }
-                if (mergeResult.status == importing::DerivadasMergeStatus::Rejected) {
-                    return importRejected(mergeResult.message);
-                }
+                input.add(sourceResult, fileName);
                 const bool sourceWithoutEdges = sourceResult.edges.empty();
                 if (sourceWithoutEdges) {
                     ++sourcesWithoutEdges;
@@ -282,7 +241,14 @@ namespace ssa::infra::sqlite {
                                std::to_string(sourceResult.edges.size()) +
                                    " relacoes identificadas");
             }
-
+            if (!input.unrecognizedFiles.empty()) {
+                std::string files;
+                for (const auto& file : input.unrecognizedFiles) {
+                    files += (files.empty() ? "file=" : ",") + file;
+                }
+                return {ports::WorkflowStatus::Rejected,
+                        "derivadas source schema was not recognized", false, std::move(files)};
+            }
             if (stopToken.stop_requested()) {
                 return importCanceled();
             }
@@ -297,93 +263,19 @@ namespace ssa::infra::sqlite {
             SqliteBusyHandler busy(connection.handle(), stopToken, request.execution.sqliteBusyWait,
                                    synchronization_.busyEntered.get());
             SqliteProgressHandler progress(connection.handle(), stopToken);
-            SqliteWriteTransaction transaction(connection.handle(), busy.cancellationObserved());
-
-            auto rollback = [&](ports::WorkflowResult result) {
-                progress.disable();
-                busy.disable();
-                try {
-                    transaction.rollback();
-                } catch (const ports::OperationError& error) {
-                    result.status = ports::WorkflowStatus::Failed;
-                    result.message = "derivadas import failed";
-                    if (!result.diagnostic.empty()) {
-                        result.diagnostic += "; ";
-                    }
-                    result.diagnostic += error.diagnostic();
-                }
-                return result;
-            };
-
-            SqliteStatement exists(connection.handle(),
-                                   "SELECT 1 FROM ssa_table WHERE numero_ssa = ? LIMIT 1",
-                                   busy.cancellationObserved());
-            const auto recordExists = [&](const std::string& number) {
-                exists.bindTextOneBased(1, number);
-                const bool found = exists.step();
-                exists.resetAndClearBindings();
-                return found;
-            };
-
-            const auto& parentByChild = merger.parentByChild();
-            std::set<std::string> missingParents;
-            std::set<std::string> missingChildren;
-            for (const auto& [child, parent] : parentByChild) {
-                if (stopToken.stop_requested()) {
-                    return rollback(importCanceled());
-                }
-                if (!recordExists(child)) {
-                    missingChildren.insert(child);
-                    continue;
-                }
-                if (!recordExists(parent)) {
-                    missingParents.insert(parent);
-                }
-            }
-
-            SqliteStatement update(connection.handle(),
-                                   "UPDATE ssa_table SET derivada_de = ? WHERE numero_ssa = ? "
-                                   "AND COALESCE(TRIM(derivada_de), '') <> ?",
-                                   busy.cancellationObserved());
             reportProgress(request, ports::WorkflowProgressStage::Committing,
                            ports::WorkflowProgressLevel::Information, request.files.size(), 90, {},
                            "Atualizando derivadas");
-            std::size_t applied = 0;
-            for (const auto& [child, parent] : parentByChild) {
-                if (stopToken.stop_requested()) {
-                    return rollback(importCanceled());
-                }
-                if (missingChildren.contains(child)) {
-                    continue;
-                }
-                update.bindTextOneBased(1, parent);
-                update.bindTextOneBased(2, child);
-                update.bindTextOneBased(3, parent);
-                update.executeAndReset();
-                applied += static_cast<std::size_t>(sqlite3_changes(connection.handle()));
-            }
-            if (stopToken.stop_requested()) {
-                return rollback(importCanceled());
-            }
-            try {
-                transaction.commit();
-            } catch (const std::system_error& error) {
-                if (error.code() == std::make_error_code(std::errc::operation_canceled)) {
-                    return rollback(importCanceled());
-                }
-                return rollback(importFailed(error.what()));
-            } catch (const ports::OperationError& error) {
-                return rollback(importFailed(error.diagnostic()));
-            }
-            auto result = importSucceeded(applied, merger.duplicates(), missingParents.size(),
-                                          missingChildren.size(), sourcesWithoutEdges,
-                                          missingChildrenDiagnostic(missingChildren));
+            const auto report = synchronizeDerivadas(connection.handle(), input,
+                                                     busy.cancellationObserved(), stopToken);
+            auto result = importSucceeded(report, sourcesWithoutEdges);
             reportProgress(request, ports::WorkflowProgressStage::Completed,
                            result.warning ? ports::WorkflowProgressLevel::Warning
                                           : ports::WorkflowProgressLevel::Information,
                            request.files.size(), 100, {},
-                           applied == 0 ? "Sem alteracoes nas derivadas" : "Derivadas atualizadas",
-                           std::to_string(applied) + " derivacoes atualizadas");
+                           report.unchanged ? "Sem alteracoes nas derivadas"
+                                            : "Derivadas atualizadas",
+                           std::to_string(report.activeEdges) + " derivacoes ativas");
             return result;
         } catch (const std::system_error& error) {
             if (error.code() == std::make_error_code(std::errc::operation_canceled)) {

@@ -42,7 +42,6 @@ namespace ssa::infra::sqlite {
 
         struct TestCheckpoints {
             TestCheckpoint afterFirstParsingChunk;
-            TestCheckpoint afterFirstEdgeMerged;
         };
 
         [[nodiscard]] static importing::DerivadasSourceResult

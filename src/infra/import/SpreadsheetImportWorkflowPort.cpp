@@ -1,12 +1,14 @@
 #include "infra/import/SpreadsheetImportWorkflowPort.h"
 
 #include "domain/SsaTypes.h"
+#include "infra/import/DerivadasSourceReader.h"
 #include "infra/import/SourceFileCapture.h"
 #include "infra/import/SsaSpreadsheetMapper.h"
 #include "infra/import/XlsxWorkbookReader.h"
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteDatabaseBackup.h"
 #include "infra/sqlite/SqliteDatabaseWriteLock.h"
+#include "infra/sqlite/SqliteDerivadasSync.h"
 #include "infra/sqlite/SqliteProgressHandler.h"
 #include "ports/OperationError.h"
 #include "qt/FilesystemPath.h"
@@ -660,6 +662,54 @@ namespace ssa::infra::importing {
         std::string rejectedMessage(const char* operation, const ImportStagingResult& files) {
             SsaImportWriteSummary empty;
             return workflowMessage(operation, files, empty);
+        }
+
+        // Python _run_optional_derivadas_sync: once the run committed, on its own connection,
+        // when the run changed data or brought derivadas sheets. Empty on success.
+        std::string synchronizeDerivadas(const std::filesystem::path& databasePath,
+                                         const ImportStagingResult& files, const bool dataChanged,
+                                         const std::stop_token& stopToken,
+                                         const std::chrono::milliseconds busyWait) {
+            std::vector<const StagedImportFile*> sheets;
+            for (const auto& file : files.files) {
+                if (DerivadasSourceReader::isDerivadasSheetFile(file.originalFilename)) {
+                    sheets.push_back(&file);
+                }
+            }
+            if (!dataChanged && sheets.empty()) {
+                return {};
+            }
+            // Python reads the sheets sorted by casefolded name; UTF-8 bytes keep code point
+            // order.
+            std::ranges::stable_sort(sheets, {}, [](const StagedImportFile* file) {
+                return QString::fromStdString(file->originalFilename).toCaseFolded().toStdString();
+            });
+            try {
+                sqlite::DerivadasSyncInput input;
+                for (const auto* sheet : sheets) {
+                    const auto source = DerivadasSourceReader::read(sheet->workbookPath, stopToken);
+                    if (!source.ok()) {
+                        return "derivadas_sync_failed file=" + sheet->originalFilename + " " +
+                               source.message + " " + source.diagnostic;
+                    }
+                    input.add(source, sheet->originalFilename);
+                }
+                sqlite::SqliteConnection connection(databasePath,
+                                                    sqlite::SqliteOpenMode::ReadWrite);
+                sqlite::SqliteBusyHandler busy(connection.handle(), stopToken, busyWait);
+                const auto report = sqlite::synchronizeDerivadas(
+                    connection.handle(), input, busy.cancellationObserved(), stopToken);
+                qInfo().noquote() << "Derivadas sync:"
+                                  << (report.unchanged ? "unchanged" : "written")
+                                  << "db_edges=" << report.dbEdges
+                                  << "sheet_edges=" << report.sheetEdges
+                                  << "active_edges=" << report.activeEdges;
+                return {};
+            } catch (const ports::OperationError& error) {
+                return "derivadas_sync_failed " + error.diagnostic();
+            } catch (const std::exception& error) {
+                return "derivadas_sync_failed " + std::string{error.what()};
+            }
         }
 
         ports::WorkflowResult canceled(const char* operation) {
@@ -1920,9 +1970,18 @@ namespace ssa::infra::importing {
                 *writeSession, failed(operation, files, totalSummary, 1, error.what())));
         }
 
+        const auto derivadasDiagnostic = synchronizeDerivadas(
+            databasePath_, files, totalSummary.rowsInserted + totalSummary.rowsUpdated > 0,
+            stopToken, execution.sqliteBusyWait);
+        const bool derivadasSyncFailed = !derivadasDiagnostic.empty();
+        if (derivadasSyncFailed) {
+            qWarning().noquote() << QString::fromStdString(derivadasDiagnostic);
+        }
+
         importSummary.accepted = pendingOutcomes.size();
         auto diagnostic = files.diagnostic;
         appendWorkflowDiagnostic(diagnostic, perFileDiagnostic);
+        appendWorkflowDiagnostic(diagnostic, derivadasDiagnostic);
         // Rejected and ignored workbooks are never consolidated, so their staged copies would
         // otherwise stay behind in the corpus after a partially applied batch.
         if (!unconsolidatedStaging.files.empty()) {
@@ -1940,7 +1999,7 @@ namespace ssa::infra::importing {
                 files.warning || files.failedCopies > 0 || files.failedLegacyXls > 0 ||
                     totalSummary.invalidRows > 0 || totalSummary.duplicateRows > 0 ||
                     totalSummary.openAfterTerminalRows > 0 || ignoredUnrecognizedWorkbook ||
-                    partialBatch,
+                    partialBatch || derivadasSyncFailed,
                 std::move(diagnostic)};
             return withSummary(std::move(result), importSummary);
         }
@@ -2018,7 +2077,7 @@ namespace ssa::infra::importing {
                 consolidation.failed > 0 || consolidation.canceled || journalFailures > 0 ||
                 totalSummary.invalidRows > 0 || totalSummary.duplicateRows > 0 ||
                 totalSummary.openAfterTerminalRows > 0 || ignoredUnrecognizedWorkbook ||
-                partialBatch,
+                partialBatch || derivadasSyncFailed,
             std::move(diagnostic)};
         return withSummary(std::move(result), importSummary);
     }

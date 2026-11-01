@@ -114,4 +114,9 @@ namespace ssa::infra::sqlite {
         bool active_{false};
     };
 
+    // Runs every statement of a script (sqlite3_exec). A cancel observed by SQLite surfaces as
+    // operation_canceled, any other error as ports::OperationError.
+    void executeSqlScript(sqlite3* db, const std::string& script,
+                          const std::atomic_bool* busyCancellationObserved = nullptr);
+
 } // namespace ssa::infra::sqlite
