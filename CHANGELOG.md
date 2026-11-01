@@ -88,6 +88,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Importacao: uma planilha regravada no lugar (mesmo arquivo e tamanho, conteudo novo)
+  depois de lida nao e mais movida para `processadas`; fica pendente para a proxima rodada.
+- Importacao (Windows): o arquivo processado nao pode mais sair da pasta de entrada se
+  `processadas` for trocada por um atalho de pasta (junction) durante a consolidacao.
 - Importacao: a precedencia entre snapshots usa a data de modificacao do arquivo antes
   da data de criacao, como no Python. A copia de staging tem data de criacao nova e
   fazia um relatorio antigo vencer um mais recente.

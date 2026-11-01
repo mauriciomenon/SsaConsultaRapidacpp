@@ -14,6 +14,7 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#include <winternl.h>
 #elif defined(__APPLE__) || defined(__linux__)
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -219,19 +220,39 @@ namespace ssa::infra::importing {
                                       : std::make_error_code(std::errc::permission_denied);
                 return false;
             }
-            const auto& destinationName = destination.native();
+            // Relative to the anchored handle: a junction swapped in at the path cannot redirect
+            // it.
+            const std::wstring destinationName = destination.filename().native();
             const auto nameBytes = static_cast<DWORD>(destinationName.size() * sizeof(wchar_t));
             std::vector<std::byte> buffer(offsetof(FILE_RENAME_INFO, FileName) + nameBytes +
                                           sizeof(wchar_t));
             auto* rename = reinterpret_cast<FILE_RENAME_INFO*>(buffer.data());
             rename->ReplaceIfExists = FALSE;
-            rename->RootDirectory = nullptr;
+            rename->RootDirectory = destinationDirectory.native();
             rename->FileNameLength = nameBytes;
             std::memcpy(rename->FileName, destinationName.data(), nameBytes);
-            const bool renamed = SetFileInformationByHandle(sourceHandle, FileRenameInfo, rename,
-                                                            static_cast<DWORD>(buffer.size())) != 0;
+            // Win32 SetFileInformationByHandle rejects RootDirectory (ERROR_INVALID_PARAMETER);
+            // the native call takes it. FILE_RENAME_INFO matches FILE_RENAME_INFORMATION.
+            using SetInformationFile = LONG(NTAPI*)(HANDLE, IO_STATUS_BLOCK*, void*, ULONG, int);
+            using StatusToError = ULONG(NTAPI*)(LONG);
+            const auto ntdll = GetModuleHandleW(L"ntdll.dll");
+            const auto setInformation = reinterpret_cast<SetInformationFile>(
+                reinterpret_cast<void*>(GetProcAddress(ntdll, "NtSetInformationFile")));
+            const auto statusToError = reinterpret_cast<StatusToError>(
+                reinterpret_cast<void*>(GetProcAddress(ntdll, "RtlNtStatusToDosError")));
+            if (setInformation == nullptr || statusToError == nullptr) {
+                error = {static_cast<int>(ERROR_PROC_NOT_FOUND), std::system_category()};
+                CloseHandle(sourceHandle);
+                return false;
+            }
+            constexpr int kFileRenameInformation = 10;
+            IO_STATUS_BLOCK status{};
+            const LONG result =
+                setInformation(sourceHandle, &status, rename, static_cast<ULONG>(buffer.size()),
+                               kFileRenameInformation);
+            const bool renamed = result >= 0;
             if (!renamed) {
-                const auto nativeError = GetLastError();
+                const auto nativeError = statusToError(result);
                 error =
                     nativeError == ERROR_FILE_EXISTS || nativeError == ERROR_ALREADY_EXISTS
                         ? std::make_error_code(std::errc::file_exists)

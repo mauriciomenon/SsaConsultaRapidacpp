@@ -17,7 +17,12 @@ namespace ssa::infra::importing {
         if (!snapshot) {
             return std::nullopt;
         }
-        return FileIdentitySnapshot{snapshot->identity, snapshot->size};
+        // An in-place rewrite keeps the file id and can keep the size; the mtime tells it apart.
+        return FileIdentitySnapshot{
+            snapshot->identity + '@' +
+                std::to_string(snapshot->modified.time_since_epoch().count()) + '.' +
+                std::to_string(snapshot->modifiedSubseconds.count()),
+            snapshot->size};
     }
 
     FileCopyResult copyFileAtomically(const FileCopyRequest& request,
