@@ -10,6 +10,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QSaveFile>
 #include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
@@ -193,8 +194,10 @@ namespace {
             ::signal(SIGTERM, SIG_IGN);
         }
 #endif
-        QFile sentinel{path};
-        if (!sentinel.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        // Written to a temporary file and renamed: the sentinel never exists without its PID,
+        // so a reader polling for it under load cannot read it empty.
+        QSaveFile sentinel{path};
+        if (!sentinel.open(QIODevice::WriteOnly)) {
             return 8;
         }
 #ifdef Q_OS_WIN
@@ -202,10 +205,9 @@ namespace {
 #else
         const auto processId = static_cast<qulonglong>(getpid());
 #endif
-        if (sentinel.write(QByteArray::number(processId)) < 0 || !sentinel.flush()) {
+        if (sentinel.write(QByteArray::number(processId)) < 0 || !sentinel.commit()) {
             return 9;
         }
-        sentinel.close();
         QThread::msleep(30'000);
         return 0;
     }

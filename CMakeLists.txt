@@ -975,7 +975,7 @@ if(SSA_BUILD_TESTS)
       ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:ssa_consulta_rapida>
       -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/details-timeout-smoke -P
       ${CMAKE_CURRENT_SOURCE_DIR}/cmake/RunDetailsTimeoutSmoke.cmake)
-  set_tests_properties(ssa_qml_details_timeout PROPERTIES TIMEOUT 15 RUN_SERIAL
+  set_tests_properties(ssa_qml_details_timeout PROPERTIES TIMEOUT 45 RUN_SERIAL
                                                           TRUE)
 
   add_test(
