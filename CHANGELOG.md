@@ -88,6 +88,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Configuracao inicial: "Importar banco" leva junto o historico de analytics do banco
+  de origem (arquivo `.analytics.db`), em vez de comecar o historico do zero.
 - Atualizacao SAM: o encerramento de um processo nao e mais dado como falho quando o
   sistema esta lento e o processo termina logo depois da arvore de filhos.
 - Importacao: uma planilha regravada no lugar (mesmo arquivo e tamanho, conteudo novo)

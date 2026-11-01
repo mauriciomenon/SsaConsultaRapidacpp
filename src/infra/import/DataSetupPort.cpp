@@ -13,6 +13,7 @@
 
 #include <QTemporaryDir>
 
+#include <chrono>
 #include <exception>
 #include <filesystem>
 #include <optional>
@@ -229,6 +230,21 @@ namespace ssa::infra::importing {
                         sqlite::SqliteStatement journalMode(staged.handle(),
                                                             "PRAGMA journal_mode=DELETE");
                         static_cast<void>(journalMode.step());
+                        // The analytics sidecar holds weekly snapshots the database cannot
+                        // rebuild; a source without one (a Python database) has none to carry.
+                        const auto sourceSidecar =
+                            sqlite::SqliteActivityAnalyticsProjection::sidecarPath(
+                                request.sourceDatabase);
+                        if (std::filesystem::exists(sourceSidecar)) {
+                            sqlite::backupSqliteDatabase(
+                                sourceSidecar,
+                                sqlite::SqliteActivityAnalyticsProjection::sidecarPath(
+                                    stagedDatabasePath),
+                                stopToken, std::chrono::milliseconds{3000},
+                                {"Falha ao copiar o arquivo de analytics",
+                                 "sqlite backup data setup analytics",
+                                 "sqlite backup data setup analytics init"});
+                        }
                     } catch (const std::system_error& error) {
                         const bool canceled =
                             error.code() == std::make_error_code(std::errc::operation_canceled);
@@ -290,10 +306,22 @@ namespace ssa::infra::importing {
                     return complete({false, "Configuracao de dados cancelada", {}, databasePath});
                 }
 
-                // An analytics sidecar without its database belongs to a removed one; the new
-                // database starts without it and the next start of the app builds it again.
-                std::filesystem::remove(
-                    sqlite::SqliteActivityAnalyticsProjection::sidecarPath(databasePath));
+                // A sidecar left at the destination belongs to a removed database. The staged one
+                // (copied or built by the import) travels ahead of its database; without it the
+                // next start of the app builds the analytics again.
+                const auto destinationSidecar =
+                    sqlite::SqliteActivityAnalyticsProjection::sidecarPath(databasePath);
+                std::filesystem::remove(destinationSidecar);
+                if (const auto stagedSidecar =
+                        sqlite::SqliteActivityAnalyticsProjection::sidecarPath(stagedDatabasePath);
+                    std::filesystem::exists(stagedSidecar)) {
+                    sqlite::backupSqliteDatabase(stagedSidecar, destinationSidecar, stopToken,
+                                                 std::chrono::milliseconds{3000},
+                                                 {"Falha ao publicar o arquivo de analytics",
+                                                  "sqlite backup data setup analytics publication",
+                                                  "sqlite backup data setup analytics "
+                                                  "publication init"});
+                }
                 // The processed copies reach the project tree only together with the database.
                 std::vector<std::filesystem::path> movedCopies;
                 const auto failWithoutCopies = [&](ports::DataSetupResult result) {
