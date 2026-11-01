@@ -9553,7 +9553,8 @@ TEST_CASE("spreadsheet workflow rejects an unknown sheet after valid data") {
                        row(2, {inlineCell("A2", "202600323"), inlineCell("B2", "Must roll back"),
                                inlineCell("C2", "2026-07-14")});
     writeWorkbookSheets(workbook,
-                        {valid, row(1, {inlineCell("A1", "Unexpected trailing report")})});
+                        {valid, row(1, {inlineCell("A1", "Unexpected trailing report")}) +
+                                    row(2, {inlineCell("A2", "free text without an SSA")})});
     ssa::infra::importing::ResolvedSsaImportRows seedRows;
     seedRows.rows.push_back({{"numero_ssa", "202600100"}, {"descricao_ssa", "Existing"}});
     const ssa::infra::sqlite::SqliteSsaImportWriter seedWriter(sqliteWriterAccess(), dbPath,
@@ -9593,7 +9594,8 @@ TEST_CASE("spreadsheet workflow keeps rows of an unknown trailing sheet out of a
     writeWorkbookSheets(
         tail, {header + row(2, {inlineCell("A2", "202600323"), inlineCell("B2", "Must roll back"),
                                 inlineCell("C2", "2026-07-14")}),
-               row(1, {inlineCell("A1", "Unexpected trailing report")})});
+               row(1, {inlineCell("A1", "Unexpected trailing report")}) +
+                   row(2, {inlineCell("A2", "free text without an SSA")})});
     ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
                                                               importColumns());
 
@@ -9612,6 +9614,42 @@ TEST_CASE("spreadsheet workflow keeps rows of an unknown trailing sheet out of a
     CHECK(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600323'") == 0);
     CHECK(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600324'") == 1);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
+TEST_CASE("an unknown sheet blocks its workbook only when it has data, in any order") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto inputDirectory = root / "docs_entrada";
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(inputDirectory);
+    std::filesystem::create_directories(dbPath.parent_path());
+    const auto valid = row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao"),
+                               inlineCell("C1", "Data Cadastro")}) +
+                       row(2, {inlineCell("A2", "202600330"), inlineCell("B2", "Valid"),
+                               inlineCell("C2", "2026-07-14")});
+    const auto title = row(1, {inlineCell("A1", "Notes")});
+    const auto notes = title + row(2, {inlineCell("A2", "free text without an SSA")});
+    // As the Python import: a sheet with only a title is ignored, one with data rows blocks the
+    // workbook, whether it comes before or after the SSA sheet.
+    writeWorkbookSheets(inputDirectory / "title_first.xlsx", {title, valid});
+    writeWorkbookSheets(inputDirectory / "notes_first.xlsx", {notes, valid});
+    writeWorkbookSheets(inputDirectory / "notes_last.xlsx", {valid, notes});
+    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
+                                                              importColumns(), false);
+
+    const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
+
+    INFO(result.message);
+    REQUIRE(result.importSummary.has_value());
+    const auto status = [&](const std::string& name) {
+        return std::ranges::find(result.importSummary->files, name,
+                                 &ssa::ports::ImportFileResult::source)
+            ->status;
+    };
+    CHECK(status("title_first.xlsx") != ssa::ports::ImportFileStatus::Rejected);
+    CHECK(status("notes_first.xlsx") == ssa::ports::ImportFileStatus::Rejected);
+    CHECK(status("notes_last.xlsx") == ssa::ports::ImportFileStatus::Rejected);
 }
 
 TEST_CASE("import keeps and logs the first row of an SSA repeated in the same sheet") {

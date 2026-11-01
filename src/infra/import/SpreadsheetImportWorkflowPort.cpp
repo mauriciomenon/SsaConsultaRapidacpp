@@ -1,6 +1,7 @@
 #include "infra/import/SpreadsheetImportWorkflowPort.h"
 
 #include "domain/SsaTypes.h"
+#include "domain/WhitespaceTrim.h"
 #include "infra/import/DerivadasSourceReader.h"
 #include "infra/import/SourceFileCapture.h"
 #include "infra/import/SsaSpreadsheetMapper.h"
@@ -212,8 +213,19 @@ namespace ssa::infra::importing {
             result = {};
             bool mappedWorksheet = false;
             bool ignoredWorksheet = false;
-            bool invalidTrailingWorksheet = false;
+            // Python blocks a workbook whose unrecognized sheet has filled rows below its header
+            // (rows without an SSA identity that still carry data), whatever the sheet order.
+            std::size_t ignoredSheetRows = 0;
+            bool unrecognizedPayload = false;
             bool fatalMapping = false;
+            const auto filledRows = [](const SpreadsheetTable& table) {
+                return static_cast<std::size_t>(
+                    std::ranges::count_if(table.rows, [](const std::vector<std::string>& row) {
+                        return std::ranges::any_of(row, [](const std::string& cell) {
+                            return !domain::trimWhitespace(cell).empty();
+                        });
+                    }));
+            };
             std::vector<std::string> headerRow;
             result.batch.sourcePath = file.workbookPath;
             std::optional<SsaSpreadsheetMapper::FileMetadata> metadata;
@@ -229,13 +241,16 @@ namespace ssa::infra::importing {
                         }
                         metadata = SsaSpreadsheetMapper::fileMetadata(table);
                     }
-                    if (fatalMapping || invalidTrailingWorksheet || result.invalidFullBatch) {
+                    if (fatalMapping || result.invalidFullBatch) {
                         return;
                     }
                     if (firstInSheet) {
                         ignoredWorksheet = false;
+                        ignoredSheetRows = filledRows(table);
                         headerRow.clear();
                     } else if (ignoredWorksheet) {
+                        ignoredSheetRows += filledRows(table);
+                        unrecognizedPayload = unrecognizedPayload || ignoredSheetRows > 1;
                         result.batch.skippedRows += table.rows.size();
                         return;
                     } else {
@@ -245,12 +260,9 @@ namespace ssa::infra::importing {
                                                                     stopToken, {}, &events);
                     if (worksheetBatch.mappingStatus ==
                         SpreadsheetMappingStatus::HeaderNotRecognized) {
-                        if (mappedWorksheet) {
-                            invalidTrailingWorksheet = true;
-                        } else {
-                            ignoredWorksheet = true;
-                            result.batch.skippedRows += worksheetBatch.skippedRows;
-                        }
+                        ignoredWorksheet = true;
+                        unrecognizedPayload = unrecognizedPayload || ignoredSheetRows > 1;
+                        result.batch.skippedRows += worksheetBatch.skippedRows;
                         return;
                     }
                     if (worksheetBatch.mappingStatus != SpreadsheetMappingStatus::Mapped) {
@@ -280,7 +292,7 @@ namespace ssa::infra::importing {
                 result.events = events.finish({metadata->sourceFilename, metadata->sheetTimestamp,
                                                metadata->sourceTimestamp});
             }
-            if (invalidTrailingWorksheet) {
+            if (mappedWorksheet && unrecognizedPayload && !fatalMapping) {
                 result.batch.mappingStatus = SpreadsheetMappingStatus::HeaderNotRecognized;
             } else if (!fatalMapping) {
                 result.batch.mappingStatus = mappedWorksheet
