@@ -2,6 +2,7 @@
 
 #include "domain/SsaImportPolicy.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <string>
 #include <utility>
@@ -31,80 +32,6 @@ namespace ssa::application {
             return result;
         }
 
-        // The summary drives the user-facing text; a derivadas file missing from it would read
-        // as if it had never been selected, so a result without one gets one.
-        void appendDerivadasFiles(ports::WorkflowResult& result,
-                                  const std::vector<std::filesystem::path>& derivadasFiles,
-                                  const ports::ImportFileStatus status, const std::string& reason) {
-            if (derivadasFiles.empty()) {
-                return;
-            }
-            auto& summary =
-                result.importSummary ? *result.importSummary : result.importSummary.emplace();
-            summary.discovered += derivadasFiles.size();
-            if (status == ports::ImportFileStatus::Rejected) {
-                summary.rejected += derivadasFiles.size();
-            } else if (status == ports::ImportFileStatus::Failed) {
-                summary.failed += derivadasFiles.size();
-            }
-            for (const auto& file : derivadasFiles) {
-                summary.files.push_back(
-                    {.source = utf8FileName(file), .status = status, .reason = reason});
-            }
-        }
-
-        // Derivadas edges need the SSA rows, so they are not imported when that part did not
-        // finish; they are still listed as not applied.
-        ports::WorkflowResult
-        withSkippedDerivadas(ports::WorkflowResult regularResult,
-                             const std::vector<std::filesystem::path>& derivadasFiles) {
-            const bool canceled = regularResult.status == ports::WorkflowStatus::Canceled;
-            appendDerivadasFiles(regularResult, derivadasFiles,
-                                 canceled ? ports::ImportFileStatus::Canceled
-                                          : ports::ImportFileStatus::Rejected,
-                                 canceled ? "canceled" : "derivadas_not_run");
-            return regularResult;
-        }
-
-        ports::WorkflowResult
-        mergeDerivadasOutcome(ports::WorkflowResult regularResult,
-                              const ports::WorkflowResult& derivadasResult,
-                              const std::vector<std::filesystem::path>& derivadasFiles) {
-            if (derivadasResult.ok()) {
-                // Unchanged SSA workbooks plus applied derivadas still changed the database.
-                if (derivadasResult.status == ports::WorkflowStatus::Succeeded) {
-                    regularResult.status = ports::WorkflowStatus::Succeeded;
-                }
-                regularResult.warning = regularResult.warning || derivadasResult.warning;
-                if (derivadasResult.warning) {
-                    if (!regularResult.diagnostic.empty()) {
-                        regularResult.diagnostic += "; ";
-                    }
-                    regularResult.diagnostic += derivadasResult.message;
-                    if (!derivadasResult.diagnostic.empty()) {
-                        regularResult.diagnostic += "; " + derivadasResult.diagnostic;
-                    }
-                }
-                return regularResult;
-            }
-            regularResult.warning = true;
-            if (!regularResult.diagnostic.empty()) {
-                regularResult.diagnostic += "; ";
-            }
-            regularResult.diagnostic += derivadasResult.message;
-            if (!derivadasResult.diagnostic.empty()) {
-                regularResult.diagnostic += "; " + derivadasResult.diagnostic;
-            }
-            regularResult.message += "; derivadas: " + derivadasResult.message;
-            // Without these entries a failed derivadas run would be reported as "no failure".
-            const bool rejected = derivadasResult.status == ports::WorkflowStatus::Rejected;
-            appendDerivadasFiles(regularResult, derivadasFiles,
-                                 rejected ? ports::ImportFileStatus::Rejected
-                                          : ports::ImportFileStatus::Failed,
-                                 rejected ? "" : "operation_failed");
-            return regularResult;
-        }
-
     } // namespace
 
     SsaWorkflowService::SsaWorkflowService(
@@ -121,46 +48,23 @@ namespace ssa::application {
     ports::WorkflowResult
     SsaWorkflowService::importExternalFiles(const ports::ImportExternalFilesRequest& request,
                                             std::stop_token stopToken) const {
-        std::vector<std::filesystem::path> regularFiles;
-        std::vector<std::filesystem::path> derivadasFiles;
-        regularFiles.reserve(request.files.size());
-        derivadasFiles.reserve(request.files.size());
-        for (const auto& file : request.files) {
-            if (domain::SsaImportPolicy::classifySourceProfile(utf8FileName(file)) ==
-                domain::SsaImportPolicy::SourceProfile::DerivadasRelacionadas) {
-                derivadasFiles.push_back(file);
-            } else {
-                regularFiles.push_back(file);
-            }
-        }
-        if (!regularFiles.empty()) {
+        const bool onlyDerivadas = std::ranges::all_of(request.files, [](const auto& file) {
+            return domain::SsaImportPolicy::classifySourceProfile(utf8FileName(file)) ==
+                   domain::SsaImportPolicy::SourceProfile::DerivadasRelacionadas;
+        });
+        // As the Python round: the regular import commits, then one derivadas sync reads the
+        // derivadas sheets of the same selection.
+        if (!onlyDerivadas) {
             if (!importPort_) {
                 return notImplemented("import external files");
             }
-            auto regularRequest = request;
-            regularRequest.files = std::move(regularFiles);
-            auto regularResult = importPort_->importExternalFiles(regularRequest, stopToken);
-            if (!regularResult.ok()) {
-                return withSkippedDerivadas(std::move(regularResult), derivadasFiles);
-            }
-            if (derivadasFiles.empty()) {
-                return regularResult;
-            }
-            if (!derivadasPort_) {
-                return notImplemented("derivadas import");
-            }
-            const ports::ImportDerivationsRequest derivadasRequest{
-                std::move(derivadasFiles), request.execution, request.progress};
-            const auto derivadasResult =
-                derivadasPort_->importDerivations(derivadasRequest, stopToken);
-            return mergeDerivadasOutcome(std::move(regularResult), derivadasResult,
-                                         derivadasRequest.files);
+            return importPort_->importExternalFiles(request, std::move(stopToken));
         }
         if (!derivadasPort_) {
             return notImplemented("derivadas import");
         }
         return derivadasPort_->importDerivations(
-            {std::move(derivadasFiles), request.execution, request.progress}, stopToken);
+            {request.files, request.execution, request.progress}, std::move(stopToken));
     }
 
     ports::WorkflowResult SsaWorkflowService::rescan(const ports::RescanRequest& request,

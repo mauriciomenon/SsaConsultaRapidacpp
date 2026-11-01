@@ -338,6 +338,47 @@ namespace ssa::infra::sqlite {
 
     } // namespace
 
+    bool derivadasNeedDbOnlySync(sqlite3* db, const std::atomic_bool* busy) {
+        const auto count = [&](const std::string& sql) {
+            SqliteStatement statement(db, sql, busy);
+            return statement.step() ? statement.columnInt64(0) : 0;
+        };
+        if (count("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND "
+                  "name = 'ssa_table'") == 0) {
+            return false;
+        }
+        const auto readyTables =
+            count("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN "
+                  "('ssa_derivada_matrix', 'ssa_derivada_summary', 'ssa_derivada_sync_run')");
+        const bool runTable = count("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' "
+                                    "AND name = 'ssa_derivada_sync_run'") != 0;
+        std::optional<std::pair<std::string, long long>> latest;
+        if (runTable) {
+            SqliteStatement statement(db,
+                                      "SELECT COALESCE(status, ''), COALESCE(db_edges, 0) "
+                                      "FROM ssa_derivada_sync_run "
+                                      "ORDER BY sync_run_id DESC LIMIT 1",
+                                      busy);
+            if (statement.step()) {
+                latest.emplace(statement.columnText(0), statement.columnInt64(1));
+            }
+        }
+        if (latest && latest->first != "ok") {
+            return true;
+        }
+        const auto dbEdges = count("SELECT COUNT(*) FROM (SELECT numero_ssa, derivada_de FROM "
+                                   "ssa_table WHERE derivada_de IS NOT NULL "
+                                   "GROUP BY numero_ssa, derivada_de)");
+        if (dbEdges <= 0) {
+            return false;
+        }
+        if (readyTables != 3 || !latest) {
+            return true;
+        }
+        return count("SELECT COUNT(*) FROM ssa_derivada_matrix WHERE active = 1") <= 0 ||
+               count("SELECT COUNT(*) FROM ssa_derivada_summary") <= 0 || latest->second != dbEdges;
+    }
+
     void DerivadasSyncInput::add(const importing::DerivadasSourceResult& source,
                                  const std::string& fileName) {
         sheetFilesPassed = true;
