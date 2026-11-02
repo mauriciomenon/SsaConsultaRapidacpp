@@ -918,11 +918,6 @@ namespace ssa::domain {
         if (parseInteger(text, parsed)) {
             return std::to_string(parsed);
         }
-        const auto folded = lowercase(text);
-        if (folded == "inf" || folded == "+inf" || folded == "-inf" || folded == "infinity" ||
-            folded == "+infinity" || folded == "-infinity") {
-            return std::nullopt;
-        }
         // Parse decimal text exactly: floating point rounds int64 boundaries and fractions.
         static const std::regex numeric{
             R"(^([+-]?)([0-9]*)(?:\.([0-9]*))?(?:[eE]([+-]?[0-9]+))?$)"};
@@ -1228,10 +1223,7 @@ namespace ssa::domain {
         for (auto entry = row.begin(); entry != row.end();) {
             auto& value = entry->second;
             value = trimWhitespace(value);
-            // Python null sentinels; none is longer than four characters.
-            const auto folded = value.size() <= 4 ? lowercase(value) : std::string{"x"};
-            if (folded.empty() || folded == "<na>" || folded == "none" || folded == "nan" ||
-                folded == "null" || folded == "n/a" || folded == "-") {
+            if (value.empty()) {
                 entry = row.erase(entry);
             } else {
                 ++entry;

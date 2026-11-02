@@ -60,16 +60,33 @@ TEST_CASE("event capture groups children under the parent and numbers them per g
     REQUIRE(records[0].recordOrder == 1);
     REQUIRE(records[0].sourceRow == 4);
     REQUIRE(records[0].sourceSheet == "Sheet");
-    REQUIRE(records[0].payloadJson == R"({"data":null,"num_reprogramacoes":"Reprogramacao #1"})");
+    REQUIRE(records[0].payloadJson ==
+            R"({"blank":null,"data":null,"num_reprogramacoes":"Reprogramacao #1"})");
     REQUIRE(records[1].recordOrder == 2);
-    REQUIRE(records[1].payloadJson ==
-            R"({"data":"2022-03-21 00:00:00","num_reprogramacoes":"Reprogramacao #2"})");
+    REQUIRE(
+        records[1].payloadJson ==
+        R"({"blank":"nan","data":"2022-03-21 00:00:00","num_reprogramacoes":"Reprogramacao #2"})");
     REQUIRE(records[2].numeroSsa == "202207778");
     REQUIRE(records[2].recordOrder == 1);
     REQUIRE(records[3].recordOrder == 2);
     REQUIRE(records[3].recordLabel == "Reprogramacao final");
     REQUIRE(records[3].arquivoOrigem == "file.xlsx");
     REQUIRE(records[3].dataPlanilha == "2026-07-16T08:49:00");
+}
+
+TEST_CASE("P13 event capture preserves literal payload and description boundaries") {
+    for (const auto* text : {"nan", "None", "<NA>", "NULL", "N/A", "NA", "-", "#NA", "-NaN"}) {
+        INFO(text);
+        const auto records = capture({
+            {2, {{"numero_ssa", "202600001"}, {kType, "Re #1"}}},
+            {3, {{kType, "Re #2"}, {"payload", text}, {"empty", " \t "}}},
+            {4, {{"descricao_ssa", text}}},
+            {5, {{kType, "Re #3"}}},
+        });
+        REQUIRE(records.size() == 2);
+        REQUIRE(records[1].payloadJson ==
+                std::string{R"({"num_reprogramacoes":"Re #2","payload":")"} + text + "\"}");
+    }
 }
 
 TEST_CASE("event capture keeps only the marker key without child events") {

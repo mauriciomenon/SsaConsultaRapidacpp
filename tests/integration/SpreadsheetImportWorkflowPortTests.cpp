@@ -11602,7 +11602,7 @@ TEST_CASE("selection above 64 files puts a file without any date last") {
     REQUIRE(result.importSummary->inserts == 64);
 }
 
-TEST_CASE("spreadsheet import stores null sentinels as SQL NULL and trims business text") {
+TEST_CASE("spreadsheet import preserves null literals and trims business text") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
@@ -11626,8 +11626,8 @@ TEST_CASE("spreadsheet import stores null sentinels as SQL NULL and trims busine
     REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
     REQUIRE(scalarText(db, "SELECT setor_executor FROM ssa_table WHERE numero_ssa='202601300'") ==
             "Equipe A");
-    REQUIRE(scalarText(db, "SELECT setor_emissor IS NULL FROM ssa_table "
-                           "WHERE numero_ssa='202601300'") == "1");
+    REQUIRE(scalarText(db, "SELECT setor_emissor FROM ssa_table "
+                           "WHERE numero_ssa='202601300'") == "NULL");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
@@ -11648,7 +11648,7 @@ TEST_CASE("sqlite import normalizes direct rows and retained merged business val
     REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
     REQUIRE(scalarText(db, "SELECT descricao_ssa || '|' || arquivo_origem FROM ssa_table") ==
             "Original|source.xlsx");
-    REQUIRE(scalarInt(db, "SELECT setor_emissor IS NULL FROM ssa_table") == 1);
+    REQUIRE(scalarText(db, "SELECT setor_emissor FROM ssa_table") == "NULL");
     // A legacy value retained by merge must also be normalized at the storage boundary.
     REQUIRE(sqlite3_exec(db, "UPDATE ssa_table SET setor_executor='  Equipe A  '", nullptr, nullptr,
                          nullptr) == SQLITE_OK);
@@ -11666,14 +11666,38 @@ TEST_CASE("sqlite import normalizes direct rows and retained merged business val
     run.add(std::move(batch), 0);
     const auto resolved = run.resolve();
     REQUIRE(resolved.rows.front().at("descricao_ssa") == "Updated");
-    REQUIRE_FALSE(resolved.rows.front().contains("setor_executor"));
+    REQUIRE(resolved.rows.front().at("setor_executor") == "<NA>");
     REQUIRE(writer.write(resolved, 1, 0, false).rowsWritten == 1);
     REQUIRE(scalarText(db, "SELECT descricao_ssa || '|' || setor_executor FROM ssa_table") ==
-            "Updated|Equipe A");
+            "Updated|<NA>");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
-TEST_CASE("sqlite import ignores legacy null sentinels when breaking a content tie") {
+TEST_CASE("P13 sqlite import lets dash overwrite and clears its obsolete original") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
+    const ssa::infra::sqlite::SqliteSsaImportWriter writer(
+        sqliteWriterAccess(), dbPath, ssa::domain::ColumnCatalog::storageColumns());
+    ssa::infra::importing::ResolvedSsaImportRows rows;
+    rows.rows.push_back({{"numero_ssa", "202216182"},
+                         {"justificativa", "Previous"},
+                         {"data_planilha", "2026-07-01"},
+                         {"valores_originais", R"({"justificativa":"-"})"}});
+    REQUIRE(writer.write(rows, 1, 0, false).rowsWritten == 1);
+    rows.rows.front().erase("valores_originais");
+    rows.rows.front()["justificativa"] = "-";
+    rows.rows.front()["data_planilha"] = "2026-07-02";
+    REQUIRE(writer.write(rows, 1, 0, false).rowsWritten == 1);
+    sqlite3* db = nullptr;
+    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    REQUIRE(scalarText(db, "SELECT justificativa FROM ssa_table") == "-");
+    REQUIRE(scalarInt(db, "SELECT valores_originais IS NULL FROM ssa_table") == 1);
+    REQUIRE(writer.write(rows, 1, 0, false).rowsWritten == 0);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
+TEST_CASE("sqlite import includes literal null text when breaking a content tie") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
@@ -11695,10 +11719,10 @@ TEST_CASE("sqlite import ignores legacy null sentinels when breaking a content t
     rows.rows.front()["setor_executor"] = " NULL ";
     REQUIRE(writer.write(rows, 1, 0, false).rowsWritten == 1);
 
-    // Dropping both sentinels gives equal field counts and dates. The larger canonical
-    // JSON wins: descricao_ssa "Z" sorts after "A"; the legacy sentinel adds no field.
+    // Both literal NULL fields count as content. With equal field counts and dates,
+    // the larger canonical JSON wins: descricao_ssa "Z" sorts after "A".
     REQUIRE(scalarText(db, "SELECT descricao_ssa FROM ssa_table") == "Z");
-    REQUIRE(scalarText(db, "SELECT setor_executor IS NULL FROM ssa_table") == "1");
+    REQUIRE(scalarText(db, "SELECT setor_executor FROM ssa_table") == "NULL");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
@@ -11946,13 +11970,13 @@ TEST_CASE("spreadsheet workflow stores exact Python originals and ignores spelli
     sqlite3* db = nullptr;
     REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
     const std::string expected = "{\"data_cadastro\":\"13/07/2026\",\"descricao_ssa\":\" texto \","
-                                 "\"semana_programada\":\"001\",\"solicitante\":\"N/A\","
+                                 "\"semana_programada\":\"001\","
                                  "\"tempo_excedido\":\"25d 1h : 9mi\"}";
     REQUIRE(scalarText(db, "SELECT valores_originais FROM ssa_table") == expected);
     REQUIRE(scalarText(db, "SELECT data_cadastro FROM ssa_table") == "2026-07-13 00:00:00");
     REQUIRE(scalarText(db, "SELECT descricao_ssa FROM ssa_table") == "texto");
     REQUIRE(scalarInt(db, "SELECT semana_programada FROM ssa_table") == 1);
-    REQUIRE(scalarInt(db, "SELECT solicitante IS NULL FROM ssa_table") == 1);
+    REQUIRE(scalarText(db, "SELECT solicitante FROM ssa_table") == "N/A");
     REQUIRE(scalarText(db, "SELECT tempo_excedido FROM ssa_table") == "P25DT1H9M");
     REQUIRE(scalarText(db, "SELECT type FROM pragma_table_info('ssa_table') "
                            "WHERE name='valores_originais'") == "TEXT");
@@ -12081,7 +12105,8 @@ TEST_CASE("spreadsheet originals compare typed raw cells with prepared values") 
         OriginalCase{{Kind::Missing, ""}, "filled", "null"},
         OriginalCase{{Kind::String, ""}, "filled", "\"\""},
         OriginalCase{{Kind::Missing, ""}, "", ""},
-        OriginalCase{{Kind::String, "N/A"}, "N/A", "\"N/A\""},
+        // P13: typed "N/A" is stored as text, equal to the cell: no original.
+        OriginalCase{{Kind::String, "N/A"}, "N/A", ""},
         OriginalCase{{Kind::String, " a\xc3\xa7"
                                     "ao "},
                      "a\xc3\xa7"

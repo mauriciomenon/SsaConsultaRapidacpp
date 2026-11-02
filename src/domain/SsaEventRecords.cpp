@@ -14,12 +14,9 @@ namespace ssa::domain {
 
     namespace {
 
-        // Python extractor present(): text that is not a null spelling.
+        // Python extractor present(): only empty text is absent.
         bool isPresent(const std::string_view text) {
-            std::string folded{text};
-            std::ranges::transform(folded, folded.begin(), ascii::toLower);
-            return folded != "" && folded != "<na>" && folded != "none" && folded != "nan" &&
-                   folded != "null";
+            return !SsaImportPolicy::stripPythonWhitespace(text).empty();
         }
 
         // shortcut: ASCII letters only, while Python [^\W\d_] is any Unicode letter; every

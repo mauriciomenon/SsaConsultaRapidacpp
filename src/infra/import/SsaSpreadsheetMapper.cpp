@@ -87,16 +87,11 @@ namespace ssa::infra::importing {
             Policy::setOriginalValues(row, originals);
         }
 
-        // Python text of a cell in the extractor capture frame: TextParser turns its default NA
-        // strings into NaN, the xlsx reader keeps an integral float as int, then str().strip().
+        // Python TextParser keeps literal text; only empty cells are null. The xlsx reader
+        // keeps an integral float as int, then str().strip().
         std::optional<std::string> pandasText(const RawCell& cell) {
-            static constexpr std::array<std::string_view, 19> naValues{
-                "",     "#N/A",   "#N/A N/A", "#NA",  "-1.#IND", "-1.#QNAN", "-NaN",
-                "-nan", "1.#IND", "1.#QNAN",  "<NA>", "N/A",     "NA",       "NULL",
-                "NaN",  "None",   "n/a",      "nan",  "null"};
             if (cell.kind == RawCell::Kind::Missing ||
-                (cell.kind == RawCell::Kind::String &&
-                 std::ranges::find(naValues, cell.value) != naValues.end())) {
+                domain::SsaImportPolicy::stripPythonWhitespace(cell.value).empty()) {
                 return std::nullopt;
             }
             if (cell.kind == RawCell::Kind::Number &&

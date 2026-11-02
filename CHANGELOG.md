@@ -88,6 +88,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Importacao: so a celula vazia vira vazio no banco. Textos digitados como `-`, `N/A`,
+  `NULL`, `None` ou `nan` ficam gravados como estao; numa coluna de data ou numero continuam
+  invalidos (vazio no campo, texto em `valores_originais`).
 - Importacao: uma linha invalida nao recusa mais a planilha inteira. So a linha sem numero de
   SSA valido e descartada; um campo invalido (data, semana, numero) fica vazio, com o texto
   original guardado em `valores_originais`. A planilha so e recusada quando nao tem nenhuma
