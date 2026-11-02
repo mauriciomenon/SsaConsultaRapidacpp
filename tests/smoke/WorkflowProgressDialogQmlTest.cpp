@@ -211,6 +211,14 @@ ApplicationWindow {
             updated.updates = 2;
             updated.verified = 1;
             summary.files.push_back(std::move(updated));
+            ssa::ports::ImportFileResult derivadas;
+            derivadas.source = "derivadas.xlsx";
+            derivadas.status = ssa::ports::ImportFileStatus::Applied;
+            derivadas.derivadas = ssa::ports::ImportDerivadasResult{2, 1};
+            summary.files.push_back(derivadas);
+            derivadas.source = "derivadas_iguais.xlsx";
+            derivadas.status = ssa::ports::ImportFileStatus::NoChanges;
+            summary.files.push_back(std::move(derivadas));
             ssa::ports::ImportFileResult rejected;
             rejected.source = "rejeitado.xlsx";
             rejected.status = ssa::ports::ImportFileStatus::Rejected;
@@ -702,6 +710,11 @@ ApplicationWindow {
                 QStringLiteral("[OK] novo.xlsx: 3 SSAs novas")));
             QVERIFY(output->property("text").toString().contains(
                 QStringLiteral("[OK] atualizado.xlsx: 2 SSAs atualizadas; 1 SSA verificada")));
+            QVERIFY(output->property("text").toString().contains(QStringLiteral(
+                "[OK] derivadas.xlsx: derivadas sincronizadas; 2 ligacoes aceitas; 1 descartada")));
+            QVERIFY(output->property("text").toString().contains(
+                QStringLiteral("[SEM ALTERACAO] derivadas_iguais.xlsx: derivadas sem alteracao; 2 "
+                               "ligacoes; 1 descartada")));
             QVERIFY(output->property("text").toString().contains(QStringLiteral("Resumo: ")));
             QVERIFY(errors->property("text").toString().contains(
                 QStringLiteral("[REJEITADO] rejeitado.xlsx - colunas obrigatorias ausentes")));

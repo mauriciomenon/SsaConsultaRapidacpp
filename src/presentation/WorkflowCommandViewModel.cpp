@@ -217,6 +217,25 @@ namespace ssa::presentation {
             const bool applied = file.status == ports::ImportFileStatus::Applied ||
                                  file.status == ports::ImportFileStatus::NoChanges;
             if (applied) {
+                if (file.derivadas) {
+                    facts = {file.status == ports::ImportFileStatus::Applied
+                                 ? QStringLiteral("derivadas sincronizadas")
+                                 : QStringLiteral("derivadas sem alteracao"),
+                             counted(file.derivadas->acceptedEdges,
+                                     QStringLiteral("ligacao aceita"),
+                                     QStringLiteral("ligacoes aceitas"))};
+                    if (file.status == ports::ImportFileStatus::NoChanges) {
+                        facts.back() =
+                            counted(file.derivadas->acceptedEdges, QStringLiteral("ligacao"),
+                                    QStringLiteral("ligacoes"));
+                    }
+                    if (file.status == ports::ImportFileStatus::Applied ||
+                        file.derivadas->droppedEdges > 0) {
+                        facts.push_back(counted(file.derivadas->droppedEdges,
+                                                QStringLiteral("descartada"),
+                                                QStringLiteral("descartadas")));
+                    }
+                }
                 line += QStringLiteral(": ") + (facts.empty() ? QStringLiteral("sem alteracoes")
                                                               : facts.join(QStringLiteral("; ")));
             } else {

@@ -364,6 +364,24 @@ namespace ssa::infra::importing {
         return cleanupOwnedArtifacts(staging);
     }
 
+    std::string ImportFileStager::retainOwnedSource(const StagedImportFile& file) const {
+        if (!file.ownedByStager) {
+            return {};
+        }
+        auto destination =
+            inputFolder_ / qt::toFileSystemPath(QString::fromStdString(file.originalFilename));
+        if (QFileInfo::exists(qt::toQString(destination))) {
+            destination =
+                inputFolder_ / qt::toFileSystemPath(stagedCopyRemainder(file.workbookPath));
+        }
+        QFile source(qt::toQString(file.workbookPath));
+        if (!source.rename(qt::toQString(destination))) {
+            return "cannot retain imported source " + file.originalFilename + ": " +
+                   source.errorString().toStdString();
+        }
+        return {};
+    }
+
     ImportStagingResult
     ImportFileStager::validateInputDirectory(const std::stop_token& stopToken) const {
         ImportStagingResult result;

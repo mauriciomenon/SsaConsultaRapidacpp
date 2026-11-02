@@ -32,6 +32,11 @@ namespace ssa::ports {
         Canceled,
     };
 
+    struct ImportDerivadasResult {
+        std::size_t acceptedEdges = 0;
+        std::size_t droppedEdges = 0;
+    };
+
     struct ImportFileResult {
         std::string source;
         ImportFileStatus status = ImportFileStatus::Rejected;
@@ -52,6 +57,7 @@ namespace ssa::ports {
         std::string sourceModified;
         std::uintmax_t sizeBytes = 0;
         std::chrono::milliseconds duration{0};
+        std::optional<ImportDerivadasResult> derivadas;
     };
 
     struct ImportSummary {

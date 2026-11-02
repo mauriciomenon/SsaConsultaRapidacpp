@@ -6,6 +6,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Importacao: as planilhas "SSAs Derivadas e Relacionadas" deixam de aparecer como
+  "[IGNORADO] cabecalho SSA nao reconhecido". Elas ja eram gravadas; agora o relatorio mostra
+  "derivadas sincronizadas" com as ligacoes aceitas e descartadas, e elas nao contam como
+  ignoradas. Continuam em `docs_entrada`, como no app Python.
 - Detalhes da SSA: o duplo clique numa SSA fechava o programa quando a SSA tinha valores
   originais guardados (quase todas apos a importacao nova). A coluna interna
   `valores_originais` e colunas antigas desconhecidas nao aparecem mais nos detalhes.
