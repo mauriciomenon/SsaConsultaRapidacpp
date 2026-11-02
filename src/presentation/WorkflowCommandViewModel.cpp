@@ -267,12 +267,13 @@ namespace ssa::presentation {
                         QStringLiteral("SSAs sem alteracao")),
                 counted(summary.validRows, QStringLiteral("linha valida"),
                         QStringLiteral("linhas validas")),
-                counted(summary.invalidRows, QStringLiteral("linha invalida"),
-                        QStringLiteral("linhas invalidas")) +
-                    QStringLiteral(" (numero ") + localizedNumber(summary.invalidNumberRows) +
-                    QStringLiteral(", descricao ") +
-                    localizedNumber(summary.invalidDescriptionRows) + QStringLiteral(", data ") +
-                    localizedNumber(summary.invalidDateRows) + QStringLiteral(")"),
+                // Only a row without a valid number is dropped; the other two are kept SSAs.
+                counted(summary.invalidRows, QStringLiteral("linha descartada sem numero valido"),
+                        QStringLiteral("linhas descartadas sem numero valido")),
+                counted(summary.invalidDescriptionRows, QStringLiteral("SSA sem descricao"),
+                        QStringLiteral("SSAs sem descricao")),
+                counted(summary.invalidDateRows, QStringLiteral("SSA sem data de cadastro"),
+                        QStringLiteral("SSAs sem data de cadastro")),
                 counted(summary.skippedRows, QStringLiteral("linha pulada"),
                         QStringLiteral("linhas puladas")),
                 counted(summary.duplicateRows, QStringLiteral("linha duplicada"),

@@ -204,11 +204,10 @@ namespace ssa::infra::importing {
             SsaImportBatch batch; // every mapped row of the workbook, folded once accepted
             std::vector<domain::SsaEventRecord> events;
             std::size_t validRows{0};
-            bool invalidFullBatch{false};
         };
 
-        void readChunkedWorkbook(const StagedImportFile& file, const bool replaceAll,
-                                 const std::size_t rowsPerChunk, const std::stop_token& stopToken,
+        void readChunkedWorkbook(const StagedImportFile& file, const std::size_t rowsPerChunk,
+                                 const std::stop_token& stopToken,
                                  ChunkedWorkbookImportResult& result,
                                  const std::function<void()>& afterFirstSourceChunkRead) {
             result = {};
@@ -242,7 +241,7 @@ namespace ssa::infra::importing {
                         }
                         metadata = SsaSpreadsheetMapper::fileMetadata(table);
                     }
-                    if (fatalMapping || result.invalidFullBatch) {
+                    if (fatalMapping) {
                         return;
                     }
                     if (firstInSheet) {
@@ -282,9 +281,21 @@ namespace ssa::infra::importing {
                     result.batch.invalidDescriptionRows += worksheetBatch.invalidDescriptionRows;
                     result.batch.invalidDateRows += worksheetBatch.invalidDateRows;
                     result.validRows += worksheetBatch.rows.size();
-                    if (replaceAll && worksheetBatch.invalidRows > 0) {
-                        result.invalidFullBatch = true;
-                        return;
+                    for (auto warnings : {&SsaImportBatch::skippedPayloadWarnings,
+                                          &SsaImportBatch::invalidNumberWarnings,
+                                          &SsaImportBatch::missingDateWarnings}) {
+                        std::ranges::move(worksheetBatch.*warnings,
+                                          std::back_inserter(result.batch.*warnings));
+                    }
+                    for (auto& [key, entries] : worksheetBatch.invalidFieldWarnings) {
+                        auto column =
+                            std::ranges::find(result.batch.invalidFieldWarnings, key,
+                                              [](const auto& item) { return item.first; });
+                        if (column == result.batch.invalidFieldWarnings.end()) {
+                            result.batch.invalidFieldWarnings.emplace_back(key, std::move(entries));
+                        } else {
+                            std::ranges::move(entries, std::back_inserter(column->second));
+                        }
                     }
                     std::ranges::move(worksheetBatch.rows, std::back_inserter(result.batch.rows));
                 },
@@ -1398,10 +1409,14 @@ namespace ssa::infra::importing {
                     summary.updates = changes->updated;
                     summary.verified = changes->verified;
                     summary.unchangedRows = changes->unchanged;
-                    result.message += " ssa_inserted=" + std::to_string(changes->inserted) +
-                                      " ssa_updated=" + std::to_string(changes->updated) +
-                                      " ssa_verified=" + std::to_string(changes->verified) +
-                                      " ssa_unchanged=" + std::to_string(changes->unchanged);
+                    // Before the file classification, which stays the message suffix.
+                    const auto suffix = result.message.rfind(" ignored=");
+                    result.message.insert(
+                        suffix == std::string::npos ? result.message.size() : suffix,
+                        " ssa_inserted=" + std::to_string(changes->inserted) +
+                            " ssa_updated=" + std::to_string(changes->updated) +
+                            " ssa_verified=" + std::to_string(changes->verified) +
+                            " ssa_unchanged=" + std::to_string(changes->unchanged));
                 }
             }
             reportProgress(progress, ports::WorkflowProgressStage::PublishingDatabase,
@@ -1704,7 +1719,6 @@ namespace ssa::infra::importing {
             }
             SsaImportBatch batch;
             std::size_t validRows = 0;
-            bool invalidFullBatch = false;
             std::string samRejectionReason;
             ChunkedWorkbookImportResult chunkedWorkbookResult;
             bool hasChunkedWorkbookResult = false;
@@ -1715,7 +1729,6 @@ namespace ssa::infra::importing {
                 }
                 batch = std::move(chunkedWorkbookResult.batch);
                 validRows = chunkedWorkbookResult.validRows;
-                invalidFullBatch = chunkedWorkbookResult.invalidFullBatch;
                 appliedChunkedWorkbookResult = true;
             };
             try {
@@ -1732,13 +1745,10 @@ namespace ssa::infra::importing {
                     } else {
                         batch = SsaSpreadsheetMapper::map(std::move(adapted.table), stopToken);
                         validRows = batch.rows.size();
-                        if (batch.invalidRows > 0) {
-                            samRejectionReason = "sam_row_contract_invalid";
-                        }
                     }
                 } else {
                     hasChunkedWorkbookResult = true;
-                    readChunkedWorkbook(file, replaceAll, execution.rowsPerChunk, stopToken,
+                    readChunkedWorkbook(file, execution.rowsPerChunk, stopToken,
                                         chunkedWorkbookResult,
                                         synchronization_.afterFirstSourceChunkRead);
                     applyChunkedWorkbookResult();
@@ -1797,6 +1807,30 @@ namespace ssa::infra::importing {
                 return discardBeforeCommit(rollbackSession(*writeSession, canceled(operation)));
             }
             fileResult.validRows = validRows;
+            const auto logWarnings = [&](const std::vector<std::string>& entries,
+                                         const std::string_view kind) {
+                if (entries.empty()) {
+                    return;
+                }
+                std::ostringstream message;
+                message << "Importacao: " << entries.size() << ' ' << kind << " em "
+                        << file.originalFilename << ": ";
+                for (std::size_t index = 0; index < entries.size(); ++index) {
+                    if (index != 0) {
+                        message << "; ";
+                    }
+                    message << entries[index];
+                }
+                qWarning().noquote() << QString::fromStdString(message.str());
+            };
+            logWarnings(batch.skippedPayloadWarnings, "linha(s) descartada(s)");
+            logWarnings(batch.invalidNumberWarnings, "linha(s) descartada(s)");
+            logWarnings(batch.missingDateWarnings, "SSA(s) sem data_cadastro");
+            std::vector<std::string> invalidFields;
+            for (auto& [key, entries] : batch.invalidFieldWarnings) {
+                std::ranges::move(entries, std::back_inserter(invalidFields));
+            }
+            logWarnings(invalidFields, "campo(s) invalido(s)");
             fileResult.invalidRows = batch.invalidRows;
             fileResult.invalidNumberRows = batch.invalidNumberRows;
             fileResult.invalidDescriptionRows = batch.invalidDescriptionRows;
@@ -1864,22 +1898,6 @@ namespace ssa::infra::importing {
                     *writeSession,
                     {ports::WorkflowStatus::Rejected,
                      std::string{operation} + " ambiguous_headers file=" + file.originalFilename}));
-            }
-            if (invalidFullBatch) {
-                if (!atomicBatch) {
-                    isolateFileFailure(file, "invalid_rows");
-                    continue;
-                }
-                fileResult.reason = "invalid_rows";
-                std::ostringstream invalidDiagnostic;
-                invalidDiagnostic << "invalid_rows file=" << file.originalFilename
-                                  << " invalid_number=" << batch.invalidNumberRows
-                                  << " invalid_description=" << batch.invalidDescriptionRows
-                                  << " invalid_date=" << batch.invalidDateRows;
-                return discardBeforeCommit(rollbackSession(
-                    *writeSession, {ports::WorkflowStatus::Rejected,
-                                    workflowMessage(operation, files, totalSummary,
-                                                    {0, invalidDiagnostic.str()})}));
             }
             if (validRows == 0 && replaceAll) {
                 fileResult.status = ports::ImportFileStatus::NoValidRows;

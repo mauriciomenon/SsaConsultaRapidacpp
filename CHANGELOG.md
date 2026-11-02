@@ -88,6 +88,14 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Importacao: uma linha invalida nao recusa mais a planilha inteira. So a linha sem numero de
+  SSA valido e descartada; um campo invalido (data, semana, numero) fica vazio, com o texto
+  original guardado em `valores_originais`. A planilha so e recusada quando nao tem nenhuma
+  linha valida. O log diz, por planilha, a aba e a linha de cada descarte e campo invalido.
+- Importacao: a data de cadastro vazia ou invalida fica vazia; nao e mais copiada das colunas
+  Desde, Inicio Programado ou Data de Programacao (44 SSAs reais tinham uma data emprestada).
+- Resumo da importacao: "linhas descartadas sem numero valido", "SSAs sem descricao" e "SSAs
+  sem data de cadastro" aparecem separados.
 - Importacao: uma planilha identica (mesmo tamanho e SHA-256) a que ja esta arquivada com o
   mesmo nome em `processadas` sai de `docs_entrada` em vez de virar uma copia `nome__1`;
   planilhas diferentes continuam recebendo `nome__N`.

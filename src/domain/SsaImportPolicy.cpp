@@ -31,14 +31,6 @@ namespace ssa::domain {
             return value;
         }
 
-        bool isDateExemptStatus(const std::string& status) {
-            static constexpr std::array<std::string_view, 3> exempt{"SCC", "ADI", "ASE"};
-            const auto normalized = uppercase(trimWhitespace(status));
-            return std::ranges::any_of(exempt, [&normalized](const std::string_view code) {
-                return normalized == code || normalized.starts_with(std::string{code} + " ");
-            });
-        }
-
         bool isTerminalStatusValue(const std::string& status) {
             const auto normalized = uppercase(trimWhitespace(status));
             return normalized == "STE" || normalized.starts_with("STE ") || normalized == "SCA" ||
@@ -260,12 +252,6 @@ namespace ssa::domain {
         }
 
         std::optional<int> parsePart(const std::string_view value);
-
-        bool isValidWeek(const std::string& value) {
-            const auto normalized = trimWhitespace(value);
-            const auto yearWeek = parseIsoYearWeek(normalized);
-            return yearWeek.has_value() && *yearWeek >= 198001 && *yearWeek <= 205053;
-        }
 
         std::string lowercase(std::string value) {
             std::ranges::transform(value, value.begin(), ascii::toLower);
@@ -1234,29 +1220,6 @@ namespace ssa::domain {
     SsaImportPolicy::RowValidationIssue SsaImportPolicy::validateRow(const Values& row) {
         if (normalizeNumber(valueFor(row, "numero_ssa")).empty()) {
             return RowValidationIssue::InvalidNumber;
-        }
-        if (valueFor(row, "descricao_ssa").empty()) {
-            return RowValidationIssue::MissingDescription;
-        }
-        const auto date = valueFor(row, "data_cadastro");
-        const auto issueWeek = valueFor(row, "semana_cadastro");
-        if (!issueWeek.empty() && !isValidWeek(issueWeek)) {
-            return RowValidationIssue::MissingWeek;
-        }
-        if (date.empty()) {
-            if (!isDateExemptStatus(valueFor(row, "situacao"))) {
-                return RowValidationIssue::MissingDate;
-            }
-            if (issueWeek.empty()) {
-                return RowValidationIssue::MissingWeek;
-            }
-        } else if (!parseExactTimestamp(date)) {
-            return RowValidationIssue::InvalidDate;
-        }
-        for (const auto& [key, value] : row) {
-            if (isDateField(key) && !valueFor(row, key).empty() && !parseExactTimestamp(value)) {
-                return RowValidationIssue::InvalidDate;
-            }
         }
         return RowValidationIssue::None;
     }
