@@ -109,6 +109,30 @@ TEST_CASE("SSA originals alone do not affect content precedence or writes") {
     REQUIRE(merged.values == old);
 }
 
+TEST_CASE("SSA stored change separates business, metadata and spelling differences") {
+    using Policy = ssa::domain::SsaImportPolicy;
+    using Change = Policy::StoredChange;
+    const Policy::Values previous{{"numero_ssa", "202660001"},
+                                  {"situacao", "AAD"},
+                                  {"numero_desvios", "1"},
+                                  {"arquivo_origem", "a.xlsx"},
+                                  {"valores_originais", R"({"situacao":" aad "})"}};
+    auto respelled = previous;
+    respelled["situacao"] = "aad";
+    respelled["numero_desvios"] = "1.0";
+    respelled["valores_originais"] = "{}";
+    CHECK(Policy::classifyChange(previous, respelled) == Change::Unchanged);
+    auto moved = previous;
+    moved["arquivo_origem"] = "b.xlsx";
+    CHECK(Policy::classifyChange(previous, moved) == Change::Verified);
+    auto edited = moved;
+    edited["situacao"] = "SPG";
+    CHECK(Policy::classifyChange(previous, edited) == Change::Updated);
+    auto cleared = previous;
+    cleared.erase("numero_desvios");
+    CHECK(Policy::classifyChange(previous, cleared) == Change::Updated);
+}
+
 TEST_CASE("SSA merge keeps originals per matching source and removes stale keys") {
     using Policy = ssa::domain::SsaImportPolicy;
     Policy::Values old{

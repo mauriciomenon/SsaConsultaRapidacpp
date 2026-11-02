@@ -605,6 +605,15 @@ namespace ssa::domain {
     // Python parity of value equality: dates compare as canonical timestamps
     // ("01/01/2026" == "2026-01-01 00:00:00"), numbers as exact canonical decimals
     // ("1.0" == "1", no floating point), coded fields without case.
+    SsaImportPolicy::StoredChange SsaImportPolicy::classifyChange(const Values& previous,
+                                                                  const Values& current) {
+        if (!differsInPersistedValues(current, previous)) {
+            return StoredChange::Unchanged;
+        }
+        return differsInPersistedValues(current, previous, true) ? StoredChange::Updated
+                                                                 : StoredChange::Verified;
+    }
+
     bool SsaImportPolicy::sameValue(const std::string_view key, const std::string& left,
                                     const std::string& right) {
         if (left == right) {

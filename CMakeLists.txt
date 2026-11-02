@@ -170,6 +170,7 @@ add_library(
   src/infra/sqlite/SqliteDerivationGraphReader.cpp
   src/infra/sqlite/SqliteDerivedCountSummary.cpp
   src/infra/sqlite/SqliteMaintenancePort.cpp
+  src/infra/sqlite/SqliteRescanChangeClassifier.cpp
   src/infra/sqlite/SqliteSsaEventRecordWriter.cpp
   src/infra/sqlite/SqliteSsaImportWriter.cpp
   src/infra/sqlite/SqliteSsaRepository.cpp
