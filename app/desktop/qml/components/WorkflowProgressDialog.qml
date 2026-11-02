@@ -32,8 +32,9 @@ ApplicationWindow {
     property bool geometryInitialized: false
     property int maxLogLines: 4000
     property int logTrimBatch: 500
-    readonly property var columnTitles: ["Status", "Arquivo", "Novas", "Atualizadas", "Verificadas", "Sem alteracao", "Tempo"]
-    readonly property var columnKeys: ["status", "fileName", "inserted", "updated", "verified", "unchanged", "elapsed"]
+    // Tempo, size and modification time stay in the exported report only.
+    readonly property var columnTitles: ["Status", "Arquivo", "Novas", "Atualizadas", "Verificadas", "Sem alteracao"]
+    readonly property var columnKeys: ["status", "fileName", "inserted", "updated", "verified", "unchanged"]
     readonly property var columnSizes: columnTitles.map((title, index) => index === 1 ? 0 : Math.ceil(reportMetrics.advanceWidth(title)) + Theme.gap * 3)
     readonly property real fixedColumnsWidth: columnSizes.reduce((total, value) => total + value, 0)
     signal copyTextRequested(string text)
@@ -174,6 +175,7 @@ ApplicationWindow {
         onAccepted: root.reportFeedback = root.workflowViewModel.saveReport(selectedFile, root.reportText()) ? "Relatorio salvo" : "Falha ao salvar o relatorio"
     }
     ColumnLayout {
+        id: mainColumn
         anchors.fill: parent
         anchors.margins: 16
         spacing: Theme.gap
@@ -266,17 +268,19 @@ ApplicationWindow {
                 }
             }
             ColumnLayout {
+                id: rightColumn
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 spacing: Theme.gap
                 Label {
-                    visible: root.fileRows.length > 0
-                    text: "Relatorio por arquivo"
+                    visible: root.fileRows.length > 0 || root.logExpanded
+                    text: root.logExpanded ? "Log da execucao" : "Relatorio por arquivo"
                     color: Theme.text
                     font.bold: true
                     font.pixelSize: Theme.fontSizeTitle
                 }
                 Rectangle {
+                    visible: !root.logExpanded
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     color: Theme.panel
@@ -331,7 +335,9 @@ ApplicationWindow {
                             reuseItems: true
                             boundsBehavior: Flickable.StopAtBounds
                             flickableDirection: Flickable.VerticalFlick
-                            ScrollBar.vertical: ScrollBar {}
+                            ScrollBar.vertical: ScrollBar {
+                                policy: tableView.contentHeight > tableView.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+                            }
                             delegate: Rectangle {
                                 id: fileRow
                                 objectName: "workflowReportRow"
@@ -354,7 +360,8 @@ ApplicationWindow {
                                             height: fileRow.height
                                             textFormat: Text.PlainText
                                             text: root.visibleText(fileRow.rowData[modelData])
-                                            color: index === 0 && fileRow.rowData.status === "Erro" ? Theme.danger : Theme.text
+                                            color: Theme.text
+                                            font.bold: index === 0 && fileRow.rowData.status === "Erro"
                                             font.pixelSize: Theme.fontSizeLabel
                                             leftPadding: Theme.gap
                                             rightPadding: Theme.gap
@@ -379,17 +386,17 @@ ApplicationWindow {
                 Label {
                     objectName: "workflowProgressErrorLabel"
                     text: "Erros e avisos"
-                    color: Theme.danger
+                    color: Theme.text
                     font.bold: true
                     font.pixelSize: Theme.fontSizeLabel
-                    visible: root.issueRows.length > 0
+                    visible: root.issueRows.length > 0 && !root.logExpanded
                 }
                 ListView {
                     id: issuesView
                     objectName: "workflowProgressErrors"
                     Layout.fillWidth: true
                     Layout.preferredHeight: Math.min(contentHeight, root.height * 0.17)
-                    visible: root.issueRows.length > 0
+                    visible: root.issueRows.length > 0 && !root.logExpanded
                     model: root.issueRows
                     clip: true
                     reuseItems: true
@@ -401,7 +408,7 @@ ApplicationWindow {
                         height: implicitHeight + Theme.gap
                         textFormat: Text.PlainText
                         text: root.visibleText(modelData)
-                        color: Theme.danger
+                        color: Theme.text
                         font.pixelSize: Theme.fontSizeLabel
                         wrapMode: Text.WordWrap
                     }
@@ -418,9 +425,11 @@ ApplicationWindow {
         ListView {
             id: outputView
             objectName: "workflowProgressOutput"
+            // Finished runs show the log in the report area, next to the summary.
+            parent: root.terminal ? rightColumn : mainColumn
             Layout.fillWidth: true
-            Layout.fillHeight: !root.terminal
-            Layout.preferredHeight: root.terminal ? Theme.controlHeight * 2 : 120
+            Layout.fillHeight: true
+            Layout.preferredHeight: 120
             visible: root.logExpanded
             model: ListModel {
                 id: outputModel
@@ -432,6 +441,7 @@ ApplicationWindow {
             flickableDirection: Flickable.VerticalFlick
             ScrollBar.vertical: ScrollBar {
                 objectName: "workflowProgressOutputScrollBar"
+                policy: outputView.contentHeight > outputView.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
             }
             delegate: Label {
                 required property string lineText

@@ -8,6 +8,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QFont>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QQmlComponent>
@@ -526,7 +527,6 @@ ApplicationWindow {
                               reportRowCount, {});
             workflow.finish(true, false, QStringLiteral("Importacao parcial concluida"),
                             QStringLiteral("%1 arquivos examinados").arg(reportRowCount));
-            QVERIFY(harness.window->setProperty("logExpanded", true));
             harness.window->resize(1280, 650);
             auto* table = qobject_cast<QQuickItem*>(harness.find("workflowProgressTable"));
             auto* header = qobject_cast<QQuickItem*>(harness.find("workflowProgressTableHeader"));
@@ -541,12 +541,14 @@ ApplicationWindow {
             const QStringList columnNames{
                 QStringLiteral("Status"),      QStringLiteral("Arquivo"),
                 QStringLiteral("Novas"),       QStringLiteral("Atualizadas"),
-                QStringLiteral("Verificadas"), QStringLiteral("Sem alteracao"),
-                QStringLiteral("Tempo")};
+                QStringLiteral("Verificadas"), QStringLiteral("Sem alteracao")};
             const auto texts = visibleTexts(harness.window);
             for (const auto& name : columnNames) {
                 QVERIFY2(texts.contains(name), qPrintable(texts.join(QLatin1Char('\n'))));
             }
+            // Tempo, size and modification time belong to the export only.
+            QVERIFY2(!texts.contains(QStringLiteral("Tempo")),
+                     qPrintable(texts.join(QLatin1Char('\n'))));
             for (const auto& text : texts) {
                 QVERIFY2(!text.contains(QLatin1Char('|')), qPrintable(text));
                 QVERIFY2(!text.contains(QStringLiteral("[OK]")), qPrintable(text));
@@ -611,14 +613,35 @@ ApplicationWindow {
                 if (item->objectName() == QStringLiteral("workflowReportStatus") &&
                     item->property("text").toString() == QStringLiteral("Erro")) {
                     sawError = true;
+                    // Theme text color (readable in every theme), bold to stand out.
                     QCOMPARE(item->property("color"),
                              harness.find("workflowProgressErrorLabel")->property("color"));
+                    QVERIFY(item->property("font").value<QFont>().bold());
                 }
             }
             QVERIFY(sawError);
             QVERIFY(harness.report().contains(QStringLiteral("Modificado")));
             QVERIFY(harness.report().contains(QStringLiteral(
                 "Planilha incompleta_02-11-2026.xlsx: colunas obrigatorias ausentes")));
+
+            // The expanded log replaces the table in the report area, next to the summary.
+            for (int line = 0; line < 200; ++line) {
+                workflow.output(QStringLiteral("log line %1").arg(line));
+            }
+            QVERIFY(harness.window->setProperty("logExpanded", true));
+            harness.settle();
+            auto* output = qobject_cast<QQuickItem*>(harness.find("workflowProgressOutput"));
+            QVERIFY(output);
+            QTRY_VERIFY_WITH_TIMEOUT(output->isVisible() && !table->isVisible(), 1000);
+            QVERIFY2(output->height() > harness.window->height() * 0.5,
+                     qPrintable(QString::number(output->height())));
+            auto* summary = qobject_cast<QQuickItem*>(harness.find("workflowProgressSummary"));
+            QVERIFY(summary && summary->isVisible());
+            QVERIFY(output->mapToScene({0, 0}).x() > summary->mapToScene({0, 0}).x());
+            auto* scrollBar = harness.find("workflowProgressOutputScrollBar");
+            QVERIFY(scrollBar);
+            QCOMPARE(scrollBar->property("policy").toInt(),
+                     static_cast<int>(Qt::ScrollBarAlwaysOn));
         }
 
         void real_view_model_maps_status_counters_errors_and_export() {
@@ -836,14 +859,26 @@ ApplicationWindow {
                               << " min_ms=" << samples.front() << " max_ms=" << samples.back();
             if (!baseline) {
                 QVERIFY2(samples[2] < 250, "A width relayout must not stall the GUI for seconds");
+                auto* output = harness.find("workflowProgressOutput");
+                QVERIFY(output);
+                QCOMPARE(output->property("count").toInt(), 4000);
+                QVERIFY(output->property("contentItem").value<QQuickItem*>()->childItems().size() <
+                        200);
+                QVERIFY(harness.window->setProperty("logExpanded", false));
+                harness.settle();
                 auto* table = harness.find("workflowProgressTable");
                 QVERIFY(table);
                 QCOMPARE(table->property("count").toInt(), 65);
-                int rows = 0;
-                for (auto* item : visibleItems(harness.window->contentItem())) {
-                    rows += item->objectName() == QStringLiteral("workflowReportRow") ? 1 : 0;
-                }
-                QVERIFY(rows > 0 && rows < 65);
+                // Delegates are created on the next frame after the table becomes visible.
+                const auto createdRows = [&harness] {
+                    int rows = 0;
+                    for (auto* item : visibleItems(harness.window->contentItem())) {
+                        rows += item->objectName() == QStringLiteral("workflowReportRow") ? 1 : 0;
+                    }
+                    return rows;
+                };
+                QTRY_VERIFY_WITH_TIMEOUT(createdRows() > 0, 2000);
+                QVERIFY(createdRows() < 65);
             }
         }
     };
