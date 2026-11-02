@@ -7,6 +7,7 @@
 #include "qt/FilesystemPath.h"
 #include "query/SqlQueryText.h"
 
+#include <QDebug>
 #include <QFile>
 #include <QSaveFile>
 #include <QTemporaryFile>
@@ -15,6 +16,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 
 namespace ssa::infra::sqlite {
     namespace {
@@ -203,7 +205,7 @@ namespace ssa::infra::sqlite {
         wake_.notify_all();
     }
 
-    void SqliteSearchIndex::run(const std::stop_token& stopToken) {
+    void SqliteSearchIndex::run(const std::stop_token& stopToken) try {
         while (!stopToken.stop_requested()) {
             {
                 std::unique_lock guard(mutex_);
@@ -223,17 +225,33 @@ namespace ssa::infra::sqlite {
                                    [] { return false; });
                 }
             } catch (const std::exception& error) {
-                if (!stopToken.stop_requested()) {
+                const auto* systemError = dynamic_cast<const std::system_error*>(&error);
+                const bool canceled =
+                    systemError != nullptr &&
+                    systemError->code() == std::make_error_code(std::errc::operation_canceled);
+                if (!canceled) {
                     const auto* operationError = dynamic_cast<const ports::OperationError*>(&error);
-                    std::clog << "sqlite search index rebuild failed: "
-                              << (operationError ? operationError->diagnostic() : error.what())
-                              << '\n';
+                    qWarning().noquote()
+                        << "SqliteSearchIndex::run database=" << qt::toQString(databasePath_)
+                        << "rebuild failed:"
+                        << QString::fromStdString(operationError ? operationError->diagnostic()
+                                                                 : error.what());
                 }
+            } catch (...) {
+                qWarning().noquote()
+                    << "SqliteSearchIndex::run database=" << qt::toQString(databasePath_)
+                    << "rebuild failed: unknown exception";
             }
             std::scoped_lock guard(mutex_);
             running_ = false;
             retryAfter_ = std::chrono::steady_clock::now() + std::chrono::seconds{1};
         }
+    } catch (const std::exception& error) {
+        qWarning().noquote() << "SqliteSearchIndex::run database=" << qt::toQString(databasePath_)
+                             << "worker stopped:" << error.what();
+    } catch (...) {
+        qWarning().noquote() << "SqliteSearchIndex::run database=" << qt::toQString(databasePath_)
+                             << "worker stopped: unknown exception";
     }
 
     bool SqliteSearchIndex::rebuild(const std::stop_token& stopToken) {

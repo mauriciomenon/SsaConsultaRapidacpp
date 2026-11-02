@@ -16,6 +16,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <stdexcept>
 #include <stop_token>
 
 namespace {
@@ -338,10 +339,106 @@ namespace {
         }
     };
 
+    class ThrowingConverterPort final : public ssa::ports::IDerivadasPort {
+      public:
+        bool legacySpreadsheetConverterAvailable() const override {
+            throw std::runtime_error("converter probe failed");
+        }
+        ssa::ports::WorkflowResult importDerivations(const ssa::ports::ImportDerivationsRequest&,
+                                                     std::stop_token = {}) override {
+            return {ssa::ports::WorkflowStatus::Succeeded, "ok"};
+        }
+        ssa::ports::WorkflowResult cleanOrphanDerivations(std::stop_token = {}) override {
+            return {ssa::ports::WorkflowStatus::Succeeded, "ok"};
+        }
+    };
+
+    class ThrowOnceImportPort final : public ssa::ports::IImportWorkflowPort {
+      public:
+        ssa::ports::WorkflowResult
+        importExternalFiles(const ssa::ports::ImportExternalFilesRequest&,
+                            std::stop_token = {}) override {
+            throw 7;
+        }
+        ssa::ports::WorkflowResult rescan(const ssa::ports::RescanRequest&,
+                                          std::stop_token = {}) override {
+            return {ssa::ports::WorkflowStatus::Succeeded, "retry completed"};
+        }
+    };
+
     class WorkflowCommandRunnerTest final : public QObject {
         Q_OBJECT
 
       private slots:
+        void unknown_worker_exception_is_visible_and_workflow_can_retry() {
+            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(
+                std::make_shared<ThrowOnceImportPort>());
+            ssa::presentation::WorkflowCommandViewModel model(workflows);
+            QSignalSpy finished(
+                &model, &ssa::presentation::WorkflowCommandViewModel::progressSessionFinished);
+            QSignalSpy errors(&model,
+                              &ssa::presentation::WorkflowCommandViewModel::progressErrorLine);
+            QTest::ignoreMessage(QtWarningMsg, "Workflow failed: unknown exception");
+            model.importExternalFiles({QUrl::fromLocalFile("/tmp/import.xlsx")});
+            QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+            QVERIFY(!model.lastSucceeded());
+            QVERIFY(!model.lastMessage().isEmpty());
+            QCOMPARE(errors.count(), 1);
+            model.rescanIncremental();
+            QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 2, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+            QVERIFY(model.lastSucceeded());
+        }
+
+        void converter_probe_exception_is_visible_and_model_survives() {
+            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(
+                nullptr, nullptr, nullptr, std::make_shared<ThrowingConverterPort>());
+            ssa::presentation::WorkflowCommandViewModel model(workflows);
+            QSignalSpy changed(&model,
+                               &ssa::presentation::WorkflowCommandViewModel::lastResultChanged);
+            QTest::ignoreMessage(QtWarningMsg,
+                                 "WorkflowCommandViewModel::legacyDerivadasConverterAvailable: "
+                                 "converter probe failed");
+            QVERIFY(!model.legacyDerivadasConverterAvailable());
+            QCOMPARE(changed.count(), 1);
+            QVERIFY(!model.lastSucceeded());
+            QVERIFY(model.lastMessage().contains(QStringLiteral("converter probe failed")));
+            model.setImportRowsPerChunk(321);
+            QCOMPARE(model.importRowsPerChunk(), 321);
+        }
+
+        void file_report_columns_align_without_losing_metadata() {
+            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(
+                std::make_shared<SummaryImportPort>());
+            ssa::presentation::WorkflowCommandViewModel model(workflows);
+            QSignalSpy output(&model,
+                              &ssa::presentation::WorkflowCommandViewModel::progressOutputLine);
+            QSignalSpy finished(
+                &model, &ssa::presentation::WorkflowCommandViewModel::progressSessionFinished);
+            model.importExternalFiles({QUrl::fromLocalFile("/tmp/short.xlsx"),
+                                       QUrl::fromLocalFile("/tmp/much_longer_file_name.xlsx")});
+            QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 1000);
+            QCOMPARE(output.count(), 4);
+            const auto header = output.at(0).at(0).toString();
+            const auto first = output.at(1).at(0).toString();
+            const auto second = output.at(2).at(0).toString();
+            for (qsizetype position = 0; position < header.size(); ++position) {
+                if (header[position] == QLatin1Char('|')) {
+                    QCOMPARE(first[position], QLatin1Char('|'));
+                    QCOMPARE(second[position], QLatin1Char('|'));
+                }
+            }
+            const auto columns = first.split(QStringLiteral(" | "));
+            QCOMPARE(columns.size(), 6);
+            QCOMPARE(columns[0].trimmed(), QStringLiteral("[OK]"));
+            QCOMPARE(columns[1].trimmed(), QStringLiteral("short.xlsx"));
+            QCOMPARE(columns[2].trimmed(), QStringLiteral("3 SSAs novas"));
+            QCOMPARE(columns[4].trimmed(), QStringLiteral("1,5 s"));
+            QCOMPARE(columns[5].trimmed(), QStringLiteral("2026-08-06 09:06:12"));
+            QVERIFY(!model.running());
+        }
+
         void view_model_sends_mixed_import_to_one_regular_round() {
             // The derivadas sheets of a mixed selection are synced by the regular round, as the
             // Python import; the derivadas port (failing here) is never called.

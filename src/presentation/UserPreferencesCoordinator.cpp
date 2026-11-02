@@ -146,8 +146,20 @@ namespace ssa::presentation {
             return;
         }
         if (snapshotProvider_) {
-            pendingSnapshot_ = snapshotProvider_();
+            const auto provider = std::move(snapshotProvider_);
             snapshotProvider_ = nullptr;
+            try {
+                pendingSnapshot_ = provider();
+            } catch (const std::exception& error) {
+                qWarning() << "UserPreferencesCoordinator::flushPendingSave snapshot"
+                           << error.what();
+                emit saveFailed(QStringLiteral("Falha ao preparar preferencias"));
+                return;
+            } catch (...) {
+                qWarning() << "UserPreferencesCoordinator::flushPendingSave snapshot unknown error";
+                emit saveFailed(QStringLiteral("Falha interna ao preparar preferencias"));
+                return;
+            }
             hasPendingSnapshot_ = true;
         }
         if (!hasPendingSnapshot_) {
@@ -187,6 +199,9 @@ namespace ssa::presentation {
                 } catch (...) {
                     error = "erro desconhecido";
                 }
+                if (!error.empty()) {
+                    qWarning() << "UserPreferencesCoordinator::startSave" << error.c_str();
+                }
                 const std::scoped_lock lock(task->mutex);
                 task->error = std::move(error);
                 task->canceled = canceled;
@@ -214,8 +229,6 @@ namespace ssa::presentation {
         if (!canceled && error.empty() && !shuttingDown_) {
             emit saved();
         } else if (!canceled && !error.empty()) {
-            const auto message = QString::fromStdString(error);
-            qWarning() << "Failed to save preferences:" << message;
             if (!shuttingDown_) {
                 emit this->saveFailed(QStringLiteral("Falha ao salvar preferencias"));
             }

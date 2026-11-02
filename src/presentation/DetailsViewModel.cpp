@@ -12,9 +12,7 @@
 #include <utility>
 
 namespace ssa::presentation {
-
     namespace {
-
         QString relationKindLabel(const domain::SsaRelationKind kind) {
             switch (kind) {
             case domain::SsaRelationKind::Current:
@@ -264,10 +262,12 @@ namespace ssa::presentation {
                     state->canceled = true;
                 } else {
                     state->error = std::current_exception();
+                    logAsyncOperationError("Relation query failed:", std::current_exception());
                 }
             } catch (...) {
                 std::scoped_lock lock(state->mutex);
                 state->error = std::current_exception();
+                logAsyncOperationError("Relation query failed:", std::current_exception());
             }
         }));
     }
@@ -299,7 +299,6 @@ namespace ssa::presentation {
                 canceled = operation.state->canceled || operation.stopSource.stop_requested();
             }
             if (canceled) {
-                logAsyncOperationError("Relation query failed after cancellation:", error);
                 relationLoading_ = currentRelationQueryPending();
                 operationError.clear();
                 emit relationStatusChanged();

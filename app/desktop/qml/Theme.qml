@@ -941,6 +941,7 @@ QtObject {
     readonly property color rowAlt: palette.rowAlt
     readonly property color rowSelected: palette.rowSelected
     readonly property string fontFamily: Qt.platform.os === "windows" ? "Segoe UI" : Qt.platform.os === "linux" ? "DejaVu Sans" : "Arial"
+    readonly property string fontFamilyMonospace: Qt.platform.os === "windows" ? "Consolas" : Qt.platform.os === "linux" ? "DejaVu Sans Mono" : "Menlo"
     readonly property int radius: 4
     readonly property int radiusSoft: 6
     readonly property int gap: 8

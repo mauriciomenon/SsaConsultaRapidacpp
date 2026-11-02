@@ -14,7 +14,6 @@
 #include <utility>
 
 namespace ssa::presentation {
-
     namespace {
         std::atomic_bool startupQueryClaimed{false};
     }
@@ -156,19 +155,18 @@ namespace ssa::presentation {
             setState(State::Running);
         }
 
-        auto displayColumns = columnCatalog_.resolveAll(request.visibleColumns);
         const bool needTotalRowsAll = !prefetch && !totalRowsAllKnown_;
         const auto cachedTotalRowsAll = totalRowsAll_;
         if (startupTrace) {
             diagnostics::traceStartupEvent("query_start",
                                            "thread=gui request_id=" + std::to_string(operationId));
         }
-        watcher->setFuture(QtConcurrent::run([browsePort, request = std::move(request),
-                                              displayColumns = std::move(displayColumns), stopToken,
+        watcher->setFuture(QtConcurrent::run([browsePort, request = std::move(request), stopToken,
                                               cancelToken, resultState, needTotalRowsAll,
                                               cachedTotalRowsAll, startupTrace,
                                               operationId]() mutable {
             try {
+                auto displayColumns = SsaColumnDisplayCatalog{}.resolveAll(request.visibleColumns);
                 if (!browsePort) {
                     throw std::runtime_error("browse port no longer available");
                 }
@@ -236,6 +234,7 @@ namespace ssa::presentation {
             } catch (...) {
                 std::scoped_lock lock(resultState->mutex);
                 resultState->error = std::current_exception();
+                logAsyncOperationError("Page query failed:", std::current_exception());
             }
         }));
         if (!prefetch) {
@@ -271,14 +270,9 @@ namespace ssa::presentation {
         emit activeOperationsChanged();
         if (operation.prefetch) {
             std::optional<PageQueryResult> result;
-            std::exception_ptr error;
             {
                 std::scoped_lock lock(operation.resultState->mutex);
                 result = std::move(operation.resultState->result);
-                error = operation.resultState->error;
-            }
-            if (!operation.stopSource.stop_requested()) {
-                logAsyncOperationError("Page prefetch failed:", error);
             }
             if (result && operation.generation == cacheGeneration_ && !result->canceled &&
                 !operation.stopSource.stop_requested()) {
@@ -306,7 +300,6 @@ namespace ssa::presentation {
             finishing_ = true;
             try {
                 if (operation.explicitlyCanceled || operation.stopSource.stop_requested()) {
-                    logAsyncOperationError("Page query failed after cancellation:", error);
                     emit canceled();
                     traceTerminal("canceled");
                 } else {
@@ -333,8 +326,10 @@ namespace ssa::presentation {
                     }
                 }
             } catch (const ports::OperationError& exc) {
-                qWarning().noquote()
-                    << "Page query failed:" << QString::fromStdString(exc.diagnostic());
+                if (!error) {
+                    qWarning().noquote()
+                        << "Page query failed:" << QString::fromStdString(exc.diagnostic());
+                }
                 emit failed(QString::fromUtf8(exc.what()));
                 traceTerminal("failed");
             } catch (const std::system_error& exc) {
@@ -343,16 +338,22 @@ namespace ssa::presentation {
                     emit canceled();
                     traceTerminal("canceled");
                 } else {
-                    qWarning().noquote() << "Page query failed:" << exc.what();
+                    if (!error) {
+                        qWarning().noquote() << "Page query failed:" << exc.what();
+                    }
                     emit failed("Falha ao consultar dados");
                     traceTerminal("failed");
                 }
             } catch (const std::exception& exc) {
-                qWarning().noquote() << "Page query failed:" << exc.what();
+                if (!error) {
+                    qWarning().noquote() << "Page query failed:" << exc.what();
+                }
                 emit failed("Falha ao consultar dados");
                 traceTerminal("failed");
             } catch (...) {
-                qWarning() << "Page query failed: unknown exception";
+                if (!error) {
+                    qWarning() << "Page query failed: unknown exception";
+                }
                 emit failed("Falha ao consultar dados");
                 traceTerminal("failed");
             }

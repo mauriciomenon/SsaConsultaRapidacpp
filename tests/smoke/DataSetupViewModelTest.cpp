@@ -5,6 +5,7 @@
 #include "qt/FilesystemPath.h"
 
 #include <QElapsedTimer>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -20,6 +21,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <stdexcept>
 
 namespace {
 
@@ -90,6 +92,12 @@ namespace {
             lastTargets = targets;
             launchThread = QThread::currentThread();
             ++configuredCalls;
+            if (throwOnLaunch == 1) {
+                throw std::runtime_error("launcher failed");
+            }
+            if (throwOnLaunch == 2) {
+                throw 42;
+            }
             if (configuredCalls == 1 && firstConfiguredResult) {
                 return *firstConfiguredResult;
             }
@@ -100,6 +108,7 @@ namespace {
         QThread* launchThread = nullptr;
         int databaseCalls = 0;
         int configuredCalls = 0;
+        int throwOnLaunch = 0;
         std::optional<ssa::ports::ApplicationLaunchResult> firstConfiguredResult;
         ssa::ports::ApplicationLaunchResult result{true, {}};
     };
@@ -108,6 +117,36 @@ namespace {
         Q_OBJECT
 
       private slots:
+        void launcherExceptionKeepsConfiguredDataForRetry_data() {
+            QTest::addColumn<int>("failure");
+            QTest::newRow("standard") << 1;
+            QTest::newRow("unknown") << 2;
+        }
+
+        void launcherExceptionKeepsConfiguredDataForRetry() {
+            QFETCH(int, failure);
+            auto setup = std::make_shared<FakeDataSetupPort>();
+            auto launcher = std::make_shared<FakeLauncher>();
+            launcher->throwOnLaunch = failure;
+            ssa::presentation::DataSetupViewModel model(setup, launcher,
+                                                        QStringLiteral("/setup-root"));
+            QSignalSpy replacement(&model,
+                                   &ssa::presentation::DataSetupViewModel::replacementStarted);
+            QTest::ignoreMessage(
+                QtWarningMsg, QRegularExpression("DataSetupViewModel::launchPendingReplacement.*"));
+
+            model.execute();
+
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+            QVERIFY(!model.errorMessage().isEmpty());
+            QVERIFY(model.progressMessage().isEmpty());
+            QCOMPARE(replacement.count(), 0);
+            launcher->throwOnLaunch = 0;
+            model.execute();
+            QCOMPARE(replacement.count(), 1);
+            QCOMPARE(setup->calls.load(), 1);
+        }
+
         void defaultDestinationRunsOffThreadAndLaunchesConfiguredTargets() {
             const QTemporaryDir temporary;
             QVERIFY(temporary.isValid());

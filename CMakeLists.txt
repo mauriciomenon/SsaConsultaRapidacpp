@@ -183,8 +183,8 @@ add_library(
 target_include_directories(ssa_infra PUBLIC src)
 target_link_libraries(ssa_infra PUBLIC ssa_domain ssa_ports ssa_query
                                        ${SSA_SQLITE_TARGET} Qt6::Core miniz)
-# Byte copies of the Python app's DDL (config/schema.sql and the derivadas_schema.py
-# statements): both apps run the same DDL text.
+# Byte copies of the Python app's DDL (config/schema.sql and the
+# derivadas_schema.py statements): both apps run the same DDL text.
 qt_add_resources(
   ssa_infra
   "ssa_schema"
@@ -753,6 +753,23 @@ if(SSA_BUILD_TESTS)
   add_test(NAME ssa_qt_desktop_log_tests COMMAND ssa_qt_desktop_log_tests)
   set_tests_properties(ssa_qt_desktop_log_tests PROPERTIES TIMEOUT 10)
 
+  add_executable(
+    ssa_qml_screenshot_boundary_tests
+    tests/smoke/DesktopSmokeScreenshotCaptureTest.cpp
+    app/desktop/DesktopSmokeScreenshotCapture.cpp)
+  target_include_directories(ssa_qml_screenshot_boundary_tests
+                             PRIVATE app/desktop)
+  target_link_libraries(ssa_qml_screenshot_boundary_tests
+                        PRIVATE Qt6::Quick Qt6::Concurrent Qt6::Test)
+  target_compile_definitions(ssa_qml_screenshot_boundary_tests
+                             PRIVATE SSA_DESKTOP_CAPTURE_TESTING=1)
+  add_test(NAME ssa_qml_screenshot_boundary_tests
+           COMMAND ssa_qml_screenshot_boundary_tests)
+  set_tests_properties(
+    ssa_qml_screenshot_boundary_tests
+    PROPERTIES TIMEOUT 15 ENVIRONMENT
+               "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+
   add_executable(ssa_qt_presentation_filter_tests
                  tests/smoke/PresentationFilterSmokeTest.cpp)
   target_link_libraries(ssa_qt_presentation_filter_tests
@@ -971,6 +988,20 @@ if(SSA_BUILD_TESTS)
     ssa_qml_layout_smoke_1180x760
     PROPERTIES TIMEOUT 15 RUN_SERIAL TRUE PASS_REGULAR_EXPRESSION
                "QML_LAYOUT_SMOKE.*\"success\":true")
+
+  add_executable(ssa_qml_details_legacy_tests
+                 tests/smoke/DetailsWindowSmokeTest.cpp)
+  target_link_libraries(
+    ssa_qml_details_legacy_tests PRIVATE ssa_domain ${SSA_SQLITE_TARGET}
+                                         Qt6::Gui Qt6::Test)
+  target_compile_definitions(
+    ssa_qml_details_legacy_tests
+    PRIVATE SSA_DESKTOP_EXECUTABLE="$<TARGET_FILE:ssa_consulta_rapida>")
+  add_dependencies(ssa_qml_details_legacy_tests ssa_consulta_rapida)
+  add_test(NAME ssa_qml_details_legacy_tests
+           COMMAND ssa_qml_details_legacy_tests)
+  set_tests_properties(ssa_qml_details_legacy_tests PROPERTIES TIMEOUT 50
+                                                               RUN_SERIAL TRUE)
 
   add_test(
     NAME ssa_qml_details_timeout

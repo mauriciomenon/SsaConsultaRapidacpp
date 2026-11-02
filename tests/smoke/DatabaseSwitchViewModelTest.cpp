@@ -3,6 +3,7 @@
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -94,6 +95,12 @@ namespace {
             lastPath = path;
             launchThread = QThread::currentThread();
             ++calls;
+            if (throwOnLaunch == 1) {
+                throw std::runtime_error("launcher failed");
+            }
+            if (throwOnLaunch == 2) {
+                throw 42;
+            }
             return result;
         }
 
@@ -105,6 +112,7 @@ namespace {
         std::filesystem::path lastPath;
         QThread* launchThread = nullptr;
         int calls = 0;
+        int throwOnLaunch = 0;
         ssa::ports::ApplicationLaunchResult result{true, {}};
     };
 
@@ -112,6 +120,34 @@ namespace {
         Q_OBJECT
 
       private slots:
+        void launcherExceptionKeepsCurrentInstanceUsable_data() {
+            QTest::addColumn<int>("failure");
+            QTest::newRow("standard") << 1;
+            QTest::newRow("unknown") << 2;
+        }
+
+        void launcherExceptionKeepsCurrentInstanceUsable() {
+            QFETCH(int, failure);
+            auto validator = std::make_shared<FakeValidator>();
+            auto launcher = std::make_shared<FakeLauncher>();
+            launcher->throwOnLaunch = failure;
+            ssa::presentation::DatabaseSwitchViewModel model(validator, launcher);
+            QSignalSpy replacement(&model,
+                                   &ssa::presentation::DatabaseSwitchViewModel::replacementStarted);
+            QTest::ignoreMessage(
+                QtWarningMsg,
+                QRegularExpression("DatabaseSwitchViewModel::finishValidation launch.*"));
+
+            model.openDatabase(QUrl::fromLocalFile(QStringLiteral("/valid.db")));
+
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+            QVERIFY(!model.errorMessage().isEmpty());
+            QCOMPARE(replacement.count(), 0);
+            launcher->throwOnLaunch = 0;
+            model.openDatabase(QUrl::fromLocalFile(QStringLiteral("/valid.db")));
+            QTRY_COMPARE_WITH_TIMEOUT(replacement.count(), 1, 1000);
+        }
+
         void validatesOffThreadAndSignalsOnlyAfterLaunchStarts() {
             const QTemporaryDir temporary;
             QVERIFY(temporary.isValid());
@@ -276,13 +312,13 @@ namespace {
             QVERIFY(temporary.isValid());
             auto validator = std::make_shared<FakeValidator>();
             validator->failAfterCompletion = true;
+            QTest::ignoreMessage(QtWarningMsg,
+                                 "Database validation failed: late validation failure");
             auto launcher = std::make_shared<FakeLauncher>();
             ssa::presentation::DatabaseSwitchViewModel model(validator, launcher);
 
             model.openDatabase(QUrl::fromLocalFile(temporary.filePath("valid.db")));
             QVERIFY(validator->waitForValidationCompleted(std::chrono::seconds{1}));
-            QTest::ignoreMessage(QtWarningMsg, "Database validation failed after cancellation: "
-                                               "late validation failure");
 
             model.cancel();
 

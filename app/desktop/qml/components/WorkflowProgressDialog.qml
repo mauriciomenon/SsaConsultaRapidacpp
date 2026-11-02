@@ -2,11 +2,12 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Basic as Basic
 import QtQuick.Dialogs
 import QtQuick.Layouts
 import SsaConsultaRapida
 
-Dialog {
+ApplicationWindow {
     id: root
 
     required property var workflowViewModel
@@ -27,6 +28,8 @@ Dialog {
     // The text areas keep only the newest lines; the report keeps every line.
     property var fullOutput: []
     property var fullErrors: []
+    property rect availableGeometry
+    property bool geometryInitialized: false
 
     signal copyTextRequested(string text)
 
@@ -34,19 +37,64 @@ Dialog {
         return root.title + "\n" + root.statusText + "\n\nSaida da execucao\n" + root.fullOutput.join("\n") + "\n\n" + errorLabel.text + "\n" + root.fullErrors.join("\n") + "\n";
     }
 
-    parent: Overlay.overlay
-    anchors.centerIn: parent
-    modal: false
-    closePolicy: Popup.NoAutoClose
-    width: Math.min(800, parent.width - 32)
-    height: Math.min(620, parent.height - 32)
-    padding: 16
+    modality: Qt.NonModal
+    flags: Qt.Window | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowMinMaxButtonsHint | Qt.WindowCloseButtonHint
+    minimumWidth: Math.min(640, availableGeometry.width)
+    minimumHeight: Math.min(480, availableGeometry.height)
+    maximumWidth: availableGeometry.width
+    maximumHeight: availableGeometry.height
+    color: Theme.panelRaised
+    font.family: Theme.fontFamily
     title: (terminal ? terminalLabel : operationLabel) + (totalFiles > 0 ? " - " + currentFile + "/" + totalFiles : "")
 
     // Python parity (rescan_progress_dialog MAX_OUTPUT_BLOCKS): keep the newest 4000 lines.
     // Writable only so a test can check the trimming with small numbers.
     property int maxLogLines: 4000
     property int logTrimBatch: 500
+
+    function resolveWindowGeometry() {
+        const available = root.workflowViewModel.availableWindowGeometry(root);
+        if (available.width <= 0 || available.height <= 0)
+            return false;
+        const targetWidth = Math.min(root.geometryInitialized ? root.width : 1120, available.width);
+        const targetHeight = Math.min(root.geometryInitialized ? root.height : 700, available.height);
+        const targetX = root.geometryInitialized ? root.x : available.x + (available.width - targetWidth) / 2;
+        const targetY = root.geometryInitialized ? root.y : available.y + (available.height - targetHeight) / 2;
+        root.availableGeometry = available;
+        root.width = targetWidth;
+        root.height = targetHeight;
+        root.x = Math.max(available.x, Math.min(targetX, available.x + available.width - root.width));
+        root.y = Math.max(available.y, Math.min(targetY, available.y + available.height - root.height));
+        root.geometryInitialized = true;
+        return true;
+    }
+
+    function open() {
+        if (!resolveWindowGeometry())
+            return;
+        show();
+        raise();
+        requestActivate();
+        Qt.callLater(root.resolveWindowGeometry);
+    }
+
+    onScreenChanged: if (root.geometryInitialized)
+        root.resolveWindowGeometry()
+
+    Connections {
+        target: root.screen
+
+        function onDesktopGeometryChanged() {
+            if (root.geometryInitialized)
+                root.resolveWindowGeometry();
+        }
+    }
+
+    // Closing only hides this window. The workflow and report remain available.
+    onClosing: function (close) {
+        close.accepted = false;
+        hide();
+    }
 
     function appendLine(area, scrollBar, rawLine) {
         if (rawLine.length === 0)
@@ -174,7 +222,9 @@ Dialog {
         onAccepted: root.reportFeedback = root.workflowViewModel.saveReport(selectedFile, root.reportText()) ? "Relatorio salvo" : "Falha ao salvar o relatorio"
     }
 
-    contentItem: ColumnLayout {
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: 16
         spacing: Theme.gap
 
         Label {
@@ -197,12 +247,14 @@ Dialog {
             visible: text.length > 0
         }
 
-        ProgressBar {
+        Basic.ProgressBar {
             objectName: "workflowProgressBar"
             Layout.fillWidth: true
             from: 0
             to: 100
             value: root.percentage
+            palette.dark: Theme.accent
+            palette.midlight: Theme.panel
         }
 
         Label {
@@ -233,9 +285,9 @@ Dialog {
                 textFormat: TextEdit.PlainText
                 readOnly: true
                 selectByMouse: true
-                wrapMode: TextEdit.Wrap
+                wrapMode: TextEdit.NoWrap
                 color: Theme.text
-                font.family: Theme.fontFamily
+                font.family: Theme.fontFamilyMonospace
                 font.pixelSize: Theme.fontSizeBody
                 background: Rectangle {
                     color: Theme.panel
@@ -273,9 +325,9 @@ Dialog {
                 textFormat: TextEdit.PlainText
                 readOnly: true
                 selectByMouse: true
-                wrapMode: TextEdit.Wrap
+                wrapMode: TextEdit.NoWrap
                 color: root.terminal && !root.terminalSucceeded && !root.terminalCanceled ? Theme.danger : Theme.mutedText
-                font.family: Theme.fontFamily
+                font.family: Theme.fontFamilyMonospace
                 font.pixelSize: Theme.fontSizeBody
                 background: Rectangle {
                     color: Theme.panel
@@ -319,7 +371,7 @@ Dialog {
                 id: closeButton
                 objectName: "workflowProgressCloseButton"
                 text: "Fechar"
-                enabled: root.terminal
+                enabled: true
                 implicitWidth: 100
                 onClicked: root.close()
             }

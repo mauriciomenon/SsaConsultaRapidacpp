@@ -98,6 +98,13 @@ ApplicationWindow {
             title: "Importacao"
 
             MenuItem {
+                objectName: "workflowProgressMenuItem"
+                text: "Relatorio da importacao"
+                enabled: workflowProgressDialog.operationLabel.length > 0
+                onTriggered: workflowProgressDialog.open()
+            }
+            MenuSeparator {}
+            MenuItem {
                 objectName: "openImportDataMenuItem"
                 text: "Importar XLSX externo"
                 enabled: !root.vm.actions.workflows.running

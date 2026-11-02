@@ -10,6 +10,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QScopeGuard>
 #include <QTemporaryDir>
@@ -315,6 +316,37 @@ namespace {
         Q_OBJECT
 
       private slots:
+        void process_registration_exception_is_reported_and_tree_is_drained() {
+            QTemporaryDir root;
+            QVERIFY(root.isValid());
+            const auto cleanup = qScopeGuard([] {
+                ssa::platform::supervised_process_testing::setRegistrationFailure(false);
+                static_cast<void>(ssa::platform::SupervisedProcess::forceStopAll());
+            });
+            ssa::platform::SupervisedProcessRequest request;
+            request.program = QCoreApplication::applicationFilePath();
+            request.arguments = {QStringLiteral("--sentinel-child"),
+                                 root.filePath(QStringLiteral("registration-failure.pid"))};
+            request.timeout = std::chrono::seconds{5};
+            ssa::platform::supervised_process_testing::setRegistrationFailure(true);
+            QTest::ignoreMessage(QtWarningMsg,
+                                 QRegularExpression(QStringLiteral(
+                                     "SupervisedProcess::started program=.*injected process "
+                                     "registration failure")));
+
+            const auto result = ssa::platform::SupervisedProcess::run(request);
+
+            QCOMPARE(result.status, ssa::platform::SupervisedProcessStatus::StartFailed);
+            QCOMPARE(result.diagnostic, QStringLiteral("injected process registration failure"));
+            QCOMPARE(ssa::platform::supervised_process_testing::registeredTreeCount(),
+                     std::size_t{0});
+            QVERIFY(ssa::platform::SupervisedProcess::forceStopAll());
+            ssa::platform::supervised_process_testing::setRegistrationFailure(false);
+            request.timeout = std::chrono::milliseconds{100};
+            QCOMPARE(ssa::platform::SupervisedProcess::run(request).status,
+                     ssa::platform::SupervisedProcessStatus::TimedOut);
+        }
+
         void port_fetches_one_fresh_rest_artifact_per_sector() {
             QTemporaryDir root;
             QVERIFY(root.isValid());

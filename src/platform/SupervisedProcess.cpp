@@ -1,5 +1,6 @@
 #include "platform/SupervisedProcess.h"
 
+#include <QDebug>
 #include <QObject>
 #include <QProcess>
 #include <QThread>
@@ -11,6 +12,7 @@
 #include <mutex>
 #include <optional>
 #include <set>
+#include <stdexcept>
 #include <utility>
 
 #ifdef Q_OS_WIN
@@ -38,6 +40,7 @@ namespace ssa::platform {
         std::atomic_bool untrackedStopFailure{false};
 #ifdef SSA_SUPERVISED_PROCESS_TESTING
         std::atomic_bool stopFailureForTesting{false};
+        std::atomic_bool registrationFailureForTesting{false};
         std::atomic_int postStartPauseMsForTesting{0};
 #endif
         std::size_t processStartsInFlight = 0;
@@ -68,13 +71,14 @@ namespace ssa::platform {
         class RegisteredProcessTree final {
           public:
             explicit RegisteredProcessTree(const HANDLE job) {
+                const auto entry = std::make_shared<RegisteredTreeEntry>();
                 HANDLE duplicate = nullptr;
                 if (job == nullptr ||
                     DuplicateHandle(GetCurrentProcess(), job, GetCurrentProcess(), &duplicate, 0,
                                     FALSE, DUPLICATE_SAME_ACCESS) == 0) {
                     return;
                 }
-                entry_ = std::make_shared<RegisteredTreeEntry>();
+                entry_ = entry;
                 entry_->job = duplicate;
                 const std::scoped_lock lock(processRegistryMutex);
                 processRegistry.push_back(entry_);
@@ -471,6 +475,7 @@ namespace ssa::platform {
         QByteArray standardOutput;
         const auto deadline = std::chrono::steady_clock::now() + request.timeout;
         qint64 processGroup = 0;
+        QString registrationError;
         std::optional<RegisteredProcessTree> registeredTree;
         QObject connectionContext;
         QObject::connect(&process, &QProcess::started, &connectionContext, [&] {
@@ -478,11 +483,26 @@ namespace ssa::platform {
             if (registeredTree.has_value()) {
                 return;
             }
-#ifdef Q_OS_WIN
-            registeredTree.emplace(job.get());
-#else
-            registeredTree.emplace(processGroup);
+            try {
+#ifdef SSA_SUPERVISED_PROCESS_TESTING
+                if (registrationFailureForTesting.load(std::memory_order_relaxed)) {
+                    throw std::runtime_error("injected process registration failure");
+                }
 #endif
+#ifdef Q_OS_WIN
+                registeredTree.emplace(job.get());
+#else
+                registeredTree.emplace(processGroup);
+#endif
+            } catch (const std::exception& error) {
+                registrationError = QString::fromUtf8(error.what());
+                qWarning().noquote() << "SupervisedProcess::started program=" << request.program
+                                     << registrationError;
+            } catch (...) {
+                registrationError = QStringLiteral("unknown process registration exception");
+                qWarning().noquote() << "SupervisedProcess::started program=" << request.program
+                                     << registrationError;
+            }
         });
         process.start();
         while (process.state() == QProcess::Starting) {
@@ -540,12 +560,12 @@ namespace ssa::platform {
             QThread::msleep(static_cast<unsigned long>(postStartPause));
         }
 #endif
-        if (!registeredTree.has_value()) {
+        if (!registeredTree.has_value() && registrationError.isEmpty()) {
             drainProcess(process, standardError, standardOutput);
             return {SupervisedProcessStatus::StartFailed, process.exitCode(),
                     diagnosticText(process, standardError, standardOutput)};
         }
-        if (!registeredTree->valid()) {
+        if (!registeredTree.has_value() || !registeredTree->valid()) {
 #ifdef Q_OS_WIN
             const auto stopped = terminateTree(process, job, processGroup);
 #else
@@ -562,7 +582,9 @@ namespace ssa::platform {
             }
             return {stopped ? SupervisedProcessStatus::StartFailed
                             : SupervisedProcessStatus::FailedToStop,
-                    process.exitCode(), QStringLiteral("cannot register process tree")};
+                    process.exitCode(),
+                    registrationError.isEmpty() ? QStringLiteral("cannot register process tree")
+                                                : registrationError};
         }
         startRegistration.complete();
 
@@ -732,6 +754,10 @@ namespace ssa::platform {
     namespace supervised_process_testing {
         void setStopFailure(const bool enabled) {
             stopFailureForTesting.store(enabled, std::memory_order_relaxed);
+        }
+
+        void setRegistrationFailure(const bool enabled) {
+            registrationFailureForTesting.store(enabled, std::memory_order_relaxed);
         }
 
         void setPostStartPause(const std::chrono::milliseconds duration) {

@@ -1,6 +1,7 @@
 #include "presentation/CurrentWeekViewModel.h"
 
 #include <QDateTime>
+#include <QDebug>
 #include <QTimer>
 
 #include <utility>
@@ -28,7 +29,7 @@ namespace ssa::presentation {
         return dateTimeLabel_;
     }
 
-    void CurrentWeekViewModel::refresh() {
+    void CurrentWeekViewModel::refresh() try {
         const auto now = currentDateTime_();
         int isoYear = 0;
         const int isoWeek = now.date().weekNumber(&isoYear);
@@ -42,6 +43,14 @@ namespace ssa::presentation {
             dateTimeLabel_ = newLabel;
             emit dateTimeLabelChanged();
         }
+    } catch (const std::exception& error) {
+        qWarning() << "CurrentWeekViewModel::refresh clock" << error.what();
+        dateTimeLabel_ = QStringLiteral("Falha ao atualizar data/hora");
+        emit dateTimeLabelChanged();
+    } catch (...) {
+        qWarning() << "CurrentWeekViewModel::refresh clock unknown error";
+        dateTimeLabel_ = QStringLiteral("Falha interna ao atualizar data/hora");
+        emit dateTimeLabelChanged();
     }
 
 } // namespace ssa::presentation

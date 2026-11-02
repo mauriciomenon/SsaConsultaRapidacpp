@@ -10,6 +10,7 @@
 #include <QTimer>
 #include <QUrl>
 #include <QVariantList>
+#include <QWindow>
 
 #include <memory>
 
@@ -58,9 +59,10 @@ namespace ssa::presentation {
         [[nodiscard]] bool running() const;
         [[nodiscard]] bool canceling() const;
         [[nodiscard]] bool canCancel() const;
-        Q_INVOKABLE [[nodiscard]] bool legacyDerivadasConverterAvailable() const;
+        Q_INVOKABLE [[nodiscard]] bool legacyDerivadasConverterAvailable();
         // Saves the progress dialog report as UTF-8 text; false when nothing was written.
         Q_INVOKABLE [[nodiscard]] bool saveReport(const QUrl& file, const QString& text) const;
+        Q_INVOKABLE [[nodiscard]] QRect availableWindowGeometry(QWindow* window) const;
         [[nodiscard]] QString runningMessage() const;
         [[nodiscard]] QString successMessage() const;
         [[nodiscard]] QString failureMessage() const;

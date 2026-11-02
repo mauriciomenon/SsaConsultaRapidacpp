@@ -160,18 +160,19 @@ namespace ssa::presentation {
         setErrorMessage({});
         setProgressMessage(QStringLiteral("Configurando dados..."));
         setRunning(true);
-        watcher_.setFuture(
-            QtConcurrent::run(QThreadPool::globalInstance(),
-                              [state, setupPort, request = std::move(request), stopToken] {
-                                  try {
-                                      auto result = setupPort->execute(request, stopToken);
-                                      const std::scoped_lock lock(state->mutex);
-                                      state->result = std::move(result);
-                                  } catch (...) {
-                                      const std::scoped_lock lock(state->mutex);
-                                      state->error = std::current_exception();
-                                  }
-                              }));
+        watcher_.setFuture(QtConcurrent::run(
+            QThreadPool::globalInstance(),
+            [state, setupPort, request = std::move(request), stopToken] {
+                try {
+                    auto result = setupPort->execute(request, stopToken);
+                    const std::scoped_lock lock(state->mutex);
+                    state->result = std::move(result);
+                } catch (...) {
+                    const std::scoped_lock lock(state->mutex);
+                    state->error = std::current_exception();
+                    logAsyncOperationError("Data setup failed:", std::current_exception());
+                }
+            }));
     }
 
     void DataSetupViewModel::cancel() {
@@ -217,7 +218,6 @@ namespace ssa::presentation {
                                  << QString::fromStdString(result->diagnostic);
         }
         if (canceling_ && (!result || !result->ok)) {
-            logAsyncOperationError("Data setup failed after cancellation:", error);
             setRunning(false);
             setErrorMessage({});
             setProgressMessage({});
@@ -259,7 +259,24 @@ namespace ssa::presentation {
             setErrorMessage(QStringLiteral("A configuracao nao tem destino para abrir"));
             return;
         }
-        const auto launch = launcher_->launchConfigured(*pendingLaunchTargets_);
+        ports::ApplicationLaunchResult launch;
+        try {
+            launch = launcher_->launchConfigured(*pendingLaunchTargets_);
+        } catch (const std::exception& error) {
+            qWarning() << "DataSetupViewModel::launchPendingReplacement"
+                       << qt::toQString(pendingLaunchTargets_->databasePath) << error.what();
+            setRunning(false);
+            setProgressMessage({});
+            setErrorMessage(QStringLiteral("Falha ao abrir os dados configurados"));
+            return;
+        } catch (...) {
+            qWarning() << "DataSetupViewModel::launchPendingReplacement"
+                       << qt::toQString(pendingLaunchTargets_->databasePath) << "unknown error";
+            setRunning(false);
+            setProgressMessage({});
+            setErrorMessage(QStringLiteral("Falha interna ao abrir os dados configurados"));
+            return;
+        }
         setRunning(false);
         setProgressMessage({});
         if (!launch.started) {
