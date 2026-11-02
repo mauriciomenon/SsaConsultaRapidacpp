@@ -496,9 +496,13 @@ namespace ssa::infra::importing {
             summary.verified = 0;
             summary.unchangedRows = 0;
             for (auto& file : summary.files) {
+                // Files reverted because another file broke the batch count as rejected; only
+                // the file that caused it (its own reason recorded) stays failed.
+                const bool reverted =
+                    abortedByFile && (file.reason.empty() || file.reason == "batch_rejected");
                 if (file.status != ports::ImportFileStatus::Ignored &&
-                    file.status != ports::ImportFileStatus::Failed) {
-                    file.status = status;
+                    (file.status != ports::ImportFileStatus::Failed || reverted)) {
+                    file.status = reverted ? ports::ImportFileStatus::Rejected : status;
                 }
                 switch (file.status) {
                 case ports::ImportFileStatus::Ignored:
@@ -1307,10 +1311,11 @@ namespace ssa::infra::importing {
         }
         const auto uncommittedResult =
             [&](ports::WorkflowResult result, const ports::ImportFileStatus fileStatus,
-                const ports::ImportSummary* const candidateSummary = nullptr) {
+                const ports::ImportSummary* const candidateSummary = nullptr,
+                const bool abortedByFile = false) {
                 auto summary =
                     candidateSummary == nullptr ? makeImportSummary(staging) : *candidateSummary;
-                markUncommitted(summary, fileStatus);
+                markUncommitted(summary, fileStatus, abortedByFile);
                 // The message keeps the attempt counters as a diagnostic; say nothing was written.
                 result.message += " committed=0";
                 return withSummary(std::move(result), summary);
@@ -1369,13 +1374,15 @@ namespace ssa::infra::importing {
                 DatabaseSnapshotPhase::InitialCopy, synchronization_.snapshotLocked.get());
             SpreadsheetImportWorkflowPort workingPort(inputFolder_, workingDatabase, columns_,
                                                       false, synchronization_);
+            std::unordered_map<std::string, std::size_t> winningSources;
             auto result = workingPort.importDiscoveredFiles(staging, replaceAll, stopToken,
-                                                            request.execution, nullptr, &progress);
+                                                            request.execution, nullptr, &progress,
+                                                            replaceAll ? &winningSources : nullptr);
             if (result.status == ports::WorkflowStatus::Failed && result.importSummary) {
                 // The working copy is discarded, so no file of this run reached the database.
                 const auto summary = *result.importSummary;
                 return uncommittedResult(std::move(result), ports::ImportFileStatus::Failed,
-                                         &summary);
+                                         &summary, summary.failed > 0);
             }
             if (!result.ok()) {
                 return result;
@@ -1422,12 +1429,22 @@ namespace ssa::infra::importing {
             if (replaceAll) {
                 // Report what changed for the user, not that the rebuilt table was rewritten.
                 if (const auto changes = sqlite::classifyRescanChanges(
-                        databasePath_, workingDatabase, "ssa_table", stopToken)) {
+                        databasePath_, workingDatabase, "ssa_table", stopToken, winningSources)) {
                     auto& summary = *result.importSummary;
                     summary.inserts = changes->inserted;
                     summary.updates = changes->updated;
                     summary.verified = changes->verified;
                     summary.unchangedRows = changes->unchanged;
+                    for (std::size_t index = 0; index < summary.files.size(); ++index) {
+                        auto& file = summary.files[index];
+                        const auto found = changes->bySource.find(index);
+                        const auto counts =
+                            found == changes->bySource.end() ? SsaImportRowCounts{} : found->second;
+                        file.inserts = counts.rowsInserted;
+                        file.updates = counts.rowsUpdated;
+                        file.verified = counts.rowsVerified;
+                        file.unchangedRows = counts.rowsUnchanged;
+                    }
                     // Before the file classification, which stays the message suffix.
                     const auto suffix = result.message.rfind(" ignored=");
                     result.message.insert(
@@ -1526,8 +1543,8 @@ namespace ssa::infra::importing {
     ports::WorkflowResult SpreadsheetImportWorkflowPort::importDiscoveredFiles(
         const ImportStagingResult& files, const bool replaceAll, const std::stop_token& stopToken,
         const ports::ImportExecutionOptions& execution,
-        const std::vector<ports::SamArtifact>* samArtifacts,
-        const ProgressContext* const progress) const {
+        const std::vector<ports::SamArtifact>* samArtifacts, const ProgressContext* const progress,
+        std::unordered_map<std::string, std::size_t>* const winningSources) const {
         constexpr const char* operation = "import_xlsx_to_sqlite";
         const bool atomicBatch = replaceAll || samArtifacts != nullptr;
         auto importSummary = makeImportSummary(files);
@@ -1796,6 +1813,7 @@ namespace ssa::infra::importing {
                     continue;
                 }
                 fileResult.reason = "operation_failed";
+                fileResult.detail = error.what();
                 ++failedFiles;
                 return discardBeforeCommit(rollbackSession(
                     *writeSession, failed(operation, files, totalSummary, failedFiles,
@@ -1810,6 +1828,7 @@ namespace ssa::infra::importing {
                     continue;
                 }
                 fileResult.reason = "operation_failed";
+                fileResult.detail = error.diagnostic();
                 ++failedFiles;
                 return discardBeforeCommit(rollbackSession(
                     *writeSession,
@@ -1822,6 +1841,7 @@ namespace ssa::infra::importing {
                     continue;
                 }
                 fileResult.reason = "operation_failed";
+                fileResult.detail = exc.what();
                 ++failedFiles;
                 return discardBeforeCommit(rollbackSession(
                     *writeSession, failed(operation, files, totalSummary, failedFiles,
@@ -2031,8 +2051,18 @@ namespace ssa::infra::importing {
                                progress->fileOffset + files.files.size(),
                                progress->rescan ? 81 : -1, "Gravando SSAs consolidadas");
             }
-            const auto runWrite =
-                writeSession->write(runRows.resolve(stopToken), pendingOutcomes.size(), 0);
+            SsaImportBatchWriteSummary runWrite;
+            {
+                const auto resolved = runRows.resolve(stopToken);
+                runWrite = writeSession->write(resolved, pendingOutcomes.size(), 0);
+                if (winningSources != nullptr) {
+                    winningSources->reserve(resolved.rows.size());
+                    for (std::size_t index = 0; index < resolved.rows.size(); ++index) {
+                        winningSources->emplace(resolved.rows[index].at("numero_ssa"),
+                                                resolved.sources[index]);
+                    }
+                }
+            }
             writeSession->writeEventRecords(runEvents);
             for (const auto& [source, counts] : runWrite.bySource) {
                 auto& fileResult = importSummary.files[source];
@@ -2085,7 +2115,9 @@ namespace ssa::infra::importing {
                 const auto currentFile = progress->fileOffset + files.files.size();
                 reportProgress(*progress, ports::WorkflowProgressStage::Committing,
                                ports::WorkflowProgressLevel::Information, currentFile,
-                               progress->rescan ? 85 : -1, "Transacao confirmada");
+                               progress->rescan ? 85 : -1,
+                               progress->rescan ? "Copia de validacao atualizada"
+                                                : "Transacao confirmada");
             }
         } catch (const std::system_error& error) {
             if (error.code() == std::make_error_code(std::errc::operation_canceled)) {

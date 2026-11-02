@@ -61,7 +61,8 @@ namespace ssa::infra::sqlite {
     std::optional<RescanChangeCounts>
     classifyRescanChanges(const std::filesystem::path& previousDatabase,
                           const std::filesystem::path& candidateDatabase,
-                          const std::string& tableName, const std::stop_token& stopToken) {
+                          const std::string& tableName, const std::stop_token& stopToken,
+                          const std::unordered_map<std::string, std::size_t>& winningSources) {
         if (!std::filesystem::is_regular_file(previousDatabase)) {
             return std::nullopt; // first import: nothing to compare against
         }
@@ -103,22 +104,28 @@ namespace ssa::infra::sqlite {
             if (number.empty()) {
                 continue;
             }
+            auto& sourceCounts = counts.bySource[winningSources.at(number)];
             previous.bindTextOneBased(1, number);
             if (!previous.step()) {
                 ++counts.inserted;
+                ++sourceCounts.rowsInserted;
             } else if (sameStoredRow(candidates, previous)) {
                 ++counts.unchanged;
+                ++sourceCounts.rowsUnchanged;
             } else {
                 switch (domain::SsaImportPolicy::classifyChange(readRow(previous),
                                                                 readRow(candidates))) {
                 case domain::SsaImportPolicy::StoredChange::Unchanged:
                     ++counts.unchanged;
+                    ++sourceCounts.rowsUnchanged;
                     break;
                 case domain::SsaImportPolicy::StoredChange::Verified:
                     ++counts.verified;
+                    ++sourceCounts.rowsVerified;
                     break;
                 case domain::SsaImportPolicy::StoredChange::Updated:
                     ++counts.updated;
+                    ++sourceCounts.rowsUpdated;
                     break;
                 }
             }

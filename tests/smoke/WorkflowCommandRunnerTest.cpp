@@ -522,14 +522,10 @@ namespace {
                 const auto row = rows[index].toMap();
                 QCOMPARE(row.value("status").toString(),
                          index < 2 ? QStringLiteral("OK") : QStringLiteral("Erro"));
-                QCOMPARE(row.value("inserted").toString(),
-                         index == 1 ? QStringLiteral("0") : QStringLiteral("1.000"));
-                QCOMPARE(row.value("updated").toString(),
-                         index == 1 ? QStringLiteral("0") : QStringLiteral("2.000"));
-                QCOMPARE(row.value("verified").toString(),
-                         index == 1 ? QStringLiteral("0") : QStringLiteral("3.000"));
-                QCOMPARE(row.value("unchanged").toString(),
-                         index == 1 ? QStringLiteral("0") : QStringLiteral("4.000"));
+                QCOMPARE(row.value("inserted").toString(), QStringLiteral("1.000"));
+                QCOMPARE(row.value("updated").toString(), QStringLiteral("2.000"));
+                QCOMPARE(row.value("verified").toString(), QStringLiteral("3.000"));
+                QCOMPARE(row.value("unchanged").toString(), QStringLiteral("4.000"));
             }
             const auto row = rows.back().toMap();
             QCOMPARE(row.value("status").toString(), QStringLiteral("OK"));
