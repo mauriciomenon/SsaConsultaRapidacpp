@@ -63,13 +63,11 @@ namespace ssa::infra::importing {
             return normalized.toUtf8().toStdString();
         }
 
-        // Python _clean_relation_label.
+        // Python _clean_relation_label. Only an empty label is null (P16): "nan" or "None" typed
+        // in the sheet are the user's text, not a missing value.
         std::optional<std::string> relationLabel(const std::string& value) {
             const auto text = domain::SsaImportPolicy::stripPythonWhitespace(value);
-            const auto folded =
-                QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size())).toCaseFolded();
-            if (text.empty() || folded == u"nan" || folded == u"none" || folded == u"<na>" ||
-                folded == u"null") {
+            if (text.empty()) {
                 return std::nullopt;
             }
             return std::string{text};
