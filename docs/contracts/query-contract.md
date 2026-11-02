@@ -27,6 +27,15 @@
   indexes for frequently searched text columns. The repository does not create
   indexes silently because production databases may be opened read-only.
 - Unsupported operators: `(`, `)`, `{`, `}`, `|`, `*`, `+`, and `?`.
+- Search index (P10): a disposable `<stem>.search.db` beside the database holds a
+  contentless FTS5 trigram table over the general-search columns. For a positive
+  contains term that is ASCII and at least 3 characters, an FTS candidate filter is
+  added; the original `LIKE` predicate always stays, so rows, order, counts, pages,
+  exports and distinct values never change. Missing, stale or rebuilding index, or
+  no FTS5 at runtime: the `LIKE` path alone, logged once. The index is rebuilt in the
+  background after a C++ import or when a search finds it stale, never writes the
+  main database and never takes the import write lock. Only the C++ app uses it;
+  it is not part of the Python parity proof.
 
 ## Column Filters
 

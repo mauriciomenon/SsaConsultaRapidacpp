@@ -458,7 +458,7 @@ function Write-WindowsHint {
         "compiler" { Write-Output "HINT compiler https://visualstudio.microsoft.com/downloads/" }
         "cmake" { Write-Output "HINT cmake https://cmake.org/download/" }
         "ninja" { Write-Output "HINT ninja https://github.com/ninja-build/ninja/releases" }
-        "sqlite" { Write-Output "HINT sqlite vcpkg install sqlite3:$(Get-DefaultVcpkgTriplet)" }
+        "sqlite" { Write-Output "HINT sqlite vcpkg install sqlite3[fts5]:$(Get-DefaultVcpkgTriplet)" }
         "nsis" { Write-Output "HINT nsis https://nsis.sourceforge.io/Download" }
     }
 }
@@ -764,7 +764,7 @@ if ($detectedSQLiteRoot) {
 } else {
     Write-Output "SQLite development files were not detected automatically."
     Write-Output "If CMake fails with 'Could NOT find SQLite3', install with:"
-    Write-Output "  vcpkg install sqlite3:$(Get-DefaultVcpkgTriplet)"
+    Write-Output "  vcpkg install sqlite3[fts5]:$(Get-DefaultVcpkgTriplet)"
     Write-Output "Then rerun this script with VCPKG_ROOT set, or pass:"
     Write-Output "  .\tools\configure-dev.ps1 -SQLiteRoot `"C:\vcpkg\installed\$(Get-DefaultVcpkgTriplet)`""
 }

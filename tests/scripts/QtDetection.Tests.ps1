@@ -169,7 +169,7 @@ Describe "Windows Qt detection" {
             $LASTEXITCODE | Should -Not -Be 0
 
             $output | Should -Contain "MISSING sqlite path=- version=-"
-            $output | Should -Contain "HINT sqlite vcpkg install sqlite3:x64-windows"
+            $output | Should -Contain "HINT sqlite vcpkg install sqlite3[fts5]:x64-windows"
 
             Remove-Item $script:qtRoot -Recurse -Force
             $missingOutput = & $hostExecutable -NoProfile -File $script:checkScript -QtRoot $script:qtRoot -SQLiteRoot $script:sqliteRoot -Check 2>&1

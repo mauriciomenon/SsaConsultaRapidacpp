@@ -24,12 +24,32 @@
 - Per-event reports (parcial, desvio historico, espera) carry the event's
   responsible, description, times and justification under the SSA field
   aliases, so the retained event row writes those SSA fields, as in Python.
-- Minimum schema is `numero_ssa`, `descricao_ssa`, and `data_cadastro`. SCC,
-  ADI, and ASE may omit the date only when a valid `semana_cadastro` is
-  present.
+- Minimum header schema is `numero_ssa`, `descricao_ssa`, and `data_cadastro`
+  (a workbook without those columns is rejected).
+- Row validity (user decision R8, same rule as Python): only a row without a
+  valid `numero_ssa` is dropped. Every other row is kept as the sheet has it;
+  an invalid field (date, `semana_*`, integer) is stored as NULL and its raw
+  text goes to `valores_originais`. A missing description or date does not
+  drop the row. A workbook is rejected only when it has no valid row.
 - SSA number normalizes spaces, `YYYY-XXXXX`, and Excel `.0`, then must contain
-  exactly nine digits. Letters, ambiguity, and out-of-contract values reject
-  the row.
+  exactly nine digits. Letters, ambiguity, and out-of-contract values drop the
+  row.
+- `data_cadastro` is never filled from another column (user decision U3): an
+  empty or invalid "Emitida Em" stays NULL.
+- Null rule (user decision P13): a cell is NULL only when it is empty after
+  trim. Typed `-`, `N/A`, `NULL`, `None`, `nan`, `<NA>` and the like stay text
+  (also as derivadas relation labels); in a typed column they are invalid
+  fields (NULL plus original). Text is trimmed; the spaced original goes to
+  `valores_originais`.
+- An Excel error cell (`t="e"`) is stored as the text Excel shows (`#N/A`,
+  `#REF!`, `#VALUE!`); in a typed column it follows the invalid-field rule
+  (user decision U2).
+- One warning per workbook and kind, in the Python format: `Importacao: N
+  linha(s) descartada(s) em <file>: aba <S> linha <R>: numero_ssa='<raw>'
+  (numero invalido)`, `Importacao: N SSA(s) sem data_cadastro em <file>:
+  <numero>='<raw>'` and `Importacao: N campo(s) invalido(s) em <file>: aba <S>
+  linha <R> <coluna>='<raw>'` (`<raw>` as Python `repr`). A kept SSA without a
+  date is logged, not a run warning.
 - Excel 1900 and 1904 date systems are supported. A formula without cached
   value is rejected instead of being evaluated or accepted as empty. Date
   serials past 9999-12-31 reject the workbook.
@@ -128,6 +148,11 @@ Equal snapshots and repeated rows:
   SQLite result. `verified` counts rows rewritten only to record a newer source
   (`arquivo_origem`, `data_arquivo_origem`, `data_criacao_arquivo`,
   `data_planilha`); `updates` counts business value changes.
+- A full rescan rebuilds the table, so before publication it classifies each
+  SSA of the candidate against the database it replaces (new, updated,
+  verified, unchanged), as Python `_classify_candidate_against_primary`. The
+  message keeps the write counts and adds `ssa_inserted`, `ssa_updated`,
+  `ssa_verified` and `ssa_unchanged`.
 - A failed incremental rescan publishes nothing and reports every file as not
   applied.
 - Initial data setup with XLSX is all-or-nothing. It imports into a private
@@ -137,6 +162,13 @@ Equal snapshots and repeated rows:
   copies move to `docs_entrada` before the database is published, never over
   an existing file (a taken name gets the next free one, `name__1`, as the
   import consolidation does), and a failed publication takes them back.
+- Consolidation of an identical workbook (user decision U1): when the archive
+  name in `processadas/` (or `nosurvivor/`) already holds a file with the same
+  size and SHA-256, the source is removed from `docs_entrada` instead of
+  archived as `name__N`, and the removal is logged (`Arquivo identico ja
+  arquivado; origem removida: <source> == <archived>`). It is never journaled;
+  an archived copy changed after planning keeps the source. A different file
+  still takes `name__N`.
 - Only committed `Applied`, `NoChanges`, and validated `NoValidRows` entries can
   enter the consolidation journal.
 - Known limit: a journal row whose staged source and destination are both

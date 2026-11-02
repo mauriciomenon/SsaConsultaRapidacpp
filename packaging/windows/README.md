@@ -29,11 +29,11 @@ Instalacao canonica do SQLite amd64:
 ```powershell
 git clone https://github.com/microsoft/vcpkg.git C:\vcpkg
 C:\vcpkg\bootstrap-vcpkg.bat
-C:\vcpkg\vcpkg.exe install sqlite3:x64-windows
+C:\vcpkg\vcpkg.exe install "sqlite3[fts5]:x64-windows"
 $env:VCPKG_ROOT = "C:\vcpkg"
 ```
 
-Para arm64, use `sqlite3:arm64-windows`. O header e a biblioteca sao usados no
+Para arm64, use `"sqlite3[fts5]:arm64-windows"` (a busca geral exige FTS5). O header e a biblioteca sao usados no
 build; `sqlite3.dll` e copiada automaticamente ao lado dos executaveis e entra
 no pacote. O usuario final nao instala SQLite.
 
