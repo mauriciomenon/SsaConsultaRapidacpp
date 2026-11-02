@@ -70,13 +70,13 @@ namespace ssa::presentation {
         void loadCustomSeries(domain::AnalyticsRequest request, int categorySort = 0);
         void loadDimensionValues(domain::AnalyticsRequest request);
         Q_INVOKABLE [[nodiscard]] QVariantMap currentMonthSelection() const;
-        Q_INVOKABLE [[nodiscard]] QVariantMap calendarMonthSelection(int year, int month) const;
-        Q_INVOKABLE [[nodiscard]] QVariantMap isoMonthSelection(int year, int month) const;
+        Q_INVOKABLE [[nodiscard]] QVariantMap calendarMonthSelection(int year, int month);
+        Q_INVOKABLE [[nodiscard]] QVariantMap isoMonthSelection(int year, int month);
         Q_INVOKABLE [[nodiscard]] QVariantMap yearToDateSelection() const;
         Q_INVOKABLE [[nodiscard]] QVariantMap currentIsoWeekSelection() const;
         Q_INVOKABLE [[nodiscard]] QVariantMap currentIsoMonthSelection() const;
         Q_INVOKABLE [[nodiscard]] QVariantMap lastTwelveIsoMonthsSelection() const;
-        Q_INVOKABLE [[nodiscard]] QVariantList isoYearCalendar(int year) const;
+        Q_INVOKABLE [[nodiscard]] QVariantList isoYearCalendar(int year);
         Q_INVOKABLE [[nodiscard]] QString organizationalUnitLabel(const QString& code) const;
         Q_INVOKABLE void clearCustomSeries();
         Q_INVOKABLE [[nodiscard]] QString customChartTitle(const QVariantMap& selection) const;

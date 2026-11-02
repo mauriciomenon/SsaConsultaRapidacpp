@@ -33,10 +33,16 @@ namespace ssa::presentation {
                     canceled = true;
                     return {};
                 }
+                qWarning() << "MainPreferenceFlowCoordinator::savePresetFile" << qt::toQString(path)
+                           << exc.what();
                 return exc.what();
             } catch (const std::exception& exc) {
+                qWarning() << "MainPreferenceFlowCoordinator::savePresetFile" << qt::toQString(path)
+                           << exc.what();
                 return exc.what();
             } catch (...) {
+                qWarning() << "MainPreferenceFlowCoordinator::savePresetFile" << qt::toQString(path)
+                           << "unknown error";
                 return "Erro desconhecido ao exportar filtros";
             }
         }
@@ -52,10 +58,16 @@ namespace ssa::presentation {
                     canceled = true;
                     return {};
                 }
+                qWarning() << "MainPreferenceFlowCoordinator::loadPresetFile" << qt::toQString(path)
+                           << exc.what();
                 return {{}, exc.what()};
             } catch (const std::exception& exc) {
+                qWarning() << "MainPreferenceFlowCoordinator::loadPresetFile" << qt::toQString(path)
+                           << exc.what();
                 return {{}, exc.what()};
             } catch (...) {
+                qWarning() << "MainPreferenceFlowCoordinator::loadPresetFile" << qt::toQString(path)
+                           << "unknown error";
                 return {{}, "Erro desconhecido ao importar filtros"};
             }
         }
@@ -424,7 +436,6 @@ namespace ssa::presentation {
             emit this->statusErrorClearRequested();
             emit this->statusMessageRequested("Filtros exportados");
         } else {
-            qWarning().noquote() << "Filter preset export failed:" << QString::fromStdString(error);
             emit this->statusErrorRequested("Falha ao exportar filtros");
         }
     }
@@ -450,8 +461,6 @@ namespace ssa::presentation {
             return;
         }
         if (!result.error.empty()) {
-            qWarning().noquote() << "Filter preset import failed:"
-                                 << QString::fromStdString(result.error);
             emit this->statusErrorRequested("Falha ao importar filtros");
             return;
         }

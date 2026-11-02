@@ -7,6 +7,7 @@
 
 #include <QCoreApplication>
 #include <QObject>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTest>
 #include <QTimer>
@@ -177,6 +178,36 @@ namespace {
         Q_OBJECT
 
       private slots:
+        void throwing_snapshot_provider_reports_error_and_allows_next_save_data() {
+            QTest::addColumn<bool>("standard");
+            QTest::newRow("standard") << true;
+            QTest::newRow("unknown") << false;
+        }
+
+        void throwing_snapshot_provider_reports_error_and_allows_next_save() {
+            QFETCH(bool, standard);
+            auto preferences = std::make_shared<FakePreferences>();
+            ssa::presentation::UserPreferencesCoordinator coordinator(preferences);
+            QSignalSpy failed(&coordinator,
+                              &ssa::presentation::UserPreferencesCoordinator::saveFailed);
+            QTest::ignoreMessage(
+                QtWarningMsg,
+                QRegularExpression("UserPreferencesCoordinator::flushPendingSave snapshot.*"));
+            coordinator.scheduleSave([standard]() -> ssa::ports::UserPreferencesSnapshot {
+                if (standard) {
+                    throw std::runtime_error("snapshot failed");
+                }
+                throw 42;
+            });
+
+            QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 1500);
+            QVERIFY(failed.first().first().toString().contains("Falha"));
+            QVERIFY(!coordinator.running());
+            QCOMPARE(preferences->saveCount(), 0);
+            coordinator.saveNowOrSchedule({});
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->saveCount(), 1, 1000);
+        }
+
         void save_failure_reports_store_error() {
             auto preferences = std::make_shared<FakePreferences>();
             preferences->failNextSave("disk full");

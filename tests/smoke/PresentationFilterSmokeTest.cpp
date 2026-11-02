@@ -24,6 +24,7 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QObject>
+#include <QRegularExpression>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QString>
@@ -628,6 +629,61 @@ namespace {
         Q_OBJECT
 
       private slots:
+        void unknown_filter_column_reports_summary_error_and_recovers() {
+            ssa::presentation::FilterPanelViewModel model(nullptr);
+            QTest::ignoreMessage(QtWarningMsg, "FilterPanelViewModel::rebuildActiveFilters unknown "
+                                               "display column: unknown_legacy");
+
+            model.setColumnFilters({{"unknown_legacy", "value"}});
+
+            QVERIFY(model.activeFilterSummary().contains("Falha"));
+            QVERIFY(!model.activeFilterEntries().isEmpty());
+            model.setColumnFilters({{"situacao", "ABC"}});
+            QVERIFY(!model.activeFilterSummary().contains("Falha"));
+        }
+
+        void macro_report_clock_exception_is_visible_and_allows_retry_data() {
+            QTest::addColumn<bool>("standard");
+            QTest::newRow("standard") << true;
+            QTest::newRow("unknown") << false;
+        }
+
+        void macro_report_clock_exception_is_visible_and_allows_retry() {
+            QFETCH(bool, standard);
+            struct EmptyReportPort final : ssa::ports::IExecutadasReportPort {
+                std::vector<ssa::domain::SsaExecutadasReportRow>
+                executadasReport(const ssa::domain::SsaPageRequest&, bool,
+                                 std::stop_token) const override {
+                    return {};
+                }
+            };
+            ssa::presentation::filterpanel::FilterPanelState state;
+            bool fail = true;
+            ssa::presentation::AdvancedMacroFilterViewModel macro(
+                state.advanced(), state, std::make_shared<EmptyReportPort>(), nullptr,
+                [&]() -> QDate {
+                    if (fail && standard) {
+                        throw std::runtime_error("clock failed");
+                    }
+                    if (fail) {
+                        throw 42;
+                    }
+                    return QDate(2026, 7, 31);
+                });
+            QTest::ignoreMessage(
+                QtWarningMsg,
+                QRegularExpression("AdvancedMacroFilterViewModel::buildExecutadasReport.*"));
+
+            macro.setSelectedMacro(QStringLiteral("ssas_executadas_setor"));
+
+            QVERIFY(!macro.reportLoading());
+            QVERIFY(macro.reportError().contains("Falha"));
+            fail = false;
+            macro.setSelectedMacro(QStringLiteral("ssas_executadas_setor"));
+            QTRY_VERIFY_WITH_TIMEOUT(!macro.hasActiveOperations(), 1000);
+            QVERIFY(macro.reportError().isEmpty());
+        }
+
         void distinct_value_fetcher_queries_values_and_width_on_the_same_worker() {
             auto repository = std::make_shared<BlockingPageRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
@@ -1224,9 +1280,8 @@ namespace {
         }
 
         void distinct_cancel_logs_a_concurrent_failure_without_publishing_it() {
-            QTest::ignoreMessage(QtWarningMsg,
-                                 "Column value query canceled after failure: distinct failed after "
-                                 "cancel");
+            QTest::ignoreMessage(QtWarningMsg, "Column value query failed: distinct failed after "
+                                               "cancel");
             auto repository = std::make_shared<BlockingPageRepository>(true, false, true);
             auto releaseDistinctTerminal =
                 qScopeGuard([repository] { repository->releaseDistinctTerminal(); });

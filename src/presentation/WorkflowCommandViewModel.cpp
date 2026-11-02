@@ -5,10 +5,13 @@
 
 #include <QLocale>
 #include <QLoggingCategory>
+#include <QScreen>
 #include <QStringList>
 #include <QUrl>
 
 #include <algorithm>
+#include <array>
+#include <exception>
 #include <utility>
 #include <vector>
 
@@ -186,7 +189,7 @@ namespace ssa::presentation {
         }
 
         // One report line per file, shared by the dialog and the activity journal.
-        QString fileReportLine(const ports::ImportFileResult& file) {
+        QStringList fileReportColumns(const ports::ImportFileResult& file) {
             QStringList facts;
             if (file.inserts > 0) {
                 facts.push_back(counted(file.inserts, QStringLiteral("SSA nova"),
@@ -212,8 +215,7 @@ namespace ssa::presentation {
                 facts.push_back(counted(file.conflicts, QStringLiteral("conflito"),
                                         QStringLiteral("conflitos")));
             }
-            auto line = fileStatusTag(file.status) + QStringLiteral(" ") +
-                        QString::fromStdString(file.source);
+            QString result;
             const bool applied = file.status == ports::ImportFileStatus::Applied ||
                                  file.status == ports::ImportFileStatus::NoChanges;
             if (applied) {
@@ -236,8 +238,8 @@ namespace ssa::presentation {
                                                 QStringLiteral("descartadas")));
                     }
                 }
-                line += QStringLiteral(": ") + (facts.empty() ? QStringLiteral("sem alteracoes")
-                                                              : facts.join(QStringLiteral("; ")));
+                result = (facts.empty() ? QStringLiteral("sem alteracoes")
+                                        : facts.join(QStringLiteral("; ")));
             } else {
                 std::string reason = file.reason;
                 if (reason.empty() && file.status == ports::ImportFileStatus::NoValidRows) {
@@ -245,25 +247,22 @@ namespace ssa::presentation {
                 } else if (reason.empty() && file.status == ports::ImportFileStatus::Canceled) {
                     reason = "canceled";
                 }
-                line += QStringLiteral(" - ") + fileReason(reason);
+                result = fileReason(reason);
                 if (!facts.empty()) {
-                    line += QStringLiteral(" (") + facts.join(QStringLiteral("; ")) +
-                            QStringLiteral(")");
+                    result += QStringLiteral(" (") + facts.join(QStringLiteral("; ")) +
+                              QStringLiteral(")");
                 }
             }
-            if (!file.sourceModified.empty()) {
-                line +=
-                    QStringLiteral(" | modificado ") + QString::fromStdString(file.sourceModified);
-            }
-            if (file.sizeBytes > 0) {
-                line += QStringLiteral(" | ") +
-                        QLocale{QLocale::Portuguese, QLocale::Brazil}.formattedDataSize(
-                            static_cast<qint64>(file.sizeBytes));
-            }
-            if (file.duration.count() > 0) {
-                line += QStringLiteral(" | ") + seconds(file.duration.count());
-            }
-            return line;
+            return {fileStatusTag(file.status),
+                    QString::fromStdString(file.source),
+                    result,
+                    file.sizeBytes > 0
+                        ? QLocale{QLocale::Portuguese, QLocale::Brazil}.formattedDataSize(
+                              static_cast<qint64>(file.sizeBytes))
+                        : QStringLiteral("-"),
+                    file.duration.count() > 0 ? seconds(file.duration.count())
+                                              : QStringLiteral("-"),
+                    QString::fromStdString(file.sourceModified)};
         }
 
         // Every counter of the run, including those the status bar message leaves out.
@@ -323,6 +322,16 @@ namespace ssa::presentation {
 
     bool WorkflowCommandViewModel::saveReport(const QUrl& file, const QString& text) const {
         return file.isLocalFile() && writeTextFileAtomically(file.toLocalFile(), text);
+    }
+
+    QRect WorkflowCommandViewModel::availableWindowGeometry(QWindow* window) const {
+        if (window == nullptr || window->screen() == nullptr) {
+            qWarning() << "WorkflowCommandViewModel::availableWindowGeometry: window has no screen";
+            return {};
+        }
+        const auto margins = window->frameMargins();
+        return window->screen()->availableGeometry().adjusted(margins.left(), margins.top(),
+                                                              -margins.right(), -margins.bottom());
     }
 
     QString WorkflowCommandViewModel::lastMessage() const {
@@ -521,8 +530,21 @@ namespace ssa::presentation {
         runner_.importDerivations(files, importExecutionOptions());
     }
 
-    bool WorkflowCommandViewModel::legacyDerivadasConverterAvailable() const {
-        return runner_.legacySpreadsheetConverterAvailable();
+    bool WorkflowCommandViewModel::legacyDerivadasConverterAvailable() {
+        try {
+            return runner_.legacySpreadsheetConverterAvailable();
+        } catch (const std::exception& error) {
+            qWarning() << "WorkflowCommandViewModel::legacyDerivadasConverterAvailable:"
+                       << error.what();
+            setResult(
+                tr("Falha ao verificar conversor XLS: %1").arg(QString::fromUtf8(error.what())),
+                false);
+        } catch (...) {
+            qWarning()
+                << "WorkflowCommandViewModel::legacyDerivadasConverterAvailable: unknown exception";
+            setResult(tr("Falha ao verificar conversor XLS: erro desconhecido"), false);
+        }
+        return false;
     }
 
     void WorkflowCommandViewModel::rescanFull() {
@@ -740,8 +762,32 @@ namespace ssa::presentation {
         bool terminalDetailEmitted = false;
         QStringList deferredErrorLines;
         if (result.importSummary.has_value()) {
+            const QStringList headings{QStringLiteral("Status"),    QStringLiteral("Arquivo"),
+                                       QStringLiteral("Resultado"), QStringLiteral("Tamanho"),
+                                       QStringLiteral("Tempo"),     QStringLiteral("Modificado")};
+            std::array<qsizetype, 6> widths{};
+            QList<QStringList> rows{headings};
             for (const auto& file : result.importSummary->files) {
-                const auto line = fileReportLine(file);
+                rows.push_back(fileReportColumns(file));
+            }
+            for (const auto& row : rows) {
+                for (qsizetype column = 0; column < row.size(); ++column) {
+                    widths[static_cast<std::size_t>(column)] =
+                        std::max(widths[static_cast<std::size_t>(column)], row[column].size());
+                }
+            }
+            for (auto& row : rows) {
+                for (qsizetype column = 0; column < row.size(); ++column) {
+                    row[column] =
+                        row[column].leftJustified(widths[static_cast<std::size_t>(column)]);
+                }
+            }
+            if (!result.importSummary->files.empty()) {
+                emit progressOutputLine(rows.front().join(QStringLiteral(" | ")));
+            }
+            qsizetype rowIndex = 1;
+            for (const auto& file : result.importSummary->files) {
+                const auto line = rows[rowIndex++].join(QStringLiteral(" | "));
                 qCInfo(workflowJournal).noquote() << line;
                 if (file.status == ports::ImportFileStatus::Ignored ||
                     file.status == ports::ImportFileStatus::Rejected ||

@@ -7,6 +7,7 @@
 #include <QDate>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -161,6 +162,75 @@ namespace {
         Q_OBJECT
 
       private slots:
+        void supersededWorkerFailureIsLoggedOnceWithoutReplacingLatestResult() {
+            struct Gate final {
+                std::atomic_bool started{false};
+                std::atomic_bool release{false};
+            };
+            const auto gate = std::make_shared<Gate>();
+            const ReleaseOnExit release{gate->release};
+            auto port = std::make_shared<FunctionalAnalyticsPort>();
+            port->seriesFunction = [gate](const AnalyticsRequest& request, std::stop_token) {
+                if (request.divisions.front() == "OLD") {
+                    gate->started = true;
+                    while (!gate->release.load()) {
+                        QThread::msleep(1);
+                    }
+                    throw std::runtime_error("superseded query failed");
+                }
+                return seriesResult(2, "NEW");
+            };
+            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
+            QSignalSpy failed(&model, &ssa::presentation::ActivityAnalyticsViewModel::failed);
+            model.loadCustomSeries(testRequest("OLD"));
+            QTRY_VERIFY_WITH_TIMEOUT(gate->started.load(), 1000);
+            model.loadCustomSeries(testRequest("NEW"));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 1000);
+            QCOMPARE(firstChartValue(model.customSeries()), 2.0);
+            QTest::ignoreMessage(QtWarningMsg,
+                                 "Activity analytics query failed: superseded query failed");
+
+            gate->release = true;
+
+            QTRY_VERIFY_WITH_TIMEOUT(!model.hasActiveOperations(), 1000);
+            QCOMPARE(firstChartValue(model.customSeries()), 2.0);
+            QCOMPARE(failed.count(), 0);
+            QVERIFY(model.errorMessage().isEmpty());
+        }
+
+        void invalidCalendarSelectionReportsErrorAndKeepsModelUsable_data() {
+            QTest::addColumn<int>("kind");
+            QTest::newRow("calendar-month") << 0;
+            QTest::newRow("iso-month") << 1;
+            QTest::newRow("iso-year") << 2;
+        }
+
+        void invalidCalendarSelectionReportsErrorAndKeepsModelUsable() {
+            QFETCH(int, kind);
+            const auto port = std::make_shared<FunctionalAnalyticsPort>();
+            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
+            QSignalSpy failed(&model, &ssa::presentation::ActivityAnalyticsViewModel::failed);
+            QTest::ignoreMessage(
+                QtWarningMsg,
+                QRegularExpression("ActivityAnalyticsViewModel::(calendarMonthSelection|"
+                                   "isoMonthSelection|isoYearCalendar).*"));
+
+            if (kind == 0) {
+                QVERIFY(model.calendarMonthSelection(2026, 13).isEmpty());
+            } else if (kind == 1) {
+                QVERIFY(model.isoMonthSelection(2026, 0).isEmpty());
+            } else {
+                QVERIFY(model.isoYearCalendar(0).isEmpty());
+            }
+
+            QCOMPARE(failed.count(), 1);
+            QVERIFY(!model.errorMessage().isEmpty());
+            QVERIFY(!model.loading());
+            QVERIFY(!model.calendarMonthSelection(2026, 7).isEmpty());
+            QVERIFY(!model.isoMonthSelection(2026, 7).isEmpty());
+            QCOMPARE(model.isoYearCalendar(2026).size(), 12);
+        }
+
         void exportFailureIsReportedThroughTheErrorMessage() {
             const auto port = std::make_shared<FunctionalAnalyticsPort>();
             ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
@@ -195,7 +265,7 @@ namespace {
 
         void calendarMonthSelectionMapsRequestedMonthToIsoWeeks() {
             const auto port = std::make_shared<FunctionalAnalyticsPort>();
-            const ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
+            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
 
             const QVariantMap selection = model.calendarMonthSelection(2026, 7);
 
@@ -209,7 +279,7 @@ namespace {
 
         void isoMonthSelectionUsesDynamicReferenceMonthBoundaries() {
             const auto port = std::make_shared<FunctionalAnalyticsPort>();
-            const ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
+            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
 
             const QVariantMap january = model.isoMonthSelection(2021, 1);
             const QVariantMap december = model.isoMonthSelection(2020, 12);
@@ -244,7 +314,7 @@ namespace {
 
         void isoYearCalendarExposesCompactWeekRangesForEveryMonth() {
             const auto port = std::make_shared<FunctionalAnalyticsPort>();
-            const ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
+            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
 
             const QVariantList months = model.isoYearCalendar(2026);
 

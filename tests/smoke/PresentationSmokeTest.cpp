@@ -1868,7 +1868,7 @@ namespace {
                                     &ssa::presentation::PageQueryCoordinator::succeeded);
             QSignalSpy failedSpy(&coordinator, &ssa::presentation::PageQueryCoordinator::failed);
             // QTest fails the test when an expected message is never emitted.
-            QTest::ignoreMessage(QtWarningMsg, "Page prefetch failed: page query failed");
+            QTest::ignoreMessage(QtWarningMsg, "Page query failed: page query failed");
 
             ssa::domain::SsaPageRequest first;
             first.pageSize = 10;
@@ -1879,6 +1879,28 @@ namespace {
             QCOMPARE(repository->requests().size(), std::size_t{3});
             // The prefetch is background work: the visible page stays a success.
             QCOMPARE(failedSpy.size(), 0);
+        }
+
+        void page_query_unknown_column_reports_failure_and_allows_retry() {
+            auto repository = std::make_shared<FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            ssa::presentation::PageQueryCoordinator coordinator(service);
+            QSignalSpy failed(&coordinator, &ssa::presentation::PageQueryCoordinator::failed);
+            QSignalSpy succeeded(&coordinator, &ssa::presentation::PageQueryCoordinator::succeeded);
+            ssa::domain::SsaPageRequest request;
+            request.visibleColumns = {"unknown_legacy"};
+            QTest::ignoreMessage(QtWarningMsg,
+                                 "Page query failed: unknown display column: unknown_legacy");
+
+            coordinator.run(request);
+
+            QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 1000);
+            QVERIFY(!failed.first().first().toString().isEmpty());
+            QCOMPARE(coordinator.state(), ssa::presentation::PageQueryCoordinator::State::Idle);
+            request.visibleColumns = {"numero_ssa"};
+            coordinator.run(request);
+            QTRY_COMPARE_WITH_TIMEOUT(succeeded.count(), 1, 1000);
+            coordinator.cancel();
         }
 
         void page_query_prefetches_two_pages_and_reuses_the_cache() {
@@ -2196,8 +2218,7 @@ namespace {
 
             coordinator.run(request);
             QTRY_VERIFY_WITH_TIMEOUT(repository->firstStarted(), 1000);
-            QTest::ignoreMessage(QtWarningMsg,
-                                 "Page query failed after cancellation: query failed after stop");
+            QTest::ignoreMessage(QtWarningMsg, "Page query failed: query failed after stop");
             coordinator.cancel();
 
             QTRY_COMPARE_WITH_TIMEOUT(canceledCount, 1, 1000);
@@ -3284,6 +3305,88 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(model.lastMessage(), QString("ok"), 1000);
             QCOMPARE(model.lastStatus(), QString("succeeded"));
             QCOMPARE(model.lastSucceeded(), true);
+        }
+
+        void export_preparation_errors_are_visible_and_allow_retry_data() {
+            QTest::addColumn<int>("failure");
+            QTest::newRow("factory") << 0;
+            QTest::newRow("unknown-column") << 1;
+            QTest::newRow("unknown-exception") << 2;
+        }
+
+        void export_preparation_errors_are_visible_and_allow_retry() {
+            QFETCH(int, failure);
+            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(nullptr);
+            bool fail = true;
+            ssa::presentation::ExportViewModel model(workflows, [&] {
+                ssa::domain::SsaPageRequest request;
+                if (fail && failure == 0) {
+                    throw std::runtime_error("request factory failed");
+                }
+                if (fail && failure == 2) {
+                    throw 42;
+                }
+                request.visibleColumns = fail ? std::vector<std::string>{"unknown_legacy"}
+                                              : std::vector<std::string>{"numero_ssa"};
+                return request;
+            });
+            QSignalSpy results(&model, &ssa::presentation::ExportViewModel::lastResultChanged);
+            QTest::ignoreMessage(QtWarningMsg,
+                                 QRegularExpression("ExportViewModel::exportFilteredList.*"));
+
+            model.exportFilteredList(QUrl::fromLocalFile("/ssa-export.csv"));
+
+            QCOMPARE(results.count(), 1);
+            QVERIFY(!model.running());
+            QVERIFY(!model.lastSucceeded());
+            QCOMPARE(model.lastStatus(), QString("failed"));
+            QVERIFY(model.lastMessage().contains("Falha"));
+            fail = false;
+            model.exportFilteredList(QUrl::fromLocalFile("/ssa-export.csv"));
+            QTRY_COMPARE_WITH_TIMEOUT(results.count(), 2, 1000);
+            QVERIFY(!model.running());
+        }
+
+        void command_invalid_status_is_reported_without_escaping_the_callback() {
+            auto commands = std::make_shared<FakeCommands>();
+            commands->nextResult = {static_cast<ssa::ports::ExternalCommandStatus>(255), "invalid"};
+            ssa::presentation::CommandViewModel model(commands);
+            QTest::ignoreMessage(QtWarningMsg,
+                                 QRegularExpression("CommandViewModel::applyResult status.*"));
+
+            model.openSamHome();
+
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+            QCOMPARE(model.lastStatus(), QString("failed"));
+            QVERIFY(model.lastMessage().contains("Falha interna"));
+            QVERIFY(!model.lastSucceeded());
+            commands->nextResult = {ssa::ports::ExternalCommandStatus::Succeeded, "ok"};
+            model.openSamHome();
+            QTRY_COMPARE_WITH_TIMEOUT(model.lastStatus(), QString("succeeded"), 1000);
+        }
+
+        void export_invalid_status_is_reported_without_escaping() {
+            class InvalidStatusPort final : public ssa::ports::IExportPort {
+              public:
+                ssa::ports::WorkflowResult
+                exportFilteredList(const ssa::ports::ExportFilteredListRequest&,
+                                   std::stop_token) override {
+                    return {static_cast<ssa::ports::WorkflowStatus>(255), "invalid"};
+                }
+            };
+            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(
+                nullptr, std::make_shared<InvalidStatusPort>());
+            ssa::presentation::ExportViewModel model(workflows,
+                                                     [] { return ssa::domain::SsaPageRequest{}; });
+            QTest::ignoreMessage(QtWarningMsg,
+                                 QRegularExpression("ExportViewModel::applyResult status.*"));
+
+            model.exportFilteredList(QUrl::fromLocalFile("/ssa-export.csv"));
+
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+            QCOMPARE(model.lastStatus(), QString("failed"));
+            QVERIFY(model.lastMessage().contains("Falha interna"));
+            QVERIFY(!model.lastSucceeded());
         }
 
         void export_destruction_requests_stop_without_delivering_callback() {

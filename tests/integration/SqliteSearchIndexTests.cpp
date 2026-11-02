@@ -12,13 +12,16 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_translate_exception.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
+#include <cstdio>
 #include <future>
 #include <iostream>
 #include <thread>
@@ -31,6 +34,8 @@ CATCH_TRANSLATE_EXCEPTION(const ssa::ports::OperationError& error) {
 
 namespace {
     using namespace ssa::infra::sqlite;
+
+    std::atomic_bool searchIndexFailureReported{false};
 
     struct SearchFixture {
         QTemporaryDir directory{QDir::currentPath() + "/p10-search-XXXXXX"};
@@ -129,6 +134,33 @@ namespace {
         return false;
     }
 } // namespace
+
+TEST_CASE("search index worker reports rebuild failure and accepts a later rebuild", "[fts5]") {
+    if (!SqliteSearchIndex::supportsFts5()) {
+        SKIP("runtime SQLite lacks FTS5 trigram");
+    }
+    SearchFixture fixture;
+    fixture.execute("ALTER TABLE ssa_table RENAME TO unavailable_ssa");
+    searchIndexFailureReported.store(false);
+    const auto previousHandler = qInstallMessageHandler(
+        [](const QtMsgType type, const QMessageLogContext&, const QString& message) {
+            if (type == QtWarningMsg && message.contains("SqliteSearchIndex::run database=") &&
+                message.contains("ssas.db") && message.contains("no such table")) {
+                searchIndexFailureReported.store(true);
+            }
+            std::fprintf(stderr, "%s\n", qPrintable(message));
+        });
+    const auto restoreHandler = qScopeGuard([&] { qInstallMessageHandler(previousHandler); });
+    SqliteSearchIndex index(fixture.path);
+    index.requestRebuild();
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{5};
+    while (!searchIndexFailureReported.load() && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds{10});
+    }
+    REQUIRE(searchIndexFailureReported.load());
+    fixture.execute("ALTER TABLE unavailable_ssa RENAME TO ssa_table");
+    REQUIRE(awaitCurrent(fixture, index));
+}
 
 TEST_CASE("P10 sidecar builds atomically without changing main database", "[fts5]") {
     if (!SqliteSearchIndex::supportsFts5()) {

@@ -1,5 +1,7 @@
 #include "presentation/WorkflowCommandRunner.h"
 
+#include "presentation/AsyncOperationErrorLog.h"
+
 #include "ports/OperationError.h"
 #include "qt/FilesystemPath.h"
 
@@ -13,7 +15,6 @@
 #include <utility>
 
 namespace ssa::presentation {
-
     WorkflowCommandRunner::WorkflowCommandRunner(
         std::shared_ptr<application::SsaWorkflowService> workflows, QObject* parent)
         : QObject(parent), workflows_(std::move(workflows)) {
@@ -193,23 +194,24 @@ namespace ssa::presentation {
         watcher_.setFuture(QtConcurrent::run(
             QThreadPool::globalInstance(),
             [state, operation = std::move(operation), stopToken](QPromise<int>& promise) {
-                const ports::WorkflowProgressCallback progress =
-                    [state, &promise](const ports::WorkflowProgress& update) {
-                        int resultIndex = 0;
-                        {
-                            const std::scoped_lock lock(state->mutex);
-                            state->progress.push_back(update);
-                            resultIndex = static_cast<int>(state->progress.size() - 1);
-                        }
-                        promise.addResult(resultIndex);
-                    };
                 try {
+                    const ports::WorkflowProgressCallback progress =
+                        [state, &promise](const ports::WorkflowProgress& update) {
+                            int resultIndex = 0;
+                            {
+                                const std::scoped_lock lock(state->mutex);
+                                state->progress.push_back(update);
+                                resultIndex = static_cast<int>(state->progress.size() - 1);
+                            }
+                            promise.addResult(resultIndex);
+                        };
                     auto result = operation(stopToken, progress);
                     const std::scoped_lock lock(state->mutex);
                     state->result = std::move(result);
                 } catch (...) {
                     const std::scoped_lock lock(state->mutex);
                     state->error = std::current_exception();
+                    logAsyncOperationError("Workflow failed:", std::current_exception());
                 }
             }));
     }
@@ -256,15 +258,11 @@ namespace ssa::presentation {
             try {
                 std::rethrow_exception(error);
             } catch (const ports::OperationError& exception) {
-                qWarning().noquote()
-                    << "Workflow failed:" << QString::fromStdString(exception.diagnostic());
                 emit this->finished({ports::WorkflowStatus::Failed, exception.what()});
-            } catch (const std::exception& exception) {
-                qWarning().noquote() << "Workflow failed:" << exception.what();
+            } catch (const std::exception&) {
                 emit this->finished(
                     {ports::WorkflowStatus::Failed, "Falha ao executar a operacao"});
             } catch (...) {
-                qWarning() << "Workflow failed: unknown exception";
                 emit this->finished(
                     {ports::WorkflowStatus::Failed, "Falha ao executar a operacao"});
             }

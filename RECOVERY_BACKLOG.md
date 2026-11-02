@@ -2003,3 +2003,26 @@ Matriz completa de acertos, adicoes, erros e ordem de execucao:
 - [PENDING] [RELEASE-ARCH] O job Arch saiu do `release.yml` em 2026-10-26: a imagem `archlinux` nao tem variante arm64 ("no matching manifest for linux/arm64/v8") e o `install-qt-action` roda `apt-get` dentro do conteiner Arch. Para voltar: x86_64 com o Qt do pacman (o script exige a familia 6.11, conferir a versao do repositorio Arch) e aarch64 por imagem Arch Linux ARM ou VM. Os pacotes Arch seguem gerados por `scripts/package-arch.sh` no host Arch.
 - [FEITO P2] ssa_qt_sam_refresh_tests falhava no Windows sob ctest -j 6 (13-19 s) e passava sozinho
   (11-12 s); o CI passa. Investigar timeout ou espera fixa no teste antes de chamar de instavel.
+
+## 2026-11-02 - Qt boundary and progress validation follow-up
+
+- [PENDING] [QT-BOUNDARY-NATIVE-QA] Exercise native title-bar dragging/close and
+  real multi-monitor transitions, then rebuild on macOS/Linux/arm64. Windows
+  offscreen geometry, reserved top/left workareas, frame containment, background
+  progress and report reopening passed. See
+  `docs/development/qt-resilience-progress-report.md` for exact local evidence.
+- [PENDING] [QT-BOUNDARY-SCANNER-HOST] Repair Semgrep certificate-store startup
+  failure and investigate TruffleHog exit 1 without findings. Adapt the existing
+  cppcheck pre-commit path to the canonical Windows compilation database in a
+  dedicated configuration change. Native cppcheck currently reports noreturn
+  false positives and existing style/performance findings; no suppression or
+  scanner configuration was added in this slice.
+- [PENDING] [QT-INDEX-LATE-ERROR-TEST] If an index-worker synchronization seam is
+  introduced for another requirement, add deterministic failure-after-stop
+  ordering coverage. This slice logs real errors independently of the stop token;
+  current tests cover rebuild failure/retry and cancellation separately.
+- [PENDING] [QT-BOUNDARY-CATCH-DEDUP] About 14 boundary handlers repeat a
+  catch(std::exception)/catch(...) pair with near-identical bodies ("Falha" vs
+  "Falha interna"). Collapse each into one catch(...) that calls
+  logAsyncOperationError(context, std::current_exception()); update the tests
+  that assert the "Falha interna" wording.

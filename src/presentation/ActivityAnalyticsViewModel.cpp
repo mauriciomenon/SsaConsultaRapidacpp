@@ -1,5 +1,7 @@
 #include "presentation/ActivityAnalyticsViewModel.h"
 
+#include "presentation/AsyncOperationErrorLog.h"
+
 #include "application/ActivityAnalyticsChartModelBuilder.h"
 #include "domain/SamOrganizationalUnits.h"
 #include "presentation/TextFileWriter.h"
@@ -689,13 +691,22 @@ namespace ssa::presentation {
     }
 
     QVariantMap ActivityAnalyticsViewModel::calendarMonthSelection(const int year,
-                                                                   const int month) const {
+                                                                   const int month) try {
         return calendarMonthMap(year, month);
+    } catch (const std::exception& error) {
+        qWarning() << "ActivityAnalyticsViewModel::calendarMonthSelection" << year << month
+                   << error.what();
+        rejectSelection(error);
+        return {};
     }
 
-    QVariantMap ActivityAnalyticsViewModel::isoMonthSelection(const int year,
-                                                              const int month) const {
+    QVariantMap ActivityAnalyticsViewModel::isoMonthSelection(const int year, const int month) try {
         return isoReferenceMonthMap(year, month);
+    } catch (const std::exception& error) {
+        qWarning() << "ActivityAnalyticsViewModel::isoMonthSelection" << year << month
+                   << error.what();
+        rejectSelection(error);
+        return {};
     }
 
     QVariantMap ActivityAnalyticsViewModel::yearToDateSelection() const {
@@ -757,7 +768,7 @@ namespace ssa::presentation {
                 {QStringLiteral("lastWeek"), period.last.week}};
     }
 
-    QVariantList ActivityAnalyticsViewModel::isoYearCalendar(const int year) const {
+    QVariantList ActivityAnalyticsViewModel::isoYearCalendar(const int year) try {
         QVariantList months;
         months.reserve(12);
         for (int month = 1; month <= 12; ++month) {
@@ -776,6 +787,10 @@ namespace ssa::presentation {
                                               period.last.year, period.last.week))}});
         }
         return months;
+    } catch (const std::exception& error) {
+        qWarning() << "ActivityAnalyticsViewModel::isoYearCalendar" << year << error.what();
+        rejectSelection(error);
+        return {};
     }
 
     QString ActivityAnalyticsViewModel::organizationalUnitLabel(const QString& rawCode) const {
@@ -832,7 +847,9 @@ namespace ssa::presentation {
     QString ActivityAnalyticsViewModel::customChartTitle(const QVariantMap& selection) const {
         try {
             return customChartTitleFromSelection(selection);
-        } catch (const std::exception&) {
+        } catch (const std::exception& error) {
+            qWarning() << "ActivityAnalyticsViewModel::customChartTitle" << selection
+                       << error.what();
             return QStringLiteral("Resultado da analise customizada");
         }
     }
@@ -852,6 +869,8 @@ namespace ssa::presentation {
             loadDashboard(reportPeriod, reportPeriod, warningWindow(selection));
             return true;
         } catch (const std::exception& error) {
+            qWarning() << "ActivityAnalyticsViewModel::requestDashboard" << selection
+                       << error.what();
             rejectSelection(error);
             return false;
         }
@@ -862,6 +881,8 @@ namespace ssa::presentation {
             loadCustomSeries(analyticsRequest(selection), selectionCategorySort(selection));
             return true;
         } catch (const std::exception& error) {
+            qWarning() << "ActivityAnalyticsViewModel::requestCustomSeries" << selection
+                       << error.what();
             rejectSelection(error);
             return false;
         }
@@ -872,6 +893,8 @@ namespace ssa::presentation {
             loadDimensionValues(analyticsRequest(selection));
             return true;
         } catch (const std::exception& error) {
+            qWarning() << "ActivityAnalyticsViewModel::requestDimensionValues" << selection
+                       << error.what();
             rejectSelection(error);
             return false;
         }
@@ -955,10 +978,14 @@ namespace ssa::presentation {
                         state->canceled = true;
                     } else {
                         state->error = std::current_exception();
+                        logAsyncOperationError("Activity analytics query failed:",
+                                               std::current_exception());
                     }
                 } catch (...) {
                     const std::scoped_lock lock(state->mutex);
                     state->error = std::current_exception();
+                    logAsyncOperationError("Activity analytics query failed:",
+                                           std::current_exception());
                 }
             }));
     }
@@ -1002,7 +1029,6 @@ namespace ssa::presentation {
                 emit canceled();
             } else if (error) {
                 const auto message = exceptionMessage(error);
-                qWarning().noquote() << "Activity analytics query failed:" << message;
                 setErrorMessage(message);
                 settleState();
                 emit failed(message);

@@ -5,6 +5,7 @@
 #include "presentation/FilterPanelCanonicalizer.h"
 #include "presentation/FilterPanelStateHelpers.h"
 
+#include <QDebug>
 #include <QScopedValueRollback>
 #include <QVariantMap>
 
@@ -598,7 +599,7 @@ namespace ssa::presentation {
         emit applyRequested();
     }
 
-    void FilterPanelViewModel::rebuildActiveFilters() {
+    void FilterPanelViewModel::rebuildActiveFilters() try {
         if (!activeFiltersDirty_) {
             return;
         }
@@ -626,6 +627,18 @@ namespace ssa::presentation {
         activeFilters_ = std::move(nextActiveFilters);
         activeFilterSummary_ = nextSummary;
         activeFilterEntries_ = std::move(nextActiveFilterEntries);
+    } catch (const std::exception& error) {
+        qWarning() << "FilterPanelViewModel::rebuildActiveFilters" << error.what();
+        activeFilters_ = {QStringLiteral("Falha ao exibir filtros")};
+        activeFilterSummary_ = activeFilters_.first();
+        activeFilterEntries_ = {QVariantMap{{QStringLiteral("text"), activeFilterSummary_},
+                                            {QStringLiteral("kind"), QStringLiteral("error")}}};
+    } catch (...) {
+        qWarning() << "FilterPanelViewModel::rebuildActiveFilters unknown error";
+        activeFilters_ = {QStringLiteral("Falha interna ao exibir filtros")};
+        activeFilterSummary_ = activeFilters_.first();
+        activeFilterEntries_ = {QVariantMap{{QStringLiteral("text"), activeFilterSummary_},
+                                            {QStringLiteral("kind"), QStringLiteral("error")}}};
     }
 
     void FilterPanelViewModel::refreshActiveFilters() {

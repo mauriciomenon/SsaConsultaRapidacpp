@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QObject>
 #include <QQmlComponent>
@@ -14,6 +15,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QRectF>
+#include <QScreen>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -21,6 +23,7 @@
 #include <QtQml/qqml.h>
 
 #include <algorithm>
+#include <array>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -58,6 +61,16 @@ ApplicationWindow {
         Q_PROPERTY(bool canCancel READ canCancel NOTIFY stateChanged)
 
       public:
+        QRect screenGeometry;
+
+        Q_INVOKABLE QRect availableWindowGeometry(QWindow* window) const {
+            const auto margins = window->frameMargins();
+            const auto available =
+                screenGeometry.isValid() ? screenGeometry : window->screen()->availableGeometry();
+            return available.adjusted(margins.left(), margins.top(), -margins.right(),
+                                      -margins.bottom());
+        }
+
         [[nodiscard]] bool canCancel() const noexcept {
             return canCancel_;
         }
@@ -280,6 +293,13 @@ ApplicationWindow {
 
       private slots:
         void initTestCase() {
+            const auto fontDirectory = qEnvironmentVariable("SSA_TEST_FONT_DIR");
+            if (!fontDirectory.isEmpty()) {
+                QVERIFY(QFontDatabase::addApplicationFont(
+                            QDir(fontDirectory).filePath(QStringLiteral("segoeui.ttf"))) >= 0);
+                QVERIFY(QFontDatabase::addApplicationFont(
+                            QDir(fontDirectory).filePath(QStringLiteral("consola.ttf"))) >= 0);
+            }
             const auto root = repositoryRoot();
             const auto qmlRoot = QDir(root.filePath(QStringLiteral("app/desktop/qml")));
             const auto components = QDir(qmlRoot.filePath(QStringLiteral("components")));
@@ -289,9 +309,112 @@ ApplicationWindow {
             QVERIFY(qmlRegisterType(QUrl::fromLocalFile(
                                         components.filePath(QStringLiteral("ActionButton.qml"))),
                                     "SsaConsultaRapida", 1, 0, "ActionButton") >= 0);
-            QVERIFY(qmlRegisterType(QUrl::fromLocalFile(components.filePath(
-                                        QStringLiteral("WorkflowProgressDialog.qml"))),
+            const auto progressComponent = qEnvironmentVariable("SSA_PROGRESS_BASELINE_QML");
+            QVERIFY(qmlRegisterType(QUrl::fromLocalFile(progressComponent.isEmpty()
+                                                            ? components.filePath(QStringLiteral(
+                                                                  "WorkflowProgressDialog.qml"))
+                                                            : progressComponent),
                                     "SsaConsultaRapida", 1, 0, "WorkflowProgressDialog") >= 0);
+        }
+
+        void progress_screenshots_data() {
+            dialog_tracks_progress_cancel_and_terminal_close_data();
+        }
+
+        void progress_screenshots() {
+            const auto directory = qEnvironmentVariable("SSA_PROGRESS_SCREENSHOT_DIR");
+            if (directory.isEmpty()) {
+                QSKIP("Set SSA_PROGRESS_SCREENSHOT_DIR to capture progress windows");
+            }
+            QFETCH(int, windowWidth);
+            QFETCH(int, windowHeight);
+            FakeWorkflowViewModel workflow;
+            QQmlEngine engine;
+            engine.rootContext()->setContextProperty(QStringLiteral("fakeWorkflow"), &workflow);
+            engine.rootContext()->setContextProperty(QStringLiteral("testWindowWidth"),
+                                                     windowWidth);
+            engine.rootContext()->setContextProperty(QStringLiteral("testWindowHeight"),
+                                                     windowHeight);
+            QQmlComponent component(&engine);
+            component.setData(kWorkflowProgressHarness,
+                              QUrl(QStringLiteral("inmemory:/ProgressCapture.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            std::unique_ptr<QObject> object(component.create());
+            QVERIFY2(object != nullptr, qPrintable(component.errorString()));
+            auto* mainWindow = qobject_cast<QQuickWindow*>(object.get());
+            QVERIFY(mainWindow != nullptr);
+            workflow.start(QStringLiteral("Importacao em andamento"));
+            workflow.progress(40, QStringLiteral("Arquivo 3/10"), 3, 10,
+                              QStringLiteral("lote_03.xlsx"));
+            if (!qEnvironmentVariable("SSA_PROGRESS_BASELINE_QML").isEmpty()) {
+                workflow.output(QStringLiteral("[OK] Consulta_SSA_2026-11-02_0800.xlsx: 573 SSAs "
+                                               "atualizadas | 2,4 MiB | 1,5 s"));
+                workflow.output(
+                    QStringLiteral("[SEM ALTERACAO] SSAs_Derivadas_Relacionadas_2026-11-02.xlsx: "
+                                   "20 ligacoes | 120 KiB | 0,4 s"));
+                workflow.error(QStringLiteral(
+                    "[REJEITADO] arquivo_incompleto.xlsx - colunas ausentes | 12 KiB | 0,1 s"));
+            } else {
+                QList<QStringList> rows{
+                    {QStringLiteral("Status"), QStringLiteral("Arquivo"),
+                     QStringLiteral("Resultado"), QStringLiteral("Tamanho"),
+                     QStringLiteral("Tempo")},
+                    {QStringLiteral("[OK]"), QStringLiteral("Consulta_SSA_2026-11-02_0800.xlsx"),
+                     QStringLiteral("573 SSAs atualizadas"), QStringLiteral("2,4 MiB"),
+                     QStringLiteral("1,5 s")},
+                    {QStringLiteral("[SEM ALTERACAO]"),
+                     QStringLiteral("SSAs_Derivadas_Relacionadas_2026-11-02.xlsx"),
+                     QStringLiteral("20 ligacoes"), QStringLiteral("120 KiB"),
+                     QStringLiteral("0,4 s")},
+                    {QStringLiteral("[REJEITADO]"), QStringLiteral("arquivo_incompleto.xlsx"),
+                     QStringLiteral("colunas ausentes"), QStringLiteral("12 KiB"),
+                     QStringLiteral("0,1 s")}};
+                std::array<qsizetype, 5> widths{};
+                for (const auto& row : rows) {
+                    for (qsizetype column = 0; column < row.size(); ++column) {
+                        widths[static_cast<std::size_t>(column)] =
+                            std::max(widths[static_cast<std::size_t>(column)], row[column].size());
+                    }
+                }
+                for (auto& row : rows) {
+                    for (qsizetype column = 0; column < row.size(); ++column) {
+                        row[column] =
+                            row[column].leftJustified(widths[static_cast<std::size_t>(column)]);
+                    }
+                }
+                for (qsizetype row = 0; row < rows.size() - 1; ++row) {
+                    workflow.output(rows[row].join(QStringLiteral(" | ")));
+                }
+                workflow.error(rows.back().join(QStringLiteral(" | ")));
+            }
+            auto* dialog =
+                mainWindow->findChild<QObject*>(QStringLiteral("workflowProgressDialog"));
+            QVERIFY(dialog != nullptr);
+            auto* window = qobject_cast<QQuickWindow*>(dialog);
+            if (window == nullptr) {
+                window = mainWindow;
+            }
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
+            QVERIFY(QDir{}.mkpath(directory));
+            const auto path = QDir(directory).filePath(
+                QStringLiteral("progress-%1-%2x%3.png")
+                    .arg(qEnvironmentVariable("SSA_PROGRESS_SCREENSHOT_LABEL", "after"))
+                    .arg(windowWidth)
+                    .arg(windowHeight));
+            window->contentItem()->polish();
+            window->requestUpdate();
+            QCoreApplication::processEvents();
+            QVERIFY(window->grabWindow().save(path + QStringLiteral(".default.png")));
+            if (window != mainWindow) {
+                window->resize(windowWidth, windowHeight);
+            }
+            QTRY_COMPARE_WITH_TIMEOUT(window->width(), windowWidth, 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(window->height(), windowHeight, 1000);
+            window->contentItem()->polish();
+            window->requestUpdate();
+            QCoreApplication::processEvents();
+            QVERIFY2(window->grabWindow().save(path), qPrintable(path));
         }
 
         void dialog_tracks_progress_cancel_and_terminal_close_data() {
@@ -299,6 +422,44 @@ ApplicationWindow {
             QTest::addColumn<int>("windowHeight");
             QTest::newRow("1580x940") << 1580 << 940;
             QTest::newRow("1180x760") << 1180 << 760;
+        }
+
+        void window_respects_reserved_screen_origin_and_keeps_user_geometry() {
+            FakeWorkflowViewModel workflow;
+            workflow.screenGeometry = QRect{48, 48, 1132, 712};
+            QQmlEngine engine;
+            engine.rootContext()->setContextProperty(QStringLiteral("fakeWorkflow"), &workflow);
+            engine.rootContext()->setContextProperty(QStringLiteral("testWindowWidth"), 1180);
+            engine.rootContext()->setContextProperty(QStringLiteral("testWindowHeight"), 760);
+            QQmlComponent component(&engine);
+            component.setData(kWorkflowProgressHarness,
+                              QUrl(QStringLiteral("inmemory:/ReservedScreen.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            std::unique_ptr<QObject> object(component.create());
+            QVERIFY2(object != nullptr, qPrintable(component.errorString()));
+            auto* window =
+                object->findChild<QQuickWindow*>(QStringLiteral("workflowProgressDialog"));
+            QVERIFY(window != nullptr);
+            workflow.start(QStringLiteral("Importacao em andamento"));
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(workflow.screenGeometry.contains(window->frameGeometry()),
+                                     1000);
+            const auto available = workflow.availableWindowGeometry(window);
+            QCOMPARE(window->maximumWidth(), available.width());
+            QCOMPARE(window->maximumHeight(), available.height());
+            window->resize(800, 560);
+            window->setPosition(available.x() + 16, available.y() + 16);
+            const auto userGeometry = window->geometry();
+            QVERIFY(!window->close());
+            QVERIFY(QMetaObject::invokeMethod(window, "open"));
+            QTRY_COMPARE_WITH_TIMEOUT(window->geometry(), userGeometry, 1000);
+            workflow.screenGeometry = QRect{96, 80, 900, 600};
+            QVERIFY(QMetaObject::invokeMethod(window, "resolveWindowGeometry"));
+            QVERIFY(workflow.screenGeometry.contains(window->frameGeometry()));
+            window->resize(window->maximumWidth(), window->maximumHeight());
+            QVERIFY(QMetaObject::invokeMethod(window, "resolveWindowGeometry"));
+            QVERIFY(workflow.screenGeometry.contains(window->frameGeometry()));
         }
 
         void dialog_tracks_progress_cancel_and_terminal_close() {
@@ -371,18 +532,27 @@ ApplicationWindow {
             QVERIFY(errorScroll != nullptr);
             QVERIFY(cancelButton != nullptr);
             QVERIFY(closeButton != nullptr);
-            QCOMPARE(dialog->property("modal").toBool(), false);
-            auto* dialogParent = qvariant_cast<QQuickItem*>(dialog->property("parent"));
-            QVERIFY(dialogParent != nullptr);
-            QTRY_VERIFY_WITH_TIMEOUT(dialogParent->width() > 0.0, 1000);
-            QTRY_VERIFY_WITH_TIMEOUT(dialogParent->height() > 0.0, 1000);
+            auto* progressWindow = qobject_cast<QQuickWindow*>(dialog);
+            QVERIFY(progressWindow != nullptr);
+            QVERIFY(progressWindow != window);
+            QCOMPARE(progressWindow->modality(), Qt::NonModal);
+            QVERIFY(progressWindow->flags().testFlag(Qt::WindowTitleHint));
+            QVERIFY(progressWindow->flags().testFlag(Qt::WindowCloseButtonHint));
 
             workflow.start(QStringLiteral("Importacao em andamento"));
             QTRY_VERIFY_WITH_TIMEOUT(dialog->property("visible").toBool(), 1000);
             QCOMPARE(dialog->property("title").toString(),
                      QStringLiteral("Importacao em andamento"));
-            QVERIFY(!closeButton->property("enabled").toBool());
+            QVERIFY(closeButton->property("enabled").toBool());
             QVERIFY(cancelButton->property("enabled").toBool());
+            QVERIFY(!progressWindow->close());
+            QTRY_VERIFY_WITH_TIMEOUT(!progressWindow->isVisible(), 1000);
+            QCOMPARE(workflow.cancelCount(), 0);
+            workflow.output(QStringLiteral("background progress"));
+            QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+            QTRY_VERIFY_WITH_TIMEOUT(progressWindow->isVisible(), 1000);
+            QCOMPARE(output->property("text").toString(), QStringLiteral("background progress"));
+            workflow.start(QStringLiteral("Importacao em andamento"));
 
             workflow.progress(40, QStringLiteral("Arquivo 3/10"), 3, 10,
                               QStringLiteral("lote_03.xlsx"));
@@ -408,6 +578,8 @@ ApplicationWindow {
                        nearlyEqual(actual.height(), expected.height());
             };
             const auto layoutIsSettled = [&] {
+                progressWindow->contentItem()->polish();
+                progressWindow->requestUpdate();
                 window->contentItem()->polish();
                 window->requestUpdate();
                 QCoreApplication::processEvents();
@@ -434,9 +606,11 @@ ApplicationWindow {
                     << baselineDialogHeight << baselineOutputLabel << baselineOutputScroll
                     << baselineErrorLabel << baselineErrorScroll;
             QVERIFY(baselineDialogWidth > 0.0);
-            QVERIFY(baselineDialogWidth <= 800.5);
+            QVERIFY(baselineDialogWidth <= 1120.5);
+            QVERIFY(baselineDialogWidth <= progressWindow->screen()->availableGeometry().width());
             QVERIFY(baselineDialogHeight > 0.0);
-            QVERIFY(baselineDialogHeight <= 620.5);
+            QVERIFY(baselineDialogHeight <= 700.5);
+            QVERIFY(baselineDialogHeight <= progressWindow->screen()->availableGeometry().height());
             QVERIFY(baselineOutputLabel.bottom() <= baselineOutputScroll.top() + 0.5);
             QVERIFY(baselineOutputScroll.bottom() <= baselineErrorLabel.top() + 0.5);
             QVERIFY(baselineErrorLabel.bottom() <= baselineErrorScroll.top() + 0.5);
@@ -574,12 +748,16 @@ ApplicationWindow {
 
             const auto cancelRect = sceneRect(qobject_cast<QQuickItem*>(cancelButton));
             const auto closeRect = sceneRect(qobject_cast<QQuickItem*>(closeButton));
-            const QRectF dialogRect{dialog->property("x").toReal(), dialog->property("y").toReal(),
-                                    dialog->property("width").toReal(),
+            const QRectF dialogRect{0, 0, dialog->property("width").toReal(),
                                     dialog->property("height").toReal()};
             QVERIFY(cancelRect.left() >= dialogRect.left() + 15.5);
             QVERIFY(closeRect.right() <= dialogRect.right() - 15.5);
             QVERIFY(closeRect.left() - cancelRect.right() >= 100.0);
+            progressWindow->resize(progressWindow->width() - 64, progressWindow->height() - 32);
+            const auto resized = progressWindow->size();
+            QVERIFY(QMetaObject::invokeMethod(closeButton, "clicked"));
+            QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+            QCOMPARE(progressWindow->size(), resized);
         }
 
         void dialog_keeps_at_most_the_newest_progress_lines() {
@@ -704,26 +882,30 @@ ApplicationWindow {
             QCOMPARE(importPort->externalFileCount(), std::size_t{65});
             QCOMPARE(dialog->property("title").toString(),
                      QStringLiteral("Falha ao importar arquivos - 65/65"));
-            QVERIFY(output->property("text").toString().contains(QStringLiteral("Arquivo 64/65")));
-            QVERIFY(output->property("text").toString().contains(QStringLiteral("Arquivo 65/65")));
-            QVERIFY(output->property("text").toString().contains(
-                QStringLiteral("[OK] novo.xlsx: 3 SSAs novas")));
-            QVERIFY(output->property("text").toString().contains(
-                QStringLiteral("[OK] atualizado.xlsx: 2 SSAs atualizadas; 1 SSA verificada")));
-            QVERIFY(output->property("text").toString().contains(QStringLiteral(
-                "[OK] derivadas.xlsx: derivadas sincronizadas; 2 ligacoes aceitas; 1 descartada")));
-            QVERIFY(output->property("text").toString().contains(
-                QStringLiteral("[SEM ALTERACAO] derivadas_iguais.xlsx: derivadas sem alteracao; 2 "
-                               "ligacoes; 1 descartada")));
-            QVERIFY(output->property("text").toString().contains(QStringLiteral("Resumo: ")));
-            QVERIFY(errors->property("text").toString().contains(
-                QStringLiteral("[REJEITADO] rejeitado.xlsx - colunas obrigatorias ausentes")));
-            QVERIFY(errors->property("text").toString().contains(
-                QStringLiteral("[FALHOU] falhou.xlsx - falha operacional")));
-            QVERIFY(errors->property("text").toString().contains(
+            QVERIFY(output->property("text").toString().simplified().contains(
+                QStringLiteral("Arquivo 64/65")));
+            QVERIFY(output->property("text").toString().simplified().contains(
+                QStringLiteral("Arquivo 65/65")));
+            QVERIFY(output->property("text").toString().simplified().contains(
+                QStringLiteral("[OK] | novo.xlsx | 3 SSAs novas")));
+            QVERIFY(output->property("text").toString().simplified().contains(
+                QStringLiteral("[OK] | atualizado.xlsx | 2 SSAs atualizadas; 1 SSA verificada")));
+            QVERIFY(output->property("text").toString().simplified().contains(
+                QStringLiteral("[OK] | derivadas.xlsx | derivadas sincronizadas; 2 ligacoes "
+                               "aceitas; 1 descartada")));
+            QVERIFY(output->property("text").toString().simplified().contains(QStringLiteral(
+                "[SEM ALTERACAO] | derivadas_iguais.xlsx | derivadas sem alteracao; 2 "
+                "ligacoes; 1 descartada")));
+            QVERIFY(output->property("text").toString().simplified().contains(
+                QStringLiteral("Resumo: ")));
+            QVERIFY(errors->property("text").toString().simplified().contains(
+                QStringLiteral("[REJEITADO] | rejeitado.xlsx | colunas obrigatorias ausentes")));
+            QVERIFY(errors->property("text").toString().simplified().contains(
+                QStringLiteral("[FALHOU] | falhou.xlsx | falha operacional")));
+            QVERIFY(errors->property("text").toString().simplified().contains(
                 QStringLiteral("arquivo 65 rejeitado")));
-            QVERIFY(errors->property("text").toString().contains(
-                QStringLiteral("rejeitado.xlsx - colunas obrigatorias ausentes")));
+            QVERIFY(errors->property("text").toString().simplified().contains(
+                QStringLiteral("rejeitado.xlsx | colunas obrigatorias ausentes")));
             QVERIFY(!workflowModel.lastSucceeded());
             QVERIFY(dialog->property("terminal").toBool());
             auto* copyReport =
@@ -734,8 +916,9 @@ ApplicationWindow {
             QCOMPARE(copied.count(), 1);
             const auto report = copied.at(0).at(0).toString();
             QVERIFY2(
-                report.contains(QStringLiteral("[OK] novo.xlsx: 3 SSAs novas")) &&
-                    report.contains(QStringLiteral("[FALHOU] falhou.xlsx - falha operacional")),
+                report.simplified().contains(QStringLiteral("[OK] | novo.xlsx | 3 SSAs novas")) &&
+                    report.simplified().contains(
+                        QStringLiteral("[FALHOU] | falhou.xlsx | falha operacional")),
                 qPrintable(report));
             QTemporaryDir reportDir;
             QVERIFY(reportDir.isValid());
@@ -760,8 +943,8 @@ ApplicationWindow {
             QCOMPARE(dialog->property("title").toString(),
                      QStringLiteral("Importacao parcial concluida - 66/66"));
             QCOMPARE(errorLabel->property("text").toString(), QStringLiteral("Avisos"));
-            QVERIFY(errors->property("text").toString().contains(
-                QStringLiteral("rejeitado_10.xlsx - conflito entre linhas duplicadas")));
+            QVERIFY(errors->property("text").toString().simplified().contains(
+                QStringLiteral("rejeitado_10.xlsx | conflito entre linhas duplicadas")));
             QCOMPARE(workflowModel.lastMessage(),
                      QStringLiteral("Importacao parcial concluida: 66 arquivos examinados; "
                                     "2 aplicados; 10 rejeitados; 573 SSAs atualizadas; "
@@ -780,9 +963,9 @@ ApplicationWindow {
             QCOMPARE(dialog->property("title").toString(),
                      QStringLiteral("Importacao concluida com avisos - 1/1"));
             QCOMPARE(errorLabel->property("text").toString(), QStringLiteral("Avisos"));
-            QVERIFY(errors->property("text").toString().contains(QStringLiteral(
-                "ignorado.xlsx - cabecalho SSA nao reconhecido; planilha ignorada")));
-            QVERIFY(!errors->property("text").toString().contains(
+            QVERIFY(errors->property("text").toString().simplified().contains(QStringLiteral(
+                "ignorado.xlsx | cabecalho SSA nao reconhecido; planilha ignorada")));
+            QVERIFY(!errors->property("text").toString().simplified().contains(
                 QStringLiteral("importacao com avisos")));
             QCOMPARE(workflowModel.lastMessage(),
                      QStringLiteral("Importacao concluida com avisos: 1 arquivo examinado; "

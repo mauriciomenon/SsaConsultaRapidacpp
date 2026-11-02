@@ -3,7 +3,9 @@
 #include "presentation/RecentLogModel.h"
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QFile>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -13,6 +15,7 @@
 #include <future>
 #include <memory>
 #include <mutex>
+#include <stdexcept>
 #include <thread>
 
 namespace {
@@ -88,6 +91,54 @@ namespace {
         Q_OBJECT
 
       private slots:
+        void failingPreviousHandlerIsReported_data() {
+            QTest::addColumn<bool>("unknownError");
+            QTest::newRow("standard-exception") << false;
+            QTest::newRow("unknown-exception") << true;
+        }
+
+        void failingPreviousHandlerIsReported() {
+            QFETCH(bool, unknownError);
+            QTemporaryDir temporaryDirectory;
+            QVERIFY(temporaryDirectory.isValid());
+            const QtMessageHandler failingHandler =
+                unknownError
+                    ? +[](QtMsgType, const QMessageLogContext&, const QString&) { throw 7; }
+                    : +[](QtMsgType, const QMessageLogContext&, const QString&) {
+                          throw std::runtime_error("injected previous handler failure");
+                      };
+            const auto previousHandler = qInstallMessageHandler(failingHandler);
+            const auto restoreHandler =
+                qScopeGuard([previousHandler] { qInstallMessageHandler(previousHandler); });
+            ssa::presentation::RecentLogModel model;
+            ssa::app::desktop::DesktopLogSink sink(temporaryDirectory.path().toStdString());
+            sink.attachModel(model);
+
+            qWarning().noquote() << "warning sent to failing previous handler";
+            QTRY_COMPARE_WITH_TIMEOUT(model.rowCount(), 2, 1000);
+            QVERIFY(model.allText().contains("DesktopLogSink::messageHandler"));
+            QVERIFY(model.allText().contains(unknownError ? "unknown previous handler error"
+                                                          : "injected previous handler failure"));
+            QFile logFile(temporaryDirectory.filePath("logs/ssa.log"));
+            QVERIFY(logFile.open(QIODevice::ReadOnly));
+            QVERIFY(logFile.readAll().contains("DesktopLogSink::messageHandler"));
+        }
+
+        void rotatingLogFailureIsVisible() {
+            QTemporaryDir temporaryDirectory;
+            QVERIFY(temporaryDirectory.isValid());
+            ssa::presentation::RecentLogModel model;
+            ssa::app::desktop::DesktopLogSink sink(temporaryDirectory.path().toStdString());
+            sink.attachModel(model);
+            // A directory cannot be opened as the rotating log file on any supported host.
+            QVERIFY(QDir{}.mkpath(temporaryDirectory.filePath("logs/ssa.log")));
+
+            qWarning().noquote() << "warning sent to unwritable log path";
+            QTRY_COMPARE_WITH_TIMEOUT(model.rowCount(), 2, 1000);
+            QVERIFY(model.allText().contains("Failed to write rotating log"));
+            QVERIFY(model.allText().contains("warning sent to unwritable log path"));
+        }
+
         void destructionStopsPublishingNewMessages() {
             QTemporaryDir temporaryDirectory;
             QVERIFY(temporaryDirectory.isValid());

@@ -230,7 +230,7 @@ namespace ssa::presentation {
     }
 
     void AdvancedMacroFilterViewModel::buildExecutadasReport(const QString& value,
-                                                             const bool graphOnly) {
+                                                             const bool graphOnly) try {
         const bool byDivision = value == QString::fromLatin1(kExecutadasDivisao);
         stopReportOperations();
         reportTitle_ = graphOnly    ? tr("SSA Executadas por Setor")
@@ -274,12 +274,28 @@ namespace ssa::presentation {
                         state->canceled = true;
                     } else {
                         state->error = std::current_exception();
+                        logAsyncOperationError("Macro report failed:", std::current_exception());
                     }
                 } catch (...) {
                     std::scoped_lock lock(state->mutex);
                     state->error = std::current_exception();
+                    logAsyncOperationError("Macro report failed:", std::current_exception());
                 }
             }));
+    } catch (const std::exception& error) {
+        qWarning() << "AdvancedMacroFilterViewModel::buildExecutadasReport" << value
+                   << error.what();
+        reportLoading_ = false;
+        reportError_ = QStringLiteral("Falha ao preparar relatorio");
+        reportText_ = reportError_;
+        emit reportChanged();
+    } catch (...) {
+        qWarning() << "AdvancedMacroFilterViewModel::buildExecutadasReport" << value
+                   << "unknown error";
+        reportLoading_ = false;
+        reportError_ = QStringLiteral("Falha interna ao preparar relatorio");
+        reportText_ = reportError_;
+        emit reportChanged();
     }
 
     void AdvancedMacroFilterViewModel::finishExecutadasReport(const std::uint64_t operationId) {
@@ -305,10 +321,7 @@ namespace ssa::presentation {
             }
             reportLoading_ = false;
             reportError_.clear();
-            if (canceled) {
-                logAsyncOperationError("Macro report failed after cancellation:", error);
-            } else if (error) {
-                logAsyncOperationError("Macro report failed:", error);
+            if (!canceled && error) {
                 try {
                     std::rethrow_exception(error);
                 } catch (const std::exception& exception) {

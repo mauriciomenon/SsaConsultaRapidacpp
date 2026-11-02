@@ -7,6 +7,7 @@
 #include <QMetaObject>
 
 #include <condition_variable>
+#include <cstdio>
 #include <exception>
 #include <stdexcept>
 #include <utility>
@@ -65,9 +66,16 @@ namespace ssa::app::desktop {
             try {
                 writer_.append(line.toUtf8().toStdString());
             } catch (const std::exception& exception) {
+                // Calling qWarning from a Qt message handler would recursively enter it.
+                std::fprintf(stderr, "DesktopLogSink::record: %s\n", exception.what());
                 publish({QStringLiteral("Error"), QStringLiteral("Log"),
                          QStringLiteral("Failed to write rotating log"),
                          QString::fromUtf8(exception.what())});
+            } catch (...) {
+                std::fputs("DesktopLogSink::record: unknown rotating log error\n", stderr);
+                publish({QStringLiteral("Error"), QStringLiteral("Log"),
+                         QStringLiteral("Failed to write rotating log"),
+                         QStringLiteral("Unknown rotating log error")});
             }
             // Info is the file-only activity journal; the in-app list keeps warnings and errors.
             if (type != QtInfoMsg) {
@@ -195,7 +203,21 @@ namespace ssa::app::desktop {
         const HandlerState::Reservation reservation{state};
         state->record(type, context, message);
         if (state->previousHandler != nullptr) {
-            state->previousHandler(type, context, message);
+            try {
+                state->previousHandler(type, context, message);
+            } catch (const std::exception& error) {
+                std::fprintf(stderr, "DesktopLogSink::messageHandler previous handler: %s\n",
+                             error.what());
+                state->record(QtWarningMsg, context,
+                              QStringLiteral("DesktopLogSink::messageHandler previous handler: ") +
+                                  QString::fromUtf8(error.what()));
+            } catch (...) {
+                std::fputs("DesktopLogSink::messageHandler: unknown previous handler error\n",
+                           stderr);
+                state->record(QtWarningMsg, context,
+                              QStringLiteral("DesktopLogSink::messageHandler: unknown previous "
+                                             "handler error"));
+            }
         }
     }
 

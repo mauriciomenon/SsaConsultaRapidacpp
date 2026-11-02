@@ -4,7 +4,18 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+### Alterado
+
+- Janela de importacao: agora e uma janela propria, nao modal, que pode ser movida, maximizada
+  e fechada pelo X a qualquer momento sem cancelar a operacao. Abre maior (ate 1120x700,
+  limitada a tela) e pode ser reaberta em Importacao > Relatorio da importacao. O relatorio
+  por arquivo sai em colunas (Status | Arquivo | Resultado | Tamanho | Tempo | Modificado) em
+  fonte monoespacada.
+
 ### Corrigido
+
+- Erros inesperados em consultas, relatorios, exportacao, preferencias e troca de banco nao
+  fecham mais o programa: o erro vai para o log e a tela mostra uma mensagem de falha.
 
 - Importacao: as planilhas "SSAs Derivadas e Relacionadas" deixam de aparecer como
   "[IGNORADO] cabecalho SSA nao reconhecido". Elas ja eram gravadas; agora o relatorio mostra

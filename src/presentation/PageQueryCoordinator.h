@@ -20,7 +20,6 @@
 #include <vector>
 
 namespace ssa::presentation {
-
     struct PageQueryResult {
         domain::SsaPageResult page;
         std::size_t totalRowsAll{0};
@@ -102,7 +101,6 @@ namespace ssa::presentation {
         [[nodiscard]] Operation* latestOperation();
 
         std::shared_ptr<ports::ISsaBrowsePort> browsePort_;
-        SsaColumnDisplayCatalog columnCatalog_;
         std::vector<std::unique_ptr<Operation>> operations_;
         std::uint64_t latestOperationId_{0};
         std::uint64_t nextOperationId_{0};
