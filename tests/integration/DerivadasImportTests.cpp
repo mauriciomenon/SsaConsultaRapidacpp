@@ -212,6 +212,21 @@ TEST_CASE("derivadas import merges the derivada_de field with the sheet edges") 
     REQUIRE(fixture.rows("SELECT COUNT(*) FROM ssa_derivada_summary") == Rows{"4"});
 }
 
+TEST_CASE("derivadas import keeps typed null words as relation labels") {
+    // P16: pandas turned "nan" or "None" typed in the sheet into a missing label.
+    for (const auto* label : {"nan", "None", "<NA>", "NULL", "-", "N/A"}) {
+        INFO(label);
+        const Fixture fixture;
+        const auto source = fixture.path("literal.csv");
+        writeText(source, std::string{"parent_ssa,child_ssa,relation_label\n202600001,202600002,"} +
+                              label + "\n");
+        ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
+                                                     unavailableLegacyConverter());
+        REQUIRE(port.importDerivations(requestFor(source)).ok());
+        REQUIRE(fixture.sheetEdges() == Rows{std::string{"202600001|202600002|"} + label});
+    }
+}
+
 TEST_CASE("derivadas import reads TXT and TSV as explicit sources") {
     const Fixture fixture;
     const auto txt = fixture.path("first.txt");

@@ -88,6 +88,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Derivadas: um rotulo de relacao digitado como `nan`, `None`, `NULL` ou `N/A` fica gravado como
+  texto; so o rotulo vazio fica vazio.
 - Importacao: so a celula vazia vira vazio no banco. Textos digitados como `-`, `N/A`,
   `NULL`, `None` ou `nan` ficam gravados como estao; numa coluna de data ou numero continuam
   invalidos (vazio no campo, texto em `valores_originais`).
