@@ -196,10 +196,9 @@ TEST_CASE("SSA import preserves exceeded time on numeric or accumulated overflow
     }
 }
 
-TEST_CASE("SSA import removes null sentinels before validating imported values") {
+TEST_CASE("SSA import removes only empty text before validating imported values") {
     using Policy = ssa::domain::SsaImportPolicy;
-    for (const auto* sentinel :
-         {"", " \t", " \tNuLl ", " <NA> ", " N/A ", " - ", " None ", " NaN "}) {
+    for (const auto* sentinel : {"", " \t"}) {
         INFO(sentinel);
         Policy::Values values{{"numero_ssa", "202600001"},
                               {"setor_executor", sentinel},
@@ -208,6 +207,25 @@ TEST_CASE("SSA import removes null sentinels before validating imported values")
         REQUIRE(Policy::normalizeImportedRow(values) == Policy::ImportedRowIssue::None);
         REQUIRE(values.size() == 1);
         REQUIRE(values.at("numero_ssa") == "202600001");
+    }
+}
+
+TEST_CASE("P13 dropNullValues preserves every nonempty literal") {
+    using Policy = ssa::domain::SsaImportPolicy;
+    for (const auto* text :
+         {"-",       "NA",      "N/A",      "n/a",      "NULL", "null", "None",
+          "nan",     "NaN",     "#NA",      "<NA>",     "-NaN", "-nan", "1.#IND",
+          "1.#QNAN", "-1.#IND", "-1.#QNAN", "#N/A N/A", "#N/A", "inf",  "-Infinity"}) {
+        INFO(text);
+        Policy::Values values{{"literal", std::string{" \t"} + text + " \n"},
+                              {"empty", ""},
+                              {"whitespace", " \t\r\n"}};
+        Policy::dropNullValues(values);
+        REQUIRE(values == Policy::Values{{"literal", text}});
+        Policy::Values row{{"numero_ssa", "202600001"}, {"descricao_ssa", text}};
+        REQUIRE(Policy::normalizeImportedRow(row) == Policy::ImportedRowIssue::None);
+        REQUIRE(row.at("descricao_ssa") == text);
+        REQUIRE(Policy::contentKey(row) != Policy::contentKey({{"numero_ssa", "202600001"}}));
     }
 }
 
@@ -233,11 +251,11 @@ TEST_CASE("SSA import trims business values and preserves internal spaces and li
     REQUIRE(values == normalized);
 }
 
-TEST_CASE("SSA import rejects a null sentinel number") {
+TEST_CASE("SSA import rejects literal null as an invalid number") {
     using Policy = ssa::domain::SsaImportPolicy;
     Policy::Values values{{"numero_ssa", "null"}};
     REQUIRE(Policy::normalizeImportedRow(values) == Policy::ImportedRowIssue::InvalidNumber);
-    REQUIRE_FALSE(values.contains("numero_ssa"));
+    REQUIRE(values.at("numero_ssa") == "null");
 }
 
 TEST_CASE("whitespace trim handles text empty and whitespace-only values") {
@@ -274,7 +292,7 @@ TEST_CASE("SSA import requires only a valid number and preserves Excel error tex
     Policy::dropNullValues(values);
     REQUIRE(values.at("descricao_ssa") == "#N/A");
     REQUIRE(values.at("data_cadastro") == "#VALUE!");
-    REQUIRE_FALSE(values.contains("solicitante"));
+    REQUIRE(values.at("solicitante") == "n/a");
 }
 
 TEST_CASE("SSA import keeps numbered rows regardless of date or week") {
@@ -322,8 +340,9 @@ TEST_CASE("SSA import normalization trims spaces and whitespace-only values") {
 
 TEST_CASE("SSA import integer counts coerce numeric text without semantic labels") {
     using Policy = ssa::domain::SsaImportPolicy;
-    for (const auto* text : {"Desvio #1", "desvio # 2", "Desvio: 2", "Desvios: 3", "sem desvio",
-                             "2,0", "Reprogramacao #2", "N/A", "NaN", "", "3x"}) {
+    for (const auto* text :
+         {"Desvio #1", "desvio # 2", "Desvio: 2", "Desvios: 3", "sem desvio", "2,0",
+          "Reprogramacao #2", "N/A", "NaN", "nan", "inf", "Inf", "-infinity", "+INF", "", "3x"}) {
         INFO(text);
         REQUIRE(Policy::normalizeIntegerCount(text) == std::optional<std::string>{""});
     }
@@ -345,12 +364,11 @@ TEST_CASE("SSA import integer counts coerce numeric text without semantic labels
     }
 }
 
-TEST_CASE("SSA import integer counts reject fractions infinity and int64 overflow") {
+TEST_CASE("SSA import integer counts reject fractions and int64 overflow") {
     using Policy = ssa::domain::SsaImportPolicy;
-    for (const auto* text :
-         {"2.5", "-1.5", "1e-1", "Inf", "-infinity", "+INF", "9223372036854775808",
-          "-9223372036854775809", "9223372036854775808.0", "9223372036854775807.1",
-          "1e999999999999999999999", "1e-999999999999999999999"}) {
+    for (const auto* text : {"2.5", "-1.5", "1e-1", "9223372036854775808", "-9223372036854775809",
+                             "9223372036854775808.0", "9223372036854775807.1",
+                             "1e999999999999999999999", "1e-999999999999999999999"}) {
         INFO(text);
         REQUIRE_FALSE(Policy::normalizeIntegerCount(text).has_value());
         for (const auto* key :

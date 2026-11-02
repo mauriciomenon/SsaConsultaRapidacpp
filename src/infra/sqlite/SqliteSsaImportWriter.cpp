@@ -1004,7 +1004,7 @@ namespace ssa::infra::sqlite {
                     }
                 }
                 selectExisting->resetAndClearBindings();
-                // A legacy sentinel or padded text must not weigh in the merge as content.
+                // Empty or padded text must be normalized before comparing merge content.
                 domain::SsaImportPolicy::dropNullValues(existing);
                 const bool normalizedExistingDates = normalizeDateValues(existing, columns);
                 const bool normalizedExistingDeviation = normalizeExistingDeviationCount(existing);

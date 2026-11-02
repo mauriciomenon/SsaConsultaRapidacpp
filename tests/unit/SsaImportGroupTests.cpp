@@ -55,6 +55,16 @@ namespace {
 
 } // namespace
 
+TEST_CASE("P13 consolidation lets literal dash overwrite an older value") {
+    auto older = rowAt("ADM", "2026-09-01");
+    older["justificativa"] = "Previous";
+    auto newest = rowAt("ADM", "2026-09-02");
+    newest["justificativa"] = "-";
+    const auto group = foldInEveryOrder({{older, "older"}, {newest, "newest"}});
+    REQUIRE(group.values().at("justificativa") == "-");
+    REQUIRE(ssa::domain::SsaImportPolicy::merge(older, newest).values.at("justificativa") == "-");
+}
+
 TEST_CASE("SSA repeat gate compares folded business fields without materializing the group") {
     using Policy = ssa::domain::SsaImportPolicy;
     auto older = rowAt("ADM", "2026-09-01");

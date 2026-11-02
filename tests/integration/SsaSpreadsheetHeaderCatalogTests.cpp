@@ -9,6 +9,54 @@
 #include <string_view>
 #include <utility>
 
+TEST_CASE("P13 mapper keeps literal text and records invalid typed originals") {
+    using namespace ssa::infra::importing;
+    for (const auto* text : {"-", "NA", "N/A", "n/a", "NULL", "None", "nan", "inf", "<NA>", "#NA",
+                             "-NaN", "1.#IND", "#N/A N/A"}) {
+        INFO(text);
+        SpreadsheetTable table;
+        table.sheetName = "P13";
+        table.headerRow = {"numero_ssa",      "justificativa",      "data_cadastro",
+                           "semana_cadastro", "num_reprogramacoes", "descricao_ssa"};
+        table.rows = {{"202600001", text, "N/A", "nan", "nan", " n/a "}};
+        const auto batch = SsaSpreadsheetMapper::map(table);
+        REQUIRE(batch.rows.size() == 1);
+        const auto& row = batch.rows.front();
+        REQUIRE(row.at("justificativa") == text);
+        REQUIRE(row.at("descricao_ssa") == "n/a");
+        REQUIRE_FALSE(row.contains("data_cadastro"));
+        REQUIRE_FALSE(row.contains("semana_cadastro"));
+        REQUIRE_FALSE(row.contains("num_reprogramacoes"));
+        REQUIRE(
+            row.at("valores_originais") ==
+            R"({"data_cadastro":"N/A","descricao_ssa":" n/a ","num_reprogramacoes":"nan","semana_cadastro":"nan"})");
+        REQUIRE(batch.missingDateWarnings.size() == 1);
+        for (const auto& [key, warnings] : batch.invalidFieldWarnings) {
+            if (key == "semana_cadastro" || key == "num_reprogramacoes") {
+                REQUIRE(warnings.size() == 1);
+                REQUIRE(warnings.front().find(key + "='nan'") != std::string::npos);
+            }
+        }
+    }
+}
+
+TEST_CASE("P13 mapper event payload keeps TextParser null-like literals") {
+    using namespace ssa::infra::importing;
+    for (const auto* text : {"nan", "None", "<NA>", "NULL", "N/A", "NA", "#NA", "-NaN", "1.#IND"}) {
+        INFO(text);
+        SpreadsheetTable table;
+        table.headerRow = {"numero_ssa", "descricao_ssa", "num_reprogramacoes", "justificativa",
+                           "data_cadastro"};
+        table.rows = {{"202600001", "Parent", "Re #1", "", ""}, {"", "", "Re #2", text, ""}};
+        ssa::domain::SsaEventCapture events;
+        static_cast<void>(SsaSpreadsheetMapper::map(table, {}, {}, {}, &events));
+        const auto records = events.finish({});
+        REQUIRE(records.size() == 2);
+        REQUIRE(records[1].payloadJson ==
+                std::string{R"({"justificativa":")"} + text + R"(","num_reprogramacoes":"Re #2"})");
+    }
+}
+
 TEST_CASE("SSA mapper reuses file metadata across consumed chunks without changing rows") {
     using namespace ssa::infra::importing;
     for (const auto* filename : {"Todas as SSAs_20-10-2026_1127AM.xlsx", "Todas as SSAs.xlsx"}) {
@@ -538,7 +586,7 @@ TEST_CASE("SSA spreadsheet mapper drops nonnumeric deviation text") {
 TEST_CASE("SSA spreadsheet mapper rejects the file for invalid integer counts") {
     using namespace ssa::infra::importing;
     for (const auto* key : {"num_reprogramacoes", "total_de_reprogramacoes", "numero_desvios"}) {
-        for (const auto* text : {"2.5", "inf", "9223372036854775808"}) {
+        for (const auto* text : {"2.5", "9223372036854775808"}) {
             INFO(key);
             INFO(text);
             SpreadsheetTable table;
