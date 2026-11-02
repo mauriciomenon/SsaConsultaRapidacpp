@@ -11,6 +11,9 @@
   `...-installer.exe`, `...-msvc.exe`, `...-msvc.zip`, `...-standalone\`.
 - P35 ctest por camada entregue em `117ca8e` (`ctest -L infra`). Em andamento: P34 (pesquisa congelada em aba; contrato em
   `docs/contracts/frozen-search.md`, plano aguarda aprovacao).
+- **Build de teste Windows 0.9.98-5e540a2fc7e7** (nao publicado; substitui o b27e355 reprovado): 875/875 testes
+  Release; janela de importacao conferida no executavel do pacote, na tela real, com UI Automation e 2 importacoes.
+  Pasta: `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\`.
 - Nao rodaram nesta rodada: semgrep e cppcheck (P38).
 
 ## Fidelidade do banco, FTS5 e versao 0.9.98 (branch `rev`) - 2026-11-01/02
