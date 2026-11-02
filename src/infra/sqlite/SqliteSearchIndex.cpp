@@ -40,10 +40,11 @@ namespace ssa::infra::sqlite {
                                          file.errorString().toStdString());
             }
             // The header includes the SQLite change counter or the WAL salts/checksums.
+            // nanoseconds: libc++ file_time_type counts in __int128, which to_string rejects.
+            const auto modified = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                std::filesystem::last_write_time(path).time_since_epoch());
             return std::to_string(std::filesystem::file_size(path)) + ":" +
-                   std::to_string(
-                       std::filesystem::last_write_time(path).time_since_epoch().count()) +
-                   ":" + file.read(100).toHex().toStdString();
+                   std::to_string(modified.count()) + ":" + file.read(100).toHex().toStdString();
         }
 
         std::string sourceStamp(const std::filesystem::path& path) {
