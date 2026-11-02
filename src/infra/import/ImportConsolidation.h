@@ -30,6 +30,10 @@ namespace ssa::infra::importing {
         bool hasValidRows = false;
         std::string sourceIdentity;
         std::optional<std::uintmax_t> sourceSize;
+        // Set when `destination` already holds the same bytes (size and SHA-256): the source is
+        // removed instead of archived as name__N. The move is never journaled; repeating the
+        // removal loses nothing.
+        std::string archivedIdentity;
     };
 
     struct ImportConsolidationPlanEntry {

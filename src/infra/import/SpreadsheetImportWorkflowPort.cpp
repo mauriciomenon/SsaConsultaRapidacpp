@@ -924,8 +924,10 @@ namespace ssa::infra::importing {
             const auto& planEntry = plan.entries[entryIndex];
             const auto& resultEntry = consolidation.entries[entryIndex];
             for (std::size_t moveIndex = 0; moveIndex < planEntry.moves.size(); ++moveIndex) {
+                // A removed duplicate of an archived file was never journaled.
                 if (moveIndex >= resultEntry.moves.size() ||
-                    !resultEntry.moves[moveIndex].completed) {
+                    !resultEntry.moves[moveIndex].completed ||
+                    !planEntry.moves[moveIndex].archivedIdentity.empty()) {
                     continue;
                 }
                 completedMoves.push_back(planEntry.moves[moveIndex]);
@@ -1443,8 +1445,10 @@ namespace ssa::infra::importing {
                 const auto& planEntry = consolidationPlan.entries[entryIndex];
                 const auto& resultEntry = consolidation.entries[entryIndex];
                 for (std::size_t moveIndex = 0; moveIndex < planEntry.moves.size(); ++moveIndex) {
+                    // A removed duplicate of an archived file was never journaled.
                     if (moveIndex >= resultEntry.moves.size() ||
-                        !resultEntry.moves[moveIndex].completed) {
+                        !resultEntry.moves[moveIndex].completed ||
+                        !planEntry.moves[moveIndex].archivedIdentity.empty()) {
                         continue;
                     }
                     completedMoves.push_back(planEntry.moves[moveIndex]);
@@ -2000,7 +2004,9 @@ namespace ssa::infra::importing {
             }
             std::vector<ImportConsolidationMove> journalMoves;
             for (const auto& entry : consolidationPlan.entries) {
-                journalMoves.insert(journalMoves.end(), entry.moves.begin(), entry.moves.end());
+                std::ranges::copy_if(
+                    entry.moves, std::back_inserter(journalMoves),
+                    [](const auto& move) { return move.archivedIdentity.empty(); });
             }
             writeSession->recordConsolidation(journalMoves);
             int observedIsoYear = 0;
@@ -2111,8 +2117,10 @@ namespace ssa::infra::importing {
             const auto& planEntry = consolidationPlan.entries[entryIndex];
             const auto& resultEntry = consolidation.entries[entryIndex];
             for (std::size_t moveIndex = 0; moveIndex < planEntry.moves.size(); ++moveIndex) {
+                // A removed duplicate of an archived file was never journaled.
                 if (moveIndex >= resultEntry.moves.size() ||
-                    !resultEntry.moves[moveIndex].completed) {
+                    !resultEntry.moves[moveIndex].completed ||
+                    !planEntry.moves[moveIndex].archivedIdentity.empty()) {
                     continue;
                 }
                 completedMoves.push_back(planEntry.moves[moveIndex]);

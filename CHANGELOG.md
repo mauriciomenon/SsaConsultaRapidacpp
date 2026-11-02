@@ -88,6 +88,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Importacao: uma planilha identica (mesmo tamanho e SHA-256) a que ja esta arquivada com o
+  mesmo nome em `processadas` sai de `docs_entrada` em vez de virar uma copia `nome__1`;
+  planilhas diferentes continuam recebendo `nome__N`.
 - Reescaneamento completo: o resumo conta como novas so as SSAs que nao existiam no banco
   anterior; as que nao mudaram aparecem como iguais, e as que so mudaram de planilha de
   origem, como verificadas (antes todas apareciam como novas).

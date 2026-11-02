@@ -4,10 +4,15 @@
 #include "infra/import/ImportPathValidation.h"
 #include "qt/FilesystemPath.h"
 
+#include <QCryptographicHash>
+#include <QDebug>
+#include <QFile>
+
 #include <algorithm>
 #include <array>
 #include <cerrno>
 #include <cstring>
+#include <optional>
 #include <set>
 #include <string_view>
 #include <system_error>
@@ -181,30 +186,30 @@ namespace ssa::infra::importing {
             }
         }
 
-        bool renameNoReplace(const DirectoryHandle& sourceDirectory,
-                             const DirectoryHandle& destinationDirectory,
-                             const std::filesystem::path& source,
-                             const std::filesystem::path& destination, std::error_code& error) {
+        // A regular file opened for DELETE whose parent is the anchored directory, or
+        // INVALID_HANDLE_VALUE with `error` set.
+        HANDLE openAnchoredSource(const DirectoryHandle& sourceDirectory,
+                                  const std::filesystem::path& source, std::error_code& error) {
             HANDLE sourceHandle =
                 CreateFileW(source.c_str(), DELETE | FILE_READ_ATTRIBUTES,
                             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
                             OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
             if (sourceHandle == INVALID_HANDLE_VALUE) {
                 error = {static_cast<int>(GetLastError()), std::system_category()};
-                return false;
+                return INVALID_HANDLE_VALUE;
             }
             FILE_ATTRIBUTE_TAG_INFO attributes{};
             if (GetFileInformationByHandleEx(sourceHandle, FileAttributeTagInfo, &attributes,
                                              sizeof(attributes)) == 0) {
                 error = {static_cast<int>(GetLastError()), std::system_category()};
                 CloseHandle(sourceHandle);
-                return false;
+                return INVALID_HANDLE_VALUE;
             }
             if ((attributes.FileAttributes &
                  (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) != 0) {
                 error = std::make_error_code(std::errc::permission_denied);
                 CloseHandle(sourceHandle);
-                return false;
+                return INVALID_HANDLE_VALUE;
             }
             std::error_code parentError;
             const auto sourceParent = finalHandlePath(sourceDirectory.native(), parentError);
@@ -218,6 +223,34 @@ namespace ssa::infra::importing {
                 error = parentError   ? parentError
                         : sourceError ? sourceError
                                       : std::make_error_code(std::errc::permission_denied);
+                return INVALID_HANDLE_VALUE;
+            }
+            error.clear();
+            return sourceHandle;
+        }
+
+        bool removeAnchored(const DirectoryHandle& sourceDirectory,
+                            const std::filesystem::path& source, std::error_code& error) {
+            const HANDLE sourceHandle = openAnchoredSource(sourceDirectory, source, error);
+            if (sourceHandle == INVALID_HANDLE_VALUE) {
+                return false;
+            }
+            FILE_DISPOSITION_INFO disposition{TRUE};
+            const bool removed = SetFileInformationByHandle(sourceHandle, FileDispositionInfo,
+                                                            &disposition, sizeof(disposition)) != 0;
+            if (!removed) {
+                error = {static_cast<int>(GetLastError()), std::system_category()};
+            }
+            CloseHandle(sourceHandle);
+            return removed;
+        }
+
+        bool renameNoReplace(const DirectoryHandle& sourceDirectory,
+                             const DirectoryHandle& destinationDirectory,
+                             const std::filesystem::path& source,
+                             const std::filesystem::path& destination, std::error_code& error) {
+            const HANDLE sourceHandle = openAnchoredSource(sourceDirectory, source, error);
+            if (sourceHandle == INVALID_HANDLE_VALUE) {
                 return false;
             }
             // Relative to the anchored handle: a junction swapped in at the path cannot redirect
@@ -335,6 +368,16 @@ namespace ssa::infra::importing {
             return DirectoryEntryState::Error;
         }
 
+        bool removeAnchored(const DirectoryHandle& sourceDirectory,
+                            const std::filesystem::path& source, std::error_code& error) {
+            if (unlinkat(sourceDirectory.native(), source.filename().c_str(), 0) == 0) {
+                error.clear();
+                return true;
+            }
+            error = {errno, std::generic_category()};
+            return false;
+        }
+
         bool renameNoReplace(const DirectoryHandle& sourceDirectory,
                              const DirectoryHandle& destinationDirectory,
                              const std::filesystem::path& source,
@@ -381,6 +424,40 @@ namespace ssa::infra::importing {
             for (std::size_t index = 0; index < plan.entries.size(); ++index) {
                 result.entries[index].failed = plan.entries[index].moves.size();
             }
+        }
+
+        // Python remove_source_if_already_archived: the identity of `archived` when it holds the
+        // same bytes as the source (size, then SHA-256); nullopt otherwise. A read failure logs
+        // and falls back to name__N, which removes nothing.
+        std::optional<std::string> identicalArchivedCopy(const std::filesystem::path& source,
+                                                         const FileIdentitySnapshot& sourceSnapshot,
+                                                         const std::filesystem::path& archived) {
+            std::error_code error;
+            const auto archivedSnapshot = inspectFileIdentity(archived, error);
+            if (archivedSnapshot && archivedSnapshot->size != sourceSnapshot.size) {
+                return std::nullopt;
+            }
+            const auto digest = [](const std::filesystem::path& path) -> std::optional<QByteArray> {
+                QFile file(qt::toQString(path));
+                QCryptographicHash hash(QCryptographicHash::Sha256);
+                if (!file.open(QIODevice::ReadOnly) || !hash.addData(&file)) {
+                    return std::nullopt;
+                }
+                return hash.result();
+            };
+            const auto sourceDigest = archivedSnapshot ? digest(source) : std::nullopt;
+            const auto archivedDigest = sourceDigest ? digest(archived) : std::nullopt;
+            if (!archivedDigest) {
+                qWarning().noquote()
+                    << "Falha ao comparar arquivo ja arquivado; usando destino unico:"
+                    << qt::toQString(source) << "==" << qt::toQString(archived)
+                    << (error ? QString::fromStdString(error.message()) : QString{});
+                return std::nullopt;
+            }
+            if (*sourceDigest != *archivedDigest) {
+                return std::nullopt;
+            }
+            return archivedSnapshot->value;
         }
 
     } // namespace
@@ -478,7 +555,20 @@ namespace ssa::infra::importing {
                             return plan;
                         }
                         if (!candidateError && std::filesystem::exists(candidateStatus)) {
-                            continue;
+                            auto archived =
+                                attempt == 0 && std::filesystem::is_regular_file(candidateStatus)
+                                    ? identicalArchivedCopy(normalizedSource, *sourceSnapshot,
+                                                            candidate)
+                                    : std::nullopt;
+                            if (!archived) {
+                                continue;
+                            }
+                            planEntry.moves.push_back({normalizedSource, std::move(candidate),
+                                                       manifestEntry.hasValidRows,
+                                                       sourceSnapshot->value, sourceSnapshot->size,
+                                                       std::move(*archived)});
+                            destinationSelected = true;
+                            break;
                         }
                     }
                     reservedDestinations.insert(candidate);
@@ -635,7 +725,8 @@ namespace ssa::infra::importing {
                     moveResult.failed = true;
                     continue;
                 }
-                if (sourceState == DirectoryEntryState::Missing &&
+                const bool removeSource = !move.archivedIdentity.empty();
+                if (!removeSource && sourceState == DirectoryEntryState::Missing &&
                     destinationState == DirectoryEntryState::RegularFile) {
                     if (move.sourceIdentity.empty() || !move.sourceSize) {
                         result.error =
@@ -679,7 +770,8 @@ namespace ssa::infra::importing {
                     continue;
                 }
                 if (sourceState != DirectoryEntryState::RegularFile ||
-                    destinationState != DirectoryEntryState::Missing) {
+                    destinationState != (removeSource ? DirectoryEntryState::RegularFile
+                                                      : DirectoryEntryState::Missing)) {
                     result.error = "consolidation source and destination state is ambiguous";
                     ++result.failed;
                     ++entryResult.failed;
@@ -718,6 +810,34 @@ namespace ssa::infra::importing {
                         moveResult.failed = true;
                         continue;
                     }
+                }
+                if (removeSource) {
+                    std::error_code archivedError;
+                    const auto archived = inspectFileIdentity(move.destination, archivedError);
+                    std::error_code removeError;
+                    if (!archived || archived->value != move.archivedIdentity ||
+                        !removeAnchored(inputHandle, move.source, removeError)) {
+                        result.error = !archived ? "cannot inspect archived consolidation copy: " +
+                                                       archivedError.message()
+                                       : removeError
+                                           ? "cannot remove archived consolidation source: " +
+                                                 removeError.message()
+                                           : "archived consolidation copy changed after planning";
+                        ++result.failed;
+                        ++entryResult.failed;
+                        moveResult.failed = true;
+                        continue;
+                    }
+                    qInfo().noquote()
+                        << "Arquivo identico ja arquivado; origem removida:"
+                        << qt::toQString(move.source) << "==" << qt::toQString(move.destination);
+                    moveResult.completed = true;
+                    ++entryResult.completed;
+                    if (!move.hasValidRows) {
+                        ++result.noSurvivor;
+                        ++entryResult.noSurvivor;
+                    }
+                    continue;
                 }
                 std::error_code renameError;
                 if (!renameNoReplace(inputHandle, destinationHandle, move.source, move.destination,
