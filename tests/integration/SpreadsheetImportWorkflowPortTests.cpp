@@ -3192,7 +3192,8 @@ TEST_CASE("external import reselects a file whose journal source was already mov
     REQUIRE_FALSE(result.warning);
     REQUIRE(std::filesystem::exists(source));
     REQUIRE(directWorkbookCount(inputDirectory) == 0);
-    REQUIRE(directWorkbookCount(processedDirectory) == 2);
+    // The reselected copy holds the bytes already archived: removed, not kept as name__1.
+    REQUIRE(directWorkbookCount(processedDirectory) == 1);
     REQUIRE(writer.pendingConsolidation().empty());
     ssa::infra::sqlite::SqliteConnection verification(dbPath,
                                                       ssa::infra::sqlite::SqliteOpenMode::ReadOnly);
@@ -6933,6 +6934,75 @@ TEST_CASE("incremental rescan preserves an existing destination with a unique na
     REQUIRE(readFile(existing) == "existing");
     REQUIRE(std::filesystem::exists(processedDirectory / "same__1.xlsx"));
     REQUIRE_FALSE(std::filesystem::exists(workbook));
+}
+
+TEST_CASE("rescan removes a source whose bytes are already archived under its name") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto inputDirectory = root / "docs_entrada";
+    const auto processedDirectory = inputDirectory / "processadas";
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(processedDirectory);
+    std::filesystem::create_directories(dbPath.parent_path());
+    const auto workbook = inputDirectory / "same.xlsx";
+    writeWorkbook(
+        workbook,
+        row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
+                inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")}) +
+            row(2, {inlineCell("A2", "202600122"), inlineCell("B2", "ASE"),
+                    inlineCell("C2", "Ja arquivado"), inlineCell("D2", "2026-07-01")}));
+    const auto archived = processedDirectory / "same.xlsx";
+    std::filesystem::copy_file(workbook, archived);
+    const auto archivedBytes = readFile(archived);
+
+    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
+                                                              importColumns());
+    const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
+
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
+    REQUIRE_FALSE(result.warning);
+    REQUIRE_FALSE(std::filesystem::exists(workbook));
+    REQUIRE_FALSE(std::filesystem::exists(processedDirectory / "same__1.xlsx"));
+    REQUIRE(readFile(archived) == archivedBytes);
+    REQUIRE(result.importSummary->files.size() == 1);
+    REQUIRE(result.importSummary->files.front().consolidated);
+    // Nothing waits for resume: the removal is never journaled.
+    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
+                                                           importColumns());
+    REQUIRE(writer.pendingConsolidation().empty());
+}
+
+TEST_CASE("consolidation keeps the source when the archived copy changes after planning") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto inputDirectory = std::filesystem::path{tempDir.path().toStdString()} / "in";
+    const auto processedDirectory = inputDirectory / "processadas";
+    std::filesystem::create_directories(processedDirectory);
+    const auto source = inputDirectory / "same.xlsx";
+    const auto archived = processedDirectory / "same.xlsx";
+    std::ofstream{source, std::ios::binary} << "same bytes";
+    std::filesystem::copy_file(source, archived);
+
+    const ssa::infra::importing::ImportFileConsolidator consolidator(inputDirectory);
+    const auto plan = consolidator.plan({{{source}, true}});
+    REQUIRE(plan.error.empty());
+    REQUIRE(plan.entries.front().moves.size() == 1);
+    REQUIRE_FALSE(plan.entries.front().moves.front().archivedIdentity.empty());
+    // The archived copy is rewritten before the removal: the source is the only copy left.
+    std::ofstream{archived, std::ios::binary | std::ios::app} << " changed";
+    std::filesystem::last_write_time(archived, std::filesystem::last_write_time(archived) +
+                                                   std::chrono::seconds{5});
+
+    const auto result = consolidator.consolidate(plan);
+
+    INFO(result.error);
+    REQUIRE(result.failed == 1);
+    REQUIRE(result.error == "archived consolidation copy changed after planning");
+    REQUIRE(readFile(source) == "same bytes");
 }
 
 TEST_CASE("post commit consolidation failure stays visible and preserves the input") {
