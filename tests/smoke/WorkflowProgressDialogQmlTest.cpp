@@ -689,8 +689,9 @@ ApplicationWindow {
             auto* output = qobject_cast<QQuickItem*>(harness.find("workflowProgressOutput"));
             QVERIFY(output);
             QTRY_VERIFY_WITH_TIMEOUT(output->isVisible() && !table->isVisible(), 1000);
-            QVERIFY2(output->height() > harness.window->height() * 0.5,
-                     qPrintable(QString::number(output->height())));
+            // The layout settles on the next polish; a Release build gets here before it.
+            QTRY_VERIFY2_WITH_TIMEOUT(output->height() > harness.window->height() * 0.5,
+                                      qPrintable(QString::number(output->height())), 2000);
             auto* summary = qobject_cast<QQuickItem*>(harness.find("workflowProgressSummary"));
             QVERIFY(summary && summary->isVisible());
             QVERIFY(output->mapToScene({0, 0}).x() > summary->mapToScene({0, 0}).x());
