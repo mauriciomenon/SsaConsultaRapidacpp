@@ -126,8 +126,12 @@ namespace ssa::presentation {
     DetailsFieldsModel::orderedNonEmptyFields(const RecordFields& recordFields) {
         RecordFields result;
         result.reserve(recordFields.size());
+        const auto columns = domain::ColumnCatalog::all();
         for (const auto& field : recordFields) {
-            if (field.key == "id") {
+            // Only display columns have a label: the row id, the internal valores_originais and
+            // legacy columns of an old database are not shown (and must not reach resolve()).
+            if (field.key == "id" ||
+                std::ranges::find(columns, field.key, &domain::ColumnDef::key) == columns.end()) {
                 continue;
             }
             if (!field.value.empty()) {
