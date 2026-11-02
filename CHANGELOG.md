@@ -4,6 +4,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+Nada desde 0.9.98.
+
+## 0.9.98 - 2026-11-02 (sem tag; build de teste Windows gerado, publicacao com o P5)
+
 ### Adicionado
 
 - Busca geral mais rapida: um indice de texto (`<banco>.search.db`, ao lado do banco) e
@@ -50,8 +54,6 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   mais recusado por isso, como no Python.
 - Importacao: celula de duracao do Excel (formato `[h]:mm:ss`) e gravada como o Excel
   mostra, em horas totais ("25:02:03"), como no Python.
-- Importacao: `data_cadastro` vazia recebe a primeira data entre `desde`, `desde_1`,
-  `data_inicio_programada` e `data_programacao`, como no Python.
 - Importacao: as 16 colunas de data do Python (`data_cadastro`, `prazo_limite`, `desde`,
   `ate`, `executado`, `concluido`, `data_programacao` e as demais) sao gravadas como
   "AAAA-MM-DD HH:MM:SS"; data invalida fica vazia em vez de rejeitar a linha.

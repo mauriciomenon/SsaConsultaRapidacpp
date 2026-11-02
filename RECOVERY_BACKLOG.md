@@ -1,29 +1,73 @@
 # Recovery Backlog
 
-## Plano ativo (fonte unica de status) - atualizado 2026-11-01
+## Plano ativo (fonte unica de status) - atualizado 2026-11-02, versao 0.9.98
 
 Regra: cada item muda de status no mesmo commit que o entrega; a mensagem do commit leva a marca
-`[Pn]` (`git log --grep='\[P1\]'` acha a entrega), e a evidencia fica na tabela.
-Status: ABERTO | EM ANDAMENTO | FEITO | BLOQUEADO (motivo). Ordem aprovada: P1, P2, P3, P4, P5.
+`[Pn]` (`git log --grep='\[P10\]'` acha a entrega), e a evidencia fica na tabela.
+Status: ABERTO | EM ANDAMENTO | FEITO | BLOQUEADO (motivo).
+Reconciliacao 2026-11-02 (Codex, somente leitura, conferida contra codigo e git log): os 26
+marcadores antigos (`[PENDING]`, `[LOCAL-PENDING]`, `[EXTERNAL-PENDING]`, `[PENDING-PRODUCT]`,
+`[PENDING-EXTERNAL]`, `[DECISAO-PENDENTE]`) das secoes historicas abaixo foram resolvidos,
+declarados obsoletos ou viraram as linhas desta tabela (mapa no fim desta secao). As secoes
+historicas ficam como registro; status so nesta tabela.
 
-| ID | Prazo | Item | Status | Commit | Evidencia |
+### Fila aberta (ordem: prazo, depois impacto)
+
+| ID | Prazo | Item | Tipo | Status | Evidencia/onde |
 |---|---|---|---|---|---|
-| P0 | - | Paridade do banco com o Python (S1a-S4, R7) | FEITO | 91a068f | dump_db2 inteiro identico ao Python em 40 e 437; CI ok |
-| P1 | curto | Falha do sync de derivadas no rescan completo = erro critico (decisao do usuario 2026-11-01) | FEITO | [P1] | teste "full rescan does not publish when the derivadas sync fails": Failed e banco atual intacto; 68 testes de rescan/derivadas ok |
-| P1b | curto | Falha parcial das derivadas so loga quais arestas foram descartadas (pai/filho invalido, aponta para si), por origem (planilha ou ssa_table.derivada_de); total continua critica (refinamento do usuario 2026-11-01, Python bd39102c) | FEITO | [P1b] | teste "derivadas reader lists every dropped edge"; 49 testes de derivadas ok; dump docs_base identico |
-| P2 | curto | Testes instaveis sob ctest -j 6: ssa_qt_sam_refresh_tests (SEGFAULT visto), ssa_qml_details_timeout, ssa_qml_workflow_progress_dialog_tests | FEITO | [P2] | 2 suites completas -j 6: 828/828; causas e residuo abaixo (secao Plano ativo, notas P2) |
-| P3 | curto | Riscos de importacao (revisao 28/10): (a) consolidacao aceita conteudo alterado apos o plano; (b) junction escapa da raiz; (c) ordem das abas muda aceitacao; (d) >64 arquivos nunca NoChanges | FEITO | [P3d] [P3c] [P3ab] | (d) FEITO: teste "external import of more than 64 unchanged files reports no changes". (c) FEITO: aba nao reconhecida com dados recusa o arquivo em qualquer ordem, so titulo e ignorada (medido no Python); teste "an unknown sheet blocks its workbook only when it has data, in any order"; dump 40 e 437 identicos. (a) FEITO: identidade = id + mtime(ns), conferida no plano, no journal e antes do move; teste "consolidation rejects a source rewritten in place after planning" (vermelho sem o mtime). (b) FEITO: rename relativo ao handle ancorado via NtSetInformationFile (Win32 recusa RootDirectory, erro 87); sonda com junction real trocada apos a ancoragem: antes escapava, agora fica na pasta ancorada; teste "consolidation refuses a processadas junction that leaves the input root" (mklink /J) |
-| P4 | curto | Lacunas S1c: importar banco nao leva analytics; limpar dados nao toca analytics | FEITO | [P4] | Importar banco leva o `<stem>.analytics.db` da origem (backup SQLite), publicado antes do banco; importar planilhas publica o analytics que a importacao montou; teste "DataSetupPort carries the source analytics sidecar with the database" (vermelho sem a copia). Limpar dados: nao e lacuna, apaga so linhas sem numero SSA e o analytics conta so `TRIM(numero_ssa) <> ''` (SqliteActivityAnalyticsProjection.cpp:297). O Python nao tem arquivo de analytics |
-| P5 | medio | Release de `rev` para `master` (pacotes Windows/Debian/macOS; merge so com pedido explicito) | ABERTO | - | - |
-| P6 | medio | Paridade de comportamento: rescan republica sempre e conta tudo como novo (A5/B2/B4); `nome__N` sem hash (B3) | FEITO | [P6] | B2 corrigido: o rescan completo classifica o candidato contra o banco anterior antes de publicar (SqliteRescanChangeClassifier, mesma comparacao do merge), como o Python `_classify_candidate_against_primary`; teste vermelho sem a mudanca. Codex 2026-11-01: A5 (reconstroi a tabela) e B4 (republica sempre) sao iguais nos dois apps. B3 passou para o P14 (U1). | Nao e diferenca: importacao explicita com mais de 64 arquivos faz um sync por lote de 64 nos dois apps (Python rescan_worker _run_explicit_import_batches) |
-| P7 | medio | Desvios conhecidos de ssa_event_records (marcador nao ASCII, celula de erro, UPDATE com banco real) | FEITO | [P7] | Codex comparou com o Python: (a) marcador textual Unicode, (c) payload legado numerico/objeto, (d) SSA fracionaria em aba sem marcador, (e) marcador estrutural `#1/#2` corrigidos; (b) celula de erro e (f) UPDATE ja iguais (teste de integracao novo). Banco identico ao Python em docs_bordas, 40 e 437; suite 852/852 |
-| P8 | medio | Limpeza: 3 copias de executeSql; std::regex no parser de data | FEITO | [P8] | As 3 copias viraram `executeSqlScript` (SqliteConnection) com operacao e mensagem por modulo; mensagens ao usuario mantidas. std::regex mantido: o parser roda uma vez por arquivo (memo) e segue o `re` do Python; removido o parse duplicado que comparava o resultado com ele mesmo. Suite completa 834/834 |
-| P9 | medio | Desempenho: rescan 437 de ~2,3 para ~3,5 min apos S2/S3/S1c; medir antes de otimizar | ABERTO | - | - |
-| P10 | longo | Busca geral com FTS5 (L2) | FEITO | [P10] | Aprovado pelo usuario 2026-11-02 (em todos os pacotes). Codex implementou SqliteSearchIndex: `<stem>.search.db` contentless trigram (39 colunas), fingerprint, reconstrucao em segundo plano e publicacao atomica; LIKE mantido como conferencia. Revisao: so anexa com busca geral (antes rodava COUNT a cada consulta) e nao segura mais a trava de importacao (importacao seguida falhava). Banco real 46 mil SSAs: resultados identicos (SHA), CLI 619->290, 589->240, 276->158 ms; indice 127 MB, 5 s (Debug). Pendente: a CLI sai antes de montar o indice (so a GUI monta); tamanho do indice |
-| P11 | longo | Pacote Arch de volta ao release (RELEASE-ARCH) | ABERTO | - | - |
-| P12 | longo | Teste de paridade Python x C++ automatico no CI | ABERTO | - | - |
-| P14 | curto | Fidelidade do banco (decisao unica pedida pela sessao Python: U1, U2, U3, R8). R8 medido 2026-11-01, uma planilha por variante: C++ recusa a planilha inteira por qualquer linha invalida; Python mantem linha sem descricao (NULL) e com semana invalida; sem data valida o Python preenche data_cadastro por fallback (desde, desde_1, data_inicio_programada, data_programacao) e so descarta a linha se todos estiverem vazios; sem numero recusa nos dois. U2: celula de erro do Excel (`t="e"`) o C++ grava o texto, o Python NULL (patch pronto em scratchpad ext/error_cells_null.patch, segurado). U3: 44 SSAs das 437 com data_cadastro vinda do fallback nos dois apps. U1: arquivo identico em processadas vira nome__1 | EM ANDAMENTO | [P14-U1] | Decisao do usuario (repassada pela sessao Python, 2026-11-01): U1 compara tamanho e SHA-256 com o nome base; identica sai de docs_entrada sem `__N` e sem journal (FEITO, testes vermelhos sem a regra, inclusive arquivo arquivado alterado entre plano e remocao). U2 mantem o texto do erro (C++ ja fazia; patch segurado descartado). U3 sem fallback de data_cadastro e R8 por linha: FEITO [P14-R8U3] (Codex implementou; revisao: aviso amarelo so para linha descartada, rotulos do resumo, 3 testes corrigidos); banco identico ao Python b128fb0c em docs_bordas, 40 e 437 (dump_db2). Logs no formato do Python; o log de linha sem numero e sem descricao com dados so sai quando a aba nao captura eventos. P13 (so vazio e NULL): FEITO [P14-P13] (Codex implementou; revisao reverteu a mudanca nos rotulos de derivadas, onde o Python mantem `_clean_relation_label`); banco identico ao Python 4d06ad63 em docs_bordas, 40 e 437. Backlog C++: log de linha sem numero e sem descricao so sai em aba sem captura de eventos (so log) |
-| P13 | longo | L6 (LIMIT/OFFSET int64), L7 (SELECT * nos detalhes), UX-TABLE (linhas grossas) | ABERTO | - | - |
+| P28 | curto | Busca pela CLI: o processo encerra antes de montar o indice FTS5, entao a CLI usa sempre o LIKE (resultado correto, mais lento) | produto | ABERTO | P10; a GUI monta o indice |
+| P31 | curto | Log de linha descartada sem numero e sem descricao so sai em aba que nao captura eventos (o Python loga sempre; banco igual) | produto | ABERTO | residuo do P14; `SsaSpreadsheetMapper.cpp` (capturesEvents) |
+| P32 | curto | `ssa_qml_help_about_tests` levou 50 s de 60 s com a CPU saturada | teste | ABERTO | suite 2026-11-02 |
+| P5 | medio | Release 0.9.98: tag, pacotes de todos os sistemas e merge `rev` -> `master` (so com pedido explicito; build de teste novo fica para depois) | infra | ABERTO | `docs/release-notes-v0.9.98.md`; pacote Windows de teste em 547c7c5 ainda se identifica 0.9.20 |
+| P30 | medio | Validar nos hosts nativos os pacotes Debian e macOS com FTS5 (`--check-fts5`) | externo | ABERTO | scripts `package-debian.sh` e `package-macos.sh` ja exigem |
+| P9 | medio | Desempenho do rescan de 437 planilhas (~3 min); medir antes de otimizar | produto | ABERTO | runs de paridade 2026-11-02: 2m52s a 3m03s |
+| P29 | medio | Tamanho do indice de busca (~127 MB para 46 mil SSAs): avaliar menos colunas ou `detail` menor sem perder resultado | infra | ABERTO | medicao 2026-11-02 |
+| P18 | medio | Indicadores e banco em WAL confirmam em arquivos separados; interrupcao pode deixar o analytics uma importacao atras | infra | ABERTO | `SqliteActivityAnalyticsProjection.h:29` |
+| P20 | medio | Desempate de linhas equivalentes e escolha de `valores_originais`: C++ escolhe por campo, Python pela linha inteira (nao aparece nos dados reais) | produto | ABERTO | `SsaImportGroup.cpp:46`, `:52`, `:68` |
+| P22 | medio | Windows CI: teste QML diferente encerra sem saida de vez em quando (diagnostico existe, causa nao) | teste | ABERTO | `.github/workflows/ci.yml:193` |
+| P33 | medio | Atualizacao SAM com 8 nucleos ocupados artificialmente: o filho leva >10 s so para iniciar (producao usa 180 s) | teste | ABERTO | notas P2 abaixo |
+| P19 | medio | Aviso de SSA reaberta emitido antes de um rollback continua no log; definir e testar o comportamento | teste | ABERTO | `SqliteSsaImportWriter.cpp:946`, `:1025` |
+| P23 | medio | Prova em share real Windows/UNC/SMB (importacao, consolidacao, grafo) | externo | ABERTO | teste opt-in `SpreadsheetImportWorkflowPortTests.cpp` (UNC) |
+| P26 | medio | Evidencia atual de pipeline GitLab executado e aceito (historico de quota) | externo | ABERTO | secao "Gate completo depois da prova real" |
+| P11 | longo | Pacote Arch de volta ao release (RELEASE-ARCH) | infra | ABERTO | secao "Build e desempenho v0.9.16" |
+| P12 | longo | Teste automatico de paridade Python x C++ no CI (dump_db2 dos dois apps) | teste | ABERTO | harness local `run_s3.sh` / `round.sh` |
+| P13 | longo | L6 (LIMIT/OFFSET tipados), L7 (`SELECT *` nos detalhes), UX-TABLE (linhas grossas) | produto | ABERTO | `SqlQueryBuilder.h:15`, `SqlQueryBuilder.cpp:289`, `:375` |
+| P24 | longo | Relatorio SAM "SSAs Legadas" continua ignorado; decidir se importa | decisao | ABERTO | teste "ignored legacy SAM report" |
+| P27 | longo | Tipografia e controles em DPI real Windows/Linux, HiDPI e fontes grandes | externo | ABERTO | prova offscreen nao substitui monitor real |
+| P25 | longo | Profiling valido do prefetch com carga SQLite real | teste | ABERTO | secao "Riscos estruturais" |
+| P21 | longo | Remover o controle antigo de categoria/savepoint do writer sem mudar contagens | infra | ABERTO | `SqliteSsaImportWriter.cpp:938`, `:989`, `:1219` |
+
+### Entregue
+
+| ID | Item | Commit | Evidencia |
+|---|---|---|---|
+| P0 | Paridade do banco com o Python (S1a-S4, R7) | 91a068f | dump_db2 identico em 40 e 437 |
+| P1, P1b | Falha total das derivadas no rescan completo e critica; falha parcial loga as arestas descartadas | [P1] [P1b] | testes de rescan/derivadas |
+| P2, P2b | Testes instaveis sob `-j 6` (SAM, details, progress); falso FailedToStop do SAM sob carga | [P2] [P2b] | notas P2 abaixo |
+| P3 | Riscos de importacao: fonte alterada apos o plano, junction, ordem das abas, >64 arquivos | [P3ab] [P3c] [P3d] | testes com sabotagem |
+| P4 | Importar banco leva o `.analytics.db` | [P4] 0c9aa26 | teste DataSetupPort |
+| P6 | Rescan completo conta mudancas contra o banco anterior (B2); A5/B4 iguais ao Python | [P6] bb773e3 | 46.087 SSAs iguais no rescan real |
+| P7 | Eventos hierarquicos: marcador Unicode, marcador estrutural, payload legado, SSA fracionaria | [P7] 9c79f8a | banco identico em bordas, 40, 437 |
+| P8 | Uma `executeSqlScript`; parse duplicado do nome do arquivo removido | [P8] 8048999 | suite completa |
+| P10 (P17 no Python) | Busca geral com indice FTS5 em `<stem>.search.db`; SQLite com FTS5 em todos os pacotes | [P10] 16aff16, 547c7c5 | exportacoes identicas; CLI 619->290 ms |
+| P14 | Fidelidade do banco: U1 (planilha identica arquivada), U2 (erro do Excel como texto), U3 (sem data emprestada), R8 (linha invalida nao recusa a planilha), P13-Python (so vazio e NULL) | 9075d36, 369ba37, 0e56b15 | cmp nas duas sessoes: bordas, bordas_deriv, 40, 437 |
+| P16 | Rotulos de derivadas digitados como `nan`/`None` ficam texto | [P16] 80c4bdb | teste com sabotagem |
+| - | Versao 0.9.98 e docs de release | este commit | `CHANGELOG.md`, `docs/release-notes-v0.9.98.md` |
+
+### Mapa dos marcadores antigos (2026-11-02)
+
+- RESOLVIDOS: eventos S3 (P7), copia do analytics (P4), tres `executeSql` (P8), normalizacao de
+  datas/metadados/contadores (c35d2f7, 89a09c6, 7bf1e32, 3308a6a), B2/B3/R7/>64/ordem das abas/
+  summaryIndex/junction (P6, P14, aa1cfb6, 7ca2472, 533d8bf, 0c20463), sincronizacao completa de
+  derivadas (e57e6e3, e588f78, e542db4), L2/FTS5 (P10).
+- OBSOLETOS: limpar dados e analytics (apaga so linhas que os graficos nao contam), A5/B4 (igual ao
+  Python), journal/analytics em rodada sem mudanca (custo vai para o P9), premissa de arquivos reais
+  ausentes de `numero_desvios`, DMG ausente (release 0da2771), decisao antiga de NULL/fallback
+  (substituida pelo P14).
+- VIRARAM LINHAS DA FILA: WAL analytics -> P18; aviso apos rollback -> P19; desempate e
+  `valores_originais` -> P20; categoria/savepoint -> P21; Windows CI -> P22; Windows/UNC/SMB (5
+  ocorrencias) -> P23; SAM legado -> P24; profiling do prefetch -> P25; pipeline GitLab -> P26;
+  DPI real -> P27; L6/L7/UX-TABLE -> P13; RELEASE-ARCH -> P11.
 
 Notas P2 (2026-11-01):
 - ssa_qt_sam_refresh_tests: o filho criava o sentinela e so depois gravava o PID; sob carga o

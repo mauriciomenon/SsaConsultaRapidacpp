@@ -1,5 +1,25 @@
 # Status Da Rodada
 
+## Fidelidade do banco, FTS5 e versao 0.9.98 (branch `rev`) - 2026-11-01/02
+
+- **Versao 0.9.98** (`PROJECT_VERSION`); sem tag, sem release publicado (P5 so com pedido
+  explicito). Notas: `docs/release-notes-v0.9.98.md`.
+- Entregas, todas em GitHub e GitLab, mesmo hash nos dois clones locais:
+  P8 `8048999`, P6 `bb773e3`, U1 `9075d36`, R8/U3 `369ba37`, P13 `0e56b15`, P16 `80c4bdb`,
+  P7 `9c79f8a`, P10 (FTS5) `16aff16`, teste `547c7c5`.
+- Banco identico ao Python (cmp feito nas duas sessoes) em docs_bordas, docs_bordas_deriv,
+  40 e 437 planilhas. Suite Debug 862/862.
+- **Build de teste Windows** (nao publicado), gerado por `scripts/package-windows.ps1` no clone
+  `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp` em `547c7c5`, 870/870 testes Release,
+  SQLite 3.53.3 com FTS5. Identifica-se como 0.9.20 (gerado antes da troca de versao):
+  - `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\ssa_consulta_rapida_cpp-0.9.20-547c7c5025fe-windows-amd64-msvc-installer.exe`
+  - `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\ssa_consulta_rapida_cpp-0.9.20-547c7c5025fe-windows-amd64-msvc.exe`
+  - `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\ssa_consulta_rapida_cpp-0.9.20-547c7c5025fe-windows-amd64-msvc.zip`
+  - `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\ssa_consulta_rapida_cpp-0.9.20-547c7c5025fe-windows-amd64-msvc-standalone\`
+- Dependencia: Windows passa a usar `vcpkg install sqlite3[fts5]:<triplet>` (local, CI e
+  release); Debian e macOS conferem `--check-fts5` no empacotamento.
+- Pendencias: tabela "Plano ativo" do `RECOVERY_BACKLOG.md` (consolidada nesta rodada).
+
 ## Release v0.9.20 e sincronizacao de derivadas S1-S2 (branch `rev`) - 2026-10-26
 
 - **Release publicado**: https://github.com/mauriciomenon/SsaConsultaRapidacpp/releases/tag/v0.9.20

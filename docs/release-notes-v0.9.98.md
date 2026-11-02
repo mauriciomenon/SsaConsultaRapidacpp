@@ -1,0 +1,64 @@
+# Release notes v0.9.98
+
+Versao de `PROJECT_VERSION` em `CMakeLists.txt`. Sem tag e sem pacote publicado ainda:
+a publicacao (tag, pacotes de todos os sistemas e merge de `rev` em `master`) e o item P5
+do `RECOVERY_BACKLOG.md` e so acontece com pedido explicito. A lista completa de mudancas
+para o usuario esta no `CHANGELOG.md`, secao 0.9.98.
+
+## Entregas desde 0.9.20
+
+- Banco identico ao do app Python: o mesmo schema, as mesmas linhas e os mesmos valores em
+  todas as tabelas (inclusive `ssa_event_records` e as tabelas de derivadas). Comparado
+  byte a byte com `dump_db2` nas 40 e nas 437 planilhas reais e nas planilhas de borda.
+- Fidelidade do banco (decisoes do usuario, iguais nos dois apps):
+  - uma linha invalida nao recusa mais a planilha; so cai a linha sem numero de SSA valido;
+  - campo invalido (data, semana, numero) fica vazio, com o texto original em
+    `valores_originais`;
+  - a data de cadastro nao e mais copiada de outras colunas;
+  - so a celula vazia vira vazio; `-`, `N/A`, `NULL`, `nan` digitados ficam como texto,
+    inclusive nos rotulos de derivadas;
+  - celula de erro do Excel (`#N/A`, `#REF!`) fica gravada como o texto do erro;
+  - planilha identica a uma ja arquivada com o mesmo nome sai de `docs_entrada` sem virar
+    `nome__1`.
+- Logs por planilha, no mesmo formato do Python, com a aba e a linha de cada linha
+  descartada e de cada campo invalido.
+- Reescaneamento completo: o resumo conta como novas so as SSAs que nao existiam antes.
+- Busca geral mais rapida com indice FTS5 (`<banco>.search.db`, descartavel). Resultados
+  identicos aos de antes; o SQLite com FTS5 vai em todos os pacotes (Windows, Debian,
+  macOS) e o empacotamento falha sem ele.
+- Graficos de atividade num arquivo proprio (`<banco>.analytics.db`); a configuracao
+  inicial "Importar banco" leva junto esse historico.
+- Importacao mais segura: planilha alterada depois de lida nao e arquivada; uma pasta
+  `processadas` trocada por atalho (junction) nao leva arquivos para fora da pasta de
+  entrada; cada planilha e lida uma unica vez.
+- Atualizacao SAM: sem falso "falha ao encerrar" em maquina lenta.
+
+## Validacao local (Windows 11 amd64, MSVC, Qt 6.11.2)
+
+- Suite completa Debug (`ctest -j 6`): 862/862 em `16aff16`.
+- Pacote de teste Windows (script oficial `scripts/package-windows.ps1`, preset `release`,
+  no clone `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp`, commit `547c7c5`): 870/870 testes
+  e `--check-fts5` = SQLite 3.53.3 com FTS5 trigram. O pacote foi gerado antes da troca de
+  versao e por isso se identifica como 0.9.20; o proximo build ja sai como 0.9.98.
+- Busca com e sem indice num banco real de 46.087 SSAs: exportacoes identicas (SHA-256);
+  CLI 619 -> 290 ms, 589 -> 240 ms, 276 -> 158 ms.
+- CI GitHub (`ci` e `codeql`) verde ate `0e56b15`; commits seguintes conferidos no fim da
+  rodada em `ROUND_STATUS.md`.
+
+## Pacote de teste gerado (nao publicado)
+
+Pasta: `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\`
+
+- Instalador: `ssa_consulta_rapida_cpp-0.9.20-547c7c5025fe-windows-amd64-msvc-installer.exe`
+- Portatil: `ssa_consulta_rapida_cpp-0.9.20-547c7c5025fe-windows-amd64-msvc.exe`
+- ZIP: `ssa_consulta_rapida_cpp-0.9.20-547c7c5025fe-windows-amd64-msvc.zip`
+- Avulso: `ssa_consulta_rapida_cpp-0.9.20-547c7c5025fe-windows-amd64-msvc-standalone\`
+- `SHA256SUMS` e `release.json` na mesma pasta.
+
+## Limites
+
+- Pacotes Debian e macOS ainda nao gerados nos proprios hosts com o FTS5.
+- A CLI encerra antes de montar o indice de busca; na CLI a busca usa sempre o caminho
+  antigo (a GUI monta o indice).
+- O indice de busca ocupa cerca de 127 MB para 46 mil SSAs.
+- Pendencias abertas: tabela "Plano ativo" em `RECOVERY_BACKLOG.md`.

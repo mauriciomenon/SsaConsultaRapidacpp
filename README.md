@@ -37,7 +37,7 @@ Para manter o schottge registrado mas desativado, adicionar em
 `# pushurl = git@github-schottge:schottge-menon/ssa_consulta_rapida_cpp.git`.
 Tirar o `# ` reativa a publicacao.
 
-Versao corrente do projeto: **0.9.20** (`PROJECT_VERSION` em
+Versao corrente do projeto: **0.9.98** (`PROJECT_VERSION` em
 `CMakeLists.txt`).
 
 Para transferencia de contexto da v0.9.16 (diagnostico e plano do Wizard
@@ -177,7 +177,7 @@ QT_DIR=/meu/qt ./tools/configure-dev.sh
   e inicializa target x64 ou ARM64 conforme `-Arch`, com o compilador nativo do
   host. Nao e necessario abrir Developer PowerShell manualmente, mesmo com um
   `cl.exe` ja no PATH.
-- Em caso de erro de SQLite, valide `vcpkg install sqlite3:<triplet>` e rode:
+- Em caso de erro de SQLite, valide `vcpkg install "sqlite3[fts5]:<triplet>"` e rode:
 
 ```powershell
 .\tools\configure-dev.ps1 -SQLiteRoot "C:\vcpkg\installed\<triplet>"
@@ -345,7 +345,7 @@ O comando `pacman` e a politica Qt 6.11.x de Arch/Artix estao em
 
 - Instale [Visual Studio 2026 ou Build Tools](https://visualstudio.microsoft.com/downloads/)
   com C++ desktop, Qt 6.11.x `msvc2022_64`, CMake, Ninja e vcpkg standalone.
-- Instale SQLite com `vcpkg install sqlite3:x64-windows` ou o triplet do alvo.
+- Instale SQLite com FTS5: `vcpkg install "sqlite3[fts5]:x64-windows"` ou o triplet do alvo.
 - Instale [NSIS](https://nsis.sourceforge.io/Download); `makensis.exe` e
   obrigatorio para o EXE portatil unico e para o instalador.
 - Consulte [packaging/windows/README.md](packaging/windows/README.md) para os
