@@ -12460,6 +12460,8 @@ TEST_CASE("P7 repeated workbook event updates metadata and preserves legacy payl
         REQUIRE(result.ok());
         sqlite3* db = nullptr;
         REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+        // The search index rebuild started by the import reads concurrently, as any reader may.
+        REQUIRE(sqlite3_busy_timeout(db, 5000) == SQLITE_OK);
         if (std::string_view{filename}.find("15-07") != std::string_view::npos) {
             // Python event_key canonicalizes for comparison, but UPDATE preserves raw JSON.
             REQUIRE(
