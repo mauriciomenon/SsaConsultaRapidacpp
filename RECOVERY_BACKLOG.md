@@ -18,7 +18,12 @@ historicas ficam como registro; status so nesta tabela.
 | P28 | curto | Busca pela CLI: o processo encerra antes de montar o indice FTS5, entao a CLI usa sempre o LIKE (resultado correto, mais lento) | produto | ABERTO | P10; a GUI monta o indice |
 | P31 | curto | Log de linha descartada sem numero e sem descricao so sai em aba que nao captura eventos (o Python loga sempre; banco igual) | produto | ABERTO | residuo do P14; `SsaSpreadsheetMapper.cpp` (capturesEvents) |
 | P32 | curto | `ssa_qml_help_about_tests` levou 50 s de 60 s com a CPU saturada | teste | ABERTO | suite 2026-11-02 |
-| P5 | medio | Release 0.9.98: tag, pacotes de todos os sistemas e merge `rev` -> `master` (so com pedido explicito; build de teste novo fica para depois) | infra | ABERTO | `docs/release-notes-v0.9.98.md`; pacote Windows de teste em 547c7c5 ainda se identifica 0.9.20 |
+| P34 | curto | Pesquisa congelada em aba (paridade da "copia temporaria (dados congelados)" do Python): estado + buffer das linhas; filtros so reduzem; limpar volta ao ponto do congelamento e nunca alem; reset explicito volta a pesquisa ao vivo; sem importacao, SAM ou preferencias | produto | EM ANDAMENTO (plano Codex, aguarda aprovacao) | `docs/contracts/frozen-search.md` |
+| P35 | curto | Organizar o ctest por camada: LABELS em todo teste e prefixo `<camada>.` nos casos Catch2 (`ctest -L infra`); hoje `--print-labels` = nenhum | teste | EM ANDAMENTO (Codex, working tree) | `CMakeLists.txt`, `docs/development/build-run-test.md` |
+| P5 | medio | Release 0.9.98: tag, pacotes de todos os sistemas e merge `rev` -> `master` (so com pedido explicito; build de teste novo fica para depois) | infra | ABERTO | `docs/release-notes-v0.9.98.md`; pacote Windows de teste atual: 0.9.98-b27e35560052 (875/875) |
+| P36 | medio | ~14 handlers da fronteira Qt repetem catch(std::exception)/catch(...) quase iguais; unir em um catch(...) com `logAsyncOperationError` | infra | ABERTO | ex-`[QT-BOUNDARY-CATCH-DEDUP]`; b27e355 |
+| P37 | medio | Janela de importacao: validar arrastar/fechar pela barra nativa, troca real de monitor e build macOS/Linux/arm64 | externo | ABERTO | ex-`[QT-BOUNDARY-NATIVE-QA]`; `docs/development/qt-resilience-progress-report.md` |
+| P38 | medio | Scanners no host Windows: semgrep nao inicia (certificados), trufflehog sai 1 sem achado, cppcheck sem compilation database Windows; nao rodaram em b27e355 | infra | ABERTO | ex-`[QT-BOUNDARY-SCANNER-HOST]` |
 | P30 | medio | Validar nos hosts nativos os pacotes Debian e macOS com FTS5 (`--check-fts5`) | externo | ABERTO | scripts `package-debian.sh` e `package-macos.sh` ja exigem |
 | P9 | medio | Desempenho do rescan de 437 planilhas (~3 min); medir antes de otimizar | produto | ABERTO | runs de paridade 2026-11-02: 2m52s a 3m03s |
 | P29 | medio | Tamanho do indice de busca (~127 MB para 46 mil SSAs): avaliar menos colunas ou `detail` menor sem perder resultado | infra | ABERTO | medicao 2026-11-02 |
@@ -36,6 +41,7 @@ historicas ficam como registro; status so nesta tabela.
 | P27 | longo | Tipografia e controles em DPI real Windows/Linux, HiDPI e fontes grandes | externo | ABERTO | prova offscreen nao substitui monitor real |
 | P25 | longo | Profiling valido do prefetch com carga SQLite real | teste | ABERTO | secao "Riscos estruturais" |
 | P21 | longo | Remover o controle antigo de categoria/savepoint do writer sem mudar contagens | infra | ABERTO | `SqliteSsaImportWriter.cpp:938`, `:989`, `:1219` |
+| P39 | longo | Teste deterministico de erro do indice FTS depois do stop, se surgir um ponto de sincronizacao no worker | teste | ABERTO | ex-`[QT-INDEX-LATE-ERROR-TEST]` |
 
 ### Entregue
 
@@ -52,6 +58,7 @@ historicas ficam como registro; status so nesta tabela.
 | P10 (P17 no Python) | Busca geral com indice FTS5 em `<stem>.search.db`; SQLite com FTS5 em todos os pacotes | [P10] 16aff16, 547c7c5 | exportacoes identicas; CLI 619->290 ms |
 | P14 | Fidelidade do banco: U1 (planilha identica arquivada), U2 (erro do Excel como texto), U3 (sem data emprestada), R8 (linha invalida nao recusa a planilha), P13-Python (so vazio e NULL) | 9075d36, 369ba37, 0e56b15 | cmp nas duas sessoes: bordas, bordas_deriv, 40, 437 |
 | P16 | Rotulos de derivadas digitados como `nan`/`None` ficam texto | [P16] 80c4bdb | teste com sabotagem |
+| - | Erros na fronteira Qt nao fecham o app; janela de importacao nao modal com relatorio em tabela; derivadas sem `[IGNORADO]`; detalhes com `valores_originais` nao fecham o app | 4bee66c, 38ba8a3, b27e355 | pacote 0.9.98-b27e35560052: 875/875; banco real: derivadas `ignored=0` |
 | - | Versao 0.9.98 e docs de release | este commit | `CHANGELOG.md`, `docs/release-notes-v0.9.98.md` |
 
 ### Mapa dos marcadores antigos (2026-11-02)
@@ -2006,22 +2013,22 @@ Matriz completa de acertos, adicoes, erros e ordem de execucao:
 
 ## 2026-11-02 - Qt boundary and progress validation follow-up
 
-- [PENDING] [QT-BOUNDARY-NATIVE-QA] Exercise native title-bar dragging/close and
+- [P37] Exercise native title-bar dragging/close and
   real multi-monitor transitions, then rebuild on macOS/Linux/arm64. Windows
   offscreen geometry, reserved top/left workareas, frame containment, background
   progress and report reopening passed. See
   `docs/development/qt-resilience-progress-report.md` for exact local evidence.
-- [PENDING] [QT-BOUNDARY-SCANNER-HOST] Repair Semgrep certificate-store startup
+- [P38] Repair Semgrep certificate-store startup
   failure and investigate TruffleHog exit 1 without findings. Adapt the existing
   cppcheck pre-commit path to the canonical Windows compilation database in a
   dedicated configuration change. Native cppcheck currently reports noreturn
   false positives and existing style/performance findings; no suppression or
   scanner configuration was added in this slice.
-- [PENDING] [QT-INDEX-LATE-ERROR-TEST] If an index-worker synchronization seam is
+- [P39] If an index-worker synchronization seam is
   introduced for another requirement, add deterministic failure-after-stop
   ordering coverage. This slice logs real errors independently of the stop token;
   current tests cover rebuild failure/retry and cancellation separately.
-- [PENDING] [QT-BOUNDARY-CATCH-DEDUP] About 14 boundary handlers repeat a
+- [P36] About 14 boundary handlers repeat a
   catch(std::exception)/catch(...) pair with near-identical bodies ("Falha" vs
   "Falha interna"). Collapse each into one catch(...) that calls
   logAsyncOperationError(context, std::current_exception()); update the tests

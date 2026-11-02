@@ -1,5 +1,18 @@
 # Status Da Rodada
 
+## Fronteira Qt, janela de importacao e derivadas (branch `rev`) - 2026-11-02
+
+- Entregas em GitHub e GitLab (mesmo hash, `~\gitlab` atualizado): `4bee66c` detalhes com
+  `valores_originais` nao fecham o app; `38ba8a3` derivadas sem `[IGNORADO]`; `b27e355` erros na
+  fronteira Qt nao fecham o app e janela de importacao nao modal com relatorio em tabela.
+- Validado: banco real copiado, derivadas `ignored=0` (antes 3); suite Release do pacote 875/875.
+- **Build de teste Windows** 0.9.98-b27e35560052 (nao publicado), em
+  `C:\Users\mauri\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\`:
+  `...-installer.exe`, `...-msvc.exe`, `...-msvc.zip`, `...-standalone\`.
+- Em andamento: P35 (ctest por camada, Codex) e P34 (pesquisa congelada em aba; contrato em
+  `docs/contracts/frozen-search.md`, plano aguarda aprovacao).
+- Nao rodaram nesta rodada: semgrep e cppcheck (P38).
+
 ## Fidelidade do banco, FTS5 e versao 0.9.98 (branch `rev`) - 2026-11-01/02
 
 - **Versao 0.9.98** (`PROJECT_VERSION`); sem tag, sem release publicado (P5 so com pedido
