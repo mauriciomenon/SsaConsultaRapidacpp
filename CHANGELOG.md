@@ -6,6 +6,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Adicionado
 
+- Busca geral mais rapida: um indice de texto (`<banco>.search.db`, ao lado do banco) e
+  montado em segundo plano depois de cada importacao. Os resultados sao os mesmos de antes;
+  enquanto o indice nao esta pronto, a busca usa o caminho antigo. O arquivo pode ser
+  apagado a qualquer momento e ocupa cerca de 130 MB para 46 mil SSAs.
 - Banco: coluna interna `valores_originais` (JSON) guarda o valor original das celulas
   cujo valor gravado foi transformado (espacos, datas, numeros, marcadores de vazio),
   no mesmo formato do Python. Nao aparece na tela; mudanca so no original nao grava.

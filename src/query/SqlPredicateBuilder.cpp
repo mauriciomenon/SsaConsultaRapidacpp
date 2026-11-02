@@ -1,15 +1,17 @@
 #include "query/SqlPredicateBuilder.h"
 
 #include "query/AdvancedFilterSqlCompiler.h"
+#include "query/SqlQueryText.h"
 #include "query/TextFilterSqlCompiler.h"
 
+#include <algorithm>
 #include <sstream>
 #include <utility>
 
 namespace ssa::query {
 
-    SqlPredicateBuilder::SqlPredicateBuilder(std::string tableName)
-        : tableName_(std::move(tableName)) {}
+    SqlPredicateBuilder::SqlPredicateBuilder(std::string tableName, const bool searchIndexAvailable)
+        : tableName_(std::move(tableName)), searchIndexAvailable_(searchIndexAvailable) {}
 
     SqlWhereClause SqlPredicateBuilder::build(const SearchExpression& expression,
                                               const domain::SsaFilterExpression& filter) const {
@@ -19,6 +21,29 @@ namespace ssa::query {
         const TextFilterSqlCompiler textFilters;
         const AdvancedFilterSqlCompiler advancedFilters{tableName_};
 
+        if (searchIndexAvailable_) {
+            for (const auto& term : expression.requiredTerms) {
+                if (term.negated || term.mode != domain::MatchMode::Contains ||
+                    term.text.size() < 3 || !std::ranges::all_of(term.text, [](unsigned char ch) {
+                        return ch > 0 && ch < 0x80;
+                    })) {
+                    continue;
+                }
+                std::string phrase = "\"";
+                for (const char ch : term.text) {
+                    phrase += ch;
+                    if (ch == '"') {
+                        phrase += '"';
+                    }
+                }
+                phrase += '"';
+                appendSqlAndSeparator(where, hasCondition);
+                where << quoteTableIdentifier(tableName_) << ".\"id\" IN "
+                      << "(SELECT rowid FROM search.ssa_fts WHERE ssa_fts MATCH ?)";
+                clause.bindings.push_back(std::move(phrase));
+                hasCondition = true;
+            }
+        }
         textFilters.appendGeneralSearch(where, clause.bindings, expression, hasCondition);
         textFilters.appendColumnSearch(where, clause.bindings, filter, hasCondition);
         textFilters.appendQuickSector(where, clause.bindings, filter, hasCondition);

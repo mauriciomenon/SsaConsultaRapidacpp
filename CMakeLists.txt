@@ -174,6 +174,7 @@ add_library(
   src/infra/sqlite/SqliteSsaEventRecordWriter.cpp
   src/infra/sqlite/SqliteSsaImportWriter.cpp
   src/infra/sqlite/SqliteSsaRepository.cpp
+  src/infra/sqlite/SqliteSearchIndex.cpp
   src/infra/preferences/JsonUserPreferencesStore.cpp
   src/infra/preferences/JsonFilterPresetStore.cpp
   src/infra/preferences/FilterPreferencesJsonCodec.cpp
@@ -638,7 +639,8 @@ if(SSA_BUILD_TESTS)
     tests/integration/SsaSpreadsheetHeaderCatalogTests.cpp
     tests/integration/XlsxWorkbookReaderTests.cpp
     tests/integration/SqliteDatabaseValidatorTests.cpp
-    tests/integration/SqliteRepositoryTests.cpp)
+    tests/integration/SqliteRepositoryTests.cpp
+    tests/integration/SqliteSearchIndexTests.cpp)
   target_link_libraries(
     ssa_integration_tests PRIVATE ssa_application ssa_infra ssa_platform
                                   Catch2::Catch2WithMain)

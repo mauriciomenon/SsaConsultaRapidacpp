@@ -171,11 +171,11 @@ jobs:
           path: |
             C:\Users\runneradmin\.cache\vcpkg
             C:\vcpkg\installed
-          key: ${{ runner.os }}-vcpkg-sqlite3-x64-windows
+          key: ${{ runner.os }}-vcpkg-sqlite3-fts5-x64-windows
           restore-keys: |
-            ${{ runner.os }}-vcpkg-
+            ${{ runner.os }}-vcpkg-sqlite3-fts5-
       - name: Install SQLite via vcpkg
-        run: vcpkg install sqlite3:x64-windows
+        run: vcpkg install sqlite3[fts5]:x64-windows
       - name: Configure
         run: |
           cmake --preset dev `

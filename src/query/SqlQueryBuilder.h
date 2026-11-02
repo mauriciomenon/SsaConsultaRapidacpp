@@ -26,7 +26,8 @@ namespace ssa::query {
 
     class SqlQueryBuilder final {
       public:
-        explicit SqlQueryBuilder(std::string tableName = "ssa_table");
+        explicit SqlQueryBuilder(std::string tableName = "ssa_table",
+                                 bool searchIndexAvailable = false);
 
         [[nodiscard]] SqlPageQueries build(const domain::SsaPageRequest& request) const;
         [[nodiscard]] SqlPageQueries build(const domain::SsaPageRequest& request,

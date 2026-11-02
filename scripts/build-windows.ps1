@@ -71,6 +71,9 @@ Defaults:
 Explicit options can be used through:
   .\scripts\build-windows.ps1 -Toolchain <auto|msvc|llvm|mingw|llvm-mingw> [-Arch <amd64|arm64>] [-Preset <preset>] [-QtDir <qt-dir>] [-QtRoot <root>] [-QtSubdir <kit>] [-SQLiteRoot <path>] [-Target <target>] [-CmakeExtraArgs <args>]
 
+SQLite prerequisite (vcpkg classic mode):
+  vcpkg install sqlite3[fts5]:<x64-windows|arm64-windows>
+
 Toolchain examples:
   .\build-windows.ps1 -Toolchain mingw
   .\build-windows.ps1 -Toolchain llvm

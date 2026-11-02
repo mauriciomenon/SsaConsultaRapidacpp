@@ -832,7 +832,8 @@ namespace ssa::infra::importing {
                   stagingOwnerFor(databasePath_)),
           consolidator_(inputFolder_), synchronization_(std::move(synchronization)),
           writer_(sqlite::SqliteSsaImportWriterAccess{}, databasePath_, std::move(columns),
-                  "ssa_table", {.busyEntered = synchronization_.writerBusyEntered}) {
+                  "ssa_table", {.busyEntered = synchronization_.writerBusyEntered}),
+          searchIndex_(databasePath_) {
         if (const auto resolved = resolvedImportFolder(inputFolder_, importLockPathDiagnostic_)) {
             inputFolder_ = *resolved;
             importLockPath_ = inputFolder_.parent_path() / ".ssa_import.lock";
@@ -977,6 +978,10 @@ namespace ssa::infra::importing {
         const ports::ImportExternalFilesRequest& request, const std::stop_token stopToken) {
         const ProgressContext globalProgress{&request.progress, 0, request.files.size(), 0, false};
         const auto complete = [&](ports::WorkflowResult&& result) {
+            if (result.ok() || (result.importSummary && (result.importSummary->inserts > 0 ||
+                                                         result.importSummary->updates > 0))) {
+                searchIndex_.requestRebuild();
+            }
             const auto level = result.ok() ? result.warning
                                                  ? ports::WorkflowProgressLevel::Warning
                                                  : ports::WorkflowProgressLevel::Information
@@ -1217,13 +1222,21 @@ namespace ssa::infra::importing {
                 staging.rejectionReason = "sam_staging_incomplete";
             }
         }
-        return importDiscoveredFiles(staging, false, stopToken, execution, &request.artifacts);
+        auto result =
+            importDiscoveredFiles(staging, false, stopToken, execution, &request.artifacts);
+        if (result.ok()) {
+            searchIndex_.requestRebuild();
+        }
+        return result;
     }
 
     ports::WorkflowResult SpreadsheetImportWorkflowPort::rescan(const ports::RescanRequest& request,
                                                                 const std::stop_token stopToken) {
         ProgressContext progress{&request.progress, 0, 0, 1, true};
         auto result = rescanInternal(request, stopToken, progress);
+        if (result.ok()) {
+            searchIndex_.requestRebuild();
+        }
         const auto level = result.ok() ? result.warning ? ports::WorkflowProgressLevel::Warning
                                                         : ports::WorkflowProgressLevel::Information
                            : result.status == ports::WorkflowStatus::Canceled

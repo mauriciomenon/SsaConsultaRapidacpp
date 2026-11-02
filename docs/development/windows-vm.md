@@ -17,8 +17,10 @@ host do `AGENTS.md` continua valendo: nada de Windows a partir do WSL.
 - Visual Studio com as ferramentas VC da arquitetura do host. Os scripts abrem o
   Developer PowerShell sozinhos e usam o compilador nativo do host.
 - Qt `msvc2022_64` (amd64) ou `msvc2022_arm64` (arm64) em `C:\Qt`.
-- SQLite pelo vcpkg do usuario: `vcpkg install sqlite3:<arm64-windows|x64-windows>`
+- SQLite com FTS5 pelo vcpkg classic mode: `vcpkg install sqlite3[fts5]:<arm64-windows|x64-windows>`
   e `-SQLiteRoot "$env:LOCALAPPDATA\vcpkg\installed\<triplet>"`.
+  O empacotamento executa `ssa_consulta_rapida_cli --check-fts5` e exige FTS5/trigram
+  na mesma `sqlite3.dll` copiada para ZIP e instalador.
 - NSIS para o pacote (`winget install --id NSIS.NSIS -e`).
 - Pester 5 so para os testes PowerShell, salvo numa pasta temporaria
   (`Save-PSResource -Name Pester -Path $env:TEMP\ssa_modules`), sem instalar no
