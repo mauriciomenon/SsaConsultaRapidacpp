@@ -9,7 +9,7 @@
 - **Build de teste Windows** 0.9.98-b27e35560052 (nao publicado), em
   `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\`:
   `...-installer.exe`, `...-msvc.exe`, `...-msvc.zip`, `...-standalone\`.
-- Em andamento: P35 (ctest por camada, Codex) e P34 (pesquisa congelada em aba; contrato em
+- P35 ctest por camada entregue em `117ca8e` (`ctest -L infra`). Em andamento: P34 (pesquisa congelada em aba; contrato em
   `docs/contracts/frozen-search.md`, plano aguarda aprovacao).
 - Nao rodaram nesta rodada: semgrep e cppcheck (P38).
 
