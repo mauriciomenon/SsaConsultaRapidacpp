@@ -53,6 +53,8 @@ namespace ssa::ports {
         bool consolidated = false;
         bool noSurvivor = false;
         std::string reason;
+        // Cause behind a failed or rejected file (e.g. the reader error); empty otherwise.
+        std::string detail;
         // Local "yyyy-MM-dd HH:mm:ss" of the source file; empty when the file was not staged.
         std::string sourceModified;
         std::uintmax_t sizeBytes = 0;

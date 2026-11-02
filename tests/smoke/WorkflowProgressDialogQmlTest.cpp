@@ -602,6 +602,22 @@ ApplicationWindow {
                     closeButton->property("width").toReal());
             QVERIFY(exportButton->property("height").toReal() <
                     closeButton->property("height").toReal());
+            auto* copyButton = harness.find("workflowProgressCopyButton");
+            QVERIFY(copyButton);
+            QCOMPARE(copyButton->property("text").toString(), QStringLiteral("Copiar"));
+            QSignalSpy copied(harness.window, SIGNAL(copyTextRequested(QString)));
+            QVERIFY(QMetaObject::invokeMethod(copyButton, "clicked"));
+            QCOMPARE(copied.count(), 1);
+            QCOMPARE(copied.at(0).at(0).toString(), harness.report());
+            bool sawIssueLine = false;
+            for (auto* item : visibleItems(harness.window->contentItem())) {
+                if (item->objectName() == QStringLiteral("workflowProgressIssueLine")) {
+                    sawIssueLine = true;
+                    QVERIFY(item->property("readOnly").toBool());
+                    QVERIFY(item->property("selectByMouse").toBool());
+                }
+            }
+            QVERIFY(sawIssueLine);
             auto* saveDialog = harness.find("workflowProgressSaveDialog");
             QVERIFY(saveDialog);
             QCOMPARE(saveDialog->property("selectedFile").toUrl(), workflow.suggestedReportUrl);
@@ -642,6 +658,15 @@ ApplicationWindow {
             QVERIFY(scrollBar);
             QCOMPARE(scrollBar->property("policy").toInt(),
                      static_cast<int>(Qt::ScrollBarAlwaysOn));
+            bool sawLogLine = false;
+            for (auto* item : visibleItems(harness.window->contentItem())) {
+                if (item->objectName() == QStringLiteral("workflowProgressLogLine")) {
+                    sawLogLine = true;
+                    QVERIFY(item->property("readOnly").toBool());
+                    QVERIFY(item->property("selectByMouse").toBool());
+                }
+            }
+            QVERIFY(sawLogLine);
         }
 
         void real_view_model_maps_status_counters_errors_and_export() {

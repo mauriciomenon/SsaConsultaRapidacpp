@@ -1686,6 +1686,7 @@ namespace ssa::infra::importing {
             fileResult.status = operationalFailure ? ports::ImportFileStatus::Failed
                                                    : ports::ImportFileStatus::Rejected;
             fileResult.reason = std::string{reason};
+            fileResult.detail = std::string{detail};
             importSummary.validRows -= fileResult.validRows;
             importSummary.inserts -= fileResult.inserts;
             importSummary.updates -= fileResult.updates;
