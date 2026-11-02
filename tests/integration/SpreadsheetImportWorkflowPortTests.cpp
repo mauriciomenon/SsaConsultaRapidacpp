@@ -4096,6 +4096,46 @@ namespace {
     }
 } // namespace
 
+TEST_CASE("full rescan reports changes against the database it replaces") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto pair = writeDailyWorkbooks(tempDir, "Second edited");
+    const auto inputDirectory = pair.root / "docs_entrada";
+    const auto dbPath = pair.root / "data" / "ssas.db";
+    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
+                                                              importColumns());
+    REQUIRE(port.importExternalFiles({.files = {pair.older}}).importSummary->inserts == 3);
+
+    // The rebuilt table writes every row again; the report counts what the user would see.
+    const auto unchanged = port.rescan({ssa::ports::RescanMode::Full});
+    INFO(unchanged.message);
+    INFO(unchanged.diagnostic);
+    REQUIRE(unchanged.status == ssa::ports::WorkflowStatus::Succeeded);
+    CHECK(unchanged.importSummary->inserts == 0);
+    CHECK(unchanged.importSummary->updates == 0);
+    CHECK(unchanged.importSummary->verified == 0);
+    CHECK(unchanged.importSummary->unchangedRows == 3);
+    CHECK(unchanged.message.find(" ssa_inserted=0 ssa_updated=0 ssa_verified=0 ssa_unchanged=3") !=
+          std::string::npos);
+
+    // Newer export: 202600602 edited, the other two only change source; plus one new SSA.
+    std::filesystem::copy_file(pair.newer, inputDirectory / pair.newer.filename());
+    writeWorkbook(
+        inputDirectory / "SSA_21-10-2026_0900AM.xlsx",
+        row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
+                inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")}) +
+            row(2, {inlineCell("A2", "202600604"), inlineCell("B2", "APV"),
+                    inlineCell("C2", "Fourth"), inlineCell("D2", "2026-10-02")}));
+    const auto changed = port.rescan({ssa::ports::RescanMode::Full});
+    INFO(changed.message);
+    INFO(changed.diagnostic);
+    REQUIRE(changed.status == ssa::ports::WorkflowStatus::Succeeded);
+    CHECK(changed.importSummary->inserts == 1);
+    CHECK(changed.importSummary->updates == 1);
+    CHECK(changed.importSummary->verified == 2);
+    CHECK(changed.importSummary->unchangedRows == 0);
+}
+
 TEST_CASE("external import counts metadata-only changes as verified rows") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());

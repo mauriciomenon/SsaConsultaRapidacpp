@@ -88,6 +88,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Reescaneamento completo: o resumo conta como novas so as SSAs que nao existiam no banco
+  anterior; as que nao mudaram aparecem como iguais, e as que so mudaram de planilha de
+  origem, como verificadas (antes todas apareciam como novas).
 - Configuracao inicial: "Importar banco" leva junto o historico de analytics do banco
   de origem (arquivo `.analytics.db`), em vez de comecar o historico do zero.
 - Atualizacao SAM: o encerramento de um processo nao e mais dado como falho quando o

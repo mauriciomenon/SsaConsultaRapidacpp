@@ -93,6 +93,11 @@ namespace ssa::domain {
         // Field equality used by merging and the repeated-row diagnostic gate.
         [[nodiscard]] static bool sameValue(std::string_view key, const std::string& left,
                                             const std::string& right);
+        enum class StoredChange { Unchanged, Verified, Updated };
+        // A stored row against its previous version, with the merge comparison: Updated when a
+        // business field differs, Verified when only source metadata does.
+        [[nodiscard]] static StoredChange classifyChange(const Values& previous,
+                                                         const Values& current);
         // An open row dated after a terminal (STE/SCA) one: a stale file or a wrong date.
         [[nodiscard]] static bool isOpenAfterTerminal(const Values& open, const Values& terminal);
         [[nodiscard]] static SourceProfile classifySourceProfile(const std::string& filename);

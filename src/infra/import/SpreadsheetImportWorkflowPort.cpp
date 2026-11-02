@@ -12,6 +12,7 @@
 #include "infra/sqlite/SqliteDatabaseWriteLock.h"
 #include "infra/sqlite/SqliteDerivadasSync.h"
 #include "infra/sqlite/SqliteProgressHandler.h"
+#include "infra/sqlite/SqliteRescanChangeClassifier.h"
 #include "ports/OperationError.h"
 #include "qt/FilesystemPath.h"
 
@@ -1385,6 +1386,21 @@ namespace ssa::infra::importing {
                     canceledPlan ? ports::ImportFileStatus::Canceled
                                  : ports::ImportFileStatus::Failed,
                     &*result.importSummary);
+            }
+            if (replaceAll) {
+                // Report what changed for the user, not that the rebuilt table was rewritten.
+                if (const auto changes = sqlite::classifyRescanChanges(
+                        databasePath_, workingDatabase, "ssa_table", stopToken)) {
+                    auto& summary = *result.importSummary;
+                    summary.inserts = changes->inserted;
+                    summary.updates = changes->updated;
+                    summary.verified = changes->verified;
+                    summary.unchangedRows = changes->unchanged;
+                    result.message += " ssa_inserted=" + std::to_string(changes->inserted) +
+                                      " ssa_updated=" + std::to_string(changes->updated) +
+                                      " ssa_verified=" + std::to_string(changes->verified) +
+                                      " ssa_unchanged=" + std::to_string(changes->unchanged);
+                }
             }
             reportProgress(progress, ports::WorkflowProgressStage::PublishingDatabase,
                            ports::WorkflowProgressLevel::Information, progress.totalFiles, 90,
