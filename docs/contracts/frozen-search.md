@@ -1,6 +1,6 @@
 # Contrato: pesquisa congelada em aba (P34)
 
-Status: contrato aprovado pelo dono em 2026-11-02; plano de implementacao em revisao.
+Status: contrato e direcao aprovados pelo dono em 2026-11-02; implementacao apos a janela de importacao.
 
 ## Origem (app Python, `gui/gui_ssa.py`)
 
@@ -24,9 +24,12 @@ Status: contrato aprovado pelo dono em 2026-11-02; plano de implementacao em rev
    no maximo ao ponto do congelamento; nenhuma acao recupera linhas fora do buffer.
 4. Um reset explicito e inequivoco sai do congelamento (fecha a aba e volta a pesquisa ao vivo,
    sem congelamento).
-5. Abas congeladas nunca importam, nunca chamam a SAM e nunca gravam preferencias. Limite de abas
-   igual ao `MAX_WINDOW_COPIES` do Python. Fechar o app ou trocar de banco descarta todas.
+5. Abas congeladas nunca importam, nunca chamam a SAM e nunca gravam preferencias. Sem limite fixo
+   de abas ou de linhas no codigo: quando o buffer for grande, so um aviso nao invasivo na area de
+   status (pode ficar lento). Fechar o app ou trocar de banco descarta todas.
 6. Pesquisas em abas diferentes rodam em paralelo e de forma independente.
+7. Implementar o caminho mais simples primeiro e refinar depois; detalhes de uma SSA podem ler o
+   banco ao vivo (como no Python) - nao criar fluxo adaptado so para isso.
 
 ## Testes de aceite
 

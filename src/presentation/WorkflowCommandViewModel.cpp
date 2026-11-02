@@ -3,9 +3,12 @@
 #include "presentation/TextFileWriter.h"
 #include "qt/FilesystemPath.h"
 
+#include <QDateTime>
+#include <QDir>
 #include <QLocale>
 #include <QLoggingCategory>
 #include <QScreen>
+#include <QStandardPaths>
 #include <QStringList>
 #include <QUrl>
 
@@ -159,7 +162,7 @@ namespace ssa::presentation {
             if (reason == "derivadas_not_run") {
                 return QStringLiteral("nao importada: a importacao das SSAs nao foi concluida");
             }
-            return QStringLiteral("motivo disponivel no log tecnico");
+            return QString::fromStdString(reason);
         }
 
         QString seconds(const qint64 milliseconds) {
@@ -168,143 +171,119 @@ namespace ssa::presentation {
                    QStringLiteral(" s");
         }
 
-        QString fileStatusTag(const ports::ImportFileStatus status) {
-            switch (status) {
-            case ports::ImportFileStatus::Applied:
-                return QStringLiteral("[OK]");
-            case ports::ImportFileStatus::NoChanges:
-                return QStringLiteral("[SEM ALTERACAO]");
-            case ports::ImportFileStatus::NoValidRows:
-                return QStringLiteral("[SEM LINHAS VALIDAS]");
-            case ports::ImportFileStatus::Ignored:
-                return QStringLiteral("[IGNORADO]");
-            case ports::ImportFileStatus::Rejected:
-                return QStringLiteral("[REJEITADO]");
-            case ports::ImportFileStatus::Failed:
-                return QStringLiteral("[FALHOU]");
-            case ports::ImportFileStatus::Canceled:
-                return QStringLiteral("[CANCELADO]");
-            }
-            return QStringLiteral("[?]");
-        }
-
-        // One report line per file, shared by the dialog and the activity journal.
-        QStringList fileReportColumns(const ports::ImportFileResult& file) {
-            QStringList facts;
-            if (file.inserts > 0) {
-                facts.push_back(counted(file.inserts, QStringLiteral("SSA nova"),
-                                        QStringLiteral("SSAs novas")));
-            }
-            if (file.updates > 0) {
-                facts.push_back(counted(file.updates, QStringLiteral("SSA atualizada"),
-                                        QStringLiteral("SSAs atualizadas")));
-            }
-            if (file.verified > 0) {
-                facts.push_back(counted(file.verified, QStringLiteral("SSA verificada"),
-                                        QStringLiteral("SSAs verificadas")));
-            }
-            if (file.unchangedRows > 0) {
-                facts.push_back(counted(file.unchangedRows, QStringLiteral("SSA sem alteracao"),
-                                        QStringLiteral("SSAs sem alteracao")));
-            }
-            if (file.invalidRows > 0) {
-                facts.push_back(counted(file.invalidRows, QStringLiteral("linha invalida"),
-                                        QStringLiteral("linhas invalidas")));
-            }
-            if (file.conflicts > 0) {
-                facts.push_back(counted(file.conflicts, QStringLiteral("conflito"),
-                                        QStringLiteral("conflitos")));
-            }
-            QString result;
+        QVariantMap fileReportRow(const ports::ImportFileResult& file) {
             const bool applied = file.status == ports::ImportFileStatus::Applied ||
                                  file.status == ports::ImportFileStatus::NoChanges;
-            if (applied) {
-                if (file.derivadas) {
-                    facts = {file.status == ports::ImportFileStatus::Applied
-                                 ? QStringLiteral("derivadas sincronizadas")
-                                 : QStringLiteral("derivadas sem alteracao"),
-                             counted(file.derivadas->acceptedEdges,
-                                     QStringLiteral("ligacao aceita"),
-                                     QStringLiteral("ligacoes aceitas"))};
-                    if (file.status == ports::ImportFileStatus::NoChanges) {
-                        facts.back() =
-                            counted(file.derivadas->acceptedEdges, QStringLiteral("ligacao"),
-                                    QStringLiteral("ligacoes"));
-                    }
-                    if (file.status == ports::ImportFileStatus::Applied ||
-                        file.derivadas->droppedEdges > 0) {
-                        facts.push_back(counted(file.derivadas->droppedEdges,
-                                                QStringLiteral("descartada"),
-                                                QStringLiteral("descartadas")));
-                    }
-                }
-                result = (facts.empty() ? QStringLiteral("sem alteracoes")
-                                        : facts.join(QStringLiteral("; ")));
-            } else {
-                std::string reason = file.reason;
-                if (reason.empty() && file.status == ports::ImportFileStatus::NoValidRows) {
-                    reason = "no_valid_rows";
-                } else if (reason.empty() && file.status == ports::ImportFileStatus::Canceled) {
-                    reason = "canceled";
-                }
-                result = fileReason(reason);
-                if (!facts.empty()) {
-                    result += QStringLiteral(" (") + facts.join(QStringLiteral("; ")) +
-                              QStringLiteral(")");
-                }
+            const bool unchanged = file.status == ports::ImportFileStatus::NoChanges;
+            QStringList details;
+            if (!applied || !file.reason.empty()) {
+                const auto reason = !file.reason.empty() ? file.reason
+                                    : file.status == ports::ImportFileStatus::NoValidRows
+                                        ? std::string{"no_valid_rows"}
+                                    : file.status == ports::ImportFileStatus::Canceled
+                                        ? std::string{"canceled"}
+                                        : std::string{"operation_failed"};
+                details.push_back(fileReason(reason));
             }
-            return {fileStatusTag(file.status),
-                    QString::fromStdString(file.source),
-                    result,
-                    file.sizeBytes > 0
-                        ? QLocale{QLocale::Portuguese, QLocale::Brazil}.formattedDataSize(
-                              static_cast<qint64>(file.sizeBytes))
-                        : QStringLiteral("-"),
-                    file.duration.count() > 0 ? seconds(file.duration.count())
-                                              : QStringLiteral("-"),
-                    QString::fromStdString(file.sourceModified)};
+            if (file.derivadas) {
+                details.push_back(counted(file.derivadas->acceptedEdges,
+                                          QStringLiteral("ligacao aceita"),
+                                          QStringLiteral("ligacoes aceitas")));
+                details.push_back(counted(file.derivadas->droppedEdges,
+                                          QStringLiteral("ligacao descartada"),
+                                          QStringLiteral("ligacoes descartadas")));
+            }
+            if (file.invalidRows > 0) {
+                details.push_back(counted(file.invalidRows, QStringLiteral("linha invalida"),
+                                          QStringLiteral("linhas invalidas")));
+            }
+            if (file.invalidDescriptionRows > 0) {
+                details.push_back(counted(file.invalidDescriptionRows,
+                                          QStringLiteral("SSA sem descricao"),
+                                          QStringLiteral("SSAs sem descricao")));
+            }
+            if (file.invalidDateRows > 0) {
+                details.push_back(counted(file.invalidDateRows,
+                                          QStringLiteral("SSA sem data de cadastro"),
+                                          QStringLiteral("SSAs sem data de cadastro")));
+            }
+            if (file.conflicts > 0) {
+                details.push_back(counted(file.conflicts, QStringLiteral("conflito"),
+                                          QStringLiteral("conflitos")));
+            }
+            const auto counter = [&](const std::size_t value) {
+                return file.derivadas ? QStringLiteral("-")
+                                      : localizedNumber(unchanged ? 0 : value);
+            };
+            return {
+                {QStringLiteral("status"), applied ? QStringLiteral("OK") : QStringLiteral("Erro")},
+                {QStringLiteral("fileName"), QString::fromStdString(file.source)},
+                {QStringLiteral("inserted"), counter(file.inserts)},
+                {QStringLiteral("updated"), counter(file.updates)},
+                {QStringLiteral("verified"), counter(file.verified)},
+                {QStringLiteral("unchanged"), counter(file.unchangedRows)},
+                {QStringLiteral("elapsed"), seconds(file.duration.count())},
+                {QStringLiteral("detail"), details.join(QStringLiteral("; "))}};
         }
 
-        // Every counter of the run, including those the status bar message leaves out.
-        QString importSummaryLine(const ports::ImportSummary& summary, const qint64 elapsedMs) {
-            const QStringList facts{
-                counted(summary.discovered, QStringLiteral("arquivo examinado"),
-                        QStringLiteral("arquivos examinados")),
-                counted(summary.accepted, QStringLiteral("aplicado"), QStringLiteral("aplicados")),
-                counted(summary.ignored, QStringLiteral("ignorado"), QStringLiteral("ignorados")),
-                counted(summary.rejected, QStringLiteral("rejeitado"),
-                        QStringLiteral("rejeitados")),
-                counted(summary.failed, QStringLiteral("falhou"), QStringLiteral("falharam")),
-                counted(summary.pending, QStringLiteral("pendente"), QStringLiteral("pendentes")),
-                counted(summary.inserts, QStringLiteral("SSA nova"), QStringLiteral("SSAs novas")),
-                counted(summary.updates, QStringLiteral("SSA atualizada"),
-                        QStringLiteral("SSAs atualizadas")),
-                counted(summary.verified, QStringLiteral("SSA verificada"),
-                        QStringLiteral("SSAs verificadas")),
-                counted(summary.unchangedRows, QStringLiteral("SSA sem alteracao"),
-                        QStringLiteral("SSAs sem alteracao")),
-                counted(summary.validRows, QStringLiteral("linha valida"),
-                        QStringLiteral("linhas validas")),
-                // Only a row without a valid number is dropped; the other two are kept SSAs.
-                counted(summary.invalidRows, QStringLiteral("linha descartada sem numero valido"),
-                        QStringLiteral("linhas descartadas sem numero valido")),
-                counted(summary.invalidDescriptionRows, QStringLiteral("SSA sem descricao"),
-                        QStringLiteral("SSAs sem descricao")),
-                counted(summary.invalidDateRows, QStringLiteral("SSA sem data de cadastro"),
-                        QStringLiteral("SSAs sem data de cadastro")),
-                counted(summary.skippedRows, QStringLiteral("linha pulada"),
-                        QStringLiteral("linhas puladas")),
-                counted(summary.duplicateRows, QStringLiteral("linha duplicada"),
-                        QStringLiteral("linhas duplicadas")),
-                counted(summary.conflicts, QStringLiteral("conflito"), QStringLiteral("conflitos")),
-                counted(summary.consolidated, QStringLiteral("arquivo consolidado"),
-                        QStringLiteral("arquivos consolidados")),
-                counted(summary.preserved, QStringLiteral("arquivo preservado"),
-                        QStringLiteral("arquivos preservados")),
-                QStringLiteral("duracao ") + seconds(elapsedMs)};
-            return QStringLiteral("Resumo: ") + facts.join(QStringLiteral("; "));
+        QString fileSize(const std::uintmax_t bytes) {
+            if (bytes == 0) {
+                return QStringLiteral("-");
+            }
+            constexpr std::array<std::uintmax_t, 3> units{1024ULL, 1024ULL * 1024,
+                                                          1024ULL * 1024 * 1024};
+            const QStringList labels{QStringLiteral("KB"), QStringLiteral("MB"),
+                                     QStringLiteral("GB")};
+            std::size_t unit = 0;
+            while (unit + 1 < units.size() && bytes >= units[unit + 1]) {
+                ++unit;
+            }
+            const auto rounded =
+                bytes / units[unit] + (bytes % units[unit] >= units[unit] / 2 ? 1 : 0);
+            return localizedNumber(rounded) + QStringLiteral(" ") +
+                   labels[static_cast<qsizetype>(unit)];
         }
 
+        QVariantList summaryReportRows(const ports::ImportSummary& summary,
+                                       const qint64 elapsedMs) {
+            const std::array<std::pair<const char*, std::size_t>, 21> counters{
+                {{"Arquivos examinados", summary.discovered},
+                 {"Aplicados", summary.accepted},
+                 {"Ignorados", summary.ignored},
+                 {"Rejeitados", summary.rejected},
+                 {"Falharam", summary.failed},
+                 {"Pendentes", summary.pending},
+                 {"SSAs novas", summary.inserts},
+                 {"SSAs atualizadas", summary.updates},
+                 {"SSAs verificadas", summary.verified},
+                 {"SSAs sem alteracao", summary.unchangedRows},
+                 {"Linhas lidas", summary.validRows + summary.invalidRows + summary.skippedRows},
+                 {"Linhas validas", summary.validRows},
+                 {"Linhas descartadas sem numero valido", summary.invalidRows},
+                 {"SSAs sem descricao", summary.invalidDescriptionRows},
+                 {"SSAs sem data de cadastro", summary.invalidDateRows},
+                 {"Linhas puladas", summary.skippedRows},
+                 {"Linhas duplicadas", summary.duplicateRows},
+                 {"Conflitos", summary.conflicts},
+                 {"SSAs abertas mais novas que STE/SCA", summary.openAfterTerminalRows},
+                 {"Arquivos consolidados", summary.consolidated},
+                 {"Arquivos preservados", summary.preserved}}};
+            // The first counters always show; the detail counters only when they happened.
+            constexpr std::size_t kAlwaysShown = 11;
+            QVariantList rows;
+            rows.reserve(static_cast<qsizetype>(std::size(counters)) + 1);
+            for (std::size_t index = 0; index < std::size(counters); ++index) {
+                const auto& [label, value] = counters[index];
+                if (index >= kAlwaysShown && value == 0) {
+                    continue;
+                }
+                rows.push_back(QVariantMap{{QStringLiteral("label"), QString::fromLatin1(label)},
+                                           {QStringLiteral("value"), localizedNumber(value)}});
+            }
+            rows.push_back(QVariantMap{{QStringLiteral("label"), QStringLiteral("Duracao")},
+                                       {QStringLiteral("value"), seconds(elapsedMs)}});
+            return rows;
+        }
     } // namespace
 
     WorkflowCommandViewModel::WorkflowCommandViewModel(
@@ -322,6 +301,26 @@ namespace ssa::presentation {
 
     bool WorkflowCommandViewModel::saveReport(const QUrl& file, const QString& text) const {
         return file.isLocalFile() && writeTextFileAtomically(file.toLocalFile(), text);
+    }
+
+    QVariantList WorkflowCommandViewModel::fileReportRows() const {
+        return fileReportRows_;
+    }
+
+    QVariantList WorkflowCommandViewModel::importSummaryRows() const {
+        return importSummaryRows_;
+    }
+
+    QStringList WorkflowCommandViewModel::reportIssues() const {
+        return reportIssues_;
+    }
+
+    QString WorkflowCommandViewModel::fileReportText() const {
+        return fileReportText_;
+    }
+
+    QUrl WorkflowCommandViewModel::suggestedReportUrl() const {
+        return suggestedReportUrl_;
     }
 
     QRect WorkflowCommandViewModel::availableWindowGeometry(QWindow* window) const {
@@ -713,6 +712,17 @@ namespace ssa::presentation {
         progressCurrentFile_ = 0;
         progressTotalFiles_ = 0;
         progressFileName_.clear();
+        fileReportRows_.clear();
+        importSummaryRows_.clear();
+        reportIssues_.clear();
+        fileReportText_.clear();
+        suggestedReportUrl_ = QUrl::fromLocalFile(
+            QDir(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation))
+                .filePath(
+                    QStringLiteral("relatorio-importacao-") +
+                    QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd_HH-mm-ss")) +
+                    QStringLiteral(".txt")));
+        emit reportChanged();
         progressSessionTimer_.start();
         qCInfo(workflowJournal).noquote() << "Inicio:" << operationLabel;
         emit progressSessionStarted(operationLabel);
@@ -743,6 +753,13 @@ namespace ssa::presentation {
         if (progress.level == ports::WorkflowProgressLevel::Information) {
             emit progressOutputLine(line);
         } else {
+            if (!progressFileName_.isEmpty()) {
+                line.prepend(progressFileName_ + QStringLiteral(": "));
+            }
+            if (!reportIssues_.contains(line)) {
+                reportIssues_.push_back(line);
+                emit reportChanged();
+            }
             emit progressErrorLine(line);
         }
     }
@@ -759,66 +776,81 @@ namespace ssa::presentation {
         }
         emit progressChanged(progressPercentage_, message, static_cast<int>(progressCurrentFile_),
                              static_cast<int>(progressTotalFiles_), progressFileName_);
-        bool terminalDetailEmitted = false;
-        QStringList deferredErrorLines;
         if (result.importSummary.has_value()) {
-            const QStringList headings{QStringLiteral("Status"),    QStringLiteral("Arquivo"),
-                                       QStringLiteral("Resultado"), QStringLiteral("Tamanho"),
-                                       QStringLiteral("Tempo"),     QStringLiteral("Modificado")};
-            std::array<qsizetype, 6> widths{};
-            QList<QStringList> rows{headings};
-            for (const auto& file : result.importSummary->files) {
-                rows.push_back(fileReportColumns(file));
-            }
-            for (const auto& row : rows) {
-                for (qsizetype column = 0; column < row.size(); ++column) {
-                    widths[static_cast<std::size_t>(column)] =
-                        std::max(widths[static_cast<std::size_t>(column)], row[column].size());
+            const auto& summary = *result.importSummary;
+            importSummaryRows_ = summaryReportRows(summary, progressSessionTimer_.elapsed());
+            QStringList exportLines{
+                QStringLiteral("Status\tArquivo\tNovas\tAtualizadas\tVerificadas\tSem "
+                               "alteracao\tTempo\tTamanho\tModificado\tDetalhes")};
+            fileReportRows_.reserve(static_cast<qsizetype>(summary.files.size()));
+            for (const auto& file : summary.files) {
+                auto row = fileReportRow(file);
+                const auto prefix = QString::fromStdString(file.source) + QStringLiteral(": ");
+                QStringList details;
+                const auto detail = row.value(QStringLiteral("detail")).toString();
+                if (!detail.isEmpty()) {
+                    details.push_back(detail);
+                }
+                bool hadWarning = false;
+                for (auto issue = reportIssues_.begin(); issue != reportIssues_.end();) {
+                    if (issue->startsWith(prefix)) {
+                        const auto warning = issue->mid(prefix.size());
+                        if (!details.contains(warning)) {
+                            details.push_back(warning);
+                        }
+                        issue = reportIssues_.erase(issue);
+                        hadWarning = true;
+                    } else {
+                        ++issue;
+                    }
+                }
+                row.insert(QStringLiteral("detail"), details.join(QStringLiteral("; ")));
+                fileReportRows_.push_back(row);
+                const QStringList columns{row.value(QStringLiteral("status")).toString(),
+                                          row.value(QStringLiteral("fileName")).toString(),
+                                          row.value(QStringLiteral("inserted")).toString(),
+                                          row.value(QStringLiteral("updated")).toString(),
+                                          row.value(QStringLiteral("verified")).toString(),
+                                          row.value(QStringLiteral("unchanged")).toString(),
+                                          row.value(QStringLiteral("elapsed")).toString(),
+                                          fileSize(file.sizeBytes),
+                                          QString::fromStdString(file.sourceModified),
+                                          row.value(QStringLiteral("detail")).toString()};
+                exportLines.push_back(columns.join(QLatin1Char('\t')));
+                qCInfo(workflowJournal).noquote() << exportLines.back();
+                const bool issue =
+                    hadWarning ||
+                    row.value(QStringLiteral("status")).toString() == QStringLiteral("Erro") ||
+                    !file.reason.empty() || file.invalidRows > 0 ||
+                    file.invalidDescriptionRows > 0 || file.invalidDateRows > 0 ||
+                    file.conflicts > 0 ||
+                    (file.derivadas.value_or(ports::ImportDerivadasResult{}).droppedEdges > 0);
+                if (issue) {
+                    const auto line = prefix + row.value(QStringLiteral("detail")).toString();
+                    if (!reportIssues_.contains(line)) {
+                        reportIssues_.push_back(line);
+                        emit progressErrorLine(line);
+                    }
                 }
             }
-            for (auto& row : rows) {
-                for (qsizetype column = 0; column < row.size(); ++column) {
-                    row[column] =
-                        row[column].leftJustified(widths[static_cast<std::size_t>(column)]);
-                }
-            }
-            if (!result.importSummary->files.empty()) {
-                emit progressOutputLine(rows.front().join(QStringLiteral(" | ")));
-            }
-            qsizetype rowIndex = 1;
-            for (const auto& file : result.importSummary->files) {
-                const auto line = rows[rowIndex++].join(QStringLiteral(" | "));
-                qCInfo(workflowJournal).noquote() << line;
-                if (file.status == ports::ImportFileStatus::Ignored ||
-                    file.status == ports::ImportFileStatus::Rejected ||
-                    file.status == ports::ImportFileStatus::Failed) {
-                    deferredErrorLines.push_back(line);
-                    terminalDetailEmitted = true;
-                } else {
-                    emit progressOutputLine(line);
-                }
-            }
-            const auto summaryLine =
-                importSummaryLine(*result.importSummary, progressSessionTimer_.elapsed());
-            qCInfo(workflowJournal).noquote() << summaryLine;
-            emit progressOutputLine(summaryLine);
-        }
-        for (const auto& line : deferredErrorLines) {
-            emit progressErrorLine(line);
+            fileReportText_ = exportLines.join(QLatin1Char('\n'));
         }
         const auto diagnostic = QString::fromStdString(result.diagnostic);
-        if (!diagnostic.isEmpty()) {
+        if (!diagnostic.isEmpty() && !reportIssues_.contains(diagnostic)) {
+            reportIssues_.push_back(diagnostic);
             emit progressErrorLine(diagnostic);
-            terminalDetailEmitted = true;
         }
-        if (!terminalDetailEmitted && (!result.ok() || canceled || result.warning)) {
-            emit progressErrorLine(message);
+        if (reportIssues_.isEmpty() && (!result.ok() || canceled)) {
+            const auto reason = result.message.empty() ? message : workflowDetail(result.message);
+            reportIssues_.push_back(reason);
+            emit progressErrorLine(reason);
         }
+        emit reportChanged();
         const auto messages = messagesForCurrentOperation();
         QString title = canceled      ? messages.canceled
                         : result.ok() ? messages.success
                                       : messages.failure;
-        if (result.ok() && result.warning) {
+        if (result.ok() && result.warning && !reportIssues_.isEmpty()) {
             const bool partial =
                 result.importSummary.has_value() &&
                 (result.importSummary->rejected > 0 || result.importSummary->failed > 0);
