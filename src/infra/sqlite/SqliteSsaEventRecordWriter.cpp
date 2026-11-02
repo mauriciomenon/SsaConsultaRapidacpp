@@ -50,11 +50,10 @@ CREATE INDEX IF NOT EXISTS idx_ssa_event_records_lookup ON ssa_event_records (nu
             std::map<std::string, std::optional<std::string>> entries;
             const auto object = document.object();
             for (auto entry = object.begin(); entry != object.end(); ++entry) {
-                // The extractor writes only strings and nulls.
+                // Incoming payloads contain only strings/nulls. Other valid stored values
+                // cannot match them; retain their raw key without rejecting the round.
                 if (!entry->isString() && !entry->isNull()) {
-                    throw ports::OperationError("Falha ao ler eventos hierarquicos gravados",
-                                                "unsupported hierarchical event payload value: " +
-                                                    stored);
+                    return stored;
                 }
                 entries.emplace(entry.key().toStdString(),
                                 entry->isNull() ? std::nullopt

@@ -88,6 +88,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Historico de eventos (reprogramacoes, desvios): marcadores com letras acentuadas e marcadores
+  estruturais (`Etapa #1`, `Etapa #2`) passam a ser capturados como no app Python, e um evento
+  gravado por versao antiga com payload numerico nao interrompe mais a importacao.
 - Derivadas: um rotulo de relacao digitado como `nan`, `None`, `NULL` ou `N/A` fica gravado como
   texto; so o rotulo vazio fica vazio.
 - Importacao: so a celula vazia vira vazio no banco. Textos digitados como `-`, `N/A`,

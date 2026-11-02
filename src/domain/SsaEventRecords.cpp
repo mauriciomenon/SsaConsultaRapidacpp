@@ -19,28 +19,29 @@ namespace ssa::domain {
             return !SsaImportPolicy::stripPythonWhitespace(text).empty();
         }
 
-        // shortcut: ASCII letters only, while Python [^\W\d_] is any Unicode letter; every
-        // report label has an ASCII letter. Decode UTF-8 here if a non-Latin label shows up.
-        bool isTextual(const std::string_view text) {
-            return std::ranges::any_of(text, ascii::isAlpha);
-        }
-
-        // Python _SEQUENCE_MARKER_RE "stem #N" with N == 1, on stripped text: the stem has at
+        // Python _HIERARCHICAL_SEQUENCE_RE "stem #N", on stripped text: the stem has at
         // least two characters and is separated from '#' by whitespace.
-        bool isFirstSequenceLabel(const std::string_view text) {
-            if (text.size() < 2 || text.back() != '1' || ascii::isDigit(text[text.size() - 2])) {
-                return false;
+        std::pair<std::string, std::string_view> sequenceLabel(const std::string_view text) {
+            const auto digits = text.find_last_not_of("0123456789");
+            if (digits == std::string_view::npos || digits + 1 == text.size() ||
+                text[digits + 1] == '0') {
+                return {};
             }
-            auto head = SsaImportPolicy::stripPythonWhitespace(text.substr(0, text.size() - 1));
+            const auto order = text.substr(digits + 1);
+            auto head = SsaImportPolicy::stripPythonWhitespace(text.substr(0, digits + 1));
             if (head.empty() || head.back() != '#') {
-                return false;
+                return {};
             }
             head.remove_suffix(1);
             const auto stem = SsaImportPolicy::stripPythonWhitespace(head);
             const auto characters = std::ranges::count_if(stem, [](const char byte) {
                 return (static_cast<unsigned char>(byte) & 0xC0U) != 0x80U;
             });
-            return stem.size() != head.size() && characters >= 2;
+            if (stem.size() == head.size() || characters < 2 ||
+                stem.find('\n') != std::string_view::npos) {
+                return {};
+            }
+            return {std::string{stem}, order};
         }
 
         // pd.to_numeric(errors="coerce").astype("Int64").astype("string") of one SSA number.
@@ -87,7 +88,8 @@ namespace ssa::domain {
     } // namespace
 
     void SsaEventCapture::addRow(const std::string_view sheet, const long long sourceRow,
-                                 Texts texts) {
+                                 Texts texts, Texts foldedTexts,
+                                 std::set<std::string, std::less<>> textualKeys) {
         std::erase_if(texts, [](const auto& entry) { return !isPresent(entry.second); });
         if (sheet != sheet_) {
             closeGroup();
@@ -103,11 +105,28 @@ namespace ssa::domain {
         if (parent_) {
             texts.erase("descricao_ssa");
             texts.erase("numero_ssa");
-            group_.push_back({sourceRow, std::move(texts)});
+            // ASCII metadata for domain-only callers; the mapper supplies Unicode metadata.
+            for (const auto& [key, text] : texts) {
+                if (!foldedTexts.contains(key)) {
+                    auto folded = text;
+                    std::ranges::transform(folded, folded.begin(), ascii::toLower);
+                    foldedTexts.emplace(key, std::move(folded));
+                }
+                if (std::ranges::any_of(text, ascii::isAlpha)) {
+                    textualKeys.emplace(key);
+                }
+            }
+            group_.push_back(
+                {sourceRow, std::move(texts), std::move(foldedTexts), std::move(textualKeys)});
         }
     }
 
     void SsaEventCapture::closeGroup() {
+        if (group_.empty()) {
+            return;
+        }
+        std::map<std::string, std::vector<bool>> masks;
+        std::vector<bool> knownChildren(group_.size(), false);
         for (const auto marker : kSsaEventMarkerColumns) {
             bool firstParent = false;
             bool textualParent = false;
@@ -117,9 +136,9 @@ namespace ssa::domain {
                 if (label == group_[index].texts.end()) {
                     continue;
                 }
-                const bool textual = isTextual(label->second);
+                const bool textual = group_[index].textualKeys.contains(marker);
                 if (index == 0) {
-                    firstParent = isFirstSequenceLabel(label->second);
+                    firstParent = sequenceLabel(label->second).second == "1";
                     textualParent = textual;
                 } else {
                     textualChild = textualChild || textual;
@@ -128,10 +147,63 @@ namespace ssa::domain {
             if (!firstParent && !(textualParent && textualChild)) {
                 continue;
             }
+            auto& mask = masks[std::string{marker}];
+            mask.resize(group_.size());
+            for (std::size_t index = 0; index < group_.size(); ++index) {
+                mask[index] = group_[index].texts.contains(marker);
+                if (index > 0) {
+                    knownChildren[index] = knownChildren[index] || mask[index];
+                }
+            }
+        }
+        // Structural markers: a #1 parent and a remaining #2 child with the same
+        // casefolded stem. A second owner or a related unnumbered tail is ambiguous.
+        std::string owner;
+        for (const auto& [key, label] : group_.front().foldedTexts) {
+            if (std::ranges::find(kSsaEventMarkerColumns, key) != kSsaEventMarkerColumns.end()) {
+                continue;
+            }
+            const auto [stem, order] = sequenceLabel(label);
+            if (order != "1") {
+                continue;
+            }
+            bool qualified = false;
+            for (std::size_t index = 1; index < group_.size(); ++index) {
+                const auto child = group_[index].foldedTexts.find(key);
+                if (!knownChildren[index] && child != group_[index].foldedTexts.end()) {
+                    const auto sequence = sequenceLabel(child->second);
+                    qualified = qualified || (sequence.first == stem && sequence.second == "2");
+                }
+            }
+            if (!qualified) {
+                continue;
+            }
+            if (!owner.empty()) {
+                std::string message{"AMBIGUOUS_HIERARCHICAL_MARKERS: "};
+                message.append(owner).append(", ").append(key);
+                throw std::invalid_argument(message);
+            }
+            owner = key;
+            auto& mask = masks[key];
+            mask.resize(group_.size());
+            for (std::size_t index = 0; index < group_.size(); ++index) {
+                const auto value = group_[index].foldedTexts.find(key);
+                if (value == group_[index].foldedTexts.end()) {
+                    continue;
+                }
+                const auto sequence = sequenceLabel(value->second);
+                mask[index] = sequence.first == stem && !sequence.second.empty();
+                if (!mask[index] &&
+                    (value->second == stem || value->second.starts_with(stem + ' '))) {
+                    throw std::invalid_argument("AMBIGUOUS_HIERARCHICAL_TAIL: " + key);
+                }
+            }
+        }
+        for (const auto& [marker, mask] : masks) {
             long long order = 0;
             for (std::size_t index = 0; index < group_.size(); ++index) {
                 const auto& row = group_[index];
-                if (!row.texts.contains(marker)) {
+                if (!mask[index]) {
                     continue;
                 }
                 if (index > 0) {

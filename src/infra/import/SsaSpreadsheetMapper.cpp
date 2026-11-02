@@ -11,6 +11,7 @@
 
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QRegularExpression>
 #include <QString>
 
 #include <algorithm>
@@ -461,11 +462,7 @@ namespace ssa::infra::importing {
             std::ranges::any_of(columnMap.columns, [](const auto& column) {
                 return column.second == "num_reprogramacoes";
             });
-        const bool capturesEvents =
-            events != nullptr && std::ranges::any_of(columnMap.columns, [](const auto& column) {
-                return std::ranges::find(domain::kSsaEventMarkerColumns, column.second) !=
-                       domain::kSsaEventMarkerColumns.end();
-            });
+        const bool capturesEvents = events != nullptr;
         bool checkpointCalled = false;
         for (std::size_t rowIndex = firstDataRow; rowIndex < table.rows.size(); ++rowIndex) {
             throwIfMappingCanceled(stopToken);
@@ -492,14 +489,23 @@ namespace ssa::infra::importing {
             }
             if (capturesEvents) {
                 domain::SsaEventCapture::Texts texts;
+                domain::SsaEventCapture::Texts foldedTexts;
+                std::set<std::string, std::less<>> textualKeys;
+                // Python [^\W\d_] accepts letters and non-decimal Unicode numbers.
+                static const QRegularExpression textual{QStringLiteral("[\\p{L}\\p{Nl}\\p{No}]")};
                 for (const auto& [key, cell] : raw) {
                     if (auto text = pandasText(cell)) {
+                        const auto unicode = QString::fromStdString(*text);
+                        foldedTexts.emplace(key, unicode.toCaseFolded().toStdString());
+                        if (textual.match(unicode).hasMatch()) {
+                            textualKeys.emplace(key);
+                        }
                         texts.emplace(key, std::move(*text));
                     }
                 }
                 events->addRow(table.sheetName,
                                table.firstRowNumber + static_cast<long long>(rowIndex),
-                               std::move(texts));
+                               std::move(texts), std::move(foldedTexts), std::move(textualKeys));
             }
             // Nulls are dropped before the conversions; row validation comes after them.
             domain::SsaImportPolicy::dropNullValues(row);

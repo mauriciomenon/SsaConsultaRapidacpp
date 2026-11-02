@@ -123,6 +123,34 @@ TEST_CASE("event payload JSON escapes like Python ensure_ascii") {
             R"({"a":"a\u00e7/\"\\\n\t\u0001\u007f\ud83d\ude00","b":null})");
 }
 
+TEST_CASE("P7 structural events require matching sequences and reject ambiguous tails") {
+    const auto records = capture({
+        {2, {{"numero_ssa", "202600001"}, {"justificativa", "Stage #1"}}},
+        {3, {{"justificativa", "stage #2"}, {"situacao", "APV"}}},
+        {4, {{"justificativa", "Other #3"}}},
+        {5, {{"justificativa", "STAGE #4"}}},
+    });
+    REQUIRE(records.size() == 3);
+    REQUIRE(records[0].recordType == "justificativa");
+    REQUIRE(records[0].payloadJson == R"({"justificativa":"Stage #1","situacao":null})");
+    REQUIRE(records[2].recordOrder == 3);
+    REQUIRE(records[2].sourceRow == 5);
+    REQUIRE_THROWS_AS(capture({
+                          {2, {{"numero_ssa", "202600001"}, {"justificativa", "Stage #1"}}},
+                          {3, {{"justificativa", "Stage #2"}}},
+                          {4, {{"justificativa", "Stage final"}}},
+                      }),
+                      std::invalid_argument);
+    REQUIRE_THROWS_AS(capture({
+                          {2,
+                           {{"numero_ssa", "202600001"},
+                            {"justificativa", "Stage #1"},
+                            {"situacao", "State #1"}}},
+                          {3, {{"justificativa", "Stage #2"}, {"situacao", "State #2"}}},
+                      }),
+                      std::invalid_argument);
+}
+
 TEST_CASE("event record set keeps the best rank per key in key order") {
     SsaEventRecordSet events;
     events.add(record("202100010", "{}", "2026-07-15T08:00:00", "a.xlsx", 10));

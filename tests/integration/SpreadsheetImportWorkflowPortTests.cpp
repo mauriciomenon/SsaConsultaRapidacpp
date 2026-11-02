@@ -12382,6 +12382,116 @@ TEST_CASE("spreadsheet import keeps edge rows with null invalid fields and exact
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
+TEST_CASE("P7 import captures Unicode and structural markers through workbook mapping") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto dbPath = root / "ssas.db";
+    const auto workbook = root / "SSA_16-07-2026_0849AM.xlsx";
+    writeWorkbook(
+        workbook,
+        row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao"),
+                inlineCell("C1", "Data Cadastro"), inlineCell("D1", "Reprogramacoes"),
+                inlineCell("E1", "Justificativa")}) +
+            row(2, {inlineCell("A2", "202600001"), inlineCell("B2", "Unicode"),
+                    inlineCell("C2", "2026-07-14"), inlineCell("D2", "\xc3\xa9")}) +
+            row(3, {inlineCell("D3", "\xc3\xb8"), "<c r=\"E3\" t=\"e\"><v>#VALUE!</v></c>"}) +
+            row(4, {inlineCell("A4", "202600002"), inlineCell("B4", "Structural"),
+                    inlineCell("C4", "2026-07-14"), inlineCell("E4", "Stage #1")}) +
+            row(5, {inlineCell("E5", "STAGE #2")}));
+    ssa::infra::importing::SpreadsheetImportWorkflowPort port(root / "input", dbPath,
+                                                              importColumns(), false);
+    const auto result = port.importExternalFiles({.files = {workbook}});
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(result.ok());
+    sqlite3* db = nullptr;
+    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    REQUIRE(scalarInt(db, "SELECT count(*) FROM ssa_event_records") == 4);
+    REQUIRE(scalarText(db, "SELECT payload_json FROM ssa_event_records WHERE id=2") ==
+            R"({"justificativa":"#VALUE!","num_reprogramacoes":"\u00f8"})");
+    REQUIRE(
+        scalarText(db,
+                   "SELECT record_type || '|' || payload_json FROM ssa_event_records WHERE id=4") ==
+        R"(justificativa|{"justificativa":"STAGE #2"})");
+    REQUIRE(scalarInt(db, "SELECT seq FROM sqlite_sequence WHERE name='ssa_event_records'") == 4);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
+TEST_CASE("P7 import rejects fractional SSA without canonical marker columns") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto workbook = root / "SSA_16-07-2026.xlsx";
+    writeWorkbook(workbook,
+                  row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao"),
+                          inlineCell("C1", "Data Cadastro")}) +
+                      row(2, {inlineCell("A2", "202600001.5"), inlineCell("B2", "Fraction"),
+                              inlineCell("C2", "2026-07-14")}) +
+                      row(3, {inlineCell("A3", "202600002"), inlineCell("B3", "Valid"),
+                              inlineCell("C3", "2026-07-14")}));
+    ssa::infra::importing::SpreadsheetImportWorkflowPort port(root / "input", root / "ssas.db",
+                                                              importColumns(), false);
+    const auto result = port.importExternalFiles({.files = {workbook}});
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE_FALSE(result.ok());
+}
+
+TEST_CASE("P7 repeated workbook event updates metadata and preserves legacy payload and sequence") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto dbPath = root / "ssas.db";
+    std::filesystem::create_directories(root / "input" / "processadas" / "nosurvivor");
+    ssa::infra::importing::SpreadsheetImportWorkflowPort port(root / "input", dbPath,
+                                                              importColumns());
+    for (const auto* filename : {"SSA_15-07-2026_0800AM.xlsx", "SSA_16-07-2026_0849AM.xlsx"}) {
+        const auto workbook = root / filename;
+        writeWorkbook(
+            workbook,
+            row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao"),
+                    inlineCell("C1", "Data Cadastro"), inlineCell("D1", "Reprogramacoes")}) +
+                row(2, {inlineCell("A2", "202600001"), inlineCell("B2", "Parent"),
+                        inlineCell("C2", "2026-07-14"), inlineCell("D2", "Re #1")}));
+        const auto result = port.importExternalFiles({.files = {workbook}});
+        INFO(result.message);
+        INFO(result.diagnostic);
+        REQUIRE(result.ok());
+        sqlite3* db = nullptr;
+        REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+        if (std::string_view{filename}.find("15-07") != std::string_view::npos) {
+            // Python event_key canonicalizes for comparison, but UPDATE preserves raw JSON.
+            REQUIRE(
+                sqlite3_exec(
+                    db,
+                    R"(UPDATE ssa_event_records SET payload_json='{"num_reprogramacoes": "Re #1"}';
+INSERT INTO ssa_event_records SELECT 2,numero_ssa,record_type,2,record_label,
+'{"number":1,"object":{"nested":true}}',arquivo_origem,data_planilha,data_arquivo_origem,source_sheet,source_row
+FROM ssa_event_records WHERE id=1)",
+                    nullptr, nullptr, nullptr) == SQLITE_OK);
+        } else {
+            // extractor.py source_datetime + event_rank's newest date + UPDATE's six fields.
+            REQUIRE(
+                scalarText(db,
+                           "SELECT id || '|' || numero_ssa || '|' || record_type || '|' || "
+                           "record_order || '|' || record_label || '|' || payload_json || '|' || "
+                           "arquivo_origem || '|' || data_planilha || '|' || data_arquivo_origem "
+                           "|| '|' || "
+                           "source_sheet || '|' || source_row FROM ssa_event_records WHERE id=1") ==
+                "1|202600001|num_reprogramacoes|1|Re #1|{\"num_reprogramacoes\": \"Re #1\"}|"
+                "SSA_16-07-2026_0849AM.xlsx|2026-07-16T08:49:00|2026-07-16 08:49:00|Consulta "
+                "SSA|2");
+            REQUIRE(scalarText(db, "SELECT payload_json FROM ssa_event_records WHERE id=2") ==
+                    R"({"number":1,"object":{"nested":true}})");
+            REQUIRE(scalarInt(db, "SELECT count(*) FROM ssa_event_records") == 2);
+            REQUIRE(scalarInt(
+                        db, "SELECT seq FROM sqlite_sequence WHERE name='ssa_event_records'") == 2);
+        }
+        REQUIRE(sqlite3_close(db) == SQLITE_OK);
+    }
+}
+
 TEST_CASE("full rescan writes the hierarchical events of a report in key order") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());

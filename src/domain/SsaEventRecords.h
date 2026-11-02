@@ -42,16 +42,21 @@ namespace ssa::domain {
 
         // Throws std::invalid_argument for a non-integral numeric SSA number, as pandas
         // Int64 does for the whole file.
-        void addRow(std::string_view sheet, long long sourceRow, Texts texts);
+        // The mapper supplies Unicode casefolded labels and textual keys; ASCII callers
+        // need no extra metadata. Keep Unicode library dependencies outside the domain.
+        void addRow(std::string_view sheet, long long sourceRow, Texts texts,
+                    Texts foldedTexts = {}, std::set<std::string, std::less<>> textualKeys = {});
         [[nodiscard]] std::vector<SsaEventRecord> finish(const SsaEventFile& file);
 
       private:
         struct Row {
             long long sourceRow = 0;
             Texts texts;
+            Texts foldedTexts;
+            std::set<std::string, std::less<>> textualKeys;
         };
         struct Event {
-            std::string_view recordType;
+            std::string recordType;
             std::string numeroSsa;
             long long recordOrder = 0;
             std::string sheet;
@@ -66,7 +71,7 @@ namespace ssa::domain {
         std::vector<Row> group_;
         std::vector<Event> events_;
         // Columns present in a child event row of the file, per marker column.
-        std::map<std::string_view, std::set<std::string, std::less<>>> childKeys_;
+        std::map<std::string, std::set<std::string, std::less<>>, std::less<>> childKeys_;
     };
 
     // Python json.dumps(sort_keys=True, ensure_ascii=True, separators=(",", ":")) of a flat
