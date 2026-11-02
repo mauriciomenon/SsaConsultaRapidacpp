@@ -4,6 +4,7 @@
 #include <map>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace ssa::infra::importing {
@@ -31,6 +32,11 @@ namespace ssa::infra::importing {
         std::filesystem::path sourcePath;
         std::vector<std::string> headerRow;
         std::vector<SsaImportRow> rows;
+        std::vector<std::string> skippedPayloadWarnings;
+        std::vector<std::string> invalidNumberWarnings;
+        std::vector<std::string> missingDateWarnings;
+        // Column order first, then worksheet/row order, including continuation chunks.
+        std::vector<std::pair<std::string, std::vector<std::string>>> invalidFieldWarnings;
         std::size_t skippedRows{0};
         std::size_t invalidRows{0};
         std::size_t invalidNumberRows{0};

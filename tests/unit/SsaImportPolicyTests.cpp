@@ -262,14 +262,29 @@ TEST_CASE("whitespace trim removes what Python str.strip removes") {
     REQUIRE(ssa::domain::trimWhitespace("texto\xA0") == "texto\xA0");
 }
 
-TEST_CASE("SSA import rejects invalid calendar dates even for exempt states") {
+TEST_CASE("SSA import requires only a valid number and preserves Excel error text") {
+    using Policy = ssa::domain::SsaImportPolicy;
+    REQUIRE(Policy::validateRow({{"numero_ssa", "202690001"}}) == Policy::RowValidationIssue::None);
+    REQUIRE(Policy::validateRow({{"numero_ssa", "invalid"}, {"descricao_ssa", "Description"}}) ==
+            Policy::RowValidationIssue::InvalidNumber);
+    REQUIRE(Policy::validateRow({{"descricao_ssa", "Description"}}) ==
+            Policy::RowValidationIssue::InvalidNumber);
+    Policy::Values values{
+        {"descricao_ssa", "#N/A"}, {"data_cadastro", "#VALUE!"}, {"solicitante", "n/a"}};
+    Policy::dropNullValues(values);
+    REQUIRE(values.at("descricao_ssa") == "#N/A");
+    REQUIRE(values.at("data_cadastro") == "#VALUE!");
+    REQUIRE_FALSE(values.contains("solicitante"));
+}
+
+TEST_CASE("SSA import keeps numbered rows regardless of date or week") {
     using Values = ssa::domain::SsaImportPolicy::Values;
 
-    REQUIRE_FALSE(ssa::domain::SsaImportPolicy::isValidRow(Values{{"numero_ssa", "202600001"},
-                                                                  {"descricao_ssa", "Invalid date"},
-                                                                  {"data_cadastro", "2026-13-99"},
-                                                                  {"situacao", "ASE"}}));
-    REQUIRE_FALSE(
+    REQUIRE(ssa::domain::SsaImportPolicy::isValidRow(Values{{"numero_ssa", "202600001"},
+                                                            {"descricao_ssa", "Invalid date"},
+                                                            {"data_cadastro", "2026-13-99"},
+                                                            {"situacao", "ASE"}}));
+    REQUIRE(
         ssa::domain::SsaImportPolicy::isValidRow(Values{{"numero_ssa", "202600002"},
                                                         {"descricao_ssa", "Exempt without date"},
                                                         {"situacao", "ASE"}}));
@@ -282,7 +297,7 @@ TEST_CASE("SSA import rejects invalid calendar dates even for exempt states") {
                {"descricao_ssa", "Exempt with descriptive status"},
                {"situacao", "ASE - aguardando execucao"},
                {"semana_cadastro", "202631"}}));
-    REQUIRE_FALSE(
+    REQUIRE(
         ssa::domain::SsaImportPolicy::isValidRow(Values{{"numero_ssa", "202600005"},
                                                         {"descricao_ssa", "Invalid ISO week 53"},
                                                         {"situacao", "ASE"},
@@ -291,7 +306,7 @@ TEST_CASE("SSA import rejects invalid calendar dates even for exempt states") {
                                                             {"descricao_ssa", "Valid ISO week 53"},
                                                             {"situacao", "ASE"},
                                                             {"semana_cadastro", "202053"}}));
-    REQUIRE_FALSE(ssa::domain::SsaImportPolicy::isValidRow(
+    REQUIRE(ssa::domain::SsaImportPolicy::isValidRow(
         Values{{"numero_ssa", "202600007"},
                {"descricao_ssa", "Dated row with invalid ISO week 53"},
                {"data_cadastro", "2021-01-01"},
@@ -1029,7 +1044,7 @@ TEST_CASE("SSA import accepts an unambiguous US date for English spreadsheets") 
             "2025-07-14 00:00:00");
 }
 
-TEST_CASE("SSA import rejects invalid execution date fields before merge") {
+TEST_CASE("SSA import validates row identity independently of execution dates") {
     using Values = ssa::domain::SsaImportPolicy::Values;
     const Values row{{"numero_ssa", "202600027"},
                      {"descricao_ssa", "Invalid execution date"},
@@ -1038,7 +1053,7 @@ TEST_CASE("SSA import rejects invalid execution date fields before merge") {
                      {"data_programacao", "not-a-date"}};
 
     REQUIRE(ssa::domain::SsaImportPolicy::validateRow(row) ==
-            ssa::domain::SsaImportPolicy::RowValidationIssue::InvalidDate);
+            ssa::domain::SsaImportPolicy::RowValidationIssue::None);
 }
 
 TEST_CASE("SSA import field timestamps reject surrounding text") {
@@ -1228,7 +1243,7 @@ TEST_CASE("SSA import snapshot prefers the modification time over the creation t
     REQUIRE(result.values.at("descricao_ssa") == "Newer report");
 }
 
-TEST_CASE("SSA import rejects cadastro timestamps with surrounding text") {
+TEST_CASE("SSA import leaves cadastro timestamp validation to field conversion") {
     using Values = ssa::domain::SsaImportPolicy::Values;
     const auto row = [](const std::string& timestamp) {
         return Values{{"numero_ssa", "202600015"},
@@ -1237,8 +1252,8 @@ TEST_CASE("SSA import rejects cadastro timestamps with surrounding text") {
                       {"data_cadastro", timestamp}};
     };
 
-    REQUIRE_FALSE(ssa::domain::SsaImportPolicy::isValidRow(row("prefix 21/10/2025 11:10:36")));
-    REQUIRE_FALSE(ssa::domain::SsaImportPolicy::isValidRow(row("21/10/2025 11:10:36 suffix")));
+    REQUIRE(ssa::domain::SsaImportPolicy::isValidRow(row("prefix 21/10/2025 11:10:36")));
+    REQUIRE(ssa::domain::SsaImportPolicy::isValidRow(row("21/10/2025 11:10:36 suffix")));
     REQUIRE(ssa::domain::SsaImportPolicy::isValidRow(row("2025-10-21T11:10:36")));
 }
 

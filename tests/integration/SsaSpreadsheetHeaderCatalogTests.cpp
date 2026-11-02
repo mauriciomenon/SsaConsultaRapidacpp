@@ -38,8 +38,10 @@ TEST_CASE("SSA mapper reuses file metadata across consumed chunks without changi
                 (std::string_view{filename}.find("1127AM") != std::string_view::npos
                      ? "2026-10-20 11:27:00"
                      : "2026-10-19 09:08:07"));
-        REQUIRE(expected.rows.size() == 2);
-        REQUIRE(expected.skippedRows == 1);
+        REQUIRE(expected.rows.size() == 3);
+        REQUIRE(expected.skippedRows == 0);
+        REQUIRE(expected.invalidDescriptionRows == 1);
+        REQUIRE(expected.invalidDateRows == 1);
         std::vector<SsaImportRow> rows;
         std::size_t skipped = 0;
         for (std::size_t index = 0; index < table.rows.size(); ++index) {
@@ -364,7 +366,7 @@ TEST_CASE("SSA spreadsheet mapper counts continuation rows as skipped and blank 
     REQUIRE(batch.skippedRows == 2);
 }
 
-TEST_CASE("SSA spreadsheet mapper ignores known incomplete legacy summary rows") {
+TEST_CASE("SSA spreadsheet mapper keeps numbered incomplete legacy summary rows") {
     ssa::infra::importing::SpreadsheetTable table;
     table.sourcePath = "Todas as SSAs - 14-07-2022.xlsx";
     table.rows = {
@@ -374,12 +376,14 @@ TEST_CASE("SSA spreadsheet mapper ignores known incomplete legacy summary rows")
     const auto batch = ssa::infra::importing::SsaSpreadsheetMapper::map(table);
 
     REQUIRE(batch.mappingStatus == ssa::infra::importing::SpreadsheetMappingStatus::Mapped);
-    REQUIRE(batch.rows.empty());
+    REQUIRE(batch.rows.size() == 1);
     REQUIRE(batch.invalidRows == 0);
-    REQUIRE(batch.skippedRows == 1);
+    REQUIRE(batch.invalidDescriptionRows == 1);
+    REQUIRE(batch.invalidDateRows == 1);
+    REQUIRE(batch.skippedRows == 0);
 }
 
-TEST_CASE("SSA spreadsheet mapper still rejects incomplete rows from normal reports") {
+TEST_CASE("SSA spreadsheet mapper keeps numbered incomplete rows from normal reports") {
     ssa::infra::importing::SpreadsheetTable table;
     table.sourcePath = "SSAs executadas.xlsx";
     table.rows = {
@@ -388,8 +392,10 @@ TEST_CASE("SSA spreadsheet mapper still rejects incomplete rows from normal repo
 
     const auto batch = ssa::infra::importing::SsaSpreadsheetMapper::map(table);
 
-    REQUIRE(batch.invalidRows == 1);
+    REQUIRE(batch.rows.size() == 1);
+    REQUIRE(batch.invalidRows == 0);
     REQUIRE(batch.invalidDescriptionRows == 1);
+    REQUIRE(batch.invalidDateRows == 1);
 }
 
 TEST_CASE("SSA spreadsheet mapper exposes the validated header for continuation chunks") {

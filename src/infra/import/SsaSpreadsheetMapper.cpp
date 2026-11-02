@@ -192,7 +192,6 @@ namespace ssa::infra::importing {
 
         struct HeaderColumnMap {
             HeaderColumns columns;
-            std::optional<std::size_t> fallbackTimestampColumn;
             bool ambiguous = false;
         };
 
@@ -277,41 +276,15 @@ namespace ssa::infra::importing {
                         mapped.ambiguous = true;
                         return mapped;
                     }
-                    const auto recordFallback = [&](const std::size_t fallbackIndex) {
-                        if (mapped.fallbackTimestampColumn &&
-                            *mapped.fallbackTimestampColumn != fallbackIndex) {
-                            mapped.ambiguous = true;
-                            return false;
-                        }
-                        mapped.fallbackTimestampColumn = fallbackIndex;
-                        return true;
-                    };
                     const auto incomingPreferred = incomingKind == SnapshotHeaderKind::Emission ||
                                                    (incomingKind == SnapshotHeaderKind::Issue &&
                                                     existingKind == SnapshotHeaderKind::Other);
                     if (incomingPreferred) {
-                        if (!recordFallback(existingIndex)) {
-                            return mapped;
-                        }
                         mapped.columns[owner->second] = {index, destination};
-                    } else if (!recordFallback(index)) {
-                        return mapped;
                     }
                     continue;
                 }
                 mapped.columns.emplace_back(index, destination);
-            }
-            // Python also fills a missing registration date from these report columns.
-            if (!destinationIndexes.contains("data_cadastro")) {
-                for (const auto* key :
-                     {"desde", "desde_1", "data_inicio_programada", "data_programacao"}) {
-                    const auto column = std::ranges::find_if(
-                        mapped.columns, [key](const auto& entry) { return entry.second == key; });
-                    if (column != mapped.columns.end()) {
-                        mapped.fallbackTimestampColumn = column->first;
-                        break;
-                    }
-                }
             }
             return mapped;
         }
@@ -320,25 +293,40 @@ namespace ssa::infra::importing {
             return rowValue(row, key);
         }
 
-        bool isLegacyIncompleteSummaryRow(const bool legacySummary, const SsaImportRow& row) {
-            if (!legacySummary || !valueFor(row, "descricao_ssa").empty() ||
-                !valueFor(row, "data_cadastro").empty() ||
-                valueFor(row, "semana_cadastro").empty()) {
-                return false;
-            }
-            const auto status = valueFor(row, "situacao");
-            return status == "SCC" || status == "ADI" || status == "ASE";
-        }
-
         bool hasRequiredColumns(const HeaderColumnMap& mapped) {
             const auto hasColumn = [&](const std::string_view key) {
-                if (key == "data_cadastro" && mapped.fallbackTimestampColumn) {
-                    return true;
-                }
                 return std::ranges::any_of(
                     mapped.columns, [key](const auto& column) { return column.second == key; });
             };
             return std::ranges::all_of(domain::ColumnCatalog::requiredSchemaColumns(), hasColumn);
+        }
+
+        std::string pythonRepr(const RawCell& cell) {
+            const auto text = cell.kind == RawCell::Kind::Missing
+                                  ? QString{}
+                                  : QString::fromStdString(cell.value);
+            const auto quote = text.contains('\'') && !text.contains('"') ? '"' : '\'';
+            QString result{QChar{quote}};
+            for (const auto character : text) {
+                if (character == '\\' || character == quote) {
+                    result += '\\';
+                    result += character;
+                } else if (character == '\n') {
+                    result += "\\n";
+                } else if (character == '\r') {
+                    result += "\\r";
+                } else if (character == '\t') {
+                    result += "\\t";
+                } else if (character.unicode() < 32 ||
+                           (character.unicode() >= 127 && character.unicode() < 160)) {
+                    result += QStringLiteral("\\x%1").arg(
+                        static_cast<unsigned int>(character.unicode()), 2, 16, QChar{'0'});
+                } else {
+                    result += character;
+                }
+            }
+            result += quote;
+            return result.toStdString();
         }
 
         bool isRelationCategoryHeader(const std::string& header) {
@@ -470,6 +458,9 @@ namespace ssa::infra::importing {
         }
         batch.headerRow = header;
         batch.mappingStatus = SpreadsheetMappingStatus::Mapped;
+        for (const auto& [index, key] : columnMap.columns) {
+            batch.invalidFieldWarnings.emplace_back(key, std::vector<std::string>{});
+        }
         const std::size_t firstDataRow = hasExternalHeader ? 0 : *headerIndex + 1;
         const bool hasReprogrammingColumn =
             std::ranges::any_of(columnMap.columns, [](const auto& column) {
@@ -543,17 +534,10 @@ namespace ssa::infra::importing {
                     value = domain::SsaImportPolicy::normalizeUpsertDate(value);
                 } else if (const auto* column = domain::ColumnCatalog::find(columnKey);
                            column != nullptr && domain::storesIsoDate(column->type)) {
-                    const auto normalized =
-                        domain::SsaImportPolicy::normalizeDateValue(column->type, value);
-                    if (!normalized.empty() || value.empty()) {
-                        value = normalized;
-                    }
-                } else if (long long integer = 0;
-                           column != nullptr && column->type == domain::ColumnType::Integer &&
-                           domain::SsaImportPolicy::parseInteger(value, integer)) {
-                    // The stored integer, as Python prepares it ("001" -> 1): a replay of the
-                    // same cell then compares equal. An invalid value is left to validation.
-                    value = std::to_string(integer);
+                    value = domain::SsaImportPolicy::normalizeDateValue(column->type, value);
+                } else if (columnKey.find("semana") != std::string::npos ||
+                           (column != nullptr && column->type == domain::ColumnType::Integer)) {
+                    value = domain::SsaImportPolicy::normalizeIntegerCount(value).value_or("");
                 }
                 if (value.empty()) {
                     entry = row.erase(entry);
@@ -566,27 +550,9 @@ namespace ssa::infra::importing {
                 afterFirstRowMapped();
                 throwIfMappingCanceled(stopToken);
             }
-            if (valueFor(row, "data_cadastro").empty() && columnMap.fallbackTimestampColumn) {
-                const auto fallbackColumn = *columnMap.fallbackTimestampColumn;
-                if (fallbackColumn < table.rows[rowIndex].size()) {
-                    const auto fallback = domain::SsaImportPolicy::normalizeUpsertDate(
-                        domain::trimWhitespace(table.rows[rowIndex][fallbackColumn]));
-                    if (!fallback.empty()) {
-                        row.emplace("data_cadastro", fallback);
-                    }
-                }
-            }
-            // Python parse_datetime_series_mixed: an empty data_cadastro takes the first
-            // stored date among these columns, in this order.
-            for (const auto* source :
-                 {"desde", "desde_1", "data_inicio_programada", "data_programacao"}) {
-                if (!valueFor(row, "data_cadastro").empty()) {
-                    break;
-                }
-                if (const auto date = valueFor(row, source); !date.empty()) {
-                    row.emplace("data_cadastro", date);
-                }
-            }
+            const auto location =
+                "aba " + table.sheetName + " linha " +
+                std::to_string(table.firstRowNumber + static_cast<long long>(rowIndex));
             // No SSA number and no description: a blank row counts as nothing; any other one
             // (a continuation such as Reprogramacao #2..N, even with only its label, which maps
             // to no value) is skipped.
@@ -596,11 +562,19 @@ namespace ssa::infra::importing {
                         return !domain::trimWhitespace(cell).empty();
                     })) {
                     ++batch.skippedRows;
+                    // Capture is resolved only when the event group closes, possibly in a
+                    // later chunk. Do not report a captured continuation as a dropped SSA.
+                    if (!capturesEvents && std::ranges::any_of(raw, [](const auto& entry) {
+                            return entry.second.kind != RawCell::Kind::Missing &&
+                                   !domain::SsaImportPolicy::stripPythonWhitespace(
+                                        entry.second.value)
+                                        .empty();
+                        })) {
+                        batch.skippedPayloadWarnings.push_back(
+                            location + ": numero_ssa=" + pythonRepr(raw.at("numero_ssa")) +
+                            " (numero invalido)");
+                    }
                 }
-                continue;
-            }
-            if (isLegacyIncompleteSummaryRow(metadata.legacySummary, row)) {
-                ++batch.skippedRows;
                 continue;
             }
             row["arquivo_origem"] = metadata.sourceFilename;
@@ -614,26 +588,42 @@ namespace ssa::infra::importing {
             if (validation != domain::SsaImportPolicy::RowValidationIssue::None) {
                 ++batch.skippedRows;
                 ++batch.invalidRows;
-                switch (validation) {
-                case domain::SsaImportPolicy::RowValidationIssue::InvalidNumber:
-                    ++batch.invalidNumberRows;
-                    break;
-                case domain::SsaImportPolicy::RowValidationIssue::MissingDescription:
-                    ++batch.invalidDescriptionRows;
-                    break;
-                case domain::SsaImportPolicy::RowValidationIssue::MissingDate:
-                case domain::SsaImportPolicy::RowValidationIssue::MissingWeek:
-                case domain::SsaImportPolicy::RowValidationIssue::InvalidDate:
-                    ++batch.invalidDateRows;
-                    break;
-                case domain::SsaImportPolicy::RowValidationIssue::None:
-                    break;
-                }
+                ++batch.invalidNumberRows;
+                batch.invalidNumberWarnings.push_back(
+                    location + ": numero_ssa=" + pythonRepr(raw.at("numero_ssa")) +
+                    " (numero invalido)");
                 continue;
+            }
+            if (valueFor(row, "descricao_ssa").empty()) {
+                ++batch.invalidDescriptionRows;
+            }
+            if (valueFor(row, "data_cadastro").empty()) {
+                ++batch.invalidDateRows;
+                if (const auto date = raw.find("data_cadastro"); date != raw.end()) {
+                    batch.missingDateWarnings.push_back(valueFor(row, "numero_ssa") + "=" +
+                                                        pythonRepr(date->second));
+                }
             }
             if (!metadata.createdTimestamp.empty() &&
                 valueFor(row, "data_criacao_arquivo").empty()) {
                 row.emplace("data_criacao_arquivo", metadata.createdTimestamp);
+            }
+            for (auto& [key, warnings] : batch.invalidFieldWarnings) {
+                if (key == "numero_ssa" || key == "data_cadastro" || key == "numero_desvios" ||
+                    (key == "prazo_limite" && row.contains("status_execucao_prazo"))) {
+                    continue;
+                }
+                const auto cell = raw.find(key);
+                if (!row.contains(key) && cell != raw.end() &&
+                    cell->second.kind != RawCell::Kind::Missing &&
+                    !domain::SsaImportPolicy::stripPythonWhitespace(cell->second.value).empty()) {
+                    auto message = location;
+                    message += ' ';
+                    message += key;
+                    message += '=';
+                    message += pythonRepr(cell->second);
+                    warnings.push_back(std::move(message));
+                }
             }
             // Values synthesized without a source column have a missing original.
             for (const auto& [key, value] : row) {

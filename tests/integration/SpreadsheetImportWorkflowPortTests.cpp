@@ -801,7 +801,7 @@ TEST_CASE("SAM import accepts a valid ISO week 53") {
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
-TEST_CASE("SAM import rejects the batch when mapping rejects one row") {
+TEST_CASE("SAM import keeps numbered rows with out of policy weeks") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
 
@@ -826,29 +826,24 @@ TEST_CASE("SAM import rejects the batch when mapping rejects one row") {
 
     const auto result = port.importSamArtifacts({{{workbook, "IEE3", 2, 2, 0}}});
 
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Rejected);
-    REQUIRE(result.message.find("sam_row_contract_invalid") != std::string::npos);
-    REQUIRE(result.message.find("file=mixed-policy-week.xlsx") != std::string::npos);
-    REQUIRE(result.message.find("invalid_rows=1") != std::string::npos);
-    REQUIRE(result.message.find("invalid_date=1") != std::string::npos);
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
     REQUIRE(result.importSummary.has_value());
-    REQUIRE(result.importSummary->validRows == 1);
-    REQUIRE(result.importSummary->invalidRows == 1);
-    REQUIRE(result.importSummary->invalidDateRows == 1);
-    REQUIRE(result.importSummary->inserts == 0);
+    REQUIRE(result.importSummary->validRows == 2);
+    REQUIRE(result.importSummary->invalidRows == 0);
+    REQUIRE(result.importSummary->invalidDateRows == 0);
+    REQUIRE(result.importSummary->inserts == 2);
     REQUIRE(result.importSummary->files.size() == 1);
-    REQUIRE(result.importSummary->files.front().validRows == 1);
-    REQUIRE(result.importSummary->files.front().invalidRows == 1);
-    REQUIRE(result.importSummary->files.front().invalidDateRows == 1);
-    REQUIRE(result.importSummary->files.front().inserts == 0);
+    REQUIRE(result.importSummary->files.front().validRows == 2);
+    REQUIRE(result.importSummary->files.front().invalidRows == 0);
+    REQUIRE(result.importSummary->files.front().invalidDateRows == 0);
+    REQUIRE(result.importSummary->files.front().inserts == 2);
     sqlite3* db = nullptr;
     REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
-    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND "
-                          "name='ssa_table'") == 0);
+    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 2);
     REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
     REQUIRE(std::filesystem::exists(workbook));
-    REQUIRE_FALSE(std::filesystem::exists(inputDirectory / "processadas"));
+    REQUIRE(std::filesystem::exists(inputDirectory / "processadas" / workbook.filename()));
 }
 
 TEST_CASE("SAM import rolls back prior sectors when a later sector conflicts") {
@@ -4354,8 +4349,7 @@ TEST_CASE("spreadsheet mapper prefers emission timestamp over issue timestamp") 
     REQUIRE(result.rows.size() == 2);
     REQUIRE(ssa::infra::importing::rowValue(result.rows.front(), "data_cadastro") ==
             "2026-07-15 10:00:00");
-    REQUIRE(ssa::infra::importing::rowValue(result.rows.back(), "data_cadastro") ==
-            "2026-07-02 10:00:00");
+    REQUIRE_FALSE(result.rows.back().contains("data_cadastro"));
 }
 
 TEST_CASE("spreadsheet mapper rejects exceptional rows without the date column") {
@@ -4725,9 +4719,10 @@ TEST_CASE("external import leaves no staged copy of an ignored or unapplied work
                   header + row(2, {inlineCell("A2", "202600801"), inlineCell("B2", "APV"),
                                    inlineCell("C2", "Valid"), inlineCell("D2", "2026-07-01")}));
     writeWorkbook(unknown, row(1, {inlineCell("A1", "Unknown A"), inlineCell("B1", "Unknown B")}));
+    // Only a row without a valid number is dropped (R8): the workbook keeps no row.
     writeWorkbook(noValidRows,
-                  header + row(2, {inlineCell("A2", "202600802"), inlineCell("B2", "APV"),
-                                   inlineCell("C2", ""), inlineCell("D2", "2026-07-01")}));
+                  header + row(2, {inlineCell("A2", "not-a-number"), inlineCell("B2", "APV"),
+                                   inlineCell("C2", "No number"), inlineCell("D2", "2026-07-01")}));
     // Recognized headers without the required date: rejected, not ignored.
     writeWorkbook(missingColumns,
                   row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
@@ -5183,7 +5178,7 @@ TEST_CASE("incremental rescan preserves an unrecognized workbook without moving 
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
-TEST_CASE("spreadsheet mapper rejects invalid rows and accepts date exempt states") {
+TEST_CASE("spreadsheet mapper drops only invalid numbers and keeps missing dates") {
     ssa::infra::importing::SpreadsheetTable table;
     table.sourcePath = "rows.xlsx";
     table.rows = {{"Numero SSA", "Situacao", "Descricao da SSA", "Data de emissao",
@@ -5198,13 +5193,16 @@ TEST_CASE("spreadsheet mapper rejects invalid rows and accepts date exempt state
     const auto result = ssa::infra::importing::SsaSpreadsheetMapper{}.map(table);
 
     REQUIRE(result.mappingStatus == ssa::infra::importing::SpreadsheetMappingStatus::Mapped);
-    REQUIRE(result.rows.size() == 3);
-    REQUIRE(result.skippedRows == 2);
-    REQUIRE(result.invalidDateRows == 1);
-    REQUIRE(ssa::infra::importing::rowValue(result.rows[0], "numero_ssa") == "202600003");
-    REQUIRE(ssa::infra::importing::rowValue(result.rows[1], "numero_ssa") == "202600005");
-    REQUIRE_FALSE(result.rows[1].contains("data_limite"));
-    REQUIRE(ssa::infra::importing::rowValue(result.rows[2], "numero_ssa") == "202600004");
+    REQUIRE(result.rows.size() == 4);
+    REQUIRE(result.skippedRows == 1);
+    REQUIRE(result.invalidRows == 1);
+    REQUIRE(result.invalidDateRows == 2);
+    REQUIRE(ssa::infra::importing::rowValue(result.rows[0], "numero_ssa") == "202600002");
+    REQUIRE_FALSE(result.rows[0].contains("data_cadastro"));
+    REQUIRE(ssa::infra::importing::rowValue(result.rows[1], "numero_ssa") == "202600003");
+    REQUIRE(ssa::infra::importing::rowValue(result.rows[2], "numero_ssa") == "202600005");
+    REQUIRE_FALSE(result.rows[2].contains("data_limite"));
+    REQUIRE(ssa::infra::importing::rowValue(result.rows[3], "numero_ssa") == "202600004");
 }
 
 TEST_CASE("spreadsheet workflow keeps deadline status textual and updates existing SSA") {
@@ -5298,16 +5296,17 @@ TEST_CASE("spreadsheet workflow reports invalid row causes without cell content"
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
-    REQUIRE(result.message.find("invalid_rows=1") != std::string::npos);
+    REQUIRE(result.message.find("invalid_rows=0") != std::string::npos);
     REQUIRE(result.message.find("invalid_number=0") != std::string::npos);
     REQUIRE(result.message.find("invalid_description=0") != std::string::npos);
     REQUIRE(result.message.find("invalid_date=1") != std::string::npos);
-    REQUIRE(result.message.find("skipped=1") != std::string::npos);
+    REQUIRE(result.message.find("skipped=0") != std::string::npos);
     REQUIRE(result.importSummary.has_value());
-    REQUIRE(result.importSummary->skippedRows == 1);
+    REQUIRE(result.importSummary->skippedRows == 0);
     REQUIRE(result.message.find("SECRET_ROW_PAYLOAD") == std::string::npos);
     REQUIRE(result.diagnostic.find("SECRET_ROW_PAYLOAD") == std::string::npos);
-    REQUIRE(result.warning);
+    // A kept SSA without data_cadastro is logged, not a run warning (user decision U3).
+    REQUIRE_FALSE(result.warning);
 }
 
 TEST_CASE("sqlite import counts one category per distinct SSA per session") {
@@ -10073,7 +10072,7 @@ TEST_CASE("spreadsheet mapper observes cancellation during a large worksheet") {
     REQUIRE(operation.get());
 }
 
-TEST_CASE("full rescan rejects mixed valid and invalid rows without clearing the database") {
+TEST_CASE("full rescan keeps valid rows from mixed workbooks") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
 
@@ -10101,23 +10100,22 @@ TEST_CASE("full rescan rejects mixed valid and invalid rows without clearing the
                                                               importColumns());
     const auto result = port.rescan({ssa::ports::RescanMode::Full});
 
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Rejected);
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
     REQUIRE(result.message.find("invalid_rows=1") != std::string::npos);
-    REQUIRE(result.message.find("error=invalid_rows file=mixed.xlsx invalid_number=1") !=
-            std::string::npos);
+    REQUIRE(result.message.find("invalid_rows file=") == std::string::npos);
     REQUIRE(result.importSummary.has_value());
     REQUIRE(result.importSummary->files.size() == 1);
     REQUIRE(result.importSummary->files.front().invalidNumberRows == 1);
     REQUIRE(result.importSummary->files.front().invalidDescriptionRows == 0);
     REQUIRE(result.importSummary->files.front().invalidDateRows == 0);
     requireClassificationMessage(result);
-    REQUIRE(std::filesystem::exists(workbook));
-    REQUIRE_FALSE(std::filesystem::exists(inputDirectory / "processadas"));
+    REQUIRE_FALSE(std::filesystem::exists(workbook));
+    REQUIRE(std::filesystem::exists(inputDirectory / "processadas"));
     sqlite3* db = nullptr;
     REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
-    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600519'") == 1);
-    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600520'") == 0);
+    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600519'") == 0);
+    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600520'") == 1);
     REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
@@ -11432,7 +11430,7 @@ TEST_CASE("import run breaks a tie between same-named files by their original pa
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
-TEST_CASE("import run rejects a file with an invalid integer before it joins the run") {
+TEST_CASE("import run keeps files with invalid weeks and their valid sibling rows") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
@@ -11458,13 +11456,18 @@ TEST_CASE("import run rejects a file with an invalid integer before it joins the
     INFO(result.message);
     REQUIRE(result.importSummary.has_value());
     REQUIRE(fileResultNamed(*result.importSummary, broken.filename().string()).status ==
-            ssa::ports::ImportFileStatus::Failed);
+            ssa::ports::ImportFileStatus::Applied);
     REQUIRE(fileResultNamed(*result.importSummary, valid.filename().string()).status ==
             ssa::ports::ImportFileStatus::Applied);
-    REQUIRE(result.diagnostic.find("invalid integer value in import batch") != std::string::npos);
+    REQUIRE(result.diagnostic.find("invalid integer value in import batch") == std::string::npos);
     sqlite3* db = nullptr;
     REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
-    REQUIRE(ssaTableDump(db) == "202600921|ADM|Fixed|SSA_15-07-2026_0900AM.xlsx");
+    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 2);
+    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE semana_programada IS NULL") == 2);
+    REQUIRE(scalarText(db, "SELECT descricao_ssa FROM ssa_table WHERE numero_ssa='202600921'") ==
+            "Fixed");
+    REQUIRE(scalarText(db, "SELECT descricao_ssa FROM ssa_table WHERE numero_ssa='202600922'") ==
+            "Valid but in the broken file");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
@@ -12115,7 +12118,7 @@ TEST_CASE("spreadsheet deadline status keeps the original under prazo_limite") {
     REQUIRE(values.at("valores_originais") == "{\"prazo_limite\":\"Nao Aplica\"}");
 }
 
-TEST_CASE("xlsx date fallback distinguishes absent columns from empty and sparse cells") {
+TEST_CASE("xlsx registration dates never use another column for empty or sparse cells") {
     const auto layout = GENERATE("absent", "empty", "sparse", "trailing", "missing-canonical");
     INFO(layout);
     QTemporaryDir tempDir;
@@ -12135,10 +12138,9 @@ TEST_CASE("xlsx date fallback distinguishes absent columns from empty and sparse
         const auto sheets = ssa::infra::importing::XlsxWorkbookReader::readSheets(path);
         REQUIRE(sheets.size() == 2);
         const auto mapped = ssa::infra::importing::SsaSpreadsheetMapper::map(sheets[1]);
-        REQUIRE(mapped.rows.size() == 1);
-        REQUIRE(mapped.rows.front().at("data_cadastro") == "2026-01-02 00:00:00");
-        REQUIRE(mapped.rows.front().at("valores_originais").find(R"("data_cadastro":null)") !=
-                std::string::npos);
+        REQUIRE(mapped.mappingStatus ==
+                ssa::infra::importing::SpreadsheetMappingStatus::RequiredColumnsMissing);
+        REQUIRE(mapped.rows.empty());
         return;
     }
     const bool absent = std::string_view{layout} == "absent";
@@ -12156,12 +12158,13 @@ TEST_CASE("xlsx date fallback distinguishes absent columns from empty and sparse
     const auto table = ssa::infra::importing::XlsxWorkbookReader::readFirstSheet(path);
     const auto mapped = ssa::infra::importing::SsaSpreadsheetMapper::map(table);
     REQUIRE(mapped.rows.size() == 1);
-    REQUIRE(mapped.rows.front().at("data_cadastro") == "2026-07-13 08:00:00");
     if (absent) {
         // Python canonicalizes Data Cadastro itself to data_cadastro: it is not missing.
+        REQUIRE(mapped.rows.front().at("data_cadastro") == "2026-07-13 08:00:00");
         REQUIRE_FALSE(mapped.rows.front().contains("valores_originais"));
     } else {
-        REQUIRE(mapped.rows.front().at("valores_originais") == R"({"data_cadastro":""})");
+        REQUIRE_FALSE(mapped.rows.front().contains("data_cadastro"));
+        REQUIRE_FALSE(mapped.rows.front().contains("valores_originais"));
     }
 }
 
@@ -12188,7 +12191,7 @@ TEST_CASE("a newer file that differs only in original spelling is verified, not 
     REQUIRE(result.importSummary->verified == 1);
 }
 
-TEST_CASE("an empty data_cadastro takes the first Python fallback date and keeps its original") {
+TEST_CASE("an empty data_cadastro stays null even with another date") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
@@ -12210,10 +12213,147 @@ TEST_CASE("an empty data_cadastro takes the first Python fallback date and keeps
     REQUIRE(result.ok());
     sqlite3* db = nullptr;
     REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
-    // desde is empty, desde_1 (the second Desde) is the first stored fallback date.
-    REQUIRE(scalarText(db, "SELECT data_cadastro FROM ssa_table") == "2026-07-08 15:50:41");
+    REQUIRE(scalarInt(db, "SELECT data_cadastro IS NULL FROM ssa_table") == 1);
     REQUIRE(scalarText(db, "SELECT valores_originais FROM ssa_table") ==
-            "{\"data_cadastro\":\"\",\"desde_1\":\"08/07/2026 15:50:41\"}");
+            "{\"desde_1\":\"08/07/2026 15:50:41\"}");
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
+TEST_CASE(
+    "spreadsheet mapper coerces invalid fields and keeps a numbered row without description") {
+    ssa::infra::importing::SpreadsheetTable table;
+    table.sourcePath = "fields.xlsx";
+    table.sheetName = "Fields";
+    table.rows = {{"numero_ssa", "descricao_ssa", "data_cadastro", "desde", "semana_cadastro",
+                   "num_reprobaciones", "semana_programada"},
+                  {"202690010", "", "#VALUE!", "can't parse", "abc\n\t", "#N/A", "202601.0"},
+                  {"", "", "", "payload", "", "", ""},
+                  {"202690011", "Valid", "2026-01-01", "a'\"b\\\r\x01", "", "", ""}};
+    const auto batch = ssa::infra::importing::SsaSpreadsheetMapper::map(table);
+    REQUIRE(batch.rows.size() == 2);
+    REQUIRE(batch.invalidRows == 0);
+    REQUIRE(batch.invalidNumberRows == 0);
+    REQUIRE(batch.invalidDescriptionRows == 1);
+    REQUIRE(batch.invalidDateRows == 1);
+    const auto& values = batch.rows.front();
+    for (const auto* key :
+         {"descricao_ssa", "data_cadastro", "desde", "semana_cadastro", "num_reprobaciones"}) {
+        REQUIRE_FALSE(values.contains(key));
+    }
+    REQUIRE(values.at("semana_programada") == "202601");
+    REQUIRE(
+        values.at("valores_originais") ==
+        R"({"data_cadastro":"#VALUE!","desde":"can't parse","num_reprobaciones":"#N/A","semana_cadastro":"abc\n\t","semana_programada":"202601.0"})");
+    REQUIRE(batch.skippedPayloadWarnings ==
+            std::vector<std::string>{"aba Fields linha 3: numero_ssa='' (numero invalido)"});
+    REQUIRE(batch.invalidFieldWarnings[3].second ==
+            std::vector<std::string>{"aba Fields linha 2 desde=\"can't parse\"",
+                                     "aba Fields linha 4 desde='a\\'\"b\\\\\\r\\x01'"});
+    REQUIRE(batch.invalidFieldWarnings[4].second ==
+            std::vector<std::string>{"aba Fields linha 2 semana_cadastro='abc\\n\\t'"});
+}
+
+TEST_CASE("spreadsheet import keeps edge rows with null invalid fields and exact warnings") {
+    const auto mode = GENERATE("external", "incremental", "full");
+    INFO(mode);
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto input = root / "docs_entrada";
+    std::filesystem::create_directories(input);
+    const auto workbook = (std::string_view{mode} == "external" ? root : input) /
+                          "Em Execucao_01-11-2026_1000AM.xlsx";
+    writeWorkbook(
+        workbook,
+        row(1, {inlineCell("A1", "numero_ssa"), inlineCell("B1", "descricao_ssa"),
+                inlineCell("C1", "data_cadastro"), inlineCell("D1", "semana_cadastro"),
+                inlineCell("E1", "desde")}) +
+            row(2, {inlineCell("A2", "202690001"), inlineCell("B2", "Valid"),
+                    inlineCell("C2", "02/01/2026 10:00:00"), inlineCell("D2", "202601")}) +
+            row(3, {inlineCell("A3", "202690002"), inlineCell("B3", "Invalid date"),
+                    inlineCell("C3", "nao e data"), inlineCell("E3", "05/01/2026 08:00:00")}) +
+            row(4, {inlineCell("A4", "202690003"), inlineCell("B4", "Empty date"),
+                    inlineCell("C4", ""), inlineCell("E4", "06/01/2026 08:00:00")}) +
+            row(5, {inlineCell("B5", "No number")}) +
+            row(6, {inlineCell("A6", "202690004"), inlineCell("B6", "Invalid week"),
+                    inlineCell("C6", "02/01/2026 10:00:00"), inlineCell("D6", "abc")}) +
+            row(7, {inlineCell("A7", "202690005"), "<c r=\"B7\" t=\"e\"><v>#N/A</v></c>",
+                    inlineCell("C7", "2026-01-02 10:00:00")}) +
+            row(8, {inlineCell("A8", "202690006"), inlineCell("B8", "Excel date error"),
+                    "<c r=\"C8\" t=\"e\"><v>#VALUE!</v></c>"}));
+    const auto dbPath = root / "ssas.db";
+    ssa::infra::importing::SpreadsheetImportWorkflowPort port(input, dbPath, importColumns(),
+                                                              false);
+    struct WarningCapture final {
+        static QStringList& lines() {
+            static QStringList captured;
+            return captured;
+        }
+        QtMessageHandler previous =
+            qInstallMessageHandler([](QtMsgType, const QMessageLogContext&, const QString& text) {
+                if (text.startsWith("Importacao: ")) {
+                    lines() << text;
+                }
+            });
+        ~WarningCapture() {
+            qInstallMessageHandler(previous);
+            lines().clear();
+        }
+    } capture;
+    ssa::ports::WorkflowResult result;
+    if (std::string_view{mode} == "external") {
+        ssa::ports::ImportExternalFilesRequest request;
+        request.files = {workbook};
+        request.execution.rowsPerChunk = 2;
+        result = port.importExternalFiles(request);
+    } else {
+        ssa::ports::RescanRequest request;
+        request.mode = std::string_view{mode} == "full" ? ssa::ports::RescanMode::Full
+                                                        : ssa::ports::RescanMode::Incremental;
+        request.execution.rowsPerChunk = 2;
+        result = port.rescan(request);
+    }
+    INFO(result.message);
+    REQUIRE(result.ok());
+    REQUIRE(result.importSummary.has_value());
+    REQUIRE(result.importSummary->validRows == 6);
+    REQUIRE(result.importSummary->invalidRows == 1);
+    REQUIRE(result.importSummary->invalidNumberRows == 1);
+    REQUIRE(result.importSummary->invalidDateRows == 3);
+    const QStringList expected{
+        "Importacao: 1 linha(s) descartada(s) em Em Execucao_01-11-2026_1000AM.xlsx: "
+        "aba Consulta SSA linha 5: numero_ssa='' (numero invalido)",
+        "Importacao: 3 SSA(s) sem data_cadastro em Em Execucao_01-11-2026_1000AM.xlsx: "
+        "202690002='nao e data'; 202690003=''; 202690006='#VALUE!'",
+        "Importacao: 1 campo(s) invalido(s) em Em Execucao_01-11-2026_1000AM.xlsx: "
+        "aba Consulta SSA linha 6 semana_cadastro='abc'"};
+    REQUIRE(WarningCapture::lines() == expected);
+    sqlite3* db = nullptr;
+    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 6);
+    REQUIRE(scalarText(db, "SELECT data_cadastro FROM ssa_table WHERE numero_ssa='202690001'") ==
+            "2026-01-02 10:00:00");
+    REQUIRE(scalarInt(db, "SELECT semana_cadastro FROM ssa_table WHERE numero_ssa='202690001'") ==
+            202601);
+    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE data_cadastro IS NULL") == 3);
+    REQUIRE(
+        scalarText(db, "SELECT valores_originais FROM ssa_table WHERE numero_ssa='202690002'") ==
+        R"({"data_cadastro":"nao e data","desde":"05/01/2026 08:00:00"})");
+    REQUIRE(
+        scalarText(db, "SELECT valores_originais FROM ssa_table WHERE numero_ssa='202690003'") ==
+        R"({"desde":"06/01/2026 08:00:00"})");
+    REQUIRE(scalarInt(
+                db, "SELECT semana_cadastro IS NULL FROM ssa_table WHERE numero_ssa='202690004'") ==
+            1);
+    REQUIRE(
+        scalarText(db, "SELECT valores_originais FROM ssa_table WHERE numero_ssa='202690004'") ==
+        R"({"data_cadastro":"02/01/2026 10:00:00","semana_cadastro":"abc"})");
+    REQUIRE(scalarText(db, "SELECT descricao_ssa FROM ssa_table WHERE numero_ssa='202690005'") ==
+            "#N/A");
+    REQUIRE(
+        scalarText(db, "SELECT valores_originais FROM ssa_table WHERE numero_ssa='202690006'") ==
+        R"({"data_cadastro":"#VALUE!"})");
+    REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
