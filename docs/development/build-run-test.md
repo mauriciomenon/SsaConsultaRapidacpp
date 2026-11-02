@@ -456,3 +456,23 @@ QT_QPA_PLATFORM=offscreen \
   --screenshot /tmp/ssa-cpp-smoke.png \
   --smoke-exit-ms 1500
 ```
+
+## CTest layers and areas
+
+Every test has a layer label: `domain`, `query`, `infra`, `application`,
+`presentation`, `qml`, `cli`, `platform`, or `benchmark`. Tests may have more
+than one label. Obvious area labels are `import`, `search`, `analytics`,
+`derivadas`, `sam`, and `prefs`.
+
+Catch2 cases use a `<layer>.` name prefix; existing `ssa_qt_*`, `ssa_qml_*`
+and other manually registered names stay unchanged. Benchmark smoke names
+still match `-E bench`; use `-LE benchmark` to exclude all benchmark tests.
+New Catch2 test files in the mixed executables must be added to the CMakeLists.txt layer list (configure fails otherwise).
+Run these commands from the configured build directory (or add `--test-dir`):
+
+```sh
+ctest -L infra --output-on-failure
+ctest -L presentation --output-on-failure
+ctest -LE benchmark --output-on-failure
+ctest -R "^infra\." --output-on-failure
+```

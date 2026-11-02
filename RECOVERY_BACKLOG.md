@@ -19,7 +19,6 @@ historicas ficam como registro; status so nesta tabela.
 | P31 | curto | Log de linha descartada sem numero e sem descricao so sai em aba que nao captura eventos (o Python loga sempre; banco igual) | produto | ABERTO | residuo do P14; `SsaSpreadsheetMapper.cpp` (capturesEvents) |
 | P32 | curto | `ssa_qml_help_about_tests` levou 50 s de 60 s com a CPU saturada | teste | ABERTO | suite 2026-11-02 |
 | P34 | curto | Pesquisa congelada em aba (paridade da "copia temporaria (dados congelados)" do Python): estado + buffer das linhas; filtros so reduzem; limpar volta ao ponto do congelamento e nunca alem; reset explicito volta a pesquisa ao vivo; sem importacao, SAM ou preferencias | produto | EM ANDAMENTO (plano Codex, aguarda aprovacao) | `docs/contracts/frozen-search.md` |
-| P35 | curto | Organizar o ctest por camada: LABELS em todo teste e prefixo `<camada>.` nos casos Catch2 (`ctest -L infra`); hoje `--print-labels` = nenhum | teste | EM ANDAMENTO (Codex, working tree) | `CMakeLists.txt`, `docs/development/build-run-test.md` |
 | P5 | medio | Release 0.9.98: tag, pacotes de todos os sistemas e merge `rev` -> `master` (so com pedido explicito; build de teste novo fica para depois) | infra | ABERTO | `docs/release-notes-v0.9.98.md`; pacote Windows de teste atual: 0.9.98-b27e35560052 (875/875) |
 | P36 | medio | ~14 handlers da fronteira Qt repetem catch(std::exception)/catch(...) quase iguais; unir em um catch(...) com `logAsyncOperationError` | infra | ABERTO | ex-`[QT-BOUNDARY-CATCH-DEDUP]`; b27e355 |
 | P37 | medio | Janela de importacao: validar arrastar/fechar pela barra nativa, troca real de monitor e build macOS/Linux/arm64 | externo | ABERTO | ex-`[QT-BOUNDARY-NATIVE-QA]`; `docs/development/qt-resilience-progress-report.md` |
@@ -59,6 +58,7 @@ historicas ficam como registro; status so nesta tabela.
 | P14 | Fidelidade do banco: U1 (planilha identica arquivada), U2 (erro do Excel como texto), U3 (sem data emprestada), R8 (linha invalida nao recusa a planilha), P13-Python (so vazio e NULL) | 9075d36, 369ba37, 0e56b15 | cmp nas duas sessoes: bordas, bordas_deriv, 40, 437 |
 | P16 | Rotulos de derivadas digitados como `nan`/`None` ficam texto | [P16] 80c4bdb | teste com sabotagem |
 | - | Erros na fronteira Qt nao fecham o app; janela de importacao nao modal com relatorio em tabela; derivadas sem `[IGNORADO]`; detalhes com `valores_originais` nao fecham o app | 4bee66c, 38ba8a3, b27e355 | pacote 0.9.98-b27e35560052: 875/875; banco real: derivadas `ignored=0` |
+| P35 | ctest por camada: LABELS em todo teste (domain, query, infra, application, presentation, qml, cli, platform, benchmark + areas) e prefixo `<camada>.` nos casos Catch2; configure falha se um fonte Catch2 ficar fora da lista | [P35] | 875 antes/depois; `-LE` de todas as camadas = 0; guarda provada removendo DomainTests |
 | - | Versao 0.9.98 e docs de release | este commit | `CHANGELOG.md`, `docs/release-notes-v0.9.98.md` |
 
 ### Mapa dos marcadores antigos (2026-11-02)
