@@ -7,6 +7,7 @@
 #include <QElapsedTimer>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QTimer>
 #include <QUrl>
 #include <QVariantList>
@@ -25,6 +26,11 @@ namespace ssa::presentation {
         Q_PROPERTY(bool running READ running NOTIFY runningChanged)
         Q_PROPERTY(bool canceling READ canceling NOTIFY stateChanged)
         Q_PROPERTY(bool canCancel READ canCancel NOTIFY stateChanged)
+        Q_PROPERTY(QVariantList fileReportRows READ fileReportRows NOTIFY reportChanged)
+        Q_PROPERTY(QVariantList importSummaryRows READ importSummaryRows NOTIFY reportChanged)
+        Q_PROPERTY(QStringList reportIssues READ reportIssues NOTIFY reportChanged)
+        Q_PROPERTY(QString fileReportText READ fileReportText NOTIFY reportChanged)
+        Q_PROPERTY(QUrl suggestedReportUrl READ suggestedReportUrl NOTIFY reportChanged)
         Q_PROPERTY(bool samRefreshEnabled READ samRefreshEnabled WRITE setSamRefreshEnabled NOTIFY
                        samRefreshSettingsChanged)
         Q_PROPERTY(bool samAutoRefreshEnabled READ samAutoRefreshEnabled WRITE
@@ -59,6 +65,11 @@ namespace ssa::presentation {
         [[nodiscard]] bool running() const;
         [[nodiscard]] bool canceling() const;
         [[nodiscard]] bool canCancel() const;
+        [[nodiscard]] QVariantList fileReportRows() const;
+        [[nodiscard]] QVariantList importSummaryRows() const;
+        [[nodiscard]] QStringList reportIssues() const;
+        [[nodiscard]] QString fileReportText() const;
+        [[nodiscard]] QUrl suggestedReportUrl() const;
         Q_INVOKABLE [[nodiscard]] bool legacyDerivadasConverterAvailable();
         // Saves the progress dialog report as UTF-8 text; false when nothing was written.
         Q_INVOKABLE [[nodiscard]] bool saveReport(const QUrl& file, const QString& text) const;
@@ -86,6 +97,7 @@ namespace ssa::presentation {
         void samRefreshSettingsChanged();
         void importExecutionSettingsChanged();
         void preferencesSaveRequested();
+        void reportChanged();
         void progressSessionStarted(const QString& operationLabel);
         void progressChanged(int percentage, const QString& status, int currentFile, int totalFiles,
                              const QString& fileName);
@@ -163,6 +175,11 @@ namespace ssa::presentation {
         std::size_t progressCurrentFile_{0};
         std::size_t progressTotalFiles_{0};
         QString progressFileName_;
+        QVariantList fileReportRows_;
+        QVariantList importSummaryRows_;
+        QStringList reportIssues_;
+        QString fileReportText_;
+        QUrl suggestedReportUrl_;
         QTimer samRefreshTimer_;
         QString samScrapReportRoot_;
         QString samCaFile_;

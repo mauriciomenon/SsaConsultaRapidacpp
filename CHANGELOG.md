@@ -9,8 +9,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Janela de importacao: agora e uma janela propria, nao modal, que pode ser movida, maximizada
   e fechada pelo X a qualquer momento sem cancelar a operacao. Abre maior (ate 1120x700,
   limitada a tela) e pode ser reaberta em Importacao > Relatorio da importacao. O relatorio
-  por arquivo sai em colunas (Status | Arquivo | Resultado | Tamanho | Tempo | Modificado) em
-  fonte monoespacada.
+  por arquivo usa tabela visual com contadores alinhados, resumo legivel e motivos por planilha.
+  Exportar salva o relatorio completo com tamanho, data de modificacao e log; listas virtualizadas
+  mantem o redimensionamento rapido mesmo em importacoes grandes.
 
 ### Corrigido
 

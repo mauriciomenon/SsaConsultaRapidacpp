@@ -1,5 +1,4 @@
 pragma ComponentBehavior: Bound
-
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
@@ -9,7 +8,6 @@ import SsaConsultaRapida
 
 ApplicationWindow {
     id: root
-
     required property var workflowViewModel
     property string operationLabel: ""
     property string statusText: ""
@@ -23,43 +21,58 @@ ApplicationWindow {
     property bool terminalCanceled: false
     property string terminalLabel: ""
     property url logFileUrl
-    // Feedback of the report menu; kept apart from statusText, which is part of the report.
     property string reportFeedback: ""
-    // The text areas keep only the newest lines; the report keeps every line.
     property var fullOutput: []
     property var fullErrors: []
+    readonly property var fileRows: workflowViewModel.fileReportRows
+    readonly property var summaryRows: workflowViewModel.importSummaryRows
+    readonly property var issueRows: terminal ? workflowViewModel.reportIssues : fullErrors
+    property bool logExpanded: false
     property rect availableGeometry
     property bool geometryInitialized: false
-
+    property int maxLogLines: 4000
+    property int logTrimBatch: 500
+    readonly property var columnTitles: ["Status", "Arquivo", "Novas", "Atualizadas", "Verificadas", "Sem alteracao", "Tempo"]
+    readonly property var columnKeys: ["status", "fileName", "inserted", "updated", "verified", "unchanged", "elapsed"]
+    readonly property var columnSizes: columnTitles.map((title, index) => index === 1 ? 0 : Math.ceil(reportMetrics.advanceWidth(title)) + Theme.gap * 3)
+    readonly property real fixedColumnsWidth: columnSizes.reduce((total, value) => total + value, 0)
     signal copyTextRequested(string text)
-
     function reportText() {
-        return root.title + "\n" + root.statusText + "\n\nSaida da execucao\n" + root.fullOutput.join("\n") + "\n\n" + errorLabel.text + "\n" + root.fullErrors.join("\n") + "\n";
+        const summary = root.summaryRows.map(row => row.label + ": " + row.value).join("\n");
+        return root.title + "\n\nResumo\n" + summary + "\n\nRelatorio por arquivo\n" + root.workflowViewModel.fileReportText + "\n\nErros e avisos\n" + root.issueRows.join("\n") + "\n\nLog completo\n" + root.fullOutput.join("\n") + "\n" + root.fullErrors.join("\n") + "\n";
     }
-
+    // The filename owns the remaining space; numeric columns share header metrics.
+    function columnWidth(index, viewWidth) {
+        const scale = Math.min(1, viewWidth * 0.76 / root.fixedColumnsWidth);
+        return index === 1 ? viewWidth - root.fixedColumnsWidth * scale : root.columnSizes[index] * scale;
+    }
+    function visibleText(value) {
+        return String(value).replace(/\|/g, " ");
+    }
     modality: Qt.NonModal
     flags: Qt.Window | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowMinMaxButtonsHint | Qt.WindowCloseButtonHint
     minimumWidth: Math.min(640, availableGeometry.width)
     minimumHeight: Math.min(480, availableGeometry.height)
-    maximumWidth: availableGeometry.width
-    maximumHeight: availableGeometry.height
     color: Theme.panelRaised
     font.family: Theme.fontFamily
     title: (terminal ? terminalLabel : operationLabel) + (totalFiles > 0 ? " - " + currentFile + "/" + totalFiles : "")
-
-    // Python parity (rescan_progress_dialog MAX_OUTPUT_BLOCKS): keep the newest 4000 lines.
-    // Writable only so a test can check the trimming with small numbers.
-    property int maxLogLines: 4000
-    property int logTrimBatch: 500
-
+    FontMetrics {
+        id: reportMetrics
+        font.family: Theme.fontFamily
+        font.pixelSize: Theme.fontSizeLabel
+        font.bold: true
+    }
     function resolveWindowGeometry() {
         const available = root.workflowViewModel.availableWindowGeometry(root);
         if (available.width <= 0 || available.height <= 0)
             return false;
         const targetWidth = Math.min(root.geometryInitialized ? root.width : 1120, available.width);
         const targetHeight = Math.min(root.geometryInitialized ? root.height : 700, available.height);
-        const targetX = root.geometryInitialized ? root.x : available.x + (available.width - targetWidth) / 2;
-        const targetY = root.geometryInitialized ? root.y : available.y + (available.height - targetHeight) / 2;
+        const owner = root.transientParent;
+        const centerX = owner ? owner.x + owner.width / 2 : available.x + available.width / 2;
+        const centerY = owner ? owner.y + owner.height / 2 : available.y + available.height / 2;
+        const targetX = root.geometryInitialized ? root.x : centerX - targetWidth / 2;
+        const targetY = root.geometryInitialized ? root.y : centerY - targetHeight / 2;
         root.availableGeometry = available;
         root.width = targetWidth;
         root.height = targetHeight;
@@ -68,7 +81,6 @@ ApplicationWindow {
         root.geometryInitialized = true;
         return true;
     }
-
     function open() {
         if (!resolveWindowGeometry())
             return;
@@ -77,46 +89,31 @@ ApplicationWindow {
         requestActivate();
         Qt.callLater(root.resolveWindowGeometry);
     }
-
     onScreenChanged: if (root.geometryInitialized)
         root.resolveWindowGeometry()
-
     Connections {
         target: root.screen
-
         function onDesktopGeometryChanged() {
             if (root.geometryInitialized)
                 root.resolveWindowGeometry();
         }
     }
-
-    // Closing only hides this window. The workflow and report remain available.
     onClosing: function (close) {
         close.accepted = false;
         hide();
     }
-
-    function appendLine(area, scrollBar, rawLine) {
+    function appendOutput(rawLine) {
         if (rawLine.length === 0)
             return;
-        // Qt breaks lines on CR and U+2028/U+2029 too; use LF so every break is counted.
-        const line = rawLine.replace(/\r\n?|[\u2028\u2029]/g, "\n");
-        area.append(line);
-        area.lineTotal += line.split("\n").length;
-        // Trimming in batches keeps the cost of copying the text amortized.
-        if (area.lineTotal > root.maxLogLines + root.logTrimBatch) {
-            const text = area.text;
-            let position = -1;
-            for (let index = root.maxLogLines; index < area.lineTotal; ++index)
-                position = text.indexOf("\n", position + 1);
-            area.remove(0, position + 1);
-            area.lineTotal = root.maxLogLines;
-        }
-        Qt.callLater(function () {
-            scrollBar.position = Math.max(0, 1 - scrollBar.size);
-        });
+        const lines = rawLine.replace(/\r\n?|[\u2028\u2029]/g, "\n").split("\n");
+        for (const line of lines)
+            outputModel.append({
+                lineText: root.visibleText(line)
+            });
+        if (outputModel.count > root.maxLogLines + root.logTrimBatch)
+            outputModel.remove(0, outputModel.count - root.maxLogLines);
+        Qt.callLater(() => outputView.positionViewAtEnd());
     }
-
     function beginSession(label) {
         operationLabel = label;
         statusText = label;
@@ -129,124 +126,77 @@ ApplicationWindow {
         terminalSucceeded = false;
         terminalCanceled = false;
         terminalLabel = "";
-        outputArea.text = "";
-        outputArea.lineTotal = 0;
-        errorArea.text = "";
-        errorArea.lineTotal = 0;
+        outputModel.clear();
         reportFeedback = "";
         fullOutput = [];
         fullErrors = [];
+        logExpanded = true;
         open();
     }
-
-    background: Rectangle {
-        color: Theme.panelRaised
-        border.color: Theme.border
-        border.width: 1
-        radius: Theme.radius
-    }
-
     header: RowLayout {
         spacing: Theme.gap
-
         Label {
             objectName: "workflowProgressTitle"
             Layout.fillWidth: true
-            text: root.title
+            textFormat: Text.PlainText
+            text: root.visibleText(root.title)
             color: Theme.text
             font.bold: true
             font.pixelSize: Theme.fontSizeTitle
             padding: 16
-            rightPadding: 0
             bottomPadding: 8
             elide: Text.ElideRight
         }
-
-        ToolButton {
-            id: reportMenuButton
-            objectName: "workflowProgressReportButton"
+        ActionButton {
+            objectName: "workflowProgressExportButton"
             Layout.rightMargin: 16
-            Layout.topMargin: 8
-            Layout.alignment: Qt.AlignTop
-            implicitWidth: 22
-            implicitHeight: 22
-            text: "..."
-            padding: 0
-            font.pixelSize: Theme.fontSizeMicro
-            ToolTip.visible: hovered
-            ToolTip.text: "Relatorio e log"
-            Accessible.name: "Relatorio e log"
-            onClicked: reportMenu.open()
-
-            background: Rectangle {
-                color: reportMenuButton.hovered ? Theme.accentSoft : Theme.panelRaised
-                border.color: Theme.border
-                radius: Theme.radius
-            }
-
-            Menu {
-                id: reportMenu
-                objectName: "workflowProgressReportMenu"
-                x: reportMenuButton.width - width
-                y: reportMenuButton.height
-
-                MenuItem {
-                    objectName: "workflowProgressCopyReport"
-                    text: "Copiar relatorio"
-                    enabled: outputArea.length > 0 || errorArea.length > 0
-                    onTriggered: root.copyTextRequested(root.reportText())
-                }
-                MenuItem {
-                    objectName: "workflowProgressSaveReport"
-                    text: "Salvar relatorio (.txt)..."
-                    enabled: outputArea.length > 0 || errorArea.length > 0
-                    onTriggered: reportSaveDialog.open()
-                }
-                MenuSeparator {}
-                MenuItem {
-                    objectName: "workflowProgressOpenLog"
-                    text: "Abrir arquivo de log"
-                    enabled: root.logFileUrl.toString().length > 0
-                    onTriggered: Qt.openUrlExternally(root.logFileUrl)
-                }
+            Layout.topMargin: Theme.gap
+            text: "Exportar"
+            implicitWidth: 84
+            implicitHeight: Math.max(28, Theme.controlHeight - Theme.gap)
+            Layout.maximumWidth: implicitWidth
+            Layout.maximumHeight: implicitHeight
+            enabled: root.fullOutput.length > 0 || root.terminal
+            onClicked: {
+                reportSaveDialog.selectedFile = root.workflowViewModel.suggestedReportUrl;
+                reportSaveDialog.open();
             }
         }
     }
-
     FileDialog {
         id: reportSaveDialog
-        title: "Salvar relatorio"
+        objectName: "workflowProgressSaveDialog"
+        title: "Exportar relatorio"
         fileMode: FileDialog.SaveFile
         defaultSuffix: "txt"
         nameFilters: ["Texto (*.txt)"]
+        selectedFile: root.workflowViewModel.suggestedReportUrl
         onAccepted: root.reportFeedback = root.workflowViewModel.saveReport(selectedFile, root.reportText()) ? "Relatorio salvo" : "Falha ao salvar o relatorio"
     }
-
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 16
         spacing: Theme.gap
-
         Label {
-            id: statusLabel
             objectName: "workflowProgressStatus"
+            visible: !root.terminal || root.reportFeedback.length > 0
             Layout.fillWidth: true
-            text: root.reportFeedback.length > 0 ? root.reportFeedback : root.statusText
+            textFormat: Text.PlainText
+            text: root.visibleText(root.reportFeedback.length > 0 ? root.reportFeedback : root.terminal ? root.terminalLabel : root.statusText)
             color: Theme.text
             font.pixelSize: Theme.fontSizeBody
-            wrapMode: Text.WordWrap
+            elide: Text.ElideRight
         }
-
         Label {
             objectName: "workflowProgressFile"
             Layout.fillWidth: true
-            text: root.currentFileName
+            textFormat: Text.PlainText
+            text: root.visibleText(root.currentFileName)
             color: Theme.mutedText
             font.pixelSize: Theme.fontSizeLabel
             elide: Text.ElideMiddle
-            visible: text.length > 0
+            visible: !root.terminal && text.length > 0
         }
-
         Basic.ProgressBar {
             objectName: "workflowProgressBar"
             Layout.fillWidth: true
@@ -256,103 +206,259 @@ ApplicationWindow {
             palette.dark: Theme.accent
             palette.midlight: Theme.panel
         }
-
-        Label {
-            objectName: "workflowProgressOutputLabel"
-            text: "Saida da execucao atual"
-            color: Theme.text
-            font.bold: true
-            font.pixelSize: Theme.fontSizeLabel
-        }
-
-        ScrollView {
-            objectName: "workflowProgressOutputScroll"
-            implicitHeight: 0
+        RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.minimumHeight: 120
-            Layout.preferredHeight: 120
-
+            visible: root.terminal && (root.fileRows.length > 0 || root.summaryRows.length > 0 || root.issueRows.length > 0)
+            spacing: Theme.gap * 2
+            Rectangle {
+                visible: root.summaryRows.length > 0
+                Layout.preferredWidth: Math.min(260, root.width * 0.24)
+                Layout.fillHeight: true
+                color: Theme.panel
+                border.color: Theme.borderSoft
+                radius: Theme.radius
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: Theme.gap
+                    spacing: Theme.gap
+                    Label {
+                        text: "Resumo"
+                        color: Theme.text
+                        font.bold: true
+                        font.pixelSize: Theme.fontSizeTitle
+                    }
+                    ListView {
+                        id: summaryView
+                        objectName: "workflowProgressSummary"
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        model: root.summaryRows
+                        clip: true
+                        reuseItems: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        ScrollBar.vertical: ScrollBar {}
+                        delegate: RowLayout {
+                            id: summaryRow
+                            required property var modelData
+                            width: summaryView.width - Theme.gap
+                            height: Math.max(Theme.controlHeight - Theme.gap, summaryLabel.implicitHeight + Theme.gap)
+                            spacing: Theme.gap
+                            Label {
+                                id: summaryLabel
+                                Layout.fillWidth: true
+                                textFormat: Text.PlainText
+                                text: root.visibleText(summaryRow.modelData.label)
+                                color: Theme.mutedText
+                                font.pixelSize: Theme.fontSizeLabel
+                                wrapMode: Text.WordWrap
+                            }
+                            Label {
+                                textFormat: Text.PlainText
+                                text: root.visibleText(summaryRow.modelData.value)
+                                color: Theme.text
+                                font.bold: true
+                                font.pixelSize: Theme.fontSizeLabel
+                                horizontalAlignment: Text.AlignRight
+                            }
+                        }
+                    }
+                }
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: Theme.gap
+                Label {
+                    visible: root.fileRows.length > 0
+                    text: "Relatorio por arquivo"
+                    color: Theme.text
+                    font.bold: true
+                    font.pixelSize: Theme.fontSizeTitle
+                }
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    color: Theme.panel
+                    border.color: Theme.borderSoft
+                    clip: true
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 1
+                        spacing: 0
+                        Rectangle {
+                            objectName: "workflowProgressTableHeader"
+                            Layout.fillWidth: true
+                            implicitHeight: Theme.controlHeight
+                            color: Theme.tableHeader
+                            Row {
+                                anchors.fill: parent
+                                Repeater {
+                                    model: root.columnTitles
+                                    delegate: Label {
+                                        required property int index
+                                        required property string modelData
+                                        width: root.columnWidth(index, tableView.width)
+                                        height: Theme.controlHeight
+                                        text: modelData
+                                        color: Theme.text
+                                        font.bold: true
+                                        font.pixelSize: Theme.fontSizeLabel
+                                        leftPadding: Theme.gap
+                                        rightPadding: Theme.gap
+                                        horizontalAlignment: index < 2 ? Text.AlignLeft : Text.AlignRight
+                                        verticalAlignment: Text.AlignVCenter
+                                        elide: Text.ElideRight
+                                    }
+                                }
+                            }
+                            Rectangle {
+                                anchors.bottom: parent.bottom
+                                width: parent.width
+                                height: 1
+                                color: Theme.border
+                            }
+                        }
+                        ListView {
+                            id: tableView
+                            objectName: "workflowProgressTable"
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            implicitWidth: 0
+                            contentWidth: width
+                            model: root.fileRows
+                            clip: true
+                            reuseItems: true
+                            boundsBehavior: Flickable.StopAtBounds
+                            flickableDirection: Flickable.VerticalFlick
+                            ScrollBar.vertical: ScrollBar {}
+                            delegate: Rectangle {
+                                id: fileRow
+                                objectName: "workflowReportRow"
+                                required property var modelData
+                                required property int index
+                                readonly property var rowData: modelData
+                                width: tableView.width
+                                height: Theme.controlHeight
+                                color: index % 2 === 0 ? Theme.panel : Theme.rowAlt
+                                Row {
+                                    anchors.fill: parent
+                                    Repeater {
+                                        model: root.columnKeys
+                                        delegate: Label {
+                                            id: cell
+                                            required property int index
+                                            required property string modelData
+                                            objectName: index === 0 ? "workflowReportStatus" : index === 1 ? "workflowReportFileName" : "workflowReportCounter"
+                                            width: root.columnWidth(index, tableView.width)
+                                            height: fileRow.height
+                                            textFormat: Text.PlainText
+                                            text: root.visibleText(fileRow.rowData[modelData])
+                                            color: index === 0 && fileRow.rowData.status === "Erro" ? Theme.danger : Theme.text
+                                            font.pixelSize: Theme.fontSizeLabel
+                                            leftPadding: Theme.gap
+                                            rightPadding: Theme.gap
+                                            horizontalAlignment: index < 2 ? Text.AlignLeft : Text.AlignRight
+                                            verticalAlignment: Text.AlignVCenter
+                                            elide: index === 1 ? Text.ElideMiddle : Text.ElideRight
+                                        }
+                                    }
+                                }
+                                HoverHandler {
+                                    id: rowHover
+                                }
+                                ToolTip.visible: rowHover.hovered
+                                ToolTip.text: root.visibleText(fileRow.rowData.fileName + (fileRow.rowData.detail.length > 0 ? "\n" + fileRow.rowData.detail : ""))
+                                ToolTip.delay: 400
+                                Accessible.role: Accessible.Row
+                                Accessible.name: root.visibleText(fileRow.rowData.fileName + " " + fileRow.rowData.status)
+                            }
+                        }
+                    }
+                }
+                Label {
+                    objectName: "workflowProgressErrorLabel"
+                    text: "Erros e avisos"
+                    color: Theme.danger
+                    font.bold: true
+                    font.pixelSize: Theme.fontSizeLabel
+                    visible: root.issueRows.length > 0
+                }
+                ListView {
+                    id: issuesView
+                    objectName: "workflowProgressErrors"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Math.min(contentHeight, root.height * 0.17)
+                    visible: root.issueRows.length > 0
+                    model: root.issueRows
+                    clip: true
+                    reuseItems: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar {}
+                    delegate: Label {
+                        required property string modelData
+                        width: issuesView.width - Theme.gap
+                        height: implicitHeight + Theme.gap
+                        textFormat: Text.PlainText
+                        text: root.visibleText(modelData)
+                        color: Theme.danger
+                        font.pixelSize: Theme.fontSizeLabel
+                        wrapMode: Text.WordWrap
+                    }
+                }
+            }
+        }
+        ActionButton {
+            objectName: "workflowProgressLogToggle"
+            text: (root.logExpanded ? "Ocultar log" : "Mostrar log") + " (" + outputModel.count + " linhas)"
+            secondary: true
+            implicitHeight: Math.max(28, Theme.controlHeight - Theme.gap)
+            onClicked: root.logExpanded = !root.logExpanded
+        }
+        ListView {
+            id: outputView
+            objectName: "workflowProgressOutput"
+            Layout.fillWidth: true
+            Layout.fillHeight: !root.terminal
+            Layout.preferredHeight: root.terminal ? Theme.controlHeight * 2 : 120
+            visible: root.logExpanded
+            model: ListModel {
+                id: outputModel
+            }
+            clip: true
+            reuseItems: true
+            contentWidth: width
+            boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.VerticalFlick
             ScrollBar.vertical: ScrollBar {
-                id: outputScrollBar
                 objectName: "workflowProgressOutputScrollBar"
             }
-
-            TextArea {
-                id: outputArea
-                objectName: "workflowProgressOutput"
-                property int lineTotal: 0
-                textFormat: TextEdit.PlainText
-                readOnly: true
-                selectByMouse: true
-                wrapMode: TextEdit.NoWrap
-                color: Theme.text
-                font.family: Theme.fontFamilyMonospace
-                font.pixelSize: Theme.fontSizeBody
-                background: Rectangle {
-                    color: Theme.panel
-                    border.color: Theme.borderSoft
-                    border.width: 1
-                    radius: Theme.radius
-                }
-            }
-        }
-
-        Label {
-            id: errorLabel
-            objectName: "workflowProgressErrorLabel"
-            text: root.terminal && !root.terminalSucceeded && !root.terminalCanceled ? "Erros" : "Avisos"
-            color: Theme.text
-            font.bold: true
-            font.pixelSize: Theme.fontSizeLabel
-        }
-
-        ScrollView {
-            objectName: "workflowProgressErrorScroll"
-            implicitHeight: 0
-            Layout.fillWidth: true
-            Layout.minimumHeight: 100
-            Layout.preferredHeight: 100
-
-            ScrollBar.vertical: ScrollBar {
-                id: errorScrollBar
-            }
-
-            TextArea {
-                id: errorArea
-                objectName: "workflowProgressErrors"
-                property int lineTotal: 0
-                textFormat: TextEdit.PlainText
-                readOnly: true
-                selectByMouse: true
-                wrapMode: TextEdit.NoWrap
-                color: root.terminal && !root.terminalSucceeded && !root.terminalCanceled ? Theme.danger : Theme.mutedText
-                font.family: Theme.fontFamilyMonospace
-                font.pixelSize: Theme.fontSizeBody
-                background: Rectangle {
-                    color: Theme.panel
-                    border.color: Theme.borderSoft
-                    border.width: 1
-                    radius: Theme.radius
-                }
+            delegate: Label {
+                required property string lineText
+                width: outputView.width - Theme.gap * 2
+                height: Theme.controlHeight - Theme.gap
+                textFormat: Text.PlainText
+                text: lineText
+                color: Theme.mutedText
+                font.pixelSize: Theme.fontSizeLabel
+                elide: Text.ElideRight
+                verticalAlignment: Text.AlignVCenter
             }
         }
     }
-
     footer: Item {
         implicitHeight: cancelButton.implicitHeight + 16
-
         RowLayout {
             anchors.fill: parent
             anchors.leftMargin: 16
             anchors.rightMargin: 16
             spacing: Theme.gap
-
             ActionButton {
                 id: cancelButton
                 objectName: "workflowProgressCancelButton"
                 text: root.cancelRequested ? "Cancelamento solicitado" : "Cancelar"
                 enabled: !root.terminal && !root.cancelRequested && root.workflowViewModel.canCancel
+                visible: !root.terminal
                 implicitWidth: 180
                 onClicked: {
                     if (root.terminal || root.cancelRequested)
@@ -362,29 +468,22 @@ ApplicationWindow {
                     root.workflowViewModel.cancel();
                 }
             }
-
             Item {
                 Layout.fillWidth: true
             }
-
             ActionButton {
-                id: closeButton
                 objectName: "workflowProgressCloseButton"
                 text: "Fechar"
-                enabled: true
                 implicitWidth: 100
                 onClicked: root.close()
             }
         }
     }
-
     Connections {
         target: root.workflowViewModel
-
         function onProgressSessionStarted(operationLabel) {
             root.beginSession(operationLabel);
         }
-
         function onProgressChanged(percentage, status, currentFile, totalFiles, fileName) {
             root.percentage = percentage;
             root.currentFile = currentFile;
@@ -393,17 +492,14 @@ ApplicationWindow {
             if (!root.cancelRequested)
                 root.statusText = status;
         }
-
         function onProgressOutputLine(line) {
             root.fullOutput.push(line);
-            root.appendLine(outputArea, outputScrollBar, line);
+            root.appendOutput(line);
         }
-
         function onProgressErrorLine(line) {
-            root.fullErrors.push(line);
-            root.appendLine(errorArea, errorScrollBar, line);
+            root.fullErrors = root.fullErrors.concat(line);
+            root.appendOutput(line);
         }
-
         function onProgressSessionFinished(succeeded, canceled, title, message) {
             root.terminal = true;
             root.terminalSucceeded = succeeded;
@@ -412,6 +508,7 @@ ApplicationWindow {
             root.percentage = succeeded ? 100 : root.percentage;
             root.statusText = message;
             root.reportFeedback = "";
+            root.logExpanded = false;
         }
     }
 }

@@ -6,7 +6,7 @@
   `valores_originais` nao fecham o app; `38ba8a3` derivadas sem `[IGNORADO]`; `b27e355` erros na
   fronteira Qt nao fecham o app e janela de importacao nao modal com relatorio em tabela.
 - Validado: banco real copiado, derivadas `ignored=0` (antes 3); suite Release do pacote 875/875.
-- **Build de teste Windows** 0.9.98-b27e35560052 (nao publicado), em
+- **Build de teste Windows** 0.9.98-b27e35560052 REPROVADO pelo dono (janela de importacao em texto com pipes). Janela refeita e conferida na tela real (UI Automation, 2 importacoes); pacote novo a seguir. Pacote reprovado em
   `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\`:
   `...-installer.exe`, `...-msvc.exe`, `...-msvc.zip`, `...-standalone\`.
 - P35 ctest por camada entregue em `117ca8e` (`ctest -L infra`). Em andamento: P34 (pesquisa congelada em aba; contrato em

@@ -4,13 +4,17 @@
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QFileInfo>
+#include <QRegularExpression>
 #include <QScopeGuard>
 #include <QSignalSpy>
+#include <QStandardPaths>
 #include <QTest>
 #include <QThread>
 #include <QTimer>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <condition_variable>
 #include <memory>
@@ -322,6 +326,25 @@ namespace {
         }
     };
 
+    class ReportImportPort final : public ssa::ports::IImportWorkflowPort {
+      public:
+        ssa::ports::ImportSummary summary;
+
+        ssa::ports::WorkflowResult
+        importExternalFiles(const ssa::ports::ImportExternalFilesRequest& request,
+                            std::stop_token = {}) override {
+            request.progress({ssa::ports::WorkflowProgressStage::ProcessingFile,
+                              ssa::ports::WorkflowProgressLevel::Warning, 1, 8, 10, "sheet_2.xlsx",
+                              "Planilha ignorada", "cabecalho desconhecido"});
+            return {ssa::ports::WorkflowStatus::Succeeded, "import completed", true, {}, summary};
+        }
+
+        ssa::ports::WorkflowResult rescan(const ssa::ports::RescanRequest&,
+                                          std::stop_token = {}) override {
+            return {ssa::ports::WorkflowStatus::Succeeded, "rescan completed"};
+        }
+    };
+
     class FailingDerivadasPort final : public ssa::ports::IDerivadasPort {
       public:
         [[nodiscard]] bool legacySpreadsheetConverterAvailable() const override {
@@ -408,7 +431,7 @@ namespace {
             QCOMPARE(model.importRowsPerChunk(), 321);
         }
 
-        void file_report_columns_align_without_losing_metadata() {
+        void file_report_model_keeps_counters_separate_from_export_metadata() {
             auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(
                 std::make_shared<SummaryImportPort>());
             ssa::presentation::WorkflowCommandViewModel model(workflows);
@@ -418,25 +441,129 @@ namespace {
                 &model, &ssa::presentation::WorkflowCommandViewModel::progressSessionFinished);
             model.importExternalFiles({QUrl::fromLocalFile("/tmp/short.xlsx"),
                                        QUrl::fromLocalFile("/tmp/much_longer_file_name.xlsx")});
+            const auto suggested = model.suggestedReportUrl();
             QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 1000);
-            QCOMPARE(output.count(), 4);
-            const auto header = output.at(0).at(0).toString();
-            const auto first = output.at(1).at(0).toString();
-            const auto second = output.at(2).at(0).toString();
-            for (qsizetype position = 0; position < header.size(); ++position) {
-                if (header[position] == QLatin1Char('|')) {
-                    QCOMPARE(first[position], QLatin1Char('|'));
-                    QCOMPARE(second[position], QLatin1Char('|'));
-                }
-            }
-            const auto columns = first.split(QStringLiteral(" | "));
-            QCOMPARE(columns.size(), 6);
-            QCOMPARE(columns[0].trimmed(), QStringLiteral("[OK]"));
-            QCOMPARE(columns[1].trimmed(), QStringLiteral("short.xlsx"));
-            QCOMPARE(columns[2].trimmed(), QStringLiteral("3 SSAs novas"));
-            QCOMPARE(columns[4].trimmed(), QStringLiteral("1,5 s"));
-            QCOMPARE(columns[5].trimmed(), QStringLiteral("2026-08-06 09:06:12"));
+            QCOMPARE(output.count(), 0);
+            QCOMPARE(model.fileReportRows().size(), 2);
+            const auto row = model.fileReportRows().front().toMap();
+            QCOMPARE(row.value("status").toString(), QStringLiteral("OK"));
+            QCOMPARE(row.value("fileName").toString(), QStringLiteral("short.xlsx"));
+            QCOMPARE(row.value("inserted").toString(), QStringLiteral("3"));
+            QCOMPARE(row.value("updated").toString(), QStringLiteral("0"));
+            QCOMPARE(row.value("verified").toString(), QStringLiteral("0"));
+            QCOMPARE(row.value("unchanged").toString(), QStringLiteral("0"));
+            QCOMPARE(row.value("elapsed").toString(), QStringLiteral("1,5 s"));
+            const auto report = model.fileReportText();
+            QVERIFY(report.contains(QStringLiteral("Tamanho\tModificado")));
+            QVERIFY(report.contains(QStringLiteral("2 KB\t2026-08-06 09:06:12")));
+            QVERIFY(!report.contains(QLatin1Char('|')));
+            QVERIFY(model.reportIssues().empty());
+            QCOMPARE(model.suggestedReportUrl(), suggested);
+            QVERIFY(QRegularExpression(QStringLiteral("^relatorio-importacao-[0-9]{4}-[0-9]{2}-[0-"
+                                                      "9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}\\.txt$"))
+                        .match(QFileInfo(suggested.toLocalFile()).fileName())
+                        .hasMatch());
+            QCOMPARE(QFileInfo(suggested.toLocalFile()).absolutePath(),
+                     QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation));
             QVERIFY(!model.running());
+        }
+        void report_status_counters_derivadas_errors_and_half_up_size_rounding() {
+            auto importPort = std::make_shared<ReportImportPort>();
+            const std::array statuses{
+                ssa::ports::ImportFileStatus::Applied, ssa::ports::ImportFileStatus::NoChanges,
+                ssa::ports::ImportFileStatus::Ignored, ssa::ports::ImportFileStatus::Rejected,
+                ssa::ports::ImportFileStatus::Failed,  ssa::ports::ImportFileStatus::NoValidRows,
+                ssa::ports::ImportFileStatus::Canceled};
+            for (std::size_t index = 0; index < statuses.size(); ++index) {
+                ssa::ports::ImportFileResult file;
+                file.source = "sheet_" + std::to_string(index) + ".xlsx";
+                file.status = statuses[index];
+                file.inserts = 1000;
+                file.updates = 2000;
+                file.verified = 3000;
+                file.unchangedRows = 4000;
+                file.sizeBytes = index == 0   ? 676168
+                                 : index == 1 ? 1237319
+                                 : index == 2 ? 1572864
+                                              : 1610612736;
+                file.sourceModified = "2026-11-02 14:00:00";
+                if (index == 2) {
+                    file.reason = "header_not_recognized";
+                } else if (index == 3) {
+                    file.reason = "required_columns_missing";
+                }
+                importPort->summary.files.push_back(std::move(file));
+            }
+            ssa::ports::ImportFileResult derivadas;
+            derivadas.source = "derivadas.xlsx";
+            derivadas.status = ssa::ports::ImportFileStatus::Applied;
+            derivadas.derivadas = ssa::ports::ImportDerivadasResult{123, 2};
+            importPort->summary.files.push_back(derivadas);
+            importPort->summary.discovered = 8;
+            importPort->summary.inserts = 1000;
+            importPort->summary.validRows = 10;
+            importPort->summary.invalidRows = 2;
+            importPort->summary.skippedRows = 3;
+            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(importPort);
+            ssa::presentation::WorkflowCommandViewModel model(workflows);
+            QSignalSpy finished(
+                &model, &ssa::presentation::WorkflowCommandViewModel::progressSessionFinished);
+            model.importExternalFiles({QUrl::fromLocalFile("/tmp/import.xlsx")});
+            QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 1000);
+            const auto rows = model.fileReportRows();
+            QCOMPARE(rows.size(), 8);
+            for (qsizetype index = 0; index < 7; ++index) {
+                const auto row = rows[index].toMap();
+                QCOMPARE(row.value("status").toString(),
+                         index < 2 ? QStringLiteral("OK") : QStringLiteral("Erro"));
+                QCOMPARE(row.value("inserted").toString(),
+                         index == 1 ? QStringLiteral("0") : QStringLiteral("1.000"));
+                QCOMPARE(row.value("updated").toString(),
+                         index == 1 ? QStringLiteral("0") : QStringLiteral("2.000"));
+                QCOMPARE(row.value("verified").toString(),
+                         index == 1 ? QStringLiteral("0") : QStringLiteral("3.000"));
+                QCOMPARE(row.value("unchanged").toString(),
+                         index == 1 ? QStringLiteral("0") : QStringLiteral("4.000"));
+            }
+            const auto row = rows.back().toMap();
+            QCOMPARE(row.value("status").toString(), QStringLiteral("OK"));
+            for (const auto* key : {"inserted", "updated", "verified", "unchanged"}) {
+                QCOMPARE(row.value(QLatin1String(key)).toString(), QStringLiteral("-"));
+            }
+            QVERIFY(row.value("detail").toString().contains(
+                QStringLiteral("123 ligacoes aceitas; 2 ligacoes descartadas")));
+            const auto issues = model.reportIssues().join(QLatin1Char('\n'));
+            QCOMPARE(model.reportIssues().size(), 6);
+            QVERIFY(issues.contains(QStringLiteral("sheet_2.xlsx: cabecalho SSA nao reconhecido")));
+            QVERIFY(issues.contains(QStringLiteral("sheet_3.xlsx: colunas obrigatorias ausentes")));
+            QVERIFY(issues.contains(QStringLiteral("sheet_5.xlsx: nenhuma linha valida")));
+            const auto report = model.fileReportText();
+            for (const auto* size : {"660 KB", "1 MB", "2 MB", "2 GB"}) {
+                QVERIFY2(report.contains(QLatin1String(size)), size);
+            }
+            QVERIFY(!report.contains(QStringLiteral("KiB")));
+            QVERIFY(!report.contains(QStringLiteral("MiB")));
+            QVERIFY(report.contains(QStringLiteral("2026-11-02 14:00:00")));
+            QVERIFY(
+                report.contains(QStringLiteral("123 ligacoes aceitas; 2 ligacoes descartadas")));
+            const auto summaryRows = model.importSummaryRows();
+            const auto readRows =
+                std::find_if(summaryRows.cbegin(), summaryRows.cend(), [](const QVariant& item) {
+                    return item.toMap().value("label").toString() == QStringLiteral("Linhas lidas");
+                });
+            QVERIFY(readRows != summaryRows.cend());
+            QCOMPARE(readRows->toMap().value("value").toString(), QStringLiteral("15"));
+            // Core counters always show, zero included; detail counters only when non-zero.
+            QCOMPARE(summaryRows.at(4).toMap().value("label").toString(),
+                     QStringLiteral("Falharam"));
+            QCOMPARE(summaryRows.at(4).toMap().value("value").toString(), QStringLiteral("0"));
+            for (qsizetype index = 11; index < summaryRows.size() - 1; ++index) {
+                const auto row = summaryRows.at(index).toMap();
+                QVERIFY2(row.value("value").toString() != QStringLiteral("0"),
+                         qPrintable(row.value("label").toString()));
+            }
+            QCOMPARE(summaryRows.last().toMap().value("label").toString(),
+                     QStringLiteral("Duracao"));
         }
 
         void view_model_sends_mixed_import_to_one_regular_round() {
