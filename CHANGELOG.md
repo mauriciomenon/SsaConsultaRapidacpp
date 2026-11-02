@@ -4,7 +4,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
-Nada desde 0.9.98.
+### Corrigido
+
+- Detalhes da SSA: o duplo clique numa SSA fechava o programa quando a SSA tinha valores
+  originais guardados (quase todas apos a importacao nova). A coluna interna
+  `valores_originais` e colunas antigas desconhecidas nao aparecem mais nos detalhes.
 
 ## 0.9.98 - 2026-11-02 (sem tag; build de teste Windows gerado, publicacao com o P5)
 

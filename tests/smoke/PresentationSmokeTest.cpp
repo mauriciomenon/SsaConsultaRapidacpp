@@ -713,6 +713,33 @@ namespace {
             QCOMPARE(model.browse()->details()->graphModel()->target(), QString("202500001"));
         }
 
+        void details_fields_skip_internal_and_unknown_columns() {
+            // Opening the details of an SSA with valores_originais crashed the app: the label
+            // lookup threw for a column without a display label.
+            ssa::presentation::DetailsViewModel details;
+            details.setRecord(ssa::domain::SsaRecord{
+                {{"id", "1"},
+                 {"numero_ssa", "202500003"},
+                 {"situacao", "APV"},
+                 {"valores_originais", R"({"data_cadastro":"02/01/2026 10:00:00"})"},
+                 {"coluna_legada", "x"}}});
+
+            auto* fields = details.fields();
+            QCOMPARE(fields->rowCount(), 2);
+            for (int row = 0; row < fields->rowCount(); ++row) {
+                const auto key = fields
+                                     ->data(fields->index(row, 0),
+                                            ssa::presentation::DetailsFieldsModel::KeyRole)
+                                     .toString();
+                QVERIFY2(key == "numero_ssa" || key == "situacao", qPrintable(key));
+                QVERIFY(!fields
+                             ->data(fields->index(row, 0),
+                                    ssa::presentation::DetailsFieldsModel::LabelRole)
+                             .toString()
+                             .isEmpty());
+            }
+        }
+
         void details_fields_keep_python_priority_order() {
             ssa::presentation::DetailsViewModel details;
             details.setRecord(ssa::domain::SsaRecord{{{"id", "3802"},
