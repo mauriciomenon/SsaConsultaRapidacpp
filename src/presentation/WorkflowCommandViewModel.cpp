@@ -183,7 +183,9 @@ namespace ssa::presentation {
                                     : file.status == ports::ImportFileStatus::Canceled
                                         ? std::string{"canceled"}
                                         : std::string{"operation_failed"};
-                details.push_back(fileReason(reason));
+                details.push_back(file.detail.empty() ? fileReason(reason)
+                                                      : fileReason(reason) + QStringLiteral(": ") +
+                                                            QString::fromStdString(file.detail));
             }
             if (file.derivadas) {
                 details.push_back(counted(file.derivadas->acceptedEdges,
@@ -835,9 +837,12 @@ namespace ssa::presentation {
             }
             fileReportText_ = exportLines.join(QLatin1Char('\n'));
         }
+        // With a per-file report the technical diagnostic goes to the log and export only.
         const auto diagnostic = QString::fromStdString(result.diagnostic);
         if (!diagnostic.isEmpty() && !reportIssues_.contains(diagnostic)) {
-            reportIssues_.push_back(diagnostic);
+            if (fileReportRows_.isEmpty()) {
+                reportIssues_.push_back(diagnostic);
+            }
             emit progressErrorLine(diagnostic);
         }
         if (reportIssues_.isEmpty() && (!result.ok() || canceled)) {

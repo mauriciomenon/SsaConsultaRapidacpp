@@ -149,6 +149,17 @@ ApplicationWindow {
             elide: Text.ElideRight
         }
         ActionButton {
+            objectName: "workflowProgressCopyButton"
+            Layout.topMargin: Theme.gap
+            text: "Copiar"
+            implicitWidth: 84
+            implicitHeight: Math.max(28, Theme.controlHeight - Theme.gap)
+            Layout.maximumWidth: implicitWidth
+            Layout.maximumHeight: implicitHeight
+            enabled: root.fullOutput.length > 0 || root.terminal
+            onClicked: root.copyTextRequested(root.reportText())
+        }
+        ActionButton {
             objectName: "workflowProgressExportButton"
             Layout.rightMargin: 16
             Layout.topMargin: Theme.gap
@@ -402,15 +413,20 @@ ApplicationWindow {
                     reuseItems: true
                     boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.vertical: ScrollBar {}
-                    delegate: Label {
+                    delegate: TextEdit {
                         required property string modelData
+                        objectName: "workflowProgressIssueLine"
                         width: issuesView.width - Theme.gap
                         height: implicitHeight + Theme.gap
-                        textFormat: Text.PlainText
+                        readOnly: true
+                        selectByMouse: true
+                        textFormat: TextEdit.PlainText
                         text: root.visibleText(modelData)
                         color: Theme.text
+                        selectionColor: Theme.accent
+                        font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontSizeLabel
-                        wrapMode: Text.WordWrap
+                        wrapMode: TextEdit.Wrap
                     }
                 }
             }
@@ -443,16 +459,21 @@ ApplicationWindow {
                 objectName: "workflowProgressOutputScrollBar"
                 policy: outputView.contentHeight > outputView.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
             }
-            delegate: Label {
+            delegate: TextEdit {
                 required property string lineText
+                objectName: "workflowProgressLogLine"
                 width: outputView.width - Theme.gap * 2
-                height: Theme.controlHeight - Theme.gap
-                textFormat: Text.PlainText
+                height: Math.max(Theme.controlHeight - Theme.gap, implicitHeight)
+                readOnly: true
+                selectByMouse: true
+                textFormat: TextEdit.PlainText
                 text: lineText
                 color: Theme.mutedText
+                selectionColor: Theme.accent
+                font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontSizeLabel
-                elide: Text.ElideRight
-                verticalAlignment: Text.AlignVCenter
+                wrapMode: TextEdit.Wrap
+                verticalAlignment: TextEdit.AlignVCenter
             }
         }
     }

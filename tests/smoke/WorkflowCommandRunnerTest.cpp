@@ -336,7 +336,10 @@ namespace {
             request.progress({ssa::ports::WorkflowProgressStage::ProcessingFile,
                               ssa::ports::WorkflowProgressLevel::Warning, 1, 8, 10, "sheet_2.xlsx",
                               "Planilha ignorada", "cabecalho desconhecido"});
-            return {ssa::ports::WorkflowStatus::Succeeded, "import completed", true, {}, summary};
+            return {
+                ssa::ports::WorkflowStatus::Succeeded, "import completed", true,
+                "file=sheet_4.xlsx rejected=operation_failed detail=cannot read xlsx zip package",
+                summary};
         }
 
         ssa::ports::WorkflowResult rescan(const ssa::ports::RescanRequest&,
@@ -491,6 +494,9 @@ namespace {
                     file.reason = "header_not_recognized";
                 } else if (index == 3) {
                     file.reason = "required_columns_missing";
+                } else if (index == 4) {
+                    file.reason = "operation_failed";
+                    file.detail = "cannot read xlsx zip package";
                 }
                 importPort->summary.files.push_back(std::move(file));
             }
@@ -537,6 +543,11 @@ namespace {
             QVERIFY(issues.contains(QStringLiteral("sheet_2.xlsx: cabecalho SSA nao reconhecido")));
             QVERIFY(issues.contains(QStringLiteral("sheet_3.xlsx: colunas obrigatorias ausentes")));
             QVERIFY(issues.contains(QStringLiteral("sheet_5.xlsx: nenhuma linha valida")));
+            // The cause sits on the failed file's line; the raw diagnostic stays out of the screen.
+            QVERIFY2(issues.contains(QStringLiteral(
+                         "sheet_4.xlsx: falha operacional: cannot read xlsx zip package")),
+                     qPrintable(issues));
+            QVERIFY2(!issues.contains(QStringLiteral("file=")), qPrintable(issues));
             const auto report = model.fileReportText();
             for (const auto* size : {"660 KB", "1 MB", "2 MB", "2 GB"}) {
                 QVERIFY2(report.contains(QLatin1String(size)), size);
