@@ -9,11 +9,120 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <clocale>
 #include <limits>
 #include <ranges>
 #include <stdexcept>
 #include <string_view>
+#include <utility>
+
+TEST_CASE("P10 query builders opt into FTS candidates and preserve every LIKE predicate") {
+    ssa::domain::SsaPageRequest request;
+    request.searchText = "bomba";
+    request.pageSize = 17;
+    request.pageIndex = 2;
+    ssa::domain::DistinctValuesRequest distinct;
+    distinct.columnKey = "setor_executor";
+    distinct.filter.generalTerms = {{"bomba"}};
+    const ssa::query::SqlQueryBuilder plain{"ssa_table", false};
+    const ssa::query::SqlQueryBuilder indexed{"ssa_table", true};
+    const auto plainPage = plain.build(request);
+    const auto indexedPage = indexed.build(request);
+    const std::array plainQueries{plainPage.page,
+                                  plainPage.count,
+                                  plain.buildRows(request),
+                                  plain.buildCount(request),
+                                  plain.buildDistinctValues(distinct),
+                                  plain.buildExecutadasReport(request, false)};
+    const std::array indexedQueries{indexedPage.page,
+                                    indexedPage.count,
+                                    indexed.buildRows(request),
+                                    indexed.buildCount(request),
+                                    indexed.buildDistinctValues(distinct),
+                                    indexed.buildExecutadasReport(request, false)};
+    const std::string candidate =
+        R"("ssa_table"."id" IN (SELECT rowid FROM search.ssa_fts WHERE ssa_fts MATCH ?) AND )";
+    for (std::size_t index = 0; index < plainQueries.size(); ++index) {
+        CAPTURE(index);
+        const auto& baseline = plainQueries[index];
+        auto accelerated = indexedQueries[index];
+        REQUIRE(baseline.sql.find(" MATCH ") == std::string::npos);
+        const auto position = accelerated.sql.find(candidate);
+        REQUIRE(position != std::string::npos);
+        REQUIRE(accelerated.sql.find(" LIKE ") != std::string::npos);
+        REQUIRE(accelerated.bindings.front() == "\"bomba\"");
+        accelerated.sql.erase(position, candidate.size());
+        accelerated.bindings.erase(accelerated.bindings.begin());
+        REQUIRE(accelerated.sql == baseline.sql);
+        REQUIRE(accelerated.bindings == baseline.bindings);
+    }
+}
+
+TEST_CASE("P10 FTS phrases bind ASCII contains literals and escape embedded quotes") {
+    const std::array<std::pair<std::string, std::string>, 8> cases{{
+        {"abc", "\"abc\""},
+        {"BOMBA", "\"BOMBA\""},
+        {"a%b", "\"a%b\""},
+        {"a_b", "\"a_b\""},
+        {"a\"b", "\"a\"\"b\""},
+        {"a\\b", "\"a\\b\""},
+        {"%_\"", "\"%_\"\"\""},
+        {"abc' OR 1=1 --", "\"abc' OR 1=1 --\""},
+    }};
+    for (const auto& [text, phrase] : cases) {
+        CAPTURE(text);
+        const ssa::query::SearchExpression expression{{{text}}};
+        const auto baseline = ssa::query::SqlPredicateBuilder{"ssa_table"}.build(expression, {});
+        const auto indexed =
+            ssa::query::SqlPredicateBuilder{"ssa_table", true}.build(expression, {});
+        REQUIRE(indexed.sql.find("ssa_fts MATCH ?") != std::string::npos);
+        REQUIRE(indexed.sql.find(text) == std::string::npos);
+        REQUIRE(indexed.bindings.front() == phrase);
+        REQUIRE(indexed.sql.ends_with(baseline.sql));
+        REQUIRE(std::vector<std::string>(indexed.bindings.begin() + 1, indexed.bindings.end()) ==
+                baseline.bindings);
+    }
+}
+
+TEST_CASE("P10 FTS eligibility excludes short Unicode negative and non-contains terms") {
+    using ssa::domain::FilterTerm;
+    using ssa::domain::MatchMode;
+    const std::array<FilterTerm, 9> cases{{
+        {""},
+        {"a"},
+        {"ab"},
+        {"a\xC3\xA7o"},
+        {"bomba", MatchMode::Contains, true},
+        {"bomba", MatchMode::StartsWith},
+        {"bomba", MatchMode::EndsWith},
+        {"bomba", MatchMode::Equals},
+        {"bom.a", MatchMode::SafePattern},
+    }};
+    for (const auto& term : cases) {
+        CAPTURE(term.text, term.negated, static_cast<int>(term.mode));
+        const ssa::query::SearchExpression expression{{term}};
+        const auto baseline = ssa::query::SqlPredicateBuilder{"ssa_table"}.build(expression, {});
+        const auto indexed =
+            ssa::query::SqlPredicateBuilder{"ssa_table", true}.build(expression, {});
+        REQUIRE(indexed.sql.find(" MATCH ") == std::string::npos);
+        REQUIRE(indexed.sql == baseline.sql);
+        REQUIRE(indexed.bindings == baseline.bindings);
+    }
+}
+
+TEST_CASE("P10 FTS does not accelerate per-column filters") {
+    ssa::domain::SsaPageRequest request;
+    request.columnFilters["descricao_ssa"] = "bomba";
+    const auto baseline = ssa::query::SqlQueryBuilder{"ssa_table"}.build(request);
+    const auto indexed = ssa::query::SqlQueryBuilder{"ssa_table", true}.build(request);
+    REQUIRE(indexed.page.sql.find(" MATCH ") == std::string::npos);
+    REQUIRE(indexed.page.sql.find(" LIKE ") != std::string::npos);
+    REQUIRE(indexed.page.sql == baseline.page.sql);
+    REQUIRE(indexed.count.sql == baseline.count.sql);
+    REQUIRE(indexed.page.bindings == baseline.page.bindings);
+    REQUIRE(indexed.count.bindings == baseline.count.bindings);
+}
 
 TEST_CASE("sql query builder uses bound parameters for search text") {
     ssa::domain::SsaPageRequest request;

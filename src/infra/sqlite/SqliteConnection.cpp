@@ -55,15 +55,16 @@ namespace ssa::infra::sqlite {
             if (db == nullptr) {
                 return;
             }
-            const bool hasOutstandingStatements = sqlite3_next_stmt(db, nullptr) != nullptr;
-            const char* errorMessage = sqlite3_errmsg(db);
-            const int rc = sqlite3_close_v2(db);
-            if (rc != SQLITE_OK) {
-                std::clog << "sqlite close failed: rc=" << rc
-                          << " message=" << (errorMessage == nullptr ? "unknown" : errorMessage)
-                          << '\n';
-            } else if (hasOutstandingStatements) {
+            // sqlite3_close releases FTS5's cached internal statements before deciding BUSY.
+            // sqlite3_next_stmt also lists those caches, so it cannot diagnose leaked readers.
+            int rc = sqlite3_close(db);
+            if (rc == SQLITE_BUSY) {
                 std::clog << "sqlite close deferred: statements remain open\n";
+                rc = sqlite3_close_v2(db);
+            }
+            if (rc != SQLITE_OK) {
+                std::clog << "sqlite close failed: rc=" << rc << " message=" << sqlite3_errmsg(db)
+                          << '\n';
             }
             db = nullptr;
         }

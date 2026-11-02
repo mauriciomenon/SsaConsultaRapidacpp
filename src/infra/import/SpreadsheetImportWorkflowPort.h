@@ -4,6 +4,7 @@
 #include "infra/import/ImportFileStager.h"
 #include "infra/import/SamSpreadsheetAdapter.h"
 #include "infra/import/SsaImportConflictResolver.h"
+#include "infra/sqlite/SqliteSearchIndex.h"
 #include "infra/sqlite/SqliteSsaImportWriter.h"
 #include "ports/IWorkflowPorts.h"
 
@@ -90,6 +91,7 @@ namespace ssa::infra::importing {
         ImportFileConsolidator consolidator_;
         SynchronizationSignals synchronization_;
         sqlite::SqliteSsaImportWriter writer_;
+        mutable sqlite::SqliteSearchIndex searchIndex_;
     };
 
 } // namespace ssa::infra::importing

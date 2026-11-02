@@ -247,6 +247,9 @@ cp "${repo_root}/third_party/tinted-themes/LICENSE" \
   "${install_prefix}/share/doc/ssa-consulta-rapida/TINTED_SCHEMES_LICENSE.txt"
 package_copy_runtime_libraries "${build_binary}" \
   "${install_prefix}/lib/ssa_consulta_rapida/lib"
+# Probe the same SQLite runtime copied into every Debian delivery format.
+LD_LIBRARY_PATH="${install_prefix}/lib/ssa_consulta_rapida/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" \
+  "${cmake_install_root}/bin/ssa_consulta_rapida_cli" --check-fts5
 # Deploy de plugins Qt + imports QML para o bundle ser autocontido.
 package_copy_qt_resources "${build_binary}" "${install_prefix}/lib/ssa_consulta_rapida"
 cp "${repo_root}/resources/app_icon.png" \

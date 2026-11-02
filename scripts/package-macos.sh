@@ -147,7 +147,7 @@ if [[ "${run_tests}" == "true" ]]; then
   cmake --build "${build_dir}"
   ctest --test-dir "${build_dir}" --output-on-failure
 else
-  cmake --build "${build_dir}" --target ssa_consulta_rapida
+  cmake --build "${build_dir}" --target ssa_consulta_rapida ssa_consulta_rapida_cli
 fi)
 
 executable="${build_dir}/ssa_consulta_rapida.app/Contents/MacOS/ssa_consulta_rapida"
@@ -234,6 +234,10 @@ if ! otool -L "${bundle_executable}" | grep -q '@executable_path/../Frameworks/l
   echo "Bundled SQLite missing: ${bundle_executable} does not load Frameworks/libsqlite3." >&2
   exit 1
 fi
+
+# Probe the bundled SQLite before publishing ZIP and DMG artifacts.
+DYLD_LIBRARY_PATH="${frameworks_dir}${DYLD_LIBRARY_PATH:+:${DYLD_LIBRARY_PATH}}" \
+  "${build_dir}/ssa_consulta_rapida_cli" --check-fts5
 
 codesign --force --deep --sign "${codesign_identity}" "${bundle_copy}"
 

@@ -235,8 +235,8 @@ namespace ssa::query {
 
     } // namespace
 
-    SqlQueryBuilder::SqlQueryBuilder(std::string tableName)
-        : tableName_(std::move(tableName)), predicateBuilder_(tableName_) {}
+    SqlQueryBuilder::SqlQueryBuilder(std::string tableName, const bool searchIndexAvailable)
+        : tableName_(std::move(tableName)), predicateBuilder_(tableName_, searchIndexAvailable) {}
 
     std::string SqlQueryBuilder::tableName() const {
         return quoteTableIdentifier(tableName_);

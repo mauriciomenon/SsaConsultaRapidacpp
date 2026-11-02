@@ -25,6 +25,9 @@ Usage:
 
 Build and package Windows release artifacts.
 
+SQLite prerequisite (vcpkg classic mode):
+  vcpkg install sqlite3[fts5]:<x64-windows|arm64-windows>
+
 Defaults:
   Preset: release
   Architecture: amd64 (x64-windows) or arm64
@@ -287,6 +290,16 @@ try {
 & $buildScript @buildParams
 if ($LASTEXITCODE -ne 0) {
     throw "Windows build failed with exit code $LASTEXITCODE."
+}
+if ($SkipTests) {
+    cmake --build $buildDir --target ssa_consulta_rapida_cli
+    if ($LASTEXITCODE -ne 0) {
+        throw "SQLite FTS5 probe build failed with exit code $LASTEXITCODE."
+    }
+}
+& (Join-Path $buildDir 'ssa_consulta_rapida_cli.exe') --check-fts5
+if ($LASTEXITCODE -ne 0) {
+    throw "SQLite FTS5 trigram support is required. Install sqlite3[fts5] for the target vcpkg triplet."
 }
 if (-not $SkipTests) {
     ctest --test-dir $buildDir --output-on-failure

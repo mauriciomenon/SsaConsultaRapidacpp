@@ -212,11 +212,11 @@ jobs:
           path: |
             C:\Users\runneradmin\.cache\vcpkg
             C:\vcpkg\installed
-          key: ${{ runner.os }}-${{ matrix.artifact }}-vcpkg-sqlite3
+          key: ${{ runner.os }}-${{ matrix.artifact }}-vcpkg-sqlite3-fts5
       - name: Install package dependencies
         shell: pwsh
         run: |
-          vcpkg install sqlite3:${{ matrix.vcpkg_triplet }}
+          vcpkg install sqlite3[fts5]:${{ matrix.vcpkg_triplet }}
           choco upgrade nsis --version=3.12.0 --yes --no-progress
       - name: Package Windows (.zip/.exe)
         shell: pwsh
