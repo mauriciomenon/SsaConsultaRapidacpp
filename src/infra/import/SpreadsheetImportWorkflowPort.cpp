@@ -713,6 +713,7 @@ namespace ssa::infra::importing {
         struct DerivadasRoundSync {
             bool written = false;
             std::string diagnostic;
+            std::vector<std::pair<std::size_t, ports::ImportDerivadasResult>> sheets;
         };
 
         // Python _run_optional_derivadas_sync: once the run committed, on its own connection,
@@ -742,6 +743,7 @@ namespace ssa::infra::importing {
             });
             try {
                 sqlite::DerivadasSyncInput input;
+                DerivadasRoundSync result;
                 for (const auto* sheet : sheets) {
                     const auto source = DerivadasSourceReader::read(sheet->workbookPath, stopToken);
                     if (!source.ok()) {
@@ -749,6 +751,8 @@ namespace ssa::infra::importing {
                                            " " + source.message + " " + source.diagnostic};
                     }
                     input.add(source, sheet->originalFilename);
+                    result.sheets.push_back(
+                        {sheet->summaryIndex, {source.edges.size(), source.droppedEdges.size()}});
                 }
                 sqlite::SqliteConnection connection(databasePath,
                                                     sqlite::SqliteOpenMode::ReadWrite);
@@ -764,7 +768,8 @@ namespace ssa::infra::importing {
                                   << "db_edges=" << report.dbEdges
                                   << "sheet_edges=" << report.sheetEdges
                                   << "active_edges=" << report.activeEdges;
-                return {!report.unchanged, {}};
+                result.written = !report.unchanged;
+                return result;
             } catch (const ports::OperationError& error) {
                 return {false, "derivadas_sync_failed " + error.diagnostic()};
             } catch (const std::exception& error) {
@@ -1390,7 +1395,8 @@ namespace ssa::infra::importing {
             consolidableFiles.reserve(staging.files.size());
             for (const auto& file : staging.files) {
                 const auto& fileResult = result.importSummary->files[file.summaryIndex];
-                if (fileResult.status == ports::ImportFileStatus::Rejected ||
+                if (DerivadasSourceReader::isDerivadasSheetFile(file.originalFilename) ||
+                    fileResult.status == ports::ImportFileStatus::Rejected ||
                     fileResult.status == ports::ImportFileStatus::Ignored) {
                     continue;
                 }
@@ -1729,6 +1735,10 @@ namespace ssa::infra::importing {
             }
             if (stopToken.stop_requested()) {
                 return discardBeforeCommit(rollbackSession(*writeSession, canceled(operation)));
+            }
+            // Dedicated sync after the SSA commit; these sheets never enter its mapper or manifest.
+            if (DerivadasSourceReader::isDerivadasSheetFile(file.originalFilename)) {
+                continue;
             }
             SsaImportBatch batch;
             std::size_t validRows = 0;
@@ -2094,8 +2104,42 @@ namespace ssa::infra::importing {
             databasePath_, files, totalSummary.rowsInserted + totalSummary.rowsUpdated > 0,
             stopToken, execution.sqliteBusyWait);
         const bool derivadasSyncFailed = !derivadas.diagnostic.empty();
+        bool importFailed = importSummary.failed > 0;
+        importSummary.accepted = pendingOutcomes.size();
         if (derivadasSyncFailed) {
             qWarning().noquote() << QString::fromStdString(derivadas.diagnostic);
+            for (const auto& file : files.files) {
+                if (DerivadasSourceReader::isDerivadasSheetFile(file.originalFilename)) {
+                    auto& fileResult = importSummary.files[file.summaryIndex];
+                    fileResult.status = ports::ImportFileStatus::Failed;
+                    fileResult.reason = "operation_failed";
+                    ++importSummary.failed;
+                    ++importSummary.preserved;
+                }
+            }
+        } else {
+            for (const auto& [index, counts] : derivadas.sheets) {
+                auto& fileResult = importSummary.files[index];
+                fileResult.status = derivadas.written ? ports::ImportFileStatus::Applied
+                                                      : ports::ImportFileStatus::NoChanges;
+                fileResult.reason.clear();
+                fileResult.derivadas = counts;
+                ++importSummary.accepted;
+            }
+            for (const auto& file : files.files) {
+                auto& fileResult = importSummary.files[file.summaryIndex];
+                if (!fileResult.derivadas) {
+                    continue;
+                }
+                if (const auto error = stager_.retainOwnedSource(file); !error.empty()) {
+                    fileResult.status = ports::ImportFileStatus::Failed;
+                    fileResult.reason = "operation_failed";
+                    --importSummary.accepted;
+                    ++importSummary.failed;
+                    importFailed = true;
+                    appendWorkflowDiagnostic(perFileDiagnostic, error);
+                }
+            }
         }
         // Full rescan: a working copy whose derivadas graph failed is never published (the
         // Python import treats this failure as critical; owner decision 2026-11-01).
@@ -2104,7 +2148,6 @@ namespace ssa::infra::importing {
                 failed(operation, files, totalSummary, 1, derivadas.diagnostic));
         }
 
-        importSummary.accepted = pendingOutcomes.size();
         auto diagnostic = files.diagnostic;
         appendWorkflowDiagnostic(diagnostic, perFileDiagnostic);
         appendWorkflowDiagnostic(diagnostic, derivadas.diagnostic);
@@ -2117,7 +2160,7 @@ namespace ssa::infra::importing {
         const bool partialBatch = importSummary.rejected > 0;
         if (!consolidateSources_) {
             importSummary.preserved = importSummary.files.size();
-            const auto status = importSummary.failed > 0 ? ports::WorkflowStatus::Failed
+            const auto status = importFailed ? ports::WorkflowStatus::Failed
                                 : totalSummary.rowsWritten > 0 || derivadas.written
                                     ? ports::WorkflowStatus::Succeeded
                                     : ports::WorkflowStatus::NoChanges;
@@ -2196,7 +2239,7 @@ namespace ssa::infra::importing {
         const bool postCommitInterrupted =
             consolidation.failed > 0 || consolidation.canceled || journalFailures > 0;
         const auto status =
-            importSummary.failed > 0 ? ports::WorkflowStatus::Failed
+            importFailed ? ports::WorkflowStatus::Failed
             : postCommitInterrupted || totalSummary.rowsWritten > 0 || derivadas.written
                 ? ports::WorkflowStatus::Succeeded
                 : ports::WorkflowStatus::NoChanges;

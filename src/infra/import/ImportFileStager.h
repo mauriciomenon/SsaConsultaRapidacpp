@@ -65,6 +65,8 @@ namespace ssa::infra::importing {
         [[nodiscard]] ImportStagingResult stageInputFiles(const std::stop_token& stopToken = {},
                                                           bool includeProcessed = false) const;
         [[nodiscard]] std::string discardOwnedArtifacts(const ImportStagingResult& staging) const;
+        // Keep a successfully consumed copy as an input source, outside stale staging cleanup.
+        [[nodiscard]] std::string retainOwnedSource(const StagedImportFile& file) const;
 
       private:
         struct StagedDestinationRequest {

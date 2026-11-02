@@ -3872,6 +3872,124 @@ TEST_CASE("rescan materializes the derivadas sheets after the commit as the Pyth
                        "FROM ssa_derivada_sync_run") == "db_field,sheet_derivadas:ok:1");
 }
 
+TEST_CASE("derivadas reports accepted files and keeps sheets in place on first and repeat runs") {
+    const auto mode = GENERATE(0, 1, 2);
+    const auto onlySheets = mode == 2 ? false : GENERATE(false, true);
+    CAPTURE(mode, onlySheets);
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto input = root / "docs_entrada";
+    const auto external = root / "external";
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(input / "processadas" / "nosurvivor");
+    std::filesystem::create_directories(external);
+    std::filesystem::create_directories(dbPath.parent_path());
+    ssa::infra::sqlite::SqliteSsaImportWriter::createEmpty(dbPath, importColumns());
+    const auto source =
+        (mode == 1 ? external : input) / "SSAs Derivadas e Relacionadas_01-07-2026.xlsx";
+    const auto regular = (mode == 1 ? external : input) / "Consulta SSA.xlsx";
+    if (!onlySheets) {
+        writeWorkbook(regular,
+                      row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
+                              inlineCell("C1", "Data de emissao")}) +
+                          row(2, {inlineCell("A2", "202600601"), inlineCell("B2", "Parent"),
+                                  inlineCell("C2", "2026-07-01")}));
+    }
+    writeWorkbook(source,
+                  row(1, {inlineCell("A1", "parent_ssa"), inlineCell("B1", "child_ssa")}) +
+                      row(2, {inlineCell("A2", "202600601"), inlineCell("B2", "202600602")}) +
+                      row(3, {inlineCell("A3", "202600601"), inlineCell("B3", "202600601")}));
+    ssa::infra::importing::SpreadsheetImportWorkflowPort port(input, dbPath, importColumns());
+    for (int run = 0; run < 2; ++run) {
+        CAPTURE(run);
+        const auto result =
+            mode == 1 ? port.importExternalFiles(
+                            {onlySheets ? std::vector{source} : std::vector{regular, source}})
+                      : port.rescan({mode == 2 ? ssa::ports::RescanMode::Full
+                                               : ssa::ports::RescanMode::Incremental});
+        INFO(result.message);
+        INFO(result.diagnostic);
+        REQUIRE(result.ok());
+        REQUIRE(result.importSummary);
+        const auto& summary = *result.importSummary;
+        CHECK(summary.ignored == 0);
+        const auto file = std::ranges::find(summary.files, source.filename().string(),
+                                            &ssa::ports::ImportFileResult::source);
+        REQUIRE(file != summary.files.end());
+        CHECK(file->status == (run == 0 || mode == 2 ? ssa::ports::ImportFileStatus::Applied
+                                                     : ssa::ports::ImportFileStatus::NoChanges));
+        CHECK(file->reason.empty());
+        REQUIRE(file->derivadas);
+        CHECK(file->derivadas->acceptedEdges == 1);
+        CHECK(file->derivadas->droppedEdges == 1);
+        CHECK(file->validRows == 0);
+        CHECK(file->invalidRows == 0);
+        CHECK_FALSE(file->consolidated);
+        CHECK_FALSE(file->noSurvivor);
+        CHECK(summary.accepted == (onlySheets || (mode == 0 && run == 1) ? 1 : 2));
+        CHECK(std::filesystem::exists(input / source.filename()));
+        CHECK_FALSE(std::filesystem::exists(input / "processadas" / source.filename()));
+        CHECK(std::filesystem::exists(source));
+        ssa::infra::sqlite::SqliteConnection verification(dbPath);
+        CHECK(scalarText(verification.handle(),
+                         "SELECT parent_ssa || '>' || child_ssa FROM ssa_derivada_matrix "
+                         "WHERE active = 1") == "202600601>202600602");
+    }
+    if (mode == 1) {
+        const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
+        REQUIRE(result.ok());
+        REQUIRE(result.importSummary);
+        CHECK(result.importSummary->ignored == 0);
+        CHECK(result.importSummary->accepted == 2);
+        for (const auto& file : result.importSummary->files) {
+            CHECK(file.status == ssa::ports::ImportFileStatus::NoChanges);
+            REQUIRE(file.derivadas);
+            CHECK(file.derivadas->acceptedEdges == 1);
+            CHECK(file.derivadas->droppedEdges == 1);
+        }
+        CHECK(std::filesystem::exists(input / source.filename()));
+    }
+}
+
+TEST_CASE("derivadas sync failures report failed files in every import mode") {
+    const auto mode = GENERATE(0, 1, 2);
+    CAPTURE(mode);
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto input = root / "docs_entrada";
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(input);
+    std::filesystem::create_directories(dbPath.parent_path());
+    ssa::infra::sqlite::SqliteSsaImportWriter::createEmpty(dbPath, importColumns());
+    const auto source = input / "SSAs Derivadas e Relacionadas_bad.xlsx";
+    writeWorkbook(source, row(1, {inlineCell("A1", "other"), inlineCell("B1", "value")}) +
+                              row(2, {inlineCell("A2", "a"), inlineCell("B2", "b")}));
+    const auto regular = input / "Consulta SSA.xlsx";
+    writeWorkbook(regular,
+                  row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
+                          inlineCell("C1", "Data de emissao")}) +
+                      row(2, {inlineCell("A2", "202600601"), inlineCell("B2", "Parent"),
+                              inlineCell("C2", "2026-07-01")}));
+    ssa::infra::importing::SpreadsheetImportWorkflowPort port(input, dbPath, importColumns());
+    const auto result = mode == 1 ? port.importExternalFiles({{regular, source}})
+                                  : port.rescan({mode == 2 ? ssa::ports::RescanMode::Full
+                                                           : ssa::ports::RescanMode::Incremental});
+    REQUIRE(result.importSummary);
+    CHECK(result.importSummary->ignored == 0);
+    const auto file = std::ranges::find(result.importSummary->files, source.filename().string(),
+                                        &ssa::ports::ImportFileResult::source);
+    REQUIRE(file != result.importSummary->files.end());
+    CHECK(file->status == ssa::ports::ImportFileStatus::Failed);
+    CHECK_FALSE(file->derivadas);
+    CHECK(result.status ==
+          (mode == 2 ? ssa::ports::WorkflowStatus::Failed : ssa::ports::WorkflowStatus::Succeeded));
+    CHECK(result.importSummary->accepted == (mode == 2 ? 0 : 1));
+    CHECK(result.diagnostic.find("derivadas_sync_failed") != std::string::npos);
+    CHECK(std::filesystem::exists(source));
+}
+
 TEST_CASE("full rescan does not publish when the derivadas sync fails") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
