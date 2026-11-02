@@ -4250,6 +4250,165 @@ TEST_CASE("full rescan reports changes against the database it replaces") {
     CHECK(changed.importSummary->unchangedRows == 0);
 }
 
+TEST_CASE("P42 import report attributes every SSA to one winning file") {
+    const auto mode = GENERATE("external", "full", "incremental");
+    INFO(mode);
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto seedDirectory = root / "seed";
+    const auto inputDirectory = root / "docs_entrada";
+    const auto sourceDirectory =
+        std::string_view{mode} == "external" ? root / "external" : inputDirectory;
+    const auto dbPath = root / "ssas.db";
+    std::filesystem::create_directories(seedDirectory);
+    std::filesystem::create_directories(sourceDirectory);
+    const auto header =
+        row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
+                inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")});
+    ssa::infra::importing::SsaImportRunRows seedRows;
+    std::vector<std::filesystem::path> sources;
+    for (int index = 0; index < 12; ++index) {
+        const auto number = std::to_string(202690100 + index);
+        const auto original =
+            row(2, {inlineCell("A2", number), inlineCell("B2", "APV"), inlineCell("C2", "Original"),
+                    inlineCell("D2", "2026-10-01")});
+        const auto shared =
+            row(3, {inlineCell("A3", "202690999"), inlineCell("B3", "APV"),
+                    inlineCell("C3", "Shared SSA"), inlineCell("D3", "2026-10-01")});
+        const auto seedName = "Consulta " + std::to_string(index) + "_" +
+                              std::to_string(10 + index) + "-10-2026_0900AM.xlsx";
+        if (index < 10) {
+            const auto seed = seedDirectory / seedName;
+            writeWorkbook(seed, header + original + (index >= 2 ? shared : ""));
+            setLocalModificationTime(seed, 2026, 10, 10 + index, 9, 0);
+            seedRows.add(ssa::infra::importing::SsaSpreadsheetMapper::map(
+                             ssa::infra::importing::XlsxWorkbookReader::readFirstSheet(seed)),
+                         static_cast<std::size_t>(index));
+        }
+        const int day = index == 0 ? 21 : index == 1 ? 20 : index == 10 ? 9 : 10 + index;
+        const auto source = sourceDirectory / ("Consulta " + std::to_string(index) + "_" +
+                                               std::to_string(day) + "-10-2026_0900AM.xlsx");
+        auto content = header;
+        if (index == 0) {
+            content +=
+                row(2, {inlineCell("A2", number), inlineCell("B2", "APV"),
+                        inlineCell("C2", "Updated description"), inlineCell("D2", "2026-10-01")});
+        } else if (index != 10) {
+            content += original;
+        }
+        if (index >= 2 && index <= 10) {
+            content += shared;
+        }
+        if (index == 10) {
+            content += row(4, {inlineCell("A4", "invalid"), inlineCell("C4", "Invalid SSA")});
+            content += row(5, {inlineCell("C5", "Payload without an SSA number")});
+        }
+        writeWorkbook(source, content);
+        setLocalModificationTime(source, 2026, 10, day, 9, 0);
+        sources.push_back(source);
+    }
+    const ssa::infra::sqlite::SqliteSsaImportWriter seedWriter(sqliteWriterAccess(), dbPath,
+                                                               importColumns());
+    REQUIRE(seedWriter.write(seedRows.resolve(), 10, 0, false).rowsInserted == 11);
+    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
+                                                              importColumns());
+    const auto result =
+        std::string_view{mode} == "external"
+            ? port.importExternalFiles({.files = sources})
+            : port.rescan({std::string_view{mode} == "full" ? ssa::ports::RescanMode::Full
+                                                            : ssa::ports::RescanMode::Incremental});
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(result.ok());
+    REQUIRE(result.importSummary.has_value());
+    const auto& summary = *result.importSummary;
+    REQUIRE(summary.files.size() == 12);
+    CHECK(summary.inserts == 1);
+    CHECK(summary.updates == 1);
+    CHECK(summary.verified == 1);
+    CHECK(summary.unchangedRows == 9);
+    CHECK(summary.duplicateRows == 8);
+    CHECK(summary.invalidRows > 0);
+    CHECK(summary.skippedRows > 0);
+    std::size_t inserted = 0;
+    std::size_t updated = 0;
+    std::size_t verified = 0;
+    std::size_t unchanged = 0;
+    for (std::size_t index = 0; index < sources.size(); ++index) {
+        const auto file = std::ranges::find(summary.files, sources[index].filename().string(),
+                                            &ssa::ports::ImportFileResult::source);
+        REQUIRE(file != summary.files.end());
+        INFO(file->source);
+        CHECK(file->inserts == (index == 11 ? 1 : 0));
+        CHECK(file->updates == (index == 0 ? 1 : 0));
+        CHECK(file->verified == (index == 1 ? 1 : 0));
+        CHECK(file->unchangedRows == (index == 9 ? 2 : index >= 2 && index < 9 ? 1 : 0));
+        inserted += file->inserts;
+        updated += file->updates;
+        verified += file->verified;
+        unchanged += file->unchangedRows;
+    }
+    CHECK(inserted == summary.inserts);
+    CHECK(updated == summary.updates);
+    CHECK(verified == summary.verified);
+    CHECK(unchanged == summary.unchangedRows);
+}
+
+TEST_CASE("P43 failed rescan distinguishes the unreadable file from the rejected batch") {
+    const auto mode = GENERATE(ssa::ports::RescanMode::Full, ssa::ports::RescanMode::Incremental);
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto inputDirectory = root / "docs_entrada";
+    const auto dbPath = root / "ssas.db";
+    std::filesystem::create_directories(inputDirectory);
+    ssa::infra::sqlite::SqliteSsaImportWriter::createEmpty(dbPath, importColumns());
+    for (int index = 0; index < 2; ++index) {
+        writeWorkbook(inputDirectory / ("a-valid-" + std::to_string(index) + ".xlsx"),
+                      row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
+                              inlineCell("C1", "Data de emissao")}) +
+                          row(2, {inlineCell("A2", std::to_string(202690200 + index)),
+                                  inlineCell("B2", "Valid SSA"), inlineCell("C2", "2026-10-01")}));
+    }
+    {
+        std::ofstream unreadable(inputDirectory / "z-unreadable.xlsx");
+        unreadable << "not an XLSX package";
+        REQUIRE(unreadable.good());
+    }
+    std::vector<ssa::ports::WorkflowProgress> progress;
+    ssa::ports::RescanRequest request{mode};
+    request.progress = [&](const auto& update) { progress.push_back(update); };
+    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
+                                                              importColumns());
+    const auto result = port.rescan(request);
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Failed);
+    REQUIRE(result.importSummary.has_value());
+    REQUIRE(result.importSummary->files.size() == 3);
+    for (const auto& file : result.importSummary->files) {
+        INFO(file.source);
+        if (file.source == "z-unreadable.xlsx") {
+            CHECK(file.reason == "operation_failed");
+            CHECK(file.status == ssa::ports::ImportFileStatus::Failed);
+            CHECK_FALSE(file.detail.empty());
+        } else {
+            CHECK(file.reason == "batch_rejected");
+            CHECK(file.status == ssa::ports::ImportFileStatus::Rejected);
+        }
+        CHECK(file.inserts + file.updates + file.verified + file.unchangedRows == 0);
+    }
+    // The summary agrees with the labels: one file failed, the reverted ones were rejected.
+    CHECK(result.importSummary->failed == 1);
+    CHECK(result.importSummary->rejected == 2);
+    REQUIRE_FALSE(progress.empty());
+    CHECK(std::ranges::none_of(progress, [](const auto& update) {
+        return update.status.find("Transacao confirmada") != std::string::npos ||
+               update.detail.find("Transacao confirmada") != std::string::npos;
+    }));
+    ssa::infra::sqlite::SqliteConnection verification(dbPath);
+    CHECK(scalarInt(verification.handle(), "SELECT COUNT(*) FROM ssa_table") == 0);
+}
+
 TEST_CASE("external import counts metadata-only changes as verified rows") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
@@ -5158,8 +5317,11 @@ TEST_CASE("failed incremental rescan reports no workbook as applied") {
     REQUIRE(summary.files.size() == 2);
     REQUIRE(summary.accepted == 0);
     REQUIRE(summary.inserts == 0);
-    REQUIRE(summary.failed == 2);
-    REQUIRE(summary.files[0].status == ssa::ports::ImportFileStatus::Failed);
+    // Only the broken file failed; the readable one was reverted with the batch (P43).
+    REQUIRE(summary.failed == 1);
+    REQUIRE(summary.rejected == 1);
+    REQUIRE(summary.files[0].status == ssa::ports::ImportFileStatus::Rejected);
+    REQUIRE(summary.files[0].reason == "batch_rejected");
     REQUIRE(summary.files[0].inserts == 0);
     REQUIRE(summary.files[1].status == ssa::ports::ImportFileStatus::Failed);
     REQUIRE(summary.files[1].reason == "operation_failed");

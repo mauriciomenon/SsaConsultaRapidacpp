@@ -174,7 +174,6 @@ namespace ssa::presentation {
         QVariantMap fileReportRow(const ports::ImportFileResult& file) {
             const bool applied = file.status == ports::ImportFileStatus::Applied ||
                                  file.status == ports::ImportFileStatus::NoChanges;
-            const bool unchanged = file.status == ports::ImportFileStatus::NoChanges;
             QStringList details;
             if (!applied || !file.reason.empty()) {
                 const auto reason = !file.reason.empty() ? file.reason
@@ -214,8 +213,7 @@ namespace ssa::presentation {
                                           QStringLiteral("conflitos")));
             }
             const auto counter = [&](const std::size_t value) {
-                return file.derivadas ? QStringLiteral("-")
-                                      : localizedNumber(unchanged ? 0 : value);
+                return file.derivadas ? QStringLiteral("-") : localizedNumber(value);
             };
             return {
                 {QStringLiteral("status"), applied ? QStringLiteral("OK") : QStringLiteral("Erro")},

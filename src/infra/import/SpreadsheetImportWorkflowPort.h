@@ -13,6 +13,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace ssa::infra::importing {
@@ -58,12 +59,12 @@ namespace ssa::infra::importing {
             bool rescan = false;
         };
 
-        [[nodiscard]] ports::WorkflowResult
-        importDiscoveredFiles(const ImportStagingResult& files, bool replaceAll,
-                              const std::stop_token& stopToken,
-                              const ports::ImportExecutionOptions& execution,
-                              const std::vector<ports::SamArtifact>* samArtifacts = nullptr,
-                              const ProgressContext* progress = nullptr) const;
+        [[nodiscard]] ports::WorkflowResult importDiscoveredFiles(
+            const ImportStagingResult& files, bool replaceAll, const std::stop_token& stopToken,
+            const ports::ImportExecutionOptions& execution,
+            const std::vector<ports::SamArtifact>* samArtifacts = nullptr,
+            const ProgressContext* progress = nullptr,
+            std::unordered_map<std::string, std::size_t>* winningSources = nullptr) const;
         [[nodiscard]] ports::WorkflowResult
         importExternalFilesBatch(const ports::ImportExternalFilesRequest& request,
                                  const std::stop_token& stopToken,

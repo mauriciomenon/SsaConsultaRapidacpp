@@ -277,6 +277,7 @@ ApplicationWindow {
             summary.inserts = 1234;
             summary.updates = 23;
             summary.verified = 5;
+            summary.unchangedRows = 35;
             summary.validRows = 5678;
             constexpr std::array statuses{
                 ImportFileStatus::Applied,     ImportFileStatus::NoChanges,
@@ -296,6 +297,8 @@ ApplicationWindow {
                     file.inserts = 1234;
                     file.updates = 23;
                     file.verified = 5;
+                } else if (index == 1) {
+                    file.unchangedRows = 35;
                 } else if (index == 2) {
                     file.derivadas = ssa::ports::ImportDerivadasResult{123, 2};
                 } else if (index == 3) {
@@ -511,6 +514,40 @@ ApplicationWindow {
             QCOMPARE(output->property("count").toInt(), 4);
         }
 
+        void derivadas_details_span_the_four_counter_columns() {
+            FakeWorkflowViewModel workflow;
+            DialogHarness harness(&workflow);
+            QVERIFY2(harness.window, qPrintable(harness.component.errorString()));
+            workflow.start();
+            workflow.populateReport(2);
+            workflow.finish();
+            harness.settle();
+
+            for (const int width : {1280, 640}) {
+                harness.window->resize(width, 650);
+                harness.settle();
+                QQuickItem* detail = nullptr;
+                qreal counterWidth = 0;
+                int counters = 0;
+                for (auto* item : visibleItems(harness.window->contentItem())) {
+                    if (item->objectName() == QStringLiteral("workflowReportDerivadasDetail")) {
+                        detail = item;
+                    } else if (item->objectName() == QStringLiteral("workflowReportCounter")) {
+                        counterWidth += item->width();
+                        ++counters;
+                    }
+                }
+                QVERIFY(detail);
+                QCOMPARE(detail->property("text").toString(),
+                         QStringLiteral("123 ligacoes aceitas; 2 ligacoes descartadas"));
+                QCOMPARE(detail->property("textFormat").toInt(), static_cast<int>(Qt::PlainText));
+                QCOMPARE(counters, 4);
+                QVERIFY(qAbs(detail->width() - counterWidth) < 0.5);
+                QVERIFY(detail->height() >= detail->implicitHeight());
+                QVERIFY(!detail->property("truncated").toBool());
+            }
+        }
+
         void report_table_fits_and_uses_real_cells() {
             constexpr int reportRowCount = 500;
             FakeWorkflowViewModel workflow;
@@ -538,6 +575,9 @@ ApplicationWindow {
             QVERIFY(table->implicitWidth() <= table->width() + 0.5);
             QVERIFY(table->property("contentWidth").toReal() <= table->width() + 0.5);
             QCOMPARE(header->width(), table->width());
+            // With more rows than fit, the always-on scrollbar must not cover the last column.
+            QTRY_VERIFY_WITH_TIMEOUT(table->property("rowWidth").toReal() < table->width() - 1,
+                                     1000);
             const QStringList columnNames{
                 QStringLiteral("Status"),      QStringLiteral("Arquivo"),
                 QStringLiteral("Novas"),       QStringLiteral("Atualizadas"),
@@ -694,7 +734,10 @@ ApplicationWindow {
             const auto unchanged = rows[1].toMap();
             QCOMPARE(unchanged.value(QStringLiteral("status")).toString(), QStringLiteral("OK"));
             for (const auto* key : {"inserted", "updated", "verified", "unchanged"}) {
-                QCOMPARE(unchanged.value(QString::fromLatin1(key)).toString(), QStringLiteral("0"));
+                QCOMPARE(unchanged.value(QString::fromLatin1(key)).toString(),
+                         QString::fromLatin1(key) == QStringLiteral("unchanged")
+                             ? QStringLiteral("35")
+                             : QStringLiteral("0"));
                 QCOMPARE(rows[2].toMap().value(QString::fromLatin1(key)).toString(),
                          QStringLiteral("-"));
             }

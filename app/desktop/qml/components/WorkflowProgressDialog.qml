@@ -313,7 +313,7 @@ ApplicationWindow {
                                     delegate: Label {
                                         required property int index
                                         required property string modelData
-                                        width: root.columnWidth(index, tableView.width)
+                                        width: root.columnWidth(index, tableView.rowWidth)
                                         height: Theme.controlHeight
                                         text: modelData
                                         color: Theme.text
@@ -346,7 +346,10 @@ ApplicationWindow {
                             reuseItems: true
                             boundsBehavior: Flickable.StopAtBounds
                             flickableDirection: Flickable.VerticalFlick
+                            // Rows and header leave room for the scrollbar so it never covers a column.
+                            readonly property real rowWidth: width - (tableScrollBar.policy === ScrollBar.AlwaysOn ? tableScrollBar.width : 0)
                             ScrollBar.vertical: ScrollBar {
+                                id: tableScrollBar
                                 policy: tableView.contentHeight > tableView.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
                             }
                             delegate: Rectangle {
@@ -355,19 +358,20 @@ ApplicationWindow {
                                 required property var modelData
                                 required property int index
                                 readonly property var rowData: modelData
-                                width: tableView.width
-                                height: Theme.controlHeight
+                                readonly property bool derivadas: rowData.inserted === "-"
+                                width: tableView.rowWidth
+                                height: Math.max(Theme.controlHeight, derivadasDetail.visible ? derivadasDetail.implicitHeight : 0)
                                 color: index % 2 === 0 ? Theme.panel : Theme.rowAlt
                                 Row {
                                     anchors.fill: parent
                                     Repeater {
-                                        model: root.columnKeys
+                                        model: fileRow.derivadas ? root.columnKeys.slice(0, 2) : root.columnKeys
                                         delegate: Label {
                                             id: cell
                                             required property int index
                                             required property string modelData
                                             objectName: index === 0 ? "workflowReportStatus" : index === 1 ? "workflowReportFileName" : "workflowReportCounter"
-                                            width: root.columnWidth(index, tableView.width)
+                                            width: root.columnWidth(index, tableView.rowWidth)
                                             height: fileRow.height
                                             textFormat: Text.PlainText
                                             text: root.visibleText(fileRow.rowData[modelData])
@@ -380,6 +384,21 @@ ApplicationWindow {
                                             verticalAlignment: Text.AlignVCenter
                                             elide: index === 1 ? Text.ElideMiddle : Text.ElideRight
                                         }
+                                    }
+                                    Label {
+                                        id: derivadasDetail
+                                        objectName: "workflowReportDerivadasDetail"
+                                        visible: fileRow.derivadas
+                                        width: tableView.rowWidth - root.columnWidth(0, tableView.rowWidth) - root.columnWidth(1, tableView.rowWidth)
+                                        height: fileRow.height
+                                        text: root.visibleText(fileRow.rowData.detail)
+                                        textFormat: Text.PlainText
+                                        color: Theme.text
+                                        font.pixelSize: Theme.fontSizeLabel
+                                        leftPadding: Theme.gap
+                                        rightPadding: Theme.gap
+                                        verticalAlignment: Text.AlignVCenter
+                                        wrapMode: Text.Wrap
                                     }
                                 }
                                 HoverHandler {
