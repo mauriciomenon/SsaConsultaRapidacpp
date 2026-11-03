@@ -11,6 +11,7 @@
 #include <QFont>
 #include <QFontDatabase>
 #include <QGuiApplication>
+#include <QJSValue>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -153,16 +154,22 @@ ApplicationWindow {
                 {QStringLiteral("Ignorados"), QStringLiteral("0")},
                 {QStringLiteral("Rejeitados"), QStringLiteral("1")},
                 {QStringLiteral("Falharam"), QStringLiteral("0")},
-                {QStringLiteral("SSAs novas"), QStringLiteral("122")},
-                {QStringLiteral("SSAs atualizadas"), QStringLiteral("3.979")},
                 {QStringLiteral("SSAs verificadas"), QStringLiteral("2.346")},
                 {QStringLiteral("SSAs sem alteracao"), QStringLiteral("9.454")},
                 {QStringLiteral("Linhas lidas"), QStringLiteral("30.160")},
-                {QStringLiteral("Duracao"), QStringLiteral("18,4 s")},
+                {QStringLiteral("Total de SSAs"), QStringLiteral("15.901")},
+                {QStringLiteral("SSAs atualizadas"), QStringLiteral("3.979")},
+                {QStringLiteral("SSAs novas"), QStringLiteral("122")},
+                {QStringLiteral("SSAs no banco antes"), QStringLiteral("101.317")},
+                {QStringLiteral("SSAs no banco depois"), QStringLiteral("101.439")},
+                {QStringLiteral("Tempo total"), QStringLiteral("18,4 s")},
             };
-            for (const auto& [label, value] : facts) {
-                importSummaryRows.push_back(QVariantMap{{QStringLiteral("label"), label},
-                                                        {QStringLiteral("value"), value}});
+            constexpr qsizetype kFirstKeyFact = 8;
+            for (qsizetype index = 0; index < facts.size(); ++index) {
+                importSummaryRows.push_back(
+                    QVariantMap{{QStringLiteral("label"), facts[index].first},
+                                {QStringLiteral("value"), facts[index].second},
+                                {QStringLiteral("key"), index >= kFirstKeyFact}});
             }
             reportIssues = {QStringLiteral(
                 "Planilha incompleta_02-11-2026.xlsx: colunas obrigatorias ausentes")};
@@ -259,6 +266,8 @@ ApplicationWindow {
       public:
         std::vector<ssa::ports::RescanMode> rescanModes;
         bool failWithoutSummary = false;
+        // Every optional counter non-zero, so the summary shows every label it can.
+        bool everyCounter = false;
 
         ssa::ports::WorkflowResult
         importExternalFiles(const ssa::ports::ImportExternalFilesRequest& request,
@@ -318,6 +327,17 @@ ApplicationWindow {
                               "planilha_7.xlsx",
                               "Atualizando indicadores",
                               {}});
+            if (everyCounter) {
+                for (auto* counter :
+                     {&summary.pending, &summary.preserved, &summary.invalidRows,
+                      &summary.invalidDescriptionRows, &summary.invalidDateRows,
+                      &summary.skippedRows, &summary.duplicateRows, &summary.conflicts,
+                      &summary.openAfterTerminalRows, &summary.consolidated}) {
+                    *counter = 1;
+                }
+                summary.databaseSsasBefore = 100;
+                summary.databaseSsasAfter = 101;
+            }
             return {ssa::ports::WorkflowStatus::Succeeded,
                     "importacao parcial",
                     true,
@@ -642,6 +662,45 @@ ApplicationWindow {
                     closeButton->property("width").toReal());
             QVERIFY(exportButton->property("height").toReal() <
                     closeButton->property("height").toReal());
+            // Help sits right of Exportar with its look; it swaps the report for the glossary.
+            auto* helpButton =
+                qobject_cast<QQuickItem*>(harness.find("workflowProgressHelpButton"));
+            QVERIFY(helpButton);
+            QCOMPARE(helpButton->property("text").toString(), QStringLiteral("Ajuda"));
+            QCOMPARE(helpButton->property("effectiveBackground"),
+                     exportButton->property("effectiveBackground"));
+            QCOMPARE(helpButton->property("width"), exportButton->property("width"));
+            QVERIFY(helpButton->mapToScene({0, 0}).x() >
+                    qobject_cast<QQuickItem*>(exportButton)->mapToScene({0, 0}).x());
+            auto* help = qobject_cast<QQuickItem*>(harness.find("workflowProgressHelp"));
+            QVERIFY(help && !help->isVisible());
+            QVERIFY(QMetaObject::invokeMethod(helpButton, "clicked"));
+            QTRY_VERIFY_WITH_TIMEOUT(help->isVisible() && !table->isVisible(), 1000);
+            QCOMPARE(helpButton->property("text").toString(), QStringLiteral("Voltar"));
+            QVERIFY(help->property("count").toInt() >= 20);
+            QVERIFY(QMetaObject::invokeMethod(helpButton, "clicked"));
+            QTRY_VERIFY_WITH_TIMEOUT(!help->isVisible() && table->isVisible(), 1000);
+
+            // Key facts close the summary panel, below a separator and the detail list.
+            auto* detailList = qobject_cast<QQuickItem*>(harness.find("workflowProgressSummary"));
+            auto* separator =
+                qobject_cast<QQuickItem*>(harness.find("workflowProgressKeySeparator"));
+            QVERIFY(detailList && separator && separator->isVisible());
+            const auto separatorY = separator->mapToScene({0, 0}).y();
+            QVERIFY(separatorY >= detailList->mapToScene({0, detailList->height()}).y());
+            QStringList keyLabels;
+            for (auto* item : visibleItems(harness.window->contentItem())) {
+                if (item->objectName() == QStringLiteral("workflowProgressKeyRow")) {
+                    QVERIFY(item->mapToScene({0, 0}).y() > separatorY);
+                    keyLabels.push_back(
+                        item->childItems().constFirst()->property("text").toString());
+                }
+            }
+            QCOMPARE(keyLabels,
+                     (QStringList{
+                         QStringLiteral("Total de SSAs"), QStringLiteral("SSAs atualizadas"),
+                         QStringLiteral("SSAs novas"), QStringLiteral("SSAs no banco antes"),
+                         QStringLiteral("SSAs no banco depois"), QStringLiteral("Tempo total")}));
             auto* copyButton = harness.find("workflowProgressCopyButton");
             QVERIFY(copyButton);
             QCOMPARE(copyButton->property("text").toString(), QStringLiteral("Copiar"));
@@ -809,6 +868,46 @@ ApplicationWindow {
             QTRY_VERIFY_WITH_TIMEOUT(!workflow.running(), 3000);
             QCOMPARE(importPort->rescanModes, (std::vector{ssa::ports::RescanMode::Incremental,
                                                            ssa::ports::RescanMode::Full}));
+        }
+
+        // Every label the summary or the table can show has an entry in the help.
+        void help_explains_every_summary_label_and_table_column() {
+            auto importPort = std::make_shared<ScriptedImportWorkflowPort>();
+            importPort->everyCounter = true;
+            auto service = std::make_shared<ssa::application::SsaWorkflowService>(importPort);
+            ssa::presentation::WorkflowCommandViewModel workflow(service);
+            DialogHarness harness(&workflow);
+            QVERIFY2(harness.window, qPrintable(harness.component.errorString()));
+            workflow.importExternalFiles(
+                {QUrl::fromLocalFile(QDir::temp().filePath(QStringLiteral("test.xlsx")))});
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->property("terminal").toBool(), 3000);
+            const auto jsList = [](const QVariant& value) {
+                return value.userType() == qMetaTypeId<QJSValue>()
+                           ? value.value<QJSValue>().toVariant().toList()
+                           : value.toList();
+            };
+            QStringList explained;
+            for (const auto& entry : jsList(harness.window->property("helpRows"))) {
+                const auto help = entry.toMap();
+                QVERIFY2(!help.value(QStringLiteral("text")).toString().isEmpty(),
+                         qPrintable(help.value(QStringLiteral("term")).toString()));
+                explained.append(
+                    help.value(QStringLiteral("term")).toString().split(QStringLiteral(" / ")));
+            }
+            QStringList labels;
+            for (const auto& row : workflow.property("importSummaryRows").toList()) {
+                labels.push_back(row.toMap().value(QStringLiteral("label")).toString());
+            }
+            // 9 counters always shown, 9 detail counters (all non-zero here), 6 key facts.
+            QCOMPARE(labels.size(), 24);
+            for (const auto& column : jsList(harness.window->property("columnTitles"))) {
+                if (column.toString() != QStringLiteral("Arquivo")) {
+                    labels.push_back(column.toString());
+                }
+            }
+            for (const auto& label : labels) {
+                QVERIFY2(explained.contains(label), qPrintable(label));
+            }
         }
 
         void failure_without_summary_keeps_reason_visible_and_exportable() {

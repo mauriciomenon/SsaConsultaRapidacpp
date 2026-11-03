@@ -510,6 +510,8 @@ namespace {
             importPort->summary.validRows = 10;
             importPort->summary.invalidRows = 2;
             importPort->summary.skippedRows = 3;
+            importPort->summary.databaseSsasBefore = 101283;
+            importPort->summary.databaseSsasAfter = 101439;
             auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(importPort);
             ssa::presentation::WorkflowCommandViewModel model(workflows);
             QSignalSpy finished(
@@ -564,13 +566,49 @@ namespace {
             QCOMPARE(summaryRows.at(4).toMap().value("label").toString(),
                      QStringLiteral("Falharam"));
             QCOMPARE(summaryRows.at(4).toMap().value("value").toString(), QStringLiteral("0"));
-            for (qsizetype index = 11; index < summaryRows.size() - 1; ++index) {
+            // Key facts close the list, in the order the owner asked for; details come first.
+            const QStringList keyLabels{
+                QStringLiteral("Total de SSAs"),        QStringLiteral("SSAs atualizadas"),
+                QStringLiteral("SSAs novas"),           QStringLiteral("SSAs no banco antes"),
+                QStringLiteral("SSAs no banco depois"), QStringLiteral("Tempo total")};
+            const QStringList keyValues{QStringLiteral("10"), QStringLiteral("0"),
+                                        QStringLiteral("1.000"), QStringLiteral("101.283"),
+                                        QStringLiteral("101.439")};
+            const auto firstKey = summaryRows.size() - keyLabels.size();
+            for (qsizetype index = 0; index < summaryRows.size(); ++index) {
                 const auto row = summaryRows.at(index).toMap();
-                QVERIFY2(row.value("value").toString() != QStringLiteral("0"),
-                         qPrintable(row.value("label").toString()));
+                QCOMPARE(row.value("key").toBool(), index >= firstKey);
+                if (index >= firstKey) {
+                    QCOMPARE(row.value("label").toString(), keyLabels.at(index - firstKey));
+                    if (index - firstKey < keyValues.size()) {
+                        QCOMPARE(row.value("value").toString(), keyValues.at(index - firstKey));
+                    }
+                } else if (index >= 9) {
+                    QVERIFY2(row.value("value").toString() != QStringLiteral("0"),
+                             qPrintable(row.value("label").toString()));
+                }
             }
-            QCOMPARE(summaryRows.last().toMap().value("label").toString(),
-                     QStringLiteral("Duracao"));
+        }
+
+        // A database count the port could not read leaves no row, never a made-up number.
+        void view_model_omits_database_counts_it_does_not_have() {
+            auto importPort = std::make_shared<ReportImportPort>();
+            importPort->summary.discovered = 1;
+            importPort->summary.databaseSsasAfter = 7;
+            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(importPort);
+            ssa::presentation::WorkflowCommandViewModel model(workflows);
+            QSignalSpy finished(
+                &model, &ssa::presentation::WorkflowCommandViewModel::progressSessionFinished);
+            model.importExternalFiles({QUrl::fromLocalFile("/tmp/import.xlsx")});
+            QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 1000);
+            QStringList labels;
+            for (const auto& row : model.importSummaryRows()) {
+                labels.push_back(row.toMap().value("label").toString());
+            }
+            QVERIFY(!labels.contains(QStringLiteral("SSAs no banco antes")));
+            QCOMPARE(labels.mid(labels.size() - 2),
+                     (QStringList{QStringLiteral("SSAs no banco depois"),
+                                  QStringLiteral("Tempo total")}));
         }
 
         void view_model_sends_mixed_import_to_one_regular_round() {

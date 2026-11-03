@@ -814,6 +814,46 @@ namespace ssa::infra::importing {
             return result;
         }
 
+        // A missing database or table holds zero SSAs; a read error leaves the count unknown
+        // (logged) so the report omits it instead of showing a wrong number.
+        // The count is informational: a locked database is not waited for, so the run keeps
+        // its own busy-wait and cancellation timing.
+        std::optional<std::size_t> databaseSsaCount(const std::filesystem::path& databasePath,
+                                                    const std::stop_token& stopToken) {
+            std::error_code missing;
+            if (!std::filesystem::exists(databasePath, missing)) {
+                return 0;
+            }
+            try {
+                const sqlite::SqliteConnection sqlite(databasePath);
+                sqlite::SqliteBusyHandler busy(sqlite.handle(), stopToken,
+                                               std::chrono::milliseconds{0});
+                sqlite::SqliteStatement table(
+                    sqlite.handle(),
+                    "SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name='ssa_table'",
+                    busy.cancellationObserved());
+                if (!table.step() || table.columnInt64(0) == 0) {
+                    return 0;
+                }
+                sqlite::SqliteStatement count(sqlite.handle(), "SELECT COUNT(*) FROM ssa_table",
+                                              busy.cancellationObserved());
+                return count.step() ? static_cast<std::size_t>(count.columnInt64(0)) : 0;
+            } catch (const std::exception& error) {
+                qWarning().noquote() << "Cannot count SSAs for the import report:" << error.what();
+                return std::nullopt;
+            }
+        }
+
+        void recordDatabaseCounts(ports::WorkflowResult& result,
+                                  const std::optional<std::size_t> before,
+                                  const std::filesystem::path& databasePath,
+                                  const std::stop_token& stopToken) {
+            if (result.importSummary) {
+                result.importSummary->databaseSsasBefore = before;
+                result.importSummary->databaseSsasAfter = databaseSsaCount(databasePath, stopToken);
+            }
+        }
+
     } // namespace
 
     std::string stagingOwnerFor(const std::filesystem::path& databasePath) {
@@ -986,7 +1026,9 @@ namespace ssa::infra::importing {
     ports::WorkflowResult SpreadsheetImportWorkflowPort::importExternalFiles(
         const ports::ImportExternalFilesRequest& request, const std::stop_token stopToken) {
         const ProgressContext globalProgress{&request.progress, 0, request.files.size(), 0, false};
+        const auto ssasBefore = databaseSsaCount(databasePath_, stopToken);
         const auto complete = [&](ports::WorkflowResult&& result) {
+            recordDatabaseCounts(result, ssasBefore, databasePath_, stopToken);
             if (result.ok() || (result.importSummary && (result.importSummary->inserts > 0 ||
                                                          result.importSummary->updates > 0))) {
                 searchIndex_.requestRebuild();
@@ -1242,7 +1284,9 @@ namespace ssa::infra::importing {
     ports::WorkflowResult SpreadsheetImportWorkflowPort::rescan(const ports::RescanRequest& request,
                                                                 const std::stop_token stopToken) {
         ProgressContext progress{&request.progress, 0, 0, 1, true};
+        const auto ssasBefore = databaseSsaCount(databasePath_, stopToken);
         auto result = rescanInternal(request, stopToken, progress);
+        recordDatabaseCounts(result, ssasBefore, databasePath_, stopToken);
         if (result.ok()) {
             searchIndex_.requestRebuild();
         }

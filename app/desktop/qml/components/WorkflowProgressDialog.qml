@@ -26,8 +26,109 @@ ApplicationWindow {
     property var fullErrors: []
     readonly property var fileRows: workflowViewModel.fileReportRows
     readonly property var summaryRows: workflowViewModel.importSummaryRows
+    readonly property var detailSummaryRows: summaryRows.filter(row => !row.key)
+    readonly property var keySummaryRows: summaryRows.filter(row => row.key)
     readonly property var issueRows: terminal ? workflowViewModel.reportIssues : fullErrors
     property bool logExpanded: false
+    property bool helpVisible: false
+    readonly property var helpRows: [
+        {
+            term: "Status",
+            text: "OK: a planilha foi lida e gravada. Erro: a planilha nao pode ser usada; o motivo aparece em Erros e avisos."
+        },
+        {
+            term: "Novas / SSAs novas",
+            text: "SSAs que nao existiam no banco e foram incluidas."
+        },
+        {
+            term: "Atualizadas / SSAs atualizadas",
+            text: "SSAs que ja existiam e tiveram algum dado alterado pela planilha."
+        },
+        {
+            term: "Verificadas / SSAs verificadas",
+            text: "SSAs com os mesmos dados do banco; foi registrada apenas a planilha mais recente como origem."
+        },
+        {
+            term: "Sem alteracao / SSAs sem alteracao",
+            text: "SSAs com os mesmos dados do banco; nada foi gravado."
+        },
+        {
+            term: "Linha com \"-\" nos contadores",
+            text: "Planilha de derivadas: o resultado aparece como ligacoes aceitas e descartadas."
+        },
+        {
+            term: "Arquivos examinados",
+            text: "Arquivos encontrados para esta importacao."
+        },
+        {
+            term: "Aplicados",
+            text: "Planilhas lidas e gravadas no banco."
+        },
+        {
+            term: "Ignorados",
+            text: "Arquivos que nao sao planilhas de SSA reconhecidas, por exemplo com cabecalho diferente. Nada foi gravado."
+        },
+        {
+            term: "Rejeitados",
+            text: "Planilhas nao gravadas porque a importacao foi desfeita por erro em outro arquivo, ou porque o arquivo nao pode ser usado. Podem ser importadas de novo."
+        },
+        {
+            term: "Falharam",
+            text: "Planilhas com erro de leitura ou de gravacao."
+        },
+        {
+            term: "Pendentes",
+            text: "Planilhas deixadas para a proxima importacao, por exemplo porque mudaram durante a leitura."
+        },
+        {
+            term: "Linhas lidas",
+            text: "Linhas de dados lidas nas planilhas, incluindo as descartadas."
+        },
+        {
+            term: "Linhas descartadas sem numero valido",
+            text: "Linhas com numero de SSA invalido. Nao foram gravadas."
+        },
+        {
+            term: "SSAs sem descricao / SSAs sem data de cadastro",
+            text: "SSAs gravadas normalmente, mas com esse campo vazio na planilha."
+        },
+        {
+            term: "Linhas puladas",
+            text: "Linhas sem numero de SSA, como continuacoes de reprogramacao, ou de abas nao reconhecidas. Nao foram gravadas."
+        },
+        {
+            term: "Linhas duplicadas",
+            text: "A mesma SSA apareceu mais de uma vez nesta importacao. Vale a versao mais recente."
+        },
+        {
+            term: "Conflitos",
+            text: "Duas planilhas com a mesma data trouxeram dados diferentes para a mesma SSA. Foi mantida a versao mais completa; os casos ficam no log."
+        },
+        {
+            term: "SSAs abertas mais novas que STE/SCA",
+            text: "A planilha traz como aberta uma SSA que o banco ja tem como finalizada (STE) ou cancelada (SCA), com data posterior. A SSA continua finalizada ou cancelada e a situacao aberta e ignorada. Em geral indica planilha antiga ou com data errada; os numeros das SSAs estao no log."
+        },
+        {
+            term: "Arquivos consolidados",
+            text: "Planilhas movidas para a pasta de processadas depois da importacao."
+        },
+        {
+            term: "Arquivos preservados",
+            text: "Arquivos mantidos na pasta de entrada para a proxima importacao, por exemplo apos um cancelamento."
+        },
+        {
+            term: "Total de SSAs",
+            text: "Linhas validas de SSA lidas nas planilhas desta importacao. Uma SSA repetida em mais de uma planilha conta mais de uma vez."
+        },
+        {
+            term: "SSAs no banco antes / SSAs no banco depois",
+            text: "Quantidade de SSAs no banco no inicio e no fim da importacao."
+        },
+        {
+            term: "Tempo total",
+            text: "Duracao da importacao inteira."
+        }
+    ]
     property rect availableGeometry
     property bool geometryInitialized: false
     property int maxLogLines: 4000
@@ -132,6 +233,7 @@ ApplicationWindow {
         fullOutput = [];
         fullErrors = [];
         logExpanded = true;
+        helpVisible = false;
         open();
     }
     header: RowLayout {
@@ -161,7 +263,6 @@ ApplicationWindow {
         }
         ActionButton {
             objectName: "workflowProgressExportButton"
-            Layout.rightMargin: 16
             Layout.topMargin: Theme.gap
             text: "Exportar"
             implicitWidth: 84
@@ -173,6 +274,18 @@ ApplicationWindow {
                 reportSaveDialog.selectedFile = root.workflowViewModel.suggestedReportUrl;
                 reportSaveDialog.open();
             }
+        }
+        ActionButton {
+            objectName: "workflowProgressHelpButton"
+            Layout.rightMargin: 16
+            Layout.topMargin: Theme.gap
+            text: root.helpVisible ? "Voltar" : "Ajuda"
+            implicitWidth: 84
+            implicitHeight: Math.max(28, Theme.controlHeight - Theme.gap)
+            Layout.maximumWidth: implicitWidth
+            Layout.maximumHeight: implicitHeight
+            enabled: root.terminal
+            onClicked: root.helpVisible = !root.helpVisible
         }
     }
     FileDialog {
@@ -246,7 +359,7 @@ ApplicationWindow {
                         objectName: "workflowProgressSummary"
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        model: root.summaryRows
+                        model: root.detailSummaryRows
                         clip: true
                         reuseItems: true
                         boundsBehavior: Flickable.StopAtBounds
@@ -276,6 +389,41 @@ ApplicationWindow {
                             }
                         }
                     }
+                    // The key facts stay at the bottom of the panel, below a separator.
+                    Rectangle {
+                        objectName: "workflowProgressKeySeparator"
+                        visible: root.keySummaryRows.length > 0
+                        Layout.fillWidth: true
+                        implicitHeight: 1
+                        color: Theme.border
+                    }
+                    Repeater {
+                        model: root.keySummaryRows
+                        delegate: RowLayout {
+                            id: keyRow
+                            required property var modelData
+                            objectName: "workflowProgressKeyRow"
+                            Layout.fillWidth: true
+                            Layout.rightMargin: Theme.gap
+                            spacing: Theme.gap
+                            Label {
+                                Layout.fillWidth: true
+                                textFormat: Text.PlainText
+                                text: root.visibleText(keyRow.modelData.label)
+                                color: Theme.text
+                                font.pixelSize: Theme.fontSizeLabel
+                                wrapMode: Text.WordWrap
+                            }
+                            Label {
+                                textFormat: Text.PlainText
+                                text: root.visibleText(keyRow.modelData.value)
+                                color: Theme.text
+                                font.bold: true
+                                font.pixelSize: Theme.fontSizeBody
+                                horizontalAlignment: Text.AlignRight
+                            }
+                        }
+                    }
                 }
             }
             ColumnLayout {
@@ -284,14 +432,49 @@ ApplicationWindow {
                 Layout.fillHeight: true
                 spacing: Theme.gap
                 Label {
-                    visible: root.fileRows.length > 0 || root.logExpanded
-                    text: root.logExpanded ? "Log da execucao" : "Relatorio por arquivo"
+                    visible: root.helpVisible || root.fileRows.length > 0 || root.logExpanded
+                    text: root.helpVisible ? "O que significa cada campo" : root.logExpanded ? "Log da execucao" : "Relatorio por arquivo"
                     color: Theme.text
                     font.bold: true
                     font.pixelSize: Theme.fontSizeTitle
                 }
+                ListView {
+                    id: helpView
+                    objectName: "workflowProgressHelp"
+                    visible: root.helpVisible
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    model: root.helpRows
+                    clip: true
+                    spacing: Theme.gap
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar {}
+                    delegate: ColumnLayout {
+                        id: helpRow
+                        required property var modelData
+                        width: helpView.width - Theme.gap * 2
+                        spacing: 2
+                        Label {
+                            Layout.fillWidth: true
+                            textFormat: Text.PlainText
+                            text: helpRow.modelData.term
+                            color: Theme.text
+                            font.bold: true
+                            font.pixelSize: Theme.fontSizeLabel
+                            wrapMode: Text.WordWrap
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            textFormat: Text.PlainText
+                            text: helpRow.modelData.text
+                            color: Theme.mutedText
+                            font.pixelSize: Theme.fontSizeLabel
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+                }
                 Rectangle {
-                    visible: !root.logExpanded
+                    visible: !root.logExpanded && !root.helpVisible
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     color: Theme.panel
@@ -419,14 +602,14 @@ ApplicationWindow {
                     color: Theme.text
                     font.bold: true
                     font.pixelSize: Theme.fontSizeLabel
-                    visible: root.issueRows.length > 0 && !root.logExpanded
+                    visible: root.issueRows.length > 0 && !root.logExpanded && !root.helpVisible
                 }
                 ListView {
                     id: issuesView
                     objectName: "workflowProgressErrors"
                     Layout.fillWidth: true
                     Layout.preferredHeight: Math.min(contentHeight, root.height * 0.17)
-                    visible: root.issueRows.length > 0 && !root.logExpanded
+                    visible: root.issueRows.length > 0 && !root.logExpanded && !root.helpVisible
                     model: root.issueRows
                     clip: true
                     reuseItems: true
@@ -455,7 +638,10 @@ ApplicationWindow {
             text: (root.logExpanded ? "Ocultar log" : "Mostrar log") + " (" + outputModel.count + " linhas)"
             secondary: true
             implicitHeight: Math.max(28, Theme.controlHeight - Theme.gap)
-            onClicked: root.logExpanded = !root.logExpanded
+            onClicked: {
+                root.helpVisible = false;
+                root.logExpanded = !root.logExpanded;
+            }
         }
         ListView {
             id: outputView
@@ -465,7 +651,7 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.preferredHeight: 120
-            visible: root.logExpanded
+            visible: root.logExpanded && !root.helpVisible
             model: ListModel {
                 id: outputModel
             }

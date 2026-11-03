@@ -4210,6 +4210,72 @@ namespace {
     }
 } // namespace
 
+TEST_CASE("import report counts the database SSAs before and after the run") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto pair = writeDailyWorkbooks(tempDir, "");
+    ssa::infra::importing::SpreadsheetImportWorkflowPort port(
+        pair.root / "docs_entrada", pair.root / "data" / "ssas.db", importColumns());
+
+    // No database yet: it held zero SSAs.
+    const auto first = port.importExternalFiles({.files = {pair.older}});
+    REQUIRE(first.importSummary);
+    CHECK(first.importSummary->databaseSsasBefore == std::optional<std::size_t>{0});
+    CHECK(first.importSummary->databaseSsasAfter == std::optional<std::size_t>{3});
+
+    // A full rescan replaces the database file; "after" reads the published one.
+    const auto rescan = port.rescan({ssa::ports::RescanMode::Full});
+    INFO(rescan.diagnostic);
+    REQUIRE(rescan.importSummary);
+    CHECK(rescan.importSummary->databaseSsasBefore == std::optional<std::size_t>{3});
+    CHECK(rescan.importSummary->databaseSsasAfter == std::optional<std::size_t>{3});
+
+    // An incremental rescan that brings one new SSA: 3 before, 4 after.
+    writeWorkbook(
+        pair.root / "docs_entrada" / "SSA_21-10-2026_0900AM.xlsx",
+        row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
+                inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")}) +
+            row(2, {inlineCell("A2", "202600604"), inlineCell("B2", "APV"),
+                    inlineCell("C2", "Fourth"), inlineCell("D2", "2026-10-02")}));
+    const auto incremental = port.rescan({ssa::ports::RescanMode::Incremental});
+    INFO(incremental.message);
+    INFO(incremental.diagnostic);
+    REQUIRE(incremental.importSummary);
+    CHECK(incremental.importSummary->inserts == 1);
+    CHECK(incremental.importSummary->databaseSsasBefore == std::optional<std::size_t>{3});
+    CHECK(incremental.importSummary->databaseSsasAfter == std::optional<std::size_t>{4});
+}
+
+TEST_CASE("import report does not wait to count SSAs in a locked database") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto pair = writeDailyWorkbooks(tempDir, "");
+    const auto dbPath = pair.root / "data" / "ssas.db";
+    ssa::infra::importing::SpreadsheetImportWorkflowPort port(pair.root / "docs_entrada", dbPath,
+                                                              importColumns());
+    REQUIRE(port.importExternalFiles({.files = {pair.older}}).ok());
+
+    // A rollback-journal EXCLUSIVE lock blocks readers too, so the count cannot run.
+    ssa::infra::sqlite::SqliteConnection blocker(dbPath,
+                                                 ssa::infra::sqlite::SqliteOpenMode::ReadWrite);
+    REQUIRE(sqlite3_exec(blocker.handle(), "PRAGMA journal_mode=DELETE", nullptr, nullptr,
+                         nullptr) == SQLITE_OK);
+    REQUIRE(sqlite3_exec(blocker.handle(), "BEGIN EXCLUSIVE", nullptr, nullptr, nullptr) ==
+            SQLITE_OK);
+    ssa::ports::ImportExternalFilesRequest request{.files = {pair.newer}};
+    request.execution.sqliteBusyWait = std::chrono::milliseconds{0};
+    const auto started = std::chrono::steady_clock::now();
+    const auto result = port.importExternalFiles(request);
+    const auto elapsed = std::chrono::steady_clock::now() - started;
+    REQUIRE(sqlite3_exec(blocker.handle(), "ROLLBACK", nullptr, nullptr, nullptr) == SQLITE_OK);
+
+    INFO(result.message);
+    CHECK(elapsed < std::chrono::seconds{2});
+    REQUIRE(result.importSummary);
+    CHECK_FALSE(result.importSummary->databaseSsasBefore.has_value());
+    CHECK_FALSE(result.importSummary->databaseSsasAfter.has_value());
+}
+
 TEST_CASE("full rescan reports changes against the database it replaces") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
