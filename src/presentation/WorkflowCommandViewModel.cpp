@@ -322,11 +322,11 @@ namespace ssa::presentation {
         return importSummaryRows_;
     }
 
-    QStringList WorkflowCommandViewModel::reportIssues() const {
+    const QStringList& WorkflowCommandViewModel::reportIssues() const {
         return reportIssues_;
     }
 
-    QString WorkflowCommandViewModel::fileReportText() const {
+    const QString& WorkflowCommandViewModel::fileReportText() const {
         return fileReportText_;
     }
 
@@ -344,7 +344,7 @@ namespace ssa::presentation {
                                                               -margins.right(), -margins.bottom());
     }
 
-    QString WorkflowCommandViewModel::lastMessage() const {
+    const QString& WorkflowCommandViewModel::lastMessage() const {
         return lastMessage_;
     }
 
@@ -427,23 +427,23 @@ namespace ssa::presentation {
         return samIntervalMinutes_;
     }
 
-    QString WorkflowCommandViewModel::samScrapReportRoot() const {
+    const QString& WorkflowCommandViewModel::samScrapReportRoot() const {
         return samScrapReportRoot_;
     }
 
-    QString WorkflowCommandViewModel::samCaFile() const {
+    const QString& WorkflowCommandViewModel::samCaFile() const {
         return samCaFile_;
     }
 
-    QString WorkflowCommandViewModel::samBaseUrl() const {
+    const QString& WorkflowCommandViewModel::samBaseUrl() const {
         return samBaseUrl_;
     }
 
-    QString WorkflowCommandViewModel::samExecutorSectors() const {
+    const QString& WorkflowCommandViewModel::samExecutorSectors() const {
         return samExecutorSectors_;
     }
 
-    QString WorkflowCommandViewModel::samScope() const {
+    const QString& WorkflowCommandViewModel::samScope() const {
         return samScope_;
     }
 

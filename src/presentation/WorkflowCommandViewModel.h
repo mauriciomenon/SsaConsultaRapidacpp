@@ -56,7 +56,7 @@ namespace ssa::presentation {
         explicit WorkflowCommandViewModel(
             std::shared_ptr<application::SsaWorkflowService> workflows, QObject* parent = nullptr);
 
-        [[nodiscard]] QString lastMessage() const;
+        [[nodiscard]] const QString& lastMessage() const;
         [[nodiscard]] bool lastSucceeded() const;
         [[nodiscard]] bool lastWarning() const;
         [[nodiscard]] bool lastCanceled() const;
@@ -67,8 +67,8 @@ namespace ssa::presentation {
         [[nodiscard]] bool canCancel() const;
         [[nodiscard]] QVariantList fileReportRows() const;
         [[nodiscard]] QVariantList importSummaryRows() const;
-        [[nodiscard]] QStringList reportIssues() const;
-        [[nodiscard]] QString fileReportText() const;
+        [[nodiscard]] const QStringList& reportIssues() const;
+        [[nodiscard]] const QString& fileReportText() const;
         [[nodiscard]] QUrl suggestedReportUrl() const;
         Q_INVOKABLE [[nodiscard]] bool legacyDerivadasConverterAvailable();
         // Saves the progress dialog report as UTF-8 text; false when nothing was written.
@@ -80,11 +80,11 @@ namespace ssa::presentation {
         [[nodiscard]] bool samRefreshEnabled() const;
         [[nodiscard]] bool samAutoRefreshEnabled() const;
         [[nodiscard]] int samIntervalMinutes() const;
-        [[nodiscard]] QString samScrapReportRoot() const;
-        [[nodiscard]] QString samCaFile() const;
-        [[nodiscard]] QString samBaseUrl() const;
-        [[nodiscard]] QString samExecutorSectors() const;
-        [[nodiscard]] QString samScope() const;
+        [[nodiscard]] const QString& samScrapReportRoot() const;
+        [[nodiscard]] const QString& samCaFile() const;
+        [[nodiscard]] const QString& samBaseUrl() const;
+        [[nodiscard]] const QString& samExecutorSectors() const;
+        [[nodiscard]] const QString& samScope() const;
         [[nodiscard]] int importRowsPerChunk() const;
         [[nodiscard]] int importSqliteBusyWaitMs() const;
         void applyPreferences(const ports::UserPreferencesSnapshot& snapshot);

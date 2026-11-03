@@ -32,6 +32,12 @@ para o usuario esta no `CHANGELOG.md`, secao 0.9.98.
   `processadas` trocada por atalho (junction) nao leva arquivos para fora da pasta de
   entrada; cada planilha e lida uma unica vez.
 - Atualizacao SAM: sem falso "falha ao encerrar" em maquina lenta.
+- Janela de importacao propria e nao modal, com relatorio por arquivo em tabela. O Resumo
+  termina com os numeros principais: Total de SSAs, SSAs atualizadas, SSAs novas, SSAs no
+  banco antes e depois, e Tempo total. O botao Ajuda explica cada campo.
+- Pesquisas em abas: Arquivo > Abrir pesquisa em nova aba guarda o resultado aplicado numa
+  aba "Pesquisa N" que nao muda com importacoes; dentro dela os filtros so reduzem.
+- Erros inesperados em consultas, relatorios, exportacao e preferencias nao fecham o programa.
 
 ## Validacao local (Windows 11 amd64, MSVC, Qt 6.11.2)
 
@@ -44,15 +50,17 @@ para o usuario esta no `CHANGELOG.md`, secao 0.9.98.
   CLI 619 -> 290 ms, 589 -> 240 ms, 276 -> 158 ms.
 - CI GitHub (`ci` e `codeql`) verde ate `0e56b15`; commits seguintes conferidos no fim da
   rodada em `ROUND_STATUS.md`.
+- Pesquisas em abas e novo Resumo (2026-11-03): suite Debug 883/884 (o unico timeout e de
+  ambiente, P44); tela real por UI Automation numa copia do banco real (importacao nao muda a
+  aba "Pesquisa N"; Resumo mostrou 101.283 SSAs antes e 101.439 depois, 156 novas).
 
 ## Pacote de teste gerado (nao publicado)
 
 Pasta: `C:\Users\mauri\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\`
 
-- Instalador: `ssa_consulta_rapida_cpp-0.9.20-547c7c5025fe-windows-amd64-msvc-installer.exe`
-- Portatil: `ssa_consulta_rapida_cpp-0.9.20-547c7c5025fe-windows-amd64-msvc.exe`
-- ZIP: `ssa_consulta_rapida_cpp-0.9.20-547c7c5025fe-windows-amd64-msvc.zip`
-- Avulso: `ssa_consulta_rapida_cpp-0.9.20-547c7c5025fe-windows-amd64-msvc-standalone\`
+- Ultimo pacote: `ssa_consulta_rapida_cpp-0.9.98-9596d2411ecd-windows-amd64-msvc*`
+  (instalador, portatil, ZIP e pasta avulsa), 877/877 testes Release. E anterior as pesquisas
+  em abas e ao novo Resumo; o pacote com essas mudancas ainda sera gerado.
 - `SHA256SUMS` e `release.json` na mesma pasta.
 
 ## Limites
@@ -61,4 +69,8 @@ Pasta: `C:\Users\mauri\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\fi
 - A CLI encerra antes de montar o indice de busca; na CLI a busca usa sempre o caminho
   antigo (a GUI monta o indice).
 - O indice de busca ocupa cerca de 127 MB para 46 mil SSAs.
+- Uma aba "Pesquisa N" com o banco inteiro (101 mil SSAs) ocupa cerca de 95 MB temporarios
+  e busca em 0,5-0,6 s (Debug), contra 0,25 s na pesquisa atual; a barra de status avisa.
+- Build Windows incremental perde dependencias de header quando o compilador fala portugues
+  (P45); o build limpo e o pacote nao sao afetados.
 - Pendencias abertas: tabela "Plano ativo" em `RECOVERY_BACKLOG.md`.

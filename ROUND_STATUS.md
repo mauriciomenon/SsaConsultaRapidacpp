@@ -1,7 +1,15 @@
 # Status Da Rodada
 
-## Pesquisa congelada em aba P34 (branch `rev`) - 2026-11-03
+## Pesquisas em abas P34 e Resumo da importacao (branch `rev`) - 2026-11-03
 
+- Commits em GitHub e GitLab (mesmo hash, `~\gitlab` atualizado): `8a36ff1` P34; `aabc7ad`
+  nomes "Pesquisa N"; `8ad3f54` Resumo com bloco principal (Total de SSAs, atualizadas, novas,
+  SSAs no banco antes/depois, Tempo total) e botao Ajuda; getters do `WorkflowCommandViewModel`
+  por referencia (cppcheck returnByReference).
+- CI: `8a36ff1` Windows e Linux verdes, macOS falhou so no clazy (`<QtConcurrent>`), corrigido
+  em `8ad3f54`. Conferir o CI dos commits seguintes.
+- Pacote com estas mudancas: NAO gerado. `package-windows.ps1` passou 883/883 testes Release e
+  parou ao apagar o pacote 9596d24 aberto pelo dono (app em uso). Gerar com o app fechado.
 - Arquivo > Abrir pesquisa em nova aba ("Pesquisa N"): SQLite temporario por aba com todas as
   linhas do resultado aplicado; filtros so reduzem; "Fechar aba"/X voltam a "Pesquisa atual".
   Os rotulos "Congelar/Congelada/Descongelar" do 8a36ff1 foram trocados a pedido. Contrato e desenho em
@@ -13,6 +21,11 @@
   help_about e advanced_popup passam do timeout. Nao e regressao do P34.
 - `scripts/build-windows.ps1` (P41) deixou de aparecer modificado apos o stash/pop do A/B: o
   diff era so fim de linha e o conteudo e igual ao HEAD.
+- Resumo: suite Debug 883/884 (timeout de ambiente P44); testes novos cobrem contagem
+  antes/depois (importacao, reescaneamento completo e incremental), banco travado sem espera,
+  omissao da contagem desconhecida e Ajuda cobrindo todo rotulo do Resumo e da tabela.
+- P45: com o MSVC em portugues o ninja nao registra dependencias de header (objetos velhos,
+  SegFault falso). Build local passou a usar `VSLANG=1033`; scripts oficiais aguardam o dono.
 
 ## Fronteira Qt, janela de importacao e derivadas (branch `rev`) - 2026-11-02
 
