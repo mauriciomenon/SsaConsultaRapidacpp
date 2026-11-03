@@ -12,6 +12,14 @@
   21 e executor 20 (cada um num setor), divisao gravada "SMIN".
 - Nao feito: tela da janela de Analises nao foi fotografada nesta rodada (conferencia pelos
   dados gravados e pelos testes QML/QtTest existentes).
+- `62e0163` divisao pelo prefixo com qualquer numero (IEEx=SMIN, MELx=SMME, IEQx=SMIE,
+  ILAx=SMIL, MEGx=SMMG; demais pelo prefixo), sem rotulo emprestado do IEE0 (era suposicao).
+- `8b0b231` faixa de filtros reserva a altura da barra de rolagem abaixo das etiquetas; testes
+  de geometria comparam com a area das etiquetas. Tela real: reserva e alinhamento conferidos;
+  o caso com barra visivel (3 etiquetas sem caber) nao foi reproduzido pela automacao.
+- **Build de teste 0.9.98-8b0b2314a28c** (nao publicado): 888/888 Release, em `final\`.
+- Backlog novo: P46 aviso de setor novo na importacao, P47 significado das siglas de situacao
+  no mouse over, P48 colunas da arvore de derivadas (so leitura feita).
 
 ## Pesquisas em abas P34 e Resumo da importacao (branch `rev`) - 2026-11-03
 
