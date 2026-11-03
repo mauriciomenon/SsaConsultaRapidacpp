@@ -298,6 +298,36 @@ TEST_CASE("analytics sqlite port uses emitter dimensions for issued events") {
     CHECK(fff->count == 2);
 }
 
+TEST_CASE("analytics sqlite port keeps named divisions where their prefixes sorted") {
+    AnalyticsFixture fixture;
+    fixture.executeSql(
+        "INSERT INTO ssa_table VALUES"
+        "('020','STE','EEE-OPS','MEL4',202601,202601,202601,'Req A','Plan A','Exec A',NULL,"
+        "'Nao Se Aplica'),"
+        "('021','STE','EEE-OPS','OUO5',202601,202601,202601,'Req B','Plan B','Exec B',NULL,"
+        "'Nao Se Aplica'),"
+        "('022','STE','EEE-OPS','IEQ1',202601,202601,202601,'Req C','Plan C','Exec C',NULL,"
+        "'Nao Se Aplica'),"
+        "('023','STE','EEE-OPS','IEE3',202601,202601,202601,'Req D','Plan D','Exec D',NULL,"
+        "'Nao Se Aplica')");
+    const ssa::infra::sqlite::SqliteSsaAnalyticsPort port(fixture.dbPath());
+    auto request = requestFor(AnalyticsMetric::Executed);
+    request.period = {{2026, 1}, {2026, 1}};
+
+    const auto values = port.dimensionValues(request);
+
+    // IEE (SMIN) first, then IEQ (SMIE), MEL (SMME), as the prefixes always sorted.
+    const auto smin = std::ranges::find(values.divisions, "SMIN");
+    const auto smie = std::ranges::find(values.divisions, "SMIE");
+    const auto smme = std::ranges::find(values.divisions, "SMME");
+    REQUIRE(smin != values.divisions.end());
+    REQUIRE(smie != values.divisions.end());
+    REQUIRE(smme != values.divisions.end());
+    CHECK(smin == values.divisions.begin());
+    CHECK(smin < smie);
+    CHECK(smie < smme);
+}
+
 TEST_CASE("analytics sqlite port selects the latest stock snapshot before period end") {
     AnalyticsFixture fixture;
     fixture.captureHistory();

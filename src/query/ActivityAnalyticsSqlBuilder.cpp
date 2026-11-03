@@ -84,6 +84,15 @@ namespace ssa::query {
                    std::string{kUnassigned} + "')";
         }
 
+        // A named division sorts where its prefix always sorted (SMIN where IEE was).
+        std::string divisionOrderSql(const std::string& division) {
+            std::string sql = "CASE " + division;
+            for (const auto& [code, name] : domain::kDivisionPrefixes) {
+                sql += " WHEN '" + std::string{name} + "' THEN '" + std::string{code} + "'";
+            }
+            return sql + " ELSE " + division + " END COLLATE NOCASE";
+        }
+
         std::string weekExpression(const std::string& column) {
             return canonicalIsoWeekSqlExpression(column);
         }
@@ -312,8 +321,8 @@ namespace ssa::query {
                 << "FROM classified_rows";
             sql << selectionWhere(request, bindings, true, true, true);
             sql << " GROUP BY " << groupedDimensions(request.breakdown)
-                << " ORDER BY \"bucket_key\", "
-                   "\"division\" COLLATE NOCASE, \"sector\" COLLATE NOCASE, \"person\" COLLATE "
+                << " ORDER BY \"bucket_key\", " << divisionOrderSql("\"division\"")
+                << ", \"sector\" COLLATE NOCASE, \"person\" COLLATE "
                    "NOCASE, \"registration_cohort\", \"deadline_class\"";
             return {sql.str(), std::move(bindings)};
         }
@@ -407,8 +416,8 @@ namespace ssa::query {
                    "SUM(\"count\") AS \"count\" FROM classified_rows";
             sql << selectionWhere(request, bindings, true, true, true);
             sql << " GROUP BY " << groupedDimensions(request.breakdown) << ", \"source_revision\""
-                << " ORDER BY \"bucket_key\", "
-                   "\"division\" COLLATE NOCASE, \"sector\" COLLATE NOCASE, \"person\" COLLATE "
+                << " ORDER BY \"bucket_key\", " << divisionOrderSql("\"division\"")
+                << ", \"sector\" COLLATE NOCASE, \"person\" COLLATE "
                    "NOCASE, \"registration_cohort\", \"deadline_class\"";
             return {sql.str(), std::move(bindings)};
         }
@@ -470,7 +479,10 @@ namespace ssa::query {
             sql << base.sql << "SELECT DISTINCT \"" << valueColumn
                 << "\" AS \"value\" FROM dimension_rows";
             sql << selectionWhere(request, bindings, divisions, sectors, false);
-            sql << " ORDER BY \"value\" COLLATE NOCASE ASC, \"value\" ASC";
+            sql << " ORDER BY "
+                << (valueColumn == "division" ? divisionOrderSql("\"value\"")
+                                              : std::string{"\"value\" COLLATE NOCASE"})
+                << " ASC, \"value\" ASC";
             return {sql.str(), std::move(bindings)};
         }
 
