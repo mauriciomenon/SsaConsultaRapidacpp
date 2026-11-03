@@ -21,7 +21,7 @@ namespace ssa::presentation {
         std::shared_ptr<ports::IExecutadasReportPort> reportPort, QObject* parent,
         std::shared_ptr<const application::ActivityAnalyticsService> analyticsService,
         std::shared_ptr<ports::IDataSetupPort> dataSetupPort, QString defaultHomeRoot,
-        const bool hasDatabase)
+        const bool hasDatabase, std::shared_ptr<ports::IFrozenSearchPort> frozenSearchPort)
         : QObject(parent), browse_(std::move(browsePort), std::move(reportPort), this),
           columns_(this), ui_(this), preferences_(std::move(preferencesStore), this),
           databaseSwitch_(std::move(databaseValidator), applicationLauncher, this),
@@ -42,7 +42,13 @@ namespace ssa::presentation {
                                                                 std::move(columnWidths));
               }),
           selectionFlow_(browse_, *actions_.commands()), requestFlow_(browse_),
+          tabs_(browse_, columns_, columnsFlow_, std::move(frozenSearchPort), this),
           hasDatabase_(hasDatabase) {
+        connect(&databaseSwitch_, &DatabaseSwitchViewModel::replacementStarted, &tabs_,
+                &SearchTabsViewModel::clear);
+        connect(&dataSetup_, &DataSetupViewModel::replacementStarted, &tabs_,
+                &SearchTabsViewModel::clear);
+        connect(&tabs_, &SearchTabsViewModel::changed, this, &MainViewModel::activityStateChanged);
         if (analyticsService) {
             analytics_ =
                 std::make_unique<ActivityAnalyticsViewModel>(std::move(analyticsService), this);
@@ -93,6 +99,7 @@ namespace ssa::presentation {
     }
 
     MainViewModel::~MainViewModel() {
+        tabs_.clear();
         shutdownPoll_.stop();
         forceCloseTimer_.stop();
         requestCancelAll();
@@ -162,6 +169,10 @@ namespace ssa::presentation {
 
     BrowseViewModel* MainViewModel::browse() {
         return &browse_;
+    }
+
+    SearchTabsViewModel* MainViewModel::tabs() {
+        return &tabs_;
     }
 
     DesktopActionsViewModel* MainViewModel::actions() {
@@ -241,6 +252,9 @@ namespace ssa::presentation {
         if (shutdownInProgress_) {
             return false;
         }
+        if (tabs_.frozenActive()) {
+            return tabs_.activeBrowse()->backgroundWorkRunning();
+        }
         const bool queryCancelable = browse_.status()->loading() &&
                                      browse_.status()->message() != QStringLiteral("Cancelando...");
         return queryCancelable || (browse_.backgroundWorkRunning() && !backgroundCanceling_) ||
@@ -250,6 +264,11 @@ namespace ssa::presentation {
     }
 
     bool MainViewModel::cancelingActivity() {
+        if (tabs_.frozenActive()) {
+            return tabs_.activeBrowse()->status()->loading() &&
+                   tabs_.activeBrowse()->status()->message() ==
+                       QStringLiteral("Cancelando consulta...");
+        }
         return backgroundCanceling_ || actions_.workflows()->canceling() ||
                actions_.exports()->canceling() || databaseSwitch_.canceling() ||
                dataSetup_.canceling() || preferences_.canceling() || preferencesFlow_.canceling() ||
@@ -259,6 +278,11 @@ namespace ssa::presentation {
     }
 
     void MainViewModel::requestCancelAll() {
+        if (tabs_.frozenActive() && !shutdownInProgress_) {
+            tabs_.activeBrowse()->cancelBackgroundWork();
+            emit activityStateChanged();
+            return;
+        }
         const bool hadActivity = hasActiveOperations();
         backgroundCanceling_ = backgroundCanceling_ || browse_.backgroundWorkRunning();
         browse_.cancelBackgroundWork();
@@ -282,6 +306,7 @@ namespace ssa::presentation {
             return;
         }
         shutdownInProgress_ = true;
+        tabs_.clear();
         emit shutdownStateChanged();
         std::optional<ports::UserPreferencesSnapshot> finalSnapshot;
         try {

@@ -174,6 +174,7 @@ add_library(
   src/infra/sqlite/SqliteSsaEventRecordWriter.cpp
   src/infra/sqlite/SqliteSsaImportWriter.cpp
   src/infra/sqlite/SqliteSsaRepository.cpp
+  src/infra/sqlite/SqliteFrozenSearchPort.cpp
   src/infra/sqlite/SqliteSearchIndex.cpp
   src/infra/preferences/JsonUserPreferencesStore.cpp
   src/infra/preferences/JsonFilterPresetStore.cpp
@@ -248,6 +249,7 @@ add_library(
   src/presentation/BrowseRequestCoordinator.cpp
   src/presentation/BrowsePageLifecycleCoordinator.cpp
   src/presentation/BrowseViewModel.cpp
+  src/presentation/SearchTabsViewModel.cpp
   src/presentation/ActivityAnalyticsViewModel.cpp
   src/presentation/ColumnFilterViewModel.cpp
   src/presentation/ColumnSettingsModel.cpp
@@ -389,6 +391,7 @@ qt_add_qml_module(
   app/desktop/qml/components/SavedFilterControls.qml
   app/desktop/qml/components/SamRefreshDialog.qml
   app/desktop/qml/components/SearchAndPager.qml
+  app/desktop/qml/components/FrozenSearchTabBar.qml
   app/desktop/qml/components/SummaryTag.qml
   app/desktop/qml/components/SmokeCaptureBridge.qml
   app/desktop/qml/components/SsaTable.qml
@@ -646,6 +649,7 @@ if(SSA_BUILD_TESTS)
     tests/integration/XlsxWorkbookReaderTests.cpp
     tests/integration/SqliteDatabaseValidatorTests.cpp
     tests/integration/SqliteRepositoryTests.cpp
+    tests/integration/SqliteFrozenSearchTests.cpp
     tests/integration/SqliteSearchIndexTests.cpp)
   target_link_libraries(
     ssa_integration_tests PRIVATE ssa_application ssa_infra ssa_platform
@@ -685,6 +689,7 @@ if(SSA_BUILD_TESTS)
           "infra||SqliteReadTransactionTests"
           "infra||SqliteDatabaseValidatorTests"
           "infra||SqliteRepositoryTests"
+          "infra|search|SqliteFrozenSearchTests"
           "infra|import|DataSetupBootstrapTests"
           "infra|import|SpreadsheetImportWorkflowPortTests"
           "infra|import|SsaSpreadsheetHeaderCatalogTests"
@@ -789,6 +794,21 @@ if(SSA_BUILD_TESTS)
     endif()
   endif()
 
+  add_executable(ssa_qt_frozen_search_tests tests/integration/SearchTabsViewModelTests.cpp)
+  target_link_libraries(ssa_qt_frozen_search_tests PRIVATE ssa_presentation ssa_query Qt6::Test)
+  add_test(NAME ssa_qt_frozen_search_tests COMMAND ssa_qt_frozen_search_tests)
+  set_tests_properties(ssa_qt_frozen_search_tests PROPERTIES LABELS "presentation;search" TIMEOUT 60 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+  add_executable(ssa_qml_frozen_search_tests
+    app/desktop/DesktopSmokeObjectNames.cpp tests/smoke/FrozenSearchQmlTest.cpp)
+  target_include_directories(ssa_qml_frozen_search_tests PRIVATE app/desktop)
+  target_compile_definitions(ssa_qml_frozen_search_tests PRIVATE
+    SSA_BUILD_DIR="${CMAKE_BINARY_DIR}" SSA_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  target_link_libraries(ssa_qml_frozen_search_tests PRIVATE ssa_presentation ssa_query
+    Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Test)
+  add_test(NAME ssa_qml_frozen_search_tests COMMAND ssa_qml_frozen_search_tests)
+  set_tests_properties(ssa_qml_frozen_search_tests PROPERTIES LABELS "qml;search" TIMEOUT 60
+    RUN_SERIAL TRUE ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Fusion")
   add_executable(ssa_qt_presentation_tests
                  tests/smoke/PresentationSmokeTest.cpp)
   target_link_libraries(ssa_qt_presentation_tests PRIVATE ssa_presentation

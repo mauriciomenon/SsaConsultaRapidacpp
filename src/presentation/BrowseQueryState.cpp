@@ -149,7 +149,8 @@ namespace ssa::presentation {
         visibleColumns_ = withSsaNumber(snapshot.visibleColumns.empty()
                                             ? domain::ColumnCatalog::defaultVisibleKeys()
                                             : snapshot.visibleColumns);
-        if (domain::ColumnCatalog::contains(snapshot.sortColumnKey)) {
+        if (snapshot.sortColumnKey.empty() ||
+            domain::ColumnCatalog::contains(snapshot.sortColumnKey)) {
             sort_.columnKey = snapshot.sortColumnKey;
             sort_.ascending = snapshot.sortAscending;
             sort_.statusLast = domain::shouldApplyStatusLastTieBreaker(sort_.columnKey);

@@ -16,6 +16,7 @@
 #include "presentation/MainRequestFlowCoordinator.h"
 #include "presentation/MainSelectionFlowCoordinator.h"
 #include "presentation/RecentLogModel.h"
+#include "presentation/SearchTabsViewModel.h"
 #include "presentation/UiSettingsViewModel.h"
 #include "presentation/UserPreferencesCoordinator.h"
 
@@ -31,6 +32,7 @@ namespace ssa::presentation {
     class MainViewModel final : public QObject {
         Q_OBJECT
         Q_PROPERTY(BrowseViewModel* browse READ browse CONSTANT)
+        Q_PROPERTY(SearchTabsViewModel* tabs READ tabs CONSTANT)
         Q_PROPERTY(DesktopActionsViewModel* actions READ actions CONSTANT)
         Q_PROPERTY(ColumnSettingsModel* columns READ columns CONSTANT)
         Q_PROPERTY(UiSettingsViewModel* ui READ ui CONSTANT)
@@ -62,10 +64,12 @@ namespace ssa::presentation {
             QObject* parent = nullptr,
             std::shared_ptr<const application::ActivityAnalyticsService> analyticsService = nullptr,
             std::shared_ptr<ports::IDataSetupPort> dataSetupPort = nullptr,
-            QString defaultHomeRoot = {}, bool hasDatabase = true);
+            QString defaultHomeRoot = {}, bool hasDatabase = true,
+            std::shared_ptr<ports::IFrozenSearchPort> frozenSearchPort = nullptr);
         ~MainViewModel() override;
 
         [[nodiscard]] BrowseViewModel* browse();
+        [[nodiscard]] SearchTabsViewModel* tabs();
         [[nodiscard]] DesktopActionsViewModel* actions();
         [[nodiscard]] ColumnSettingsModel* columns();
         [[nodiscard]] UiSettingsViewModel* ui();
@@ -113,6 +117,7 @@ namespace ssa::presentation {
         MainColumnFlowCoordinator columnsFlow_;
         MainSelectionFlowCoordinator selectionFlow_;
         MainRequestFlowCoordinator requestFlow_;
+        SearchTabsViewModel tabs_;
         // Status bar text of a workflow whose data reload is still running; the reload clears
         // the status when it starts, so this is restored once its page arrives.
         struct WorkflowRefreshStatus final {

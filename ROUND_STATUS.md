@@ -1,5 +1,18 @@
 # Status Da Rodada
 
+## Pesquisa congelada em aba P34 (branch `rev`) - 2026-11-03
+
+- Arquivo > Congelar pesquisa: SQLite temporario por aba com todas as linhas do resultado
+  aplicado; filtros so reduzem; Descongelar/X voltam a pesquisa ao vivo. Contrato e desenho em
+  `docs/contracts/frozen-search.md`.
+- Validado: suite completa Debug 883/883; testes P34 (Catch2 infra, QtTest, smoke QML) e tela real por UI Automation numa
+  copia do banco real (importacao e escritor externo nao mudam a congelada; banco inteiro
+  congela em 5,7 s).
+- P44: testes QML ~3x mais lentos nesta maquina tambem no HEAD sem P34 (A/B por stash);
+  help_about e advanced_popup passam do timeout. Nao e regressao do P34.
+- `scripts/build-windows.ps1` (P41) deixou de aparecer modificado apos o stash/pop do A/B: o
+  diff era so fim de linha e o conteudo e igual ao HEAD.
+
 ## Fronteira Qt, janela de importacao e derivadas (branch `rev`) - 2026-11-02
 
 - Entregas em GitHub e GitLab (mesmo hash, `~\gitlab` atualizado): `4bee66c` detalhes com

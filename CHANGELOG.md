@@ -4,6 +4,12 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+### Adicionado
+
+- Pesquisa congelada em abas: Arquivo > Congelar pesquisa guarda todas as linhas e valores
+  do resultado aplicado. Cada aba permite filtrar, ordenar e mudar colunas sem alterar o banco
+  ou as preferencias; Descongelar e o X retornam a pesquisa ao vivo.
+
 ### Alterado
 
 - Janela de importacao: agora e uma janela propria, nao modal, que pode ser movida, maximizada

@@ -14,6 +14,7 @@
 #include "infra/sqlite/SqliteActivityAnalyticsInitializer.h"
 #include "infra/sqlite/SqliteDatabaseValidator.h"
 #include "infra/sqlite/SqliteDerivadasPort.h"
+#include "infra/sqlite/SqliteFrozenSearchPort.h"
 #include "infra/sqlite/SqliteMaintenancePort.h"
 #include "infra/sqlite/SqliteSsaAnalyticsPort.h"
 #include "infra/sqlite/SqliteSsaRepository.h"
@@ -145,7 +146,9 @@ namespace ssa::app::desktop {
         return std::make_unique<ssa::presentation::MainViewModel>(
             browseService, commands, preferences, filterPresets, workflows, databaseValidator,
             applicationLauncher, queryService, nullptr, analyticsService, dataSetupPort,
-            ssa::platform::StartupOptions::defaultUserDataRoot(), hasDatabase);
+            ssa::platform::StartupOptions::defaultUserDataRoot(), hasDatabase,
+            std::make_shared<ssa::infra::sqlite::SqliteFrozenSearchPort>(databasePath(options),
+                                                                         browseService));
     }
 
 } // namespace ssa::app::desktop

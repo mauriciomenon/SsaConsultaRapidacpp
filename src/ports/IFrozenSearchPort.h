@@ -1,0 +1,27 @@
+#pragma once
+
+#include "ports/ISsaBrowsePort.h"
+
+#include <chrono>
+#include <filesystem>
+
+namespace ssa::ports {
+
+    struct FrozenSearchSnapshot {
+        std::shared_ptr<ISsaBrowsePort> browsePort;
+        std::size_t rowCount{};
+        std::uintmax_t fileBytes{};
+        std::chrono::system_clock::time_point capturedAt;
+        std::chrono::milliseconds captureDuration{};
+        std::filesystem::path temporaryPath;
+        std::shared_ptr<ISsaBrowsePort> detailsPort;
+    };
+
+    class IFrozenSearchPort {
+      public:
+        virtual ~IFrozenSearchPort() = default;
+        [[nodiscard]] virtual FrozenSearchSnapshot
+        capture(const domain::SsaPageRequest& request, std::stop_token stopToken = {}) const = 0;
+    };
+
+} // namespace ssa::ports

@@ -45,7 +45,8 @@ namespace ssa::presentation {
       public:
         explicit BrowseViewModel(std::shared_ptr<ports::ISsaBrowsePort> browsePort,
                                  std::shared_ptr<ports::IExecutadasReportPort> reportPort = nullptr,
-                                 QObject* parent = nullptr);
+                                 QObject* parent = nullptr,
+                                 std::shared_ptr<ports::ISsaBrowsePort> detailsPort = nullptr);
 
         [[nodiscard]] SearchViewModel* search();
         [[nodiscard]] FilterPanelViewModel* filters();
@@ -68,6 +69,7 @@ namespace ssa::presentation {
         Q_INVOKABLE QString filterHistoryText() const;
         [[nodiscard]] QVariantList tableHeaders() const;
         [[nodiscard]] domain::SsaPageRequest displayedRequest() const;
+        [[nodiscard]] const std::optional<ports::UserPreferencesSnapshot>& publishedState() const;
         [[nodiscard]] const std::vector<std::string>& visibleColumns() const;
         [[nodiscard]] const std::map<std::string, int>& columnWidths() const;
         Q_INVOKABLE void setFilterPanelFocusColumn(const QString& key);
@@ -122,7 +124,7 @@ namespace ssa::presentation {
         BrowseOrchestrator orchestrator_;
         mutable QVariantList cachedTableHeaders_;
         mutable bool tableHeadersDirty_{true};
-        std::shared_ptr<ports::ISsaBrowsePort> browsePort_;
+        std::shared_ptr<ports::ISsaBrowsePort> detailsPort_;
         std::vector<QPointer<DetailsViewModel>> detachedDetails_;
     };
 

@@ -29,6 +29,7 @@ namespace ssa::presentation {
         // The request whose page the table shows; what the user typed but did not apply
         // (search draft) is not part of it. Before the first page, the current inputs.
         [[nodiscard]] domain::SsaPageRequest displayedRequest() const;
+        [[nodiscard]] const std::optional<ports::UserPreferencesSnapshot>& publishedState() const;
         void loadCurrentRequest();
         void cancelCurrentRequest();
         void invalidateTotalRowsAll();
@@ -51,6 +52,8 @@ namespace ssa::presentation {
         BrowsePageLifecycleCoordinator pageLifecycle_;
         PageQueryCoordinator pageQueries_;
         std::optional<domain::SsaPageRequest> displayedRequest_;
+        ports::UserPreferencesSnapshot pendingState_;
+        std::optional<ports::UserPreferencesSnapshot> publishedState_;
     };
 
 } // namespace ssa::presentation

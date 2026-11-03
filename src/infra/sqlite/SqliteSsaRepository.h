@@ -23,6 +23,7 @@ namespace ssa::infra::sqlite {
     class SqliteSsaRepository final : public ports::ISsaRepository,
                                       public ports::IExecutadasReportPort {
       public:
+        enum class Mode { Live, Frozen };
         using DerivedCountCooldownNow = std::function<std::chrono::steady_clock::time_point()>;
         using SynchronizationSemaphore = SqliteSynchronizationSemaphore;
 
@@ -33,6 +34,8 @@ namespace ssa::infra::sqlite {
         };
 
         explicit SqliteSsaRepository(std::filesystem::path dbPath);
+        SqliteSsaRepository(std::filesystem::path dbPath, Mode mode,
+                            std::shared_ptr<const void> storageOwner = nullptr);
         SqliteSsaRepository(std::filesystem::path dbPath, bool enableSearchIndex);
         SqliteSsaRepository(std::filesystem::path dbPath, query::SqlQueryBuilder queryBuilder);
         SqliteSsaRepository(std::filesystem::path dbPath, query::SqlQueryBuilder queryBuilder,
@@ -88,6 +91,8 @@ namespace ssa::infra::sqlite {
                     const std::atomic_bool* busyCanceled);
 
         std::filesystem::path dbPath_;
+        SqliteOpenMode openMode_{SqliteOpenMode::QueryOnly};
+        std::shared_ptr<const void> storageOwner_;
         query::SqlQueryBuilder queryBuilder_;
         DerivedCountCooldownNow now_;
         SynchronizationSignals synchronization_;

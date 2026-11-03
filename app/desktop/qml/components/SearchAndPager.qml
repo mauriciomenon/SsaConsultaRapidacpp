@@ -13,6 +13,7 @@ Rectangle {
     property string currentWeekText: ""
     property string ssaCountText: ""
     property bool importEnabled: true
+    property bool preferencesEnabled: true
     readonly property var filterViewModel: viewModel.filters
     readonly property int compactControlHeight: Theme.densityValue(root.density, 24, 28, 32)
     signal importRequested
@@ -182,6 +183,7 @@ Rectangle {
             }
             ActionButton {
                 objectName: "mainPreferencesButton"
+                enabled: root.preferencesEnabled
                 Layout.leftMargin: Theme.gap
                 text: "Preferencias"
                 padding: 8
@@ -192,6 +194,7 @@ Rectangle {
             }
             Button {
                 objectName: "mainThemeButton"
+                enabled: root.preferencesEnabled
                 Layout.leftMargin: Theme.gap
                 Layout.preferredWidth: 28
                 Layout.preferredHeight: 28
@@ -248,6 +251,7 @@ Rectangle {
 
                 SavedFilterControls {
                     id: savedFilterControls
+                    enabled: root.preferencesEnabled
                     Layout.fillHeight: true
                     Layout.preferredWidth: 96
                     Layout.maximumWidth: 96
