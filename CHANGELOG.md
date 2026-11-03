@@ -23,8 +23,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   Total de SSAs, SSAs atualizadas, SSAs novas, SSAs no banco antes e depois, e Tempo total.
   O botao Ajuda, ao lado de Exportar, explica cada campo do relatorio.
 - Analises e relatorio de executadas: a divisao vem do prefixo do setor, com qualquer
-  numero (IEEx = SMIN, MELx = SMME, IEQx = SMIE, ILAx = SMIL, MEGx = SMMG); os demais
-  prefixos aparecem como o proprio prefixo.
+  numero, pelas areas do Relatorio de Membros de Setores do SAM (IEEx = SMIN, MELx = SMME,
+  IEQx = SMIE, ILAx = SMIL, MEGx = SMMG, IMAx = SMIT, IMEx = SMIM, ISIx = SMIS, MAMx = SMMA,
+  MCIx = SMMC, METx = SMMT, MMUx = SMMU, OPSx = OPSP, OSAx = OPS, OSEx = OPSE, OSHx = OPSH,
+  OSOx = OPSO, OUEx = OPUE, OUOx = OPUO, SOAx = OP). Setores de departamento e
+  superintendencia (IDE0, MAS0, MDE0, SMA0) continuam pelo proprio prefixo.
 - Faixa de filtros aplicados: reserva espaco abaixo das etiquetas para a barra de rolagem,
   que nao cobre mais o texto no mouse over.
 

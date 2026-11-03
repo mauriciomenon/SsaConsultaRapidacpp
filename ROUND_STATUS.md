@@ -20,6 +20,13 @@
 - **Build de teste 0.9.98-8b0b2314a28c** (nao publicado): 888/888 Release, em `final\`.
 - Backlog novo: P46 aviso de setor novo na importacao, P47 significado das siglas de situacao
   no mouse over, P48 colunas da arvore de derivadas (so leitura feita).
+- Documentos do dono (03/11): Relatorio de Membros de Setores do SAM (671 pessoas, 61 setores,
+  login/nome/setor/area) e calendarios SOM 2026/2027. Tabela de divisoes completa pelo relatorio
+  (20 prefixos; IDE0/MAS0/MDE0/SMA0 sao departamento/superintendencia e seguem pelo prefixo).
+  Validado no build oficial deste clone (`scripts/build-windows.ps1`): 110/110 testes de analises.
+  Nomes das SSAs batem letra por letra com o relatorio (615/738 solicitantes; os demais nao
+  constam nele), base para a etiqueta por login SOM nas analises (proximo slice, decisao pendente
+  sobre onde a tabela mora). Sessao anterior trabalhou no clone `~\git`; handoff dela fica la.
 
 ## Pesquisas em abas P34 e Resumo da importacao (branch `rev`) - 2026-11-03
 

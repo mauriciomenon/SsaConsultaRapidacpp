@@ -175,9 +175,16 @@ TEST_CASE("analytics division follows the sector prefix for every sector number"
     CHECK(division("'IEQ2'") == "SMIE");
     CHECK(division("'ILA2'") == "SMIL");
     CHECK(division("'MEG3'") == "SMMG");
-    // A prefix without a listed division is shown as itself.
-    CHECK(division("'OUO5'") == "OUO");
-    CHECK(division("'MMU1'") == "MMU");
+    // Areas from the SAM members report (2026-11-03), including the operation ones.
+    CHECK(division("'OUO5'") == "OPUO");
+    CHECK(division("'MMU1'") == "SMMU");
+    CHECK(division("'OPS0'") == "OPSP");
+    CHECK(division("'OSA0'") == "OPS");
+    CHECK(division("'SOA0'") == "OP");
+    // Department and superintendence sectors are not divisions: shown as their prefix.
+    CHECK(division("'IDE0'") == "IDE");
+    CHECK(division("'MAS0'") == "MAS");
+    CHECK(division("'SMA0'") == "SMA");
     CHECK(division("''") == "Nao atribuido");
     CHECK(division("NULL") == "Nao atribuido");
     // Stock points store an empty sector as the unassigned label.
