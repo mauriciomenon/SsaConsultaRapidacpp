@@ -1,5 +1,18 @@
 # Status Da Rodada
 
+## Analises por setor e P45 (branch `rev`) - 2026-11-03
+
+- `991245b` P45: `VSLANG=1033` em `build-windows.ps1` e `configure-dev.ps1`; o build do pacote
+  nao imprimiu nenhuma linha "Observacao: incluindo arquivo".
+- `10fe95b` analises: solicitante no setor emissor (antes ficava em todo setor executor);
+  divisoes oficiais do Python (SMIN=IEE1-4, SMME=MEL1-4, SMIL=ILA1-4, SMMG=MEG1-4), demais pelo
+  prefixo; consultas de estoque derivam a divisao do setor gravado (historico igual).
+- Validado: 111/111 testes de analises; pacote 0.9.98-10fe95bdf639 888/888 Release; copia do
+  banco real importada pelo exe do pacote: SMIN pendentes, solicitantes 81 -> 20, programador
+  21 e executor 20 (cada um num setor), divisao gravada "SMIN".
+- Nao feito: tela da janela de Analises nao foi fotografada nesta rodada (conferencia pelos
+  dados gravados e pelos testes QML/QtTest existentes).
+
 ## Pesquisas em abas P34 e Resumo da importacao (branch `rev`) - 2026-11-03
 
 - Commits em GitHub e GitLab (mesmo hash, `~\gitlab` atualizado): `8a36ff1` P34; `aabc7ad`
