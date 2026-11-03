@@ -177,7 +177,7 @@ TEST_CASE("activity analytics initializer validates metadata and the complete me
                     "source_revision, source_fingerprint, '2026-01-25', captured_at, complete, "
                     "reason FROM activity_analytics_snapshot WHERE observed_iso_week=202605");
         execute(db, "UPDATE activity_analytics_meta SET schema_version=1, "
-                    "baseline_iso_week=202604 WHERE dataset='SSA'");
+                    "baseline_iso_week=202604, warning_window_days=14 WHERE dataset='SSA'");
         REQUIRE(sqlite3_close(db) == SQLITE_OK);
 
         const auto reset = ssa::infra::sqlite::SqliteActivityAnalyticsInitializer::initialize(
@@ -190,6 +190,9 @@ TEST_CASE("activity analytics initializer validates metadata and the complete me
                             "WHERE dataset='SSA'") == 2);
         CHECK(scalarInt(db, "SELECT baseline_iso_week FROM activity_analytics_meta "
                             "WHERE dataset='SSA'") == 202606);
+        // The user's warning window survives the history reset.
+        CHECK(scalarInt(db, "SELECT warning_window_days FROM activity_analytics_meta "
+                            "WHERE dataset='SSA'") == 14);
         CHECK(scalarInt(db, "SELECT COUNT(DISTINCT observed_iso_week) FROM "
                             "activity_analytics_snapshot WHERE dataset='SSA'") == 1);
         CHECK(scalarInt(db, "SELECT COUNT(*) FROM activity_analytics_point "
