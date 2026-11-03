@@ -3,6 +3,7 @@
 
 #include "SqliteSsaImportWriterTestAccess.h"
 #include "domain/ColumnCatalog.h"
+#include "query/ActivityAnalyticsSqlBuilder.h"
 
 #include <QTemporaryDir>
 
@@ -54,17 +55,18 @@ namespace {
                     "numero_ssa TEXT, situacao TEXT, setor_executor TEXT, "
                     "semana_cadastro INTEGER, solicitante TEXT, "
                     "responsavel_programacao TEXT, responsavel_execucao TEXT, "
-                    "prazo_limite TEXT, status_execucao_prazo TEXT)");
+                    "prazo_limite TEXT, status_execucao_prazo TEXT, setor_emissor TEXT)");
         execute(db, "INSERT INTO ssa_table VALUES"
                     "('202600001','SPG','SMIN-A',202601,'Sol A','Plan A','Exec A',"
-                    "'2026-02-05','Dentro do Prazo'),"
+                    "'2026-02-05','Dentro do Prazo','EMI1'),"
                     "('202600002','APG','SMIN-A',202552,'Sol B','Plan B','Exec B',"
-                    "'2026-01-31','Fora de Prazo'),"
-                    "('202600003','APL','SMIN-B',NULL,'Sol C','','Exec C',NULL,'Nao Se Aplica'),"
+                    "'2026-01-31','Fora de Prazo','EMI1'),"
+                    "('202600003','APL','SMIN-B',NULL,'Sol C','','Exec C',NULL,'Nao Se Aplica',"
+                    "'EMI2'),"
                     "('202600004','SES','SMIN-B',202602,'Sol D','Plan D','Exec D',"
-                    "'2026-02-10','Dentro do Prazo'),"
+                    "'2026-02-10','Dentro do Prazo','EMI2'),"
                     "('202600005','ADM','SMIN-C',202603,'Sol E','Plan E','Exec E',"
-                    "'2026-03-01','Dentro do Prazo')");
+                    "'2026-03-01','Dentro do Prazo','EMI2')");
         ssa::infra::sqlite::SqliteActivityAnalyticsProjection::attachSidecar(db);
         return db;
     }
@@ -134,6 +136,45 @@ TEST_CASE("activity analytics projection captures complete stock metrics atomica
     CHECK(scalarInt(db, "SELECT COUNT(*) FROM activity_analytics_snapshot "
                         "WHERE dataset='SSA' AND observed_iso_week=202605") == 6);
 
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
+TEST_CASE("activity analytics files requesters under the issuing sector") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    sqlite3* db = openFixture(std::filesystem::path{directory.path().toStdString()} / "ssas.db");
+    REQUIRE(ssa::infra::sqlite::SqliteActivityAnalyticsProjection::capture(db, "ssa_table",
+                                                                           captureContext())
+                .changed);
+
+    // Sol A requested 202600001 from EMI1 to the executing sector SMIN-A.
+    CHECK(scalarText(db, "SELECT GROUP_CONCAT(DISTINCT sector) FROM activity_analytics_point "
+                         "WHERE person_role='requester' AND person='Sol A'") == "EMI1");
+    CHECK(scalarText(db, "SELECT GROUP_CONCAT(DISTINCT sector) FROM activity_analytics_point "
+                         "WHERE person_role='executor' AND person='Exec A'") == "SMIN-A");
+    CHECK(scalarText(db, "SELECT GROUP_CONCAT(DISTINCT sector) FROM activity_analytics_point "
+                         "WHERE person_role='planner' AND person='Plan A'") == "SMIN-A");
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM activity_analytics_point "
+                        "WHERE person_role='requester' AND sector LIKE 'SMIN%'") == 0);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
+TEST_CASE("analytics division names the official divisions and keeps other prefixes") {
+    sqlite3* db = nullptr;
+    REQUIRE(sqlite3_open(":memory:", &db) == SQLITE_OK);
+    const auto division = [db](const std::string& sector) {
+        return scalarText(db, "SELECT " + ssa::query::analyticsDivisionSql(sector));
+    };
+    CHECK(division("' iee3 '") == "SMIN");
+    CHECK(division("'IEE1'") == "SMIN");
+    CHECK(division("'MEL4'") == "SMME");
+    CHECK(division("'ILA2'") == "SMIL");
+    CHECK(division("'MEG3'") == "SMMG");
+    CHECK(division("'IEQ2'") == "IEQ");
+    CHECK(division("''") == "Nao atribuido");
+    CHECK(division("NULL") == "Nao atribuido");
+    // Stock points store an empty sector as the unassigned label.
+    CHECK(division("'Nao atribuido'") == "Nao atribuido");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
@@ -259,7 +300,6 @@ TEST_CASE("activity analytics projection fingerprints canonical rows determinist
     REQUIRE(directory.isValid());
     sqlite3* db = openFixture(std::filesystem::path{directory.path().toStdString()} / "ssas.db");
     execute(db, "ALTER TABLE ssa_table ADD COLUMN semana_executada INTEGER");
-    execute(db, "ALTER TABLE ssa_table ADD COLUMN setor_emissor TEXT");
 
     const auto first =
         ssa::infra::sqlite::SqliteActivityAnalyticsProjection::canonicalSourceFingerprint(
@@ -292,7 +332,7 @@ TEST_CASE("activity analytics projection stores nonexistent registration ISO wee
     sqlite3* db = openFixture(std::filesystem::path{directory.path().toStdString()} / "ssas.db");
     execute(db, "INSERT INTO ssa_table VALUES"
                 "('202600006','SPG','SMIN-D',202153,'Sol F','Plan F','Exec Invalid',"
-                "'2026-03-02','Dentro do Prazo')");
+                "'2026-03-02','Dentro do Prazo','EMI1')");
 
     const auto result = ssa::infra::sqlite::SqliteActivityAnalyticsProjection::capture(
         db, "ssa_table", captureContext());
@@ -310,9 +350,9 @@ TEST_CASE("activity analytics projection rejects noncanonical registration week 
     sqlite3* db = openFixture(std::filesystem::path{directory.path().toStdString()} / "ssas.db");
     execute(db, "INSERT INTO ssa_table VALUES"
                 "('202600006','SPG','SMIN-D','202052junk','Sol F','Plan F','Exec Junk',"
-                "'2026-03-02','Dentro do Prazo'),"
+                "'2026-03-02','Dentro do Prazo','EMI1'),"
                 "('202600007','SPG','SMIN-D',202052.5,'Sol G','Plan G','Exec Real',"
-                "'2026-03-02','Dentro do Prazo')");
+                "'2026-03-02','Dentro do Prazo','EMI1')");
 
     const auto result = ssa::infra::sqlite::SqliteActivityAnalyticsProjection::capture(
         db, "ssa_table", captureContext());
@@ -353,7 +393,6 @@ TEST_CASE("canonical analytics fingerprint is stable with duplicate SSA numbers"
     REQUIRE(directory.isValid());
     sqlite3* db = openFixture(std::filesystem::path{directory.path().toStdString()} / "ssas.db");
     execute(db, "ALTER TABLE ssa_table ADD COLUMN semana_executada INTEGER");
-    execute(db, "ALTER TABLE ssa_table ADD COLUMN setor_emissor TEXT");
     execute(db, "INSERT INTO ssa_table(numero_ssa, situacao, setor_executor, semana_cadastro, "
                 "solicitante, responsavel_programacao, responsavel_execucao, prazo_limite, "
                 "status_execucao_prazo, semana_executada, setor_emissor) VALUES"

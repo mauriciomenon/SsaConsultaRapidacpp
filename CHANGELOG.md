@@ -22,8 +22,14 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Resumo da importacao: os numeros principais ficam no fim do painel, abaixo de uma linha:
   Total de SSAs, SSAs atualizadas, SSAs novas, SSAs no banco antes e depois, e Tempo total.
   O botao Ajuda, ao lado de Exportar, explica cada campo do relatorio.
+- Analises e relatorio de executadas: divisoes com o nome oficial (SMIN = IEE1-4,
+  SMME = MEL1-4, SMIL = ILA1-4, SMMG = MEG1-4); os demais setores seguem pelo prefixo.
 
 ### Corrigido
+
+- Analises por setor com papel Solicitante: cada solicitante aparece no setor que emitiu a
+  SSA, e nao mais em todo setor executor para onde pediu servico. Os pendentes por setor
+  passam a valer assim a partir da proxima importacao.
 
 - Erros inesperados em consultas, relatorios, exportacao, preferencias e troca de banco nao
   fecham mais o programa: o erro vai para o log e a tela mostra uma mensagem de falha.

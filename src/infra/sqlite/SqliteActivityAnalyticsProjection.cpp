@@ -38,6 +38,7 @@ namespace ssa::infra::sqlite {
         struct PersonDimension final {
             std::string_view role;
             std::string_view column;
+            domain::PersonRole personRole{};
         };
 
         constexpr std::array kMetrics{
@@ -55,9 +56,9 @@ namespace ssa::infra::sqlite {
         };
 
         constexpr std::array kPeople{
-            PersonDimension{"requester", "solicitante"},
-            PersonDimension{"planner", "responsavel_programacao"},
-            PersonDimension{"executor", "responsavel_execucao"},
+            PersonDimension{"requester", "solicitante", domain::PersonRole::Requester},
+            PersonDimension{"planner", "responsavel_programacao", domain::PersonRole::Planner},
+            PersonDimension{"executor", "responsavel_execucao", domain::PersonRole::Executor},
         };
 
         constexpr std::array<std::string_view, 11> kCanonicalSourceColumns{
@@ -260,17 +261,19 @@ namespace ssa::infra::sqlite {
                       "AS INTEGER) END"
                     : "NULL";
             const auto registrationWeek = query::canonicalIsoWeekSqlExpression("semana_cadastro");
+            // Stock metrics are never issued counts: only the role picks the sector.
+            const std::string sectorColumn{
+                query::analyticsSectorColumn(domain::AnalyticsMetric::Pending, person.personRole)};
             return "INSERT INTO activity_analytics_point("
                    "dataset, observed_iso_week, metric, division, sector, person_role, person, "
                    "registration_iso_week, deadline_source_state, deadline_offset_days, count) "
                    "SELECT 'SSA', ?, '" +
                    std::string{metric.key} +
                    "', division, sector, ?, person, registration_iso_week, deadline_source_state, "
-                   "deadline_offset_days, COUNT(DISTINCT numero_ssa) FROM (SELECT numero_ssa, "
-                   "COALESCE(NULLIF(SUBSTR(UPPER(TRIM(setor_executor)), 1, 3), ''), "
-                   "'Nao atribuido') AS division, "
-                   "COALESCE(NULLIF(UPPER(TRIM(setor_executor)), ''), 'Nao atribuido') AS sector, "
-                   "COALESCE(NULLIF(TRIM(" +
+                   "deadline_offset_days, COUNT(DISTINCT numero_ssa) FROM (SELECT numero_ssa, " +
+                   query::analyticsDivisionSql(sectorColumn) +
+                   " AS division, COALESCE(NULLIF(UPPER(TRIM(" + sectorColumn +
+                   ")), ''), 'Nao atribuido') AS sector, COALESCE(NULLIF(TRIM(" +
                    std::string{person.column} + "), ''), 'Nao atribuido') AS person, " +
                    registrationWeek + " AS registration_iso_week, " + deadlineState +
                    " AS deadline_source_state, " + deadlineOffset +

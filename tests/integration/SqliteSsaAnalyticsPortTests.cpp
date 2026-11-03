@@ -260,7 +260,8 @@ TEST_CASE("analytics sqlite port counts STE without semana_executada via week fa
     request.period = {{2026, 1}, {2026, 3}};
     request.grain = TimeGrain::WholePeriod;
     request.breakdown = Breakdown::Division;
-    request.divisions = {"IEE"};
+    // IEE3 belongs to the official division SMIN.
+    request.divisions = {"SMIN"};
 
     const auto inPeriod = port.series(request);
     CHECK(total(inPeriod) == 2);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -52,6 +53,19 @@ namespace ssa::domain {
         Requester,
         Planner,
         Executor,
+    };
+
+    // Official divisions and their sectors (Python DIVISAO_SETORES). A sector outside this
+    // table keeps its three-letter prefix as the division until the owner lists it.
+    struct DivisionSectors final {
+        std::string_view division;
+        std::array<std::string_view, 4> sectors;
+    };
+    inline constexpr std::array kDivisionSectors{
+        DivisionSectors{"SMME", {"MEL1", "MEL2", "MEL3", "MEL4"}},
+        DivisionSectors{"SMIN", {"IEE1", "IEE2", "IEE3", "IEE4"}},
+        DivisionSectors{"SMIL", {"ILA1", "ILA2", "ILA3", "ILA4"}},
+        DivisionSectors{"SMMG", {"MEG1", "MEG2", "MEG3", "MEG4"}},
     };
 
     enum class RegistrationCohort : std::uint8_t {
