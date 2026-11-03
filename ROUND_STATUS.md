@@ -2,8 +2,9 @@
 
 ## Pesquisa congelada em aba P34 (branch `rev`) - 2026-11-03
 
-- Arquivo > Congelar pesquisa: SQLite temporario por aba com todas as linhas do resultado
-  aplicado; filtros so reduzem; Descongelar/X voltam a pesquisa ao vivo. Contrato e desenho em
+- Arquivo > Abrir pesquisa em nova aba ("Pesquisa N"): SQLite temporario por aba com todas as
+  linhas do resultado aplicado; filtros so reduzem; "Fechar aba"/X voltam a "Pesquisa atual".
+  Os rotulos "Congelar/Congelada/Descongelar" do 8a36ff1 foram trocados a pedido. Contrato e desenho em
   `docs/contracts/frozen-search.md`.
 - Validado: suite completa Debug 883/883; testes P34 (Catch2 infra, QtTest, smoke QML) e tela real por UI Automation numa
   copia do banco real (importacao e escritor externo nao mudam a congelada; banco inteiro

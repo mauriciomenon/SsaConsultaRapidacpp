@@ -364,7 +364,7 @@ class SearchTabsViewModelTests final : public QObject {
             fixture.tabs.freeze();
             QTRY_COMPARE(fixture.tabs.entries().size(), count + 1);
             QCOMPARE(fixture.tabs.entries().back().toMap().value("title").toString(),
-                     QStringLiteral("Congelada %1").arg(count));
+                     QStringLiteral("Pesquisa %1").arg(count));
         }
         fixture.tabs.clear();
         QCOMPARE(fixture.tabs.entries().size(), 1);

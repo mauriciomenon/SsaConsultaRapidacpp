@@ -72,7 +72,7 @@ namespace ssa::presentation {
     }
 
     QVariantList SearchTabsViewModel::entries() const {
-        QVariantList result{QVariantMap{{"title", QStringLiteral("Pesquisa ao vivo")},
+        QVariantList result{QVariantMap{{"title", QStringLiteral("Pesquisa atual")},
                                         {"tooltip", QStringLiteral("Dados atuais do banco")}}};
         for (const auto& tab : tabs_) {
             result.push_back(QVariantMap{{"title", tab->title}, {"tooltip", tab->tooltip}});
@@ -125,7 +125,7 @@ namespace ssa::presentation {
                 try {
                     auto tab =
                         std::make_unique<FrozenTab>(std::move(*state->result), capturedState_);
-                    tab->title = QStringLiteral("Congelada %1").arg(++nextNumber_);
+                    tab->title = QStringLiteral("Pesquisa %1").arg(++nextNumber_);
                     connect(&tab->browse, &BrowseViewModel::backgroundActivityChanged, this,
                             &SearchTabsViewModel::changed);
                     tabs_.push_back(std::move(tab));
@@ -136,10 +136,11 @@ namespace ssa::presentation {
                     logAsyncOperationError("Frozen search publication failed:",
                                            std::current_exception());
                     liveBrowse_.status()->setError(
-                        QStringLiteral("Falha ao abrir pesquisa congelada"));
+                        QStringLiteral("Falha ao abrir pesquisa em nova aba"));
                 }
             } else {
-                liveBrowse_.status()->setError(QStringLiteral("Falha ao congelar pesquisa"));
+                liveBrowse_.status()->setError(
+                    QStringLiteral("Falha ao copiar pesquisa para nova aba"));
             }
         }
         emit changed();

@@ -60,7 +60,7 @@ RowLayout {
     ActionButton {
         objectName: "unfreezeSearchButton"
         visible: root.tabs.frozenActive
-        text: "Descongelar (voltar a pesquisa ao vivo)"
+        text: "Fechar aba (voltar a pesquisa atual)"
         onClicked: {
             root.switching();
             root.tabs.close(root.tabs.activeIndex);

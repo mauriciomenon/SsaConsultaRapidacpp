@@ -53,7 +53,7 @@ ApplicationWindow {
 
             MenuItem {
                 objectName: "freezeSearchMenuItem"
-                text: "Congelar pesquisa"
+                text: "Abrir pesquisa em nova aba"
                 enabled: root.tabs.canFreeze
                 onTriggered: root.tabs.freeze()
             }

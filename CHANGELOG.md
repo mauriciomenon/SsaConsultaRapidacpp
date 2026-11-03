@@ -6,9 +6,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Adicionado
 
-- Pesquisa congelada em abas: Arquivo > Congelar pesquisa guarda todas as linhas e valores
-  do resultado aplicado. Cada aba permite filtrar, ordenar e mudar colunas sem alterar o banco
-  ou as preferencias; Descongelar e o X retornam a pesquisa ao vivo.
+- Pesquisas em abas: Arquivo > Abrir pesquisa em nova aba guarda todas as linhas e valores
+  do resultado aplicado numa aba "Pesquisa N", que nao muda com importacoes ou atualizacoes
+  posteriores. Cada aba permite filtrar, ordenar e mudar colunas sem alterar o banco ou as
+  preferencias; "Fechar aba" e o X voltam a "Pesquisa atual".
 
 ### Alterado
 

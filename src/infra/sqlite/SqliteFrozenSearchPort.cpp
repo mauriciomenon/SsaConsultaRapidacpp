@@ -48,7 +48,7 @@ namespace ssa::infra::sqlite {
                     if (sqlite3_bind_value(writer.handle(), column + 1,
                                            sqlite3_column_value(rows.handle(), column)) !=
                         SQLITE_OK) {
-                        throw ports::OperationError("Falha ao congelar pesquisa",
+                        throw ports::OperationError("Falha ao copiar pesquisa para nova aba",
                                                     sqlite3_errmsg(destination));
                     }
                 }
@@ -67,7 +67,7 @@ namespace ssa::infra::sqlite {
               QDir::tempPath() + "/ssa-frozen-" +
               QString::number(QCoreApplication::applicationPid()) + "-XXXXXX")) {
         if (!directory_->isValid() || !liveBrowsePort_) {
-            throw ports::OperationError("Falha ao preparar pesquisa congelada",
+            throw ports::OperationError("Falha ao preparar pesquisa em aba",
                                         "temporary directory or live browse port unavailable");
         }
     }
@@ -92,7 +92,8 @@ namespace ssa::infra::sqlite {
                 source.handle(),
                 "SELECT sql FROM sqlite_schema WHERE type='table' AND name='ssa_table'");
             if (!schema.step()) {
-                throw ports::OperationError("Falha ao congelar pesquisa", "ssa_table is missing");
+                throw ports::OperationError("Falha ao copiar pesquisa para nova aba",
+                                            "ssa_table is missing");
             }
             result.capturedAt = std::chrono::system_clock::now();
             SqliteConnection destination(storage->path, SqliteOpenMode::ReadWriteCreate);
