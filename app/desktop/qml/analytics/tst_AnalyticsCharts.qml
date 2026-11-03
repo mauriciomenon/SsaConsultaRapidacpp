@@ -392,6 +392,20 @@ TestCase {
         }
     }
 
+    function test_bar_badges_are_drawn_only_when_they_fit_the_bar() {
+        const item = createChart(manyCategoryBarComponent);
+
+        // A 10 px bar cannot hold a value or a login badge; a 200 px bar holds both.
+        const narrow = item.barLabelFit(10, "41", "albertov");
+        compare(narrow.value, false);
+        compare(narrow.tag, false);
+        const wide = item.barLabelFit(200, "41", "albertov");
+        compare(wide.value, true);
+        compare(wide.tag, true);
+        // No tag text never fits: nothing to draw.
+        compare(item.barLabelFit(200, "41", "").tag, false);
+    }
+
     function test_many_categories_keep_value_labels_enabled() {
         const item = createChart(manyCategoryBarComponent);
 

@@ -75,6 +75,10 @@ Rectangle {
         return chartCanvas.resolveBarSegmentLabelLayout(segmentHeight, wantsValue, wantsTag);
     }
 
+    function barLabelFit(barWidth, valueText, tagText) {
+        return chartCanvas.barLabelFit(barWidth, valueText, tagText);
+    }
+
     function grabChartImage(callback) {
         chartCanvas.refresh();
         return chartSnapshot.grabToImage(callback);
