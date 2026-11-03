@@ -344,9 +344,11 @@ namespace {
                                     "Departamento de Manutencao (SMM.DT)"));
             QVERIFY(
                 division.startsWith(QStringLiteral("IEE - Engenharia de Manutencao Eletronica")));
-            // Division names show as given: no unit is guessed for them.
-            QCOMPARE(model.organizationalUnitLabel(QStringLiteral("SMIN")), QStringLiteral("SMIN"));
-            QCOMPARE(model.organizationalUnitLabel(QStringLiteral("smme")), QStringLiteral("SMME"));
+            // A division name keeps the description its prefix always showed.
+            QCOMPARE(model.organizationalUnitLabel(QStringLiteral("SMIN")),
+                     QString{division}.replace(0, 3, QStringLiteral("SMIN")));
+            QVERIFY(model.organizationalUnitLabel(QStringLiteral("smme"))
+                        .startsWith(QStringLiteral("SMME - Manutencao Eletronica")));
             QCOMPARE(model.organizationalUnitLabel(QStringLiteral("XYZ9")), QStringLiteral("XYZ9"));
         }
 
