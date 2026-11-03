@@ -224,7 +224,7 @@ Rectangle {
             id: appliedFilterBar
             objectName: "mainAppliedFilterBar"
             Layout.fillWidth: true
-            Layout.preferredHeight: Theme.densityValue(root.density, 30, 34, 38)
+            Layout.preferredHeight: Theme.densityValue(root.density, 30, 34, 38) + filterSummary.scrollBarReserve
             color: "transparent"
             border.width: filterSummary.frameBorderWidth
             border.color: filterSummary.frameBorderColor
@@ -237,6 +237,7 @@ Rectangle {
 
                 FilterSummaryBar {
                     id: filterSummary
+                    objectName: "mainFilterSummary"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     framed: false
@@ -252,7 +253,9 @@ Rectangle {
                 SavedFilterControls {
                     id: savedFilterControls
                     enabled: root.preferencesEnabled
-                    Layout.fillHeight: true
+                    // Same height as before the scroll-bar reserve, aligned with the tags.
+                    Layout.preferredHeight: filterSummary.tagAreaHeight
+                    Layout.alignment: Qt.AlignTop
                     Layout.preferredWidth: 96
                     Layout.maximumWidth: 96
                     viewModel: root.viewModel

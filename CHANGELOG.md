@@ -22,8 +22,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Resumo da importacao: os numeros principais ficam no fim do painel, abaixo de uma linha:
   Total de SSAs, SSAs atualizadas, SSAs novas, SSAs no banco antes e depois, e Tempo total.
   O botao Ajuda, ao lado de Exportar, explica cada campo do relatorio.
-- Analises e relatorio de executadas: divisoes com o nome oficial (SMIN = IEE1-4,
-  SMME = MEL1-4, SMIL = ILA1-4, SMMG = MEG1-4); os demais setores seguem pelo prefixo.
+- Analises e relatorio de executadas: a divisao vem do prefixo do setor, com qualquer
+  numero (IEEx = SMIN, MELx = SMME, IEQx = SMIE, ILAx = SMIL, MEGx = SMMG); os demais
+  prefixos aparecem como o proprio prefixo.
+- Faixa de filtros aplicados: reserva espaco abaixo das etiquetas para a barra de rolagem,
+  que nao cobre mais o texto no mouse over.
 
 ### Corrigido
 
