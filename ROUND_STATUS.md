@@ -4,8 +4,8 @@
 
 - Commits em GitHub e GitLab (mesmo hash, `~\gitlab` atualizado): `8a36ff1` P34; `aabc7ad`
   nomes "Pesquisa N"; `8ad3f54` Resumo com bloco principal (Total de SSAs, atualizadas, novas,
-  SSAs no banco antes/depois, Tempo total) e botao Ajuda; getters do `WorkflowCommandViewModel`
-  por referencia (cppcheck returnByReference).
+  SSAs no banco antes/depois, Tempo total) e botao Ajuda; `10f6d94` getters do
+  `WorkflowCommandViewModel` por referencia (cppcheck returnByReference) e docs.
 - CI: `8a36ff1` Windows e Linux verdes, macOS falhou so no clazy (`<QtConcurrent>`), corrigido
   em `8ad3f54`. Conferir o CI dos commits seguintes.
 - Pacote com estas mudancas: NAO gerado. `package-windows.ps1` passou 883/883 testes Release e
