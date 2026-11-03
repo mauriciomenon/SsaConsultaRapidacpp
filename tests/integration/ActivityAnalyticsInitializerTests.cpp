@@ -166,7 +166,36 @@ TEST_CASE("activity analytics initializer validates metadata and the complete me
         CHECK(repaired.changed);
         db = openReadWrite(path);
         CHECK(scalarInt(db, "SELECT schema_version FROM activity_analytics_meta "
-                            "WHERE dataset='SSA'") == 1);
+                            "WHERE dataset='SSA'") == 2);
+        REQUIRE(sqlite3_close(db) == SQLITE_OK);
+    }
+
+    SECTION("older schema with history restarts from the current week") {
+        // Version 1 filed requesters under the executing sector; its weeks cannot be fixed.
+        sqlite3* db = openReadWrite(path);
+        execute(db, "INSERT INTO activity_analytics_snapshot SELECT dataset, 202604, metric, "
+                    "source_revision, source_fingerprint, '2026-01-25', captured_at, complete, "
+                    "reason FROM activity_analytics_snapshot WHERE observed_iso_week=202605");
+        execute(db, "UPDATE activity_analytics_meta SET schema_version=1, "
+                    "baseline_iso_week=202604 WHERE dataset='SSA'");
+        REQUIRE(sqlite3_close(db) == SQLITE_OK);
+
+        const auto reset = ssa::infra::sqlite::SqliteActivityAnalyticsInitializer::initialize(
+            path, 202606, "2026-02-08");
+
+        CHECK(reset.changed);
+        CHECK(reset.snapshotMetrics == 6);
+        db = openReadWrite(path);
+        CHECK(scalarInt(db, "SELECT schema_version FROM activity_analytics_meta "
+                            "WHERE dataset='SSA'") == 2);
+        CHECK(scalarInt(db, "SELECT baseline_iso_week FROM activity_analytics_meta "
+                            "WHERE dataset='SSA'") == 202606);
+        CHECK(scalarInt(db, "SELECT COUNT(DISTINCT observed_iso_week) FROM "
+                            "activity_analytics_snapshot WHERE dataset='SSA'") == 1);
+        CHECK(scalarInt(db, "SELECT COUNT(*) FROM activity_analytics_point "
+                            "WHERE observed_iso_week<>202606") == 0);
+        CHECK(scalarInt(db, "SELECT COUNT(*) FROM activity_analytics_point "
+                            "WHERE observed_iso_week=202606") > 0);
         REQUIRE(sqlite3_close(db) == SQLITE_OK);
     }
 
@@ -224,7 +253,7 @@ TEST_CASE("activity analytics initializer validates metadata and the complete me
         CHECK(scalarText(db, "SELECT TYPEOF(baseline_iso_week) FROM activity_analytics_meta "
                              "WHERE dataset='SSA'") == "integer");
         CHECK(scalarInt(db, "SELECT schema_version FROM activity_analytics_meta "
-                            "WHERE dataset='SSA'") == 1);
+                            "WHERE dataset='SSA'") == 2);
         CHECK(scalarInt(db, "SELECT baseline_iso_week FROM activity_analytics_meta "
                             "WHERE dataset='SSA'") == 202605);
         REQUIRE(sqlite3_close(db) == SQLITE_OK);

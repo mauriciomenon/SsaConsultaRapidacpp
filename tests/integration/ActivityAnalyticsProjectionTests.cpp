@@ -92,7 +92,7 @@ TEST_CASE("activity analytics projection captures complete stock metrics atomica
     CHECK(first.changed);
     CHECK(first.snapshotMetrics == 6);
     CHECK(scalarInt(db, "SELECT schema_version FROM activity_analytics_meta WHERE dataset='SSA'") ==
-          1);
+          2);
     CHECK(scalarText(db, "SELECT active_source_revision FROM activity_analytics_meta "
                          "WHERE dataset='SSA'") == "revision-1");
     CHECK(scalarInt(db, "SELECT COUNT(*) FROM activity_analytics_snapshot "

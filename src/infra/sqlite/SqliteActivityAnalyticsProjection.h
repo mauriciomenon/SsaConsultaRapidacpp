@@ -32,6 +32,11 @@ namespace ssa::infra::sqlite {
     // that week replaces it; each file stays consistent by itself.
     class SqliteActivityAnalyticsProjection final {
       public:
+        // Stored in activity_analytics_meta; the initializer restarts the history when the
+        // stored version is older. 2: requesters are filed under the issuing sector (1 used
+        // the executing one).
+        static constexpr int kSchemaVersion = 2;
+
         // <dir>/<stem>.analytics.db for <dir>/<stem>.db.
         [[nodiscard]] static std::filesystem::path sidecarPath(const std::filesystem::path& dbPath);
 

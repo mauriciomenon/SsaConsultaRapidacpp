@@ -21,7 +21,8 @@ namespace ssa::infra::sqlite {
     namespace {
 
         constexpr std::string_view kDataset = "SSA";
-        constexpr long long kProjectionSchemaVersion = 1;
+        constexpr long long kProjectionSchemaVersion =
+            SqliteActivityAnalyticsProjection::kSchemaVersion;
 
         constexpr std::array kAllMetrics{
             domain::AnalyticsMetric::Registered,
