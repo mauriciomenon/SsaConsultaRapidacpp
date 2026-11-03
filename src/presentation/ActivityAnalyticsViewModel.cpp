@@ -3,6 +3,7 @@
 #include "presentation/AsyncOperationErrorLog.h"
 
 #include "application/ActivityAnalyticsChartModelBuilder.h"
+#include "domain/ActivityAnalyticsTypes.h"
 #include "domain/SamOrganizationalUnits.h"
 #include "presentation/TextFileWriter.h"
 
@@ -812,6 +813,14 @@ namespace ssa::presentation {
             std::string_view{bytes.constData(), static_cast<std::size_t>(bytes.size())};
         const auto* unit = domain::samOrganizationalUnit(view);
         QByteArray divisionCode;
+        // An official division name (SMIN) is described by its sectors' division unit (IEE0).
+        const auto official =
+            std::ranges::find(domain::kDivisionSectors, view, &domain::DivisionSectors::division);
+        if (unit == nullptr && official != domain::kDivisionSectors.end()) {
+            divisionCode = QByteArray(official->sectors.front().data(), 3) + '0';
+            unit = domain::samOrganizationalUnit(std::string_view{
+                divisionCode.constData(), static_cast<std::size_t>(divisionCode.size())});
+        }
         if (unit == nullptr && code.size() == 3) {
             divisionCode = bytes + '0';
             unit = domain::samOrganizationalUnit(std::string_view{

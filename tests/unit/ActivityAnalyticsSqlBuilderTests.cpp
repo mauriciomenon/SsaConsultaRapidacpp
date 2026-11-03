@@ -45,6 +45,25 @@ namespace {
 
 } // namespace
 
+TEST_CASE("activity analytics files requesters under the issuing sector") {
+    const ssa::query::ActivityAnalyticsSqlBuilder builder;
+    auto request = requestFor(AnalyticsMetric::Registered);
+    request.personRole = PersonRole::Requester;
+    const auto requester = builder.buildSeries(request);
+    checkContains(requester.sql, "\"setor_emissor\"");
+    checkNotContains(requester.sql, "\"setor_executor\"");
+    checkContains(builder.buildDimensionValues(request).people.sql, "\"setor_emissor\"");
+    for (const auto role : {PersonRole::Planner, PersonRole::Executor}) {
+        request.personRole = role;
+        const auto series = builder.buildSeries(request);
+        checkContains(series.sql, "\"setor_executor\"");
+        checkNotContains(series.sql, "\"setor_emissor\"");
+    }
+    // Division comes from the official table, also for points stored before it existed.
+    request.metric = AnalyticsMetric::Pending;
+    checkContains(builder.buildSeries(request).sql, "WHEN 'IEE3' THEN 'SMIN'");
+}
+
 TEST_CASE("activity analytics event metrics use their fixed source dimensions and weeks") {
     const ssa::query::ActivityAnalyticsSqlBuilder builder;
 

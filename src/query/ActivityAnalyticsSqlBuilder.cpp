@@ -69,10 +69,9 @@ namespace ssa::query {
             throw std::invalid_argument("unknown analytics person role");
         }
 
-        std::string sectorColumn(const domain::AnalyticsMetric metric) {
-            return metric == domain::AnalyticsMetric::Issued
-                       ? quoteColumnIdentifier("setor_emissor")
-                       : quoteColumnIdentifier("setor_executor");
+        std::string sectorColumn(const domain::AnalyticsRequest& request) {
+            return quoteColumnIdentifier(
+                std::string{analyticsSectorColumn(request.metric, request.personRole)});
         }
 
         std::string normalizedDimension(const std::string& column) {
@@ -83,11 +82,6 @@ namespace ssa::query {
         std::string normalizedPerson(const std::string& column) {
             return "COALESCE(NULLIF(TRIM(COALESCE(" + column + ", '')), ''), '" +
                    std::string{kUnassigned} + "')";
-        }
-
-        std::string divisionExpression(const std::string& sector) {
-            return "COALESCE(NULLIF(SUBSTR(UPPER(TRIM(COALESCE(" + sector +
-                   ", ''))), 1, 3), ''), '" + std::string{kUnassigned} + "')";
         }
 
         std::string weekExpression(const std::string& column) {
@@ -266,7 +260,7 @@ namespace ssa::query {
                                   const bool collapseRegistrationCohorts = false) {
             const auto week = eventWeekExpression(request.metric);
             const auto membership = eventMembershipSql(request.metric);
-            const auto sector = sectorColumn(request.metric);
+            const auto sector = sectorColumn(request);
             const auto bucket = bucketExpression("\"event_iso_week\"", request.grain);
             const auto periodFirst = std::to_string(domain::toIsoYearWeek(request.period.first));
             const auto periodLast = std::to_string(domain::toIsoYearWeek(request.period.last));
@@ -276,12 +270,12 @@ namespace ssa::query {
             // Period bounds apply on the source table so SQLite can use week indexes.
             // Bindings follow placeholder order: sourceFilter first, then period.
             sql << "WITH event_rows AS (SELECT " << week << " AS \"event_iso_week\", "
-                << divisionExpression(sector) << " AS \"division\", " << normalizedDimension(sector)
-                << " AS \"sector\", " << normalizedPerson(personColumn(request.personRole))
-                << " AS \"person\", " << registrationWeekExpression()
-                << " AS \"registration_iso_week\", " << numberExpression()
-                << " AS \"ssa_number\" FROM " << sourceTable << " WHERE " << numberExpression()
-                << " <> ''";
+                << analyticsDivisionSql(sector) << " AS \"division\", "
+                << normalizedDimension(sector) << " AS \"sector\", "
+                << normalizedPerson(personColumn(request.personRole)) << " AS \"person\", "
+                << registrationWeekExpression() << " AS \"registration_iso_week\", "
+                << numberExpression() << " AS \"ssa_number\" FROM " << sourceTable << " WHERE "
+                << numberExpression() << " <> ''";
             if (!membership.empty()) {
                 sql << " AND " << membership;
             }
@@ -381,7 +375,8 @@ namespace ssa::query {
             sql << "WITH " << stockSelectionCte(request, dataset, bindings)
                 << ", stock_rows AS (SELECT snapshots.\"bucket_key\", "
                    "snapshots.\"observed_iso_week\", snapshots.\"source_revision\", "
-                   "points.\"division\", points.\"sector\", "
+                << analyticsDivisionSql("points.\"sector\"")
+                << " AS \"division\", points.\"sector\", "
                    "points.\"person\", points.\"registration_iso_week\", "
                    "points.\"deadline_source_state\", points.\"deadline_offset_days\", "
                    "points.\"count\" FROM selected_snapshots AS snapshots JOIN "
@@ -427,9 +422,9 @@ namespace ssa::query {
                                               const std::string& sourceTable) {
             const auto week = eventWeekExpression(request.metric);
             const auto membership = eventMembershipSql(request.metric);
-            const auto sector = sectorColumn(request.metric);
+            const auto sector = sectorColumn(request);
             std::ostringstream sql;
-            sql << "WITH dimension_rows AS (SELECT " << divisionExpression(sector)
+            sql << "WITH dimension_rows AS (SELECT " << analyticsDivisionSql(sector)
                 << " AS \"division\", " << normalizedDimension(sector) << " AS \"sector\", "
                 << normalizedPerson(personColumn(request.personRole)) << " AS \"person\" FROM "
                 << sourceTable << " WHERE " << numberExpression() << " <> ''";
@@ -454,7 +449,8 @@ namespace ssa::query {
             std::vector<std::string> bindings;
             std::ostringstream sql;
             sql << "WITH " << stockSelectionCte(request, dataset, bindings)
-                << ", dimension_rows AS (SELECT points.\"division\" AS \"division\", "
+                << ", dimension_rows AS (SELECT " << analyticsDivisionSql("points.\"sector\"")
+                << " AS \"division\", "
                    "points.\"sector\" AS \"sector\", points.\"person\" AS \"person\" FROM "
                    "selected_snapshots AS snapshots JOIN "
                 << quoteTableIdentifier(std::string{kAnalyticsPointTable})
@@ -526,6 +522,27 @@ namespace ssa::query {
         }
 
     } // namespace
+
+    std::string analyticsDivisionSql(const std::string& sectorSql) {
+        const auto sector = "UPPER(TRIM(COALESCE(" + sectorSql + ", '')))";
+        const auto unassigned = "'" + std::string{kUnassigned} + "'";
+        std::string sql = "CASE " + sector;
+        for (const auto& [division, sectors] : domain::kDivisionSectors) {
+            for (const auto code : sectors) {
+                sql += " WHEN '" + std::string{code} + "' THEN '" + std::string{division} + "'";
+            }
+        }
+        // Stock points store an empty sector as the unassigned label itself.
+        return sql + " WHEN UPPER(" + unassigned + ") THEN " + unassigned +
+               " ELSE COALESCE(NULLIF(SUBSTR(" + sector + ", 1, 3), ''), " + unassigned + ") END";
+    }
+
+    std::string_view analyticsSectorColumn(const domain::AnalyticsMetric metric,
+                                           const domain::PersonRole role) {
+        return metric == domain::AnalyticsMetric::Issued || role == domain::PersonRole::Requester
+                   ? "setor_emissor"
+                   : "setor_executor";
+    }
 
     std::string canonicalIsoWeekSqlExpression(const std::string& column) {
         const auto value = "CAST(" + column + " AS INTEGER)";
