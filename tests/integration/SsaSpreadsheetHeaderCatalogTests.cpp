@@ -484,8 +484,19 @@ TEST_CASE("SSA status filter contracts live in the domain catalog") {
     const auto shortcuts = ssa::domain::ColumnCatalog::statusShortcutCodes();
 
     REQUIRE(shortcuts.size() == 26);
-    REQUIRE(shortcuts.front() == "AAD");
-    REQUIRE(shortcuts.back() == "STE");
+    REQUIRE(shortcuts.front().code == "AAD");
+    REQUIRE(shortcuts.back().code == "STE");
+    for (const auto& status : shortcuts) {
+        REQUIRE(status.code.size() == 3);
+        REQUIRE_FALSE(status.description.empty());
+    }
+    // Meanings as the Python app shows them (Manual G05).
+    REQUIRE(ssa::domain::ColumnCatalog::statusDescription("STE") == "Servico Terminado");
+    REQUIRE(ssa::domain::ColumnCatalog::statusDescription("SAS") ==
+            "Aguardando Aprovacao do Setor na Execucao");
+    REQUIRE(ssa::domain::ColumnCatalog::statusDescription("ALE") ==
+            "Aguardando Liberacao do Equipamento");
+    REQUIRE(ssa::domain::ColumnCatalog::statusDescription("XYZ").empty());
     REQUIRE(ssa::domain::ColumnCatalog::downloadableStatusFilterExpression() ==
             "!SAD,!SCA,!SES,!STE");
 }

@@ -23,10 +23,33 @@ namespace ssa::domain {
         constexpr std::string_view kExecutorColumnKey = "setor_executor";
         constexpr std::string_view kDerivationColumnKey = "derivada_de";
         constexpr std::string_view kDerivedCountColumnKey = "qtd_derivadas";
-        constexpr std::array<std::string_view, 26> kStatusShortcutCodes{{
-            "AAD", "AAT", "ACC", "ACS", "ADI", "ADM", "AIM", "ALE", "AMP",
-            "APG", "APL", "APV", "ASE", "ASL", "ASO", "SAD", "SAS", "SCA",
-            "SCC", "SCD", "SCS", "SEE", "SES", "SPG", "SRP", "STE",
+        constexpr std::array<StatusCode, 26> kStatusShortcutCodes{{
+            {"AAD", "Aguardando Atualizacao de Desenhos"},
+            {"AAT", "Aguardando Atendimento de Terceiros"},
+            {"ACC", "Aguardando Condicoes Climaticas"},
+            {"ACS", "Aguardando Condicoes do Sistema"},
+            {"ADI", "Aguardando Aprovacao da Divisao na Emissao"},
+            {"ADM", "Aguardando Departamento de Manutencao"},
+            {"AIM", "Aguardando Departamento de Engenharia de Manutencao"},
+            {"ALE", "Aguardando Liberacao do Equipamento"},
+            {"AMP", "Aguardando Manutencao Periodica"},
+            {"APG", "Aguardando Programacao"},
+            {"APL", "Aguardando Planejamento"},
+            {"APV", "Aguardando Provisionamento"},
+            {"ASE", "Aguardando Aprovacao do Setor na Emissao"},
+            {"ASL", "Aguardando Servicos de Laboratorio"},
+            {"ASO", "Aguardando Servicos de Oficina"},
+            {"SAD", "Aguardando Aprovacao da Divisao na Execucao"},
+            {"SAS", "Aguardando Aprovacao do Setor na Execucao"},
+            {"SCA", "Servico Cancelado"},
+            {"SCC", "Cancelada no Cadastramento"},
+            {"SCD", "Cancelada Aguardando Aprovacao da Divisao"},
+            {"SCS", "Cancelada Aguardando Aprovacao do Setor"},
+            {"SEE", "Servico em Execucao"},
+            {"SES", "Servico com Execucao Simples"},
+            {"SPG", "Servico Programado"},
+            {"SRP", "Servico Reprogramado"},
+            {"STE", "Servico Terminado"},
         }};
         constexpr std::string_view kDownloadableStatusFilterExpression = "!SAD,!SCA,!SES,!STE";
         constexpr std::array<std::string_view, 3> kExcludedStatusCodes{"SCA", "SES", "STE"};
@@ -277,8 +300,13 @@ namespace ssa::domain {
         return kDerivedCountColumnKey;
     }
 
-    std::span<const std::string_view> ColumnCatalog::statusShortcutCodes() {
+    std::span<const StatusCode> ColumnCatalog::statusShortcutCodes() {
         return kStatusShortcutCodes;
+    }
+
+    std::string_view ColumnCatalog::statusDescription(const std::string_view code) {
+        const auto found = std::ranges::find(kStatusShortcutCodes, code, &StatusCode::code);
+        return found == kStatusShortcutCodes.end() ? std::string_view{} : found->description;
     }
 
     std::string_view ColumnCatalog::downloadableStatusFilterExpression() {

@@ -44,6 +44,12 @@
   fontes): 20 categorias x 3 series e empilhado de 27 sobrepoem valor e login. Regra medida:
   `barLabelFit` (TextMetrics com a fonte do canvas) so desenha a etiqueta que cabe na barra.
   Suite dos graficos QML passa com o teste novo; PNGs antes/depois no scratchpad da sessao.
+- P49 (PID preso apos fechar): nao reproduzido em 3 cenarios com copia do banco real (exe dev com
+  indice, exe dev sem indice, pacote portatil `fcdc53e`): janela fechada pelo sistema, processo
+  e wrapper NSIS encerram em 1-2 s. Falta o cenario do dono (o que estava aberto antes de fechar).
+- P47: 26 descricoes de situacao do Python em `ColumnCatalog::statusDescription`;
+  `FilterPanelViewModel::statusDescription` para o QML; tooltip nos botoes rapidos
+  (`PagerQuickFilters`) e na celula `situacao` da tabela (`SsaTable`, hover so nessa coluna).
 
 ## Pesquisas em abas P34 e Resumo da importacao (branch `rev`) - 2026-11-03
 

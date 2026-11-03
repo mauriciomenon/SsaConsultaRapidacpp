@@ -181,10 +181,18 @@ namespace ssa::presentation {
         QStringList values;
         const auto codes = domain::ColumnCatalog::statusShortcutCodes();
         values.reserve(static_cast<qsizetype>(codes.size()));
-        std::ranges::transform(codes, std::back_inserter(values), [](const auto value) {
-            return QString::fromUtf8(value.data(), static_cast<qsizetype>(value.size()));
+        std::ranges::transform(codes, std::back_inserter(values), [](const auto& status) {
+            return QString::fromUtf8(status.code.data(),
+                                     static_cast<qsizetype>(status.code.size()));
         });
         return values;
+    }
+
+    QString FilterPanelViewModel::statusDescription(const QString& code) const {
+        const auto bytes = code.trimmed().toUpper().toUtf8();
+        const auto description = domain::ColumnCatalog::statusDescription(
+            std::string_view{bytes.constData(), static_cast<std::size_t>(bytes.size())});
+        return QString::fromUtf8(description.data(), static_cast<qsizetype>(description.size()));
     }
 
     QString FilterPanelViewModel::excludedStatusCodesText() const {
@@ -409,7 +417,7 @@ namespace ssa::presentation {
         const auto shortcutCodes = domain::ColumnCatalog::statusShortcutCodes();
         for (const auto& token : terms.exact.ordered) {
             const bool isShortcutValue = std::ranges::any_of(
-                shortcutCodes, [&token](const auto value) { return token.value == value; });
+                shortcutCodes, [&token](const auto& status) { return token.value == status.code; });
             if (!isShortcutValue) {
                 domain::addTextFilterValue(remainingTokens, token.value, token.filterOperator);
             }

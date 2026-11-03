@@ -6,6 +6,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Adicionado
 
+- Significado das siglas de situacao no mouse over: os botoes rapidos de situacao e a coluna
+  Situacao da tabela mostram "STE - Servico Terminado" (as 26 siglas do Manual G05, como no
+  Python).
 - Pesquisas em abas: Arquivo > Abrir pesquisa em nova aba guarda todas as linhas e valores
   do resultado aplicado numa aba "Pesquisa N", que nao muda com importacoes ou atualizacoes
   posteriores. Cada aba permite filtrar, ordenar e mudar colunas sem alterar o banco ou as
