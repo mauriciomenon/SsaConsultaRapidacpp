@@ -21,7 +21,7 @@ namespace ssa::presentation {
     // Warning only, never a limit: 101k rows measured 0.6 s per search in a Debug build.
     inline constexpr std::size_t kLargeFrozenSearchRowCount = 100'000;
     inline constexpr QLatin1StringView kLargeFrozenSearchWarning{
-        " - pesquisa congelada grande: pode ficar lenta"};
+        " - pesquisa grande em aba: pode ficar lenta"};
 
     class SearchTabsViewModel final : public QObject {
         Q_OBJECT

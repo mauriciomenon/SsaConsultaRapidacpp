@@ -53,12 +53,15 @@ Status: implementado (branch `rev`, 2026-11-03); aceite conferido na tela real c
   drafts nao entram. Resultado vazio gera buffer vazio. Congelar fica disponivel na aba ao vivo.
 - A barra aparece apenas com abas congeladas. Menus/botoes de importacao, SAM, exportacao e
   preferencias ficam desabilitados na congelada. Colunas e filtros continuam editaveis localmente.
-- `Descongelar (voltar a pesquisa ao vivo)` e X fecham a aba e selecionam a aba ao vivo.
+- Nomes na interface (pedido do dono, 2026-11-03: "congelar" soa estranho): menu Arquivo
+  "Abrir pesquisa em nova aba"; abas "Pesquisa atual" (fixa) e "Pesquisa N"; botao
+  "Fechar aba (voltar a pesquisa atual)". "Congelar" fica so como nome interno do conceito.
+- "Fechar aba (voltar a pesquisa atual)" e X fecham a aba e selecionam a aba ao vivo.
   Fechar o app ou iniciar troca/configuracao de banco descarta as abas e cancela capturas.
 - Os temporarios ficam fora do repositorio, em pasta por processo, com posse RAII compartilhada
   pelos leitores. Fechar cancela leitores; o ultimo leitor libera o arquivo, sem apagar sob I/O.
 - Nao ha limite de linhas/abas. `kLargeFrozenSearchRowCount = 100000` e o unico limiar de aviso:
-  a partir dele, a barra de status acrescenta "pesquisa congelada grande: pode ficar lenta" ao
+  a partir dele, a barra de status acrescenta "pesquisa grande em aba: pode ficar lenta" ao
   texto da pagina, sem bloquear. Medido: banco inteiro (101.439 linhas) busca em 0,5-0,6 s na
   congelada contra 0,24-0,28 s na ao vivo com FTS (Debug); abaixo disso a diferenca nao pesa.
 - A aba ativa usa o mesmo destaque das abas do painel de filtros (`FilterTabButton`).
@@ -77,4 +80,4 @@ Status: implementado (branch `rev`, 2026-11-03); aceite conferido na tela real c
   congelar IEE3 = 1104 linhas em 1,8 s; filtrar 195 e limpar volta a 1104; importar a planilha
   que repoe as 156 leva a ao vivo a 1260 e a congelada fica em 1104; um valor alterado por outro
   escritor aparece na ao vivo e nao na congelada; congelar o banco inteiro (101.439) leva 5,7 s;
-  Descongelar e X voltam a pesquisa ao vivo e a barra some.
+  "Fechar aba" e X voltam a pesquisa ao vivo e a barra some.

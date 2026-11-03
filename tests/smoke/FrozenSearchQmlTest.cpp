@@ -132,7 +132,7 @@ namespace {
             auto* frozenButton = visualItem(*window->contentItem(), "frozenTabButton_1");
             QVERIFY(liveButton != nullptr);
             QVERIFY(frozenButton != nullptr);
-            QCOMPARE(frozenButton->property("text").toString(), QStringLiteral("Congelada 1"));
+            QCOMPARE(frozenButton->property("text").toString(), QStringLiteral("Pesquisa 1"));
             QVERIFY(frozenButton->property("checked").toBool());
             QVERIFY(!liveButton->property("checked").toBool());
             for (const auto* name :
@@ -167,7 +167,8 @@ namespace {
             QVERIFY(!liveButton->property("checked").toBool());
             auto* reset = window->findChild<QQuickItem*>("unfreezeSearchButton");
             QVERIFY(reset != nullptr);
-            QVERIFY(reset->property("text").toString().contains("Descongelar"));
+            QCOMPARE(reset->property("text").toString(),
+                     QStringLiteral("Fechar aba (voltar a pesquisa atual)"));
             clickItem(*window, *reset);
             QTRY_COMPARE(viewModel.tabs()->activeIndex(), 0);
             QTRY_COMPARE(viewModel.tabs()->entries().size(), 1);
