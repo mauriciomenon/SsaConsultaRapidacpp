@@ -10,8 +10,11 @@
 
 namespace ssa::query {
 
-    SqlPredicateBuilder::SqlPredicateBuilder(std::string tableName, const bool searchIndexAvailable)
-        : tableName_(std::move(tableName)), searchIndexAvailable_(searchIndexAvailable) {}
+    SqlPredicateBuilder::SqlPredicateBuilder(std::string tableName, const bool searchIndexAvailable,
+                                             std::string relationTableName)
+        : tableName_(std::move(tableName)),
+          relationTableName_(relationTableName.empty() ? tableName_ : std::move(relationTableName)),
+          searchIndexAvailable_(searchIndexAvailable) {}
 
     SqlWhereClause SqlPredicateBuilder::build(const SearchExpression& expression,
                                               const domain::SsaFilterExpression& filter) const {
@@ -19,7 +22,7 @@ namespace ssa::query {
         std::ostringstream where;
         bool hasCondition = false;
         const TextFilterSqlCompiler textFilters;
-        const AdvancedFilterSqlCompiler advancedFilters{tableName_};
+        const AdvancedFilterSqlCompiler advancedFilters{relationTableName_};
 
         if (searchIndexAvailable_) {
             for (const auto& term : expression.requiredTerms) {

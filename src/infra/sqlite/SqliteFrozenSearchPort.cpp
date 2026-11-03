@@ -1,0 +1,142 @@
+#include "infra/sqlite/SqliteFrozenSearchPort.h"
+
+#include "infra/sqlite/SqliteConnection.h"
+#include "infra/sqlite/SqliteProgressHandler.h"
+#include "infra/sqlite/SqliteSsaRepository.h"
+#include "ports/OperationError.h"
+#include "qt/FilesystemPath.h"
+#include "query/SsaQueryService.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QUuid>
+
+#include <iostream>
+
+namespace ssa::infra::sqlite {
+    namespace {
+
+        struct SnapshotStorage {
+            std::shared_ptr<QTemporaryDir> directory;
+            std::filesystem::path path;
+
+            ~SnapshotStorage() {
+                std::error_code error;
+                std::filesystem::remove(path, error);
+                if (error) {
+                    std::clog << "frozen search cleanup failed: " << error.message() << '\n';
+                }
+            }
+        };
+
+        std::size_t copyRows(sqlite3* source, sqlite3* destination, const query::SqlQuery& query,
+                             const std::string& table, const std::stop_token stopToken) {
+            SqliteStatement rows(source, query.sql);
+            for (std::size_t index = 0; index < query.bindings.size(); ++index) {
+                rows.bindTextOneBased(static_cast<int>(index + 1), query.bindings[index]);
+            }
+            const int columns = sqlite3_column_count(rows.handle());
+            std::string insert = "INSERT INTO " + table + " VALUES (";
+            for (int column = 0; column < columns; ++column) {
+                insert += column == 0 ? "?" : ",?";
+            }
+            SqliteStatement writer(destination, insert + ")");
+            std::size_t count = 0;
+            while (rows.step()) {
+                throwIfCanceled(stopToken);
+                for (int column = 0; column < columns; ++column) {
+                    if (sqlite3_bind_value(writer.handle(), column + 1,
+                                           sqlite3_column_value(rows.handle(), column)) !=
+                        SQLITE_OK) {
+                        throw ports::OperationError("Falha ao congelar pesquisa",
+                                                    sqlite3_errmsg(destination));
+                    }
+                }
+                writer.executeAndReset();
+                ++count;
+            }
+            return count;
+        }
+
+    } // namespace
+
+    SqliteFrozenSearchPort::SqliteFrozenSearchPort(
+        std::filesystem::path liveDatabase, std::shared_ptr<ports::ISsaBrowsePort> liveBrowsePort)
+        : liveDatabase_(std::move(liveDatabase)), liveBrowsePort_(std::move(liveBrowsePort)),
+          directory_(std::make_shared<QTemporaryDir>(
+              QDir::tempPath() + "/ssa-frozen-" +
+              QString::number(QCoreApplication::applicationPid()) + "-XXXXXX")) {
+        if (!directory_->isValid() || !liveBrowsePort_) {
+            throw ports::OperationError("Falha ao preparar pesquisa congelada",
+                                        "temporary directory or live browse port unavailable");
+        }
+    }
+
+    ports::FrozenSearchSnapshot
+    SqliteFrozenSearchPort::capture(const domain::SsaPageRequest& request,
+                                    const std::stop_token stopToken) const {
+        const auto started = std::chrono::steady_clock::now();
+        const auto storage = std::make_shared<SnapshotStorage>();
+        storage->directory = directory_;
+        storage->path = qt::toFileSystemPath(
+            directory_->filePath(QUuid::createUuid().toString(QUuid::WithoutBraces) + ".sqlite"));
+        ports::FrozenSearchSnapshot result;
+        result.temporaryPath = storage->path;
+        {
+            SqliteConnection source(liveDatabase_);
+            SqliteBusyHandler sourceBusy(source.handle(), stopToken);
+            SqliteProgressHandler sourceProgress(source.handle(), stopToken);
+            SqliteReadTransaction read(source.handle(), stopToken,
+                                       sourceBusy.cancellationObserved());
+            SqliteStatement schema(
+                source.handle(),
+                "SELECT sql FROM sqlite_schema WHERE type='table' AND name='ssa_table'");
+            if (!schema.step()) {
+                throw ports::OperationError("Falha ao congelar pesquisa", "ssa_table is missing");
+            }
+            result.capturedAt = std::chrono::system_clock::now();
+            SqliteConnection destination(storage->path, SqliteOpenMode::ReadWriteCreate);
+            SqliteProgressHandler destinationProgress(destination.handle(), stopToken);
+            SqliteWriteTransaction write(destination.handle());
+            executeSqlScript(destination.handle(), schema.columnText(0));
+            const query::SqlQueryBuilder builder;
+            result.rowCount = copyRows(source.handle(), destination.handle(),
+                                       builder.buildSnapshotRows(request), "ssa_table", stopToken);
+
+            // Only children of captured rows are needed for relational predicates and counts.
+            const auto parents =
+                builder.buildSnapshotRows(request, "TRIM(COALESCE(numero_ssa, ''))");
+            const query::SqlQuery relations{
+                "SELECT numero_ssa, derivada_de, situacao FROM ssa_table "
+                "WHERE TRIM(COALESCE(derivada_de, '')) <> '' AND "
+                "TRIM(COALESCE(derivada_de, '')) IN (" +
+                    parents.sql + ")",
+                parents.bindings};
+            executeSqlScript(
+                destination.handle(),
+                "CREATE TABLE ssa_relation_context(numero_ssa, derivada_de, situacao)");
+            copyRows(source.handle(), destination.handle(), relations, "ssa_relation_context",
+                     stopToken);
+            read.commit();
+            executeSqlScript(
+                destination.handle(),
+                "CREATE TABLE ssa_table_derived_counts(parent_ssa TEXT PRIMARY KEY, qtd_derivadas "
+                "INTEGER);"
+                "INSERT INTO ssa_table_derived_counts SELECT TRIM(derivada_de), COUNT(*) "
+                "FROM ssa_relation_context GROUP BY TRIM(derivada_de);"
+                "CREATE INDEX frozen_ssa_number ON ssa_table(numero_ssa);"
+                "CREATE INDEX frozen_parent ON ssa_relation_context(derivada_de)");
+            write.commit();
+        }
+        const auto repository = std::make_shared<SqliteSsaRepository>(
+            storage->path, SqliteSsaRepository::Mode::Frozen, storage);
+        result.browsePort =
+            std::make_shared<query::SsaQueryService>(repository, nullptr, liveBrowsePort_);
+        result.detailsPort = liveBrowsePort_;
+        result.fileBytes = std::filesystem::file_size(storage->path);
+        result.captureDuration = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - started);
+        return result;
+    }
+
+} // namespace ssa::infra::sqlite

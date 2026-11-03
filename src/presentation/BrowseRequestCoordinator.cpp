@@ -13,8 +13,12 @@ namespace ssa::presentation {
           pageQueries_(std::move(browsePort), this) {
         connect(&pageQueries_, &PageQueryCoordinator::activeOperationsChanged, this,
                 &BrowseRequestCoordinator::activeOperationsChanged);
-        connect(&pageQueries_, &PageQueryCoordinator::started, this,
-                [this] { pageLifecycle_.markRequestStarted(); });
+        connect(&pageQueries_, &PageQueryCoordinator::started, this, [this] {
+            queryState_.writePreferences(pendingState_);
+            pendingState_.filters.searchText = search_.text().toStdString();
+            filters_.writePreferences(pendingState_);
+            pageLifecycle_.markRequestStarted();
+        });
         connect(&pageQueries_, &PageQueryCoordinator::stateChanged, this,
                 [this](const PageQueryCoordinator::State state) {
                     if (state == PageQueryCoordinator::State::Canceling) {
@@ -24,6 +28,7 @@ namespace ssa::presentation {
         connect(&pageQueries_, &PageQueryCoordinator::succeeded, this,
                 [this](PageQueryResult result, const domain::SsaPageRequest& request) {
                     displayedRequest_ = request;
+                    publishedState_ = pendingState_;
                     pageLifecycle_.markRequestSucceeded(std::move(result), request);
                     emit pageChanged();
                 });
@@ -82,6 +87,11 @@ namespace ssa::presentation {
 
     void BrowseRequestCoordinator::runRequest(const domain::SsaPageRequest& request) {
         pageQueries_.run(request);
+    }
+
+    const std::optional<ports::UserPreferencesSnapshot>&
+    BrowseRequestCoordinator::publishedState() const {
+        return publishedState_;
     }
 
 } // namespace ssa::presentation

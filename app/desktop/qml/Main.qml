@@ -12,6 +12,9 @@ ApplicationWindow {
     property string buildCompiler: "Compilador desconhecido"
     property url logFileUrl
     property var vm: mainViewModel
+    readonly property var tabs: root.vm.tabs
+    readonly property var activeBrowse: root.tabs.activeBrowse
+    readonly property bool liveActive: !root.tabs.frozenActive
     property bool shutdownCloseAccepted: false
     readonly property int bottomPaneHeight: Theme.bottomPaneHeight(height)
     readonly property int paneMinimumHeight: height <= 820 ? 200 : 280
@@ -49,9 +52,15 @@ ApplicationWindow {
             title: "Arquivo"
 
             MenuItem {
+                objectName: "freezeSearchMenuItem"
+                text: "Congelar pesquisa"
+                enabled: root.tabs.canFreeze
+                onTriggered: root.tabs.freeze()
+            }
+            MenuItem {
                 text: "Carregar dados"
-                enabled: !root.vm.browse.status.loading
-                onTriggered: root.vm.browse.reload()
+                enabled: !root.activeBrowse.status.loading
+                onTriggered: root.activeBrowse.reload()
             }
             MenuItem {
                 objectName: "configureDataMenuItem"
@@ -68,23 +77,23 @@ ApplicationWindow {
             MenuItem {
                 objectName: "exportResultsMenuItem"
                 text: "Exportar resultados"
-                enabled: !root.vm.actions.exports.running
+                enabled: root.liveActive && !root.vm.actions.exports.running
                 onTriggered: fileDialogs.openExportResults()
             }
             MenuSeparator {}
             MenuItem {
                 text: "Abrir pasta de entrada"
-                enabled: !root.vm.actions.commands.running
+                enabled: root.liveActive && !root.vm.actions.commands.running
                 onTriggered: root.vm.actions.commands.openInputFolder()
             }
             MenuItem {
                 text: "Abrir pasta de processados"
-                enabled: !root.vm.actions.commands.running
+                enabled: root.liveActive && !root.vm.actions.commands.running
                 onTriggered: root.vm.actions.commands.openProcessedFolder()
             }
             MenuItem {
                 text: "Abrir pasta de redundantes"
-                enabled: !root.vm.actions.commands.running
+                enabled: root.liveActive && !root.vm.actions.commands.running
                 onTriggered: root.vm.actions.commands.openRedundantFolder()
             }
             MenuSeparator {}
@@ -96,6 +105,7 @@ ApplicationWindow {
 
         Menu {
             title: "Importacao"
+            enabled: root.liveActive
 
             MenuItem {
                 objectName: "workflowProgressMenuItem"
@@ -107,38 +117,39 @@ ApplicationWindow {
             MenuItem {
                 objectName: "openImportDataMenuItem"
                 text: "Importar XLSX externo"
-                enabled: !root.vm.actions.workflows.running
+                enabled: root.liveActive && !root.vm.actions.workflows.running
                 onTriggered: fileDialogs.openImportData()
             }
             MenuItem {
                 objectName: "openImportDerivationsMenuItem"
                 text: "Importar derivadas"
-                enabled: !root.vm.actions.workflows.running
+                enabled: root.liveActive && !root.vm.actions.workflows.running
                 onTriggered: fileDialogs.openImportDerivations()
             }
             MenuItem {
                 objectName: "rescanIncrementalMenuItem"
                 text: "Atualizar dados"
-                enabled: !root.vm.actions.workflows.running
+                enabled: root.liveActive && !root.vm.actions.workflows.running
                 onTriggered: root.vm.actions.workflows.rescanIncremental()
             }
             MenuItem {
                 objectName: "rescanFullMenuItem"
                 text: "Reescaneamento completo"
-                enabled: !root.vm.actions.workflows.running
+                enabled: root.liveActive && !root.vm.actions.workflows.running
                 onTriggered: root.vm.actions.workflows.rescanFull()
             }
             MenuSeparator {}
             MenuItem {
                 objectName: "cleanOrphanDerivationsMenuItem"
                 text: "Limpar referencias orfas"
-                enabled: !root.vm.actions.workflows.running
+                enabled: root.liveActive && !root.vm.actions.workflows.running
                 onTriggered: root.vm.actions.workflows.cleanOrphanDerivations()
             }
         }
 
         Menu {
             title: "SAM"
+            enabled: root.liveActive
 
             MenuItem {
                 text: "Abrir SAM"
@@ -146,20 +157,20 @@ ApplicationWindow {
             }
             MenuItem {
                 text: "Abrir SSA selecionada"
-                enabled: root.vm.browse.details.selectedSsaNumber.length > 0
+                enabled: root.activeBrowse.details.selectedSsaNumber.length > 0
                 onTriggered: root.vm.selectionFlow.openSelectedSsa()
             }
             MenuSeparator {}
             MenuItem {
                 text: "Atualizar agora"
-                enabled: root.vm.actions.workflows.samRefreshEnabled && !root.vm.actions.workflows.running
+                enabled: root.liveActive && root.vm.actions.workflows.samRefreshEnabled && !root.vm.actions.workflows.running
                 onTriggered: root.vm.actions.workflows.refreshSamNow()
             }
             MenuItem {
                 text: "Atualizacao automatica"
                 checkable: true
                 checked: root.vm.actions.workflows.samAutoRefreshEnabled
-                enabled: root.vm.actions.workflows.samRefreshEnabled
+                enabled: root.liveActive && root.vm.actions.workflows.samRefreshEnabled
                 onTriggered: root.vm.actions.workflows.samAutoRefreshEnabled = checked
             }
             MenuItem {
@@ -173,20 +184,20 @@ ApplicationWindow {
 
             MenuItem {
                 text: "Desfazer ultimo filtro"
-                enabled: root.vm.browse.canUndoFilters
-                onTriggered: root.vm.browse.undoFilters()
+                enabled: root.activeBrowse.canUndoFilters
+                onTriggered: root.activeBrowse.undoFilters()
             }
             Menu {
                 id: undoFilterMenu
                 title: "Voltar filtros"
-                enabled: root.vm.browse.canUndoFilters
+                enabled: root.activeBrowse.canUndoFilters
 
                 Instantiator {
-                    model: root.vm.browse.filterUndoDepth
+                    model: root.activeBrowse.filterUndoDepth
                     delegate: MenuItem {
                         required property int index
                         text: index === 0 ? "Voltar 1 nivel" : "Voltar " + (index + 1) + " niveis"
-                        onTriggered: root.vm.browse.undoFilterLevels(index + 1)
+                        onTriggered: root.activeBrowse.undoFilterLevels(index + 1)
                     }
                     onObjectAdded: (index, object) => undoFilterMenu.insertItem(index, object)
                     onObjectRemoved: (index, object) => undoFilterMenu.removeItem(object)
@@ -194,14 +205,14 @@ ApplicationWindow {
             }
             MenuItem {
                 text: "Copiar historico de filtros"
-                enabled: root.vm.browse.canUndoFilters
-                onTriggered: root.vm.copyTextToClipboard(root.vm.browse.filterHistoryText())
+                enabled: root.activeBrowse.canUndoFilters
+                onTriggered: root.vm.copyTextToClipboard(root.activeBrowse.filterHistoryText())
             }
             MenuSeparator {}
             MenuItem {
                 objectName: "applyFiltersMenuItem"
                 text: "Aplicar filtros"
-                onTriggered: root.vm.browse.apply()
+                onTriggered: root.activeBrowse.apply()
             }
             MenuItem {
                 text: "Abrir filtros avancados"
@@ -209,23 +220,26 @@ ApplicationWindow {
             }
             MenuItem {
                 text: "Exportar lista"
-                enabled: !root.vm.actions.exports.running
+                enabled: root.liveActive && !root.vm.actions.exports.running
                 onTriggered: fileDialogs.openExportResults()
             }
             MenuItem {
                 objectName: "exportFiltersMenuItem"
                 text: "Exportar filtros"
+                enabled: root.liveActive
                 onTriggered: fileDialogs.openExportFilters()
             }
             MenuItem {
                 objectName: "importFiltersMenuItem"
                 text: "Importar filtros"
+                enabled: root.liveActive
                 onTriggered: fileDialogs.openImportFilters()
             }
             MenuSeparator {}
             MenuItem {
                 objectName: "savePreferencesMenuItem"
                 text: "Salvar preferencias"
+                enabled: root.liveActive
                 onTriggered: root.vm.preferenceFlow.savePreferences()
             }
         }
@@ -235,18 +249,20 @@ ApplicationWindow {
 
             MenuItem {
                 text: "Preferencias"
+                enabled: root.liveActive
                 onTriggered: preferencesDialog.open()
             }
             MenuItem {
                 objectName: "toggleDetailsMenuItem"
                 text: "Mostrar detalhes"
+                enabled: root.liveActive
                 checkable: true
                 checked: root.vm.ui.detailsVisible
                 onTriggered: root.vm.ui.detailsVisible = checked
             }
             MenuItem {
                 text: "Janela de detalhes (grafo)"
-                enabled: root.vm.browse.details.selectedSsaNumber.length > 0
+                enabled: root.activeBrowse.details.selectedSsaNumber.length > 0
                 onTriggered: root.openDetailsWindow()
             }
         }
@@ -264,27 +280,28 @@ ApplicationWindow {
 
         Menu {
             title: "Manutencao"
+            enabled: root.liveActive
 
             MenuItem {
                 text: "Atualizar dados"
-                enabled: !root.vm.actions.workflows.running
+                enabled: root.liveActive && !root.vm.actions.workflows.running
                 onTriggered: root.vm.actions.workflows.rescanIncremental()
             }
             MenuItem {
                 text: "Reescaneamento completo"
-                enabled: !root.vm.actions.workflows.running
+                enabled: root.liveActive && !root.vm.actions.workflows.running
                 onTriggered: root.vm.actions.workflows.rescanFull()
             }
             MenuSeparator {}
             MenuItem {
                 text: "Limpar referencias orfas"
-                enabled: !root.vm.actions.workflows.running
+                enabled: root.liveActive && !root.vm.actions.workflows.running
                 onTriggered: root.vm.actions.workflows.cleanOrphanDerivations()
             }
             MenuItem {
                 objectName: "compactDatabaseMenuItem"
                 text: "Compactar DB"
-                enabled: !root.vm.actions.workflows.running
+                enabled: root.liveActive && !root.vm.actions.workflows.running
                 onTriggered: root.vm.actions.workflows.compactDatabase()
             }
             MenuSeparator {}
@@ -307,7 +324,7 @@ ApplicationWindow {
             MenuItem {
                 objectName: "installationGuideMenuItem"
                 text: "Guia de instalacao"
-                enabled: !root.vm.actions.commands.running
+                enabled: root.liveActive && !root.vm.actions.commands.running
                 onTriggered: root.vm.actions.commands.openInstallationGuide()
             }
             MenuSeparator {}
@@ -340,7 +357,7 @@ ApplicationWindow {
         if (!root.vm.hasDatabase)
             dataSetupWizard.openForced();
         else
-            root.vm.browse.load();
+            root.activeBrowse.load();
     }
 
     ColumnLayout {
@@ -348,14 +365,22 @@ ApplicationWindow {
         anchors.margins: 8
         spacing: Theme.gap
 
+        FrozenSearchTabBar {
+            Layout.fillWidth: true
+            visible: root.tabs.entries.length > 1
+            tabs: root.tabs
+            onSwitching: columnSelectorPopup.close()
+        }
+
         SearchAndPager {
             Layout.fillWidth: true
-            viewModel: root.vm.browse
+            viewModel: root.activeBrowse
             preferenceFlow: root.vm.preferenceFlow
             density: root.vm.ui.density
             currentWeekText: root.vm.actions.currentWeek.value
-            ssaCountText: root.vm.browse.totalRows + "/" + root.vm.browse.totalRowsAll
-            importEnabled: !root.vm.actions.workflows.running
+            ssaCountText: root.activeBrowse.totalRows + "/" + root.activeBrowse.totalRowsAll
+            importEnabled: root.liveActive && !root.vm.actions.workflows.running
+            preferencesEnabled: root.liveActive
             onImportRequested: fileDialogs.openImportData()
             onPreferencesRequested: preferencesDialog.open()
             onThemeDialogRequested: themeDialog.open()
@@ -385,15 +410,21 @@ ApplicationWindow {
                 SplitView.fillWidth: true
                 SplitView.fillHeight: true
                 SplitView.minimumHeight: root.paneMinimumHeight
-                viewModel: root.vm.browse
-                columnSettings: root.vm.columns
-                columnFlow: root.vm.columnFlow
+                viewModel: root.activeBrowse
+                columnSettings: root.tabs.activeColumns
+                columnFlow: root.tabs.activeColumnFlow
                 density: root.vm.ui.density
-                onCopyDerivationSvgRequested: root.vm.copyTextToClipboard(root.vm.browse.details.graphModel.svg)
+                onCopyDerivationSvgRequested: root.vm.copyTextToClipboard(root.activeBrowse.details.graphModel.svg)
                 onCopyTextRequested: text => root.vm.copyTextToClipboard(text)
-                onOpenRequested: root.vm.selectionFlow.openSelectedSsa()
+                onOpenRequested: {
+                    if (root.liveActive)
+                        root.vm.selectionFlow.openSelectedSsa();
+                }
                 onConfigureColumnsRequested: trigger => columnSelectorPopup.openForTrigger(trigger)
-                onNavigateToRelationRequested: ssaNumber => root.vm.selectionFlow.openSsa(ssaNumber)
+                onNavigateToRelationRequested: ssaNumber => {
+                    if (root.liveActive)
+                        root.vm.selectionFlow.openSsa(ssaNumber);
+                }
                 onDetailsWindowRequested: root.openDetailsWindow()
             }
 
@@ -421,10 +452,10 @@ ApplicationWindow {
                     focus: false
 
                     sourceComponent: DetailsPanel {
-                        viewModel: root.vm.browse.details
+                        viewModel: root.activeBrowse.details
                         density: root.vm.ui.density
                         onGraphWindowRequested: root.openDetailsWindow()
-                        onLoadRelationRequested: relationIndex => root.vm.browse.details.requestLoadRelationAt(relationIndex)
+                        onLoadRelationRequested: relationIndex => root.activeBrowse.details.requestLoadRelationAt(relationIndex)
                     }
                 }
 
@@ -432,8 +463,8 @@ ApplicationWindow {
                     id: filterPanel
                     SplitView.minimumWidth: 520
                     SplitView.fillWidth: true
-                    filterViewModel: root.vm.browse.filters
-                    onApplyRequested: root.vm.browse.apply()
+                    filterViewModel: root.activeBrowse.filters
+                    onApplyRequested: root.activeBrowse.apply()
                 }
             }
         }
@@ -442,8 +473,8 @@ ApplicationWindow {
             id: mainStatusPill
             objectName: "mainStatusPill"
             Layout.fillWidth: true
-            status: root.vm.browse.status
-            browse: root.vm.browse
+            status: root.activeBrowse.status
+            browse: root.activeBrowse
             weekModel: root.vm.actions.currentWeek
             activityController: root.vm
             implicitHeight: 28
@@ -578,6 +609,8 @@ ApplicationWindow {
         id: columnSelectorPopup
         objectName: "columnSelectorPopup"
         viewModel: root.vm
+        columns: root.tabs.activeColumns
+        columnFlow: root.tabs.activeColumnFlow
     }
 
     SmokeCaptureBridge {
@@ -588,7 +621,7 @@ ApplicationWindow {
         statusPill: mainStatusPill
         preferencesDialog: preferencesDialog
         filterPanel: filterPanel
-        browseViewModel: root.vm.browse
+        browseViewModel: root.activeBrowse
         onDetailsWindowRequested: root.openDetailsWindow()
     }
 
@@ -611,13 +644,13 @@ ApplicationWindow {
     }
 
     function openDetailsWindow() {
-        const ssaNumber = root.vm.browse.details.selectedSsaNumber;
+        const ssaNumber = root.activeBrowse.details.selectedSsaNumber;
         if (ssaNumber.length === 0)
             return;
         const window = detailsWindowComponent.createObject(root);
         if (window === null)
             return;
-        window.detailsViewModel = root.vm.browse.createDetailsWindowModel(ssaNumber, window);
+        window.detailsViewModel = root.activeBrowse.createDetailsWindowModel(ssaNumber, window);
         window.visible = true;
     }
 

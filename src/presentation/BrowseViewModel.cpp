@@ -11,12 +11,13 @@ namespace ssa::presentation {
 
     BrowseViewModel::BrowseViewModel(std::shared_ptr<ports::ISsaBrowsePort> browsePort,
                                      std::shared_ptr<ports::IExecutadasReportPort> reportPort,
-                                     QObject* parent)
+                                     QObject* parent,
+                                     std::shared_ptr<ports::ISsaBrowsePort> detailsPort)
         : QObject(parent), search_(this), filters_(browsePort, std::move(reportPort), this),
-          details_(browsePort, this), status_(this),
+          details_(detailsPort ? detailsPort : browsePort, this), status_(this),
           tableModel_(std::string{domain::kSsaNumberColumnKey}, this),
           orchestrator_(browsePort, search_, filters_, details_, status_, tableModel_, this),
-          browsePort_(std::move(browsePort)) {
+          detailsPort_(detailsPort ? std::move(detailsPort) : std::move(browsePort)) {
         connect(&orchestrator_, &BrowseOrchestrator::pageChanged, this, [this] {
             invalidateTableHeaders();
             emit pageChanged();
@@ -52,6 +53,10 @@ namespace ssa::presentation {
 
     SearchViewModel* BrowseViewModel::search() {
         return &search_;
+    }
+
+    const std::optional<ports::UserPreferencesSnapshot>& BrowseViewModel::publishedState() const {
+        return orchestrator_.publishedState();
     }
 
     FilterPanelViewModel* BrowseViewModel::filters() {
@@ -195,7 +200,7 @@ namespace ssa::presentation {
 
     DetailsViewModel* BrowseViewModel::createDetailsWindowModel(const QString& ssaNumber,
                                                                 QObject* parent) {
-        auto* model = new DetailsViewModel(browsePort_, parent);
+        auto* model = new DetailsViewModel(detailsPort_, parent);
         detachedDetails_.emplace_back(model);
         connect(model, &DetailsViewModel::activeOperationsChanged, this,
                 &BrowseViewModel::backgroundActivityChanged);

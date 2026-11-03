@@ -1,0 +1,200 @@
+#include "DesktopSmokeObjectNames.h"
+#include "PresentationSmokeFakes.h"
+
+#include "ports/IFrozenSearchPort.h"
+#include "presentation/MainViewModel.h"
+#include "presentation/SearchTabsViewModel.h"
+#include "query/SsaQueryService.h"
+
+#include <QDir>
+#include <QQmlAbstractUrlInterceptor>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QSignalSpy>
+#include <QTest>
+
+#include <memory>
+
+namespace {
+    using namespace ssa::tests::presentation_smoke;
+
+    class SourceQmlUrlInterceptor final : public QQmlAbstractUrlInterceptor {
+      public:
+        QUrl intercept(const QUrl& url, DataType) override {
+            const QString prefix = QStringLiteral("qrc:/qt/qml/SsaConsultaRapida/app/desktop/qml/");
+            if (!url.toString().startsWith(prefix)) {
+                return url;
+            }
+            return QUrl::fromLocalFile(QDir(QStringLiteral(SSA_SOURCE_DIR))
+                                           .filePath(QStringLiteral("app/desktop/qml/") +
+                                                     url.toString().sliced(prefix.size())));
+        }
+    };
+
+    class FakeFrozenSearchPort final : public ssa::ports::IFrozenSearchPort {
+      public:
+        ssa::ports::FrozenSearchSnapshot capture(const ssa::domain::SsaPageRequest&,
+                                                 std::stop_token) const override {
+            ssa::ports::FrozenSearchSnapshot result;
+            result.browsePort =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            result.rowCount = 1;
+            result.capturedAt = std::chrono::system_clock::now();
+            return result;
+        }
+    };
+
+    void clickItem(QQuickWindow& window, QQuickItem& item) {
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                          item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint());
+    }
+
+    QQuickItem* visualItem(QQuickItem& root, const QString& name) {
+        if (root.objectName() == name) {
+            return &root;
+        }
+        for (auto* child : root.childItems()) {
+            if (auto* found = visualItem(*child, name)) {
+                return found;
+            }
+        }
+        return nullptr;
+    }
+
+    class FrozenSearchQmlTest final : public QObject {
+        Q_OBJECT
+
+      private slots:
+        void initTestCase() {
+            QVERIFY(qmlRegisterSingletonType<ssa::app::desktop::DesktopSmokeObjectNames>(
+                        "SsaConsultaRapida", 1, 0, "DesktopSmokeObjectNames",
+                        [](QQmlEngine*, QJSEngine*) -> QObject* {
+                            return new ssa::app::desktop::DesktopSmokeObjectNames;
+                        }) >= 0);
+            QVERIFY(
+                qmlRegisterSingletonType(
+                    QUrl::fromLocalFile(
+                        QDir(QStringLiteral(SSA_SOURCE_DIR)).filePath("app/desktop/qml/Theme.qml")),
+                    "SsaConsultaRapida", 1, 0, "Theme") >= 0);
+        }
+
+        void freeze_switch_reset_and_close_data() {
+            QTest::addColumn<QSize>("viewport");
+            QTest::newRow("1280x650") << QSize(1280, 650);
+            QTest::newRow("1580x940") << QSize(1580, 940);
+        }
+
+        void freeze_switch_reset_and_close() {
+            QFETCH(QSize, viewport);
+            auto repository = std::make_shared<FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<FakeCommands>();
+            auto preferences = std::make_shared<FakePreferences>();
+            auto snapshots = std::make_shared<FakeFrozenSearchPort>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences, nullptr,
+                                                       nullptr, nullptr, nullptr, nullptr, nullptr,
+                                                       nullptr, nullptr, {}, true, snapshots);
+            SourceQmlUrlInterceptor interceptor;
+            QQmlEngine engine;
+            engine.addUrlInterceptor(&interceptor);
+            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
+            QQmlComponent component(
+                &engine,
+                QUrl::fromLocalFile(
+                    QDir(QStringLiteral(SSA_SOURCE_DIR)).filePath("app/desktop/qml/Main.qml")));
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            std::unique_ptr<QObject> object(component.createWithInitialProperties(
+                {{"mainViewModel", QVariant::fromValue(&viewModel)},
+                 {"minimumHeight", 650},
+                 {"width", viewport.width()},
+                 {"height", viewport.height()}}));
+            QVERIFY2(object != nullptr, qPrintable(component.errorString()));
+            auto* window = qobject_cast<QQuickWindow*>(object.get());
+            QVERIFY(window != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 5000);
+            auto* bar = window->findChild<QQuickItem*>("frozenSearchTabBar");
+            QVERIFY(bar != nullptr);
+            QVERIFY(!bar->isVisible());
+            QTRY_VERIFY_WITH_TIMEOUT(viewModel.tabs()->canFreeze(), 5000);
+            auto* freeze = window->findChild<QObject*>("freezeSearchMenuItem");
+            QVERIFY(freeze != nullptr);
+            QVERIFY(freeze->property("enabled").toBool());
+            QVERIFY(QMetaObject::invokeMethod(freeze, "triggered"));
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.tabs()->activeIndex(), 1, 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(bar->isVisible(), 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.tabs()->activeBrowse()->status()->loading(), 5000);
+            QCOMPARE(viewModel.tabs()->entries().size(), 2);
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.tabs()->activeBrowse()->totalRows(), 1, 5000);
+
+            auto* liveButton = visualItem(*window->contentItem(), "frozenTabButton_0");
+            auto* frozenButton = visualItem(*window->contentItem(), "frozenTabButton_1");
+            QVERIFY(liveButton != nullptr);
+            QVERIFY(frozenButton != nullptr);
+            QCOMPARE(frozenButton->property("text").toString(), QStringLiteral("Congelada 1"));
+            QVERIFY(frozenButton->property("checked").toBool());
+            QVERIFY(!liveButton->property("checked").toBool());
+            for (const auto* name :
+                 {"mainImportXlsxButton", "mainPreferencesButton", "savePreferencesMenuItem"}) {
+                auto* action = window->findChild<QObject*>(name);
+                QVERIFY(action != nullptr);
+                QVERIFY2(!action->property("enabled").toBool(), name);
+            }
+
+            QSignalSpy frames(window, &QQuickWindow::frameSwapped);
+            window->requestUpdate();
+            QTRY_VERIFY_WITH_TIMEOUT(!frames.isEmpty(), 5000);
+            const auto image = window->grabWindow();
+            QVERIFY(!image.isNull());
+            QCOMPARE(image.size(), viewport);
+            const QDir shots(
+                qEnvironmentVariable("SSA_P34_SHOTS", QDir::tempPath() + "/p34_shots"));
+            QVERIFY(QDir().mkpath(shots.path()));
+            QVERIFY(image.save(shots.filePath(
+                QStringLiteral("frozen-%1x%2.png").arg(viewport.width()).arg(viewport.height()))));
+
+            clickItem(*window, *liveButton);
+            QTRY_COMPARE(viewModel.tabs()->activeIndex(), 0);
+            QCOMPARE(viewModel.tabs()->activeBrowse(), viewModel.browse());
+            frozenButton = visualItem(*window->contentItem(), "frozenTabButton_1");
+            QVERIFY(frozenButton != nullptr);
+            QVERIFY(liveButton->property("checked").toBool());
+            QVERIFY(!frozenButton->property("checked").toBool());
+            clickItem(*window, *frozenButton);
+            QTRY_COMPARE(viewModel.tabs()->activeIndex(), 1);
+            QVERIFY(frozenButton->property("checked").toBool());
+            QVERIFY(!liveButton->property("checked").toBool());
+            auto* reset = window->findChild<QQuickItem*>("unfreezeSearchButton");
+            QVERIFY(reset != nullptr);
+            QVERIFY(reset->property("text").toString().contains("Descongelar"));
+            clickItem(*window, *reset);
+            QTRY_COMPARE(viewModel.tabs()->activeIndex(), 0);
+            QTRY_COMPARE(viewModel.tabs()->entries().size(), 1);
+            QVERIFY(!bar->isVisible());
+
+            QVERIFY(QMetaObject::invokeMethod(freeze, "triggered"));
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.tabs()->activeIndex(), 1, 5000);
+            frames.clear();
+            window->requestUpdate();
+            QTRY_VERIFY_WITH_TIMEOUT(!frames.isEmpty(), 5000);
+            auto* close = visualItem(*window->contentItem(), "closeFrozenTabButton_1");
+            QVERIFY(close != nullptr);
+            QVERIFY(close->isVisible());
+            QVERIFY(close->isEnabled());
+            QVERIFY(close->width() > 0);
+            QVERIFY(close->height() > 0);
+            QVERIFY(window->contentItem()->contains(close->mapToItem(
+                window->contentItem(), QPointF(close->width() / 2, close->height() / 2))));
+            clickItem(*window, *close);
+            QTRY_COMPARE(viewModel.tabs()->activeIndex(), 0);
+            QTRY_COMPARE(viewModel.tabs()->entries().size(), 1);
+            QVERIFY(!bar->isVisible());
+            QVERIFY(commands->commands().empty());
+            window->hide();
+        }
+    };
+} // namespace
+
+QTEST_MAIN(FrozenSearchQmlTest)
+#include "FrozenSearchQmlTest.moc"

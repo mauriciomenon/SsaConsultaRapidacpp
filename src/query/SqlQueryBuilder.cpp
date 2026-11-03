@@ -235,8 +235,18 @@ namespace ssa::query {
 
     } // namespace
 
-    SqlQueryBuilder::SqlQueryBuilder(std::string tableName, const bool searchIndexAvailable)
-        : tableName_(std::move(tableName)), predicateBuilder_(tableName_, searchIndexAvailable) {}
+    SqlQueryBuilder::SqlQueryBuilder(std::string tableName, const bool searchIndexAvailable,
+                                     std::string relationTableName)
+        : tableName_(std::move(tableName)),
+          predicateBuilder_(tableName_, searchIndexAvailable, std::move(relationTableName)) {}
+
+    SqlQuery SqlQueryBuilder::buildSnapshotRows(const domain::SsaPageRequest& request,
+                                                const std::string_view projection) const {
+        const auto where = whereClauseFromRequest(request, parser_, predicateBuilder_);
+        return {"SELECT " + std::string{projection} + " FROM " + tableName() +
+                    (where.sql.empty() ? "" : " WHERE " + where.sql),
+                where.bindings};
+    }
 
     std::string SqlQueryBuilder::tableName() const {
         return quoteTableIdentifier(tableName_);

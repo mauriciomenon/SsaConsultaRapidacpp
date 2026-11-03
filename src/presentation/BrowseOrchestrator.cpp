@@ -156,6 +156,11 @@ namespace ssa::presentation {
         return requestCoordinator_.displayedRequest();
     }
 
+    const std::optional<ports::UserPreferencesSnapshot>&
+    BrowseOrchestrator::publishedState() const {
+        return requestCoordinator_.publishedState();
+    }
+
     const std::vector<std::string>& BrowseOrchestrator::visibleColumns() const {
         return queryState_.visibleColumns();
     }

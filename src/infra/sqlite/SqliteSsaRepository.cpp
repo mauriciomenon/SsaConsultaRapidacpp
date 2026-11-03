@@ -89,6 +89,16 @@ namespace ssa::infra::sqlite {
     SqliteSsaRepository::SqliteSsaRepository(std::filesystem::path dbPath)
         : SqliteSsaRepository(std::move(dbPath), query::SqlQueryBuilder{}) {}
 
+    SqliteSsaRepository::SqliteSsaRepository(std::filesystem::path dbPath, const Mode mode,
+                                             std::shared_ptr<const void> storageOwner)
+        : SqliteSsaRepository(std::move(dbPath), mode == Mode::Live) {
+        storageOwner_ = std::move(storageOwner);
+        if (mode == Mode::Frozen) {
+            openMode_ = SqliteOpenMode::ReadOnly;
+            derivedCountSummaryAvailable_ = true;
+        }
+    }
+
     SqliteSsaRepository::SqliteSsaRepository(std::filesystem::path dbPath,
                                              const bool enableSearchIndex)
         : SqliteSsaRepository(
@@ -225,7 +235,7 @@ namespace ssa::infra::sqlite {
                                                     std::stop_token stopToken) const {
         const bool usesDerivedCount =
             requestUsesDerivedCount(request) && ensureDerivedCountSummary(stopToken);
-        SqliteConnection sqlite(dbPath_);
+        SqliteConnection sqlite(dbPath_, openMode_);
         SqliteBusyHandler busy(sqlite.handle(), stopToken, std::chrono::milliseconds{3000},
                                synchronization_.busyEntered.get());
         SqliteProgressHandler progress(sqlite.handle(), stopToken,
@@ -233,7 +243,8 @@ namespace ssa::infra::sqlite {
         SqliteReadTransaction transaction(sqlite.handle(), stopToken, busy.cancellationObserved());
         const query::SqlQueryBuilder builder{
             queryBuilder_.rawTableName(),
-            hasGeneralSearch(request) && searchIndex_.attachIfCurrent(sqlite.handle(), stopToken)};
+            hasGeneralSearch(request) && searchIndex_.attachIfCurrent(sqlite.handle(), stopToken),
+            openMode_ == SqliteOpenMode::ReadOnly ? "ssa_relation_context" : ""};
         const auto queries = builder.build(request, usesDerivedCount);
 
         domain::SsaPageResult result;
@@ -250,13 +261,14 @@ namespace ssa::infra::sqlite {
 
     std::size_t SqliteSsaRepository::count(const domain::SsaPageRequest& request,
                                            std::stop_token stopToken) const {
-        SqliteConnection sqlite(dbPath_);
+        SqliteConnection sqlite(dbPath_, openMode_);
         SqliteBusyHandler busy(sqlite.handle(), stopToken);
         SqliteProgressHandler progress(sqlite.handle(), stopToken);
         SqliteReadTransaction transaction(sqlite.handle(), stopToken, busy.cancellationObserved());
         const query::SqlQueryBuilder builder{
             queryBuilder_.rawTableName(),
-            hasGeneralSearch(request) && searchIndex_.attachIfCurrent(sqlite.handle(), stopToken)};
+            hasGeneralSearch(request) && searchIndex_.attachIfCurrent(sqlite.handle(), stopToken),
+            openMode_ == SqliteOpenMode::ReadOnly ? "ssa_relation_context" : ""};
         const auto result = executeCount(sqlite.handle(), builder.buildCount(request), stopToken,
                                          busy.cancellationObserved());
         transaction.commit();
@@ -267,7 +279,7 @@ namespace ssa::infra::sqlite {
     SqliteSsaRepository::recordBySsaNumber(const domain::SsaNumber& number,
                                            std::stop_token stopToken) const {
         const auto query = queryBuilder_.buildRecordBySsaNumber(number);
-        SqliteConnection sqlite(dbPath_);
+        SqliteConnection sqlite(dbPath_, openMode_);
         SqliteBusyHandler busy(sqlite.handle(), stopToken);
         SqliteProgressHandler progress(sqlite.handle(), stopToken);
         SqliteStatement statement(sqlite.handle(), query.record.sql, busy.cancellationObserved());
@@ -282,13 +294,14 @@ namespace ssa::infra::sqlite {
     std::vector<std::string>
     SqliteSsaRepository::distinctValues(const domain::DistinctValuesRequest& request,
                                         std::stop_token stopToken) const {
-        SqliteConnection sqlite(dbPath_);
+        SqliteConnection sqlite(dbPath_, openMode_);
         SqliteBusyHandler busy(sqlite.handle(), stopToken);
         SqliteProgressHandler progress(sqlite.handle(), stopToken);
         SqliteReadTransaction transaction(sqlite.handle(), stopToken, busy.cancellationObserved());
         const query::SqlQueryBuilder builder{
             queryBuilder_.rawTableName(),
-            hasGeneralSearch(request) && searchIndex_.attachIfCurrent(sqlite.handle(), stopToken)};
+            hasGeneralSearch(request) && searchIndex_.attachIfCurrent(sqlite.handle(), stopToken),
+            openMode_ == SqliteOpenMode::ReadOnly ? "ssa_relation_context" : ""};
         const auto query = builder.buildDistinctValues(request);
         SqliteStatement statement(sqlite.handle(), query.sql, busy.cancellationObserved());
         bindAll(statement, query.bindings);
@@ -308,7 +321,7 @@ namespace ssa::infra::sqlite {
     std::size_t SqliteSsaRepository::maxValueLength(const std::string_view columnKey,
                                                     std::stop_token stopToken) const {
         const auto query = queryBuilder_.buildMaxValueLength(columnKey);
-        SqliteConnection sqlite(dbPath_);
+        SqliteConnection sqlite(dbPath_, openMode_);
         SqliteBusyHandler busy(sqlite.handle(), stopToken);
         SqliteProgressHandler progress(sqlite.handle(), stopToken);
         return executeCount(sqlite.handle(), query, stopToken, busy.cancellationObserved());
@@ -318,7 +331,7 @@ namespace ssa::infra::sqlite {
     SqliteSsaRepository::derivadasDiretas(const domain::SsaNumber& number,
                                           std::stop_token stopToken) const {
         const auto query = queryBuilder_.buildDirectDerivations(number);
-        SqliteConnection sqlite(dbPath_);
+        SqliteConnection sqlite(dbPath_, openMode_);
         SqliteBusyHandler busy(sqlite.handle(), stopToken);
         SqliteProgressHandler progress(sqlite.handle(), stopToken);
         SqliteStatement statement(sqlite.handle(), query.sql, busy.cancellationObserved());
@@ -341,7 +354,7 @@ namespace ssa::infra::sqlite {
                                                       std::stop_token stopToken) const {
         const bool usesDerivedCount =
             requestUsesDerivedCount(request) && ensureDerivedCountSummary(stopToken);
-        SqliteConnection sqlite(dbPath_);
+        SqliteConnection sqlite(dbPath_, openMode_);
         SqliteBusyHandler busy(sqlite.handle(), stopToken, std::chrono::milliseconds{3000},
                                synchronization_.busyEntered.get());
         SqliteProgressHandler progress(sqlite.handle(), stopToken,
@@ -349,7 +362,8 @@ namespace ssa::infra::sqlite {
         SqliteReadTransaction transaction(sqlite.handle(), stopToken, busy.cancellationObserved());
         const query::SqlQueryBuilder builder{
             queryBuilder_.rawTableName(),
-            hasGeneralSearch(request) && searchIndex_.attachIfCurrent(sqlite.handle(), stopToken)};
+            hasGeneralSearch(request) && searchIndex_.attachIfCurrent(sqlite.handle(), stopToken),
+            openMode_ == SqliteOpenMode::ReadOnly ? "ssa_relation_context" : ""};
         // pageSize == 0 means unbounded streaming (single query, no LIMIT).
         // pageSize > 0 means paginated streaming: read in chunks so peak memory
         // stays bounded to one page even for large filtered result sets.
@@ -392,13 +406,14 @@ namespace ssa::infra::sqlite {
     SqliteSsaRepository::executadasReport(const domain::SsaPageRequest& request,
                                           const bool byDivision,
                                           const std::stop_token stopToken) const {
-        SqliteConnection sqlite(dbPath_);
+        SqliteConnection sqlite(dbPath_, openMode_);
         SqliteBusyHandler busy(sqlite.handle(), stopToken);
         SqliteProgressHandler progress(sqlite.handle(), stopToken);
         SqliteReadTransaction transaction(sqlite.handle(), stopToken, busy.cancellationObserved());
         const query::SqlQueryBuilder builder{
             queryBuilder_.rawTableName(),
-            hasGeneralSearch(request) && searchIndex_.attachIfCurrent(sqlite.handle(), stopToken)};
+            hasGeneralSearch(request) && searchIndex_.attachIfCurrent(sqlite.handle(), stopToken),
+            openMode_ == SqliteOpenMode::ReadOnly ? "ssa_relation_context" : ""};
         const auto query = builder.buildExecutadasReport(request, byDivision);
         SqliteStatement statement(sqlite.handle(), query.sql, busy.cancellationObserved());
         bindAll(statement, query.bindings);

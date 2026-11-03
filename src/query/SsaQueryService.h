@@ -11,9 +11,9 @@ namespace ssa::query {
     class SsaQueryService final : public ports::ISsaBrowsePort,
                                   public ports::IExecutadasReportPort {
       public:
-        explicit SsaQueryService(
-            std::shared_ptr<ports::ISsaRepository> repository,
-            std::shared_ptr<ports::IExecutadasReportPort> reportPort = nullptr);
+        explicit SsaQueryService(std::shared_ptr<ports::ISsaRepository> repository,
+                                 std::shared_ptr<ports::IExecutadasReportPort> reportPort = nullptr,
+                                 std::shared_ptr<ports::ISsaBrowsePort> detailsPort = nullptr);
 
         [[nodiscard]] domain::SsaPageResult page(const domain::SsaPageRequest& request,
                                                  std::stop_token stopToken = {}) const override;
@@ -40,6 +40,7 @@ namespace ssa::query {
       private:
         std::shared_ptr<ports::ISsaRepository> repository_;
         std::shared_ptr<ports::IExecutadasReportPort> reportPort_;
+        std::shared_ptr<ports::ISsaBrowsePort> detailsPort_;
     };
 
 } // namespace ssa::query
