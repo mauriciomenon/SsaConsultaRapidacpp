@@ -7,9 +7,12 @@
   SSAs no banco antes/depois, Tempo total) e botao Ajuda; `10f6d94` getters do
   `WorkflowCommandViewModel` por referencia (cppcheck returnByReference) e docs.
 - CI: `8a36ff1` Windows e Linux verdes, macOS falhou so no clazy (`<QtConcurrent>`), corrigido
-  em `8ad3f54`. Conferir o CI dos commits seguintes.
-- Pacote com estas mudancas: NAO gerado. `package-windows.ps1` passou 883/883 testes Release e
-  parou ao apagar o pacote 9596d24 aberto pelo dono (app em uso). Gerar com o app fechado.
+  em `8ad3f54`; `aabc7ad`, `8ad3f54`, `10f6d94` e `64d5714` com `ci` e `codeql` verdes.
+- **Build de teste Windows 0.9.98-64d57144530e** (nao publicado): 885/885 testes Release; conferido
+  no executavel do pacote na tela real (abas "Pesquisa N", importacao nao muda a aba, Resumo
+  101.283 -> 101.439, Ajuda). Pasta `C:\Users\mauri\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\`;
+  o 9596d24 foi para `previous\`. Antes disso o script parou ao mover `final\` com o app antigo
+  aberto; o dono autorizou encerrar o app.
 - Arquivo > Abrir pesquisa em nova aba ("Pesquisa N"): SQLite temporario por aba com todas as
   linhas do resultado aplicado; filtros so reduzem; "Fechar aba"/X voltam a "Pesquisa atual".
   Os rotulos "Congelar/Congelada/Descongelar" do 8a36ff1 foram trocados a pedido. Contrato e desenho em
