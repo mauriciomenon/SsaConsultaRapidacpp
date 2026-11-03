@@ -120,6 +120,9 @@ if (-not $cmakeExecutable) {
 }
 
 $msvcKitSelected = $qtKit -like 'msvc*'
+# cl.exe prints its /showIncludes notes in the Visual Studio UI language, while ninja only
+# records header dependencies for the English prefix CMake detected (P45).
+$env:VSLANG = '1033'
 
 $cacheIsReusable = $false
 if (Test-Path -LiteralPath $cacheFile -PathType Leaf) {

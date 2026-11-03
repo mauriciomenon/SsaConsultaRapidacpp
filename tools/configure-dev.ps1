@@ -774,6 +774,8 @@ if ($CmakeExtraArgs -and $CmakeExtraArgs.Count -gt 0) {
     $cmakeArgs += $CmakeExtraArgs
 }
 
+# Configure and build must see cl.exe in the same language, or ninja loses header deps (P45).
+$env:VSLANG = '1033'
 cmake @cmakeArgs
 if ($LASTEXITCODE -ne 0) {
     throw "CMake configuration failed with exit code $LASTEXITCODE."
