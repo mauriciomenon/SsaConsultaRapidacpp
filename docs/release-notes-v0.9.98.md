@@ -39,8 +39,9 @@ para o usuario esta no `CHANGELOG.md`, secao 0.9.98.
   aba "Pesquisa N" que nao muda com importacoes; dentro dela os filtros so reduzem.
 - Erros inesperados em consultas, relatorios, exportacao e preferencias nao fecham o programa.
 - Analises por setor: o solicitante fica no setor emissor (na SMIN, 20 solicitantes em vez de
-  81) e as divisoes tem o nome oficial (SMIN, SMME, SMIL, SMMG). Pendentes ja gravados antes
-  da proxima importacao mantem o solicitante pelo setor executor.
+  81) e a divisao vem do prefixo do setor com qualquer numero (IEEx = SMIN, MELx = SMME,
+  IEQx = SMIE, ILAx = SMIL, MEGx = SMMG). Pendentes ja gravados antes da proxima importacao
+  mantem o solicitante pelo setor executor.
 
 ## Validacao local (Windows 11 amd64, MSVC, Qt 6.11.2)
 
@@ -61,16 +62,17 @@ para o usuario esta no `CHANGELOG.md`, secao 0.9.98.
 
 Pasta: `C:\Users\mauri\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\`
 
-- Pacote `0.9.98-10fe95bdf639` (2026-11-03), 888/888 testes Release, com pesquisas em abas,
-  novo Resumo e analises por setor corrigidas; conferido com o executavel do pacote:
-  - Instalador: `ssa_consulta_rapida_cpp-0.9.98-10fe95bdf639-windows-amd64-msvc-installer.exe`
-    (SHA-256 `C52F4453...6FD8`)
-  - Portatil: `ssa_consulta_rapida_cpp-0.9.98-10fe95bdf639-windows-amd64-msvc.exe`
-    (SHA-256 `75EF5287...AC33`)
-  - ZIP: `ssa_consulta_rapida_cpp-0.9.98-10fe95bdf639-windows-amd64-msvc.zip`
-    (SHA-256 `3C096797...0B38`)
-  - Avulso: `ssa_consulta_rapida_cpp-0.9.98-10fe95bdf639-windows-amd64-msvc-standalone\`
-- O pacote anterior (64d5714) ficou em `dist\windows\amd64\msvc\previous\`.
+- Pacote `0.9.98-8b0b2314a28c` (2026-11-03), 888/888 testes Release: pesquisas em abas, novo
+  Resumo, analises por setor (solicitante no setor emissor, divisao pelo prefixo do setor) e
+  faixa de filtros com espaco para a barra de rolagem:
+  - Instalador: `ssa_consulta_rapida_cpp-0.9.98-8b0b2314a28c-windows-amd64-msvc-installer.exe`
+    (SHA-256 `55743B35...D53D`)
+  - Portatil: `ssa_consulta_rapida_cpp-0.9.98-8b0b2314a28c-windows-amd64-msvc.exe`
+    (SHA-256 `FB4909FD...AC6E`)
+  - ZIP: `ssa_consulta_rapida_cpp-0.9.98-8b0b2314a28c-windows-amd64-msvc.zip`
+    (SHA-256 `ECF615F1...2AC3`)
+  - Avulso: `ssa_consulta_rapida_cpp-0.9.98-8b0b2314a28c-windows-amd64-msvc-standalone\`
+- O pacote anterior (10fe95b) ficou em `dist\windows\amd64\msvc\previous\`.
 - `SHA256SUMS` e `release.json` na mesma pasta.
 
 ## Limites
