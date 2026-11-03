@@ -3,6 +3,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <array>
 #include <optional>
 #include <stdexcept>
@@ -76,6 +77,41 @@ TEST_CASE("activity analytics maps a calendar month to its complete ISO week ran
     CHECK(ssa::domain::calendarMonthPeriod(2026, 7) == AnalyticsPeriod{{2026, 27}, {2026, 31}});
     CHECK(ssa::domain::calendarMonthPeriod(2021, 1) == AnalyticsPeriod{{2020, 53}, {2021, 4}});
     CHECK_THROWS_AS(ssa::domain::calendarMonthPeriod(2026, 13), std::invalid_argument);
+}
+
+TEST_CASE("activity analytics division table matches the SAM members report") {
+    using ssa::domain::DivisionPrefix;
+    using ssa::domain::kDivisionPrefixes;
+
+    // 24 prefixes in the report minus the 4 department/superintendence ones (IDE, MAS, MDE, SMA).
+    CHECK(kDivisionPrefixes.size() == 20);
+    std::vector<std::string> prefixes;
+    std::vector<std::string> divisions;
+    for (const auto& [prefix, division] : kDivisionPrefixes) {
+        CHECK(prefix.size() == 3);
+        for (const char character : prefix) {
+            CHECK((character >= 'A' && character <= 'Z'));
+        }
+        CHECK_FALSE(division.empty());
+        CHECK(division.find('.') == std::string_view::npos);
+        prefixes.emplace_back(prefix);
+        divisions.emplace_back(division);
+    }
+    std::ranges::sort(prefixes);
+    std::ranges::sort(divisions);
+    CHECK(std::ranges::adjacent_find(prefixes) == prefixes.end());
+    CHECK(std::ranges::adjacent_find(divisions) == divisions.end());
+    const auto divisionOf = [](const std::string_view prefix) {
+        const auto found = std::ranges::find(kDivisionPrefixes, prefix, &DivisionPrefix::prefix);
+        return found == kDivisionPrefixes.end() ? std::string_view{} : found->division;
+    };
+    CHECK(divisionOf("IEE") == "SMIN");
+    CHECK(divisionOf("MET") == "SMMT");
+    CHECK(divisionOf("OUO") == "OPUO");
+    CHECK(divisionOf("OSA") == "OPS");
+    CHECK(divisionOf("OPS") == "OPSP");
+    CHECK(divisionOf("IDE").empty());
+    CHECK(divisionOf("SMA").empty());
 }
 
 TEST_CASE("activity analytics builds person initials tags") {
