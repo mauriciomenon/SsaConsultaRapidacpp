@@ -2442,13 +2442,22 @@ namespace {
             QVERIFY2(savedStrip->width() <= 30,
                      "saved filters must not reserve a quarter of the applied-filter bar");
 
-            const qreal appliedBarCenterY =
-                appliedBar->mapToScene(appliedBar->boundingRect().center()).y();
+            // The bar keeps room below the tags for its scroll bar; the menu lines up with the
+            // tags, not with the reserved strip.
+            auto* filterSummary =
+                harness->findChild<QQuickItem*>(QStringLiteral("mainFilterSummary"));
+            QVERIFY(filterSummary != nullptr);
+            const qreal reserve = filterSummary->property("scrollBarReserve").toReal();
+            QVERIFY2(reserve > 0, "the applied-filter bar must reserve room for its scroll bar");
+            const qreal tagAreaCenterY =
+                filterSummary
+                    ->mapToScene({0, filterSummary->property("tagAreaHeight").toReal() / 2})
+                    .y();
             const qreal filterMenuCenterY =
                 filterMenu->mapToScene(filterMenu->boundingRect().center()).y();
-            QVERIFY2(std::abs(filterMenuCenterY - appliedBarCenterY) <= 0.5,
+            QVERIFY2(std::abs(filterMenuCenterY - tagAreaCenterY) <= 0.5,
                      qPrintable(QStringLiteral("filter menu vertical offset: %1 px")
-                                    .arg(filterMenuCenterY - appliedBarCenterY)));
+                                    .arg(filterMenuCenterY - tagAreaCenterY)));
 
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
                               clickPointInWindow(*filterMenu));
@@ -2755,7 +2764,9 @@ namespace {
                 }
             }
             QTRY_COMPARE_WITH_TIMEOUT(removeButtons.size(), 4, 1000);
-            const qreal summaryCenterY = summary->mapToScene(summary->boundingRect().center()).y();
+            // Tags and their remove controls share the area above the scroll-bar reserve.
+            const qreal summaryCenterY =
+                summary->mapToScene({0, summary->property("tagAreaHeight").toReal() / 2}).y();
             for (const auto* button : removeButtons) {
                 const qreal buttonCenterY = button->mapToScene(button->boundingRect().center()).y();
                 QVERIFY2(std::abs(buttonCenterY - summaryCenterY) <= 0.5,
