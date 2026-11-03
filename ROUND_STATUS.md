@@ -39,6 +39,11 @@
   semana atual. Teste de inicializador cobre historico de 2 semanas na versao 1. Suite de
   analises 110/110. Copia do banco real aberta pelo exe dev: versao 2, so a semana 202645,
   SMIN com 20 solicitantes (eram 79-82), divisoes nomeadas; segunda abertura nao muda nada.
+- Regressao 0c (etiquetas de valor sobrepostas): reproduzida com harness QtQuickTest
+  (`ssa_qml_analytics_charts_tests.exe -input`, plataforma `windows` porque o offscreen nao tem
+  fontes): 20 categorias x 3 series e empilhado de 27 sobrepoem valor e login. Regra medida:
+  `barLabelFit` (TextMetrics com a fonte do canvas) so desenha a etiqueta que cabe na barra.
+  Suite dos graficos QML passa com o teste novo; PNGs antes/depois no scratchpad da sessao.
 
 ## Pesquisas em abas P34 e Resumo da importacao (branch `rev`) - 2026-11-03
 

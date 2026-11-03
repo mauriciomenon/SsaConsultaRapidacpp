@@ -32,6 +32,27 @@ Item {
 
     signal hovered(int categoryIndex, int seriesIndex, real pointerX, real pointerY)
 
+    // Same family and sizes the canvas badges use, so a badge is drawn only when it fits
+    // the bar it labels; narrow bars (many categories or series) get no overlapping text.
+    TextMetrics {
+        id: badgeMetrics
+        font.family: Theme.fontFamily
+    }
+
+    function badgeBoxWidth(text, pixelSize, weight, padX) {
+        badgeMetrics.font.pixelSize = pixelSize;
+        badgeMetrics.font.weight = weight;
+        badgeMetrics.text = text;
+        return badgeMetrics.width + padX * 2;
+    }
+
+    function barLabelFit(barWidth, valueText, tagText) {
+        return {
+            "value": badgeBoxWidth(valueText, Theme.fontSizeCaption + 1, Font.DemiBold, 4) <= barWidth,
+            "tag": tagText.length > 0 && badgeBoxWidth(tagText, Theme.fontSizeCaption - 1, Font.Normal, 3) <= barWidth
+        };
+    }
+
     function listCount(values) {
         if (values === null || values === undefined)
             return 0;
@@ -330,11 +351,12 @@ Item {
         };
     }
 
-    function drawBarSegmentLabels(context, centerX, y, bottom, seriesIndex, value, valueLimit) {
+    function drawBarSegmentLabels(context, centerX, y, bottom, barWidth, seriesIndex, value, valueLimit) {
         const segmentHeight = Math.max(0, bottom - y);
         const valueText = formattedValue(value);
-        const wantsValue = root.showValueLabels && valueLimit;
-        const wantsTag = shouldDrawSeriesTag(segmentHeight, value, seriesIndex);
+        const fit = barLabelFit(barWidth, valueText, seriesTag(seriesIndex));
+        const wantsValue = root.showValueLabels && valueLimit && fit.value;
+        const wantsTag = fit.tag && shouldDrawSeriesTag(segmentHeight, value, seriesIndex);
         if (!wantsValue && !wantsTag)
             return;
         const layout = resolveBarSegmentLabelLayout(segmentHeight, wantsValue, wantsTag);
@@ -547,7 +569,7 @@ Item {
                     "categoryIndex": categoryIndex,
                     "seriesIndex": seriesIndex
                 });
-                drawBarSegmentLabels(context, x + barWidth / 2, y, bottom, seriesIndex, value, root.showValueLabels);
+                drawBarSegmentLabels(context, x + barWidth / 2, y, bottom, barWidth, seriesIndex, value, root.showValueLabels);
             }
         }
     }
@@ -576,7 +598,7 @@ Item {
                     "categoryIndex": categoryIndex,
                     "seriesIndex": seriesIndex
                 });
-                drawBarSegmentLabels(context, x + barWidth / 2, y, bottom, seriesIndex, value, root.showValueLabels);
+                drawBarSegmentLabels(context, x + barWidth / 2, y, bottom, barWidth, seriesIndex, value, root.showValueLabels);
                 runningValue += value;
             }
         }

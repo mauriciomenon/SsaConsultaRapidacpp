@@ -36,6 +36,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Analise customizada: os botoes de analise rapida (Atrasadas por area, Executadas por pessoa,
   setor/semana, setor/mes, setor/pessoa) voltam a so preencher a selecao; o grafico e gerado
   quando o usuario clica em gerar, como antes, pois a consulta pode demorar.
+- Graficos de analises: a etiqueta de valor e a etiqueta de pessoa de cada barra so sao
+  desenhadas quando cabem na largura da barra; com muitas categorias ou series as etiquetas
+  nao se sobrepoem mais (o valor continua na tabela e no mouse over).
 - Analises por setor com papel Solicitante: cada solicitante aparece no setor que emitiu a
   SSA, e nao mais em todo setor executor para onde pediu servico. As semanas de estoque
   gravadas pela versao anterior nao podiam ser corrigidas e continuavam mostrando todos os
