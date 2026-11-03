@@ -32,7 +32,6 @@ Item {
     property bool initialDimensionsRequested: false
     property bool metricInitialized: false
     property bool quickPresetWaitingForDimensions: false
-    property bool quickPresetRunPending: false
 
     readonly property int metricIndex: metricCombo.currentIndex
     readonly property int grainIndex: grainCombo.currentIndex
@@ -158,7 +157,6 @@ Item {
 
     function endQuickPreset() {
         root.quickPresetWaitingForDimensions = false;
-        root.quickPresetRunPending = false;
     }
 
     function refreshDimensions() {
@@ -169,7 +167,7 @@ Item {
     }
 
     // Any manual change (a person, the sort) also ends a pending quick preset, so its late
-    // dimensions neither overwrite the pick nor run an analysis the user no longer asked for.
+    // dimensions do not overwrite the pick.
     function invalidateCustomChart() {
         root.endQuickPreset();
         root.analyticsViewModel.clearCustomSeries();
@@ -437,21 +435,11 @@ Item {
         return String(year) + String(week).padStart(2, "0");
     }
 
-    // Another request kind (the dashboard) may still be loading; the run waits for it.
-    function runQuickPresetAnalysis() {
-        root.quickPresetRunPending = root.analyticsViewModel.loading;
-        if (!root.quickPresetRunPending)
-            root.runAnalysis();
-    }
-
-    function runQuickPreset(configureFn) {
+    // A preset only fills the selection; the user starts the analysis, which can be slow.
+    function applyQuickPreset(configureFn) {
         configureFn();
-        root.quickPresetWaitingForDimensions = true;
-        // configureFn refreshes the dimensions; onDimensionValuesChanged runs the analysis.
-        if (root.requiresExplicitPeople || root.analyticsViewModel.loading)
-            return true;
-        root.quickPresetWaitingForDimensions = false;
-        return root.runAnalysis();
+        // configureFn refreshes the dimensions; onDimensionValuesChanged completes the selection.
+        root.quickPresetWaitingForDimensions = root.requiresExplicitPeople || root.analyticsViewModel.loading;
     }
 
     function isSelected(values, value) {
@@ -511,19 +499,6 @@ Item {
                 root.selectedSectors = root.dimensionList("sectors").slice();
             if (root.usesPeopleSelection)
                 root.selectedPeople = root.dimensionList("people").slice();
-            root.runQuickPresetAnalysis();
-        }
-
-        // The pending run resumes only when the other request ends with a result; loading also
-        // turns false on a cancel or an import invalidation, which end the preset instead.
-        function onSucceeded(kind) {
-            if (root.quickPresetRunPending && !root.analyticsViewModel.loading)
-                root.runQuickPresetAnalysis();
-        }
-
-        function onFailed(message) {
-            if (root.quickPresetRunPending && !root.analyticsViewModel.loading)
-                root.runQuickPresetAnalysis();
         }
 
         function onCanceled() {
@@ -960,7 +935,7 @@ Item {
                                 text: qsTr("Prazo das pendentes por area")
                                 secondary: true
                                 enabled: !root.analyticsViewModel.loading
-                                onClicked: root.runQuickPreset(root.configureOverdueByArea)
+                                onClicked: root.applyQuickPreset(root.configureOverdueByArea)
                             }
                             ActionButton {
                                 objectName: "analyticsExecutedByPerson"
@@ -968,7 +943,7 @@ Item {
                                 text: qsTr("Executadas por pessoa")
                                 secondary: true
                                 enabled: !root.analyticsViewModel.loading
-                                onClicked: root.runQuickPreset(root.configureExecutedByPerson)
+                                onClicked: root.applyQuickPreset(root.configureExecutedByPerson)
                             }
                             ActionButton {
                                 objectName: "analyticsExecutedBySectorWeek"
@@ -976,7 +951,7 @@ Item {
                                 text: qsTr("Executadas/setor semana")
                                 secondary: true
                                 enabled: !root.analyticsViewModel.loading
-                                onClicked: root.runQuickPreset(root.configureExecutedBySectorWeek)
+                                onClicked: root.applyQuickPreset(root.configureExecutedBySectorWeek)
                             }
                             ActionButton {
                                 objectName: "analyticsExecutedBySectorMonth"
@@ -984,7 +959,7 @@ Item {
                                 text: qsTr("Executadas/setor mes ISO")
                                 secondary: true
                                 enabled: !root.analyticsViewModel.loading
-                                onClicked: root.runQuickPreset(root.configureExecutedBySectorMonth)
+                                onClicked: root.applyQuickPreset(root.configureExecutedBySectorMonth)
                             }
                             ActionButton {
                                 objectName: "analyticsExecutedBySectorPerson"
@@ -992,7 +967,7 @@ Item {
                                 text: qsTr("Executadas setor/pessoa")
                                 secondary: true
                                 enabled: !root.analyticsViewModel.loading
-                                onClicked: root.runQuickPreset(root.configureExecutedBySectorPerson)
+                                onClicked: root.applyQuickPreset(root.configureExecutedBySectorPerson)
                             }
                         }
 
