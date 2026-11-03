@@ -102,8 +102,13 @@ RowLayout {
                             font.pixelSize: Theme.fontSizeMicro
                             font.bold: false
                             onClicked: root.filterViewModel.toggleStatusShortcut(modelData)
+                            // "STE - Servico Terminado" on the first line, the click action below.
+                            readonly property string statusTitle: {
+                                const description = root.filterViewModel.statusDescription(modelData);
+                                return description.length > 0 ? modelData + " - " + description : modelData;
+                            }
                             ToolTip.visible: hovered
-                            ToolTip.text: included ? qsTr("Incluindo %1 - clicar exclui").arg(modelData) : excluded ? qsTr("Excluindo %1 - clicar remove").arg(modelData) : qsTr("Filtrar situacao %1").arg(modelData)
+                            ToolTip.text: statusTitle + "\n" + (included ? qsTr("Incluindo - clicar exclui") : excluded ? qsTr("Excluindo - clicar remove") : qsTr("Clicar para filtrar"))
 
                             background: Rectangle {
                                 // Included: accent fill. Excluded: invert text/bg colors for

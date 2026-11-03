@@ -1445,6 +1445,19 @@ namespace {
             QVERIFY(filters.statusShortcutSelected("STE"));
         }
 
+        void status_description_follows_the_domain_catalog_for_tooltips() {
+            auto repository = std::make_shared<FilterPanelRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            ssa::presentation::FilterPanelViewModel filters(service);
+
+            QCOMPARE(filters.statusDescription("STE"), QString("Servico Terminado"));
+            QCOMPARE(filters.statusDescription(" ste "), QString("Servico Terminado"));
+            QCOMPARE(filters.statusDescription("SAS"),
+                     QString("Aguardando Aprovacao do Setor na Execucao"));
+            QCOMPARE(filters.statusDescription("XYZ"), QString());
+            QCOMPARE(filters.statusDescription(""), QString());
+        }
+
         void status_shortcut_keeps_typed_column_terms_as_typed() {
             auto repository = std::make_shared<FilterPanelRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);

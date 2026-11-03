@@ -87,6 +87,8 @@ namespace ssa::presentation {
         // Dedicated contract so QML can render three visual states without
         // parsing activeFilterSummary.
         Q_INVOKABLE [[nodiscard]] int statusShortcutState(const QString& code) const;
+        // Meaning of a situation code for tooltips ("Servico Terminado"); empty when unknown.
+        Q_INVOKABLE [[nodiscard]] QString statusDescription(const QString& code) const;
         Q_INVOKABLE void toggleStatusShortcut(const QString& code);
         Q_INVOKABLE void clearStatusShortcuts();
         Q_INVOKABLE bool removeActiveFilter(const QVariantMap& entry);

@@ -495,6 +495,13 @@ Rectangle {
                     anchors.fill: parent
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     cursorShape: cellDelegate.opensSam || cellDelegate.isDerivationLink || cellDelegate.opensDerivationGraph ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    // Only the situation column hovers: its code gets the SAM meaning as tooltip.
+                    readonly property bool isStatusCell: cellDelegate.columnConfig.key === "situacao" && cellDelegate.hasCellText
+                    readonly property string statusDescription: isStatusCell && root.viewModel.filters ? root.viewModel.filters.statusDescription(cellDelegate.cellText) : ""
+                    hoverEnabled: isStatusCell
+                    ToolTip.visible: containsMouse && statusDescription.length > 0
+                    ToolTip.delay: 500
+                    ToolTip.text: cellDelegate.cellText + " - " + statusDescription
                     onClicked: function (mouse) {
                         root.forceActiveFocus();
                         root.viewModel.selectRow(cellDelegate.row);
