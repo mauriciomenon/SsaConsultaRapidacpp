@@ -3,6 +3,7 @@
 #include "domain/AsciiText.h"
 
 #include "domain/ColumnCatalog.h"
+#include "domain/SamOrganizationalUnits.h"
 #include "domain/SsaImportPolicy.h"
 #include "domain/WhitespaceTrim.h"
 #include "infra/import/SsaSpreadsheetHeaderCatalog.h"
@@ -464,6 +465,7 @@ namespace ssa::infra::importing {
             });
         const bool capturesEvents = events != nullptr;
         bool checkpointCalled = false;
+        std::unordered_map<std::string, bool> knownSamSectors;
         for (std::size_t rowIndex = firstDataRow; rowIndex < table.rows.size(); ++rowIndex) {
             throwIfMappingCanceled(stopToken);
             SsaImportRow row;
@@ -594,6 +596,22 @@ namespace ssa::infra::importing {
                     location + ": numero_ssa=" + pythonRepr(raw.at("numero_ssa")) +
                     " (numero invalido)");
                 continue;
+            }
+            for (const auto* key : {"setor_emissor", "setor_executor"}) {
+                auto sector = valueFor(row, key);
+                std::ranges::transform(sector, sector.begin(), domain::ascii::toUpper);
+                if (sector.size() != 4 || !domain::ascii::isAlpha(sector[0]) ||
+                    !domain::ascii::isAlpha(sector[1]) || !domain::ascii::isAlpha(sector[2]) ||
+                    !domain::ascii::isDigit(sector[3])) {
+                    continue;
+                }
+                const auto [catalog, inserted] = knownSamSectors.try_emplace(sector);
+                if (inserted) {
+                    catalog->second = domain::samOrganizationalUnit(sector) != nullptr;
+                    if (!catalog->second) {
+                        batch.newSamSectors.push_back(sector);
+                    }
+                }
             }
             if (valueFor(row, "descricao_ssa").empty()) {
                 ++batch.invalidDescriptionRows;

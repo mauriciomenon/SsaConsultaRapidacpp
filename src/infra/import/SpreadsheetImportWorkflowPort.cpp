@@ -281,9 +281,10 @@ namespace ssa::infra::importing {
                     result.batch.invalidDescriptionRows += worksheetBatch.invalidDescriptionRows;
                     result.batch.invalidDateRows += worksheetBatch.invalidDateRows;
                     result.validRows += worksheetBatch.rows.size();
-                    for (auto warnings : {&SsaImportBatch::skippedPayloadWarnings,
-                                          &SsaImportBatch::invalidNumberWarnings,
-                                          &SsaImportBatch::missingDateWarnings}) {
+                    for (auto warnings :
+                         {&SsaImportBatch::skippedPayloadWarnings,
+                          &SsaImportBatch::invalidNumberWarnings,
+                          &SsaImportBatch::missingDateWarnings, &SsaImportBatch::newSamSectors}) {
                         std::ranges::move(worksheetBatch.*warnings,
                                           std::back_inserter(result.batch.*warnings));
                     }
@@ -1025,7 +1026,9 @@ namespace ssa::infra::importing {
 
     ports::WorkflowResult SpreadsheetImportWorkflowPort::importExternalFiles(
         const ports::ImportExternalFilesRequest& request, const std::stop_token stopToken) {
-        const ProgressContext globalProgress{&request.progress, 0, request.files.size(), 0, false};
+        std::unordered_set<std::string> reportedNewSamSectors;
+        const ProgressContext globalProgress{
+            &request.progress, 0, request.files.size(), 0, false, &reportedNewSamSectors};
         const auto ssasBefore = databaseSsaCount(databasePath_, stopToken);
         const auto complete = [&](ports::WorkflowResult&& result) {
             recordDatabaseCounts(result, ssasBefore, databasePath_, stopToken);
@@ -1061,8 +1064,8 @@ namespace ssa::infra::importing {
             }
         };
         if (request.files.size() <= kMaxImportFilesPerBatch) {
-            return complete(
-                runBatch(request, {&request.progress, 0, request.files.size(), 1, false}));
+            return complete(runBatch(request, {&request.progress, 0, request.files.size(), 1, false,
+                                               &reportedNewSamSectors}));
         }
 
         const auto selection = oldestFileFirst(request.files);
@@ -1083,8 +1086,12 @@ namespace ssa::infra::importing {
             batchRequest.execution = request.execution;
             batchRequest.files.assign(selection.begin() + static_cast<std::ptrdiff_t>(batchStart),
                                       selection.begin() + static_cast<std::ptrdiff_t>(batchEnd));
-            const ProgressContext progress{&request.progress, batchStart, selection.size(),
-                                           batchStart / kMaxImportFilesPerBatch + 1, false};
+            const ProgressContext progress{&request.progress,
+                                           batchStart,
+                                           selection.size(),
+                                           batchStart / kMaxImportFilesPerBatch + 1,
+                                           false,
+                                           &reportedNewSamSectors};
             const auto batchResult = runBatch(batchRequest, progress);
             ++completedBatchCount;
             if (batchResult.importSummary) {
@@ -1283,7 +1290,8 @@ namespace ssa::infra::importing {
 
     ports::WorkflowResult SpreadsheetImportWorkflowPort::rescan(const ports::RescanRequest& request,
                                                                 const std::stop_token stopToken) {
-        ProgressContext progress{&request.progress, 0, 0, 1, true};
+        std::unordered_set<std::string> reportedNewSamSectors;
+        ProgressContext progress{&request.progress, 0, 0, 1, true, &reportedNewSamSectors};
         const auto ssasBefore = databaseSsaCount(databasePath_, stopToken);
         auto result = rescanInternal(request, stopToken, progress);
         recordDatabaseCounts(result, ssasBefore, databasePath_, stopToken);
@@ -1592,6 +1600,11 @@ namespace ssa::infra::importing {
         constexpr const char* operation = "import_xlsx_to_sqlite";
         const bool atomicBatch = replaceAll || samArtifacts != nullptr;
         auto importSummary = makeImportSummary(files);
+        std::unordered_set<std::string> localReportedNewSamSectors;
+        auto& reportedNewSamSectors =
+            progress != nullptr && progress->reportedNewSamSectors != nullptr
+                ? *progress->reportedNewSamSectors
+                : localReportedNewSamSectors;
         // The file being imported: its duration is closed when the next file starts, when the
         // loop ends, or when an early result is built (which copies the summary).
         ports::ImportFileResult* timedFile = nullptr;
@@ -1914,6 +1927,19 @@ namespace ssa::infra::importing {
             logWarnings(batch.skippedPayloadWarnings, "linha(s) descartada(s)");
             logWarnings(batch.invalidNumberWarnings, "linha(s) descartada(s)");
             logWarnings(batch.missingDateWarnings, "SSA(s) sem data_cadastro");
+            for (const auto& sector : batch.newSamSectors) {
+                if (!reportedNewSamSectors.insert(sector).second) {
+                    continue;
+                }
+                const auto warning = "Setor novo fora do cadastro SAM: " + sector;
+                qWarning().noquote() << QString::fromStdString(warning);
+                if (progress != nullptr) {
+                    reportProgress(*progress, ports::WorkflowProgressStage::ProcessingFile,
+                                   ports::WorkflowProgressLevel::Warning,
+                                   progress->fileOffset + fileIndex + 1, -1, warning, {},
+                                   file.originalFilename);
+                }
+            }
             std::vector<std::string> invalidFields;
             for (auto& [key, entries] : batch.invalidFieldWarnings) {
                 std::ranges::move(entries, std::back_inserter(invalidFields));
@@ -2246,7 +2272,7 @@ namespace ssa::infra::importing {
                 files.warning || files.failedCopies > 0 || files.failedLegacyXls > 0 ||
                     totalSummary.invalidRows > 0 || totalSummary.duplicateRows > 0 ||
                     totalSummary.openAfterTerminalRows > 0 || ignoredUnrecognizedWorkbook ||
-                    partialBatch || derivadasSyncFailed,
+                    partialBatch || derivadasSyncFailed || !reportedNewSamSectors.empty(),
                 std::move(diagnostic)};
             return withSummary(std::move(result), importSummary);
         }
@@ -2327,7 +2353,7 @@ namespace ssa::infra::importing {
                 consolidation.failed > 0 || consolidation.canceled || journalFailures > 0 ||
                 totalSummary.invalidRows > 0 || totalSummary.duplicateRows > 0 ||
                 totalSummary.openAfterTerminalRows > 0 || ignoredUnrecognizedWorkbook ||
-                partialBatch || derivadasSyncFailed,
+                partialBatch || derivadasSyncFailed || !reportedNewSamSectors.empty(),
             std::move(diagnostic)};
         return withSummary(std::move(result), importSummary);
     }

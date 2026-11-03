@@ -6,6 +6,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Adicionado
 
+- Importacao avisa, sem erro, quando aparece um setor fora do cadastro SAM (ex. IEE5): um aviso
+  por setor no relatorio da importacao; a SSA e importada com o setor como veio.
 - Significado das siglas de situacao no mouse over: os botoes rapidos de situacao e a coluna
   Situacao da tabela mostram "STE - Servico Terminado" (as 26 siglas do Manual G05, como no
   Python).

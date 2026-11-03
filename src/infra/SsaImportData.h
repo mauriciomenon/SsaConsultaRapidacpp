@@ -35,6 +35,7 @@ namespace ssa::infra::importing {
         std::vector<std::string> skippedPayloadWarnings;
         std::vector<std::string> invalidNumberWarnings;
         std::vector<std::string> missingDateWarnings;
+        std::vector<std::string> newSamSectors;
         // Column order first, then worksheet/row order, including continuation chunks.
         std::vector<std::pair<std::string, std::vector<std::string>>> invalidFieldWarnings;
         std::size_t skippedRows{0};

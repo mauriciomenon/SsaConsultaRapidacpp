@@ -238,7 +238,7 @@ namespace {
                       "processing", "information detail"});
             progress({ssa::ports::WorkflowProgressStage::Consolidating,
                       ssa::ports::WorkflowProgressLevel::Warning, 1, 1, 90, fileName,
-                      "source warning", "warning detail"});
+                      "Setor novo fora do cadastro SAM: IEE5"});
             progress({ssa::ports::WorkflowProgressStage::Completed,
                       ssa::ports::WorkflowProgressLevel::Warning, 1, 1, 100, fileName, "succeeded",
                       "terminal diagnostic"});
@@ -805,6 +805,8 @@ namespace {
             QCOMPARE(changed.count(), 3);
             QCOMPARE(output.count(), 1);
             QCOMPARE(errors.count(), 2);
+            QCOMPARE(model.reportIssues().front(),
+                     QStringLiteral("import.xlsx: Setor novo fora do cadastro SAM: IEE5"));
             QCOMPARE(finished.at(0).at(0).toBool(), true);
             QCOMPARE(finished.at(0).at(1).toBool(), false);
             QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);

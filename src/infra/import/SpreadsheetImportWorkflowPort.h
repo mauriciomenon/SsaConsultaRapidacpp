@@ -14,6 +14,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace ssa::infra::importing {
@@ -57,6 +58,7 @@ namespace ssa::infra::importing {
             std::size_t totalFiles = 0;
             std::size_t batchIndex = 0;
             bool rescan = false;
+            std::unordered_set<std::string>* reportedNewSamSectors = nullptr;
         };
 
         [[nodiscard]] ports::WorkflowResult importDiscoveredFiles(
