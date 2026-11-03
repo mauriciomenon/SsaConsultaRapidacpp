@@ -16,8 +16,48 @@ namespace ssa::infra::sqlite {
     namespace {
 
         constexpr std::string_view kDataset = "SSA";
-        constexpr int kSchemaVersion = 1;
+        constexpr int kSchemaVersion = SqliteActivityAnalyticsProjection::kSchemaVersion;
         constexpr int kMetricCount = 6;
+
+        // Points captured by an older schema cannot be corrected in place (they hold no SSA
+        // numbers), so the stock history restarts from the current week.
+        bool dropOutdatedProjection(sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
+            // Both lookups are finalized before the drop: an open statement keeps its table
+            // (sqlite_master included) locked.
+            {
+                SqliteStatement present(
+                    db,
+                    "SELECT 1 FROM analytics.sqlite_master WHERE type='table' AND "
+                    "name='activity_analytics_meta'",
+                    busyCancellationObserved);
+                if (!present.step()) {
+                    return false;
+                }
+            }
+            {
+                SqliteStatement outdated(
+                    db,
+                    "SELECT 1 FROM activity_analytics_meta WHERE dataset=? AND "
+                    "TYPEOF(schema_version)='integer' AND schema_version<?",
+                    busyCancellationObserved);
+                outdated.bindTextOneBased(1, std::string{kDataset});
+                outdated.bindInt64OneBased(2, kSchemaVersion);
+                if (!outdated.step()) {
+                    return false;
+                }
+            }
+            char* error = nullptr;
+            const int result =
+                sqlite3_exec(db, SqliteActivityAnalyticsProjection::kDropSidecarTablesSql.data(),
+                             nullptr, nullptr, &error);
+            const std::string detail = error == nullptr ? std::string{} : std::string{error};
+            sqlite3_free(error);
+            if (result != SQLITE_OK) {
+                throw ports::OperationError("Falha ao inicializar analises",
+                                            "cannot drop the outdated analytics schema: " + detail);
+            }
+            return true;
+        }
 
         enum class BaselineState { Fresh, Ready, RepairCurrent };
 
@@ -252,6 +292,10 @@ namespace ssa::infra::sqlite {
         SqliteActivityAnalyticsProjection::moveTablesOutOfMain(connection.handle(),
                                                                busy.cancellationObserved());
         throwIfCanceled(stopToken);
+        if (dropOutdatedProjection(connection.handle(), busy.cancellationObserved())) {
+            diagnostics::traceStartupEvent("analytics_schema_reset",
+                                           "thread=gui version=" + std::to_string(kSchemaVersion));
+        }
         diagnostics::traceStartupEvent("analytics_classify_start", "thread=gui");
         const auto baselineState =
             classifyBaseline(connection.handle(), observedIsoYearWeek, busy.cancellationObserved());

@@ -25,7 +25,6 @@ namespace ssa::infra::sqlite {
     namespace {
 
         constexpr std::string_view kDataset = "SSA";
-        constexpr int kSchemaVersion = 1;
 
         struct StockMetric final {
             std::string_view key;
@@ -174,7 +173,7 @@ namespace ssa::infra::sqlite {
             statement.bindTextOneBased(1, context.sourceRevision);
             statement.bindTextOneBased(2, context.sourceFingerprint);
             statement.bindTextOneBased(3, context.observedDate);
-            statement.bindInt64OneBased(4, kSchemaVersion);
+            statement.bindInt64OneBased(4, SqliteActivityAnalyticsProjection::kSchemaVersion);
             statement.bindTextOneBased(5, std::string{kDataset});
             statement.bindTextOneBased(6, std::string{kDataset});
             statement.bindTextOneBased(7, std::string{kDataset});
@@ -224,7 +223,7 @@ namespace ssa::infra::sqlite {
                 "warning_window_days BETWEEN 0 AND 365 THEN warning_window_days ELSE NULL END",
                 busyCancellationObserved);
             statement.bindTextOneBased(1, std::string{kDataset});
-            statement.bindInt64OneBased(2, kSchemaVersion);
+            statement.bindInt64OneBased(2, SqliteActivityAnalyticsProjection::kSchemaVersion);
             statement.bindTextOneBased(3, context.sourceRevision);
             statement.bindInt64OneBased(4, context.observedIsoYearWeek);
             statement.executeAndReset();

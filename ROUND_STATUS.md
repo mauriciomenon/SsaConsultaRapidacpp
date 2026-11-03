@@ -31,6 +31,14 @@
   rapida voltam a so preencher a selecao; `applyQuickPreset` sem a maquina de espera
   (`quickPresetRunPending`). Teste da janela 53/53 rodado direto (190 s nesta maquina, 41,6 s em
   02/11 no mesmo teste: lentidao de ambiente P44, acima do limite de 180 s do ctest).
+- Regressao 0a (grafico da SMIN com todo mundo em todo setor): no `ssas.analytics.db` do dono as
+  3 semanas gravadas (202631, 202644, 202645) sao da versao 1 da projecao (solicitante pelo
+  setor executor) e nunca seriam recapturadas. Versao do esquema da projecao agora e 2
+  (`SqliteActivityAnalyticsProjection::kSchemaVersion`, unica para projecao, inicializador e
+  port); um esquema mais antigo e descartado na abertura e o historico de estoque recomeca na
+  semana atual. Teste de inicializador cobre historico de 2 semanas na versao 1. Suite de
+  analises 110/110. Copia do banco real aberta pelo exe dev: versao 2, so a semana 202645,
+  SMIN com 20 solicitantes (eram 79-82), divisoes nomeadas; segunda abertura nao muda nada.
 
 ## Pesquisas em abas P34 e Resumo da importacao (branch `rev`) - 2026-11-03
 
