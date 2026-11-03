@@ -58,9 +58,16 @@ para o usuario esta no `CHANGELOG.md`, secao 0.9.98.
 
 Pasta: `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\`
 
-- Ultimo pacote: `ssa_consulta_rapida_cpp-0.9.98-9596d2411ecd-windows-amd64-msvc*`
-  (instalador, portatil, ZIP e pasta avulsa), 877/877 testes Release. E anterior as pesquisas
-  em abas e ao novo Resumo; o pacote com essas mudancas ainda sera gerado.
+- Pacote `0.9.98-64d57144530e` (2026-11-03), 885/885 testes Release, com pesquisas em abas e
+  novo Resumo; conferido no executavel do pacote na tela real (UI Automation):
+  - Instalador: `ssa_consulta_rapida_cpp-0.9.98-64d57144530e-windows-amd64-msvc-installer.exe`
+    (SHA-256 `EC93E4B8...7B9`)
+  - Portatil: `ssa_consulta_rapida_cpp-0.9.98-64d57144530e-windows-amd64-msvc.exe`
+    (SHA-256 `14369A12...C2FF`)
+  - ZIP: `ssa_consulta_rapida_cpp-0.9.98-64d57144530e-windows-amd64-msvc.zip`
+    (SHA-256 `4E374B77...F947`)
+  - Avulso: `ssa_consulta_rapida_cpp-0.9.98-64d57144530e-windows-amd64-msvc-standalone\`
+- O pacote anterior (9596d24) ficou em `dist\windows\amd64\msvc\previous\`.
 - `SHA256SUMS` e `release.json` na mesma pasta.
 
 ## Limites
