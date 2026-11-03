@@ -4,7 +4,7 @@
 
 #include <QDateTime>
 #include <QVariantMap>
-#include <QtConcurrent>
+#include <QtConcurrentRun>
 
 namespace ssa::presentation {
 

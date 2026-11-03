@@ -246,19 +246,16 @@ namespace ssa::presentation {
 
         QVariantList summaryReportRows(const ports::ImportSummary& summary,
                                        const qint64 elapsedMs) {
-            const std::array<std::pair<const char*, std::size_t>, 21> counters{
+            const std::array<std::pair<const char*, std::size_t>, 18> counters{
                 {{"Arquivos examinados", summary.discovered},
                  {"Aplicados", summary.accepted},
                  {"Ignorados", summary.ignored},
                  {"Rejeitados", summary.rejected},
                  {"Falharam", summary.failed},
                  {"Pendentes", summary.pending},
-                 {"SSAs novas", summary.inserts},
-                 {"SSAs atualizadas", summary.updates},
                  {"SSAs verificadas", summary.verified},
                  {"SSAs sem alteracao", summary.unchangedRows},
                  {"Linhas lidas", summary.validRows + summary.invalidRows + summary.skippedRows},
-                 {"Linhas validas", summary.validRows},
                  {"Linhas descartadas sem numero valido", summary.invalidRows},
                  {"SSAs sem descricao", summary.invalidDescriptionRows},
                  {"SSAs sem data de cadastro", summary.invalidDateRows},
@@ -269,19 +266,33 @@ namespace ssa::presentation {
                  {"Arquivos consolidados", summary.consolidated},
                  {"Arquivos preservados", summary.preserved}}};
             // The first counters always show; the detail counters only when they happened.
-            constexpr std::size_t kAlwaysShown = 11;
+            constexpr std::size_t kAlwaysShown = 9;
             QVariantList rows;
-            rows.reserve(static_cast<qsizetype>(std::size(counters)) + 1);
+            rows.reserve(static_cast<qsizetype>(std::size(counters)) + 6);
+            const auto add = [&rows](const QString& label, const QString& value, const bool key) {
+                rows.push_back(QVariantMap{{QStringLiteral("label"), label},
+                                           {QStringLiteral("value"), value},
+                                           {QStringLiteral("key"), key}});
+            };
             for (std::size_t index = 0; index < std::size(counters); ++index) {
                 const auto& [label, value] = counters[index];
-                if (index >= kAlwaysShown && value == 0) {
-                    continue;
+                if (index < kAlwaysShown || value != 0) {
+                    add(QString::fromLatin1(label), localizedNumber(value), false);
                 }
-                rows.push_back(QVariantMap{{QStringLiteral("label"), QString::fromLatin1(label)},
-                                           {QStringLiteral("value"), localizedNumber(value)}});
             }
-            rows.push_back(QVariantMap{{QStringLiteral("label"), QStringLiteral("Duracao")},
-                                       {QStringLiteral("value"), seconds(elapsedMs)}});
+            // Key facts close the summary, below a separator in the window.
+            add(QStringLiteral("Total de SSAs"), localizedNumber(summary.validRows), true);
+            add(QStringLiteral("SSAs atualizadas"), localizedNumber(summary.updates), true);
+            add(QStringLiteral("SSAs novas"), localizedNumber(summary.inserts), true);
+            if (summary.databaseSsasBefore) {
+                add(QStringLiteral("SSAs no banco antes"),
+                    localizedNumber(*summary.databaseSsasBefore), true);
+            }
+            if (summary.databaseSsasAfter) {
+                add(QStringLiteral("SSAs no banco depois"),
+                    localizedNumber(*summary.databaseSsasAfter), true);
+            }
+            add(QStringLiteral("Tempo total"), seconds(elapsedMs), true);
             return rows;
         }
     } // namespace

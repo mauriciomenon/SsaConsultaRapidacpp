@@ -86,6 +86,9 @@ namespace ssa::ports {
         std::size_t openAfterTerminalRows = 0;
         std::size_t consolidated = 0;
         std::size_t noSurvivor = 0;
+        // SSAs in the database when the run started and ended; empty when counting failed.
+        std::optional<std::size_t> databaseSsasBefore;
+        std::optional<std::size_t> databaseSsasAfter;
         std::vector<ImportFileResult> files;
     };
 

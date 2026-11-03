@@ -19,6 +19,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   por arquivo usa tabela visual com contadores alinhados, resumo legivel e motivos por planilha.
   Exportar salva o relatorio completo com tamanho, data de modificacao e log; listas virtualizadas
   mantem o redimensionamento rapido mesmo em importacoes grandes.
+- Resumo da importacao: os numeros principais ficam no fim do painel, abaixo de uma linha:
+  Total de SSAs, SSAs atualizadas, SSAs novas, SSAs no banco antes e depois, e Tempo total.
+  O botao Ajuda, ao lado de Exportar, explica cada campo do relatorio.
 
 ### Corrigido
 
