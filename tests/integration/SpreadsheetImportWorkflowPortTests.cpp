@@ -12624,6 +12624,59 @@ TEST_CASE(
             std::vector<std::string>{"aba Fields linha 2 semana_cadastro='abc\\n\\t'"});
 }
 
+TEST_CASE("P46 import warns once for an unknown SAM sector and keeps the row") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto workbook = root / "SSA_03-11-2026_0800AM.xlsx";
+    writeWorkbook(workbook,
+                  row(1, {inlineCell("A1", "numero_ssa"), inlineCell("B1", "descricao_ssa"),
+                          inlineCell("C1", "data_cadastro"), inlineCell("D1", "setor_emissor"),
+                          inlineCell("E1", "setor_executor")}) +
+                      row(2, {inlineCell("A2", "202690020"), inlineCell("B2", "New SAM sector"),
+                              inlineCell("C2", "2026-11-03 08:00:00"), inlineCell("D2", "IEE5"),
+                              inlineCell("E2", "IEE5")}) +
+                      row(3, {inlineCell("A3", "202690021"), inlineCell("B3", "Known SAM sector"),
+                              inlineCell("C3", "2026-11-03 08:01:00"), inlineCell("D3", "MEL0"),
+                              inlineCell("E3", "MEL0")}));
+    auto table = ssa::infra::importing::XlsxWorkbookReader::readFirstSheet(workbook);
+    const auto metadata = ssa::infra::importing::SsaSpreadsheetMapper::fileMetadata(table);
+    ssa::domain::SsaEventCapture events;
+    const auto mapped = ssa::infra::importing::SsaSpreadsheetMapper::map(std::move(table), metadata,
+                                                                         {}, {}, &events);
+    REQUIRE(mapped.rows.at(0).at("setor_emissor") == "IEE5");
+    REQUIRE(mapped.rows.at(1).at("setor_emissor") == "MEL0");
+    REQUIRE(mapped.newSamSectors == std::vector<std::string>{"IEE5"});
+    ssa::infra::importing::SpreadsheetImportWorkflowPort port(root / "input", root / "ssas.db",
+                                                              importColumns(), false);
+    std::vector<ssa::ports::WorkflowProgress> warnings;
+    ssa::ports::ImportExternalFilesRequest request;
+    request.files = {workbook};
+    request.progress = [&warnings](const ssa::ports::WorkflowProgress& progress) {
+        if (progress.level == ssa::ports::WorkflowProgressLevel::Warning &&
+            progress.status.starts_with("Setor novo fora do cadastro SAM:")) {
+            warnings.push_back(progress);
+        }
+    };
+
+    const auto result = port.importExternalFiles(request);
+
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(result.ok());
+    REQUIRE(result.warning);
+    REQUIRE(warnings.size() == 1);
+    REQUIRE(warnings.front().status == "Setor novo fora do cadastro SAM: IEE5");
+    sqlite3* db = nullptr;
+    REQUIRE(sqlite3_open((root / "ssas.db").string().c_str(), &db) == SQLITE_OK);
+    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 2);
+    REQUIRE(scalarText(db, "SELECT setor_emissor || '|' || setor_executor FROM ssa_table "
+                           "WHERE numero_ssa='202690020'") == "IEE5|IEE5");
+    REQUIRE(scalarText(db, "SELECT setor_emissor FROM ssa_table "
+                           "WHERE numero_ssa='202690021'") == "MEL0");
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
 TEST_CASE("spreadsheet import keeps edge rows with null invalid fields and exact warnings") {
     const auto mode = GENERATE("external", "incremental", "full");
     INFO(mode);
