@@ -1564,12 +1564,14 @@ namespace {
             QVERIFY(viewModel.dimensionRequestCount() >= 1);
         }
 
-        void executed_by_person_preset_waits_for_current_dimension_values() {
+        void executed_by_person_preset_fills_current_dimension_values_without_running() {
             QQmlEngine engine;
             FakeAnalyticsViewModel viewModel;
             QString error;
             auto object = loadWindow(engine, viewModel, error);
             QVERIFY2(object != nullptr, qPrintable(error));
+            auto* custom = object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
+            QVERIFY(custom != nullptr);
             auto* window = qobject_cast<QQuickWindow*>(object.get());
             QVERIFY(window != nullptr);
             window->setGeometry(0, 0, 1180, 760);
@@ -1607,10 +1609,19 @@ namespace {
                  {QStringLiteral("people"),
                   QStringList{QStringLiteral("Ana Atual"), QStringLiteral("Bruno Atual")}}});
 
-            QTRY_COMPARE_WITH_TIMEOUT(viewModel.customRequestCount(), requestsBefore + 1, 1000);
-            const QVariantMap selection = viewModel.lastCustomSelection();
+            // The preset fills the selection from the fresh dimensions; the user runs it.
             const QStringList expectedPeople{QStringLiteral("Ana Atual"),
                                              QStringLiteral("Bruno Atual")};
+            QTRY_COMPARE_WITH_TIMEOUT(custom->property("selectedPeople").toStringList(),
+                                      expectedPeople, 1000);
+            QCOMPARE(custom->property("selectedSectors").toStringList(),
+                     QStringList{QStringLiteral("SMM1")});
+            QTest::qWait(50);
+            QCOMPARE(viewModel.customRequestCount(), requestsBefore);
+
+            QVERIFY(invoke(*custom, "runAnalysis"));
+            QCOMPARE(viewModel.customRequestCount(), requestsBefore + 1);
+            const QVariantMap selection = viewModel.lastCustomSelection();
             QCOMPARE(selection.value(QStringLiteral("sectors")).toStringList(),
                      QStringList{QStringLiteral("SMM1")});
             QCOMPARE(selection.value(QStringLiteral("people")).toStringList(), expectedPeople);
@@ -1687,17 +1698,7 @@ namespace {
             QCOMPARE(dashboard->property("periodMonth").toInt(), 8);
         }
 
-        void quick_preset_waits_for_another_request_kind_data() {
-            QTest::addColumn<QString>("ending");
-            QTest::addColumn<int>("expectedRuns");
-            QTest::newRow("result") << QStringLiteral("result") << 1;
-            QTest::newRow("cancel") << QStringLiteral("cancel") << 0;
-            QTest::newRow("import") << QStringLiteral("import") << 0;
-        }
-
-        void quick_preset_waits_for_another_request_kind() {
-            QFETCH(QString, ending);
-            QFETCH(int, expectedRuns);
+        void quick_preset_never_runs_when_another_request_kind_ends() {
             QQmlEngine engine;
             FakeAnalyticsViewModel viewModel;
             QString error;
@@ -1717,24 +1718,11 @@ namespace {
                 {{QStringLiteral("divisions"), QStringList{QStringLiteral("SMM")}},
                  {QStringLiteral("sectors"), QStringList{QStringLiteral("SMM1")}},
                  {QStringLiteral("people"), QStringList{QStringLiteral("Ana Atual")}}});
+            viewModel.completeOtherKind();
             QTest::qWait(20);
-            QCOMPARE(viewModel.customRequestCount(), requestsBefore);
 
-            // Only a result resumes the preset; a cancel or an import ends it.
-            if (ending == QStringLiteral("result")) {
-                viewModel.completeOtherKind();
-            } else if (ending == QStringLiteral("cancel")) {
-                viewModel.cancel();
-            } else {
-                viewModel.invalidateAfterImport();
-            }
-            QTest::qWait(20);
-            QCOMPARE(viewModel.customRequestCount(), requestsBefore + expectedRuns);
-            if (expectedRuns > 0) {
-                QCOMPARE(
-                    viewModel.lastCustomSelection().value(QStringLiteral("people")).toStringList(),
-                    QStringList{QStringLiteral("Ana Atual")});
-            }
+            // The dashboard result used to resume the preset into a run; it no longer does.
+            QCOMPARE(viewModel.customRequestCount(), requestsBefore);
         }
 
         void removed_sector_refreshes_people_before_pruning_them() {
@@ -1831,12 +1819,14 @@ namespace {
                      QStringList{QStringLiteral("SMM2")});
         }
 
-        void executed_by_person_preset_auto_runs_custom_analysis() {
+        void overdue_by_area_preset_fills_the_selection_and_the_user_runs_it() {
             QQmlEngine engine;
             FakeAnalyticsViewModel viewModel;
             QString error;
             auto object = loadWindow(engine, viewModel, error);
             QVERIFY2(object != nullptr, qPrintable(error));
+            auto* custom = object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
+            QVERIFY(custom != nullptr);
             auto* window = qobject_cast<QQuickWindow*>(object.get());
             QVERIFY(window != nullptr);
             window->setGeometry(0, 0, 1180, 760);
@@ -1863,7 +1853,12 @@ namespace {
             const int requestsBefore = viewModel.customRequestCount();
             QVERIFY(QMetaObject::invokeMethod(button, "click", Qt::DirectConnection));
 
-            QTRY_VERIFY_WITH_TIMEOUT(viewModel.customRequestCount() > requestsBefore, 1000);
+            // The preset only configures the chart (it can be slow to run).
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.loading(), 1000);
+            QTest::qWait(50);
+            QCOMPARE(viewModel.customRequestCount(), requestsBefore);
+            QVERIFY(invoke(*custom, "runAnalysis"));
+            QCOMPARE(viewModel.customRequestCount(), requestsBefore + 1);
         }
 
         void custom_tab_defaults_to_executed_metric() {
@@ -1879,12 +1874,14 @@ namespace {
             QCOMPARE(custom->property("metricIndex").toInt(), 1);
         }
 
-        void executed_by_sector_week_preset_auto_runs_with_current_iso_week() {
+        void executed_by_sector_week_preset_fills_current_iso_week_without_running() {
             QQmlEngine engine;
             FakeAnalyticsViewModel viewModel;
             QString error;
             auto object = loadWindow(engine, viewModel, error);
             QVERIFY2(object != nullptr, qPrintable(error));
+            auto* custom = object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
+            QVERIFY(custom != nullptr);
             auto* window = qobject_cast<QQuickWindow*>(object.get());
             QVERIFY(window != nullptr);
             window->setGeometry(0, 0, 1280, 760);
@@ -1900,27 +1897,30 @@ namespace {
                 button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint();
             QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, clickPoint);
 
-            QTRY_VERIFY_WITH_TIMEOUT(viewModel.customRequestCount() > requestsBefore, 1000);
-            const QVariantMap selection = viewModel.lastCustomSelection();
-            QCOMPARE(selection.value(QStringLiteral("metric")).toInt(), 1);
-            QCOMPARE(selection.value(QStringLiteral("breakdown")).toInt(), 1);
+            QCOMPARE(custom->property("metricIndex").toInt(), 1);
+            QCOMPARE(custom->property("breakdownIndex").toInt(), 1);
             const QVariantMap isoWeek = viewModel.currentIsoWeekSelection();
-            QCOMPARE(selection.value(QStringLiteral("firstYear")).toInt(),
+            QCOMPARE(custom->property("firstYear").toInt(),
                      isoWeek.value(QStringLiteral("firstYear")).toInt());
-            QCOMPARE(selection.value(QStringLiteral("firstWeek")).toInt(),
+            QCOMPARE(custom->property("firstWeek").toInt(),
                      isoWeek.value(QStringLiteral("firstWeek")).toInt());
-            QCOMPARE(selection.value(QStringLiteral("lastYear")).toInt(),
+            QCOMPARE(custom->property("lastYear").toInt(),
                      isoWeek.value(QStringLiteral("lastYear")).toInt());
-            QCOMPARE(selection.value(QStringLiteral("lastWeek")).toInt(),
+            QCOMPARE(custom->property("lastWeek").toInt(),
                      isoWeek.value(QStringLiteral("lastWeek")).toInt());
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.loading(), 1000);
+            QTest::qWait(50);
+            QCOMPARE(viewModel.customRequestCount(), requestsBefore);
         }
 
-        void executed_by_sector_month_preset_auto_runs_with_current_iso_month() {
+        void executed_by_sector_month_preset_fills_current_iso_month_without_running() {
             QQmlEngine engine;
             FakeAnalyticsViewModel viewModel;
             QString error;
             auto object = loadWindow(engine, viewModel, error);
             QVERIFY2(object != nullptr, qPrintable(error));
+            auto* custom = object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
+            QVERIFY(custom != nullptr);
             auto* window = qobject_cast<QQuickWindow*>(object.get());
             QVERIFY(window != nullptr);
             window->setGeometry(0, 0, 1280, 760);
@@ -1947,19 +1947,20 @@ namespace {
                 button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint();
             QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, clickPoint);
 
-            QTRY_VERIFY_WITH_TIMEOUT(viewModel.customRequestCount() > requestsBefore, 1000);
-            const QVariantMap selection = viewModel.lastCustomSelection();
-            QCOMPARE(selection.value(QStringLiteral("metric")).toInt(), 1);
-            QCOMPARE(selection.value(QStringLiteral("breakdown")).toInt(), 1);
+            QCOMPARE(custom->property("metricIndex").toInt(), 1);
+            QCOMPARE(custom->property("breakdownIndex").toInt(), 1);
             const QVariantMap isoMonth = viewModel.currentIsoMonthSelection();
-            QCOMPARE(selection.value(QStringLiteral("firstYear")).toInt(),
+            QCOMPARE(custom->property("firstYear").toInt(),
                      isoMonth.value(QStringLiteral("firstYear")).toInt());
-            QCOMPARE(selection.value(QStringLiteral("firstWeek")).toInt(),
+            QCOMPARE(custom->property("firstWeek").toInt(),
                      isoMonth.value(QStringLiteral("firstWeek")).toInt());
-            QCOMPARE(selection.value(QStringLiteral("lastYear")).toInt(),
+            QCOMPARE(custom->property("lastYear").toInt(),
                      isoMonth.value(QStringLiteral("lastYear")).toInt());
-            QCOMPARE(selection.value(QStringLiteral("lastWeek")).toInt(),
+            QCOMPARE(custom->property("lastWeek").toInt(),
                      isoMonth.value(QStringLiteral("lastWeek")).toInt());
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.loading(), 1000);
+            QTest::qWait(50);
+            QCOMPARE(viewModel.customRequestCount(), requestsBefore);
         }
 
         void custom_action_controls_keep_all_buttons_reachable_at_minimum_width() {
@@ -2064,7 +2065,7 @@ namespace {
             QVERIFY(title.contains(QStringLiteral("Execucao")));
         }
 
-        void executed_by_sector_person_preset_configures_and_auto_runs() {
+        void executed_by_sector_person_preset_configures_and_fills_without_running() {
             QQmlEngine engine;
             FakeAnalyticsViewModel viewModel;
             QString error;
@@ -2084,8 +2085,8 @@ namespace {
             QCOMPARE(custom->property("lastWeek").toInt(),
                      isoWeek.value(QStringLiteral("lastWeek")).toInt());
 
-            // The button runs the preset on its own: it waits for the dimensions, selects every
-            // sector and person and starts the analysis without any manual step.
+            // The button waits for the dimensions and selects every sector and person; the
+            // analysis itself starts only when the user asks for it.
             QTRY_VERIFY_WITH_TIMEOUT(!viewModel.loading(), 1000);
             auto* button =
                 object->findChild<QObject*>(QStringLiteral("analyticsExecutedBySectorPerson"));
@@ -2100,7 +2101,16 @@ namespace {
                   QStringList{QStringLiteral("SMM1"), QStringLiteral("SMM2")}},
                  {QStringLiteral("people"), QStringList{QStringLiteral("Ana Atual")}}});
 
-            QTRY_COMPARE_WITH_TIMEOUT(viewModel.customRequestCount(), requestsBefore + 1, 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(custom->property("selectedSectors").toStringList(),
+                                      (QStringList{QStringLiteral("SMM1"), QStringLiteral("SMM2")}),
+                                      1000);
+            QCOMPARE(custom->property("selectedPeople").toStringList(),
+                     QStringList{QStringLiteral("Ana Atual")});
+            QTest::qWait(50);
+            QCOMPARE(viewModel.customRequestCount(), requestsBefore);
+
+            QVERIFY(invoke(*custom, "runAnalysis"));
+            QCOMPARE(viewModel.customRequestCount(), requestsBefore + 1);
             const QVariantMap selection = viewModel.lastCustomSelection();
             QCOMPARE(selection.value(QStringLiteral("breakdown")).toInt(), 3);
             QCOMPARE(selection.value(QStringLiteral("personRole")).toInt(), 2);

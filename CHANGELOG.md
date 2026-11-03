@@ -33,6 +33,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Analise customizada: os botoes de analise rapida (Atrasadas por area, Executadas por pessoa,
+  setor/semana, setor/mes, setor/pessoa) voltam a so preencher a selecao; o grafico e gerado
+  quando o usuario clica em gerar, como antes, pois a consulta pode demorar.
 - Analises por setor com papel Solicitante: cada solicitante aparece no setor que emitiu a
   SSA, e nao mais em todo setor executor para onde pediu servico. Os pendentes por setor
   passam a valer assim a partir da proxima importacao.

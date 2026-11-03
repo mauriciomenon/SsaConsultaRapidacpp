@@ -27,6 +27,10 @@
   Nomes das SSAs batem letra por letra com o relatorio (615/738 solicitantes; os demais nao
   constam nele), base para a etiqueta por login SOM nas analises (proximo slice, decisao pendente
   sobre onde a tabela mora). Sessao anterior trabalhou no clone `~\git`; handoff dela fica la.
+- Regressao 0b (preset gerava o grafico sozinho desde `b12bf57`, 02/08): os botoes de analise
+  rapida voltam a so preencher a selecao; `applyQuickPreset` sem a maquina de espera
+  (`quickPresetRunPending`). Teste da janela 53/53 rodado direto (190 s nesta maquina, 41,6 s em
+  02/11 no mesmo teste: lentidao de ambiente P44, acima do limite de 180 s do ctest).
 
 ## Pesquisas em abas P34 e Resumo da importacao (branch `rev`) - 2026-11-03
 
