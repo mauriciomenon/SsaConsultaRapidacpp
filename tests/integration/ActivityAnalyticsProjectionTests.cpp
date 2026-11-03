@@ -159,7 +159,7 @@ TEST_CASE("activity analytics files requesters under the issuing sector") {
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
-TEST_CASE("analytics division names the official divisions and keeps other prefixes") {
+TEST_CASE("analytics division follows the sector prefix for every sector number") {
     sqlite3* db = nullptr;
     REQUIRE(sqlite3_open(":memory:", &db) == SQLITE_OK);
     const auto division = [db](const std::string& sector) {
@@ -167,10 +167,17 @@ TEST_CASE("analytics division names the official divisions and keeps other prefi
     };
     CHECK(division("' iee3 '") == "SMIN");
     CHECK(division("'IEE1'") == "SMIN");
+    // Pre-programming (0) and sectors created later (5, 6) stay in the division.
+    CHECK(division("'IEE0'") == "SMIN");
+    CHECK(division("'IEE5'") == "SMIN");
+    CHECK(division("'MEL0'") == "SMME");
     CHECK(division("'MEL4'") == "SMME");
+    CHECK(division("'IEQ2'") == "SMIE");
     CHECK(division("'ILA2'") == "SMIL");
     CHECK(division("'MEG3'") == "SMMG");
-    CHECK(division("'IEQ2'") == "IEQ");
+    // A prefix without a listed division is shown as itself.
+    CHECK(division("'OUO5'") == "OUO");
+    CHECK(division("'MMU1'") == "MMU");
     CHECK(division("''") == "Nao atribuido");
     CHECK(division("NULL") == "Nao atribuido");
     // Stock points store an empty sector as the unassigned label.

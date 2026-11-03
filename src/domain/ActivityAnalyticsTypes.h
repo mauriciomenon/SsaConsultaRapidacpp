@@ -55,17 +55,16 @@ namespace ssa::domain {
         Executor,
     };
 
-    // Official divisions and their sectors (Python DIVISAO_SETORES). A sector outside this
-    // table keeps its three-letter prefix as the division until the owner lists it.
-    struct DivisionSectors final {
+    // Division of a sector, by its three-letter prefix: every sector number belongs to it
+    // (IEE0 pre-programming, IEE1..IEE4, any future IEE5). Display names given by the owner;
+    // a prefix outside this table is shown as itself until it is listed.
+    struct DivisionPrefix final {
+        std::string_view prefix;
         std::string_view division;
-        std::array<std::string_view, 4> sectors;
     };
-    inline constexpr std::array kDivisionSectors{
-        DivisionSectors{"SMME", {"MEL1", "MEL2", "MEL3", "MEL4"}},
-        DivisionSectors{"SMIN", {"IEE1", "IEE2", "IEE3", "IEE4"}},
-        DivisionSectors{"SMIL", {"ILA1", "ILA2", "ILA3", "ILA4"}},
-        DivisionSectors{"SMMG", {"MEG1", "MEG2", "MEG3", "MEG4"}},
+    inline constexpr std::array kDivisionPrefixes{
+        DivisionPrefix{"IEE", "SMIN"}, DivisionPrefix{"MEL", "SMME"}, DivisionPrefix{"IEQ", "SMIE"},
+        DivisionPrefix{"ILA", "SMIL"}, DivisionPrefix{"MEG", "SMMG"},
     };
 
     enum class RegistrationCohort : std::uint8_t {
