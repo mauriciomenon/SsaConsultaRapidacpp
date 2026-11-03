@@ -525,16 +525,15 @@ namespace ssa::query {
 
     std::string analyticsDivisionSql(const std::string& sectorSql) {
         const auto sector = "UPPER(TRIM(COALESCE(" + sectorSql + ", '')))";
+        const auto prefix = "SUBSTR(" + sector + ", 1, 3)";
         const auto unassigned = "'" + std::string{kUnassigned} + "'";
-        std::string sql = "CASE " + sector;
-        for (const auto& [division, sectors] : domain::kDivisionSectors) {
-            for (const auto code : sectors) {
-                sql += " WHEN '" + std::string{code} + "' THEN '" + std::string{division} + "'";
-            }
-        }
         // Stock points store an empty sector as the unassigned label itself.
-        return sql + " WHEN UPPER(" + unassigned + ") THEN " + unassigned +
-               " ELSE COALESCE(NULLIF(SUBSTR(" + sector + ", 1, 3), ''), " + unassigned + ") END";
+        std::string sql = "CASE WHEN " + sector + " IN ('', UPPER(" + unassigned + ")) THEN " +
+                          unassigned + " ELSE CASE " + prefix;
+        for (const auto& [code, division] : domain::kDivisionPrefixes) {
+            sql += " WHEN '" + std::string{code} + "' THEN '" + std::string{division} + "'";
+        }
+        return sql + " ELSE " + prefix + " END END";
     }
 
     std::string_view analyticsSectorColumn(const domain::AnalyticsMetric metric,

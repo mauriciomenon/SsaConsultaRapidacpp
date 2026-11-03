@@ -344,12 +344,9 @@ namespace {
                                     "Departamento de Manutencao (SMM.DT)"));
             QVERIFY(
                 division.startsWith(QStringLiteral("IEE - Engenharia de Manutencao Eletronica")));
-            // Official division names keep the description of their sectors' division unit.
-            QVERIFY(
-                model.organizationalUnitLabel(QStringLiteral("SMIN"))
-                    .startsWith(QStringLiteral("SMIN - Engenharia de Manutencao Eletronica\n")));
-            QVERIFY(model.organizationalUnitLabel(QStringLiteral("SMME"))
-                        .startsWith(QStringLiteral("SMME - Manutencao Eletronica")));
+            // Division names show as given: no unit is guessed for them.
+            QCOMPARE(model.organizationalUnitLabel(QStringLiteral("SMIN")), QStringLiteral("SMIN"));
+            QCOMPARE(model.organizationalUnitLabel(QStringLiteral("smme")), QStringLiteral("SMME"));
             QCOMPARE(model.organizationalUnitLabel(QStringLiteral("XYZ9")), QStringLiteral("XYZ9"));
         }
 

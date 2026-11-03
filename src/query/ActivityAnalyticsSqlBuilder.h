@@ -8,8 +8,8 @@
 namespace ssa::query {
 
     [[nodiscard]] std::string canonicalIsoWeekSqlExpression(const std::string& column);
-    // Division of a sector: the official division (domain::kDivisionSectors), else the
-    // three-letter prefix; an empty or unassigned sector stays unassigned.
+    // Division of a sector by its three-letter prefix (domain::kDivisionPrefixes), else the
+    // prefix itself; an empty or unassigned sector stays unassigned.
     [[nodiscard]] std::string analyticsDivisionSql(const std::string& sectorSql);
     // Sector column a point is filed under: the issuing sector for requesters and for issued
     // counts, the executing sector otherwise.

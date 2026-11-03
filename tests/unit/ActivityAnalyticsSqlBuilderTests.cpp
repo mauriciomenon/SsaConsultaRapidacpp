@@ -61,7 +61,7 @@ TEST_CASE("activity analytics files requesters under the issuing sector") {
     }
     // Division comes from the official table, also for points stored before it existed.
     request.metric = AnalyticsMetric::Pending;
-    checkContains(builder.buildSeries(request).sql, "WHEN 'IEE3' THEN 'SMIN'");
+    checkContains(builder.buildSeries(request).sql, "WHEN 'IEE' THEN 'SMIN'");
 }
 
 TEST_CASE("activity analytics event metrics use their fixed source dimensions and weeks") {
