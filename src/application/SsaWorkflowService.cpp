@@ -24,6 +24,7 @@ namespace ssa::application {
                 return result;
             }
             result.warning = true;
+            result.informationalWarningOnly = false;
             result.message += "; temporary SAM artifacts could not be removed";
             if (!result.diagnostic.empty()) {
                 result.diagnostic += "; ";

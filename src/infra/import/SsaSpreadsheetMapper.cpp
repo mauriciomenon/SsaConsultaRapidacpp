@@ -299,9 +299,16 @@ namespace ssa::infra::importing {
         }
 
         std::string pythonRepr(const RawCell& cell) {
-            const auto text = cell.kind == RawCell::Kind::Missing
-                                  ? QString{}
-                                  : QString::fromStdString(cell.value);
+            const std::string_view value =
+                cell.kind == RawCell::Kind::Missing ? std::string_view{} : cell.value;
+            constexpr std::size_t kLogValueBytes = 256;
+            auto length = (std::min)(value.size(), kLogValueBytes);
+            // Bound diagnostic work without splitting a UTF-8 code point or changing stored data.
+            while (length > 0 && length < value.size() &&
+                   (static_cast<unsigned char>(value[length]) & 0xC0) == 0x80) {
+                --length;
+            }
+            const auto text = QString::fromUtf8(value.substr(0, length));
             const auto quote = text.contains('\'') && !text.contains('"') ? '"' : '\'';
             QString result{QChar{quote}};
             for (const auto character : text) {
@@ -323,6 +330,9 @@ namespace ssa::infra::importing {
                 }
             }
             result += quote;
+            if (length < value.size()) {
+                result += " [truncated]";
+            }
             return result.toStdString();
         }
 

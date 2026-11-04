@@ -235,7 +235,7 @@ namespace ssa::infra::importing {
         using FileDuration = std::filesystem::file_time_type::duration;
         constexpr auto ticksPerSecond =
             std::chrono::duration_cast<FileDuration>(std::chrono::seconds{1}).count();
-        auto seconds = fileTime.time_since_epoch().count();
+        auto seconds = static_cast<FileDuration::rep>(fileTime.time_since_epoch().count());
         auto fraction = std::chrono::duration_cast<FileDuration>(modifiedSubseconds).count();
         // Normalize negative timestamps toward zero before multiplying into native ticks.
         if (seconds < 0 && fraction > 0) {
@@ -247,7 +247,7 @@ namespace ssa::infra::importing {
         if (seconds < minimum / ticksPerSecond || seconds > maximum / ticksPerSecond) {
             throw std::range_error("source mtime is outside the native filesystem clock range");
         }
-        const auto ticks = static_cast<FileDuration::rep>(seconds) * ticksPerSecond;
+        const auto ticks = seconds * ticksPerSecond;
         if ((fraction < 0 && ticks < minimum - fraction) ||
             (fraction > 0 && ticks > maximum - fraction)) {
             throw std::range_error("source mtime is outside the native filesystem clock range");

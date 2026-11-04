@@ -98,6 +98,8 @@ namespace ssa::ports {
         bool warning = false;
         std::string diagnostic;
         std::optional<ImportSummary> importSummary;
+        // Opt in only when every warning is informational; unknown warnings still block setup.
+        bool informationalWarningOnly = false;
 
         [[nodiscard]] bool ok() const {
             return status == WorkflowStatus::Succeeded || status == WorkflowStatus::NoChanges;
