@@ -32,18 +32,14 @@ Item {
 
     signal hovered(int categoryIndex, int seriesIndex, real pointerX, real pointerY)
 
-    // Same family and sizes the canvas badges use, so a badge is drawn only when it fits
-    // the bar it labels; narrow bars (many categories or series) get no overlapping text.
-    TextMetrics {
-        id: badgeMetrics
-        font.family: Theme.fontFamily
-    }
-
+    // Measure with the drawing context so font fallback and glyph advances match the badge.
     function badgeBoxWidth(text, pixelSize, weight, padX) {
-        badgeMetrics.font.pixelSize = pixelSize;
-        badgeMetrics.font.weight = weight;
-        badgeMetrics.text = text;
-        return badgeMetrics.width + padX * 2;
+        const context = chartCanvas.getContext("2d");
+        context.save();
+        context.font = canvasFont(String(weight), pixelSize);
+        const width = context.measureText(text).width + padX * 2;
+        context.restore();
+        return width;
     }
 
     function barLabelFit(barWidth, valueText, tagText) {

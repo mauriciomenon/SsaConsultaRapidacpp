@@ -5,7 +5,10 @@
 #include "presentation/AsyncOperationErrorLog.h"
 #include "presentation/SsaTablePageFormatter.h"
 
+#include <QCoreApplication>
 #include <QDebug>
+#include <QPromise>
+#include <QThread>
 #include <QtConcurrent>
 
 #include <algorithm>
@@ -161,10 +164,8 @@ namespace ssa::presentation {
             diagnostics::traceStartupEvent("query_start",
                                            "thread=gui request_id=" + std::to_string(operationId));
         }
-        watcher->setFuture(QtConcurrent::run([browsePort, request = std::move(request), stopToken,
-                                              cancelToken, resultState, needTotalRowsAll,
-                                              cachedTotalRowsAll, startupTrace,
-                                              operationId]() mutable {
+        auto work = [browsePort, request = std::move(request), stopToken, cancelToken, resultState,
+                     needTotalRowsAll, cachedTotalRowsAll, startupTrace, operationId]() mutable {
             try {
                 auto displayColumns = SsaColumnDisplayCatalog{}.resolveAll(request.visibleColumns);
                 if (!browsePort) {
@@ -236,7 +237,26 @@ namespace ssa::presentation {
                 resultState->error = std::current_exception();
                 logAsyncOperationError("Page query failed:", std::current_exception());
             }
-        }));
+        };
+        if (prefetch) {
+            watcher->setFuture(QtConcurrent::run(std::move(work)));
+        } else {
+            // A superseding query must start even when older queries occupy the global pool.
+            QPromise<void> completion;
+            completion.start();
+            watcher->setFuture(completion.future());
+            auto* thread = QThread::create(
+                [work = std::move(work), completion = std::move(completion)]() mutable {
+                    work();
+                    completion.finish();
+                });
+            connect(
+                QCoreApplication::instance(), &QCoreApplication::aboutToQuit, thread,
+                [thread] { thread->wait(); }, Qt::DirectConnection);
+            connect(thread, &QThread::finished, thread, &QObject::deleteLater,
+                    Qt::DirectConnection);
+            thread->start();
+        }
         if (!prefetch) {
             emit started();
         }

@@ -227,6 +227,7 @@ namespace ssa::presentation {
             QString::fromStdString(std::string{domain::ColumnCatalog::statusColumnKey()}),
             QString::fromStdString(
                 std::string{domain::ColumnCatalog::downloadableStatusFilterExpression()}));
+        advancedState_.setDerivationMode(QStringLiteral("closed"));
     }
 
     void AdvancedMacroFilterViewModel::buildExecutadasReport(const QString& value,

@@ -23,6 +23,7 @@ namespace ssa::presentation {
                 &FilterPanelAdvancedViewModel::publishChanged);
         connect(&macro_, &AdvancedMacroFilterViewModel::filterStateChanged, this, [this] {
             text_.refreshFromState();
+            derivation_.refreshFromState();
             publishChanged();
         });
         connect(&macro_, &AdvancedMacroFilterViewModel::activeOperationsChanged, this,

@@ -2,7 +2,11 @@
 
 #include "domain/ColumnCatalog.h"
 #include "domain/SsaTypes.h"
+#include "infra/sqlite/SqliteConnection.h"
+#include "infra/sqlite/SqliteSsaImportWriter.h"
+#include "infra/sqlite/SqliteSsaRepository.h"
 #include "ports/IExecutadasReportPort.h"
+#include "presentation/AdvancedDerivationFilterViewModel.h"
 #include "presentation/AdvancedMacroFilterViewModel.h"
 #include "presentation/AdvancedTextFilterViewModel.h"
 #include "presentation/AdvancedWeekFilterViewModel.h"
@@ -14,6 +18,7 @@
 #include "presentation/FilterPanelState.h"
 #include "presentation/FilterPanelViewModel.h"
 #include "presentation/SsaColumnDisplayCatalog.h"
+#include "qt/FilesystemPath.h"
 #include "query/SsaQueryService.h"
 
 #include <QObject>
@@ -21,6 +26,7 @@
 
 #include <QDate>
 #include <QScopeGuard>
+#include <QTemporaryDir>
 
 #include <charconv>
 #include <chrono>
@@ -789,13 +795,188 @@ namespace {
 
             macro->setSelectedMacro("ssas_para_baixar");
 
-            QCOMPARE(text->textFilter("situacao"), QString("!SAD,!SCA,!SES,!STE"));
+            // Python DEC-02, filter_domain_rules.py:20
+            QCOMPARE(text->textFilter("situacao"), QString("!SCA,!SCC,!SES,!STE"));
 
             advanced->clear();
             QCOMPARE(text->textFilter("situacao"), QString());
             macro->setSelectedMacro("ssas_para_baixar");
 
-            QCOMPARE(text->textFilter("situacao"), QString("!SAD,!SCA,!SES,!STE"));
+            // Python DEC-02, filter_domain_rules.py:20
+            QCOMPARE(text->textFilter("situacao"), QString("!SCA,!SCC,!SES,!STE"));
+        }
+
+        void baixar_macro_matches_python_parent_rule_on_sqlite_fixture() {
+            QTemporaryDir temporary;
+            QVERIFY(temporary.isValid());
+            const auto path = ssa::qt::toFileSystemPath(temporary.path()) / "macro.db";
+            ssa::infra::sqlite::SqliteSsaImportWriter::createEmpty(
+                path, ssa::domain::ColumnCatalog::schemaColumns());
+            {
+                ssa::infra::sqlite::SqliteConnection database(
+                    path, ssa::infra::sqlite::SqliteOpenMode::ReadWrite);
+                ssa::infra::sqlite::executeSqlScript(database.handle(), R"SQL(
+                    INSERT INTO ssa_table
+                        (numero_ssa, situacao, derivada_de, setor_executor, localizacao_codigo)
+                    VALUES
+                        ('202690001', 'SAD', '', 'IEE3', 'LOC-A'),
+                        ('202690002', 'APV', '', 'IEE3', 'LOC-A'),
+                        ('202690003', 'APV', '', 'IEE3', 'LOC-A'),
+                        ('202690004', 'APV', '', 'IEE3', 'LOC-A'),
+                        ('202690005', 'SCC', '', 'IEE3', 'LOC-A'),
+                        ('202690006', 'APV', '', 'IEE1', 'LOC-A'),
+                        ('202690007', 'APV', '', 'IEE3', 'LOC-A'),
+                        ('202690008', 'APV', '', 'IEE3', 'LOC-A'),
+                        ('202690009', 'SEE', '', 'IEE3', 'LOC-A'),
+                        ('202690010', 'APV', '', 'IEE3', 'LOC-B'),
+                        ('202690101', 'STE', '202690001', 'OUT0', ''),
+                        ('202690102', 'scc', '202690001', 'OUT0', ''),
+                        ('202690103', 'SES', '202690002', 'OUT0', ''),
+                        ('202690104', 'SCA', '202690002', 'OUT0', ''),
+                        ('202690105', 'SEE', '202690003', 'OUT0', ''),
+                        ('202690106', 'STE', '202690003', 'OUT0', ''),
+                        ('202690107', 'STE', '202690005', 'OUT0', ''),
+                        ('202690108', 'STE', '202690006', 'OUT0', ''),
+                        ('202690109', 'UNKNOWN', '202690007', 'OUT0', ''),
+                        ('202690110', NULL, '202690008', 'OUT0', ''),
+                        ('202690111', 'SAD', '202690009', 'OUT0', ''),
+                        ('202690112', 'STE', '202690010', 'OUT0', '');
+                )SQL");
+            }
+            auto repository =
+                std::make_shared<ssa::infra::sqlite::SqliteSsaRepository>(path, false);
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            ssa::presentation::FilterPanelViewModel filters(service);
+            filters.setExcludeScaSesSte(false);
+            filters.setColumnFilters({{"localizacao_codigo", "=LOC-A"}});
+            auto* advanced =
+                qobject_cast<ssa::presentation::FilterPanelAdvancedViewModel*>(filters.advanced());
+            QVERIFY(advanced != nullptr);
+            auto* text =
+                qobject_cast<ssa::presentation::AdvancedTextFilterViewModel*>(advanced->text());
+            auto* derivation = qobject_cast<ssa::presentation::AdvancedDerivationFilterViewModel*>(
+                advanced->derivation());
+            auto* macro =
+                qobject_cast<ssa::presentation::AdvancedMacroFilterViewModel*>(advanced->macro());
+            QVERIFY(text != nullptr);
+            QVERIFY(derivation != nullptr);
+            QVERIFY(macro != nullptr);
+            text->setTextFilter("setor_executor", "=IEE3");
+            text->setTextFilter("situacao", "=STE");
+            derivation->setDerivationMode("derived");
+
+            macro->setSelectedMacro("ssas_para_baixar");
+
+            ssa::domain::SsaPageRequest request;
+            request.columnFilters = filters.columnFilters();
+            request.advancedFilters = filters.advancedFilters();
+            request.excludeScaSesSte = filters.excludeScaSesSte();
+            request.pageSize = 50;
+            request.sort = {.columnKey = "numero_ssa", .ascending = true, .statusLast = false};
+            const auto result = repository->page(request);
+            QStringList numbers;
+            for (const auto& record : result.rows) {
+                numbers.push_back(QString::fromUtf8(record.valueOf("numero_ssa")));
+            }
+            // Python filter_domain_rules.py:410 and gui_filters_advanced_logic.py:523:
+            // Open parents with all direct children closed, including children outside the sector.
+            QCOMPARE(numbers, QStringList({"202690001", "202690002"}));
+            QCOMPARE(request.advancedFilters.derivationMode,
+                     ssa::domain::DerivationFilterMode::ClosedDerived);
+            QCOMPARE(request.advancedFilters.textFilters.at("setor_executor"),
+                     std::string("=IEE3"));
+            QCOMPARE(request.columnFilters.at("localizacao_codigo"), std::string("=LOC-A"));
+            QCOMPARE(text->textFilter("situacao"), QString("!SCA,!SCC,!SES,!STE"));
+            QCOMPARE(derivation->derivationMode(), QString("closed"));
+        }
+
+        void baixar_macro_dec02_data() {
+            QTest::addColumn<QString>("fixtureRows");
+            QTest::addColumn<QString>("quickSector");
+            QTest::addColumn<QStringList>("expected");
+
+            QTest::newRow("mother_without_children")
+                << QString("('202691001','APV','','IEE3')") << QString() << QStringList();
+            for (const auto& openStatus : {QString("SAD"), QString("APV")}) {
+                QTest::newRow(qPrintable("mother_with_open_" + openStatus + "_child"))
+                    << QString("('202691001','APV','','IEE3'),"
+                               "('202691101','STE','202691001','IEE3'),"
+                               "('202691102','%1','202691001','IEE3')")
+                           .arg(openStatus)
+                    << QString() << QStringList();
+            }
+            const QString closedChildren = ",('202691101','STE','202691001','IEE3'),"
+                                           "('202691102','SES','202691001','IEE3'),"
+                                           "('202691103','SCA','202691001','IEE3'),"
+                                           "('202691104','SCC','202691001','IEE3')";
+            QTest::newRow("sad_mother_with_four_closed_children")
+                << QString("('202691001','SAD','','IEE3')") + closedChildren << QString()
+                << QStringList({"202691001"});
+            QTest::newRow("ste_mother_with_four_closed_children")
+                << QString("('202691001','STE','','IEE3')") + closedChildren << QString()
+                << QStringList();
+            QTest::newRow("quick_sector_counts_open_child_in_mel4")
+                << QString("('202691001','SAD','','IEE3'),"
+                           "('202691101','STE','202691001','IEE3'),"
+                           "('202691102','SAD','202691001','MEL4')")
+                << QString("IEE3") << QStringList();
+            const QString twoSectors = "('202691001','SAD','','IEE3'),"
+                                       "('202691002','APV','','MEL4'),"
+                                       "('202691101','STE','202691001','MEL4'),"
+                                       "('202691102','SES','202691002','IEE3')";
+            QTest::newRow("quick_sector_returns_only_iee3_mothers")
+                << twoSectors << QString("IEE3") << QStringList({"202691001"});
+            QTest::newRow("without_quick_sector_both_mothers_are_eligible")
+                << twoSectors << QString() << QStringList({"202691001", "202691002"});
+        }
+
+        void baixar_macro_dec02() {
+            QFETCH(QString, fixtureRows);
+            QFETCH(QString, quickSector);
+            QFETCH(QStringList, expected);
+            QTemporaryDir temporary;
+            QVERIFY(temporary.isValid());
+            const auto path = ssa::qt::toFileSystemPath(temporary.path()) / "dec02.db";
+            ssa::infra::sqlite::SqliteSsaImportWriter::createEmpty(
+                path, ssa::domain::ColumnCatalog::schemaColumns());
+            {
+                ssa::infra::sqlite::SqliteConnection database(
+                    path, ssa::infra::sqlite::SqliteOpenMode::ReadWrite);
+                ssa::infra::sqlite::executeSqlScript(
+                    database.handle(), "INSERT INTO ssa_table "
+                                       "(numero_ssa,situacao,derivada_de,setor_executor) VALUES " +
+                                           fixtureRows.toStdString() + ";");
+            }
+            auto repository =
+                std::make_shared<ssa::infra::sqlite::SqliteSsaRepository>(path, false);
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            ssa::presentation::FilterPanelViewModel filters(service);
+            filters.setExcludeScaSesSte(false);
+            filters.setQuickSector(quickSector);
+            auto* advanced =
+                qobject_cast<ssa::presentation::FilterPanelAdvancedViewModel*>(filters.advanced());
+            QVERIFY(advanced != nullptr);
+            auto* macro =
+                qobject_cast<ssa::presentation::AdvancedMacroFilterViewModel*>(advanced->macro());
+            QVERIFY(macro != nullptr);
+            macro->setSelectedMacro("ssas_para_baixar");
+
+            ssa::domain::SsaPageRequest request;
+            request.columnFilters = filters.columnFilters();
+            request.advancedFilters = filters.advancedFilters();
+            request.excludeScaSesSte = filters.excludeScaSesSte();
+            request.pageSize = 50;
+            request.sort = {.columnKey = "numero_ssa", .ascending = true, .statusLast = false};
+            if (!quickSector.isEmpty()) {
+                QCOMPARE(request.advancedFilters.textFilters.at("setor_executor"),
+                         std::string("=IEE3"));
+            }
+            QStringList numbers;
+            for (const auto& record : repository->page(request).rows) {
+                numbers.push_back(QString::fromUtf8(record.valueOf("numero_ssa")));
+            }
+            // Python DEC-02, filter_domain_rules.py:20; full-table grouping before sector mask.
+            QCOMPARE(numbers, expected);
         }
 
         void advanced_macro_default_option_is_graph_only() {
