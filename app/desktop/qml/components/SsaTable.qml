@@ -438,6 +438,9 @@ Rectangle {
                 readonly property bool isDerivationLink: columnConfig.key === "derivada_de" && hasCellText
                 readonly property bool opensDerivationGraph: columnConfig.key === "qtd_derivadas" && Number(cellText) > 0
                 readonly property bool centerText: columnConfig.key === "situacao" || columnConfig.key === "derivada_de" || columnConfig.key === "localizacao_codigo" || columnConfig.key === "setor_emissor" || columnConfig.key === "setor_executor" || columnConfig.key === "qtd_derivadas" || columnConfig.key === "data_cadastro" || columnConfig.key === "semana_cadastro" || columnConfig.key === "semana_programada" || columnConfig.key === "semana_executada"
+                Accessible.role: Accessible.Cell
+                Accessible.name: cellText
+                Accessible.description: cellMouse.statusDescription
 
                 // Overlap by 1px to the right to eliminate subpixel gaps
                 // between adjacent cells that show the table background.
@@ -492,6 +495,7 @@ Rectangle {
                 }
 
                 MouseArea {
+                    id: cellMouse
                     anchors.fill: parent
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     cursorShape: cellDelegate.opensSam || cellDelegate.isDerivationLink || cellDelegate.opensDerivationGraph ? Qt.PointingHandCursor : Qt.ArrowCursor

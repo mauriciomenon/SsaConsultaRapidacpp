@@ -966,8 +966,8 @@ if(SSA_BUILD_TESTS)
                        PROPERTIES LABELS "presentation;prefs" TIMEOUT 15)
 
   add_executable(ssa_qt_filter_panel_tests tests/smoke/FilterPanelSmokeTest.cpp)
-  target_link_libraries(ssa_qt_filter_panel_tests PRIVATE ssa_presentation
-                                                          ssa_query Qt6::Test)
+  target_link_libraries(ssa_qt_filter_panel_tests
+                       PRIVATE ssa_presentation ssa_infra ssa_query Qt6::Test)
   add_test(NAME ssa_qt_filter_panel_tests COMMAND ssa_qt_filter_panel_tests)
   set_tests_properties(ssa_qt_filter_panel_tests
                        PROPERTIES LABELS "presentation;search" TIMEOUT 30)

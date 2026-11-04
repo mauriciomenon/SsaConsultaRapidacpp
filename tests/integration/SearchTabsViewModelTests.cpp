@@ -6,14 +6,18 @@
 #include "presentation/SearchTabsViewModel.h"
 #include "query/SsaQueryService.h"
 
+#include <QCoreApplication>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
+#include <QThreadPool>
 
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
+#include <semaphore>
+#include <thread>
 
 namespace {
     using namespace ssa::tests::presentation_smoke;
@@ -146,6 +150,60 @@ class SearchTabsViewModelTests final : public QObject {
     Q_OBJECT
 
   private slots:
+    void application_shutdown_waits_for_an_orphaned_query() {
+        auto gate = std::make_shared<QueryGate>();
+        const auto releaseQueries = qScopeGuard([gate] { gate->release(); });
+        std::binary_semaphore shutdownStarted{0};
+        std::binary_semaphore observerReached{0};
+        std::binary_semaphore helperReady{0};
+        QObject observer;
+        connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, &observer,
+                [&] { shutdownStarted.release(); });
+        auto port = std::make_shared<GatedBrowse>(std::make_shared<FakeRepository>(), gate);
+        const std::weak_ptr<ssa::ports::ISsaBrowsePort> workerPort = port;
+        auto browse = std::make_unique<ssa::presentation::BrowseViewModel>(port);
+        port.reset();
+        browse->search()->setText("orphaned");
+        browse->load();
+        QTRY_VERIFY(gate->hasStarted("orphaned"));
+        browse.reset();
+        QVERIFY(!workerPort.expired());
+        bool workerAliveAtShutdownEnd = true;
+        connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, &observer, [&] {
+            workerAliveAtShutdownEnd = !workerPort.expired();
+            observerReached.release();
+        });
+        std::atomic_bool receivedShutdown{false};
+        std::jthread releaseWorker([&] {
+            helperReady.release();
+            if (shutdownStarted.try_acquire_for(std::chrono::seconds{2})) {
+                receivedShutdown = true;
+                // A waiting shutdown cannot reach its final observer until this worker exits.
+                static_cast<void>(observerReached.try_acquire_for(std::chrono::seconds{1}));
+            }
+            gate->release();
+        });
+        helperReady.acquire();
+        const bool invoked = QMetaObject::invokeMethod(QCoreApplication::instance(), "aboutToQuit",
+                                                       Qt::DirectConnection);
+        releaseWorker.join();
+        QVERIFY(invoked);
+        QVERIFY(receivedShutdown);
+        QVERIFY(!workerAliveAtShutdownEnd);
+    }
+
+    void latest_request_starts_with_two_global_workers() {
+        auto* pool = QThreadPool::globalInstance();
+        pool->waitForDone();
+        const auto originalLimit = pool->maxThreadCount();
+        const auto restorePool = qScopeGuard([pool, originalLimit] {
+            pool->waitForDone();
+            pool->setMaxThreadCount(originalLimit);
+        });
+        pool->setMaxThreadCount(2);
+        tabs_run_independently_and_latest_request_wins();
+    }
+
     void freeze_requires_a_successfully_published_result() {
         Fixture fixture;
         QVERIFY(!fixture.tabs.canFreeze());

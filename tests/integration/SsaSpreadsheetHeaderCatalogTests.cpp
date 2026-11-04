@@ -9,6 +9,73 @@
 #include <string_view>
 #include <utility>
 
+TEST_CASE("A1 mapper guarantees a raw primary number before either diagnostic path", "[A1]") {
+    using namespace ssa::infra::importing;
+    SpreadsheetTable table;
+    table.sheetName = "Primary number";
+    SECTION("a related number alone is rejected before mapping rows") {
+        table.headerRow = {"numero_ssa_relacionada_1", "descricao_ssa", "data_cadastro"};
+        table.rows = {{"202690001", "Description", "2026-11-04"}};
+        const auto batch = SsaSpreadsheetMapper::map(table);
+        REQUIRE(batch.mappingStatus == SpreadsheetMappingStatus::RequiredColumnsMissing);
+        REQUIRE(batch.rows.empty());
+        REQUIRE(batch.invalidNumberWarnings.empty());
+        REQUIRE(batch.skippedPayloadWarnings.empty());
+    }
+    SECTION("the first repeated number owns the primary slot") {
+        table.headerRow = {"Numero SSA", "Numero SSA", "descricao_ssa", "data_cadastro"};
+        table.rows = {{"bad-primary", "202690001", "Description", "2026-11-04"}};
+        const auto batch = SsaSpreadsheetMapper::map(table);
+        REQUIRE(batch.mappingStatus == SpreadsheetMappingStatus::Mapped);
+        REQUIRE(batch.rows.empty());
+        REQUIRE(batch.invalidNumberRows == 1);
+        REQUIRE(batch.invalidNumberWarnings.size() == 1);
+        REQUIRE(batch.invalidNumberWarnings.front().find("numero_ssa='bad-primary'") !=
+                std::string::npos);
+    }
+    SECTION("short rows still create the missing raw number for both warnings") {
+        table.headerRow = {"setor_executor", "descricao_ssa", "data_cadastro", "numero_ssa"};
+        table.rows = {{"IEE3"}, {"IEE3", "Description"}};
+        table.rawRows = {{{RawCell::Kind::String, "IEE3"}},
+                         {{RawCell::Kind::String, "IEE3"}, {RawCell::Kind::String, "Description"}}};
+        const auto batch = SsaSpreadsheetMapper::map(table);
+        REQUIRE(batch.mappingStatus == SpreadsheetMappingStatus::Mapped);
+        REQUIRE(batch.skippedRows == 2);
+        REQUIRE(batch.invalidNumberRows == 1);
+        REQUIRE(batch.skippedPayloadWarnings.size() == 1);
+        REQUIRE(batch.invalidNumberWarnings.size() == 1);
+        REQUIRE(batch.skippedPayloadWarnings.front().find("numero_ssa=''") != std::string::npos);
+        REQUIRE(batch.invalidNumberWarnings.front().find("numero_ssa=''") != std::string::npos);
+    }
+}
+
+TEST_CASE("Q10 mapper bounds large diagnostic values without changing originals", "[Q10]") {
+    using namespace ssa::infra::importing;
+    SpreadsheetTable table;
+    table.sheetName = "Large";
+    table.headerRow = {"numero_ssa", "descricao_ssa", "data_cadastro", "desde"};
+    const std::string huge(1024 * 1024, 'x');
+    table.rows = {{huge, "Invalid number", "2026-11-04", ""},
+                  {"202690200", "Kept", "2026-11-04", huge}};
+    const auto batch = SsaSpreadsheetMapper::map(table);
+    REQUIRE(batch.invalidNumberRows == 1);
+    REQUIRE(batch.invalidNumberWarnings.size() == 1);
+    REQUIRE(batch.invalidNumberWarnings.front().size() < 2048);
+    REQUIRE(batch.invalidNumberWarnings.front().find("[truncated]") != std::string::npos);
+    REQUIRE(batch.rows.size() == 1);
+    REQUIRE(batch.rows.front().at("valores_originais").find(huge) != std::string::npos);
+    bool sawDateWarning = false;
+    for (const auto& [key, warnings] : batch.invalidFieldWarnings) {
+        if (key == "desde") {
+            REQUIRE(warnings.size() == 1);
+            REQUIRE(warnings.front().size() < 2048);
+            REQUIRE(warnings.front().find("[truncated]") != std::string::npos);
+            sawDateWarning = true;
+        }
+    }
+    REQUIRE(sawDateWarning);
+}
+
 TEST_CASE("P13 mapper keeps literal text and records invalid typed originals") {
     using namespace ssa::infra::importing;
     for (const auto* text : {"-", "NA", "N/A", "n/a", "NULL", "None", "nan", "inf", "<NA>", "#NA",
@@ -497,8 +564,9 @@ TEST_CASE("SSA status filter contracts live in the domain catalog") {
     REQUIRE(ssa::domain::ColumnCatalog::statusDescription("ALE") ==
             "Aguardando Liberacao do Equipamento");
     REQUIRE(ssa::domain::ColumnCatalog::statusDescription("XYZ").empty());
+    // Python DEC-02, filter_domain_rules.py:20
     REQUIRE(ssa::domain::ColumnCatalog::downloadableStatusFilterExpression() ==
-            "!SAD,!SCA,!SES,!STE");
+            "!SCA,!SCC,!SES,!STE");
 }
 
 TEST_CASE("SSA spreadsheet mapper rejects an overflowing repeated header family") {

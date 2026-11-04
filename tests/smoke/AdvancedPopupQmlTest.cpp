@@ -470,6 +470,219 @@ namespace {
                                     "SsaConsultaRapida", 1, 0, "FilterTabButton") >= 0);
         }
 
+        void macro_grid_geometry_data() {
+            QTest::addColumn<int>("paneWidth");
+            QTest::addColumn<bool>("showReport");
+            QTest::addColumn<bool>("graphOnly");
+            for (const int width : {1180, 1330, 1580}) {
+                QTest::newRow(qPrintable(QStringLiteral("compact-%1").arg(width)))
+                    << width << false << false;
+                QTest::newRow(qPrintable(QStringLiteral("report-%1").arg(width)))
+                    << width << true << false;
+                QTest::newRow(qPrintable(QStringLiteral("graph-%1").arg(width)))
+                    << width << true << true;
+            }
+        }
+
+        void macro_grid_geometry() {
+            QFETCH(int, paneWidth);
+            QFETCH(bool, showReport);
+            QFETCH(bool, graphOnly);
+            auto repository = std::make_shared<CountingRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            ssa::presentation::FilterPanelViewModel filters(service);
+            QQmlEngine engine;
+            engine.rootContext()->setContextProperty(QStringLiteral("testFilterViewModel"),
+                                                     &filters);
+            QQmlComponent component(&engine);
+            component.setData(R"QML(
+                import QtQuick
+                import SsaConsultaRapida
+                import "." as LocalComponents
+                Item {
+                    id: harness
+                    width: 1600
+                    height: 330
+                    property bool showReport: false
+                    property bool graphOnly: false
+                    QtObject {
+                        id: macroModel
+                        property var options: []
+                        property string selectedMacro: ""
+                        property string reportTitle: harness.showReport ? "Report" : ""
+                        property string reportText: harness.showReport ? "4 linhas a..." : ""
+                        property var reportRows: harness.showReport ? [
+                            {group: "A", week: "202645", person: "One", count: 1},
+                            {group: "A", week: "202645", person: "Two", count: 2},
+                            {group: "B", week: "202645", person: "Three", count: 3},
+                            {group: "B", week: "202645", person: "Four", count: 4}
+                        ] : []
+                        property var reportChart: ({categories: [], series: [], available: false,
+                                                    subtitle: "", qualityText: ""})
+                        property bool reportGraphOnly: harness.graphOnly
+                        property bool reportLoading: false
+                        property string reportError: ""
+                    }
+                    QtObject {
+                        id: advancedState
+                        property var text: testFilterViewModel.advanced.text
+                        property var derivation: testFilterViewModel.advanced.derivation
+                        property var week: testFilterViewModel.advanced.week
+                        property var macro: macroModel
+                    }
+                    LocalComponents.AdvancedFilterPanel {
+                        anchors.fill: parent
+                        filterViewModel: testFilterViewModel
+                        advanced: advancedState
+                    }
+                }
+            )QML",
+                              QUrl::fromLocalFile(repositoryRoot().filePath(
+                                  "app/desktop/qml/components/Round2LayoutHarness.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            std::unique_ptr<QObject> harness(component.createWithInitialProperties(
+                {{"showReport", showReport}, {"graphOnly", graphOnly}}));
+            QVERIFY2(harness != nullptr, qPrintable(component.errorString()));
+            auto* item = qobject_cast<QQuickItem*>(harness.get());
+            QVERIFY(item != nullptr);
+            QQuickWindow window;
+            window.setGeometry(0, 0, 1600, 330);
+            item->setParentItem(window.contentItem());
+            window.show();
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            item->setWidth(paneWidth);
+            window.resize(paneWidth, 330);
+            QSignalSpy frames(&window, &QQuickWindow::frameSwapped);
+            window.requestUpdate();
+            QTRY_VERIFY_WITH_TIMEOUT(!frames.isEmpty(), 1000);
+
+            auto* summary =
+                findQuickItemByProperty(item, "objectName", QStringLiteral("macroReportSummary"));
+            QVERIFY(summary != nullptr);
+            auto* macroCard = summary->parentItem();
+            while (macroCard != nullptr && !macroCard->property("cardHeight").isValid()) {
+                macroCard = macroCard->parentItem();
+            }
+            QVERIFY(macroCard != nullptr);
+            auto* grid = macroCard->parentItem()->parentItem();
+            QVERIFY(grid != nullptr);
+            auto* combo =
+                findQuickItemByProperty(macroCard, "displayText", QStringLiteral("Macro"));
+            auto* clear = findQuickItemByProperty(macroCard, "text", QStringLiteral("x"));
+            QVERIFY(combo != nullptr);
+            QVERIFY(clear != nullptr);
+            QStringList violations;
+            std::vector<QQuickItem*> cards;
+            for (auto* card : macroCard->parentItem()->childItems()) {
+                if (!card->property("cardHeight").isValid()) {
+                    continue;
+                }
+                cards.push_back(card);
+                const auto position = card->mapToItem(grid, QPointF{});
+                qInfo() << "LAYOUT" << paneWidth << "report" << showReport << "graph" << graphOnly
+                        << "card" << cards.size() - 1 << "x/y" << position << "size" << card->size()
+                        << "gridHeight" << grid->height();
+                if (position.x() < -0.5 || position.y() < -0.5 ||
+                    position.x() + card->width() > grid->width() + 0.5 ||
+                    position.y() + card->height() > grid->height() + 0.5) {
+                    violations << QStringLiteral("card %1 outside grid").arg(cards.size() - 1);
+                }
+                for (const auto* previous : cards) {
+                    if (std::abs(previous->y() - card->y()) < 0.5 &&
+                        std::abs(previous->height() - card->height()) > 0.5) {
+                        violations
+                            << QStringLiteral("different card heights in row y=%1").arg(card->y());
+                    }
+                }
+            }
+            QVERIFY(cards.size() > 10);
+            for (const auto* control : {combo, clear}) {
+                const auto position = control->mapToItem(macroCard, QPointF{});
+                qInfo() << "MACRO_CONTROL" << paneWidth << "position" << position << "size"
+                        << control->size() << "cardSize" << macroCard->size();
+                if (position.x() < 0 || position.y() < 0 ||
+                    position.x() + control->width() > macroCard->width() + 0.5 ||
+                    position.y() + control->height() > macroCard->height() + 0.5) {
+                    violations << QStringLiteral("macro control outside its card");
+                }
+            }
+            std::vector<std::pair<qreal, qreal>> rowTitleTops;
+            for (const auto* text : {"Setor emissor", "Setor executor", "Situacao",
+                                     "Situacao parcial", "Macro", "Reprogramacoes", "Derivacao"}) {
+                auto* label = findQuickItemByProperty(grid, "text", QString::fromLatin1(text));
+                QVERIFY2(label != nullptr, text);
+                const auto top = label->mapToItem(grid, QPointF{}).y();
+                const auto panelTop = label->mapToItem(item, QPointF{}).y();
+                auto* labelCard = label->parentItem();
+                while (labelCard != nullptr && !labelCard->property("cardHeight").isValid()) {
+                    labelCard = labelCard->parentItem();
+                }
+                QVERIFY(labelCard != nullptr);
+                qInfo() << "LABEL" << text << "gridTop" << top << "panelTop" << panelTop << "height"
+                        << label->height() << "cardTop"
+                        << label->mapToItem(labelCard, QPointF{}).y();
+                if (top < -0.5 || panelTop < -0.5 || top + label->height() > grid->height() + 0.5) {
+                    violations << QStringLiteral("label outside grid: %1").arg(text);
+                }
+                if ((!showReport || graphOnly) &&
+                    panelTop + label->height() > item->height() + 0.5) {
+                    violations << QStringLiteral("compact label clipped by viewport: %1").arg(text);
+                }
+                for (const auto& [rowY, labelY] : rowTitleTops) {
+                    if (std::abs(rowY - labelCard->y()) < 0.5 && std::abs(labelY - top) > 1.0) {
+                        violations << QStringLiteral("title not aligned in row: %1").arg(text);
+                    }
+                }
+                rowTitleTops.emplace_back(labelCard->y(), top);
+            }
+            if (const auto directory = qEnvironmentVariable("SSA_LAYOUT_SHOTS");
+                !directory.isEmpty()) {
+                const auto image = window.grabWindow();
+                QVERIFY(!image.isNull());
+                const auto mode = graphOnly    ? QStringLiteral("graph")
+                                  : showReport ? QStringLiteral("report")
+                                               : QStringLiteral("compact");
+                QVERIFY(image.save(QDir(directory).filePath(
+                    QStringLiteral("round2-layout-%1-%2.png").arg(paneWidth).arg(mode))));
+            }
+            auto* viewport = grid->parentItem();
+            while (viewport != nullptr && !viewport->property("contentY").isValid()) {
+                viewport = viewport->parentItem();
+            }
+            QVERIFY(viewport != nullptr);
+            QVERIFY(viewport->property("contentHeight").toReal() >= grid->height() - 0.5);
+            if (showReport && !graphOnly) {
+                auto* derivation =
+                    findQuickItemByProperty(grid, "text", QStringLiteral("Derivacao"));
+                QVERIFY(derivation != nullptr);
+                while (!derivation->property("cardHeight").isValid()) {
+                    derivation = derivation->parentItem();
+                    QVERIFY(derivation != nullptr);
+                }
+                QVERIFY(viewport->setProperty(
+                    "contentY", viewport->property("contentHeight").toReal() - viewport->height()));
+                QTRY_VERIFY_WITH_TIMEOUT(derivation->mapToItem(viewport, QPointF{}).y() >= -0.5 &&
+                                             derivation->mapToItem(viewport, QPointF{}).y() +
+                                                     derivation->height() <=
+                                                 viewport->height() + 0.5,
+                                         1000);
+                qInfo() << "SCROLL_BOTTOM" << paneWidth << "contentHeight"
+                        << viewport->property("contentHeight") << "viewportHeight"
+                        << viewport->height() << "contentY" << viewport->property("contentY")
+                        << "derivationTop" << derivation->mapToItem(viewport, QPointF{}).y()
+                        << "derivationHeight" << derivation->height();
+                if (const auto directory = qEnvironmentVariable("SSA_LAYOUT_SHOTS");
+                    !directory.isEmpty()) {
+                    const auto image = window.grabWindow();
+                    QVERIFY(!image.isNull());
+                    QVERIFY(image.save(QDir(directory).filePath(
+                        QStringLiteral("round2-layout-%1-report-bottom.png").arg(paneWidth))));
+                }
+            }
+            QVERIFY2(violations.isEmpty(), qPrintable(violations.join(QStringLiteral("; "))));
+        }
+
         void combo_near_the_window_bottom_opens_upward() {
             QQmlEngine engine;
             QQmlComponent component(&engine);

@@ -3,10 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import SsaConsultaRapida
 
-// Flow-based grid so each cell can carry its own height (the Macro card needs
-// up to 132px for its report table; GridView enforces a uniform cellHeight and
-// cannot host heterogeneous cards). Mirrors the previous GridView cellWidth
-// formula so text filter cards keep their layout.
+// Only the row containing an inline macro report grows; other rows stay compact.
 Item {
     id: root
     required property var filterViewModel
@@ -24,8 +21,13 @@ Item {
     // section is shown: rows, or the loading and error lines before any row.
     readonly property int textCellHeight: 56
     readonly property var macro: root.advanced.macro
-    readonly property bool macroReportShown: root.macro.reportRows.length > 0 || (!root.macro.reportGraphOnly && (root.macro.reportLoading || root.macro.reportError.length > 0))
+    readonly property bool macroReportShown: !root.macro.reportGraphOnly && (root.macro.reportRows.length > 0 || root.macro.reportLoading || root.macro.reportError.length > 0)
     readonly property int macroCellHeight: root.macroReportShown ? 132 : textCellHeight - 4
+
+    function heightForCell(cellIndex) {
+        const columns = root.gridLayout.columns;
+        return Math.floor(cellIndex / columns) === Math.floor(textRepeater.count / columns) ? root.macroCellHeight : root.textCellHeight - 4;
+    }
 
     function prepareSmokeValues(columnKey, values) {
         for (var index = 0; index < gridFlow.children.length; ++index) {
@@ -50,10 +52,12 @@ Item {
 
         // Text filter cards (14 cells: Setor emissor, ..., Situacao parcial).
         Repeater {
+            id: textRepeater
             model: root.textFilters
 
             AdvancedTextFilterCard {
                 id: textDelegate
+                required property int index
                 property var loadedValueOptions: []
                 property bool valueOptionsLoading: false
                 property int loadedMaxValueLength: 0
@@ -73,7 +77,8 @@ Item {
                 }
 
                 cardWidth: root.gridLayout.cardWidth
-                cardHeight: root.textCellHeight - 4
+                cardHeight: root.heightForCell(index)
+                contentHeight: root.textCellHeight - 4 - 2 * padding
                 operatorModes: root.textFilters.operatorModes
                 allValues: loadedValueOptions
                 visibleValues: loadedValueOptions
@@ -132,7 +137,8 @@ Item {
             AdvancedReprogrammingFilterCard {
                 required property int index
                 cardWidth: root.gridLayout.cardWidth
-                cardHeight: root.textCellHeight - 4
+                cardHeight: root.heightForCell(textRepeater.count + 1)
+                contentHeight: root.textCellHeight - 4 - 2 * padding
                 filterViewModel: root.filterViewModel
                 derivation: root.advanced.derivation
                 onApplyRequested: root.applyRequested()
@@ -146,7 +152,8 @@ Item {
             AdvancedWeekEmissionCard {
                 required property int index
                 cardWidth: root.gridLayout.cardWidth
-                cardHeight: root.textCellHeight - 4
+                cardHeight: root.heightForCell(textRepeater.count + 2)
+                contentHeight: root.textCellHeight - 4 - 2 * padding
                 week: root.advanced.week
                 onApplyRequested: root.applyRequested()
             }
@@ -159,7 +166,8 @@ Item {
             AdvancedWeekExecutionCard {
                 required property int index
                 cardWidth: root.gridLayout.cardWidth
-                cardHeight: root.textCellHeight - 4
+                cardHeight: root.heightForCell(textRepeater.count + 3)
+                contentHeight: root.textCellHeight - 4 - 2 * padding
                 week: root.advanced.week
                 onApplyRequested: root.applyRequested()
             }
@@ -172,7 +180,8 @@ Item {
             AdvancedDerivationFilterCard {
                 required property int index
                 cardWidth: root.gridLayout.cardWidth
-                cardHeight: root.textCellHeight - 4
+                cardHeight: root.heightForCell(textRepeater.count + 4)
+                contentHeight: root.textCellHeight - 4 - 2 * padding
                 derivation: root.advanced.derivation
                 onApplyRequested: root.applyRequested()
             }
