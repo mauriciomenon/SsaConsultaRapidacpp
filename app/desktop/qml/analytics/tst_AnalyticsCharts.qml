@@ -402,6 +402,10 @@ TestCase {
         const wide = item.barLabelFit(200, "41", "albertov");
         compare(wide.value, true);
         compare(wide.tag, true);
+        // At the boundary: a badge exactly as wide as the bar fits, one pixel narrower bar does not.
+        const exact = item.badgeWidthFor("41");
+        compare(item.barLabelFit(exact, "41", "").value, true);
+        compare(item.barLabelFit(exact - 1, "41", "").value, false);
         // No tag text never fits: nothing to draw.
         compare(item.barLabelFit(200, "41", "").tag, false);
     }

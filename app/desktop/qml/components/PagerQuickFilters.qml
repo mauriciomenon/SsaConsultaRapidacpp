@@ -107,7 +107,9 @@ RowLayout {
                                 const description = root.filterViewModel.statusDescription(modelData);
                                 return description.length > 0 ? modelData + " - " + description : modelData;
                             }
-                            ToolTip.visible: hovered
+                            // Keyboard focus shows the same tooltip; screen readers get the meaning.
+                            ToolTip.visible: hovered || visualFocus
+                            Accessible.name: statusTitle
                             ToolTip.text: statusTitle + "\n" + (included ? qsTr("Incluindo - clicar exclui") : excluded ? qsTr("Excluindo - clicar remove") : qsTr("Clicar para filtrar"))
 
                             background: Rectangle {

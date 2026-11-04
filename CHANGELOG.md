@@ -6,6 +6,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Adicionado
 
+- Importacao registra no log toda linha descartada sem numero e sem descricao, tambem em abas
+  de eventos, como o Python; o banco nao muda.
+- Siglas de situacao: o significado aparece tambem com foco do teclado e e lido pelo leitor
+  de tela.
 - Importacao avisa, sem erro, quando aparece um setor fora do cadastro SAM (ex. IEE5): um aviso
   por setor no relatorio da importacao; a SSA e importada com o setor como veio.
 - Significado das siglas de situacao no mouse over: os botoes rapidos de situacao e a coluna
