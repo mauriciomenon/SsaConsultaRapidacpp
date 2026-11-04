@@ -415,6 +415,15 @@ endif()
 target_compile_definitions(ssa_consulta_rapida
                            PRIVATE SSA_PROJECT_VERSION="${PROJECT_VERSION}")
 
+# Keep the repository-wide QML lint command available to CI and local validation.
+file(GLOB_RECURSE SSA_QML_SOURCES CONFIGURE_DEPENDS
+     "${CMAKE_CURRENT_SOURCE_DIR}/app/desktop/qml/*.qml")
+add_custom_target(
+  all_qmllint
+  COMMAND Qt6::qmllint -I "$<TARGET_FILE_DIR:ssa_consulta_rapida>" ${SSA_QML_SOURCES}
+  DEPENDS ssa_consulta_rapida
+  VERBATIM)
+
 add_library(
   ssa_cli STATIC
   app/cli/SsaCliController.cpp app/cli/SsaCliDatabasePath.cpp
