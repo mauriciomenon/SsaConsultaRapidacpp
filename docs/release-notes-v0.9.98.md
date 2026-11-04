@@ -40,8 +40,15 @@ para o usuario esta no `CHANGELOG.md`, secao 0.9.98.
 - Erros inesperados em consultas, relatorios, exportacao e preferencias nao fecham o programa.
 - Analises por setor: o solicitante fica no setor emissor (na SMIN, 20 solicitantes em vez de
   81) e a divisao vem do prefixo do setor com qualquer numero (IEEx = SMIN, MELx = SMME,
-  IEQx = SMIE, ILAx = SMIL, MEGx = SMMG). Pendentes ja gravados antes da proxima importacao
-  mantem o solicitante pelo setor executor.
+  IEQx = SMIE, ILAx = SMIL, MEGx = SMMG e as demais areas do Relatorio de Membros de Setores
+  do SAM). Na primeira abertura o historico de estoque antigo (solicitante pelo setor executor)
+  e descartado e recomeca na semana atual; a janela de alerta configurada e mantida.
+- Analise customizada: os presets voltam a so preencher a selecao; o grafico e gerado no botao.
+- Graficos: etiqueta de valor e de pessoa so aparecem quando cabem na barra (sem sobreposicao).
+- Significado das siglas de situacao (STE - Servico Terminado) no mouse over, no foco do teclado
+  e no leitor de tela, nos botoes rapidos e na coluna Situacao.
+- Importacao: aviso, sem erro, de setor fora do cadastro SAM (ex. IEE5); log de linha descartada
+  sem numero e sem descricao tambem em abas de eventos, como o Python.
 
 ## Validacao local (Windows 11 amd64, MSVC, Qt 6.11.2)
 
@@ -57,6 +64,10 @@ para o usuario esta no `CHANGELOG.md`, secao 0.9.98.
 - Pesquisas em abas e novo Resumo (2026-11-03): suite Debug 883/884 (o unico timeout e de
   ambiente, P44); tela real por UI Automation numa copia do banco real (importacao nao muda a
   aba "Pesquisa N"; Resumo mostrou 101.283 SSAs antes e 101.439 depois, 156 novas).
+- Slices de 2026-11-03 tarde (`6ebb192`..`76d978e`): analises 111/111, importacao 424/424,
+  graficos QML 23/23, popup QML 44/44, janela de analises 53/53 (rodados direto, P44). Copia do
+  banco real: SMIN de 79-82 para 20 solicitantes. Sem pacote novo para esses commits.
+- PR GitHub #10 e MR GitLab !1 (`rev` -> `master`) abertos em 2026-11-03.
 
 ## Pacote de teste gerado (nao publicado)
 

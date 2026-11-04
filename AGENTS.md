@@ -21,6 +21,30 @@ Sem acentos/cedilha/emojis/emdash em codigo, chat e mensagens tecnicas.
 - Um pedido de `commit` inclui `git push` e verificacao dos dois provedores
   (`git ls-remote origin` e `git ls-remote gitlab`).
 
+## Regras para agentes delegados (Codex, Devin e outros) - erros ja cometidos
+
+- Nunca reescrever, renomear ou afrouxar um teste existente para fazer o patch passar. Teste
+  existente e contrato: se ele falha, o patch esta errado ou a decisao e do dono. Teste novo
+  vai em TEST_CASE novo.
+- Nunca mudar contadores, avisos (`result.warning`) ou mensagens que testes ja fixam sem dizer
+  no relatorio, com o teste e a linha.
+- Nunca alterar dados originais do banco (colunas vindas do SAM). Tratamento de exibicao vai em
+  coluna/tabela extra ou na leitura.
+- Nunca inventar regra de negocio: iniciais de nome, ordem de sobrenome, mapeamento de setor,
+  descricoes. Usar so a fonte citada no pedido (Python, Relatorio de Membros de Setores do SAM,
+  Manual G05) ou perguntar.
+- Renomear ou remapear nunca muda ordem, destaque ou texto que ja existe (ex. SMIN continua
+  primeira e com a mesma descricao).
+- Comparacoes de codigo (setor, situacao) sem distincao de maiusculas quando a origem pode variar.
+- Migracao de esquema que descarta tabelas deve preservar configuracao do usuario guardada nelas
+  (ex. `warning_window_days`) e ter teste disso.
+- Falha em sandbox (`Access is denied`, certificado, cache bloqueado) nao e resultado de teste:
+  reportar "nao rodou" e nunca concluir causa a partir dela.
+- Sem commit, push, branch, PR ou merge; deixar no working tree. Quem delegou valida build,
+  suite da area (`ctest -L import`, analises, QML) e scanners antes de commitar.
+- Relatorio final com: arquivos, testes novos, comandos rodados com resultado real, e o que
+  nao foi feito. Nunca alegar teste verde sem ter rodado.
+
 ## Objetivo
 
 - Criar e manter uma versao C++/Qt/QML modular da GUI SSA Consulta Rapida.

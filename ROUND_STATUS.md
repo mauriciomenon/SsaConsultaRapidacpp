@@ -50,6 +50,14 @@
 - P47: 26 descricoes de situacao do Python em `ColumnCatalog::statusDescription`;
   `FilterPanelViewModel::statusDescription` para o QML; tooltip nos botoes rapidos
   (`PagerQuickFilters`) e na celula `situacao` da tabela (`SsaTable`, hover so nessa coluna).
+- Commits da tarde (GitHub = GitLab): `6ebb192` divisoes, `6011c3a` presets, `431d2fa` esquema
+  v2, `43bfec9` etiquetas, `6bec831` P47 (ate aqui Fable 5.1); depois, ja no Opus 5.5 por troca
+  de modelo da sessao: `997ae12` janela de alerta preservada na migracao (achado do Codex),
+  `79925ad` P46, `5c462b7` P31, `76d978e` etiqueta na largura desenhada e tooltip por teclado.
+- Codex implementou P46/P31 e revisou o diff; 3 correcoes minhas no trabalho dele (setor em
+  maiusculas, teste existente reescrito, protecao do P31 revisada). Devin nao entregou resultado.
+- **PR GitHub #10** e **MR GitLab !1** abertos (`rev` -> `master`, 276 commits); revisao IA no
+  GitHub pendente. Sem merge, sem tag (P5). Sem pacote de teste para `6ebb192`..`76d978e`.
 
 ## Pesquisas em abas P34 e Resumo da importacao (branch `rev`) - 2026-11-03
 
