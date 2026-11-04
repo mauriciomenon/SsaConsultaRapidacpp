@@ -45,6 +45,19 @@ Sem acentos/cedilha/emojis/emdash em codigo, chat e mensagens tecnicas.
 - Relatorio final com: arquivos, testes novos, comandos rodados com resultado real, e o que
   nao foi feito. Nunca alegar teste verde sem ter rodado.
 
+## Analise estatica sob demanda (CodeQL e Semgrep)
+
+- Disponiveis no Windows do dono; rodar so quando pedido ou ao revisar area de risco, nunca a
+  cada ciclo. Terminal aberto antes de 2026-11-04 precisa ser reaberto (PATH).
+- CodeQL CLI 2.27.4 em `C:\Users\mauri\.local\bin\codeql\`; packs em
+  `C:\Users\mauri\.codeql\packages\codeql\` (`cpp` cobre C/C++/Qt; nao ha pack para QML ou SQL).
+  Uso autorizado pelo dono nos repositorios dele (`mauriciomenon`, inclusive privados, licenca
+  open source). Codigo de terceiros ou do empregador: so Semgrep.
+- Saida em `.clawness/work/` (SARIF/TSV), nunca no Git. Resultado e candidato, nao verdade:
+  triar cada um como REAL (arquivo:linha, cenario, teste) ou falso positivo (motivo), sem
+  supressao nova e sem mexer em workflow.
+- Semgrep: `semgrep scan --config p/c --config p/security-audit --metrics=off`.
+
 ## Objetivo
 
 - Criar e manter uma versao C++/Qt/QML modular da GUI SSA Consulta Rapida.
