@@ -1909,7 +1909,7 @@ namespace ssa::infra::importing {
             }
             fileResult.validRows = validRows;
             const auto logWarnings = [&](const std::vector<std::string>& entries,
-                                         const std::string_view kind) {
+                                         const std::size_t total, const std::string_view kind) {
                 if (entries.empty()) {
                     return;
                 }
@@ -1922,11 +1922,17 @@ namespace ssa::infra::importing {
                     }
                     message << entries[index];
                 }
+                if (entries.size() < total) {
+                    message << "; ... e mais " << (total - entries.size());
+                }
                 qWarning().noquote() << QString::fromStdString(message.str());
             };
-            logWarnings(batch.skippedPayloadWarnings, "linha(s) descartada(s)");
-            logWarnings(batch.invalidNumberWarnings, "linha(s) descartada(s)");
-            logWarnings(batch.missingDateWarnings, "SSA(s) sem data_cadastro");
+            logWarnings(batch.skippedPayloadWarnings, batch.skippedPayloadWarnings.size(),
+                        "linha(s) descartada(s)");
+            logWarnings(batch.invalidNumberWarnings, batch.invalidNumberRows,
+                        "linha(s) descartada(s)");
+            logWarnings(batch.missingDateWarnings, batch.invalidDateRows,
+                        "SSA(s) sem data_cadastro");
             for (const auto& sector : batch.newSamSectors) {
                 if (!reportedNewSamSectors.insert(sector).second) {
                     continue;
@@ -1941,10 +1947,12 @@ namespace ssa::infra::importing {
                 }
             }
             std::vector<std::string> invalidFields;
+            std::size_t invalidFieldTotal = 0;
             for (auto& [key, entries] : batch.invalidFieldWarnings) {
+                invalidFieldTotal += entries.size();
                 std::ranges::move(entries, std::back_inserter(invalidFields));
             }
-            logWarnings(invalidFields, "campo(s) invalido(s)");
+            logWarnings(invalidFields, invalidFieldTotal, "campo(s) invalido(s)");
             fileResult.invalidRows = batch.invalidRows;
             fileResult.invalidNumberRows = batch.invalidNumberRows;
             fileResult.invalidDescriptionRows = batch.invalidDescriptionRows;
@@ -2381,6 +2389,16 @@ namespace ssa::infra::importing {
             qWarning().noquote() << "Workflow progress callback failed:" << error.what();
         } catch (...) {
             qWarning() << "Workflow progress callback failed: unknown exception";
+        }
+    }
+
+} // namespace ssa::infra::importing
+ion";
+        }
+    }
+
+} // namespace ssa::infra::importing
+
         }
     }
 

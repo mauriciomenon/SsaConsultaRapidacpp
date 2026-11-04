@@ -573,9 +573,11 @@ namespace ssa::infra::importing {
                                         entry.second.value)
                                         .empty();
                         })) {
-                        batch.skippedPayloadWarnings.push_back(
-                            location + ": numero_ssa=" + pythonRepr(raw.at("numero_ssa")) +
-                            " (numero invalido)");
+                        if (batch.skippedPayloadWarnings.size() < 200) {
+                            batch.skippedPayloadWarnings.push_back(
+                                location + ": numero_ssa=" + pythonRepr(raw.at("numero_ssa")) +
+                                " (numero invalido)");
+                        }
                     }
                 }
                 continue;
@@ -592,9 +594,11 @@ namespace ssa::infra::importing {
                 ++batch.skippedRows;
                 ++batch.invalidRows;
                 ++batch.invalidNumberRows;
-                batch.invalidNumberWarnings.push_back(
-                    location + ": numero_ssa=" + pythonRepr(raw.at("numero_ssa")) +
-                    " (numero invalido)");
+                if (batch.invalidNumberWarnings.size() < 200) {
+                    batch.invalidNumberWarnings.push_back(
+                        location + ": numero_ssa=" + pythonRepr(raw.at("numero_ssa")) +
+                        " (numero invalido)");
+                }
                 continue;
             }
             for (const auto* key : {"setor_emissor", "setor_executor"}) {
@@ -619,8 +623,10 @@ namespace ssa::infra::importing {
             if (valueFor(row, "data_cadastro").empty()) {
                 ++batch.invalidDateRows;
                 if (const auto date = raw.find("data_cadastro"); date != raw.end()) {
-                    batch.missingDateWarnings.push_back(valueFor(row, "numero_ssa") + "=" +
-                                                        pythonRepr(date->second));
+                    if (batch.missingDateWarnings.size() < 200) {
+                        batch.missingDateWarnings.push_back(
+                            valueFor(row, "numero_ssa") + "=" + pythonRepr(date->second));
+                    }
                 }
             }
             if (!metadata.createdTimestamp.empty() &&
@@ -641,7 +647,9 @@ namespace ssa::infra::importing {
                     message += key;
                     message += '=';
                     message += pythonRepr(cell->second);
-                    warnings.push_back(std::move(message));
+                    if (warnings.size() < 200) {
+                        warnings.push_back(std::move(message));
+                    }
                 }
             }
             // Values synthesized without a source column have a missing original.
