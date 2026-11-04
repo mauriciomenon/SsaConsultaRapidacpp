@@ -12677,6 +12677,35 @@ TEST_CASE("P46 import warns once for an unknown SAM sector and keeps the row") {
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
+TEST_CASE("P31 an event-capturing sheet also logs a row without SSA number and description") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto workbook =
+        std::filesystem::path{tempDir.path().toStdString()} / "SSA_03-11-2026_0900AM.xlsx";
+    writeWorkbook(workbook,
+                  row(1, {inlineCell("A1", "numero_ssa"), inlineCell("B1", "descricao_ssa"),
+                          inlineCell("C1", "data_cadastro"), inlineCell("D1", "setor_executor")}) +
+                      row(2, {inlineCell("A2", "202690030"), inlineCell("B2", "Kept"),
+                              inlineCell("C2", "2026-11-03 09:00:00"), inlineCell("D2", "IEE3")}) +
+                      row(3, {inlineCell("D3", "IEE3")}));
+    auto table = ssa::infra::importing::XlsxWorkbookReader::readFirstSheet(workbook);
+    const auto metadata = ssa::infra::importing::SsaSpreadsheetMapper::fileMetadata(table);
+    ssa::domain::SsaEventCapture events;
+
+    const auto mapped = ssa::infra::importing::SsaSpreadsheetMapper::map(std::move(table), metadata,
+                                                                         {}, {}, &events);
+
+    // Same row, same message as a sheet without event capture; ssa_table still skips it.
+    REQUIRE(mapped.rows.size() == 1);
+    REQUIRE(mapped.skippedRows == 1);
+    REQUIRE(mapped.skippedPayloadWarnings.size() == 1);
+    const auto& warning = mapped.skippedPayloadWarnings.front();
+    INFO(warning);
+    REQUIRE(warning.starts_with("aba "));
+    REQUIRE(warning.find(" linha 3: numero_ssa=") != std::string::npos);
+    REQUIRE(warning.ends_with(" (numero invalido)"));
+}
+
 TEST_CASE("spreadsheet import keeps edge rows with null invalid fields and exact warnings") {
     const auto mode = GENERATE("external", "incremental", "full");
     INFO(mode);

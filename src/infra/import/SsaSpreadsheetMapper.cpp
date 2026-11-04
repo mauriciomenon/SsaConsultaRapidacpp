@@ -565,9 +565,9 @@ namespace ssa::infra::importing {
                         return !domain::trimWhitespace(cell).empty();
                     })) {
                     ++batch.skippedRows;
-                    // Capture is resolved only when the event group closes, possibly in a
-                    // later chunk. Do not report a captured continuation as a dropped SSA.
-                    if (!capturesEvents && std::ranges::any_of(raw, [](const auto& entry) {
+                    // Logged in every sheet, as the Python app does; the row is still skipped
+                    // from ssa_table and an event sheet keeps capturing it (P31).
+                    if (std::ranges::any_of(raw, [](const auto& entry) {
                             return entry.second.kind != RawCell::Kind::Missing &&
                                    !domain::SsaImportPolicy::stripPythonWhitespace(
                                         entry.second.value)
