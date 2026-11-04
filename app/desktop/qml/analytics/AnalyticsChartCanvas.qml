@@ -569,7 +569,8 @@ Item {
                     "categoryIndex": categoryIndex,
                     "seriesIndex": seriesIndex
                 });
-                drawBarSegmentLabels(context, x + barWidth / 2, y, bottom, barWidth, seriesIndex, value, root.showValueLabels);
+                // The grouped bar is drawn 2 px narrower than its slot; badges must fit the drawn bar.
+                drawBarSegmentLabels(context, x + barWidth / 2, y, bottom, Math.max(1, barWidth - 2), seriesIndex, value, root.showValueLabels);
             }
         }
     }
