@@ -1073,6 +1073,7 @@ namespace ssa::infra::importing {
         totalSummary.files.reserve(selection.size());
         std::string diagnostic;
         bool warning = false;
+        bool informationalWarningsOnly = true;
         bool anySuccess = false;
         bool anyChange = false;
         bool hadFailure = false;
@@ -1103,6 +1104,9 @@ namespace ssa::infra::importing {
                                              batchResult.diagnostic);
             }
             warning = warning || batchResult.warning;
+            informationalWarningsOnly =
+                informationalWarningsOnly &&
+                (!batchResult.warning || batchResult.informationalWarningOnly);
             anySuccess = anySuccess || batchResult.ok();
             anyChange = anyChange || batchResult.status == ports::WorkflowStatus::Succeeded;
             hadFailure = hadFailure || batchResult.status == ports::WorkflowStatus::Failed;
@@ -1128,10 +1132,12 @@ namespace ssa::infra::importing {
                             : anySuccess ? ports::WorkflowStatus::NoChanges
                                          : ports::WorkflowStatus::Rejected;
         warning = warning || hadFailure || hadRejection;
-        return complete(
-            withSummary({status, batchedImportMessage(totalSummary, completedBatchCount), warning,
-                         std::move(diagnostic)},
-                        totalSummary));
+        ports::WorkflowResult result{status,
+                                     batchedImportMessage(totalSummary, completedBatchCount),
+                                     warning, std::move(diagnostic)};
+        result.informationalWarningOnly =
+            warning && informationalWarningsOnly && !hadFailure && !hadRejection;
+        return complete(withSummary(std::move(result), totalSummary));
     }
 
     ports::WorkflowResult SpreadsheetImportWorkflowPort::importExternalFilesBatch(
@@ -1445,6 +1451,7 @@ namespace ssa::infra::importing {
             }
             if (!result.importSummary) {
                 result.warning = true;
+                result.informationalWarningOnly = false;
                 appendWorkflowDiagnostic(result.diagnostic, "rescan summary unavailable");
                 return result;
             }
@@ -1569,6 +1576,7 @@ namespace ssa::infra::importing {
             if (consolidation.canceled || consolidation.failed > 0 || journalFailures > 0) {
                 result.status = ports::WorkflowStatus::Succeeded;
                 result.warning = true;
+                result.informationalWarningOnly = false;
                 result.message += consolidation.canceled ? " error=consolidation_canceled"
                                                          : " error=consolidation_failed";
                 return result;
@@ -1637,6 +1645,7 @@ namespace ssa::infra::importing {
             }
             if (files.warning || !cleanupDiagnostic.empty()) {
                 result.warning = true;
+                result.informationalWarningOnly = false;
             }
             const auto fileStatus = result.status == ports::WorkflowStatus::Canceled
                                         ? ports::ImportFileStatus::Canceled
@@ -2272,8 +2281,11 @@ namespace ssa::infra::importing {
                 files.warning || files.failedCopies > 0 || files.failedLegacyXls > 0 ||
                     totalSummary.invalidRows > 0 || totalSummary.duplicateRows > 0 ||
                     totalSummary.openAfterTerminalRows > 0 || ignoredUnrecognizedWorkbook ||
-                    partialBatch || derivadasSyncFailed || !reportedNewSamSectors.empty(),
+                    partialBatch || derivadasSyncFailed,
                 std::move(diagnostic)};
+            result.informationalWarningOnly =
+                result.ok() && !result.warning && !reportedNewSamSectors.empty();
+            result.warning = result.warning || !reportedNewSamSectors.empty();
             return withSummary(std::move(result), importSummary);
         }
         if (progress != nullptr) {
@@ -2353,8 +2365,11 @@ namespace ssa::infra::importing {
                 consolidation.failed > 0 || consolidation.canceled || journalFailures > 0 ||
                 totalSummary.invalidRows > 0 || totalSummary.duplicateRows > 0 ||
                 totalSummary.openAfterTerminalRows > 0 || ignoredUnrecognizedWorkbook ||
-                partialBatch || derivadasSyncFailed || !reportedNewSamSectors.empty(),
+                partialBatch || derivadasSyncFailed,
             std::move(diagnostic)};
+        result.informationalWarningOnly =
+            result.ok() && !result.warning && !reportedNewSamSectors.empty();
+        result.warning = result.warning || !reportedNewSamSectors.empty();
         return withSummary(std::move(result), importSummary);
     }
 

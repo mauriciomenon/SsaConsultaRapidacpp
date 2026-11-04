@@ -285,7 +285,8 @@ namespace ssa::infra::importing {
                     ports::ImportExternalFilesRequest importRequest;
                     importRequest.files = request.xlsxFiles;
                     const auto imported = workflow.importExternalFiles(importRequest, stopToken);
-                    if (!imported.ok() || imported.warning) {
+                    if (!imported.ok() ||
+                        (imported.warning && !imported.informationalWarningOnly)) {
                         const auto canceled = imported.status == ports::WorkflowStatus::Canceled ||
                                               stopToken.stop_requested();
                         auto diagnostic = imported.message;

@@ -1108,6 +1108,27 @@ namespace {
             QVERIFY(result.diagnostic.find("cleanup") != std::string::npos);
         }
 
+        void service_cleanup_failure_revokes_informational_warning_classification() {
+            auto samPort = std::make_shared<FakeSamPort>();
+            auto importPort = std::make_shared<CapturingImportPort>();
+            samPort->nextResult = {ssa::ports::WorkflowStatus::Succeeded,
+                                   "complete",
+                                   {{"report.xlsx", "IEE3", 1, 1, 0}}};
+            samPort->discardSucceeds = false;
+            importPort->nextResult.warning = true;
+            importPort->nextResult.informationalWarningOnly = true;
+            const ssa::application::SsaWorkflowService service(importPort, nullptr, nullptr,
+                                                               nullptr, samPort, importPort);
+
+            const auto result = service.refreshSam({});
+
+            QVERIFY(result.ok());
+            QVERIFY(result.warning);
+            QVERIFY(!result.informationalWarningOnly);
+            QVERIFY(result.diagnostic.find("cleanup") != std::string::npos);
+            QCOMPARE(samPort->discardCalls, 1);
+        }
+
         void service_preserves_failed_and_canceled_results_when_cleanup_fails() {
             for (const auto status :
                  {ssa::ports::WorkflowStatus::Failed, ssa::ports::WorkflowStatus::Canceled}) {

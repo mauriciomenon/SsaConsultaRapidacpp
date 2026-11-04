@@ -12624,6 +12624,66 @@ TEST_CASE(
             std::vector<std::string>{"aba Fields linha 2 semana_cadastro='abc\\n\\t'"});
 }
 
+TEST_CASE("C1 initial setup accepts informational sector warnings across batches", "[C1]") {
+    QTemporaryDir temporary;
+    REQUIRE(temporary.isValid());
+    const auto root = ssa::qt::toFileSystemPath(temporary.path());
+    const auto project = root / "project";
+    const auto count = GENERATE(1, 65);
+    std::vector<std::filesystem::path> files;
+    for (int index = 0; index < count; ++index) {
+        const auto file = root / ("SSA_" + std::to_string(index) + ".xlsx");
+        writeWorkbook(
+            file, row(1, {inlineCell("A1", "numero_ssa"), inlineCell("B1", "descricao_ssa"),
+                          inlineCell("C1", "data_cadastro"), inlineCell("D1", "setor_executor")}) +
+                      row(2, {inlineCell("A2", std::to_string(202690100 + index)),
+                              inlineCell("B2", "New sector"), inlineCell("C2", "2026-11-03"),
+                              inlineCell("D2", "IEE5")}));
+        files.push_back(file);
+    }
+    ssa::infra::importing::DataSetupPort port(ssa::platform::publishFileExclusively);
+    const auto result = port.execute({.action = ssa::ports::DataSetupAction::ImportXlsx,
+                                      .projectRoot = project,
+                                      .xlsxFiles = files});
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(result.ok);
+    ssa::infra::sqlite::SqliteConnection database(project / "data" / "ssas.db",
+                                                  ssa::infra::sqlite::SqliteOpenMode::ReadOnly);
+    REQUIRE(scalarInt(database.handle(),
+                      "SELECT COUNT(*) FROM ssa_table WHERE setor_executor='IEE5'") == count);
+    for (const auto& file : files) {
+        REQUIRE(std::filesystem::exists(file));
+        REQUIRE(
+            std::filesystem::exists(project / "docs_entrada" / "processadas" / file.filename()));
+    }
+}
+
+TEST_CASE("C1 initial setup still rejects data loss with a new sector", "[C1]") {
+    QTemporaryDir temporary;
+    REQUIRE(temporary.isValid());
+    const auto root = ssa::qt::toFileSystemPath(temporary.path());
+    const auto file = root / "SSA_03-11-2026_0800AM.xlsx";
+    const auto invalidNumber = GENERATE("invalid", "202690100");
+    writeWorkbook(file,
+                  row(1, {inlineCell("A1", "numero_ssa"), inlineCell("B1", "descricao_ssa"),
+                          inlineCell("C1", "data_cadastro"), inlineCell("D1", "setor_executor")}) +
+                      row(2, {inlineCell("A2", "202690100"), inlineCell("B2", "New sector"),
+                              inlineCell("C2", "2026-11-03"), inlineCell("D2", "IEE5")}) +
+                      row(3, {inlineCell("A3", invalidNumber), inlineCell("B3", "Lost row"),
+                              inlineCell("C3", "2026-11-03"), inlineCell("D3", "IEE5")}));
+    ssa::infra::importing::DataSetupPort port(ssa::platform::publishFileExclusively);
+    const auto project = root / "project";
+    const auto result = port.execute({.action = ssa::ports::DataSetupAction::ImportXlsx,
+                                      .projectRoot = project,
+                                      .xlsxFiles = {file}});
+    REQUIRE_FALSE(result.ok);
+    REQUIRE_FALSE(std::filesystem::exists(project / "data" / "ssas.db"));
+    REQUIRE_FALSE(
+        std::filesystem::exists(project / "docs_entrada" / "processadas" / file.filename()));
+    REQUIRE(std::filesystem::exists(file));
+}
+
 TEST_CASE("P46 import warns once for an unknown SAM sector and keeps the row") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
