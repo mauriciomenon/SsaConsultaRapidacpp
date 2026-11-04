@@ -16,7 +16,7 @@ historicas ficam como registro; status so nesta tabela.
 | ID | Prazo | Item | Tipo | Status | Evidencia/onde |
 |---|---|---|---|---|---|
 | P28 | curto | Busca pela CLI: o processo encerra antes de montar o indice FTS5, entao a CLI usa sempre o LIKE (resultado correto, mais lento) | produto | ABERTO | P10; a GUI monta o indice |
-| P31 | curto | Log de linha descartada sem numero e sem descricao so sai em aba que nao captura eventos (o Python loga sempre; banco igual) | produto | ABERTO | residuo do P14; `SsaSpreadsheetMapper.cpp` (capturesEvents) |
+| P31 | curto | Log de linha descartada sem numero e sem descricao so sai em aba que nao captura eventos (o Python loga sempre; banco igual) | produto | FEITO | [P31] 2026-11-03: log em toda aba; Catch2 com captura de eventos; suite import 424/424 |
 | P32 | curto | `ssa_qml_help_about_tests` levou 50 s de 60 s com a CPU saturada | teste | ABERTO | suite 2026-11-02 |
 | P46 | curto | Importacao avisa (sem erro) setor fora do cadastro SAM, ex. IEE5/IEE6 novos; divisao ja segue pelo prefixo | produto | FEITO | [P46] 2026-11-03: aviso por setor no relatorio (canal Warning existente); Catch2 IEE5 avisa uma vez, MEL0 nao; suite import 424/424 |
 | P47 | curto | Mouse over na sigla de situacao (STE, SAS...) mostra o significado, como no Python | produto | FEITO | [P47] 2026-11-03: 26 descricoes do Python em `ColumnCatalog` (`statusDescription`); tooltip nos botoes rapidos e na celula `situacao` da tabela |
