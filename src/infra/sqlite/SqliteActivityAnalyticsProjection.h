@@ -40,11 +40,12 @@ namespace ssa::infra::sqlite {
         // <dir>/<stem>.analytics.db for <dir>/<stem>.db.
         [[nodiscard]] static std::filesystem::path sidecarPath(const std::filesystem::path& dbPath);
 
-        // Attaches the sidecar of the main database file as "analytics", creating an empty one
-        // when missing. Must run outside a transaction; ATTACH reads the main schema, so it
-        // waits on a locked database like any other statement.
+        // Attaches the sidecar of the main database file as "analytics". When createIfMissing is
+        // false, a missing sidecar is represented by an empty in-memory schema. Must run outside
+        // a transaction; ATTACH reads the main schema, so it waits on a locked database.
         static void attachSidecar(sqlite3* db,
-                                  const std::atomic_bool* busyCancellationObserved = nullptr);
+                                  const std::atomic_bool* busyCancellationObserved = nullptr,
+                                  bool createIfMissing = false);
 
         // Moves the analytics tables an older build kept in main into the attached sidecar,
         // replacing whatever the sidecar held: main was the authoritative copy until now.

@@ -301,7 +301,7 @@ namespace ssa::infra::sqlite {
         SqliteBusyHandler busy(connection.handle(), stopToken);
         SqliteProgressHandler progress(connection.handle(), stopToken);
         SqliteActivityAnalyticsProjection::attachSidecar(connection.handle(),
-                                                         busy.cancellationObserved());
+                                                         busy.cancellationObserved(), true);
         SqliteWriteTransaction transaction(connection.handle(), busy.cancellationObserved());
         SqliteActivityAnalyticsProjection::moveTablesOutOfMain(connection.handle(),
                                                                busy.cancellationObserved());

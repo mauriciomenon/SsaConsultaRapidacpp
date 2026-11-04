@@ -355,17 +355,19 @@ namespace ssa::infra::sqlite {
     }
 
     void SqliteActivityAnalyticsProjection::attachSidecar(
-        sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
+        sqlite3* db, const std::atomic_bool* busyCancellationObserved,
+        const bool createIfMissing) {
         const char* mainFile = sqlite3_db_filename(db, "main");
         if (mainFile == nullptr || *mainFile == '\0') {
             throw std::invalid_argument("activity analytics requires a database file");
         }
         const auto sidecar = sidecarPath(qt::toFileSystemPath(QString::fromUtf8(mainFile)));
-        if (!std::filesystem::exists(sidecar)) {
+        const bool missing = !std::filesystem::exists(sidecar);
+        if (missing && createIfMissing) {
             const SqliteConnection created(sidecar, SqliteOpenMode::ReadWriteCreate);
         }
         SqliteStatement attach(db, "ATTACH DATABASE ? AS analytics", busyCancellationObserved);
-        attach.bindTextOneBased(1, qt::toUtf8(sidecar));
+        attach.bindTextOneBased(1, missing ? ":memory:" : qt::toUtf8(sidecar));
         attach.executeAndReset();
     }
 

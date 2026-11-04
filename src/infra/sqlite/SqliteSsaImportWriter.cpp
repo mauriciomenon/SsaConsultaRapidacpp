@@ -782,7 +782,7 @@ namespace ssa::infra::sqlite {
             }
         }
         SqliteConnection connection(databasePath, SqliteOpenMode::ReadWriteCreate, sqliteBusyWait);
-        SqliteActivityAnalyticsProjection::attachSidecar(connection.handle());
+        SqliteActivityAnalyticsProjection::attachSidecar(connection.handle(), nullptr, true);
         SqliteWriteTransaction transaction(connection.handle());
         ensureSchemaTables(connection.handle(), tableName, columns, nullptr);
         bootstrapSchema(connection.handle(), tableName, columns, nullptr);
