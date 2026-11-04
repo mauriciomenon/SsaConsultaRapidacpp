@@ -117,7 +117,7 @@ if [[ -z "${version}" ]]; then
   echo "Could not read project version from ${repo_root}/CMakeLists.txt." >&2
   exit 1
 fi
-build_dir="${repo_root}/build/${preset}"
+build_dir="${repo_root}/build/Darwin/native/${preset}"
 repo_name="$(package_repo_name "${repo_root}")"
 artifact_name="${repo_name}-macos-${arch}-${version}"
 artifact_root="${dist_root}/${artifact_name}"

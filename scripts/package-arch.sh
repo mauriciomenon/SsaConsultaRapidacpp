@@ -141,7 +141,7 @@ if [[ "$(id -u)" -eq 0 ]]; then
     bash -lc "cd $(printf '%q' "${repo_root}") && bash $(printf '%q' "${BASH_SOURCE[0]}") \${SSA_REEXEC_ARGS}"
 fi
 
-build_dir="${repo_root}/build/${preset}"
+build_dir="${repo_root}/build/Linux/native/${preset}"
 artifact_name="ssa_consulta_rapida-${version}-${arch}-linux"
 artifact_root="${dist_root}/${artifact_name}"
 pkg_path="${dist_root}/${artifact_name}.pkg.tar.zst"

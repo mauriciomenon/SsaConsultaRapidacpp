@@ -40,7 +40,7 @@ case "${preset}" in
     ;;
 esac
 
-build_dir="${repo_root}/build/${preset}"
+build_dir="${repo_root}/build/Darwin/native/${preset}"
 rm -rf "${build_dir}"
 "${repo_root}/tools/configure-dev.sh" "${preset}"
 (cd "${repo_root}" && cmake --build "${build_dir}")
