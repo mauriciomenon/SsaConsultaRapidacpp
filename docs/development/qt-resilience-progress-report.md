@@ -1,3 +1,5 @@
+PARCIAL
+
 # Qt resilience and workflow progress delivery
 
 Date: 2026-11-02. Request: Parts A and B on rev, baseline HEAD 38ba8a3.
