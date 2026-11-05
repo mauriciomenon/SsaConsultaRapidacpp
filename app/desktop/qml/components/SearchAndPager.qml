@@ -12,10 +12,12 @@ Rectangle {
     property string density: "normal"
     property string currentWeekText: ""
     property string ssaCountText: ""
+    property bool newSearchEnabled: false
     property bool importEnabled: true
     property bool preferencesEnabled: true
     readonly property var filterViewModel: viewModel.filters
     readonly property int compactControlHeight: Theme.densityValue(root.density, 24, 28, 32)
+    signal newSearchRequested
     signal importRequested
     signal preferencesRequested
     signal themeDialogRequested
@@ -171,8 +173,24 @@ Rectangle {
                 }
             }
             ActionButton {
+                objectName: "mainNewSearchTabButton"
+                Layout.leftMargin: 4
+                Layout.minimumWidth: implicitWidth
+                text: "+"
+                enabled: root.newSearchEnabled
+                padding: 8
+                font.pixelSize: Theme.fontSizeLabel
+                implicitWidth: 32
+                implicitHeight: root.compactControlHeight
+                Accessible.name: "Abrir pesquisa em nova aba"
+                ToolTip.visible: hovered
+                ToolTip.text: "Abrir a pesquisa atual em uma nova aba."
+                ToolTip.delay: 400
+                onClicked: root.newSearchRequested()
+            }
+            ActionButton {
                 objectName: "mainImportXlsxButton"
-                Layout.leftMargin: 40
+                Layout.leftMargin: 4
                 text: "Importar XLSX"
                 enabled: root.importEnabled
                 padding: 8
