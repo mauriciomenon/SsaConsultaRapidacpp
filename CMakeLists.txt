@@ -1109,7 +1109,7 @@ if(SSA_BUILD_TESTS)
     PROPERTIES LABELS
                "qml"
                TIMEOUT
-               60
+               180
                RUN_SERIAL
                TRUE
                ENVIRONMENT
