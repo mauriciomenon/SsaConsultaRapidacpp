@@ -52,6 +52,8 @@ namespace ssa::presentation {
         Q_INVOKABLE void select(int index);
         Q_INVOKABLE void close(int index);
         Q_INVOKABLE void clear();
+        // Shutdown path: closes every tab and stops a capture without waiting for it.
+        void closeAll();
 
       signals:
         void changed();

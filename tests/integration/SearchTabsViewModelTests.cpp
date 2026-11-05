@@ -7,6 +7,7 @@
 #include "query/SsaQueryService.h"
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
@@ -119,6 +120,23 @@ namespace {
         std::shared_ptr<QueryGate> gate;
         std::shared_ptr<ssa::ports::ISsaBrowsePort> detailsPort;
         mutable std::weak_ptr<ssa::ports::ISsaBrowsePort> lastBrowse;
+    };
+
+    // Capture whose worker is held until released.
+    class HeldCapture final : public ssa::ports::IFrozenSearchPort {
+      public:
+        ssa::ports::FrozenSearchSnapshot capture(const ssa::domain::SsaPageRequest& request,
+                                                 std::stop_token token) const override {
+            {
+                std::unique_lock lock(gate->mutex);
+                gate->started.push_back("capture");
+                gate->ready.notify_all();
+                gate->ready.wait(lock, [this] { return gate->released; });
+            }
+            return inner.capture(request, token);
+        }
+        std::shared_ptr<QueryGate> gate = std::make_shared<QueryGate>();
+        CapturingSnapshot inner;
     };
 
     class CountingSam final : public ssa::ports::ISamRefreshPort {
@@ -411,6 +429,34 @@ class SearchTabsViewModelTests final : public QObject {
         emit model.dataSetup()->replacementStarted();
         QCOMPARE(model.tabs()->entries().size(), 1);
         QCOMPARE(model.tabs()->activeIndex(), 0);
+    }
+
+    void close_all_returns_while_a_capture_is_still_running() {
+        // P49: shutdown must not freeze the GUI waiting for a slow capture.
+        auto held = std::make_shared<HeldCapture>();
+        auto service =
+            std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+        ssa::presentation::BrowseViewModel live{service};
+        ssa::presentation::ColumnSettingsModel columns;
+        ssa::presentation::MainColumnFlowCoordinator columnFlow{live, columns, {}, {}};
+        ssa::presentation::SearchTabsViewModel tabs{live, columns, columnFlow, held};
+        // Declared after tabs, so a failed check releases the worker before tabs waits for it.
+        const auto releaseCapture = qScopeGuard([held] { held->gate->release(); });
+        live.load();
+        QTRY_VERIFY(tabs.canFreeze());
+        tabs.freeze();
+        QTRY_VERIFY(held->gate->hasStarted("capture"));
+
+        QElapsedTimer elapsed;
+        elapsed.start();
+        tabs.closeAll();
+        QVERIFY(elapsed.elapsed() < 100);
+        QVERIFY(tabs.capturing());
+
+        held->gate->release();
+        QTRY_VERIFY(!tabs.capturing());
+        QCOMPARE(tabs.entries().size(), 1);
+        QCOMPARE(tabs.activeIndex(), 0);
     }
 
     void more_than_three_frozen_tabs_are_supported() {

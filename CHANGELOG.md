@@ -42,6 +42,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- O programa nao fica mais rodando sem janela depois de fechado. Acontecia quando a janela do
+  relatorio da importacao ja tinha sido aberta: ela recusava o fechamento e cancelava a saida.
+  Vale tambem para a troca de banco e a configuracao de dados. Fechar durante uma consulta
+  cancelada ou uma copia de pesquisa em andamento tambem nao trava mais a janela.
 - "Abrir pesquisa em nova aba" deixava de funcionar quando a pasta temporaria do sistema era
   limpa com o programa aberto. As copias das abas agora ficam em `tmp\` na pasta de dados do
   programa, a pasta e recriada se for apagada, e copias deixadas por um programa fechado a

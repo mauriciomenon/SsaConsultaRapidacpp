@@ -63,6 +63,44 @@ namespace {
         return nullptr;
     }
 
+    // The real Main.qml over fake ports.
+    struct MainWindowHarness {
+        std::shared_ptr<FakeCommands> commands = std::make_shared<FakeCommands>();
+        ssa::presentation::MainViewModel viewModel{
+            std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>()),
+            commands,
+            std::make_shared<FakePreferences>(),
+            nullptr,
+            nullptr,
+            nullptr,
+            nullptr,
+            nullptr,
+            nullptr,
+            nullptr,
+            nullptr,
+            {},
+            true,
+            std::make_shared<FakeFrozenSearchPort>()};
+        SourceQmlUrlInterceptor interceptor;
+        QQmlEngine engine;
+        QString error;
+        std::unique_ptr<QObject> object;
+        QQuickWindow* window = nullptr;
+
+        explicit MainWindowHarness(QVariantMap properties) {
+            engine.addUrlInterceptor(&interceptor);
+            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
+            QQmlComponent component(
+                &engine,
+                QUrl::fromLocalFile(
+                    QDir(QStringLiteral(SSA_SOURCE_DIR)).filePath("app/desktop/qml/Main.qml")));
+            properties.insert(QStringLiteral("mainViewModel"), QVariant::fromValue(&viewModel));
+            object.reset(component.createWithInitialProperties(properties));
+            error = component.errorString();
+            window = qobject_cast<QQuickWindow*>(object.get());
+        }
+    };
+
     class FrozenSearchQmlTest final : public QObject {
         Q_OBJECT
 
@@ -88,31 +126,13 @@ namespace {
 
         void freeze_switch_reset_and_close() {
             QFETCH(QSize, viewport);
-            auto repository = std::make_shared<FakeRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            auto commands = std::make_shared<FakeCommands>();
-            auto preferences = std::make_shared<FakePreferences>();
-            auto snapshots = std::make_shared<FakeFrozenSearchPort>();
-            ssa::presentation::MainViewModel viewModel(service, commands, preferences, nullptr,
-                                                       nullptr, nullptr, nullptr, nullptr, nullptr,
-                                                       nullptr, nullptr, {}, true, snapshots);
-            SourceQmlUrlInterceptor interceptor;
-            QQmlEngine engine;
-            engine.addUrlInterceptor(&interceptor);
-            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
-            QQmlComponent component(
-                &engine,
-                QUrl::fromLocalFile(
-                    QDir(QStringLiteral(SSA_SOURCE_DIR)).filePath("app/desktop/qml/Main.qml")));
-            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-            std::unique_ptr<QObject> object(component.createWithInitialProperties(
-                {{"mainViewModel", QVariant::fromValue(&viewModel)},
-                 {"minimumHeight", 650},
-                 {"width", viewport.width()},
-                 {"height", viewport.height()}}));
-            QVERIFY2(object != nullptr, qPrintable(component.errorString()));
-            auto* window = qobject_cast<QQuickWindow*>(object.get());
-            QVERIFY(window != nullptr);
+            MainWindowHarness harness({{"minimumHeight", 650},
+                                       {"width", viewport.width()},
+                                       {"height", viewport.height()}});
+            QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
+            auto& viewModel = harness.viewModel;
+            const auto& commands = harness.commands;
+            auto* window = harness.window;
             QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 5000);
             auto* bar = window->findChild<QQuickItem*>("frozenSearchTabBar");
             QVERIFY(bar != nullptr);
@@ -196,30 +216,10 @@ namespace {
         }
 
         void toolbar_plus_opens_current_search_in_new_tab() {
-            auto repository = std::make_shared<FakeRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            auto commands = std::make_shared<FakeCommands>();
-            auto preferences = std::make_shared<FakePreferences>();
-            auto snapshots = std::make_shared<FakeFrozenSearchPort>();
-            ssa::presentation::MainViewModel viewModel(service, commands, preferences, nullptr,
-                                                       nullptr, nullptr, nullptr, nullptr, nullptr,
-                                                       nullptr, nullptr, {}, true, snapshots);
-            SourceQmlUrlInterceptor interceptor;
-            QQmlEngine engine;
-            engine.addUrlInterceptor(&interceptor);
-            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
-            QQmlComponent component(
-                &engine,
-                QUrl::fromLocalFile(
-                    QDir(QStringLiteral(SSA_SOURCE_DIR)).filePath("app/desktop/qml/Main.qml")));
-            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-            std::unique_ptr<QObject> object(component.createWithInitialProperties(
-                {{"mainViewModel", QVariant::fromValue(&viewModel)},
-                 {"width", 1180},
-                 {"height", 760}}));
-            QVERIFY2(object != nullptr, qPrintable(component.errorString()));
-            auto* window = qobject_cast<QQuickWindow*>(object.get());
-            QVERIFY(window != nullptr);
+            MainWindowHarness harness({{"width", 1180}, {"height", 760}});
+            QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
+            auto& viewModel = harness.viewModel;
+            auto* window = harness.window;
             QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 5000);
             QTRY_VERIFY_WITH_TIMEOUT(viewModel.tabs()->canFreeze(), 5000);
             viewModel.browse()->search()->setText(QStringLiteral("Pesquisa C1"));
@@ -268,6 +268,63 @@ namespace {
             viewModel.tabs()->close(1);
             QCOMPARE(viewModel.tabs()->entries().size(), 1);
             window->hide();
+        }
+
+        void closing_main_window_exits_even_with_a_hidden_import_report() {
+            MainWindowHarness harness({{"width", 1180}, {"height", 760}});
+            QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(!harness.viewModel.browse()->status()->loading(), 5000);
+            // P49: the import report refuses close (it only hides). Once shown it keeps a
+            // platform window, so QCoreApplication::quit() asks it to close and is cancelled.
+            auto* report = harness.window->findChild<QQuickWindow*>("workflowProgressDialog");
+            QVERIFY(report != nullptr);
+            report->show();
+            QTRY_VERIFY_WITH_TIMEOUT(report->isExposed(), 5000);
+            QVERIFY(!report->close());
+            QVERIFY(!report->isVisible());
+            QVERIFY(report->handle() != nullptr);
+
+            QSignalSpy quit(&harness.engine, &QQmlEngine::quit);
+            QSignalSpy exit(&harness.engine, &QQmlEngine::exit);
+            QVERIFY(!harness.window->close());
+            QTRY_VERIFY_WITH_TIMEOUT(harness.viewModel.shutdownReady(), 5000);
+            QTRY_COMPARE_WITH_TIMEOUT(exit.count(), 1, 5000);
+            QCOMPARE(exit.front().front().toInt(), 0);
+            QCOMPARE(quit.count(), 0);
+            QVERIFY(!harness.window->isVisible());
+        }
+
+        void database_replacement_exits_even_with_a_hidden_import_report_data() {
+            QTest::addColumn<bool>("dataSetup");
+            QTest::newRow("database switch") << false;
+            QTest::newRow("data setup") << true;
+        }
+
+        void database_replacement_exits_even_with_a_hidden_import_report() {
+            QFETCH(bool, dataSetup);
+            MainWindowHarness harness({{"width", 1180}, {"height", 760}});
+            QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(!harness.viewModel.browse()->status()->loading(), 5000);
+            auto* report = harness.window->findChild<QQuickWindow*>("workflowProgressDialog");
+            QVERIFY(report != nullptr);
+            report->show();
+            QTRY_VERIFY_WITH_TIMEOUT(report->isExposed(), 5000);
+            QVERIFY(!report->close());
+
+            QSignalSpy quit(&harness.engine, &QQmlEngine::quit);
+            QSignalSpy exit(&harness.engine, &QQmlEngine::exit);
+            // P49: the replacement instance already runs; this one must drain and end.
+            if (dataSetup) {
+                emit harness.viewModel.dataSetup()->replacementStarted();
+            } else {
+                emit harness.viewModel.databaseSwitch()->replacementStarted();
+            }
+            QTRY_VERIFY_WITH_TIMEOUT(harness.viewModel.shutdownReady(), 5000);
+            QTRY_COMPARE_WITH_TIMEOUT(exit.count(), 1, 5000);
+            QCOMPARE(exit.front().front().toInt(), 0);
+            QCOMPARE(quit.count(), 0);
         }
     };
 } // namespace

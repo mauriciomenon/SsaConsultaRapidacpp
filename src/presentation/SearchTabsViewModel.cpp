@@ -166,11 +166,10 @@ namespace ssa::presentation {
         closed->browse.cancelBackgroundWork();
     }
 
-    void SearchTabsViewModel::clear() {
+    void SearchTabsViewModel::closeAll() {
+        // Never waits on the GUI thread: a running capture ends in finishCapture, which drops
+        // its result because stop was requested; capturing() stays true until then (P49).
         stopSource_.request_stop();
-        watcher_.waitForFinished();
-        captureState_.reset();
-        capturing_ = false;
         activeIndex_ = 0;
         auto closed = std::move(tabs_);
         tabs_.clear();
@@ -179,6 +178,15 @@ namespace ssa::presentation {
         for (const auto& tab : closed) {
             tab->browse.cancelBackgroundWork();
         }
+    }
+
+    void SearchTabsViewModel::clear() {
+        closeAll();
+        // A database replacement must not race a capture still reading the live file.
+        watcher_.waitForFinished();
+        captureState_.reset();
+        capturing_ = false;
+        emit changed();
     }
 
 } // namespace ssa::presentation
