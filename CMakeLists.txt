@@ -86,6 +86,23 @@ include(cmake/Dependencies.cmake)
 qt_standard_project_setup(REQUIRES 6.6)
 qt_policy(SET QTP0004 NEW)
 
+find_package(Git REQUIRED)
+execute_process(
+  COMMAND "${GIT_EXECUTABLE}" rev-parse HEAD
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  OUTPUT_VARIABLE SSA_GIT_COMMIT
+  OUTPUT_STRIP_TRAILING_WHITESPACE
+  COMMAND_ERROR_IS_FATAL ANY)
+get_target_property(SSA_QT_PATHS_EXECUTABLE Qt6::qtpaths LOCATION)
+execute_process(
+  COMMAND "${SSA_QT_PATHS_EXECUTABLE}" --query QT_INSTALL_PREFIX
+  OUTPUT_VARIABLE SSA_QT_KIT
+  OUTPUT_STRIP_TRAILING_WHITESPACE
+  COMMAND_ERROR_IS_FATAL ANY)
+string(TIMESTAMP SSA_BUILD_TIMESTAMP "%Y-%m-%dT%H:%M:%SZ" UTC)
+configure_file(cmake/BuildInfoConfig.h.in generated/BuildInfoConfig.h
+               @ONLY ESCAPE_QUOTES)
+
 add_library(
   ssa_domain STATIC
   src/domain/ActivityAnalyticsTypes.cpp
@@ -184,6 +201,13 @@ add_library(
 target_include_directories(ssa_infra PUBLIC src)
 target_link_libraries(ssa_infra PUBLIC ssa_domain ssa_ports ssa_query
                                        ${SSA_SQLITE_TARGET} Qt6::Core miniz)
+
+add_library(ssa_build_info STATIC app/BuildInfo.cpp)
+target_include_directories(ssa_build_info PUBLIC app
+                           PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+target_compile_definitions(ssa_build_info PRIVATE SSA_BUILD_TYPE="$<CONFIG>")
+target_link_libraries(ssa_build_info PUBLIC Qt6::Core PRIVATE ssa_infra)
+
 # Byte copies of the Python app's DDL (config/schema.sql and the
 # derivadas_schema.py statements): both apps run the same DDL text.
 qt_add_resources(
@@ -402,7 +426,7 @@ qt_add_qml_module(
   app/desktop/ChartImageExport.cpp)
 
 target_link_libraries(
-  ssa_consulta_rapida PRIVATE ssa_presentation ssa_infra ssa_platform
+  ssa_consulta_rapida PRIVATE ssa_presentation ssa_infra ssa_platform ssa_build_info
                               Qt6::Concurrent Qt6::Quick Qt6::QuickControls2)
 if(APPLE)
   set_source_files_properties(resources/app_icon.icns
@@ -421,7 +445,7 @@ add_library(
   app/cli/SsaCliImportPaths.cpp app/cli/SsaCliPrinter.cpp
   app/cli/SsaCliRequestMapper.cpp app/cli/SsaCliWorkflowRunner.cpp)
 target_include_directories(ssa_cli PUBLIC app/cli)
-target_link_libraries(ssa_cli PUBLIC ssa_application Qt6::Core)
+target_link_libraries(ssa_cli PUBLIC ssa_application Qt6::Core PRIVATE ssa_build_info)
 
 add_executable(ssa_prefetch_benchmark tools/prefetch_benchmark.cpp)
 target_link_libraries(ssa_prefetch_benchmark PRIVATE ssa_presentation Qt6::Core)
@@ -1099,10 +1123,19 @@ if(SSA_BUILD_TESTS)
   target_compile_definitions(
     ssa_qml_help_about_tests
     PRIVATE SSA_BUILD_DIR="${CMAKE_BINARY_DIR}"
-            SSA_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+            SSA_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+            SSA_GUI_EXECUTABLE="$<TARGET_FILE:ssa_consulta_rapida>"
+            SSA_CLI_EXECUTABLE="$<TARGET_FILE:ssa_consulta_rapida_cli>"
+            SSA_EXPECTED_PROJECT_VERSION="${PROJECT_VERSION}"
+            SSA_EXPECTED_GIT_COMMIT="${SSA_GIT_COMMIT}"
+            SSA_EXPECTED_COMPILER="${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}"
+            SSA_EXPECTED_CXX_STANDARD="${CMAKE_CXX_STANDARD}"
+            SSA_EXPECTED_QT_KIT="${SSA_QT_KIT}"
+            SSA_EXPECTED_BUILD_TYPE="$<CONFIG>")
   target_link_libraries(
-    ssa_qml_help_about_tests PRIVATE ssa_presentation ssa_query Qt6::Qml
+    ssa_qml_help_about_tests PRIVATE ssa_presentation ssa_query ssa_infra Qt6::Qml
                                      Qt6::Quick Qt6::QuickControls2 Qt6::Test)
+  add_dependencies(ssa_qml_help_about_tests ssa_consulta_rapida ssa_consulta_rapida_cli)
   add_test(NAME ssa_qml_help_about_tests COMMAND ssa_qml_help_about_tests)
   set_tests_properties(
     ssa_qml_help_about_tests

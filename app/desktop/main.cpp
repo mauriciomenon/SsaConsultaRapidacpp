@@ -1,3 +1,4 @@
+#include "BuildInfo.h"
 #include "DesktopApplicationRuntime.h"
 
 #include <QCommandLineOption>
@@ -37,7 +38,8 @@ int main(int argc, char* argv[]) {
     QCommandLineParser parser;
     parser.setApplicationDescription("SSA Consulta Rapida C++/QML");
     parser.addHelpOption();
-    parser.addVersionOption();
+    parser.addOption(
+        QCommandLineOption(QStringList{"v", "version"}, "Display version and build information."));
     parser.addOption(QCommandLineOption(QStringList{"project-root"},
                                         "Project root used for default paths.", "path"));
     parser.addOption(QCommandLineOption(QStringList{"db", "database", "database-path"},
@@ -69,6 +71,13 @@ int main(int argc, char* argv[]) {
         QCommandLineOption(QStringList{"open-details-window"},
                            "Open details graph window before screenshot smoke capture."));
     parser.process(app);
+
+    if (parser.isSet("version")) {
+        std::cout << QCoreApplication::applicationName().toStdString() << ' '
+                  << QCoreApplication::applicationVersion().toStdString() << '\n'
+                  << ssa::app::buildInformation().toStdString() << '\n';
+        return std::cout ? 0 : 1;
+    }
 
     if (!parser.isSet("project-root")) {
         const auto userDataRoot = ssa::platform::StartupOptions::defaultUserDataRoot();

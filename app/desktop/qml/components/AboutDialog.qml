@@ -12,6 +12,7 @@ Window {
     readonly property string productName: "SSA Consulta Rapida"
     readonly property string productVersion: Qt.application.version.length > 0 ? Qt.application.version : "0.0.0"
     property string compilerText: "Compilador desconhecido"
+    property string buildInformation: ""
 
     title: "Sobre"
     modality: Qt.ApplicationModal
@@ -20,7 +21,7 @@ Window {
     minimumWidth: Math.min(380, Screen.desktopAvailableWidth)
     minimumHeight: Math.min(220, Screen.desktopAvailableHeight)
     width: Math.min(420, Screen.desktopAvailableWidth)
-    height: Math.min(240, Screen.desktopAvailableHeight)
+    height: Math.min(root.buildInformation.length > 0 ? aboutContent.implicitHeight + 2 * (aboutPanel.anchors.margins + aboutContent.anchors.margins) : 240, Screen.desktopAvailableHeight)
 
     function open() {
         root.show();
@@ -29,6 +30,8 @@ Window {
     }
 
     Rectangle {
+        id: aboutPanel
+
         anchors.fill: parent
         anchors.margins: 10
         color: Theme.panel
@@ -37,6 +40,8 @@ Window {
         radius: Theme.radius
 
         ColumnLayout {
+            id: aboutContent
+
             anchors.fill: parent
             anchors.margins: 18
             spacing: Theme.cardGap
@@ -50,6 +55,7 @@ Window {
             }
             Label {
                 Layout.alignment: Qt.AlignHCenter
+                visible: root.buildInformation.length === 0
                 text: "Versao " + root.productVersion
                 color: Theme.readableText(Theme.panel, Theme.accent)
                 font.pixelSize: Theme.fontSizeBody
@@ -57,12 +63,37 @@ Window {
             Label {
                 objectName: "aboutCompilerText"
                 Layout.alignment: Qt.AlignHCenter
+                visible: root.buildInformation.length === 0
                 text: root.compilerText
                 color: Theme.text
                 font.pixelSize: Theme.fontSizeBody
             }
+            ScrollView {
+                id: buildInformationScroll
+
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                visible: root.buildInformation.length > 0
+                implicitHeight: buildInformationLabel.implicitHeight
+                contentWidth: availableWidth
+                clip: true
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+                Label {
+                    id: buildInformationLabel
+
+                    objectName: "aboutBuildInformation"
+                    width: buildInformationScroll.availableWidth
+                    text: root.buildInformation
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    color: Theme.text
+                    font.pixelSize: Theme.fontSizeBody
+                }
+            }
             Item {
                 Layout.fillHeight: true
+                visible: root.buildInformation.length === 0
             }
             Button {
                 Layout.alignment: Qt.AlignRight

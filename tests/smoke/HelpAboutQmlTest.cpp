@@ -3,6 +3,7 @@
 #include "DesktopSmokeObjectNames.h"
 
 #include "application/ActivityAnalyticsService.h"
+#include "infra/sqlite/SqliteSearchIndex.h"
 #include "ports/IActivityAnalyticsPort.h"
 #include "presentation/MainViewModel.h"
 #include "presentation/RecentLogModel.h"
@@ -10,12 +11,15 @@
 
 #include <QClipboard>
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QGuiApplication>
+#include <QMap>
 #include <QObject>
 #include <QPointer>
+#include <QProcess>
 #include <QQmlAbstractUrlInterceptor>
 #include <QQmlComponent>
 #include <QQmlContext>
@@ -23,6 +27,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
+#include <QSysInfo>
 #include <QTest>
 #include <QThread>
 #include <QWindow>
@@ -280,6 +285,108 @@ namespace {
             QVERIFY(!dialog->property("toolchainSupportText").isValid());
             const auto screenshotError =
                 captureDialogScreenshot(*dialog, QStringLiteral("about-dialog.png"));
+            QVERIFY2(screenshotError.isEmpty(), qPrintable(screenshotError));
+        }
+
+        void version_reports_build_information_data() {
+            QTest::addColumn<QString>("executable");
+            QTest::addColumn<QString>("applicationName");
+            QTest::newRow("GUI") << QStringLiteral(SSA_GUI_EXECUTABLE)
+                                 << QStringLiteral("SSA Consulta Rapida");
+            QTest::newRow("CLI") << QStringLiteral(SSA_CLI_EXECUTABLE)
+                                 << QStringLiteral("ssa_consulta_rapida_cli");
+        }
+
+        void version_reports_build_information() {
+            QFETCH(QString, executable);
+            QFETCH(QString, applicationName);
+            QProcess process;
+            process.start(executable, {QStringLiteral("--version")});
+            QVERIFY2(process.waitForStarted(10000), qPrintable(process.errorString()));
+            QVERIFY2(process.waitForFinished(10000), qPrintable(process.errorString()));
+            QCOMPARE(process.exitStatus(), QProcess::NormalExit);
+            QCOMPARE(process.exitCode(), 0);
+
+            const QString output = QString::fromUtf8(process.readAllStandardOutput());
+            const QStringList lines = output.trimmed().split('\n');
+            QVERIFY2(!output.isEmpty(),
+                     qPrintable(QString::fromUtf8(process.readAllStandardError())));
+            QCOMPARE(lines.first().trimmed(),
+                     applicationName + ' ' + QStringLiteral(SSA_EXPECTED_PROJECT_VERSION));
+            QMap<QString, QString> fields;
+            for (const QString& rawLine : lines.sliced(1)) {
+                const QString line = rawLine.trimmed();
+                const auto separator = line.indexOf(QStringLiteral(": "));
+                QVERIFY2(separator > 0, qPrintable(line));
+                const QString field = line.first(separator);
+                QVERIFY2(!fields.contains(field), qPrintable(field));
+                fields.insert(field, line.sliced(separator + 2));
+            }
+            const QMap<QString, QString> expected{
+                {QStringLiteral("Versao"), QStringLiteral(SSA_EXPECTED_PROJECT_VERSION)},
+                {QStringLiteral("Commit"), QStringLiteral(SSA_EXPECTED_GIT_COMMIT)},
+                {QStringLiteral("Compilador"), QStringLiteral(SSA_EXPECTED_COMPILER)},
+                {QStringLiteral("Padrao C++"),
+                 QStringLiteral("C++") + QStringLiteral(SSA_EXPECTED_CXX_STANDARD)},
+                {QStringLiteral("Qt"), QString::fromLatin1(qVersion())},
+                {QStringLiteral("Kit Qt"), QStringLiteral(SSA_EXPECTED_QT_KIT)},
+                {QStringLiteral("SQLite"), QString::fromLatin1(sqlite3_libversion())},
+                {QStringLiteral("FTS5"), ssa::infra::sqlite::SqliteSearchIndex::supportsFts5()
+                                             ? QStringLiteral("sim")
+                                             : QStringLiteral("nao")},
+                {QStringLiteral("Arquitetura"), QSysInfo::buildCpuArchitecture()},
+                {QStringLiteral("Tipo de build"), QStringLiteral(SSA_EXPECTED_BUILD_TYPE)}};
+            for (auto field = expected.cbegin(); field != expected.cend(); ++field) {
+                QVERIFY2(fields.contains(field.key()), qPrintable(field.key()));
+                QCOMPARE(fields.value(field.key()), field.value());
+            }
+            QVERIFY(fields.contains(QStringLiteral("Build UTC")));
+            const QDateTime buildTime =
+                QDateTime::fromString(fields.value(QStringLiteral("Build UTC")), Qt::ISODate);
+            QVERIFY(buildTime.isValid());
+            QCOMPARE(buildTime.offsetFromUtc(), 0);
+            QVERIFY(buildTime <= QDateTime::currentDateTimeUtc());
+        }
+
+        void about_dialog_renders_complete_build_information() {
+            QProcess process;
+            process.start(QStringLiteral(SSA_CLI_EXECUTABLE), {QStringLiteral("--version")});
+            QVERIFY2(process.waitForStarted(10000), qPrintable(process.errorString()));
+            QVERIFY2(process.waitForFinished(10000), qPrintable(process.errorString()));
+            QCOMPARE(process.exitStatus(), QProcess::NormalExit);
+            QCOMPARE(process.exitCode(), 0);
+            const QString output = QString::fromUtf8(process.readAllStandardOutput());
+            const auto headerEnd = output.indexOf('\n');
+            QVERIFY(headerEnd >= 0);
+            const QString buildInformation = output.sliced(headerEnd + 1).trimmed();
+
+            QQmlEngine engine;
+            QString error;
+            const auto dialog = loadDialog(engine, QStringLiteral("AboutDialog.qml"), error);
+            QVERIFY2(dialog != nullptr, qPrintable(error));
+            QVERIFY(dialog->property("buildInformation").isValid());
+            QVERIFY(dialog->setProperty("buildInformation", buildInformation));
+            QVERIFY(!buildInformation.isEmpty());
+            QCOMPARE(buildInformation.split('\n', Qt::SkipEmptyParts).size(), 11);
+            auto* label = dialog->findChild<QQuickItem*>(QStringLiteral("aboutBuildInformation"));
+            QVERIFY(label != nullptr);
+            QCOMPARE(label->property("text").toString(), buildInformation);
+
+            auto* window = qobject_cast<QQuickWindow*>(dialog.get());
+            QVERIFY(window != nullptr);
+            window->show();
+            QTRY_VERIFY(label->isVisible());
+            QTRY_VERIFY(label->width() > 0 && label->height() > 0);
+            QTRY_VERIFY(label->property("contentHeight").toReal() > 0);
+            QVERIFY(label->property("contentHeight").toReal() <= label->height() + 1);
+            QVERIFY(label->property("contentWidth").toReal() <= label->width() + 1);
+            const QRectF bounds(label->mapToScene(QPointF{}), label->size());
+            QVERIFY(bounds.top() >= 0);
+            QVERIFY(bounds.left() >= 0);
+            QVERIFY(bounds.bottom() <= window->height() + 1);
+            QVERIFY(bounds.right() <= window->width() + 1);
+            const auto screenshotError =
+                captureDialogScreenshot(*dialog, QStringLiteral("about-build-information.png"));
             QVERIFY2(screenshotError.isEmpty(), qPrintable(screenshotError));
         }
 
