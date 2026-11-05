@@ -174,7 +174,8 @@ Rectangle {
             }
             ActionButton {
                 objectName: "mainNewSearchTabButton"
-                Layout.leftMargin: 4
+                // Gap from the "SSAs" label; the gap to "Importar XLSX" stays as it was.
+                Layout.leftMargin: 12
                 Layout.minimumWidth: implicitWidth
                 text: "+"
                 enabled: root.newSearchEnabled
