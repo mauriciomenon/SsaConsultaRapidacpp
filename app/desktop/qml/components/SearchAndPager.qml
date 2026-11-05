@@ -174,14 +174,14 @@ Rectangle {
             }
             ActionButton {
                 objectName: "mainNewSearchTabButton"
-                // Gap from the "SSAs" label; the gap to "Importar XLSX" stays as it was.
-                Layout.leftMargin: 12
+                // Same 8 px gap on both sides; count -> import stays 40 px (layout contract).
+                Layout.leftMargin: 8
                 Layout.minimumWidth: implicitWidth
                 text: "+"
                 enabled: root.newSearchEnabled
                 padding: 8
                 font.pixelSize: Theme.fontSizeLabel
-                implicitWidth: 32
+                implicitWidth: 24
                 implicitHeight: root.compactControlHeight
                 Accessible.name: "Abrir pesquisa em nova aba"
                 ToolTip.visible: hovered
@@ -191,7 +191,7 @@ Rectangle {
             }
             ActionButton {
                 objectName: "mainImportXlsxButton"
-                Layout.leftMargin: 4
+                Layout.leftMargin: 8
                 text: "Importar XLSX"
                 enabled: root.importEnabled
                 padding: 8
