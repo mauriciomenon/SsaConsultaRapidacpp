@@ -74,7 +74,7 @@ PR = comentarios do GitHub PR #10. Linhas exatas no plano de correcao.
 | Rollback do pacote apaga `final\` sem promover o novo (`scripts/lib/package_common.ps1:250`) | alta | autorizado; Pester | ABERTO |
 | Acelerar `ssa_qml_help_about_tests` (~70 s) e advanced_popup (P44) | - | - | ABERTO |
 
-## C. Rapido, entra antes do merge (pedido do dono 2026-11-04)
+## C. Rapido, entra antes do merge (pedido do dono 2026-11-04) - FEITO em e372a3a (896/896)
 
 1. Botao "+" entre o contador de SSAs e "Importar XLSX": mesma acao de Arquivo > Abrir
    pesquisa em nova aba; tooltip explicando que abre uma nova aba com a pesquisa atual.
