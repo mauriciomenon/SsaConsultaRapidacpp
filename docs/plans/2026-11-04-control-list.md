@@ -84,6 +84,32 @@ PR = comentarios do GitHub PR #10. Linhas exatas no plano de correcao.
   pacote instalado (wrapper NSIS). Dumps: `%TEMP%\ssa_p49.dmp`.
 - Revisao de qualidade: por que dois fixes foram necessarios e nenhum teste pegou (lacuna de
   teste de ciclo de vida do processo).
+- Revisao Codex em e9cfa7e (leitura, sem reproducao ainda):
+  1. ALTA `PageQueryCoordinator.cpp:318/382`: cancel + `invalidateTotalRowsAll` + reload durante
+     Canceling -> worker antigo termina com geracao obsoleta -> so volta a Idle, sem sinal
+     terminal -> `loading=true` para sempre -> `hasActiveOperations` impede o fechamento.
+     Caller real: fim da importacao (`MainViewModel.cpp:151`). Manter o contrato do teste
+     `page_query_cancel_is_terminal_and_blocks_new_work` (recusar trabalho durante Canceling).
+  2. ALTA `main.cpp:148`: o watchdog e conectado depois de `loadMainWindow`; o
+     `aboutToQuit -> thread->wait()` de `PageQueryCoordinator.cpp:253` (DirectConnection,
+     registrado antes) pode bloquear a thread principal e o watchdog nunca nasce. Armar o
+     watchdog antes de carregar o QML e cobrir a emissao de aboutToQuit.
+  3. MEDIA `MainViewModel.cpp:309` + `SearchTabsViewModel.cpp:169`: `tabs_.clear()` espera a
+     captura (`waitForFinished`) na thread da GUI antes de ligar os timers de fechamento/forcar
+     saida; captura lenta congela a janela. Cancelar e acompanhar de forma assincrona.
+  - Lacuna: teste de geometria do "+" so verifica a soma 44 px; provar 8 / 32 / 4 separados.
+
+## Novos itens 2026-11-04 noite
+
+- Macro de executadas da area mostra SSA finalizada na semana 48 com a semana atual 45
+  (encerrada "no futuro"?). Verificar a origem do valor (`semana_executada` vinda do SAM ou
+  calculada), comparar com o Python e com a planilha; nao corrigir dado de origem.
+- Popup "qmlformat: Unknown option 'check'": vem de uma ferramenta externa (linter/hook ou
+  extensao do editor) chamando `qmlformat --check`, opcao que o qmlformat 6.11 nao tem. Nao e do
+  app. Localizar quem chama (hooks do Codex, pre-commit, VS Code) e trocar pela comparacao
+  `qmlformat <arquivo> | diff` usada no AGENTS.md.
+- Pacote de teste gerado: 0.9.98-e9cfa7eddb28, 896/896 testes Release, em
+  `dist\windows\amd64\msvc\final\` (instalador, portatil, zip, standalone).
 
 ## C. Rapido, entra antes do merge (pedido do dono 2026-11-04) - FEITO em e372a3a (896/896)
 
