@@ -1,5 +1,7 @@
 #include "SsaCliController.h"
 
+#include "BuildInfo.h"
+
 #include "SsaCliDatabasePath.h"
 #include "SsaCliImportPaths.h"
 #include "SsaCliPrinter.h"
@@ -222,8 +224,9 @@ namespace ssa::app::cli {
         }
         if (parser.isSet("version")) {
             std::cout << QCoreApplication::applicationName().toStdString() << ' '
-                      << QCoreApplication::applicationVersion().toStdString() << '\n';
-            return 0;
+                      << QCoreApplication::applicationVersion().toStdString() << '\n'
+                      << ssa::app::buildInformation().toStdString() << '\n';
+            return std::cout ? 0 : 1;
         }
 
         try {
