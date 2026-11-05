@@ -19,6 +19,7 @@ config/ssa_cpp_preferences.json
 .antigravitycli/
 .clawpatch/
 docs_entrada/
+/tmp/
 reports/
 docs/local/
 backups/

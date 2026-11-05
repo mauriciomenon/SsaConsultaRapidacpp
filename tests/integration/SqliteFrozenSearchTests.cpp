@@ -7,6 +7,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <QDir>
+#include <QFile>
+#include <QLockFile>
 #include <QTemporaryDir>
 
 #include <iostream>
@@ -18,6 +21,7 @@ namespace {
     struct Fixture {
         QTemporaryDir directory;
         std::filesystem::path path{qt::toFileSystemPath(directory.filePath("live.sqlite"))};
+        std::filesystem::path work{qt::toFileSystemPath(directory.filePath("tmp"))};
         std::shared_ptr<query::SsaQueryService> live;
 
         Fixture() {
@@ -73,13 +77,28 @@ namespace {
         }
         return values;
     }
+    // A genuine Qt lock record (same host and boot) whose owner process id no longer exists.
+    void writeCrashedOwnerLock(const QString& path) {
+        QByteArray content;
+        {
+            QLockFile genuine(path);
+            REQUIRE(genuine.tryLock());
+            QFile written(path);
+            REQUIRE(written.open(QIODevice::ReadOnly));
+            content = written.readAll();
+        }
+        content.replace(0, content.indexOf('\n'), "2147483644");
+        QFile crashed(path);
+        REQUIRE(crashed.open(QIODevice::WriteOnly));
+        REQUIRE(crashed.write(content) == content.size());
+    }
 } // namespace
 
 TEST_CASE("Frozen snapshot preserves all pages columns types and NULL after live changes",
           "[infra][frozen]") {
     Fixture fixture;
     const auto before = storedValues(fixture.path);
-    SqliteFrozenSearchPort freezer(fixture.path, fixture.live);
+    SqliteFrozenSearchPort freezer(fixture.path, fixture.live, fixture.work);
     auto snapshot = freezer.capture(request());
     REQUIRE(snapshot.rowCount == 135);
     REQUIRE(storedValues(snapshot.temporaryPath) == before);
@@ -109,7 +128,7 @@ TEST_CASE("Frozen snapshot preserves all pages columns types and NULL after live
 TEST_CASE("Frozen relational filters reproduce the buffer and preserve derived counts",
           "[infra][frozen]") {
     Fixture fixture;
-    SqliteFrozenSearchPort freezer(fixture.path, fixture.live);
+    SqliteFrozenSearchPort freezer(fixture.path, fixture.live, fixture.work);
     auto captured = request();
     captured.advancedFilters.derivationMode = domain::DerivationFilterMode::ClosedDerived;
     auto snapshot = freezer.capture(captured);
@@ -136,7 +155,7 @@ TEST_CASE("Frozen relational filters reproduce the buffer and preserve derived c
 TEST_CASE("Frozen cleared filters never escape a filtered buffer and empty stays empty",
           "[infra][frozen]") {
     Fixture fixture;
-    SqliteFrozenSearchPort freezer(fixture.path, fixture.live);
+    SqliteFrozenSearchPort freezer(fixture.path, fixture.live, fixture.work);
     auto captured = request();
     captured.columnFilters["numero_ssa"] = "$0";
     const auto expected = fixture.live->count(captured);
@@ -154,13 +173,66 @@ TEST_CASE("Frozen cleared filters never escape a filtered buffer and empty stays
 
 TEST_CASE("Frozen capture cancellation removes partial files", "[infra][frozen]") {
     Fixture fixture;
-    SqliteFrozenSearchPort freezer(fixture.path, fixture.live);
+    SqliteFrozenSearchPort freezer(fixture.path, fixture.live, fixture.work);
     std::stop_source stop;
     stop.request_stop();
     REQUIRE_THROWS(freezer.capture(request(), stop.get_token()));
     const auto snapshot = freezer.capture(request());
     REQUIRE(std::distance(std::filesystem::directory_iterator(snapshot.temporaryPath.parent_path()),
                           std::filesystem::directory_iterator{}) == 1);
+}
+
+TEST_CASE("Frozen capture survives its work folder being cleaned during the session",
+          "[infra][frozen]") {
+    Fixture fixture;
+    SqliteFrozenSearchPort freezer(fixture.path, fixture.live, fixture.work);
+    auto folder = freezer.capture(request()).temporaryPath.parent_path();
+    REQUIRE(folder.parent_path() == fixture.work);
+    std::filesystem::remove_all(folder);
+    REQUIRE_FALSE(std::filesystem::exists(folder));
+    const auto snapshot = freezer.capture(request());
+    REQUIRE(snapshot.rowCount == 135);
+    REQUIRE(snapshot.temporaryPath.parent_path() == folder);
+}
+
+TEST_CASE("Frozen work root drops folders of crashed instances and keeps live ones",
+          "[infra][frozen]") {
+    Fixture fixture;
+    SqliteFrozenSearchPort live(fixture.path, fixture.live, fixture.work);
+    const auto liveSnapshot = live.capture(request());
+    const QDir root(qt::toQString(fixture.work));
+    REQUIRE(root.mkpath("frozen-search-crashed-1"));
+    writeCrashedOwnerLock(root.filePath("frozen-search-crashed.lock"));
+
+    SqliteFrozenSearchPort next(fixture.path, fixture.live, fixture.work);
+
+    REQUIRE_FALSE(root.exists("frozen-search-crashed-1"));
+    REQUIRE_FALSE(root.exists("frozen-search-crashed.lock"));
+    REQUIRE(std::filesystem::exists(liveSnapshot.temporaryPath));
+    REQUIRE(live.capture(request()).rowCount == 135);
+    REQUIRE(next.capture(request()).rowCount == 135);
+}
+
+TEST_CASE("Frozen orphan cleanup never follows a directory link out of the work root",
+          "[infra][frozen]") {
+    Fixture fixture;
+    const auto outside = qt::toFileSystemPath(fixture.directory.filePath("outside"));
+    std::filesystem::create_directories(outside);
+    std::filesystem::create_directories(fixture.work);
+    QFile kept(qt::toQString(outside / "kept.txt"));
+    REQUIRE(kept.open(QIODevice::WriteOnly));
+    kept.close();
+    std::error_code linkError;
+    std::filesystem::create_directory_symlink(outside, fixture.work / "frozen-search-crashed-1",
+                                              linkError);
+    if (linkError) {
+        SKIP("Directory symlinks unavailable: " << linkError.message());
+    }
+    writeCrashedOwnerLock(qt::toQString(fixture.work / "frozen-search-crashed.lock"));
+
+    SqliteFrozenSearchPort freezer(fixture.path, fixture.live, fixture.work);
+
+    REQUIRE(std::filesystem::exists(outside / "kept.txt"));
 }
 
 TEST_CASE("Frozen capture benchmark on explicitly supplied database copy",
@@ -172,7 +244,8 @@ TEST_CASE("Frozen capture benchmark on explicitly supplied database copy",
     const auto database = qt::toFileSystemPath(path);
     const auto live = std::make_shared<query::SsaQueryService>(
         std::make_shared<SqliteSsaRepository>(database, false));
-    SqliteFrozenSearchPort freezer(database, live);
+    QTemporaryDir work;
+    SqliteFrozenSearchPort freezer(database, live, qt::toFileSystemPath(work.path()));
     for (const bool filtered : {true, false}) {
         auto selected = request();
         if (filtered) {

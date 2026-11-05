@@ -105,6 +105,20 @@ PR = comentarios do GitHub PR #10. Linhas exatas no plano de correcao.
   nem pelo botao "+" nem pelo menu Arquivo (confirmado pelo dono: os dois falham, logo a causa e comum aos dois e nao o botao). O QtTest do botao passou com dados de teste: reproduzir
   no exe do pacote com o banco real, ver o log, comparar com 8a36ff1 (funcionava) e com os
   commits fbf6a8e (SearchTabs pool) e e372a3a (botao "+"); teste que falha antes do fix.
+  - 2026-11-05 evidencia real no log (`%USERPROFILE%\.ssaconsultarapida\config\logs\ssa.log`
+    linhas 2136-2140, 23:31-23:32): `Frozen search capture failed: cannot open sqlite database:
+    unable to open database file` (5 tentativas). O erro vem de `SqliteFrozenSearchPort::capture`;
+    nao e o botao, nem o menu, nem fbf6a8e/e372a3a (SearchTabsViewModel e o port nao mudaram
+    desde aabc7ad). O banco de origem e o mesmo das consultas que funcionavam; suspeito: a pasta
+    `%TEMP%\ssa-frozen-<pid>-*`, criada uma vez na partida, sumiu durante a sessao longa.
+    A instancia atual (pacote 7343ba1, 09:14) capturou com sucesso as 09:18 (arquivo de 100 MB).
+    A mensagem de erro nao traz o caminho nem o errno: impossivel saber qual arquivo falhou.
+  - Causa confirmada (dono limpou `%TEMP%` com o app aberto) e reproduzida por teste novo com a
+    mesma mensagem. Corrigido: pasta de trabalho em `<raiz do projeto>/tmp` (gitignored),
+    recriada antes de cada captura, trava QLockFile por instancia (so dono morto libera; nunca
+    por idade), orfas de crash removidas na partida sem seguir symlink; erro de abertura do
+    SQLite traz o caminho. Testes 398-400 (400 provado por mutacao). Codex aprovou na rodada 3.
+    Falta: o dono confirmar no pacote. Orfas antigas em `%TEMP%\ssa-frozen-*` apagar a mao.
 
 - Macro de executadas da area mostra SSA finalizada na semana 48 com a semana atual 45
   (encerrada "no futuro"?). Verificar a origem do valor (`semana_executada` vinda do SAM ou
