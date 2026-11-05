@@ -74,6 +74,17 @@ PR = comentarios do GitHub PR #10. Linhas exatas no plano de correcao.
 | Rollback do pacote apaga `final\` sem promover o novo (`scripts/lib/package_common.ps1:250`) | alta | autorizado; Pester | ABERTO |
 | Acelerar `ssa_qml_help_about_tests` (~70 s) e advanced_popup (P44) | - | - | ABERTO |
 
+## P49 - prioridade 1 para 2026-11-05 (cedo)
+
+- 839a832: app sai quando a janela principal deixa de ser visivel + watchdog de 20 s apos
+  aboutToQuit. Validado so o fechamento normal (1 s, exit 0).
+- Falta: reproduzir o caminho do dono (que janelas estavam abertas); teste automatico que abre
+  janela secundaria (importacao, analises, detalhes), fecha a principal e exige saida do processo;
+  repetir com importacao/consulta em andamento; teste do watchdog; conferir CloseMainWindow do
+  pacote instalado (wrapper NSIS). Dumps: `%TEMP%\ssa_p49.dmp`.
+- Revisao de qualidade: por que dois fixes foram necessarios e nenhum teste pegou (lacuna de
+  teste de ciclo de vida do processo).
+
 ## C. Rapido, entra antes do merge (pedido do dono 2026-11-04) - FEITO em e372a3a (896/896)
 
 1. Botao "+" entre o contador de SSAs e "Importar XLSX": mesma acao de Arquivo > Abrir
