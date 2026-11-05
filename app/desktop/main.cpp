@@ -8,12 +8,16 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
+#include <QQuickWindow>
 #include <QTimer>
 #include <QtGlobal>
 
+#include <chrono>
+#include <cstdlib>
 #include <exception>
 #include <iostream>
 #include <memory>
+#include <thread>
 
 #ifndef SSA_PROJECT_VERSION
 #define SSA_PROJECT_VERSION "0.0.0"
@@ -125,5 +129,28 @@ int main(int argc, char* argv[]) {
         }
         QTimer::singleShot(delayMs, &app, &QCoreApplication::quit);
     }
+    // P49: the process must end when the main window goes away, even if a secondary window
+    // (import report, analytics, details) still exists or the QML close path was skipped.
+    for (QObject* root : engine.rootObjects()) {
+        if (auto* window = qobject_cast<QQuickWindow*>(root)) {
+            QObject::connect(
+                window, &QWindow::visibleChanged, &app,
+                [](const bool visible) {
+                    if (!visible) {
+                        QCoreApplication::quit();
+                    }
+                },
+                Qt::QueuedConnection);
+        }
+    }
+    // P49: once the event loop ends, teardown (workers, database handles) gets a bounded time;
+    // a hang there must not leave a windowless process on the machine.
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, [] {
+        std::thread([] {
+            std::this_thread::sleep_for(std::chrono::seconds{20});
+            std::cerr << "shutdown watchdog: teardown exceeded 20 s, terminating\n";
+            std::_Exit(3);
+        }).detach();
+    });
     return app.exec();
 }
