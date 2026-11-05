@@ -2538,9 +2538,12 @@ namespace {
             QVERIFY(left(count) < left(import));
             QVERIFY(left(import) < left(preferences));
             QVERIFY(left(preferences) < left(theme));
-            QCOMPARE(qRound(left(week) - right(searchGroup)), 40);
-            QCOMPARE(qRound(left(count) - right(week)), 40);
-            QCOMPARE(qRound(left(import) - right(countSuffix)), 40);
+            // Owner 2026-11-04: week and count gaps 40 -> 38 give 4 px more before the "+"
+            // button (8 px after "SSAs", button 32 px, 4 px before import); import keeps its
+            // original position.
+            QCOMPARE(qRound(left(week) - right(searchGroup)), 38);
+            QCOMPARE(qRound(left(count) - right(week)), 38);
+            QCOMPARE(qRound(left(import) - right(countSuffix)), 44);
             QCOMPARE(week->property("font").value<QFont>().pixelSize(), 16);
             QCOMPARE(count->property("font").value<QFont>().pixelSize(), 14);
             QCOMPARE(count->property("font").value<QFont>().weight(), QFont::DemiBold);

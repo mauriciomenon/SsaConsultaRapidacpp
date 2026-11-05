@@ -135,7 +135,7 @@ Rectangle {
             }
             Label {
                 objectName: "mainWeekLabel"
-                Layout.leftMargin: 40
+                Layout.leftMargin: 38
                 Layout.preferredHeight: root.compactControlHeight
                 text: root.currentWeekText
                 color: Theme.accent
@@ -145,7 +145,7 @@ Rectangle {
                 verticalAlignment: Text.AlignVCenter
             }
             Row {
-                Layout.leftMargin: 40
+                Layout.leftMargin: 38
                 Layout.preferredHeight: root.compactControlHeight
                 spacing: 4
 
@@ -174,14 +174,15 @@ Rectangle {
             }
             ActionButton {
                 objectName: "mainNewSearchTabButton"
-                // Same 8 px gap on both sides; count -> import stays 40 px (layout contract).
+                // Owner 2026-11-04: 8 px after "SSAs" (week and count gaps 40 -> 38 pay for it),
+                // so "Importar XLSX" and everything to its right keep their original position.
                 Layout.leftMargin: 8
                 Layout.minimumWidth: implicitWidth
                 text: "+"
                 enabled: root.newSearchEnabled
                 padding: 8
                 font.pixelSize: Theme.fontSizeLabel
-                implicitWidth: 24
+                implicitWidth: 32
                 implicitHeight: root.compactControlHeight
                 Accessible.name: "Abrir pesquisa em nova aba"
                 ToolTip.visible: hovered
@@ -191,7 +192,7 @@ Rectangle {
             }
             ActionButton {
                 objectName: "mainImportXlsxButton"
-                Layout.leftMargin: 8
+                Layout.leftMargin: 4
                 text: "Importar XLSX"
                 enabled: root.importEnabled
                 padding: 8
