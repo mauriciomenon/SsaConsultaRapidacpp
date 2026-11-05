@@ -102,7 +102,7 @@ PR = comentarios do GitHub PR #10. Linhas exatas no plano de correcao.
 ## Novos itens 2026-11-04 noite
 
 - REGRESSAO (pacote e9cfa7e): "Abrir pesquisa atual em nova aba" nao faz nada (relato do dono),
-  pelo botao "+" e/ou pelo menu Arquivo. O QtTest do botao passou com dados de teste: reproduzir
+  nem pelo botao "+" nem pelo menu Arquivo (confirmado pelo dono: os dois falham, logo a causa e comum aos dois e nao o botao). O QtTest do botao passou com dados de teste: reproduzir
   no exe do pacote com o banco real, ver o log, comparar com 8a36ff1 (funcionava) e com os
   commits fbf6a8e (SearchTabs pool) e e372a3a (botao "+"); teste que falha antes do fix.
 
