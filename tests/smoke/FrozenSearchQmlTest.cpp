@@ -194,6 +194,81 @@ namespace {
             QVERIFY(commands->commands().empty());
             window->hide();
         }
+
+        void toolbar_plus_opens_current_search_in_new_tab() {
+            auto repository = std::make_shared<FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<FakeCommands>();
+            auto preferences = std::make_shared<FakePreferences>();
+            auto snapshots = std::make_shared<FakeFrozenSearchPort>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences, nullptr,
+                                                       nullptr, nullptr, nullptr, nullptr, nullptr,
+                                                       nullptr, nullptr, {}, true, snapshots);
+            SourceQmlUrlInterceptor interceptor;
+            QQmlEngine engine;
+            engine.addUrlInterceptor(&interceptor);
+            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
+            QQmlComponent component(
+                &engine,
+                QUrl::fromLocalFile(
+                    QDir(QStringLiteral(SSA_SOURCE_DIR)).filePath("app/desktop/qml/Main.qml")));
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            std::unique_ptr<QObject> object(component.createWithInitialProperties(
+                {{"mainViewModel", QVariant::fromValue(&viewModel)},
+                 {"width", 1180},
+                 {"height", 760}}));
+            QVERIFY2(object != nullptr, qPrintable(component.errorString()));
+            auto* window = qobject_cast<QQuickWindow*>(object.get());
+            QVERIFY(window != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(viewModel.tabs()->canFreeze(), 5000);
+            viewModel.browse()->search()->setText(QStringLiteral("Pesquisa C1"));
+            viewModel.browse()->search()->apply();
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.browse()->displayedRequest().searchText,
+                                      std::string("Pesquisa C1"), 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.browse()->status()->loading(), 5000);
+
+            auto* plus = window->findChild<QQuickItem*>("mainNewSearchTabButton");
+            QVERIFY2(plus != nullptr, "The main toolbar must expose the new-search-tab button");
+            auto* count = window->findChild<QQuickItem*>("mainSsaCountSuffixLabel");
+            auto* import = window->findChild<QQuickItem*>("mainImportXlsxButton");
+            auto* menu = window->findChild<QObject*>("freezeSearchMenuItem");
+            auto* bar = window->findChild<QQuickItem*>("frozenSearchTabBar");
+            QVERIFY(count != nullptr);
+            QVERIFY(import != nullptr);
+            QVERIFY(menu != nullptr);
+            QVERIFY(bar != nullptr);
+            QVERIFY(plus->isVisible());
+            QVERIFY(plus->isEnabled());
+            QCOMPARE(plus->property("text").toString(), QStringLiteral("+"));
+            QCOMPARE(plus->isEnabled(), menu->property("enabled").toBool());
+            QCOMPARE(plus->height(), import->height());
+            QVERIFY(count->mapToScene({count->width(), 0}).x() < plus->mapToScene({0, 0}).x());
+            QVERIFY(plus->mapToScene({plus->width(), 0}).x() < import->mapToScene({0, 0}).x());
+            QVERIFY(window->contentItem()->contains(plus->mapToItem(
+                window->contentItem(), QPointF(plus->width() / 2, plus->height() / 2))));
+            QCOMPARE(viewModel.tabs()->entries().size(), 1);
+
+            clickItem(*window, *plus);
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.tabs()->entries().size(), 2, 5000);
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.tabs()->activeIndex(), 1, 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(bar->isVisible(), 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.tabs()->activeBrowse()->status()->loading(), 5000);
+            QCOMPARE(viewModel.tabs()->activeBrowse()->search()->text(),
+                     QStringLiteral("Pesquisa C1"));
+            QCOMPARE(viewModel.tabs()->activeBrowse()->tableModel()->rowCount(), 1);
+            QCOMPARE(viewModel.tabs()->activeBrowse()->tableModel()->ssaNumberAt(0),
+                     QStringLiteral("202500001"));
+            QTRY_VERIFY_WITH_TIMEOUT(!plus->isEnabled(), 5000);
+            QCOMPARE(plus->isEnabled(), menu->property("enabled").toBool());
+
+            viewModel.tabs()->select(0);
+            QTRY_VERIFY_WITH_TIMEOUT(plus->isEnabled(), 5000);
+            QCOMPARE(plus->isEnabled(), menu->property("enabled").toBool());
+            viewModel.tabs()->close(1);
+            QCOMPARE(viewModel.tabs()->entries().size(), 1);
+            window->hide();
+        }
     };
 } // namespace
 

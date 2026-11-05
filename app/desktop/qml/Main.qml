@@ -10,6 +10,7 @@ ApplicationWindow {
     required property var mainViewModel
     property var smokeController: null
     property string buildCompiler: "Compilador desconhecido"
+    property string buildInformation: ""
     property url logFileUrl
     property var vm: mainViewModel
     readonly property var tabs: root.vm.tabs
@@ -56,6 +57,7 @@ ApplicationWindow {
             title: "Arquivo"
 
             MenuItem {
+                id: freezeSearchMenuItem
                 objectName: "freezeSearchMenuItem"
                 text: "Abrir pesquisa em nova aba"
                 enabled: root.tabs.canFreeze
@@ -383,8 +385,10 @@ ApplicationWindow {
             density: root.vm.ui.density
             currentWeekText: root.vm.actions.currentWeek.value
             ssaCountText: root.activeBrowse.totalRows + "/" + root.activeBrowse.totalRowsAll
+            newSearchEnabled: freezeSearchMenuItem.enabled
             importEnabled: root.liveActive && !root.vm.actions.workflows.running
             preferencesEnabled: root.liveActive
+            onNewSearchRequested: freezeSearchMenuItem.triggered()
             onImportRequested: fileDialogs.openImportData()
             onPreferencesRequested: preferencesDialog.open()
             onThemeDialogRequested: themeDialog.open()
@@ -571,6 +575,7 @@ ApplicationWindow {
         sourceComponent: AboutDialog {
             visible: true
             compilerText: root.buildCompiler
+            buildInformation: root.buildInformation
             onClosing: aboutDialogLoader.active = false
         }
     }
