@@ -42,6 +42,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- "Abrir pesquisa em nova aba" deixava de funcionar quando a pasta temporaria do sistema era
+  limpa com o programa aberto. As copias das abas agora ficam em `tmp\` na pasta de dados do
+  programa, a pasta e recriada se for apagada, e copias deixadas por um programa fechado a
+  forca sao removidas na proxima abertura (as de outra instancia aberta sao mantidas).
 - Analise customizada: os botoes de analise rapida (Atrasadas por area, Executadas por pessoa,
   setor/semana, setor/mes, setor/pessoa) voltam a so preencher a selecao; o grafico e gerado
   quando o usuario clica em gerar, como antes, pois a consulta pode demorar.

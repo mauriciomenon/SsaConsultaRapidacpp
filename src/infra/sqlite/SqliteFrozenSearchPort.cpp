@@ -7,17 +7,49 @@
 #include "qt/FilesystemPath.h"
 #include "query/SsaQueryService.h"
 
-#include <QCoreApplication>
 #include <QDir>
+#include <QLockFile>
+#include <QTemporaryDir>
 #include <QUuid>
 
 #include <iostream>
 
 namespace ssa::infra::sqlite {
+
+    // Declaration order matters: the folder is removed before its ownership lock is released.
+    struct SqliteFrozenSearchPort::WorkFolder {
+        QLockFile lock;
+        QTemporaryDir directory;
+
+        explicit WorkFolder(const QString& owner)
+            : lock(owner + ".lock"), directory(owner + "-XXXXXX") {
+            lock.setStaleLockTime(0);
+        }
+    };
+
     namespace {
 
+        // Only a dead owner makes a lock stale (never its age), so live instances keep their data.
+        void removeCrashedOwnerFolders(const QDir& root) {
+            for (const auto& lockName : root.entryList({"frozen-search-*.lock"}, QDir::Files)) {
+                QLockFile owner(root.filePath(lockName));
+                owner.setStaleLockTime(0);
+                if (!owner.tryLock()) {
+                    continue;
+                }
+                const auto prefix = lockName.chopped(5) + "-*";
+                for (const auto& folder : root.entryList(
+                         {prefix}, QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks)) {
+                    if (!QDir(root.filePath(folder)).removeRecursively()) {
+                        std::clog << "frozen search orphan cleanup failed: "
+                                  << root.filePath(folder).toStdString() << '\n';
+                    }
+                }
+            }
+        }
+
         struct SnapshotStorage {
-            std::shared_ptr<QTemporaryDir> directory;
+            std::shared_ptr<SqliteFrozenSearchPort::WorkFolder> folder;
             std::filesystem::path path;
 
             ~SnapshotStorage() {
@@ -61,12 +93,16 @@ namespace ssa::infra::sqlite {
     } // namespace
 
     SqliteFrozenSearchPort::SqliteFrozenSearchPort(
-        std::filesystem::path liveDatabase, std::shared_ptr<ports::ISsaBrowsePort> liveBrowsePort)
-        : liveDatabase_(std::move(liveDatabase)), liveBrowsePort_(std::move(liveBrowsePort)),
-          directory_(std::make_shared<QTemporaryDir>(
-              QDir::tempPath() + "/ssa-frozen-" +
-              QString::number(QCoreApplication::applicationPid()) + "-XXXXXX")) {
-        if (!directory_->isValid() || !liveBrowsePort_) {
+        std::filesystem::path liveDatabase, std::shared_ptr<ports::ISsaBrowsePort> liveBrowsePort,
+        const std::filesystem::path& workRoot)
+        : liveDatabase_(std::move(liveDatabase)), liveBrowsePort_(std::move(liveBrowsePort)) {
+        std::filesystem::create_directories(workRoot);
+        const QDir root(qt::toQString(workRoot));
+        removeCrashedOwnerFolders(root);
+        const auto owner =
+            root.filePath("frozen-search-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
+        folder_ = std::make_shared<WorkFolder>(owner);
+        if (!folder_->lock.tryLock() || !folder_->directory.isValid() || !liveBrowsePort_) {
             throw ports::OperationError("Falha ao preparar pesquisa em aba",
                                         "temporary directory or live browse port unavailable");
         }
@@ -77,11 +113,13 @@ namespace ssa::infra::sqlite {
                                     const std::stop_token stopToken) const {
         const auto started = std::chrono::steady_clock::now();
         const auto storage = std::make_shared<SnapshotStorage>();
-        storage->directory = directory_;
-        storage->path = qt::toFileSystemPath(
-            directory_->filePath(QUuid::createUuid().toString(QUuid::WithoutBraces) + ".sqlite"));
+        storage->folder = folder_;
+        storage->path = qt::toFileSystemPath(folder_->directory.filePath(
+            QUuid::createUuid().toString(QUuid::WithoutBraces) + ".sqlite"));
         ports::FrozenSearchSnapshot result;
         result.temporaryPath = storage->path;
+        // A user cleanup may remove the folder while the application runs.
+        std::filesystem::create_directories(storage->path.parent_path());
         {
             SqliteConnection source(liveDatabase_);
             SqliteBusyHandler sourceBusy(source.handle(), stopToken);

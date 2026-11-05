@@ -147,8 +147,8 @@ namespace ssa::app::desktop {
             browseService, commands, preferences, filterPresets, workflows, databaseValidator,
             applicationLauncher, queryService, nullptr, analyticsService, dataSetupPort,
             ssa::platform::StartupOptions::defaultUserDataRoot(), hasDatabase,
-            std::make_shared<ssa::infra::sqlite::SqliteFrozenSearchPort>(databasePath(options),
-                                                                         browseService));
+            std::make_shared<ssa::infra::sqlite::SqliteFrozenSearchPort>(
+                databasePath(options), browseService, paths.projectRootPath() / "tmp"));
     }
 
 } // namespace ssa::app::desktop

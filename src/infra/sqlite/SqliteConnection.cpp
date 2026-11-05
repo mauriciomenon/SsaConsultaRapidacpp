@@ -115,7 +115,7 @@ namespace ssa::infra::sqlite {
             std::string message =
                 db_ == nullptr ? "unknown sqlite open error" : sqlite3_errmsg(db_);
             closeHandle(db_);
-            throw std::runtime_error("cannot open sqlite database: " + message);
+            throw std::runtime_error("cannot open sqlite database " + path + ": " + message);
         }
         if (db_ == nullptr) {
             throw std::runtime_error("cannot open sqlite database: null handle");
