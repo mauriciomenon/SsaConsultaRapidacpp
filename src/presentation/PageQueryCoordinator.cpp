@@ -315,7 +315,9 @@ namespace ssa::presentation {
             totalRowsAll_ = result->totalRowsAll;
             totalRowsAllKnown_ = true;
         }
-        if (!shuttingDown_ && isLatest && isCurrentGeneration &&
+        // A generation change only suppresses stale data: an explicitly canceled latest query
+        // still publishes its terminal, or the browse status stays loading forever (P49).
+        if (!shuttingDown_ && isLatest && (isCurrentGeneration || operation.explicitlyCanceled) &&
             (operation.explicitlyCanceled || !operation.watcher.isCanceled())) {
             finishing_ = true;
             try {

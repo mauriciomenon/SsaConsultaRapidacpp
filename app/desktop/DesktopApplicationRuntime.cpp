@@ -38,13 +38,6 @@ namespace ssa::app::desktop {
             throw;
         }
         logSink_->attachModel(*mainViewModel_->logs());
-        QObject::connect(mainViewModel_->databaseSwitch(),
-                         &ssa::presentation::DatabaseSwitchViewModel::replacementStarted,
-                         QCoreApplication::instance(), &QCoreApplication::quit,
-                         Qt::QueuedConnection);
-        QObject::connect(
-            mainViewModel_->dataSetup(), &ssa::presentation::DataSetupViewModel::replacementStarted,
-            QCoreApplication::instance(), &QCoreApplication::quit, Qt::QueuedConnection);
         QObject::connect(mainViewModel_.get(),
                          &ssa::presentation::MainViewModel::forcedShutdownRequested,
                          QCoreApplication::instance(), &DesktopApplicationRuntime::forceShutdown);

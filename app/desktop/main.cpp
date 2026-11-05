@@ -8,7 +8,6 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
-#include <QQuickWindow>
 #include <QTimer>
 #include <QtGlobal>
 
@@ -37,6 +36,15 @@ int main(int argc, char* argv[]) {
     uiFont.setFamilies({"DejaVu Sans", "Noto Sans", "Liberation Sans", "Arial"});
 #endif
     QGuiApplication::setFont(uiFont);
+    // P49: teardown after the event loop gets a bounded time. Connected first, so it starts
+    // before any aboutToQuit slot that waits for a worker thread.
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, [] {
+        std::thread([] {
+            std::this_thread::sleep_for(std::chrono::seconds{20});
+            std::cerr << "shutdown watchdog: teardown exceeded 20 s, terminating\n";
+            std::_Exit(3);
+        }).detach();
+    });
     QQuickStyle::setStyle("Fusion");
 
     QCommandLineParser parser;
@@ -110,6 +118,9 @@ int main(int argc, char* argv[]) {
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
         [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
+    // Main.qml ends the process with Qt.exit() after the shutdown drain (P49).
+    QObject::connect(&engine, &QQmlEngine::exit, &app, &QCoreApplication::exit,
+                     Qt::QueuedConnection);
     try {
         runtime->loadMainWindow(engine);
         runtime->installSmokeCapture(parser, engine);
@@ -129,28 +140,5 @@ int main(int argc, char* argv[]) {
         }
         QTimer::singleShot(delayMs, &app, &QCoreApplication::quit);
     }
-    // P49: the process must end when the main window goes away, even if a secondary window
-    // (import report, analytics, details) still exists or the QML close path was skipped.
-    for (QObject* root : engine.rootObjects()) {
-        if (auto* window = qobject_cast<QQuickWindow*>(root)) {
-            QObject::connect(
-                window, &QWindow::visibleChanged, &app,
-                [](const bool visible) {
-                    if (!visible) {
-                        QCoreApplication::quit();
-                    }
-                },
-                Qt::QueuedConnection);
-        }
-    }
-    // P49: once the event loop ends, teardown (workers, database handles) gets a bounded time;
-    // a hang there must not leave a windowless process on the machine.
-    QObject::connect(&app, &QCoreApplication::aboutToQuit, [] {
-        std::thread([] {
-            std::this_thread::sleep_for(std::chrono::seconds{20});
-            std::cerr << "shutdown watchdog: teardown exceeded 20 s, terminating\n";
-            std::_Exit(3);
-        }).detach();
-    });
     return app.exec();
 }

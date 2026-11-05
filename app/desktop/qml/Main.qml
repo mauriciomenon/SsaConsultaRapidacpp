@@ -32,10 +32,11 @@ ApplicationWindow {
     font.family: Theme.fontFamily
 
     onClosing: function (close) {
-        // P49: closing the main window ends the app even if a secondary window (import report,
-        // analytics, details) still exists; quitOnLastWindowClosed alone left the process alive.
+        // P49: after the shutdown drain the process must end. Qt.quit() asks every window that
+        // was ever shown to close and is cancelled when one refuses (the import report only
+        // hides), leaving a windowless process; Qt.exit() cannot be refused.
         if (root.shutdownCloseAccepted || root.vm.shutdownReady) {
-            Qt.callLater(Qt.quit);
+            Qt.callLater(Qt.exit, 0);
             return;
         }
         close.accepted = false;

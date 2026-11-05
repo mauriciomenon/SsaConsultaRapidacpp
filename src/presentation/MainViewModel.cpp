@@ -48,6 +48,12 @@ namespace ssa::presentation {
                 &SearchTabsViewModel::clear);
         connect(&dataSetup_, &DataSetupViewModel::replacementStarted, &tabs_,
                 &SearchTabsViewModel::clear);
+        // The replacement instance is running: this one ends through the normal shutdown drain,
+        // which Main.qml finishes with an exit that no window can refuse (P49).
+        connect(&databaseSwitch_, &DatabaseSwitchViewModel::replacementStarted, this,
+                &MainViewModel::requestShutdown);
+        connect(&dataSetup_, &DataSetupViewModel::replacementStarted, this,
+                &MainViewModel::requestShutdown);
         connect(&tabs_, &SearchTabsViewModel::changed, this, &MainViewModel::activityStateChanged);
         if (analyticsService) {
             analytics_ =
@@ -127,6 +133,11 @@ namespace ssa::presentation {
     void MainViewModel::connectWorkflowRefresh() {
         connect(
             actions_.workflows(), &WorkflowCommandViewModel::lastResultChanged, &browse_, [this] {
+                // Shutdown only drains work; it never starts a reload.
+                if (shutdownInProgress_) {
+                    pendingWorkflowRefresh_.reset();
+                    return;
+                }
                 const auto* workflows = actions_.workflows();
                 // Analytics snapshots can change without SSA rows changing.
                 if (analytics_ && (workflows->lastSucceeded() || workflows->lastDataChanged())) {
@@ -306,7 +317,7 @@ namespace ssa::presentation {
             return;
         }
         shutdownInProgress_ = true;
-        tabs_.clear();
+        tabs_.closeAll();
         emit shutdownStateChanged();
         std::optional<ports::UserPreferencesSnapshot> finalSnapshot;
         try {
@@ -335,7 +346,8 @@ namespace ssa::presentation {
     }
 
     bool MainViewModel::hasActiveOperations() {
-        return browse_.status()->loading() || actions_.workflows()->running() ||
+        // Real work owners only: the status loading flag is presentation state (P49).
+        return tabs_.capturing() || actions_.workflows()->running() ||
                actions_.exports()->running() || databaseSwitch_.running() || dataSetup_.running() ||
                actions_.commands()->running() || preferences_.running() ||
                preferencesFlow_.running() || browse_.backgroundWorkRunning() ||

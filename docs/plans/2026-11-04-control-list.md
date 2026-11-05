@@ -84,6 +84,17 @@ PR = comentarios do GitHub PR #10. Linhas exatas no plano de correcao.
   pacote instalado (wrapper NSIS). Dumps: `%TEMP%\ssa_p49.dmp`.
 - Revisao de qualidade: por que dois fixes foram necessarios e nenhum teste pegou (lacuna de
   teste de ciclo de vida do processo).
+- 2026-11-05 CAUSA RAIZ (reproduzida no app dev com copia do banco real: importar, fechar ->
+  processo vivo sem janela por 40 s): `QEvent::Quit` do Qt 6.11.2 chama close() em toda
+  janela com handle e aborta se uma recusar; o relatorio da importacao
+  (`WorkflowProgressDialog.qml:203`, desde b27e355 em 2026-11-02) sempre recusa. O `Qt.quit()`
+  do Main.qml era cancelado. Corrigido: `Qt.exit(0)` apos o shutdown, `QQmlEngine::exit` ligado
+  no main.cpp, remendo visibleChanged de 839a832 removido, watchdog armado antes de tudo,
+  substituicao de banco passa pelo shutdown (antes `quit`). Achados Codex 1-3 corrigidos
+  (cancel+invalidate emite terminal; hasActiveOperations sem `loading`; `closeAll()` sem
+  espera no shutdown, `clear()` mantem a espera na troca de banco). Testes novos provados
+  vermelhos sem o fix; app real sai com codigo 0 no mesmo roteiro. Falta: dono confirmar no
+  pacote.
 - Revisao Codex em e9cfa7e (leitura, sem reproducao ainda):
   1. ALTA `PageQueryCoordinator.cpp:318/382`: cancel + `invalidateTotalRowsAll` + reload durante
      Canceling -> worker antigo termina com geracao obsoleta -> so volta a Idle, sem sinal

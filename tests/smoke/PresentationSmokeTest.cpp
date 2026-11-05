@@ -2203,6 +2203,33 @@ namespace {
             QCOMPARE(coordinator.state(), ssa::presentation::PageQueryCoordinator::State::Idle);
         }
 
+        void page_query_cancel_then_invalidate_still_publishes_one_terminal() {
+            // P49: end of an import invalidates the data while the canceled query drains.
+            auto repository = std::make_shared<SlowCancelableRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            ssa::presentation::PageQueryCoordinator coordinator(service);
+            int canceledCount = 0;
+            int succeededCount = 0;
+            connect(&coordinator, &ssa::presentation::PageQueryCoordinator::canceled, this,
+                    [&] { ++canceledCount; });
+            connect(&coordinator, &ssa::presentation::PageQueryCoordinator::succeeded, this,
+                    [&] { ++succeededCount; });
+            ssa::domain::SsaPageRequest request;
+            request.searchText = "first";
+
+            coordinator.run(request);
+            QTRY_VERIFY_WITH_TIMEOUT(repository->firstStarted(), 1000);
+            coordinator.cancel();
+            coordinator.invalidateTotalRowsAll();
+            coordinator.run(request);
+
+            QTRY_VERIFY_WITH_TIMEOUT(repository->firstFinished(), 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(canceledCount, 1, 1000);
+            QCOMPARE(succeededCount, 0);
+            QCOMPARE(coordinator.state(), ssa::presentation::PageQueryCoordinator::State::Idle);
+            QTRY_VERIFY_WITH_TIMEOUT(!coordinator.hasActiveOperations(), 1000);
+        }
+
         void page_query_cancel_logs_worker_failure_and_stays_canceled() {
             auto repository = std::make_shared<SlowCancelableRepository>(true);
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
