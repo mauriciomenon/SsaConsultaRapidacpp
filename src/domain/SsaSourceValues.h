@@ -1,0 +1,77 @@
+#pragma once
+
+#include <compare>
+#include <map>
+#include <string>
+#include <tuple>
+#include <vector>
+
+namespace ssa::domain {
+
+    // Where a value was read. Ordered by (timestamp, file, sheet, row): the file date of import
+    // rule 8 (an empty one sorts first), then the content identity of the file (SHA-256).
+    struct SsaSourceOccurrence {
+        std::string timestamp;
+        std::string file;
+        std::string sheet;
+        long long row = 0;
+
+        auto operator<=>(const SsaSourceOccurrence&) const = default;
+    };
+
+    // One distinct value of one spreadsheet column of an SSA, exactly as it arrived.
+    // headerContext tells repeated headers apart ("Desde" after "Tempo Excedido"); an empty
+    // sourceHeader is a cell beyond the header, identified by its column position.
+    struct SsaSourceValueKey {
+        std::string numeroSsa;
+        std::string columnKey;
+        std::string sourceHeader;
+        std::string headerContext;
+        long long headerOccurrence = 0;
+        std::string value;
+
+        auto operator<=>(const SsaSourceValueKey&) const = default;
+    };
+
+    struct SsaSourceSpan {
+        SsaSourceOccurrence first;
+        SsaSourceOccurrence last;
+
+        bool operator==(const SsaSourceSpan&) const = default;
+    };
+
+    // One sheet of one file content and file date; the same content and date under several
+    // names keeps the smallest name. A different date of the same content is another entry.
+    struct SsaSourceFile {
+        std::string fileSha256;
+        std::string sheet;
+        std::string fileName;
+        std::string fileTimestamp;
+        std::vector<std::string> headers;
+
+        bool operator==(const SsaSourceFile&) const = default;
+    };
+
+    // Values read from accepted spreadsheets, one entry per distinct value with its first and
+    // last occurrence. Only minima and maxima of a total order are kept, so the result does not
+    // depend on the order, the grouping or the repetition of the inputs.
+    class SsaSourceValueSet final {
+      public:
+        using FileKey = std::tuple<std::string, std::string, std::string>;
+
+        void add(SsaSourceValueKey key, const SsaSourceOccurrence& at);
+        void addFile(SsaSourceFile file);
+        void merge(const SsaSourceValueSet& other);
+
+        [[nodiscard]] const std::map<SsaSourceValueKey, SsaSourceSpan>& values() const;
+        [[nodiscard]] const std::map<FileKey, SsaSourceFile>& files() const;
+        [[nodiscard]] bool empty() const;
+
+      private:
+        void addSpan(SsaSourceValueKey key, const SsaSourceSpan& span);
+
+        std::map<SsaSourceValueKey, SsaSourceSpan> values_;
+        std::map<FileKey, SsaSourceFile> files_;
+    };
+
+} // namespace ssa::domain

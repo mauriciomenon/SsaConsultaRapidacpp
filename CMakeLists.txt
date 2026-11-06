@@ -113,6 +113,7 @@ add_library(
   src/domain/SsaImportGroup.cpp
   src/domain/SsaImportPolicy.cpp
   src/domain/SsaRelationGraph.cpp
+  src/domain/SsaSourceValues.cpp
   src/domain/TextFilterToken.cpp)
 target_include_directories(ssa_domain PUBLIC src)
 
@@ -189,6 +190,7 @@ add_library(
   src/infra/sqlite/SqliteMaintenancePort.cpp
   src/infra/sqlite/SqliteRescanChangeClassifier.cpp
   src/infra/sqlite/SqliteSsaEventRecordWriter.cpp
+  src/infra/sqlite/SqliteSsaSourceValueWriter.cpp
   src/infra/sqlite/SqliteSsaImportWriter.cpp
   src/infra/sqlite/SqliteSsaRepository.cpp
   src/infra/sqlite/SqliteFrozenSearchPort.cpp
@@ -613,6 +615,7 @@ if(SSA_BUILD_TESTS)
     tests/unit/SsaEventRecordsTests.cpp
     tests/unit/SsaImportGroupTests.cpp
     tests/unit/SsaImportPolicyTests.cpp
+    tests/unit/SsaSourceValuesTests.cpp
     tests/unit/SearchParserTests.cpp
     tests/unit/SqlQueryBuilderTests.cpp
     tests/unit/StartupOptionsTests.cpp
@@ -667,6 +670,7 @@ if(SSA_BUILD_TESTS)
     tests/integration/JsonPreferencesStoreTests.cpp
     tests/integration/RotatingLogWriterTests.cpp
     tests/integration/SqliteReadTransactionTests.cpp
+    tests/integration/SqliteSsaSourceValueWriterTests.cpp
     tests/integration/SqliteSsaAnalyticsPortTests.cpp
     tests/integration/SpreadsheetImportWorkflowPortTests.cpp
     tests/integration/SsaSpreadsheetHeaderCatalogTests.cpp
@@ -702,6 +706,7 @@ if(SSA_BUILD_TESTS)
           "domain|analytics|ActivityAnalyticsDomainTests"
           "domain|derivadas|DerivationGraphTests"
           "domain|import|SsaImportGroupTests"
+          "domain|import|SsaSourceValuesTests"
           "domain|import|SsaImportPolicyTests"
           "domain|search|TextFilterTokenTests"
           "platform||StartupOptionsTests"
@@ -711,6 +716,7 @@ if(SSA_BUILD_TESTS)
           "infra||ExportPortTests"
           "infra||RotatingLogWriterTests"
           "infra||SqliteReadTransactionTests"
+          "infra|import|SqliteSsaSourceValueWriterTests"
           "infra||SqliteDatabaseValidatorTests"
           "infra||SqliteRepositoryTests"
           "infra|search|SqliteFrozenSearchTests"

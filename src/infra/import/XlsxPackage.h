@@ -20,6 +20,8 @@ namespace ssa::infra::importing {
                              const std::function<void()>& afterFirstChunkRead = {});
         ~XlsxPackage();
         [[nodiscard]] const SourceFileSnapshot& sourceSnapshot() const;
+        // SHA-256 (hex) of the captured bytes that every entry is read from.
+        [[nodiscard]] const std::string& contentSha256() const;
 
         XlsxPackage(const XlsxPackage&) = delete;
         XlsxPackage& operator=(const XlsxPackage&) = delete;

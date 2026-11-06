@@ -20,6 +20,7 @@
 #include <charconv>
 #include <cmath>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <span>
 #include <stop_token>
@@ -27,6 +28,7 @@
 #include <system_error>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace ssa::infra::importing {
@@ -382,7 +384,126 @@ namespace ssa::infra::importing {
             return multiSsaRelation || compactRelation;
         }
 
+        // How a header position is identified in ssa_source_values. A repeated text ("Desde",
+        // "Ate") carries the nearest preceding unique header as context and counts within it,
+        // so "Desde" after "Tempo Excedido" is the same column in every report family.
+        struct SourceColumn {
+            std::string header;
+            std::string context;
+            long long occurrence = 0;
+            // The app maps a repeated header by position (desde, desde_1...), whose meaning
+            // changes by report family; its source value carries no app column (plan C6/F2).
+            bool repeated = false;
+        };
+
+        std::vector<SourceColumn> sourceColumns(const std::vector<std::string>& header) {
+            std::map<std::string, int, std::less<>> counts;
+            for (const auto& text : header) {
+                if (!domain::trimWhitespace(text).empty()) {
+                    ++counts[text];
+                }
+            }
+            std::vector<SourceColumn> columns(header.size());
+            std::map<std::pair<std::string, std::string>, long long> seen;
+            std::string lastUnique;
+            for (std::size_t index = 0; index < header.size(); ++index) {
+                const auto& text = header[index];
+                if (domain::trimWhitespace(text).empty()) {
+                    columns[index] = {{}, {}, static_cast<long long>(index) + 1};
+                    continue;
+                }
+                const bool repeated = counts[text] > 1;
+                auto context = repeated ? lastUnique : std::string{};
+                const auto occurrence = ++seen[{text, context}];
+                columns[index] = {text, std::move(context), occurrence, repeated};
+                if (!repeated) {
+                    lastUnique = text;
+                }
+            }
+            return columns;
+        }
+
+        // Every header position of one accepted row (an empty cell is kept as ''). A cell
+        // beyond the header or under an empty header has no column to be empty in: it is kept
+        // by position only when it holds text (spaces included).
+        void captureSourceRow(domain::SsaSourceValueSet& values,
+                              const std::vector<SourceColumn>& columns,
+                              const std::vector<std::string>& columnKeys,
+                              const std::vector<std::string>& cells, const std::string& number,
+                              const domain::SsaSourceOccurrence& at) {
+            const SourceColumn noHeader;
+            const auto width = (std::max)(columns.size(), cells.size());
+            for (std::size_t index = 0; index < width; ++index) {
+                const auto& column = index < columns.size() ? columns[index] : noHeader;
+                const bool labeled = !column.header.empty();
+                const auto& value = index < cells.size() ? cells[index] : noHeader.header;
+                if (!labeled && value.empty()) {
+                    continue;
+                }
+                values.add({.numeroSsa = number,
+                            .columnKey = SsaSpreadsheetHeaderCatalog::sourceColumnKey(
+                                column.header, column.context,
+                                index < columnKeys.size() && !column.repeated ? columnKeys[index]
+                                                                              : std::string{}),
+                            .sourceHeader = column.header,
+                            .headerContext = column.context,
+                            .headerOccurrence =
+                                labeled ? column.occurrence : static_cast<long long>(index) + 1,
+                            .value = value},
+                           at);
+            }
+        }
+
+        // The cell as it arrived: the raw scalar spelling when the reader kept it.
+        std::vector<std::string> rawRowTexts(const SpreadsheetTable& table, const std::size_t row) {
+            std::vector<std::string> texts = table.rows[row];
+            if (row < table.rawRows.size()) {
+                for (std::size_t index = 0; index < table.rawRows[row].size(); ++index) {
+                    if (index >= texts.size()) {
+                        texts.resize(index + 1);
+                    }
+                    texts[index] = table.rawRows[row][index].value;
+                }
+            }
+            return texts;
+        }
+
+        void registerSourceSheet(domain::SsaSourceValueSet& values, const SpreadsheetTable& table,
+                                 const std::vector<std::string>& header,
+                                 const SsaSpreadsheetMapper::FileMetadata& metadata) {
+            values.addFile({.fileSha256 = metadata.contentSha256,
+                            .sheet = table.sheetName,
+                            .fileName = metadata.sourceFilename,
+                            .fileTimestamp = metadata.sourceTimestamp,
+                            .headers = header});
+        }
+
     } // namespace
+
+    void SsaSpreadsheetMapper::captureSourceRows(const SpreadsheetTable& table,
+                                                 const std::size_t headerIndex,
+                                                 const std::size_t numberColumn,
+                                                 const FileMetadata& metadata,
+                                                 domain::SsaSourceValueSet& sourceValues) {
+        if (headerIndex >= table.rows.size()) {
+            return;
+        }
+        const auto& header = table.rows[headerIndex];
+        registerSourceSheet(sourceValues, table, header, metadata);
+        const auto columns = sourceColumns(header);
+        for (std::size_t row = headerIndex + 1; row < table.rows.size(); ++row) {
+            const auto number = domain::SsaImportPolicy::normalizeNumber(
+                numberColumn < table.rows[row].size() ? table.rows[row][numberColumn] : "");
+            if (number.empty()) {
+                continue;
+            }
+            captureSourceRow(sourceValues, columns, {}, rawRowTexts(table, row), number,
+                             {.timestamp = metadata.sourceTimestamp,
+                              .file = metadata.contentSha256,
+                              .sheet = table.sheetName,
+                              .row = table.firstRowNumber + static_cast<long long>(row)});
+        }
+    }
 
     SsaImportBatch SsaSpreadsheetMapper::map(SpreadsheetTable table,
                                              const std::stop_token& stopToken) {
@@ -416,15 +537,19 @@ namespace ssa::infra::importing {
         auto normalizedFilename = sourceFilename;
         std::ranges::transform(normalizedFilename, normalizedFilename.begin(),
                                domain::ascii::toLower);
-        return {sourceFilename, sourceTimestamp, sheetTimestamp,
+        return {sourceFilename,
+                sourceTimestamp,
+                sheetTimestamp,
                 domain::SsaImportPolicy::normalizeSnapshotTimestamp(table.sourceCreatedTimestamp),
-                normalizedFilename.find("todas as ssas") != std::string::npos};
+                normalizedFilename.find("todas as ssas") != std::string::npos,
+                table.contentSha256};
     }
 
     SsaImportBatch SsaSpreadsheetMapper::map(SpreadsheetTable table, const FileMetadata& metadata,
                                              const std::stop_token& stopToken,
                                              const MappingCheckpoint& afterFirstRowMapped,
-                                             domain::SsaEventCapture* events) {
+                                             domain::SsaEventCapture* events,
+                                             domain::SsaSourceValueSet* sourceValues) {
         throwIfMappingCanceled(stopToken);
         SsaImportBatch batch;
         batch.sourcePath = table.sourcePath;
@@ -474,10 +599,25 @@ namespace ssa::infra::importing {
                 return column.second == "num_reprogramacoes";
             });
         const bool capturesEvents = events != nullptr;
+        std::vector<SourceColumn> sourceHeaderColumns;
+        std::vector<std::string> sourceColumnKeys;
+        if (sourceValues != nullptr) {
+            registerSourceSheet(*sourceValues, table, header, metadata);
+            sourceHeaderColumns = sourceColumns(header);
+            sourceColumnKeys.resize(header.size());
+            for (const auto& [columnIndex, columnKey] : columnMap.columns) {
+                if (columnIndex < sourceColumnKeys.size()) {
+                    sourceColumnKeys[columnIndex] = columnKey;
+                }
+            }
+        }
         bool checkpointCalled = false;
         std::unordered_map<std::string, bool> knownSamSectors;
         for (std::size_t rowIndex = firstDataRow; rowIndex < table.rows.size(); ++rowIndex) {
             throwIfMappingCanceled(stopToken);
+            // Copied before the mapped raw cells are moved out below.
+            const auto sourceCells =
+                sourceValues != nullptr ? rawRowTexts(table, rowIndex) : std::vector<std::string>{};
             SsaImportRow row;
             row.reserve(columnMap.columns.size() + 5);
             std::unordered_map<std::string, RawCell> raw;
@@ -659,6 +799,14 @@ namespace ssa::infra::importing {
                 raw.try_emplace(key);
             }
             retainOriginalValues(row, raw);
+            if (sourceValues != nullptr) {
+                captureSourceRow(*sourceValues, sourceHeaderColumns, sourceColumnKeys, sourceCells,
+                                 valueFor(row, "numero_ssa"),
+                                 {.timestamp = metadata.sourceTimestamp,
+                                  .file = metadata.contentSha256,
+                                  .sheet = table.sheetName,
+                                  .row = table.firstRowNumber + static_cast<long long>(rowIndex)});
+            }
             batch.rows.push_back(std::move(row));
         }
         return batch;

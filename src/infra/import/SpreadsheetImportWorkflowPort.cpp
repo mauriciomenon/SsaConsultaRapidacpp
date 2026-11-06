@@ -183,10 +183,13 @@ namespace ssa::infra::importing {
             staging.discoveredXlsxSources = std::move(remainingSources);
         }
 
+        // sourceValues receives the ORIGINAL SAM report (its 11 headers, raw cells, sheet and
+        // rows), never the adapted table, which merges and drops columns.
         [[nodiscard]] SamSpreadsheetAdaptResult
         readAndAdaptSamWorkbook(const StagedImportFile& file, const ports::SamArtifact& artifact,
                                 const std::stop_token& stopToken,
-                                const std::function<void()>& afterFirstSourceChunkRead) {
+                                const std::function<void()>& afterFirstSourceChunkRead,
+                                domain::SsaSourceValueSet& sourceValues) {
             auto sheets = XlsxWorkbookReader::readSheets(file.workbookPath, stopToken,
                                                          afterFirstSourceChunkRead);
             for (auto& table : sheets) {
@@ -197,12 +200,19 @@ namespace ssa::infra::importing {
                     table.sourceCreatedTimestamp = file.sourceCreatedTimestamp;
                 }
             }
-            return SamSpreadsheetAdapter::adapt(sheets, artifact, stopToken);
+            auto adapted = SamSpreadsheetAdapter::adapt(sheets, artifact, stopToken);
+            if (adapted.ok()) {
+                SsaSpreadsheetMapper::captureSourceRows(
+                    sheets.front(), 0, 0, SsaSpreadsheetMapper::fileMetadata(sheets.front()),
+                    sourceValues);
+            }
+            return adapted;
         }
 
         struct ChunkedWorkbookImportResult {
             SsaImportBatch batch; // every mapped row of the workbook, folded once accepted
             std::vector<domain::SsaEventRecord> events;
+            domain::SsaSourceValueSet sourceValues; // written only when the workbook is accepted
             std::size_t validRows{0};
         };
 
@@ -230,6 +240,7 @@ namespace ssa::infra::importing {
             result.batch.sourcePath = file.workbookPath;
             std::optional<SsaSpreadsheetMapper::FileMetadata> metadata;
             domain::SsaEventCapture events;
+            domain::SsaSourceValueSet sourceValues;
             XlsxWorkbookReader::readSheetChunks(
                 file.workbookPath, rowsPerChunk,
                 [&](SpreadsheetTable table, const bool firstInSheet, const bool) {
@@ -256,8 +267,8 @@ namespace ssa::infra::importing {
                     } else {
                         table.headerRow = headerRow;
                     }
-                    auto worksheetBatch = SsaSpreadsheetMapper::map(std::move(table), *metadata,
-                                                                    stopToken, {}, &events);
+                    auto worksheetBatch = SsaSpreadsheetMapper::map(
+                        std::move(table), *metadata, stopToken, {}, &events, &sourceValues);
                     if (worksheetBatch.mappingStatus ==
                         SpreadsheetMappingStatus::HeaderNotRecognized) {
                         ignoredWorksheet = true;
@@ -305,6 +316,7 @@ namespace ssa::infra::importing {
                 result.events = events.finish({metadata->sourceFilename, metadata->sheetTimestamp,
                                                metadata->sourceTimestamp});
             }
+            result.sourceValues = std::move(sourceValues);
             if (mappedWorksheet && unrecognizedPayload && !fatalMapping) {
                 result.batch.mappingStatus = SpreadsheetMappingStatus::HeaderNotRecognized;
             } else if (!fatalMapping) {
@@ -1827,6 +1839,8 @@ namespace ssa::infra::importing {
             SsaImportBatch batch;
             std::size_t validRows = 0;
             std::string samRejectionReason;
+            // Source values of this file only; written inside its savepoint once accepted.
+            domain::SsaSourceValueSet fileSourceValues;
             ChunkedWorkbookImportResult chunkedWorkbookResult;
             bool hasChunkedWorkbookResult = false;
             bool appliedChunkedWorkbookResult = false;
@@ -1836,6 +1850,7 @@ namespace ssa::infra::importing {
                 }
                 batch = std::move(chunkedWorkbookResult.batch);
                 validRows = chunkedWorkbookResult.validRows;
+                fileSourceValues = std::move(chunkedWorkbookResult.sourceValues);
                 appliedChunkedWorkbookResult = true;
             };
             try {
@@ -1846,7 +1861,7 @@ namespace ssa::infra::importing {
                 if (samArtifacts != nullptr) {
                     auto adapted = readAndAdaptSamWorkbook(
                         file, samArtifacts->at(file.summaryIndex), stopToken,
-                        synchronization_.afterFirstSourceChunkRead);
+                        synchronization_.afterFirstSourceChunkRead, fileSourceValues);
                     if (!adapted.ok()) {
                         samRejectionReason = std::move(adapted.rejectionReason);
                     } else {
@@ -2033,6 +2048,9 @@ namespace ssa::infra::importing {
                 batch.sourcePath =
                     file.originalPath.empty() ? file.workbookPath : file.originalPath;
                 try {
+                    // Before the run keeps anything of this file: a failure here rolls back
+                    // the file savepoint and leaves nothing of the file in memory or database.
+                    writeSession->writeSourceValues(fileSourceValues);
                     runRows.add(std::move(batch), file.summaryIndex, stopToken);
                     for (auto& event : chunkedWorkbookResult.events) {
                         runEvents.add(std::move(event));

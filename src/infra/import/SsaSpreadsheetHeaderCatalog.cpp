@@ -269,6 +269,23 @@ namespace ssa::infra::importing {
         return std::nullopt;
     }
 
+    std::string SsaSpreadsheetHeaderCatalog::sourceColumnKey(const std::string& header,
+                                                             const std::string& context,
+                                                             const std::string& appKey) {
+        const auto normalized = normalizedHeader(header);
+        if (normalized == "justificativa sem apr") {
+            return "justificativa_sem_apr";
+        }
+        if (normalized != "desde" && normalized != "ate") {
+            return appKey;
+        }
+        const auto time = canonicalColumnForHeader(context);
+        if (time != "tempo_disponivel" && time != "tempo_excedido" && time != "tempo_total") {
+            return appKey;
+        }
+        return *time + (normalized == "desde" ? "_desde" : "_ate");
+    }
+
     std::size_t SsaSpreadsheetHeaderCatalog::sourceLabelCount() {
         return kSourceAliasCount;
     }

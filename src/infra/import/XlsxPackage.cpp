@@ -2,6 +2,9 @@
 
 #include "infra/import/SourceFileCapture.h"
 
+#include <QByteArrayView>
+#include <QCryptographicHash>
+
 #include <miniz.h>
 
 #include <exception>
@@ -25,6 +28,13 @@ namespace ssa::infra::importing {
             if (snapshot_.size == 0) {
                 throw std::runtime_error("xlsx file is empty");
             }
+            // Identity of exactly the bytes that will be parsed, not of the live path.
+            contentSha256_ =
+                QCryptographicHash::hash(
+                    QByteArrayView(bytes_.data(), static_cast<qsizetype>(bytes_.size())),
+                    QCryptographicHash::Sha256)
+                    .toHex()
+                    .toStdString();
             if (mz_zip_reader_init_mem(&archive_, bytes_.data(), bytes_.size(), 0) == 0) {
                 throw std::runtime_error("cannot read xlsx zip package");
             }
@@ -39,6 +49,10 @@ namespace ssa::infra::importing {
 
         Storage(const Storage&) = delete;
         Storage& operator=(const Storage&) = delete;
+
+        [[nodiscard]] const std::string& contentSha256() const {
+            return contentSha256_;
+        }
 
         [[nodiscard]] const SourceFileSnapshot& sourceSnapshot() const {
             return snapshot_;
@@ -132,6 +146,7 @@ namespace ssa::infra::importing {
         }
         std::vector<char> bytes_;
         SourceFileSnapshot snapshot_;
+        std::string contentSha256_;
         mz_zip_archive archive_{};
         mz_uint64 extractedBytes_{0};
         bool open_{false};
@@ -142,6 +157,10 @@ namespace ssa::infra::importing {
         : storage_(std::make_unique<Storage>(path, stopToken, afterFirstChunkRead)) {}
 
     XlsxPackage::~XlsxPackage() = default;
+
+    const std::string& XlsxPackage::contentSha256() const {
+        return storage_->contentSha256();
+    }
 
     const SourceFileSnapshot& XlsxPackage::sourceSnapshot() const {
         return storage_->sourceSnapshot();
