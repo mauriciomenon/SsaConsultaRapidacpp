@@ -1098,14 +1098,19 @@ namespace ssa::infra::importing {
              batchStart = batchEnd) {
             batchEnd = (std::min)(selection.size(), batchStart + kMaxImportFilesPerBatch);
             // Files with the same date rank equally: their rows are settled by content, which
-            // is only possible when they are in the same batch. The batch grows to the end of
-            // that group (a group of undated files has no date to share).
-            while (batchEnd < selection.size()) {
+            // is only possible when they are in the same batch. A group of them cut by the end
+            // of this batch goes whole to the next one (an undated group has no date to share;
+            // a group as large as a batch cannot be kept together and is cut as before).
+            if (batchEnd < selection.size()) {
                 const auto date = importFileDate(selection[batchEnd]);
-                if (date.empty() || date != importFileDate(selection[batchEnd - 1])) {
-                    break;
+                auto groupStart = batchEnd;
+                while (!date.empty() && groupStart > batchStart &&
+                       importFileDate(selection[groupStart - 1]) == date) {
+                    --groupStart;
                 }
-                ++batchEnd;
+                if (groupStart > batchStart) {
+                    batchEnd = groupStart;
+                }
             }
             ports::ImportExternalFilesRequest batchRequest;
             batchRequest.execution = request.execution;
