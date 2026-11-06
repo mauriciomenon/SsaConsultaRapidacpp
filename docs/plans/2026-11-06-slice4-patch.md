@@ -215,6 +215,12 @@ Implementada junto com a 4B; onde o codigo ja existe o arquivo e citado.
   diferentes, lote unico e lotes separados podem divergir. Medir quantas SSAs reais isso atinge
   (releitura da fatia 3, `ssa_source_values`: mesmo `timestamp`, valores diferentes). Nao ha
   ordem total baseada no conteudo que caiba no banco sem guardar a linha de cada observacao.
+  CORRECAO PARCIAL (commits f37de10 e 084efd1, 2026-11-06): o corte de 64 arquivos nao separa
+  arquivos de mesma data (o corte recua para o inicio do grupo, que vai inteiro para o lote
+  seguinte; o lote nunca passa de 64; um grupo do tamanho de um lote inteiro e cortado como
+  antes), entao dentro de uma importacao o desempate pelo conteudo da linha inteira volta a valer. O rescan completo importa tudo numa rodada so e nao
+  tinha o problema. Resta apenas: um arquivo de data e hora IGUAIS a de um ja guardado, mas com
+  conteudo diferente, chegando numa importacao posterior (na pratica o mesmo arquivo copiado).
 - Achado 26 (rollback): teste de workflow com SSA valida primeiro e rank invalido por ultimo
   (a rodada inteira volta); ver testes da 4B.
 - D13 REVISADA na implementacao (2026-11-06, a avisar ao dono): "recusar" so vale para o texto de
