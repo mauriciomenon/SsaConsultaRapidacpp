@@ -423,6 +423,20 @@ namespace ssa::infra::importing {
             return columns;
         }
 
+        // The source key of each header position, resolved once per sheet: it depends only on
+        // the header, and a sheet has millions of cells.
+        std::vector<std::string> sourceKeys(const std::vector<SourceColumn>& columns,
+                                            const std::vector<std::string>& appKeys) {
+            std::vector<std::string> keys(columns.size());
+            for (std::size_t index = 0; index < columns.size(); ++index) {
+                const auto& column = columns[index];
+                keys[index] = SsaSpreadsheetHeaderCatalog::sourceColumnKey(
+                    column.header, column.context,
+                    index < appKeys.size() && !column.repeated ? appKeys[index] : std::string{});
+            }
+            return keys;
+        }
+
         // Every header position of one accepted row (an empty cell is kept as ''). A cell
         // beyond the header or under an empty header has no column to be empty in: it is kept
         // by position only when it holds text (spaces included).
@@ -440,17 +454,15 @@ namespace ssa::infra::importing {
                 if (!labeled && value.empty()) {
                     continue;
                 }
-                values.add({.numeroSsa = number,
-                            .columnKey = SsaSpreadsheetHeaderCatalog::sourceColumnKey(
-                                column.header, column.context,
-                                index < columnKeys.size() && !column.repeated ? columnKeys[index]
-                                                                              : std::string{}),
-                            .sourceHeader = column.header,
-                            .headerContext = column.context,
-                            .headerOccurrence =
-                                labeled ? column.occurrence : static_cast<long long>(index) + 1,
-                            .value = value},
-                           at);
+                values.add(
+                    {.numeroSsa = number,
+                     .columnKey = index < columnKeys.size() ? columnKeys[index] : std::string{},
+                     .sourceHeader = column.header,
+                     .headerContext = column.context,
+                     .headerOccurrence =
+                         labeled ? column.occurrence : static_cast<long long>(index) + 1,
+                     .value = value},
+                    at);
             }
         }
 
@@ -491,13 +503,14 @@ namespace ssa::infra::importing {
         const auto& header = table.rows[headerIndex];
         registerSourceSheet(sourceValues, table, header, metadata);
         const auto columns = sourceColumns(header);
+        const auto keys = sourceKeys(columns, {});
         for (std::size_t row = headerIndex + 1; row < table.rows.size(); ++row) {
             const auto number = domain::SsaImportPolicy::normalizeNumber(
                 numberColumn < table.rows[row].size() ? table.rows[row][numberColumn] : "");
             if (number.empty()) {
                 continue;
             }
-            captureSourceRow(sourceValues, columns, {}, rawRowTexts(table, row), number,
+            captureSourceRow(sourceValues, columns, keys, rawRowTexts(table, row), number,
                              {.timestamp = metadata.sourceTimestamp,
                               .file = metadata.contentSha256,
                               .sheet = table.sheetName,
@@ -610,6 +623,7 @@ namespace ssa::infra::importing {
                     sourceColumnKeys[columnIndex] = columnKey;
                 }
             }
+            sourceColumnKeys = sourceKeys(sourceHeaderColumns, sourceColumnKeys);
         }
         bool checkpointCalled = false;
         std::unordered_map<std::string, bool> knownSamSectors;

@@ -137,3 +137,22 @@ F9. Restantes da auditoria Codex:
    depois o dono decide sobre o banco operacional.
 
 Python (`database_upsert_logic.py:1412`) tem o mesmo congelamento: correcao la e decisao do dono.
+
+## Requisitos do dono fora das fatias (2026-11-06) - fazer DEPOIS dos erros conceituais
+
+Ordem do dono: primeiro resolver a lista de erros conceituais (fatias 3 a 6), depois desempenho.
+
+R1. Uso com dados parciais durante uma importacao longa. O programa disponibiliza uma copia
+parcial do banco 3 min depois do inicio, outra aos 6 min e depois a cada 10 min, sem prejuizo dos
+filtros que o usuario tem aplicados; as copias provisorias sao removidas ao final (e as
+abandonadas por uma importacao morta, como ja ocorre com `.ssa-rescan-*`). Nao desenhado: nao
+ha spec, teste nem decisao sobre onde a copia aparece na interface.
+
+R2. Desempenho da importacao. O dono diz que o tempo ja foi "muito mais baixo". Medido em
+2026-11-06 (60 planilhas reais, banco vazio, `--force-rescan`, Windows dev): 181 s e 660 MB
+(executavel com a fatia 1 + 2A commitadas) e 156 s depois de calcular a chave de origem uma vez
+por planilha e nao por celula (bancos identicos: 414.876 valores de origem, 0 diferencas). Em
+escala linear as 2.076 planilhas levam cerca de 100 min. Falta medir o HEAD anterior (b82904f)
+para saber quanto da lentidao veio da fatia 1; nao medido. Amostras de pilha (14 tentativas, 7
+com quadros do programa) apontam a leitura do XLSX (`SheetRowsParser::parseAvailable`,
+construcao e destruicao de `std::string`), nao o SQLite; evidencia fraca, nao e perfil.
