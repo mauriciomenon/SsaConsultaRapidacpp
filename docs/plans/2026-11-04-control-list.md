@@ -179,6 +179,14 @@ PR = comentarios do GitHub PR #10. Linhas exatas no plano de correcao.
     mapeia pela posicao, com significado errado).
   - H13 (manter chaves de valores_originais fora do catalogo C++) DESFEITO: o teste existente
     "SSA merge keeps originals ... removes stale keys" exige apagar. DECISAO DO DONO.
+- DATA DO ARQUIVO (2026-11-06, medido nos 2.076 xlsx reais; decisao: manter a ordem do codigo, nome >
+  data de modificacao > data de criacao): o nome tem data e hora em 2.076/2.076. Contra o nome, a
+  modificacao bate em ate 2 min em 84% (os outros 14-16% sao sempre POSTERIORES: abertura e gravacao
+  acidental) e a criacao em 0% (todos os arquivos sao copias; criacao posterior a modificacao em
+  2.076/2.076; mediana 154 dias). `docProps/core.xml` interno traz sempre 05/02/2020 e 27/03/2023
+  (data fixa do modelo do SAM): inutil. Ideia nao adotada: usar a mais antiga entre criacao e
+  modificacao quando o nome nao tiver data; so mexe em arquivos sem data no nome (nenhum hoje) e
+  exigiria trocar testes que fixam a ordem; reavaliar se aparecerem arquivos sem data no nome.
 - FATIA 4 (2026-11-06, COMMITADA LOCALMENTE, sem push: 0735020 4A, bad9064 4B, 3491b2e correcoes da
   revisao do Codex, cd54f17 4C). Regra por campo no lote (`SsaImportGroup`) e na gravacao
   (`SsaRankedMerge`, coluna `campos_rank` de metadata interna): STE/SCA nunca reabre (situacao) mas todos
