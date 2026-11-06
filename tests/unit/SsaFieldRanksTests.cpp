@@ -60,7 +60,26 @@ TEST_CASE("field ranks are stale once another writer changes the row") {
 
     row["semana_executada"] = "202631";
 
-    REQUIRE_FALSE(SsaFieldRanks::decode(text, row).has_value());
+    bool stale = false;
+    REQUIRE_FALSE(SsaFieldRanks::decode(text, row, &stale).has_value());
+    REQUIRE(stale);
+}
+
+TEST_CASE("field ranks damaged text is never reported as merely stale") {
+    const auto row = storedRow();
+    const std::string wrongHash = "v1\t0000000000000000\n";
+    bool stale = true;
+
+    // Well formed but for another content: stale.
+    REQUIRE_FALSE(SsaFieldRanks::decode(wrongHash + "o\t0\tp\n", row, &stale).has_value());
+    REQUIRE(stale);
+    // A wrong hash does not hide a damaged body.
+    for (const auto* damage : {"x\n", "o\t1\tp\n", "o\t0\tp\ne\tprazo_limite\t0\n",
+                               "o\t0\tp\ne\tfuture_field\t0\n", "o\t0\tp\ne\tcampos_rank\t1\n"}) {
+        stale = true;
+        REQUIRE_FALSE(SsaFieldRanks::decode(wrongHash + damage, row, &stale).has_value());
+        REQUIRE_FALSE(stale);
+    }
 }
 
 TEST_CASE("field ranks ignore the columns that are not ranked and the stored text itself") {
@@ -117,10 +136,12 @@ TEST_CASE("field ranks keep tabs, newlines and backslashes of a precedence text"
 }
 
 TEST_CASE("field ranks hash does not depend on the spelling of a value") {
-    Values spelled{{"numero_ssa", "202600100"}, {"setor_executor", "mel1"}, {"semana", "1.0"}};
-    Values other{{"numero_ssa", "202600100"}, {"setor_executor", "MEL1"}, {"semana", "1"}};
+    Values spelled{
+        {"numero_ssa", "202600100"}, {"setor_executor", "mel1"}, {"semana_executada", "1.0"}};
+    Values other{
+        {"numero_ssa", "202600100"}, {"setor_executor", "MEL1"}, {"semana_executada", "1"}};
 
     REQUIRE(SsaFieldRanks::rowHash(spelled) == SsaFieldRanks::rowHash(other));
-    other["semana"] = "2";
+    other["semana_executada"] = "2";
     REQUIRE(SsaFieldRanks::rowHash(spelled) != SsaFieldRanks::rowHash(other));
 }

@@ -1048,11 +1048,11 @@ namespace ssa::infra::sqlite {
                 const bool normalizedExistingDates = normalizeDateValues(existing, columns);
                 const bool normalizedExistingDeviation = normalizeExistingDeviationCount(existing);
 
-                // Rows built without a resolver carry no owners: the row is one observation.
-                const auto incomingOwners =
-                    index < rows.fieldOwners.size() && !rows.fieldOwners[index].empty()
-                        ? rows.fieldOwners[index]
-                        : domain::SsaFieldRanks::ownersOfRow(normalizedRow);
+                // Rows built without a resolver carry no owners: the row is one observation. A
+                // field the resolver did not name (never expected) is owned by the row itself.
+                auto incomingOwners = index < rows.fieldOwners.size() ? rows.fieldOwners[index]
+                                                                      : domain::FieldOwners{};
+                incomingOwners.merge(domain::SsaFieldRanks::ownersOfRow(normalizedRow));
                 auto ranked = existing.empty()
                                   ? domain::SsaRankedMerge::Result{domain::SsaImportPolicy::merge(
                                                                        existing, normalizedRow),

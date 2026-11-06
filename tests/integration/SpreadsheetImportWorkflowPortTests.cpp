@@ -5894,7 +5894,114 @@ TEST_CASE("slice 4 a newer file with the same value keeps its rank for the next 
     REQUIRE(storedRow(dbPath).starts_with("ADM|Description|2026-08-01||2026-07-05|"));
 }
 
-TEST_CASE("slice 4 an incremental import refuses a stored row whose rank is missing or stale") {
+TEST_CASE("slice 4 one run and separate runs through the resolver give the same stored row") {
+    // Four files of one SSA, with crossed dates, a terminal row and a field only some carry.
+    struct File {
+        std::string name;
+        std::string status;
+        std::string date;
+        std::vector<std::pair<std::string, std::string>> extra;
+    };
+    const std::vector<File> files{
+        {"a.xlsx", "ADM", "2026-07-03", {{"semana_executada", "202603"}}},
+        {"b.xlsx", "STE", "2026-07-05", {{"setor_executor", "MEL1"}}},
+        {"c.xlsx",
+         "ADM",
+         "2026-07-04",
+         {{"semana_executada", "202604"}, {"prazo_limite", "2026-08-01"}}},
+        {"d.xlsx", "ADM", "2026-07-06", {{"descricao_ssa", "Latest text"}}},
+    };
+    const auto batchOf = [&](const File& file) {
+        ssa::infra::importing::SsaImportBatch batch;
+        batch.sourcePath = "C:/inbox/" + file.name;
+        ssa::infra::importing::SsaImportRow row{{"numero_ssa", "202600131"},
+                                                {"descricao_ssa", "Description"},
+                                                {"situacao", file.status},
+                                                {"data_planilha", file.date}};
+        for (const auto& [key, value] : file.extra) {
+            row[key] = value;
+        }
+        batch.rows = {row};
+        return batch;
+    };
+    const auto importSplit = [&](const std::vector<std::size_t>& order, const bool oneRun) {
+        QTemporaryDir tempDir;
+        REQUIRE(tempDir.isValid());
+        const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
+        const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
+                                                               importColumns());
+        std::vector<ssa::infra::importing::SsaImportBatch> batches;
+        for (const auto index : order) {
+            batches.push_back(batchOf(files[index]));
+        }
+        const ssa::infra::importing::SsaImportConflictResolver resolver;
+        if (oneRun) {
+            writer.write(resolver.resolveBySsaNumberKeepingUnkeyedRows(batches), 1, 0, false);
+        } else {
+            for (const auto& batch : batches) {
+                writer.write(resolver.resolveBySsaNumberKeepingUnkeyedRows({batch}), 1, 0, false);
+            }
+        }
+        return storedRow(dbPath);
+    };
+
+    std::vector<std::size_t> order{0, 1, 2, 3};
+    const auto expected = importSplit(order, true);
+    REQUIRE(expected.starts_with("STE|Latest text|2026-08-01|202604|2026-07-05|v1\t"));
+    do {
+        REQUIRE(importSplit(order, true) == expected);
+        REQUIRE(importSplit(order, false) == expected);
+    } while (std::ranges::next_permutation(order).found);
+}
+
+TEST_CASE("slice 4 a newer file that only moves the owner is counted as verified, then unchanged") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
+    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
+                                                           importColumns());
+    REQUIRE(writer
+                .write(fileRows(ssaRow("ADM", "2026-07-03", {{"prazo_limite", "2026-08-01"}}), "a"),
+                       1, 0, false)
+                .rowsInserted == 1);
+    const auto newer = fileRows(ssaRow("ADM", "2026-07-05", {{"prazo_limite", "2026-08-01"}}), "b");
+
+    const auto moved = writer.write(newer, 1, 0, false);
+    const auto again = writer.write(newer, 1, 0, false);
+
+    REQUIRE(moved.rowsWritten == 1);
+    REQUIRE(moved.rowsVerified == 1);
+    REQUIRE(moved.rowsUpdated == 0);
+    REQUIRE(again.rowsWritten == 0);
+    REQUIRE(again.rowsUnchanged == 1);
+}
+
+TEST_CASE("slice 4 the savepoint of a file takes the first campos_rank column back with it") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
+    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
+                                                           importColumns());
+    const auto rows = fileRows(ssaRow("ADM", "2026-07-03"), "a");
+    auto session = writer.startSession(false);
+    session.beginFile();
+    REQUIRE(session.write(rows, 1, 0).rowsWritten == 1);
+    session.rollbackFile();
+    session.beginFile();
+    REQUIRE(session.write(rows, 1, 0).rowsWritten == 1);
+    session.commitFile();
+    REQUIRE(session.finish().rowsWritten == 1);
+
+    sqlite3* db = nullptr;
+    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM pragma_table_info('ssa_table') "
+                          "WHERE name='campos_rank'") == 1);
+    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE campos_rank LIKE 'v1%'") == 1);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
+TEST_CASE("slice 4 an incremental import refuses a damaged rank and takes a missing or stale one "
+          "as a single observation") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
