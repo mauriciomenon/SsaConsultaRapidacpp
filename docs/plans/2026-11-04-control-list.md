@@ -179,7 +179,21 @@ PR = comentarios do GitHub PR #10. Linhas exatas no plano de correcao.
     mapeia pela posicao, com significado errado).
   - H13 (manter chaves de valores_originais fora do catalogo C++) DESFEITO: o teste existente
     "SSA merge keeps originals ... removes stale keys" exige apagar. DECISAO DO DONO.
-- FATIA 2A (2026-11-06, IMPLEMENTADA no working tree, SEM COMMIT; vai junto com a fatia 1):
+- FATIA 4 (2026-11-06, COMMITADA LOCALMENTE, sem push: 0735020 4A, bad9064 4B, 3491b2e correcoes da
+  revisao do Codex, cd54f17 4C). Regra por campo no lote (`SsaImportGroup`) e na gravacao
+  (`SsaRankedMerge`, coluna `campos_rank` de metadata interna): STE/SCA nunca reabre (situacao) mas todos
+  os outros campos seguem a observacao mais nova que os tem; vazio nunca apaga; grafia original de celula
+  vazia segue o dono mais novo. Spec: `2026-11-06-slice4-patch.md` (rev. 3 + 6.1; 3 revisoes do Codex
+  rejeitaram a spec, a implementacao foi revisada e corrigida). Decisoes do dono: D8 (trocar testes que
+  fixavam o congelamento), D9, D10, D12, D13 (REVISADA: rank ausente ou desatualizado = uma observacao;
+  so rank danificado recusa), D14. Prova com dado real: as 2 planilhas de 01-07-2026 em tres ordens, 21.252
+  SSAs, ZERO diferencas em colunas de negocio, `campos_rank` e `valores_originais` (antes: 5.809).
+  Testes trocados com autorizacao (D8): SsaImportGroupTests 152 e 186; SpreadsheetImportWorkflowPortTests
+  "never overwrites a terminal row", "warns about an open row newer than a stored terminal row",
+  "selection above 64 files is imported oldest file first". LIMITES: L1 (empate total de precedencia entre
+  arquivos distintos com conteudo diferente em lotes diferentes); o Python conta `campos_rank` no desempate
+  (D14); fatia 5 (macro) e 6 (auditoria completa) nao feitas; banco operacional so muda com rescan completo.
+- FATIA 2A (2026-11-06, COMMITADA 3bffb9a junto com a fatia 1):
   `ssa_source_values.column_key` ganha `justificativa_sem_apr` e `tempo_{disponivel,excedido,total}
   _{desde,ate}` (`SsaSpreadsheetHeaderCatalog::sourceColumnKey`, chamada em `captureSourceRow`);
   contrato `sqlite-schema.md` atualizado. 4 testes novos (2 vermelhos antes: 2/36 e 5/51
