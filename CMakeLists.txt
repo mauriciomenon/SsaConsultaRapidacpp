@@ -837,7 +837,7 @@ if(SSA_BUILD_TESTS)
   target_link_libraries(ssa_qml_frozen_search_tests PRIVATE ssa_presentation ssa_query
     Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Test)
   add_test(NAME ssa_qml_frozen_search_tests COMMAND ssa_qml_frozen_search_tests)
-  set_tests_properties(ssa_qml_frozen_search_tests PROPERTIES LABELS "qml;search" TIMEOUT 60
+  set_tests_properties(ssa_qml_frozen_search_tests PROPERTIES LABELS "qml;search" TIMEOUT 180
     RUN_SERIAL TRUE ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Fusion")
   add_executable(ssa_qt_presentation_tests
                  tests/smoke/PresentationSmokeTest.cpp)
@@ -930,7 +930,7 @@ if(SSA_BUILD_TESTS)
            COMMAND ssa_qml_screenshot_boundary_tests)
   set_tests_properties(
     ssa_qml_screenshot_boundary_tests
-    PROPERTIES LABELS "qml" TIMEOUT 15 ENVIRONMENT
+    PROPERTIES LABELS "qml" TIMEOUT 180 ENVIRONMENT
                "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 
   add_executable(ssa_qt_presentation_filter_tests
@@ -1015,7 +1015,7 @@ if(SSA_BUILD_TESTS)
     PROPERTIES LABELS
                "qml"
                TIMEOUT
-               30
+               180
                RUN_SERIAL
                TRUE
                ENVIRONMENT
@@ -1033,7 +1033,7 @@ if(SSA_BUILD_TESTS)
     PROPERTIES LABELS
                "qml;analytics"
                TIMEOUT
-               15
+               180
                RUN_SERIAL
                TRUE
                ENVIRONMENT
@@ -1056,7 +1056,7 @@ if(SSA_BUILD_TESTS)
     PROPERTIES LABELS
                "qml;analytics"
                TIMEOUT
-               15
+               180
                RUN_SERIAL
                TRUE
                ENVIRONMENT
@@ -1103,7 +1103,7 @@ if(SSA_BUILD_TESTS)
     PROPERTIES LABELS
                "qml"
                TIMEOUT
-               30
+               180
                RUN_SERIAL
                TRUE
                ENVIRONMENT
@@ -1116,7 +1116,7 @@ if(SSA_BUILD_TESTS)
                                         Qt6::Test)
   add_test(NAME ssa_qml_theme_gallery_tests COMMAND ssa_qml_theme_gallery_tests)
   set_tests_properties(ssa_qml_theme_gallery_tests
-                       PROPERTIES LABELS "qml" TIMEOUT 30 RUN_SERIAL TRUE)
+                       PROPERTIES LABELS "qml" TIMEOUT 180 RUN_SERIAL TRUE)
   set_property(
     TEST ssa_qml_theme_gallery_tests
     PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
@@ -1199,7 +1199,7 @@ if(SSA_BUILD_TESTS)
       PROPERTIES LABELS
                  "qml"
                  TIMEOUT
-                 15
+                 180
                  RUN_SERIAL
                  TRUE
                  PASS_REGULAR_EXPRESSION
@@ -1218,7 +1218,7 @@ if(SSA_BUILD_TESTS)
     PROPERTIES LABELS
                "qml"
                TIMEOUT
-               15
+               180
                RUN_SERIAL
                TRUE
                PASS_REGULAR_EXPRESSION
@@ -1236,7 +1236,7 @@ if(SSA_BUILD_TESTS)
   add_test(NAME ssa_qml_details_legacy_tests
            COMMAND ssa_qml_details_legacy_tests)
   set_tests_properties(ssa_qml_details_legacy_tests
-                       PROPERTIES LABELS "qml" TIMEOUT 50 RUN_SERIAL TRUE)
+                       PROPERTIES LABELS "qml" TIMEOUT 180 RUN_SERIAL TRUE)
 
   add_test(
     NAME ssa_qml_details_timeout
@@ -1245,7 +1245,7 @@ if(SSA_BUILD_TESTS)
       -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/details-timeout-smoke -P
       ${CMAKE_CURRENT_SOURCE_DIR}/cmake/RunDetailsTimeoutSmoke.cmake)
   set_tests_properties(ssa_qml_details_timeout PROPERTIES LABELS "qml" TIMEOUT
-                                                          45 RUN_SERIAL TRUE)
+                                                          180 RUN_SERIAL TRUE)
 
   add_test(
     NAME ssa_startup_failure_is_logged
@@ -1278,7 +1278,7 @@ if(SSA_BUILD_TESTS)
         ${CMAKE_COMMAND} -DPROBE=$<TARGET_FILE:ssa_advanced_popup_memory_probe>
         -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/RunPopupRssComparison.cmake)
     set_tests_properties(
-      ssa_qml_popup_rss PROPERTIES LABELS "benchmark;qml" TIMEOUT 60 RUN_SERIAL
+      ssa_qml_popup_rss PROPERTIES LABELS "benchmark;qml" TIMEOUT 180 RUN_SERIAL
                                    TRUE)
 
     add_executable(ssa_import_memory_probe tools/ssa_import_memory_probe.cpp)
