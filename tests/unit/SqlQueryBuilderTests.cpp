@@ -200,7 +200,10 @@ TEST_CASE("sql query builder compiles the executadas report in SQLite") {
     REQUIRE(query.sql.find("AS \"week\"") != std::string::npos);
     REQUIRE(query.sql.find("AS \"person\"") != std::string::npos);
     REQUIRE(query.sql.find("IN ('STE', 'SES')") != std::string::npos);
-    REQUIRE(query.sql.find("semana_programada") != std::string::npos);
+    // Slice 5 (owner rule): was REQUIRE(find("semana_programada") != npos), the old week fallback.
+    // The report counts an execution only by semana_executada; the programmed week is a plan.
+    REQUIRE(query.sql.find("semana_executada") != std::string::npos);
+    REQUIRE(query.sql.find("semana_programada") == std::string::npos);
     REQUIRE(query.sql.find("SELECT *") == std::string::npos);
     // collapseRegistrationCohorts collapses cohort bindings; only period bounds remain.
     REQUIRE(query.bindings == std::vector<std::string>{"202503", "202503"});

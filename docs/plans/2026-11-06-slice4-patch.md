@@ -6,6 +6,25 @@ Nada implementado. Parte de F1 e F6 de `2026-11-05-import-correction-plan.md`. E
 reduz a perda critica medida (execucao, execucao parcial, prazo e tempos executados que
 existem nas planilhas).
 
+## 0. Glossario (palavras usadas nesta fatia, em linguagem simples)
+
+- **Observacao**: uma linha de uma SSA em UMA planilha. A mesma SSA tem uma observacao por
+  planilha em que aparece.
+- **Precedencia**: o quao recente e a observacao. Primeiro a data da planilha (a do nome do
+  arquivo, ou a que o app leu dela); se for igual, a data/hora do arquivo (metadado do arquivo no
+  disco). Quanto maior, mais nova.
+- **Dono do campo**: de qual observacao veio o valor que esta guardado em cada campo da SSA
+  (guardamos a precedencia dela). Serve para, quando chegar uma planilha nova, saber se o valor
+  novo e mais recente que o guardado.
+- **`campos_rank` (em portugues: "donos dos campos")**: coluna interna e escondida da tabela
+  `ssa_table` onde ficam gravados os donos de todos os campos de cada SSA. O usuario nunca ve.
+  O banco atual nao tem essa coluna; ela aparece na primeira gravacao nova.
+- **Lote**: um grupo de planilhas importadas de uma vez (o app divide em grupos de 64 arquivos).
+  "Lotes separados" = importacoes feitas em momentos diferentes ou em grupos diferentes.
+- **Estado**: o campo `situacao` e de onde ele veio (nome do arquivo e datas do arquivo).
+- **Terminal**: situacao STE ou SCA (encerrada). Nunca volta a aberta.
+- **Rescan completo**: reler todas as planilhas e refazer o banco do zero.
+
 ## 1. O que o codigo faz hoje (corrigido pela revisao do Codex)
 
 Lote (`SsaImportGroup`, uma SSA dentro de uma importacao):

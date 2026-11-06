@@ -339,9 +339,9 @@ namespace ssa::query {
 
     SqlQuery SqlQueryBuilder::buildExecutadasReport(const domain::SsaPageRequest& request,
                                                     const bool byDivision) const {
-        // Period bounds are applied by ActivityAnalytics Executed membership + week fallback.
-        // Do not also constrain the raw semana_executada column in the source predicate, or
-        // STE/SES rows without that column would be dropped before the fallback can run.
+        // Period bounds are applied by ActivityAnalytics Executed membership and the
+        // semana_executada week (no fallback to the programmed or registration week), so the
+        // source predicate does not repeat them.
         auto filteredRequest = request;
         const int first = filteredRequest.advancedFilters.executionWeekStart.value_or(190001);
         const int last = filteredRequest.advancedFilters.executionWeekEnd.value_or(299952);

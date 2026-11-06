@@ -86,8 +86,9 @@ TEST_CASE("activity analytics event metrics use their fixed source dimensions an
     const auto executed = builder.buildSeries(requestFor(AnalyticsMetric::Executed));
     checkContains(executed.sql, "\"setor_executor\"");
     checkContains(executed.sql, "\"semana_executada\"");
-    checkContains(executed.sql, "\"semana_programada\"");
-    checkContains(executed.sql, "COALESCE(");
+    // Slice 5 (owner rule): was checked to contain "semana_programada" and a COALESCE of weeks.
+    // The programmed week is a plan, never an execution.
+    checkNotContains(executed.sql, "\"semana_programada\"");
     checkContains(executed.sql, "IN ('STE', 'SES')");
     checkContains(executed.sql, "CAST(\"semana_executada\" AS INTEGER)");
     checkContains(executed.sql, "BETWEEN CAST(? AS INTEGER) AND CAST(? AS INTEGER)");
@@ -331,7 +332,8 @@ TEST_CASE("activity analytics dimension queries use the selected metric period")
     checkContains(queries.divisions.sql, "SELECT DISTINCT \"division\" AS \"value\"");
     checkContains(queries.divisions.sql, "\"setor_executor\"");
     checkContains(queries.divisions.sql, "CAST(\"semana_executada\" AS INTEGER)");
-    checkContains(queries.divisions.sql, "\"semana_programada\"");
+    // Slice 5: was checked to contain "semana_programada" (the old week fallback).
+    checkNotContains(queries.divisions.sql, "\"semana_programada\"");
     checkContains(queries.divisions.sql, "IN ('STE', 'SES')");
     checkContains(queries.divisions.sql, "BETWEEN CAST(? AS INTEGER) AND CAST(? AS INTEGER)");
     CHECK(queries.divisions.bindings == std::vector<std::string>{"202601", "202605"});
@@ -423,15 +425,15 @@ TEST_CASE("activity analytics snapshot metadata preserves incomplete partial att
     CHECK(pending.bindings == std::vector<std::string>{"SSA", "pending", "202605"});
 }
 
-TEST_CASE("activity analytics executed metric requires STE/SES and falls back weeks") {
+// Slice 5 (owner rule "semana_programada is never execution"): was "requires STE/SES and falls
+// back weeks" and checked for COALESCE, semana_programada and semana_cadastro in the executed SQL.
+TEST_CASE("activity analytics executed metric requires STE/SES and uses only semana_executada") {
     const ssa::query::ActivityAnalyticsSqlBuilder builder;
     const auto executed = builder.buildSeries(requestFor(AnalyticsMetric::Executed));
 
     checkContains(executed.sql, "IN ('STE', 'SES')");
-    checkContains(executed.sql, "COALESCE(");
     checkContains(executed.sql, "\"semana_executada\"");
-    checkContains(executed.sql, "\"semana_programada\"");
-    checkContains(executed.sql, "\"semana_cadastro\"");
+    checkNotContains(executed.sql, "\"semana_programada\"");
     checkContains(executed.sql, "BETWEEN CAST(? AS INTEGER) AND CAST(? AS INTEGER)");
     checkNotContains(executed.sql, "IN ('SCA'");
 }
