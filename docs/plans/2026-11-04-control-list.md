@@ -179,6 +179,19 @@ PR = comentarios do GitHub PR #10. Linhas exatas no plano de correcao.
     mapeia pela posicao, com significado errado).
   - H13 (manter chaves de valores_originais fora do catalogo C++) DESFEITO: o teste existente
     "SSA merge keeps originals ... removes stale keys" exige apagar. DECISAO DO DONO.
+- RECRIACAO DO BANCO (2026-11-06, ainda NAO instalada): releitura das 2.076 planilhas de
+  `~/.ssaconsultarapida/docs_entrada` com o build Release: 26 min, pico 3,5 GB, banco de 1,7 GB,
+  `quick_check ok`, mesmas 102.017 SSAs; guardada em `~/.ssaconsultarapida/data/novo-banco-2026-11-06/`. STE com
+  semana executada: 22.298/90.173 (25%) -> 88.644/90.166 (98%); SES 1.194/2.128 -> 2.120/2.128. Medicoes
+  anteriores de tempo (100 min ou mais) eram do build Debug do preset `dev` (R2). O dono disse que 26 min e
+  inaceitavel perto da velocidade antiga, mas que os defeitos graves vem primeiro. 32 SSAs mudam de situacao
+  por dependerem de arquivos que nao existem nas pastas; o dono mandou ignorar isso (so teste) e reler com
+  todas as planilhas das 3 pastas (copiadas para `.clawness/work/sheets/`, no gitignore). Limite de XML do
+  leitor: 96 MB -> 200 MB (decisao do dono) em andamento. L1 medido: 914 SSAs (0,9%) com empate de
+  arquivos; corrigido para importacao em lotes (f37de10, 084efd1).
+- FATIA 5 (2026-11-06, COMMITADA daead4e): a macro/relatorio Executadas contam execucao so por
+  `semana_executada` (sem COALESCE com programada/cadastro); 4 testes que fixavam o fallback foram trocados.
+  Falta a contagem visivel de STE/SES sem semana executada (decisao de tela).
 - DATA DO ARQUIVO (2026-11-06, medido nos 2.076 xlsx reais; decisao: manter a ordem do codigo, nome >
   data de modificacao > data de criacao): o nome tem data e hora em 2.076/2.076. Contra o nome, a
   modificacao bate em ate 2 min em 84% (os outros 14-16% sao sempre POSTERIORES: abertura e gravacao
