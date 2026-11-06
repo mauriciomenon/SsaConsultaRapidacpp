@@ -45,9 +45,8 @@ repos:
       - id: cppcheck
         name: cppcheck
         description: Static analysis for changed production C/C++; findings block.
-        entry: bash -c 'test -f build/dev/compile_commands.json || { echo
-          "build/dev/compile_commands.json is missing; run cmake --preset dev" >&2;
-          exit 1; }; filters=(); for file in "$@"; do case "$file" in
+        entry: bash -c 'builddir=$(bash scripts/dev-build-dir.sh) || exit 1;
+          filters=(); for file in "$@"; do case "$file" in
           *.h|*.hpp) source="${file%.*}.cpp"; test ! -f "$source" ||
           filters+=(--file-filter="$source");;
           *) filters+=(--file-filter="$file");; esac; done;
@@ -58,7 +57,7 @@ repos:
           MINGW*|MSYS*|CYGWIN*) platform=(-D_WIN32);;
           *) echo "cppcheck platform is unsupported for $(uname -s)" >&2; exit 1;;
           esac;
-          cppcheck --project=build/dev/compile_commands.json
+          cppcheck --project="$builddir/compile_commands.json"
           "${filters[@]}" "${platform[@]}" -Demit= --enable=warning,style --inconclusive
           --error-exitcode=1
           --suppress=missingIncludeSystem --suppress=useStlAlgorithm
