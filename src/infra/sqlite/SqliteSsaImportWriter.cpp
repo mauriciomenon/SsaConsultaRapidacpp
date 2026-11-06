@@ -1009,10 +1009,10 @@ namespace ssa::infra::sqlite {
                 selectExisting->bindTextOneBased(1, number);
                 domain::SsaImportPolicy::Values existing;
                 if (selectExisting->step()) {
-                    for (int index = 0; index < selectExisting->columnCount(); ++index) {
-                        if (sqlite3_column_type(selectExisting->handle(), index) != SQLITE_NULL) {
-                            existing.emplace(selectExisting->columnName(index),
-                                             selectExisting->columnText(index));
+                    for (int column = 0; column < selectExisting->columnCount(); ++column) {
+                        if (sqlite3_column_type(selectExisting->handle(), column) != SQLITE_NULL) {
+                            existing.emplace(selectExisting->columnName(column),
+                                             selectExisting->columnText(column));
                         }
                     }
                 }
