@@ -622,23 +622,26 @@ namespace ssa::infra::importing {
             total.files.insert(total.files.end(), batch.files.begin(), batch.files.end());
         }
 
+        // The date a file is ordered by: the date in the name, else the modification time with
+        // milliseconds; empty when it has neither.
+        std::string importFileDate(const std::filesystem::path& file) {
+            if (auto named = domain::SsaImportPolicy::normalizeFilenameTimestamp(
+                    qt::toUtf8(file.filename()));
+                !named.empty()) {
+                return named;
+            }
+            const auto modified = QFileInfo{qt::toQString(file)}.lastModified();
+            return modified.isValid()
+                       ? modified.toString(QStringLiteral("yyyy-MM-dd HH:mm:ss.zzz")).toStdString()
+                       : std::string{};
+        }
+
         // Python parity: a selection split into batches is imported oldest file first (date
         // in the name, else the modification time with milliseconds, then the case-folded
         // name and path), so the batches never depend on the selection order.
         std::vector<std::filesystem::path>
         oldestFileFirst(std::vector<std::filesystem::path> files) {
-            const auto fileDate = [](const std::filesystem::path& file) {
-                if (auto named = domain::SsaImportPolicy::normalizeFilenameTimestamp(
-                        qt::toUtf8(file.filename()));
-                    !named.empty()) {
-                    return named;
-                }
-                const auto modified = QFileInfo{qt::toQString(file)}.lastModified();
-                return modified.isValid()
-                           ? modified.toString(QStringLiteral("yyyy-MM-dd HH:mm:ss.zzz"))
-                                 .toStdString()
-                           : std::string{};
-            };
+            const auto fileDate = importFileDate;
             const auto folded = [](const std::filesystem::path& path) {
                 return qt::toQString(path).toCaseFolded().toStdString();
             };
@@ -1091,20 +1094,26 @@ namespace ssa::infra::importing {
         bool hadFailure = false;
         bool hadRejection = false;
         std::size_t completedBatchCount = 0;
-        for (std::size_t batchStart = 0; batchStart < selection.size();
-             batchStart += kMaxImportFilesPerBatch) {
-            const auto batchEnd =
-                (std::min)(selection.size(), batchStart + kMaxImportFilesPerBatch);
+        for (std::size_t batchStart = 0, batchEnd = 0; batchStart < selection.size();
+             batchStart = batchEnd) {
+            batchEnd = (std::min)(selection.size(), batchStart + kMaxImportFilesPerBatch);
+            // Files with the same date rank equally: their rows are settled by content, which
+            // is only possible when they are in the same batch. The batch grows to the end of
+            // that group (a group of undated files has no date to share).
+            while (batchEnd < selection.size()) {
+                const auto date = importFileDate(selection[batchEnd]);
+                if (date.empty() || date != importFileDate(selection[batchEnd - 1])) {
+                    break;
+                }
+                ++batchEnd;
+            }
             ports::ImportExternalFilesRequest batchRequest;
             batchRequest.execution = request.execution;
             batchRequest.files.assign(selection.begin() + static_cast<std::ptrdiff_t>(batchStart),
                                       selection.begin() + static_cast<std::ptrdiff_t>(batchEnd));
-            const ProgressContext progress{&request.progress,
-                                           batchStart,
-                                           selection.size(),
-                                           batchStart / kMaxImportFilesPerBatch + 1,
-                                           false,
-                                           &reportedNewSamSectors};
+            const ProgressContext progress{
+                &request.progress,       batchStart, selection.size(),
+                completedBatchCount + 1, false,      &reportedNewSamSectors};
             const auto batchResult = runBatch(batchRequest, progress);
             ++completedBatchCount;
             if (batchResult.importSummary) {

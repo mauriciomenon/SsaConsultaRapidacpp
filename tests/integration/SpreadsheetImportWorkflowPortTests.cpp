@@ -12190,6 +12190,67 @@ TEST_CASE("selection above 64 files is imported oldest file first, whatever its 
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
+// Slice 4 (L1): two files with the same date and time and different content must be settled
+// together, by the content of the whole row, not one in each batch of 64 where the second would
+// be merged field by field into the first.
+TEST_CASE("selection above 64 files never splits files of the same date between two batches") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto writeTwoFields = [](const std::filesystem::path& path, const std::string& number,
+                                   const std::string& description, const std::string& requester) {
+        writeWorkbook(
+            path, row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
+                          inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao"),
+                          inlineCell("E1", "Solicitante")}) +
+                      row(2, {inlineCell("A2", number), inlineCell("B2", "ADM"),
+                              inlineCell("C2", description), inlineCell("D2", "2026-07-01"),
+                              inlineCell("E2", requester)}));
+    };
+    // The same date and time in the name: they sort next to each other, after the 63 fillers.
+    const auto first = root / "SSA_10-07-2026_0900AM.xlsx";
+    const auto second = root / "SSA_10-07-2026_0900AM (1).xlsx";
+    writeTwoFields(first, "202600941", "Zeta", "Ana");
+    writeTwoFields(second, "202600941", "Alfa", "Zeca");
+    std::vector<std::filesystem::path> selection;
+    for (int index = 0; index < 63; ++index) {
+        selection.push_back(root / ("SSA_05-07-2026_0900AM (" + std::to_string(index) + ").xlsx"));
+        writeSsaWorkbook(selection.back(), std::to_string(202601100 + index), "ADM", "Filler");
+    }
+    selection.push_back(first);
+    selection.push_back(second);
+
+    const auto dbPath = root / "split" / "ssas.db";
+    std::filesystem::create_directories(dbPath.parent_path());
+    ssa::infra::importing::SpreadsheetImportWorkflowPort port(dbPath.parent_path() / "docs_entrada",
+                                                              dbPath, importColumns(), false);
+    const auto result = port.importExternalFiles({.files = selection});
+    INFO(result.message);
+    REQUIRE(result.ok());
+    REQUIRE(result.message.find("batches=") != std::string::npos);
+
+    // The same two files imported alone, in one batch: the row whose content wins is taken whole.
+    writeTwoFields(first, "202600941", "Zeta", "Ana");
+    writeTwoFields(second, "202600941", "Alfa", "Zeca");
+    const auto aloneDb = root / "alone" / "ssas.db";
+    std::filesystem::create_directories(aloneDb.parent_path());
+    ssa::infra::importing::SpreadsheetImportWorkflowPort alone(
+        aloneDb.parent_path() / "docs_entrada", aloneDb, importColumns(), false);
+    REQUIRE(alone.importExternalFiles({.files = {first, second}}).ok());
+
+    const auto sql = "SELECT descricao_ssa || '|' || solicitante FROM ssa_table "
+                     "WHERE numero_ssa='202600941'";
+    sqlite3* db = nullptr;
+    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    const auto split = scalarText(db, sql);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+    REQUIRE(sqlite3_open(aloneDb.string().c_str(), &db) == SQLITE_OK);
+    const auto together = scalarText(db, sql);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+    REQUIRE(together == "Zeta|Ana");
+    REQUIRE(split == together);
+}
+
 TEST_CASE("selection above 64 files breaks a date tie by the case-folded file name") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
