@@ -148,6 +148,11 @@ filtros que o usuario tem aplicados; as copias provisorias sao removidas ao fina
 abandonadas por uma importacao morta, como ja ocorre com `.ssa-rescan-*`). Nao desenhado: nao
 ha spec, teste nem decisao sobre onde a copia aparece na interface.
 
+R2 - ATENCAO (2026-11-06): todas as medicoes de tempo e de memoria desta sessao (181 s, 156 s,
+"cerca de 100 min", 5,7 GB) foram feitas com o preset `dev`, que e um build DEBUG (a pilha do processo
+mostra `ucrtbased`, `Qt6Cored` e a heap de depuracao). Elas NAO representam o programa entregue. Uma
+releitura das 2.076 planilhas em Debug passou de 3 h e 20 min de CPU sem terminar; a mesma releitura
+com o preset `release` foi iniciada as 16:16 para medir de verdade (resultado no handoff).
 R2. Desempenho da importacao. O dono diz que o tempo ja foi "muito mais baixo". Medido em
 2026-11-06 (60 planilhas reais, banco vazio, `--force-rescan`, Windows dev): 181 s e 660 MB
 (executavel com a fatia 1 + 2A commitadas) e 156 s depois de calcular a chave de origem uma vez
