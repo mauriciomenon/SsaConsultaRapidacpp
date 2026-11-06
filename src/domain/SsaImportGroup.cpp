@@ -180,7 +180,9 @@ namespace ssa::domain {
         const auto& decided = terminal_.top ? terminal_ : open_;
         FieldOwners owners;
         const auto take = [&](const std::string& key, const Field& field) {
-            if (field.rank && !field.value.empty() && SsaFieldRanks::isRankedField(key)) {
+            // A field that is empty but keeps the original spelling of its cell is owned too.
+            if (field.rank && (!field.value.empty() || field.original) &&
+                SsaFieldRanks::isRankedField(key)) {
                 owners.emplace(key, FieldOwner{field.rank->precedence});
             }
         };

@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace ssa::domain {
 
@@ -38,9 +39,14 @@ namespace ssa::domain {
         // (a program that does not keep the rank changed it).
         [[nodiscard]] static std::optional<FieldOwners>
         decode(std::string_view text, const SsaImportPolicy::Values& row, bool* stale = nullptr);
-        // Business fields of a row that carry a rank: everything except id, valores_originais,
-        // campos_rank and derivada_de.
+        // Business fields of a row that carry a rank: the catalog columns except id,
+        // valores_originais, campos_rank and derivada_de.
         [[nodiscard]] static bool isRankedField(std::string_view key);
+        // The ranked fields a row owns: the ones with a value, and the empty ones that keep the
+        // original spelling of their cell (valores_originais), whose owner decides which
+        // spelling survives.
+        [[nodiscard]] static std::vector<std::string>
+        ownedFields(const SsaImportPolicy::Values& row);
         // A single observation owning every non-empty ranked field of `row`: what a row that
         // reached the writer without a resolver is taken to be.
         [[nodiscard]] static FieldOwners ownersOfRow(const SsaImportPolicy::Values& row);
