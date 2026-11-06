@@ -60,7 +60,9 @@ namespace ssa::infra::importing {
 
         [[nodiscard]] std::string textEntry(const std::string& entryName, const bool required,
                                             const std::stop_token& stopToken) {
-            constexpr mz_uint64 kMaxXmlEntryBytes = 32ULL * 1024ULL * 1024ULL;
+            // Held whole in memory (workbook, styles, shared strings). A real report has a
+            // 40 MB sharedStrings.xml, so 64 MB.
+            constexpr mz_uint64 kMaxXmlEntryBytes = 64ULL * 1024ULL * 1024ULL;
             std::string text;
             extractEntry(
                 entryName, required, kMaxXmlEntryBytes,
@@ -71,7 +73,9 @@ namespace ssa::infra::importing {
         void streamTextEntry(const std::string& entryName, const bool required,
                              const XlsxPackage::EntryChunkConsumer& consume,
                              const std::stop_token& stopToken) {
-            constexpr mz_uint64 kMaxStreamedXmlEntryBytes = 96ULL * 1024ULL * 1024ULL;
+            // Read as a stream, never held whole. The owner's choice (a protection against
+            // absurdly large files, not a measured limit); a real report sheet is 80 MB.
+            constexpr mz_uint64 kMaxStreamedXmlEntryBytes = 200ULL * 1024ULL * 1024ULL;
             extractEntry(entryName, required, kMaxStreamedXmlEntryBytes, consume, stopToken);
         }
 
@@ -80,7 +84,7 @@ namespace ssa::infra::importing {
                           const mz_uint64 maxEntryBytes,
                           const XlsxPackage::EntryChunkConsumer& consume,
                           const std::stop_token& stopToken) {
-            constexpr mz_uint64 kMaxTotalXmlBytes = 96ULL * 1024ULL * 1024ULL;
+            constexpr mz_uint64 kMaxTotalXmlBytes = 200ULL * 1024ULL * 1024ULL;
             const int fileIndex =
                 mz_zip_reader_locate_file(&archive_, entryName.c_str(), nullptr, 0);
             if (fileIndex < 0) {

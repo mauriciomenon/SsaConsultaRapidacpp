@@ -42,6 +42,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Relatorios grandes (ex. 40 MB de textos compartilhados e planilha de 80 MB descompactados)
+  deixam de ser recusados como "xlsx entry too large". O limite de XML passou de 96 MB para
+  200 MB por arquivo e no total, e de 32 MB para 64 MB para as partes lidas inteiras.
 - O programa nao fica mais rodando sem janela depois de fechado. Acontecia quando a janela do
   relatorio da importacao ja tinha sido aberta: ela recusava o fechamento e cancelava a saida.
   Vale tambem para a troca de banco e a configuracao de dados. Fechar durante uma consulta
