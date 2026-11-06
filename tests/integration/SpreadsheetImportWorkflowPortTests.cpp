@@ -1,6 +1,7 @@
 #include "SqliteSsaImportWriterTestAccess.h"
 #include "application/SsaWorkflowService.h"
 #include "domain/ColumnCatalog.h"
+#include "domain/SsaFieldRanks.h"
 #include "infra/import/CancelableFileCopy.h"
 #include "infra/import/DataSetupPort.h"
 #include "infra/import/ImportFileConsolidator.h"
@@ -43,6 +44,8 @@
 #include <miniz.h>
 #include <sqlite3.h>
 
+#include <algorithm>
+#include <array>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -5756,22 +5759,212 @@ TEST_CASE("sqlite incremental import never overwrites a terminal row") {
 
     const auto summary = writer.write(incoming, 1, 0, false);
 
-    // Python parity: a terminal row (STE/SCA) is never overwritten, not even its indicators.
-    // The newer open row is reported: it points at a stale file or a wrong file date.
-    REQUIRE(summary.rowsWritten == 0);
-    REQUIRE(summary.rowsUnchanged == 1);
+    // Slice 4 (owner decision D8/D9): a terminal row (STE/SCA) never reopens, but every other
+    // field keeps following the newest row that has it; an empty cell never erases. Was
+    // "Python parity: never overwritten, not even its indicators" (rowsWritten 0, unchanged 1,
+    // the old description and no deadline). The newer open row is still reported: it points at
+    // a stale file or a wrong file date.
+    REQUIRE(summary.rowsWritten == 1);
+    REQUIRE(summary.rowsUpdated == 1);
     REQUIRE(summary.openAfterTerminalRows == 1);
     sqlite3* db = nullptr;
     REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
     REQUIRE(scalarText(db, "SELECT descricao_ssa FROM ssa_table WHERE numero_ssa='202600131'") ==
-            "Existing");
+            "Regressed");
     REQUIRE(scalarText(db, "SELECT setor_executor FROM ssa_table WHERE numero_ssa='202600131'") ==
             "MEL1");
     REQUIRE(scalarText(db, "SELECT situacao FROM ssa_table WHERE numero_ssa='202600131'") == "STE");
-    REQUIRE(scalarText(db, "SELECT COALESCE(prazo_limite, '') FROM ssa_table "
-                           "WHERE numero_ssa='202600131'")
-                .empty());
+    REQUIRE(scalarText(db, "SELECT substr(prazo_limite, 1, 10) FROM ssa_table "
+                           "WHERE numero_ssa='202600131'") == "2026-05-30");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
+// Slice 4B (F1 at the stored row): a terminal row keeps its state but receives the other fields.
+namespace {
+
+    ssa::infra::importing::SsaImportRow
+    ssaRow(const std::string& situacao, const std::string& date,
+           std::initializer_list<std::pair<const char*, const char*>> extra = {}) {
+        ssa::infra::importing::SsaImportRow row{{"numero_ssa", "202600131"},
+                                                {"descricao_ssa", "Description"},
+                                                {"situacao", situacao},
+                                                {"data_planilha", date}};
+        for (const auto& [key, value] : extra) {
+            row[key] = value;
+        }
+        return row;
+    }
+
+    // One file, one row; `file` only names the observation in the test.
+    ssa::infra::importing::ResolvedSsaImportRows
+    fileRows(const ssa::infra::importing::SsaImportRow& row, const std::string& /*file*/) {
+        ssa::infra::importing::ResolvedSsaImportRows rows;
+        rows.rows.push_back(row);
+        rows.fieldOwners.push_back(ssa::domain::SsaFieldRanks::ownersOfRow(row));
+        return rows;
+    }
+
+    std::string storedRow(const std::filesystem::path& dbPath) {
+        sqlite3* db = nullptr;
+        REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+        const auto row = scalarText(
+            db, "SELECT COALESCE(situacao,'') || '|' || COALESCE(descricao_ssa,'') || '|' || "
+                "COALESCE(substr(prazo_limite,1,10),'') || '|' || "
+                "COALESCE(semana_executada,'') || '|' || "
+                "COALESCE(substr(data_planilha,1,10),'') || '|' || COALESCE(campos_rank,'') "
+                "FROM ssa_table WHERE numero_ssa='202600131'");
+        REQUIRE(sqlite3_close(db) == SQLITE_OK);
+        return row;
+    }
+
+} // namespace
+
+TEST_CASE("slice 4 a stored terminal row receives the fields of a newer open row") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
+    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
+                                                           importColumns());
+    REQUIRE(
+        writer
+            .write(fileRows(ssaRow("STE", "2026-05-01", {{"setor_executor", "MEL1"}}), "t.xlsx"), 1,
+                   0, false)
+            .rowsWritten == 1);
+
+    const auto summary = writer.write(
+        fileRows(ssaRow("APV", "2026-05-02",
+                        {{"prazo_limite", "2026-05-30"}, {"semana_executada", "202620"}}),
+                 "o.xlsx"),
+        1, 0, false);
+
+    REQUIRE(summary.rowsWritten == 1);
+    REQUIRE(summary.rowsUpdated == 1);
+    REQUIRE(summary.openAfterTerminalRows == 1);
+    sqlite3* db = nullptr;
+    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    REQUIRE(scalarText(db, "SELECT situacao FROM ssa_table") == "STE");
+    REQUIRE(scalarText(db, "SELECT substr(data_planilha,1,10) FROM ssa_table") == "2026-05-01");
+    REQUIRE(scalarText(db, "SELECT substr(prazo_limite,1,10) FROM ssa_table") == "2026-05-30");
+    REQUIRE(scalarText(db, "SELECT semana_executada FROM ssa_table") == "202620");
+    REQUIRE(scalarText(db, "SELECT setor_executor FROM ssa_table") == "MEL1");
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
+TEST_CASE("slice 4 three files with crossed dates give the same stored row in any order") {
+    const std::array files{
+        std::pair{ssaRow("ADM", "2026-07-03", {{"semana_executada", "202603"}}), "a.xlsx"},
+        std::pair{ssaRow("STE", "2026-07-05"), "b.xlsx"},
+        std::pair{ssaRow("ADM", "2026-07-04", {{"semana_executada", "202604"}}), "c.xlsx"},
+    };
+    std::array<std::size_t, 3> order{0, 1, 2};
+    std::string first;
+    do {
+        QTemporaryDir tempDir;
+        REQUIRE(tempDir.isValid());
+        const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
+        const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
+                                                               importColumns());
+        for (const auto index : order) {
+            writer.write(fileRows(files[index].first, files[index].second), 1, 0, false);
+        }
+        const auto stored = storedRow(dbPath);
+        if (first.empty()) {
+            first = stored;
+            REQUIRE(stored.starts_with("STE|Description||202604|2026-07-05|"));
+        }
+        REQUIRE(stored == first);
+    } while (std::ranges::next_permutation(order).found);
+}
+
+TEST_CASE("slice 4 a newer file with the same value keeps its rank for the next file") {
+    // A(X, day 3), B(X, day 5), C(Y, day 4): B owns the value, so C must lose in any split.
+    const std::array files{
+        std::pair{ssaRow("ADM", "2026-07-03", {{"prazo_limite", "2026-08-01"}}), "a.xlsx"},
+        std::pair{ssaRow("ADM", "2026-07-05", {{"prazo_limite", "2026-08-01"}}), "b.xlsx"},
+        std::pair{ssaRow("ADM", "2026-07-04", {{"prazo_limite", "2026-09-01"}}), "c.xlsx"},
+    };
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
+    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
+                                                           importColumns());
+    for (const auto& [row, source] : files) {
+        writer.write(fileRows(row, source), 1, 0, false);
+    }
+    REQUIRE(storedRow(dbPath).starts_with("ADM|Description|2026-08-01||2026-07-05|"));
+}
+
+TEST_CASE("slice 4 an incremental import refuses a stored row whose rank is missing or stale") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
+    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
+                                                           importColumns());
+    REQUIRE(
+        writer.write(fileRows(ssaRow("ADM", "2026-05-01"), "a.xlsx"), 1, 0, false).rowsWritten ==
+        1);
+    const auto before = storedRow(dbPath);
+    const auto incoming =
+        fileRows(ssaRow("ADM", "2026-05-02", {{"prazo_limite", "2026-06-01"}}), "b.xlsx");
+    const auto change = [&](const char* sql) {
+        sqlite3* db = nullptr;
+        REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+        REQUIRE(sqlite3_exec(db, sql, nullptr, nullptr, nullptr) == SQLITE_OK);
+        REQUIRE(sqlite3_close(db) == SQLITE_OK);
+    };
+
+    // A damaged rank text is not trusted: refused, nothing written.
+    change("UPDATE ssa_table SET campos_rank = 'v9'");
+    REQUIRE_THROWS_AS(writer.write(incoming, 1, 0, false), ssa::ports::OperationError);
+    REQUIRE(storedRow(dbPath).starts_with("ADM|Description||"));
+    REQUIRE(before.starts_with("ADM|Description||"));
+
+    // A row that never had a rank (written before slice 4) is one observation, not refused.
+    change("UPDATE ssa_table SET campos_rank = NULL");
+    REQUIRE(writer.write(incoming, 1, 0, false).rowsWritten == 1);
+    REQUIRE(storedRow(dbPath).find("|v1\t") != std::string::npos);
+
+    // Another program changed a value and left the rank: it no longer describes the row, so the
+    // row is taken as one observation again (not refused) and the rank is rewritten.
+    change("UPDATE ssa_table SET descricao_ssa = 'Edited elsewhere'");
+    const auto edited =
+        fileRows(ssaRow("ADM", "2026-05-03", {{"prazo_limite", "2026-06-02"}}), "c.xlsx");
+    REQUIRE(writer.write(edited, 1, 0, false).rowsWritten == 1);
+    REQUIRE(storedRow(dbPath).starts_with("ADM|Description|2026-06-02||2026-05-03|v1\t"));
+}
+
+TEST_CASE("slice 4 a refused row rolls back the rows of the same run written before it") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
+    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
+                                                           importColumns());
+    auto first = ssaRow("ADM", "2026-05-01");
+    auto second = ssaRow("ADM", "2026-05-01");
+    second["numero_ssa"] = "202600132";
+    ssa::infra::importing::ResolvedSsaImportRows both;
+    for (const auto* row : {&first, &second}) {
+        both.rows.push_back(*row);
+        both.fieldOwners.push_back(ssa::domain::SsaFieldRanks::ownersOfRow(*row));
+    }
+    REQUIRE(writer.write(both, 1, 0, false).rowsWritten == 2);
+    sqlite3* db = nullptr;
+    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    REQUIRE(sqlite3_exec(db, "UPDATE ssa_table SET campos_rank = 'v9' WHERE numero_ssa='202600132'",
+                         nullptr, nullptr, nullptr) == SQLITE_OK);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+    const auto before = storedRow(dbPath);
+
+    ssa::infra::importing::ResolvedSsaImportRows next;
+    for (const auto* row : {&first, &second}) {
+        auto changed = *row;
+        changed["prazo_limite"] = "2026-06-01";
+        next.rows.push_back(changed);
+        next.fieldOwners.push_back(ssa::domain::SsaFieldRanks::ownersOfRow(changed));
+    }
+    REQUIRE_THROWS_AS(writer.write(next, 1, 0, false), ssa::ports::OperationError);
+
+    REQUIRE(storedRow(dbPath) == before);
 }
 
 TEST_CASE("incremental no-op reports a successful non-mutating outcome") {
@@ -11702,7 +11895,10 @@ TEST_CASE("import run warns about an open row newer than a stored terminal row")
     REQUIRE(result.message.find("open_after_terminal=1") != std::string::npos);
     sqlite3* db = nullptr;
     REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
-    REQUIRE(ssaTableDump(db) == "202600903|STE|Closed|SSA_01-07-2026_0900AM.xlsx");
+    // Slice 4 (D8): was "STE|Closed|SSA_01-07-2026..." (the stored terminal row frozen against
+    // the newer terminal row of the run). The newest terminal row now decides the state and,
+    // having the newest value of the description, also that field.
+    REQUIRE(ssaTableDump(db) == "202600903|STE|Closed later|SSA_03-07-2026_0900AM.xlsx");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
@@ -11878,9 +12074,11 @@ TEST_CASE("selection above 64 files is imported oldest file first, whatever its 
     REQUIRE(result.ok());
     sqlite3* db = nullptr;
     REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
-    // The oldest terminal row is committed by the first batch and stays frozen.
+    // Slice 4 (D8): was "SCA|Canceled first" (the oldest terminal row, committed by the first
+    // batch, stayed frozen). Between two terminal rows the newest decides, in either order of
+    // the two batches.
     REQUIRE(scalarText(db, "SELECT situacao || '|' || descricao_ssa FROM ssa_table "
-                           "WHERE numero_ssa='202600931'") == "SCA|Canceled first");
+                           "WHERE numero_ssa='202600931'") == "STE|Executed later");
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 65);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }

@@ -1,0 +1,50 @@
+#pragma once
+
+#include "domain/SsaImportPolicy.h"
+
+#include <map>
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace ssa::domain {
+
+    // The observation (one row of one file) that owns the value of a field, identified by its
+    // precedence (sheet date, then file date). A file path is not part of it: staged copies and
+    // moved files change the path, and the same observation must stay the same. Two
+    // observations with the same precedence are settled by the text of the value, so the value
+    // that wins a field never depends on the order the rows were imported in.
+    struct FieldOwner {
+        std::string precedence; // SsaImportPolicy::precedenceKey of the observation
+        auto operator<=>(const FieldOwner&) const = default;
+    };
+
+    // Column key -> owner, for the non-empty business fields of one stored row.
+    using FieldOwners = std::map<std::string, FieldOwner>;
+
+    // The text kept in the campos_rank column: who owns each field of the stored row, plus a
+    // hash of the row content it describes. Another writer that changes the row invalidates
+    // it (the hash no longer matches), so a stale rank is never trusted.
+    class SsaFieldRanks final {
+      public:
+        // The owners of the fields that hold a value in `row`; entries for other fields are
+        // ignored.
+        [[nodiscard]] static std::string encode(const FieldOwners& owners,
+                                                const SsaImportPolicy::Values& row);
+        // Every non-empty business field of `row` with its owner; nullopt when the text is
+        // not a rank of exactly this row content (bad syntax, unknown version, unknown field,
+        // hash mismatch).
+        // `stale` is set when the text is well formed but describes another content of the row
+        // (a program that does not keep the rank changed it).
+        [[nodiscard]] static std::optional<FieldOwners>
+        decode(std::string_view text, const SsaImportPolicy::Values& row, bool* stale = nullptr);
+        // Business fields of a row that carry a rank: everything except id, valores_originais,
+        // campos_rank and derivada_de.
+        [[nodiscard]] static bool isRankedField(std::string_view key);
+        // A single observation owning every non-empty ranked field of `row`: what a row that
+        // reached the writer without a resolver is taken to be.
+        [[nodiscard]] static FieldOwners ownersOfRow(const SsaImportPolicy::Values& row);
+        [[nodiscard]] static std::string rowHash(const SsaImportPolicy::Values& row);
+    };
+
+} // namespace ssa::domain

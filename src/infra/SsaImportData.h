@@ -1,5 +1,7 @@
 #pragma once
 
+#include "domain/SsaFieldRanks.h"
+
 #include <filesystem>
 #include <map>
 #include <string>
@@ -92,6 +94,9 @@ namespace ssa::infra::importing {
         // Dating fields of the oldest terminal row of the run (empty when none), compared with
         // an open row stored in the database.
         std::vector<SsaImportRow> oldestTerminal;
+        // Aligned with rows: the observation that owns each field of the row. Empty for a row
+        // built without a resolver; the writer then takes the row as one observation.
+        std::vector<domain::FieldOwners> fieldOwners;
         std::size_t duplicateRows{0};
         std::size_t conflictRows{0};
         std::size_t openAfterTerminalRows{0};

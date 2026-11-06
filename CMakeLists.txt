@@ -113,6 +113,8 @@ add_library(
   src/domain/SsaImportGroup.cpp
   src/domain/SsaImportPolicy.cpp
   src/domain/SsaRelationGraph.cpp
+  src/domain/SsaFieldRanks.cpp
+  src/domain/SsaRankedMerge.cpp
   src/domain/SsaSourceValues.cpp
   src/domain/TextFilterToken.cpp)
 target_include_directories(ssa_domain PUBLIC src)
@@ -615,6 +617,8 @@ if(SSA_BUILD_TESTS)
     tests/unit/SsaEventRecordsTests.cpp
     tests/unit/SsaImportGroupTests.cpp
     tests/unit/SsaImportPolicyTests.cpp
+    tests/unit/SsaFieldRanksTests.cpp
+    tests/unit/SsaRankedMergeTests.cpp
     tests/unit/SsaSourceValuesTests.cpp
     tests/unit/SearchParserTests.cpp
     tests/unit/SqlQueryBuilderTests.cpp
@@ -706,6 +710,8 @@ if(SSA_BUILD_TESTS)
           "domain|analytics|ActivityAnalyticsDomainTests"
           "domain|derivadas|DerivationGraphTests"
           "domain|import|SsaImportGroupTests"
+          "domain|import|SsaFieldRanksTests"
+          "domain|import|SsaRankedMergeTests"
           "domain|import|SsaSourceValuesTests"
           "domain|import|SsaImportPolicyTests"
           "domain|search|TextFilterTokenTests"

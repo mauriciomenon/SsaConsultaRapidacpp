@@ -169,6 +169,51 @@ nova, e o relatorio lista cada troca com teste e linha.
   Python fica como decisao do dono, fora deste repositorio.
 - D6 (dono, pendente): criterio de contagem x rotulo; so bloqueia 4D.
 
+## 6.1 Revisao 4 (2026-11-06): resposta aos achados 20 a 26 do Codex (revisao 3 rejeitada)
+
+Implementada junto com a 4B; onde o codigo ja existe o arquivo e citado.
+- Formato: TEXTO, nao JSON (`SsaFieldRanks::encode/decode`, `src/domain/SsaFieldRanks.cpp`): linha
+  `v1<TAB><hash>`, linhas `o<TAB>idx<TAB>precedencia<TAB>fonte`, linhas `e<TAB>campo<TAB>idx`
+  (so os campos cuja dona nao e a observacao 0, a mais frequente). Escape de `\`, TAB, LF, CR.
+- Achado 25 (estrutura): `decode` valida cabecalho, versao, hash, indices sequenciais de `o`,
+  indice de `e` entre 1 e o numero de observacoes, campo de `e` presente na linha com valor e
+  ranqueavel, sem campo duplicado, texto terminado em LF; qualquer falha = rank invalido.
+- Achados 22 e 24 (hash `h`): FNV-1a de 64 bits sobre (1) o conteudo canonico dos campos
+  ranqueados (`SsaImportPolicy::contentKey`: chaves ordenadas, numeros, datas e codigos
+  canonicos, vazios fora, JSON UTF-8) + LF + (2) o texto de `valores_originais` (a grafia entra no
+  rank). Excluidos: `id`, `campos_rank` e `derivada_de`. A versao do hash e o `v` do texto.
+- Achado 23 (limpeza de orfas): `derivada_de` fica FORA do rank e do hash
+  (`SsaFieldRanks::isRankedField`), entao `cleanOrphanDerivations` nao invalida nada; o campo segue
+  a mescla de linha de hoje ate a F4 (D2).
+- Achado 21 (`rankChanged`): `SsaRankedMerge::Result::rankChanged` e verdadeiro quando muda dona,
+  grafia ou original mesmo sem mudar o valor de negocio; o writer grava nesse caso (conta como
+  verificada, nao como atualizada). Teste: A(X,3), B(X,5), C(Y,4) em todas as ordens.
+- Achado 20 (D12, desempate por conteudo): NAO resolvido por completo e declarado aqui como limite
+  L1. A ordem total persistida e (precedencia, arquivo). O lote desempata observacoes de MESMA
+  precedencia pelo conteudo da linha inteira (contrato dos testes de `SsaImportGroupTests`); o
+  banco, depois do primeiro merge, so conhece (precedencia, arquivo). Logo, so quando duas
+  observacoes tem exatamente a mesma data de planilha e a mesma data de arquivo e conteudos
+  diferentes, lote unico e lotes separados podem divergir. Medir quantas SSAs reais isso atinge
+  (releitura da fatia 3, `ssa_source_values`: mesmo `timestamp`, valores diferentes). Nao ha
+  ordem total baseada no conteudo que caiba no banco sem guardar a linha de cada observacao.
+- Achado 26 (rollback): teste de workflow com SSA valida primeiro e rank invalido por ultimo
+  (a rodada inteira volta); ver testes da 4B.
+- D13 REVISADA na implementacao (2026-11-06, a avisar ao dono): "recusar" so vale para o texto de
+  rank DANIFICADO (nao le, versao desconhecida, estrutura invalida). Linha SEM rank (NULL, coluna
+  ausente: banco anterior a fatia 4) e linha com rank DESATUALIZADO (o hash nao confere: outro
+  programa mudou a linha) sao tratadas como UMA observacao, cada campo com a precedencia da
+  propria linha, como a mescla fazia ate hoje; so o rescan completo reconstroi os ranks por
+  campo. Motivo: recusar tudo bloquearia a importacao diaria no banco operacional atual (sem
+  `campos_rank`) e quebraria 6 testes existentes que simulam linhas legadas por SQL; a
+  aproximacao nunca e pior que o comportamento anterior e some no rescan.
+- Dono de campo = so a precedencia (sem caminho de arquivo): a copia preparada, o arquivo movido
+  para `processadas` e o rescan mudam o caminho e fariam toda reimportacao parecer mudanca.
+  Empate de precedencia entre arquivos: pelo texto do valor (L1 acima continua valendo).
+- `data_criacao_arquivo` e `derivada_de` ficam fora do rank e do hash.
+- Achado 14 (Python): o Python conta `campos_rank` como campo de negocio no desempate. Fora deste
+  repositorio; o C++ e o unico escritor (D14); se o Python escrever na linha, `h` nao confere e a
+  proxima importacao incremental do C++ recusa e pede o rescan completo.
+
 ## 7. Nao verificado / riscos
 
 - Nenhum teste rodado para esta fatia; a secao 5 e lista de candidatos.

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "domain/SsaFieldRanks.h"
 #include "domain/SsaImportPolicy.h"
 
 #include <cstddef>
@@ -25,6 +26,9 @@ namespace ssa::domain {
         void add(const Values& row, std::size_t source, const std::string& sourceName);
 
         [[nodiscard]] Values values() const;
+        // The observation (precedence, file) that supplied each field of values(), by the same
+        // rule that picked the value.
+        [[nodiscard]] FieldOwners fieldOwners() const;
         // Source of the highest-ranked row that decided the result.
         [[nodiscard]] std::size_t winnerSource() const;
         [[nodiscard]] std::size_t rows() const noexcept;

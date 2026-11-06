@@ -2,7 +2,9 @@
 
 #include "domain/AsciiText.h"
 
+#include "domain/SsaFieldRanks.h"
 #include "domain/SsaImportPolicy.h"
+#include "domain/SsaRankedMerge.h"
 #include "domain/SsaTypes.h"
 #include "domain/WhitespaceTrim.h"
 #include "infra/import/CancelableFileCopy.h"
@@ -497,6 +499,11 @@ namespace ssa::infra::sqlite {
             });
         }
 
+        // Internal metadata like valores_originais: added to the table by the first real write,
+        // never part of the visual catalog or of the schema a database is validated against.
+        // Who owns each field of the stored row (slice 4); only this writer writes it.
+        const domain::ColumnDef kFieldRanksColumn{"campos_rank", domain::ColumnType::Text, false};
+
         bool isSsaReferenceColumn(const std::string_view key) {
             return key == "derivada_de" || key.starts_with("numero_ssa_relacionada_");
         }
@@ -822,7 +829,7 @@ namespace ssa::infra::sqlite {
             transaction = std::make_unique<SqliteWriteTransaction>(db, busy.cancellationObserved());
             try {
                 std::erase_if(columns, [](const domain::ColumnDef& column) {
-                    return column.key == "valores_originais";
+                    return column.key == "valores_originais" || column.key == kFieldRanksColumn.key;
                 });
                 ensureSchemaTables(db, this->tableName, columns, busy.cancellationObserved());
                 bool normalizedExistingRows = false;
@@ -887,14 +894,19 @@ namespace ssa::infra::sqlite {
                 db, "PRAGMA table_info(" + query::quoteTableIdentifier(tableName) + ")",
                 busy.cancellationObserved());
             hasOriginals = false;
+            hasFieldRanks = false;
             while (info.step()) {
                 hasOriginals = hasOriginals || info.columnText(1) == "valores_originais";
+                hasFieldRanks = hasFieldRanks || info.columnText(1) == kFieldRanksColumn.key;
             }
             std::erase_if(columns, [](const domain::ColumnDef& column) {
-                return column.key == "valores_originais";
+                return column.key == "valores_originais" || column.key == kFieldRanksColumn.key;
             });
             if (hasOriginals) {
                 columns.push_back(*domain::ColumnCatalog::find("valores_originais"));
+            }
+            if (hasFieldRanks) {
+                columns.push_back(kFieldRanksColumn);
             }
             insert = std::make_unique<SqliteStatement>(db, insertSql(tableName, columns),
                                                        busy.cancellationObserved());
@@ -1005,12 +1017,53 @@ namespace ssa::infra::sqlite {
                     }
                 }
                 selectExisting->resetAndClearBindings();
+                // A stored row that never had a rank (written before slice 4) or whose rank no
+                // longer describes its content (another program changed it) is one observation:
+                // every field owned by the row's own precedence, as it was merged until now;
+                // only a full rescan rebuilds the per-field ranks. A damaged rank text is not
+                // trusted at all: the import is refused and the whole run rolls back.
+                domain::FieldOwners existingOwners;
+                if (!existing.empty()) {
+                    const auto ranks = existing.find(std::string{kFieldRanksColumn.key});
+                    bool stale = false;
+                    if (ranks != existing.end()) {
+                        if (const auto decoded =
+                                domain::SsaFieldRanks::decode(ranks->second, existing, &stale)) {
+                            existingOwners = *decoded;
+                        } else if (!stale) {
+                            throw ports::OperationError(
+                                "Importacao incremental recusada: a ordem dos campos de uma SSA "
+                                "guardada esta danificada; faca o rescan completo",
+                                "stored campos_rank of SSA " + number +
+                                    " is malformed; run a full rescan");
+                        }
+                    }
+                    if (ranks == existing.end() || stale) {
+                        existingOwners = domain::SsaFieldRanks::ownersOfRow(existing);
+                    }
+                }
+                existing.erase(std::string{kFieldRanksColumn.key});
                 // Empty or padded text must be normalized before comparing merge content.
                 domain::SsaImportPolicy::dropNullValues(existing);
                 const bool normalizedExistingDates = normalizeDateValues(existing, columns);
                 const bool normalizedExistingDeviation = normalizeExistingDeviationCount(existing);
 
-                auto merged = domain::SsaImportPolicy::merge(existing, normalizedRow);
+                // Rows built without a resolver carry no owners: the row is one observation.
+                const auto incomingOwners =
+                    index < rows.fieldOwners.size() && !rows.fieldOwners[index].empty()
+                        ? rows.fieldOwners[index]
+                        : domain::SsaFieldRanks::ownersOfRow(normalizedRow);
+                auto ranked = existing.empty()
+                                  ? domain::SsaRankedMerge::Result{domain::SsaImportPolicy::merge(
+                                                                       existing, normalizedRow),
+                                                                   incomingOwners, true}
+                                  : domain::SsaRankedMerge::merge(existing, existingOwners,
+                                                                  normalizedRow, incomingOwners);
+                auto& merged = ranked.merge;
+                // Only an owner moved (the same value from a newer file): written, counted as
+                // verified, never as an update of the business data.
+                merged.metadataOnly =
+                    merged.metadataOnly || (!merged.changed && ranked.rankChanged);
                 if (merged.conflict || merged.repeatDiscarded) {
                     qWarning().noquote() << QString::fromStdString(
                         domain::SsaImportPolicy::describeConflict(existing, normalizedRow, merged));
@@ -1036,8 +1089,8 @@ namespace ssa::infra::sqlite {
                     ++result.conflictRows;
                     return result;
                 }
-                if (!existing.empty() && !merged.changed && !normalizedExistingDates &&
-                    !normalizedExistingDeviation) {
+                if (!existing.empty() && !merged.changed && !ranked.rankChanged &&
+                    !normalizedExistingDates && !normalizedExistingDeviation) {
                     countRow(number, seen->second, firstTouch, RowCategory::Unchanged, result);
                     ++categoryCounter(result.bySource[source], RowCategory::Unchanged);
                     continue;
@@ -1051,13 +1104,35 @@ namespace ssa::infra::sqlite {
                     });
                 });
                 domain::SsaImportPolicy::setOriginalValues(merged.values, originals);
+                bool addedColumn = false;
                 if (!hasOriginals && !originals.empty()) {
                     executeSqlScript(connection.handle(),
                                      "ALTER TABLE " + query::quoteTableIdentifier(tableName) +
                                          " ADD COLUMN valores_originais TEXT",
                                      busy.cancellationObserved());
+                    addedColumn = true;
+                }
+                if (!hasFieldRanks) {
+                    executeSqlScript(connection.handle(),
+                                     "ALTER TABLE " + query::quoteTableIdentifier(tableName) +
+                                         " ADD COLUMN " + std::string{kFieldRanksColumn.key} +
+                                         " TEXT",
+                                     busy.cancellationObserved());
+                    addedColumn = true;
+                }
+                if (addedColumn) {
                     prepareStatements();
                 }
+                // The rank covers what is stored: the configured columns and their originals.
+                domain::SsaImportPolicy::Values stored;
+                for (const auto& column : columns) {
+                    if (const auto value = merged.values.find(column.key);
+                        value != merged.values.end()) {
+                        stored.emplace(*value);
+                    }
+                }
+                merged.values[std::string{kFieldRanksColumn.key}] =
+                    domain::SsaFieldRanks::encode(ranked.owners, stored);
                 auto& statement = existing.empty() ? *insert : *update;
                 int bindIndex = 1;
                 for (const auto& column : columns) {
@@ -1178,6 +1253,7 @@ namespace ssa::infra::sqlite {
         std::unique_ptr<SqliteWriteTransaction> transaction;
         std::vector<domain::ColumnDef> columns;
         bool hasOriginals = false;
+        bool hasFieldRanks = false;
         std::string tableName;
         std::unique_ptr<SqliteStatement> insert;
         std::unique_ptr<SqliteStatement> selectExisting;

@@ -374,6 +374,10 @@ namespace ssa::domain {
         return key == kDerivedCountColumnKey;
     }
 
+    bool ColumnCatalog::isFieldRanksColumn(const std::string_view key) {
+        return key == "campos_rank";
+    }
+
     bool ColumnCatalog::isCanonicalStorageKey(const std::string_view key) {
         if (key.empty() || key.front() < 'a' || key.front() > 'z') {
             return false;

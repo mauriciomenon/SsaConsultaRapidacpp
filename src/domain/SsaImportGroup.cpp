@@ -176,6 +176,28 @@ namespace ssa::domain {
         return result;
     }
 
+    FieldOwners SsaImportGroup::fieldOwners() const {
+        const auto& decided = terminal_.top ? terminal_ : open_;
+        FieldOwners owners;
+        const auto take = [&](const std::string& key, const Field& field) {
+            if (field.rank && !field.value.empty() && SsaFieldRanks::isRankedField(key)) {
+                owners.emplace(key, FieldOwner{field.rank->precedence});
+            }
+        };
+        for (const auto& [key, field] : values_.fields) {
+            if (!isDecidedField(key)) {
+                take(key, field);
+            }
+        }
+        for (const auto key : kDecidedFields) {
+            if (const auto field = decided.fields.find(std::string{key});
+                field != decided.fields.end()) {
+                take(field->first, field->second);
+            }
+        }
+        return owners;
+    }
+
     std::size_t SsaImportGroup::winnerSource() const {
         const auto& top = terminal_.top ? terminal_.top : open_.top;
         return top ? top->source : 0;
