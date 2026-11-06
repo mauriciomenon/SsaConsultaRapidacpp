@@ -46,6 +46,8 @@ testResults.xml
 
 .deps-cache/
 .deepsec/
+# Agent work area: copies of real sheets, databases, logs and scripts. Never versioned.
+/.clawness/
 CMakeLists.txt.bak*
 cmake/*.bak*
 CMakePresets.json.bak*
