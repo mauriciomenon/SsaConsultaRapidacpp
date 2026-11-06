@@ -131,6 +131,77 @@ PR = comentarios do GitHub PR #10. Linhas exatas no plano de correcao.
     SQLite traz o caminho. Testes 398-400 (400 provado por mutacao). Codex aprovou na rodada 3.
     Falta: o dono confirmar no pacote. Orfas antigas em `%TEMP%\ssa-frozen-*` apagar a mao.
 
+- AUDITORIA DA IMPORTACAO 2026-11-05 (sem go para codigo). Extrator independente (C#, nao o
+  leitor do app) sobre 1.854 planilhas processadas x copia do banco real:
+  - Perda 1 (congelamento terminal, `SsaImportPolicy.cpp:1313/1382`, Python
+    `database_upsert_logic.py:1412` "decisao 2026-10-30"): STE/SCA no banco nao recebe nem
+    campo vazio. Perdidos (SSAs com valor em planilha e vazio no banco): semana_executada 66.348,
+    execucao_parcial 66.255, prazo 66.157, tempos executados ~59-66 mil, desvio 11.656,
+    atividade especial (executado/concluido) 734 de 1.558, tempos/prazos planejados 1-5 mil.
+  - Perda 2 (planilha mais antiga descartada inteira, `SsaImportPolicy.cpp:1317`): 926 SES
+    sem semana executada; resultado depende da ordem de importacao.
+  - Vazio nunca apaga (`SsaImportPolicy.cpp:1340/1373`); eventos nunca sao apagados
+    (`SqliteSsaEventRecordWriter.cpp:122-181`).
+  - Colisoes de conceito no mapeamento: justificativa (APR x desvio), num_reprogramacoes
+    (Executadas x Reprogramacoes), numero_desvios (contagem x registro), Desde/Ate por ordem
+    (significado muda por familia), "Prazo Limite" -> status_execucao_prazo.
+  - `SqliteDerivadasPort.cpp:329` grava derivada_de = NULL (altera dado original).
+  - Nao verificado: valor que a planilha mais nova esvazia de proposito (fica velho no banco);
+    500 diferencas de semana_programada (planilha vencedora fora de processadas).
+  - Rodada 2 (mesmo dia): ordem PROVADA pela CLI real (5.809 SSAs diferentes com 2 planilhas;
+    3 resultados distintos), valores velhos medidos, eventos completos por rotulo, colisoes
+    medidas, Codex 5 criticos/14 altos. Detalhe e numeros: `.clawness/work/import-audit-2026-11-05/RESULTS.md`
+    e `codex-audit.md` (fora do Git, no clone Windows).
+- GRAVIDADE (2026-11-05, CRITICA, C++ e Python): a importacao PERDE dado real e o banco DEPENDE
+  DA ORDEM de importacao. Medido no banco real: ~66 mil SSAs sem semana executada, execucao
+  parcial, prazo e tempos executados que existem nas planilhas; 11.656 sem desvio; 734 de 1.558
+  datas exatas de execucao (atividade especial) perdidas; 926 SES perdidas por planilha antiga
+  descartada. As mesmas 2 planilhas reais em ordens diferentes dao 5.809 SSAs diferentes (C++ e
+  Python medidos, numeros iguais). Colunas com dois significados (justificativa, numero_desvios,
+  num_reprogramacoes, Desde/Ate). Os relatorios/graficos que usam esses campos estao errados.
+  Plano: `docs/plans/2026-11-05-import-correction-plan.md` (fatias 1-6). Evidencia:
+  `.clawness/work/import-audit-2026-11-05/RESULTS.md` (clone Windows, fora do Git).
+- FATIA 1 (2026-11-05): implementada no working tree, SEM COMMIT (dono). Tabelas
+  `ssa_source_values`/`ssa_source_files` guardam cada valor de cada planilha aceita como chegou,
+  com origem (SHA-256 do conteudo, aba, linha), primeira e ultima ocorrencia; resultado identico em
+  qualquer ordem/lote/repeticao/rescan (provado com as 2 planilhas reais: 534.920 linhas iguais
+  byte a byte nas 3 ordens). `ssa_table` ainda NAO muda (fatia 4). Suite 913/913, 14 testes novos.
+  Corrigido durante a fatia (revisao Codex e suite):
+  - o SHA-256 era lido do disco depois do parse (podia nao ser o arquivo analisado e quebrava o
+    adiamento de arquivo travado): agora vem dos bytes que o leitor analisou (XlsxPackage);
+  - celula fora do cabecalho com so espacos era descartada: agora so a vazia e ignorada;
+  - `std::max` sem parenteses (macro do Windows);
+  - copia desnecessaria de texto por celula (72 milhoes de celulas na releitura);
+  - montador de SQL com concatenacoes trocado por SQL literal (clang-tidy);
+  - testes fortalecidos: ocorrencia cruzada (MIN/MAX por campo seria pego), mesmo nome com
+    conteudo diferente, rollback que exige o conteudo anterior intacto, planilha em pedacos, o
+    mesmo "Desde" em familias diferentes (cabecalho repetido fica sem coluna do app: o app o
+    mapeia pela posicao, com significado errado).
+  - H13 (manter chaves de valores_originais fora do catalogo C++) DESFEITO: o teste existente
+    "SSA merge keeps originals ... removes stale keys" exige apagar. DECISAO DO DONO.
+- FATIA 2A (2026-11-06, IMPLEMENTADA no working tree, SEM COMMIT; vai junto com a fatia 1):
+  `ssa_source_values.column_key` ganha `justificativa_sem_apr` e `tempo_{disponivel,excedido,total}
+  _{desde,ate}` (`SsaSpreadsheetHeaderCatalog::sourceColumnKey`, chamada em `captureSourceRow`);
+  contrato `sqlite-schema.md` atualizado. 4 testes novos (2 vermelhos antes: 2/36 e 5/51
+  verificacoes; 2 de caracterizacao). Validado: `ctest -L import` 447/447; suite completa 916/917 +
+  5 skipped, a falha e 901 `ssa_qml_advanced_popup_tests` por TIMEOUT 30 s (o exe direto sai com
+  codigo 0 em ~30 s; cronico na arvore dev; nao liga `ssa_infra`); clang-format, clang-tidy,
+  cppcheck nativo, semgrep, gitleaks, detect-secrets, trufflehog limpos. O hook cppcheck do
+  pre-commit NAO rodou (caminho WSL misturado). Proposta nao feita: subir TIMEOUT dos QML 901/904.
+- FATIA 2 (2026-11-05, so ESPECIFICADA, nenhum codigo): `docs/plans/2026-11-05-slice2-patch.md`
+  revisao 3; Codex read-only: r1 REVISE (12), r2 REVISE (3), r3 REVISE (1: plano mestre
+  atualizado em seguida, aguarda nova conferencia). Achados: H6/Q2 so parciais; H7/H8 e linhas
+  filhas NAO estao em `ssa_source_values`; planilhas de derivadas nao passam pela fatia 1;
+  `SsaEventRecordsTests.cpp:126` nao fixa H7 (92-102 fixa H8); 2B nao funciona com bloco menor
+  que 16 linhas sem mexer em `SpreadsheetImportWorkflowPort.cpp:244-277`. Implementavel: 2A.
+  Pendente do dono: D7, D1, D2, D3, D4, H13, o banco da auditoria (para C7, eventos duplicados)
+  e o criterio de contagem x rotulo (parte adiada de F2, fatia 4: `N de Reprogramacoes`/`Numero
+  de Desvios` x `Reprogramacoes`/`Desvio`; aceite no plano mestre, fatia 4). Codex r4: so esta
+  omissao, agora corrigida; spec liberada para a 2A.
+- Pacote de teste da fatia 1: `package-windows.ps1` completo falhou so no teste 904
+  `ssa_qml_help_about_tests` (1 de 913; 4 skipped); isolado na arvore dev passa (97 s, TIMEOUT 180).
+  Causa NAO provada. Gerado com `-SkipTests` (resultado em `dist\windows\amd64\msvc\final\`,
+  conferir). Nao tratar como suite verde.
 - Macro de executadas da area mostra SSA finalizada na semana 48 com a semana atual 45
   (encerrada "no futuro"?). Verificar a origem do valor (`semana_executada` vinda do SAM ou
   calculada), comparar com o Python e com a planilha; nao corrigir dado de origem.

@@ -13040,3 +13040,457 @@ TEST_CASE("full rescan writes the hierarchical events of a report in key order")
     REQUIRE(scalarInt(db, "SELECT seq FROM sqlite_sequence WHERE name='ssa_event_records'") == 3);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
+
+// Slice 1 of docs/plans/2026-11-05-import-correction-plan.md: source values as they arrived.
+namespace {
+    // Real case 202607918: STE with week 202623 in Executadas (11/06), SCA in Consulta (01/07).
+    std::string executadasSourceRows() {
+        return row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
+                       inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Semana Executada"),
+                       inlineCell("E1", "Coluna Nova"), inlineCell("F1", "Tempo Excedido"),
+                       inlineCell("G1", "Desde"), inlineCell("H1", "Tempo Total"),
+                       inlineCell("I1", "Desde"), inlineCell("J1", "Emitida Em")}) +
+               row(2, {inlineCell("A2", "202607918"), inlineCell("B2", "STE"),
+                       inlineCell("C2", "Coleta de oleo"), inlineCell("D2", "202623"),
+                       inlineCell("E2", "x"), inlineCell("G2", "01/06/2026 10:00:00"),
+                       inlineCell("H2", "1d"), inlineCell("I2", "02/06/2026 10:00:00"),
+                       inlineCell("J2", "26/05/2026 09:00:00"), inlineCell("K2", "solta")});
+    }
+
+    std::string consultaSourceRows() {
+        return row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
+                       inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Emitida Em")}) +
+               row(2,
+                   {inlineCell("A2", "202607918"), inlineCell("B2", "SCA"),
+                    inlineCell("C2", "Coleta de oleo"), inlineCell("D2", "26/05/2026 09:00:00")});
+    }
+
+    struct SourceValuesFixture {
+        QTemporaryDir tempDir;
+        std::filesystem::path root{tempDir.path().toStdString()};
+        std::filesystem::path sources{root / "sources"};
+        std::filesystem::path executadas{sources / "SSAs Executadas_11-06-2026_0929AM.xlsx"};
+        std::filesystem::path consulta{sources / "Consulta SSA - 01-07-2026_0900AM.xlsx"};
+
+        SourceValuesFixture() {
+            REQUIRE(tempDir.isValid());
+            std::filesystem::create_directories(sources);
+            writeWorkbook(executadas, executadasSourceRows());
+            writeWorkbook(consulta, consultaSourceRows());
+        }
+
+        // Each call imports into a new database; returns its directory.
+        std::filesystem::path
+        importRuns(const std::string& name,
+                   const std::vector<std::vector<std::filesystem::path>>& runs) {
+            const auto base = root / name;
+            const auto dbPath = base / "data" / "ssas.db";
+            std::filesystem::create_directories(dbPath.parent_path());
+            ssa::infra::importing::SpreadsheetImportWorkflowPort port(base / "docs_entrada", dbPath,
+                                                                      importColumns());
+            for (const auto& files : runs) {
+                const auto result = port.importExternalFiles({.files = files});
+                INFO(result.message);
+                INFO(result.diagnostic);
+                REQUIRE(result.ok());
+            }
+            return dbPath;
+        }
+    };
+
+    std::vector<std::string> sourceTableRows(const std::filesystem::path& dbPath) {
+        const ssa::infra::sqlite::SqliteConnection db(dbPath);
+        std::vector<std::string> rows;
+        for (const auto* sql : {"SELECT * FROM ssa_source_files ORDER BY 1, 2, 3",
+                                "SELECT * FROM ssa_source_values ORDER BY 1, 2, 3, 4, 5, 6"}) {
+            ssa::infra::sqlite::SqliteStatement select(db.handle(), sql);
+            while (select.step()) {
+                std::string text;
+                for (int column = 0; column < select.columnCount(); ++column) {
+                    text += select.columnText(column) + "|";
+                }
+                rows.push_back(std::move(text));
+            }
+        }
+        return rows;
+    }
+
+    int sourceValueCount(const std::filesystem::path& dbPath, const std::string& where) {
+        const ssa::infra::sqlite::SqliteConnection db(dbPath);
+        ssa::infra::sqlite::SqliteStatement count(
+            db.handle(), "SELECT COUNT(*) FROM ssa_source_values WHERE " + where);
+        REQUIRE(count.step());
+        return static_cast<int>(count.columnInt64(0));
+    }
+
+} // namespace
+
+TEST_CASE("source values are the same in any import order, grouping or repetition") {
+    SourceValuesFixture fixture;
+    const auto expected =
+        sourceTableRows(fixture.importRuns("ec", {{fixture.executadas}, {fixture.consulta}}));
+    REQUIRE_FALSE(expected.empty());
+    CHECK(sourceTableRows(fixture.importRuns("ce", {{fixture.consulta}, {fixture.executadas}})) ==
+          expected);
+    CHECK(sourceTableRows(fixture.importRuns(
+              "together", {{fixture.consulta, fixture.executadas}})) == expected);
+    CHECK(sourceTableRows(fixture.importRuns(
+              "twice", {{fixture.executadas}, {fixture.consulta}, {fixture.executadas}})) ==
+          expected);
+}
+
+TEST_CASE("source values keep what ssa_table cannot hold: terminal week, unknown header, "
+          "blank cell, cell beyond the header") {
+    SourceValuesFixture fixture;
+    // Consulta (SCA) first freezes the terminal row; the later Executadas week does not reach
+    // ssa_table (fixed in slice 4) but must be kept as it arrived.
+    const auto dbPath = fixture.importRuns("ce", {{fixture.consulta}, {fixture.executadas}});
+    CHECK(sourceValueCount(dbPath, "numero_ssa='202607918' AND column_key='semana_executada' "
+                                   "AND value='202623'") == 1);
+    CHECK(sourceValueCount(dbPath, "column_key='' AND source_header='Coluna Nova' AND "
+                                   "value='x'") == 1);
+    CHECK(sourceValueCount(dbPath, "source_header='Tempo Excedido' AND value=''") == 1);
+    CHECK(sourceValueCount(dbPath, "source_header='' AND header_occurrence=11 AND "
+                                   "value='solta'") == 1);
+    CHECK(sourceValueCount(dbPath, "source_header='Desde' AND header_context='Tempo Excedido' "
+                                   "AND header_occurrence=1 AND value='01/06/2026 10:00:00'") == 1);
+    CHECK(sourceValueCount(dbPath, "source_header='Desde' AND header_context='Tempo Total' "
+                                   "AND header_occurrence=1 AND value='02/06/2026 10:00:00'") == 1);
+    CHECK(sourceValueCount(dbPath, "column_key='situacao' AND value IN ('STE','SCA')") == 2);
+}
+
+TEST_CASE("source values identify a file by its content, not by its name") {
+    SourceValuesFixture fixture;
+    const auto copy = fixture.sources / "SSAs Executadas_11-06-2026_0929AM__1.xlsx";
+    const auto laterName = fixture.sources / "SSAs Executadas_12-06-2026_0800AM.xlsx";
+    std::filesystem::copy_file(fixture.executadas, copy);
+    std::filesystem::copy_file(fixture.executadas, laterName);
+    const auto dbPath = fixture.importRuns("names", {{copy}, {laterName}, {fixture.executadas}});
+    const ssa::infra::sqlite::SqliteConnection db(dbPath);
+    REQUIRE(scalarInt(db.handle(), "SELECT COUNT(DISTINCT file_sha256) FROM ssa_source_files") ==
+            1);
+    // Same content: one entry per file date, the smallest name for each date.
+    REQUIRE(scalarInt(db.handle(), "SELECT COUNT(*) FROM ssa_source_files") == 2);
+    REQUIRE(scalarText(db.handle(),
+                       "SELECT file_name FROM ssa_source_files ORDER BY "
+                       "file_timestamp LIMIT 1") == "SSAs Executadas_11-06-2026_0929AM.xlsx");
+    CHECK(sourceTableRows(fixture.importRuns(
+              "names2", {{fixture.executadas}, {laterName}, {copy}})) == sourceTableRows(dbPath));
+    // Same name, different content (another folder): two identities, nothing mixed.
+    const auto otherFolder = fixture.root / "other";
+    std::filesystem::create_directories(otherFolder);
+    const auto sameName = otherFolder / fixture.executadas.filename();
+    writeWorkbook(sameName, consultaSourceRows());
+    const auto mixed = fixture.importRuns("samename", {{fixture.executadas}, {sameName}});
+    const ssa::infra::sqlite::SqliteConnection mixedDb(mixed);
+    CHECK(scalarInt(mixedDb.handle(), "SELECT COUNT(DISTINCT file_sha256) FROM ssa_source_files") ==
+          2);
+    CHECK(scalarInt(mixedDb.handle(), "SELECT COUNT(*) FROM ssa_source_values WHERE "
+                                      "column_key='situacao' AND value='SCA' AND first_file="
+                                      "(SELECT file_sha256 FROM ssa_source_files WHERE "
+                                      "headers_json NOT LIKE '%Semana%')") == 1);
+}
+
+TEST_CASE("source values never come from a rejected workbook or a rolled back import") {
+    SourceValuesFixture fixture;
+    // A mapped sheet beside an unrecognized sheet with payload rejects the whole workbook.
+    const auto rejected = fixture.sources / "rejeitada.xlsx";
+    writeWorkbookSheets(
+        rejected, {row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
+                           inlineCell("C1", "Emitida Em")}) +
+                       row(2, {inlineCell("A2", "202699901"), inlineCell("B2", "Rejeitada"),
+                               inlineCell("C2", "26/05/2026 09:00:00")}),
+                   row(1, {inlineCell("A1", "Outra"), inlineCell("B1", "Coisa")}) +
+                       row(2, {inlineCell("A2", "a"), inlineCell("B2", "b")}) +
+                       row(3, {inlineCell("A3", "c"), inlineCell("B3", "d")})});
+    const auto base = fixture.root / "rejected";
+    const auto dbPath = base / "data" / "ssas.db";
+    std::filesystem::create_directories(dbPath.parent_path());
+    ssa::infra::importing::SpreadsheetImportWorkflowPort port(base / "docs_entrada", dbPath,
+                                                              importColumns());
+    const auto result = port.importExternalFiles({.files = {fixture.executadas, rejected}});
+    INFO(result.message);
+    REQUIRE(sourceValueCount(dbPath, "numero_ssa='202607918'") > 0);
+    CHECK(sourceValueCount(dbPath, "numero_ssa='202699901'") == 0);
+
+    // SAM run whose second workbook cannot be read: the whole run rolls back.
+    const auto samRoot = fixture.root / "sam";
+    const auto samDb = samRoot / "data" / "ssas.db";
+    std::filesystem::create_directories(samDb.parent_path());
+    const auto valid = fixture.sources / "valid.xlsx";
+    const auto corrupt = fixture.sources / "corrupt.xlsx";
+    writeWorkbook(valid, samWorkbookRows("202600713", "IEE3", "First sector"));
+    {
+        std::ofstream output{corrupt, std::ios::binary};
+        REQUIRE(output.is_open());
+        output << "not an xlsx package";
+    }
+    ssa::infra::importing::SpreadsheetImportWorkflowPort samPort(samRoot / "docs_entrada", samDb,
+                                                                 importColumns());
+    // Values already stored must survive the failed run unchanged.
+    REQUIRE(samPort.importExternalFiles({.files = {fixture.consulta}}).ok());
+    const auto before = sourceTableRows(samDb);
+    REQUIRE_FALSE(before.empty());
+    const auto samResult =
+        samPort.importSamArtifacts({{{valid, "IEE3", 1, 1, 0}, {corrupt, "MEL4", 1, 1, 0}}});
+    REQUIRE(samResult.status == ssa::ports::WorkflowStatus::Failed);
+    CHECK(sourceTableRows(samDb) == before);
+    CHECK(sourceValueCount(samDb, "numero_ssa='202600713'") == 0);
+}
+
+TEST_CASE("source values keep the original SAM report, not the adapted table") {
+    SourceValuesFixture fixture;
+    const auto samRoot = fixture.root / "sam-ok";
+    const auto samDb = samRoot / "data" / "ssas.db";
+    std::filesystem::create_directories(samDb.parent_path());
+    const auto workbook = fixture.sources / "sam.xlsx";
+    writeWorkbook(workbook, samWorkbookRows("202600713", "IEE3", "First sector"));
+    ssa::infra::importing::SpreadsheetImportWorkflowPort port(samRoot / "docs_entrada", samDb,
+                                                              importColumns());
+    const auto result = port.importSamArtifacts({{{workbook, "IEE3", 1, 1, 0}}});
+    INFO(result.message);
+    REQUIRE(result.ok());
+    // Both dates and the fields the adapter drops stay, with sheet and Excel row.
+    for (const auto* header : {"issue_datetime", "emission_datetime", "process_status",
+                               "detail_present", "situation_desc"}) {
+        INFO(header);
+        CHECK(sourceValueCount(samDb, std::string{"numero_ssa='202600713' AND source_header='"} +
+                                          header +
+                                          "' AND first_sheet='Consulta SSA' AND "
+                                          "first_row=2") == 1);
+    }
+    CHECK(sourceValueCount(samDb, "source_header='situation_desc' AND "
+                                  "value='STE - SERVICO TERMINADO'") == 1);
+}
+
+TEST_CASE("source values of a sheet read in chunks equal the whole sheet, with Excel rows") {
+    SourceValuesFixture fixture;
+    const auto workbook = fixture.sources / "Consulta SSA - 03-07-2026_0900AM.xlsx";
+    std::string rows =
+        row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
+                inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Emitida Em")});
+    for (int line = 2; line <= 6; ++line) {
+        const auto index = std::to_string(line);
+        rows += row(line, {inlineCell(("A" + index).c_str(), "20260790" + index),
+                           inlineCell(("B" + index).c_str(), "APG"),
+                           inlineCell(("C" + index).c_str(), "Linha " + index),
+                           inlineCell(("D" + index).c_str(), "26/05/2026 09:00:00")});
+    }
+    writeWorkbook(workbook, rows);
+    std::vector<std::vector<std::string>> results;
+    for (const std::size_t chunk : {std::size_t{1}, std::size_t{2}, std::size_t{1000}}) {
+        const auto base = fixture.root / ("chunk" + std::to_string(chunk));
+        const auto dbPath = base / "data" / "ssas.db";
+        std::filesystem::create_directories(dbPath.parent_path());
+        ssa::infra::importing::SpreadsheetImportWorkflowPort port(base / "docs_entrada", dbPath,
+                                                                  importColumns());
+        ssa::ports::ImportExternalFilesRequest request{.files = {workbook}};
+        request.execution.rowsPerChunk = chunk;
+        const auto result = port.importExternalFiles(request);
+        INFO(result.message);
+        REQUIRE(result.ok());
+        REQUIRE(sourceValueCount(dbPath,
+                                 "numero_ssa='202607906' AND column_key='descricao_ssa' "
+                                 "AND value='Linha 6' AND first_row=6 AND last_row=6") == 1);
+        results.push_back(sourceTableRows(dbPath));
+    }
+    CHECK(results[0] == results[2]);
+    CHECK(results[1] == results[2]);
+}
+
+TEST_CASE("a repeated header means the same in every report family through its context") {
+    SourceValuesFixture fixture;
+    // Pendentes: "Desde" after "Tempo Excedido" is the 1st "Desde" of the row; in Desvio it is
+    // the 2nd. Same meaning, same stored column: one value, not two.
+    const auto pendentes = fixture.sources / "Pendentes de Execucao_04-11-2026_0917AM.xlsx";
+    writeWorkbook(pendentes,
+                  row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
+                          inlineCell("C1", "Emitida Em"), inlineCell("D1", "Tempo Excedido"),
+                          inlineCell("E1", "Desde"), inlineCell("F1", "Tempo Total"),
+                          inlineCell("G1", "Desde")}) +
+                      row(2, {inlineCell("A2", "202607918"), inlineCell("B2", "Coleta"),
+                              inlineCell("C2", "26/05/2026 09:00:00"), inlineCell("D2", "1d"),
+                              inlineCell("E2", "10/06/2026 10:00:00"), inlineCell("F2", "2d"),
+                              inlineCell("G2", "09/06/2026 10:00:00")}));
+    const auto desvio = fixture.sources / "SSAs com Desvio na Programacao_04-11-2026_0918AM.xlsx";
+    writeWorkbook(desvio,
+                  row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
+                          inlineCell("C1", "Emitida Em"), inlineCell("D1", "Tempo Disponivel"),
+                          inlineCell("E1", "Desde"), inlineCell("F1", "Ate"),
+                          inlineCell("G1", "Tempo Excedido"), inlineCell("H1", "Desde"),
+                          inlineCell("I1", "Ate")}) +
+                      row(2, {inlineCell("A2", "202607918"), inlineCell("B2", "Coleta"),
+                              inlineCell("C2", "26/05/2026 09:00:00"), inlineCell("D2", "3d"),
+                              inlineCell("E2", "01/06/2026 10:00:00"),
+                              inlineCell("F2", "04/06/2026 10:00:00"), inlineCell("G2", "1d"),
+                              inlineCell("H2", "10/06/2026 10:00:00"),
+                              inlineCell("I2", "11/06/2026 10:00:00")}));
+    const auto dbPath = fixture.importRuns("families", {{pendentes, desvio}});
+    CHECK(sourceValueCount(dbPath, "source_header='Desde' AND header_context='Tempo Excedido' "
+                                   "AND header_occurrence=1 AND value='10/06/2026 10:00:00'") == 1);
+    CHECK(sourceValueCount(dbPath, "source_header='Desde' AND header_context='Tempo Total' "
+                                   "AND value='09/06/2026 10:00:00'") == 1);
+    CHECK(sourceValueCount(dbPath, "source_header='Desde' AND header_context='Tempo Disponivel' "
+                                   "AND value='01/06/2026 10:00:00'") == 1);
+}
+
+// Slice 2A: column_key is the source meaning of a cell, not only an app column. None of these keys
+// is a ColumnCatalog column; the SQLite writer stores them as they are.
+TEST_CASE("Justificativa and Justificativa sem APR keep distinct source keys") {
+    SourceValuesFixture fixture;
+    const auto headers = [](const std::string& justification) {
+        return row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
+                       inlineCell("C1", "Emitida Em"), inlineCell("D1", justification)});
+    };
+    const auto values = [](const std::string& text) {
+        return row(2, {inlineCell("A2", "202607918"), inlineCell("B2", "Coleta"),
+                       inlineCell("C2", "26/05/2026 09:00:00"), inlineCell("D2", text)});
+    };
+    const auto withApr = fixture.sources / "SSAs com Desvio na Programacao_05-11-2026_0900AM.xlsx";
+    const auto withoutApr = fixture.sources / "SSAs sem APR_05-11-2026_0901AM.xlsx";
+    writeWorkbook(withApr, headers("Justificativa") + values("por desvio"));
+    writeWorkbook(withoutApr, headers("Justificativa sem APR") + values("sem apr"));
+    const auto dbPath = fixture.importRuns("just", {{withApr, withoutApr}});
+    CHECK(sourceValueCount(dbPath, "column_key='justificativa' AND source_header='Justificativa' "
+                                   "AND value='por desvio'") == 1);
+    CHECK(sourceValueCount(dbPath,
+                           "column_key='justificativa_sem_apr' AND "
+                           "source_header='Justificativa sem APR' AND value='sem apr'") == 1);
+    CHECK(sourceValueCount(dbPath, "column_key='justificativa' AND "
+                                   "source_header='Justificativa sem APR'") == 0);
+}
+
+TEST_CASE("a repeated Desde and Ate take their source key from the time header before them") {
+    SourceValuesFixture fixture;
+    const auto desvio = fixture.sources / "SSAs com Desvio na Programacao_05-11-2026_0910AM.xlsx";
+    writeWorkbook(desvio,
+                  row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
+                          inlineCell("C1", "Emitida Em"), inlineCell("D1", "Tempo Disponivel"),
+                          inlineCell("E1", "Desde"), inlineCell("F1", "Ate"),
+                          inlineCell("G1", "Tempo Excedido"), inlineCell("H1", "Desde"),
+                          inlineCell("I1", "Ate")}) +
+                      row(2, {inlineCell("A2", "202607918"), inlineCell("B2", "Coleta"),
+                              inlineCell("C2", "26/05/2026 09:00:00"), inlineCell("D2", "3d"),
+                              inlineCell("E2", "01/06/2026 10:00:00"),
+                              inlineCell("F2", "04/06/2026 10:00:00"), inlineCell("G2", "1d"),
+                              inlineCell("H2", "10/06/2026 10:00:00"),
+                              inlineCell("I2", "11/06/2026 10:00:00")}));
+    const auto pendentes = fixture.sources / "Pendentes de Execucao_05-11-2026_0911AM.xlsx";
+    writeWorkbook(pendentes,
+                  row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
+                          inlineCell("C1", "Emitida Em"), inlineCell("D1", "Tempo Excedido"),
+                          inlineCell("E1", "Desde"), inlineCell("F1", "Tempo Total"),
+                          inlineCell("G1", "Desde")}) +
+                      row(2, {inlineCell("A2", "202607918"), inlineCell("B2", "Coleta"),
+                              inlineCell("C2", "26/05/2026 09:00:00"), inlineCell("D2", "1d"),
+                              inlineCell("E2", "10/06/2026 10:00:00"), inlineCell("F2", "2d"),
+                              inlineCell("G2", "09/06/2026 10:00:00")}));
+    // A repeated Desde under a header the app does not know has no source key.
+    const auto other = fixture.sources / "Outro Relatorio_05-11-2026_0912AM.xlsx";
+    writeWorkbook(other,
+                  row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
+                          inlineCell("C1", "Emitida Em"), inlineCell("D1", "Outro"),
+                          inlineCell("E1", "Desde"), inlineCell("F1", "Desde")}) +
+                      row(2, {inlineCell("A2", "202607919"), inlineCell("B2", "Coleta"),
+                              inlineCell("C2", "26/05/2026 09:00:00"), inlineCell("D2", "x"),
+                              inlineCell("E2", "07/06/2026 10:00:00"),
+                              inlineCell("F2", "08/06/2026 10:00:00")}));
+    const auto dbPath = fixture.importRuns("meaning", {{desvio, pendentes, other}});
+    const auto keyed = [&](const std::string& key, const std::string& header,
+                           const std::string& context, const std::string& value) {
+        return sourceValueCount(dbPath, "column_key='" + key + "' AND source_header='" + header +
+                                            "' AND header_context='" + context + "' AND value='" +
+                                            value + "'");
+    };
+    CHECK(keyed("tempo_disponivel_desde", "Desde", "Tempo Disponivel", "01/06/2026 10:00:00") == 1);
+    CHECK(keyed("tempo_disponivel_ate", "Ate", "Tempo Disponivel", "04/06/2026 10:00:00") == 1);
+    // Desvio and Pendentes share the key and the value: one row, as before this slice.
+    CHECK(keyed("tempo_excedido_desde", "Desde", "Tempo Excedido", "10/06/2026 10:00:00") == 1);
+    CHECK(keyed("tempo_excedido_ate", "Ate", "Tempo Excedido", "11/06/2026 10:00:00") == 1);
+    CHECK(keyed("tempo_total_desde", "Desde", "Tempo Total", "09/06/2026 10:00:00") == 1);
+    CHECK(keyed("", "Desde", "Outro", "07/06/2026 10:00:00") == 1);
+    CHECK(keyed("", "Desde", "Outro", "08/06/2026 10:00:00") == 1);
+}
+
+TEST_CASE("source keys are the same in any import order") {
+    SourceValuesFixture fixture;
+    const auto desvio = fixture.sources / "SSAs com Desvio na Programacao_05-11-2026_0920AM.xlsx";
+    writeWorkbook(desvio,
+                  row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
+                          inlineCell("C1", "Emitida Em"), inlineCell("D1", "Justificativa"),
+                          inlineCell("E1", "Tempo Excedido"), inlineCell("F1", "Desde"),
+                          inlineCell("G1", "Ate"), inlineCell("H1", "Tempo Total"),
+                          inlineCell("I1", "Desde"), inlineCell("J1", "Ate")}) +
+                      row(2, {inlineCell("A2", "202607918"), inlineCell("B2", "Coleta"),
+                              inlineCell("C2", "26/05/2026 09:00:00"), inlineCell("D2", "a"),
+                              inlineCell("E2", "1d"), inlineCell("F2", "10/06/2026 10:00:00"),
+                              inlineCell("G2", "11/06/2026 10:00:00"), inlineCell("H2", "2d"),
+                              inlineCell("I2", "09/06/2026 10:00:00"),
+                              inlineCell("J2", "12/06/2026 10:00:00")}));
+    const auto semApr = fixture.sources / "SSAs sem APR_05-11-2026_0921AM.xlsx";
+    writeWorkbook(
+        semApr,
+        row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
+                inlineCell("C1", "Emitida Em"), inlineCell("D1", "Justificativa sem APR")}) +
+            row(2, {inlineCell("A2", "202607918"), inlineCell("B2", "Coleta"),
+                    inlineCell("C2", "26/05/2026 09:00:00"), inlineCell("D2", "b")}));
+    const auto expected = sourceTableRows(fixture.importRuns("ds", {{desvio}, {semApr}}));
+    REQUIRE_FALSE(expected.empty());
+    CHECK(sourceTableRows(fixture.importRuns("sd", {{semApr}, {desvio}})) == expected);
+    CHECK(sourceTableRows(fixture.importRuns("both", {{semApr, desvio}})) == expected);
+}
+
+// Characterizes slice 1 (it passes before slice 2A): both timestamps are kept; only the winner of
+// columnMapFromHeader carries the app key. Separate columns are not defined by any document.
+TEST_CASE("Emitida Em and Data Cadastro are both kept, in either column order") {
+    SourceValuesFixture fixture;
+    const auto issueFirst = fixture.sources / "Consulta SSA - 05-11-2026_0930AM.xlsx";
+    writeWorkbook(issueFirst,
+                  row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
+                          inlineCell("C1", "Data Cadastro"), inlineCell("D1", "Emitida Em")}) +
+                      row(2, {inlineCell("A2", "202607001"), inlineCell("B2", "Coleta"),
+                              inlineCell("C2", "27/05/2026 10:00:00"),
+                              inlineCell("D2", "26/05/2026 09:00:00")}));
+    const auto emissionFirst = fixture.sources / "Consulta SSA - 05-11-2026_0931AM.xlsx";
+    writeWorkbook(emissionFirst,
+                  row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
+                          inlineCell("C1", "Emitida Em"), inlineCell("D1", "Data Cadastro")}) +
+                      row(2, {inlineCell("A2", "202607002"), inlineCell("B2", "Coleta"),
+                              inlineCell("C2", "26/05/2026 09:00:00"),
+                              inlineCell("D2", "27/05/2026 10:00:00")}));
+    const auto dbPath = fixture.importRuns("q2", {{issueFirst}, {emissionFirst}});
+    for (const auto* number : {"202607001", "202607002"}) {
+        const std::string ssa = std::string{"numero_ssa='"} + number + "' AND ";
+        CHECK(sourceValueCount(dbPath, ssa + "column_key='data_cadastro' AND "
+                                             "source_header='Emitida Em' AND "
+                                             "value='26/05/2026 09:00:00'") == 1);
+        CHECK(sourceValueCount(dbPath, ssa + "column_key='' AND source_header='Data Cadastro' AND "
+                                             "value='27/05/2026 10:00:00'") == 1);
+    }
+}
+
+TEST_CASE("full rescan keeps the source value tables") {
+    SourceValuesFixture fixture;
+    const auto dbPath = fixture.importRuns("rescan", {{fixture.executadas}});
+    {
+        const ssa::infra::sqlite::SqliteConnection db(
+            dbPath, ssa::infra::sqlite::SqliteOpenMode::ReadWrite);
+        ssa::infra::sqlite::executeSqlScript(
+            db.handle(), "INSERT INTO ssa_source_values VALUES ('999999999','descricao_ssa',"
+                         "'Descricao da SSA','',1,'sentinela','2020-01-01 00:00:00','zz','S',2,"
+                         "'2020-01-01 00:00:00','zz','S',2)");
+    }
+    ssa::infra::importing::SpreadsheetImportWorkflowPort port(
+        fixture.root / "rescan" / "docs_entrada", dbPath, importColumns());
+    ssa::ports::RescanRequest request;
+    request.mode = ssa::ports::RescanMode::Full;
+    const auto result = port.rescan(request);
+    INFO(result.message);
+    INFO(result.diagnostic);
+    // The rescan really ran (ssa_table rebuilt from the processed file) and kept the sentinel.
+    REQUIRE(result.ok());
+    const ssa::infra::sqlite::SqliteConnection db(dbPath);
+    REQUIRE(scalarInt(db.handle(), "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202607918'") ==
+            1);
+    CHECK(sourceValueCount(dbPath, "value='sentinela'") == 1);
+}

@@ -12,6 +12,7 @@
 #include "infra/sqlite/SqliteDerivedCountSummary.h"
 #include "infra/sqlite/SqliteProgressHandler.h"
 #include "infra/sqlite/SqliteSsaEventRecordWriter.h"
+#include "infra/sqlite/SqliteSsaSourceValueWriter.h"
 #include "ports/OperationError.h"
 #include "qt/FilesystemPath.h"
 #include "query/SqlQueryText.h"
@@ -1247,6 +1248,15 @@ namespace ssa::infra::sqlite {
             throw std::logic_error("sqlite import session is closed");
         }
         persistSsaEventRecords(storage_->connection.handle(), events, storage_->stopToken,
+                               storage_->busy.cancellationObserved());
+    }
+
+    void SqliteSsaImportWriter::WriteSession::writeSourceValues(
+        const domain::SsaSourceValueSet& values) {
+        if (storage_->state != Storage::State::Active) {
+            throw std::logic_error("sqlite import session is closed");
+        }
+        persistSsaSourceValues(storage_->connection.handle(), values, storage_->stopToken,
                                storage_->busy.cancellationObserved());
     }
 

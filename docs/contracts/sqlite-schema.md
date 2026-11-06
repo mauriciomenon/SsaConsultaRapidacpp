@@ -43,6 +43,49 @@ SQLite compara a tabela contra essa lista completa. O mapper de planilhas usa
 - Uma recriacao deve ocorrer em caminho novo ou depois de renomear o banco
   anterior. O banco anterior permanece disponivel para validacao e rollback.
 
+## Valores de origem
+
+Desde 2026-11-05 (fatia 1 de `docs/plans/2026-11-05-import-correction-plan.md`) cada valor das
+linhas validas de uma planilha aceita fica guardado como chegou, fora de `ssa_table`. Escrita:
+`src/infra/sqlite/SqliteSsaSourceValueWriter.cpp`; captura: `SsaSpreadsheetMapper::map` e,
+para o relatorio da API do SAM, `SsaSpreadsheetMapper::captureSourceRows` antes da adaptacao.
+
+`ssa_source_files` - uma linha por (conteudo do arquivo, aba, data do arquivo):
+
+| Coluna | Significado |
+|---|---|
+| `file_sha256` | SHA-256 do conteudo; o mesmo conteudo com outro nome ("__1", outra pasta) tem a mesma identidade |
+| `sheet` | nome da aba |
+| `file_timestamp` | data do arquivo: data/hora do nome; sem ela, modificacao e criacao; `''` se nenhuma |
+| `file_name` | menor nome visto para esse conteudo e data |
+| `headers_json` | cabecalhos da aba na ordem; coluna ausente nao aparece |
+
+`ssa_source_values` - uma linha por valor distinto, com a primeira e a ultima ocorrencia:
+
+| Coluna | Significado |
+|---|---|
+| `numero_ssa` | numero ja normalizado |
+| `column_key` | chave semantica da origem: em geral a coluna do app, mas pode nao ser coluna do app (nao precisa existir no `ColumnCatalog`). Chaves fechadas fora do app: `justificativa_sem_apr` (cabecalho `Justificativa sem APR`, que o app mapeia para `justificativa`) e, para `Desde`/`Ate` repetidos, `tempo_disponivel_desde\|ate`, `tempo_excedido_desde\|ate`, `tempo_total_desde\|ate` conforme o cabecalho de tempo que vem antes (`header_context`). `''` para cabecalho desconhecido, sem rotulo, `Desde`/`Ate` repetido sob outro cabecalho, a data de cadastro/emissao que perdeu a disputa por `data_cadastro`, ou relatorio da API do SAM. Contagem x rotulo (`Reprogramacoes`, `Desvio`) nao tem chave propria nesta fatia: o significado esta em `source_header` e no `value` |
+| `source_header` | cabecalho exatamente como na planilha; `''` para celula sem rotulo |
+| `header_context` | so para cabecalho repetido: o cabecalho unico mais proximo antes dele (ex. `Tempo Excedido` antes do 2o `Desde`); senao `''` |
+| `header_occurrence` | ocorrencia do cabecalho dentro do contexto; sem rotulo = posicao da coluna (1 = A) |
+| `value` | valor como chegou (grafia original do leitor); `''` = celula vazia numa coluna que existe |
+| `first_*`, `last_*` | primeira e ultima ocorrencia: `timestamp`, `file` (`file_sha256`), `sheet`, `row` (linha do Excel) |
+
+Regras:
+
+- Ordem das ocorrencias: `(timestamp, file, sheet, row)`, comparacao por bytes. A ocorrencia e
+  trocada inteira, nunca coluna por coluna. So minimo e maximo: o resultado e o mesmo em
+  qualquer ordem de importacao, divisao em lotes, repeticao ou rescan.
+- Nunca apagadas pelo app; o rescan completo do Python/C++ recria `ssa_table` mas nao estas
+  tabelas. Gravadas dentro do savepoint do arquivo, antes de as linhas entrarem na importacao:
+  planilha rejeitada ou importacao desfeita nao deixam nada.
+- Fora: linha sem numero de SSA valido, segunda linha de uma SSA com celulas mescladas (vai
+  para `ssa_event_records`), linhas acima do cabecalho, planilhas de derivadas.
+- `valores_originais` em `ssa_table` nao muda nesta fatia: chave fora do catalogo C++ continua
+  removida no update (contrato do teste "SSA merge keeps originals per matching source and
+  removes stale keys"); o valor como chegou fica em `ssa_source_values`.
+
 ## API de referencia
 
 ```cpp

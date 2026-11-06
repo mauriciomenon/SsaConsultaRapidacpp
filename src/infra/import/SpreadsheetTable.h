@@ -28,6 +28,8 @@ namespace ssa::infra::importing {
         std::vector<std::vector<RawCell>> rawRows;
         // Workbook sheet name and the 1-based Excel row number of rows[0].
         std::string sheetName;
+        // SHA-256 (hex) of the workbook bytes this table was parsed from.
+        std::string contentSha256;
         long long firstRowNumber = 1;
     };
 

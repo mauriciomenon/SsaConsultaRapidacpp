@@ -754,6 +754,7 @@ namespace ssa::infra::importing {
         table.sourceModifiedTimestamp = package.sourceSnapshot().modifiedTimestamp();
         table.sourceCreatedTimestamp = package.sourceSnapshot().createdTimestamp();
         table.sheetName = sheets.front().name;
+        table.contentSha256 = package.contentSha256();
         parseSheetRowChunks(
             sheetXml, sharedStrings, dateStyles, durationStyles, date1904, kMaxWorksheetRows,
             [&](SpreadsheetTable chunk, const bool, const bool) { table = std::move(chunk); },
@@ -789,6 +790,7 @@ namespace ssa::infra::importing {
             table.sourceModifiedTimestamp = package.sourceSnapshot().modifiedTimestamp();
             table.sourceCreatedTimestamp = package.sourceSnapshot().createdTimestamp();
             table.sheetName = sheet.name;
+            table.contentSha256 = package.contentSha256();
             parseSheetRowChunks(
                 sheetXml, sharedStrings, dateStyles, durationStyles, date1904, kMaxWorksheetRows,
                 [&](SpreadsheetTable chunk, const bool, const bool) { table = std::move(chunk); },
@@ -823,6 +825,7 @@ namespace ssa::infra::importing {
             metadata.sourceModifiedTimestamp = package.sourceSnapshot().modifiedTimestamp();
             metadata.sourceCreatedTimestamp = package.sourceSnapshot().createdTimestamp();
             metadata.sheetName = sheet.name;
+            metadata.contentSha256 = package.contentSha256();
             SheetRowsParser parser{sharedStrings, dateStyles, durationStyles, date1904,
                                    rowsPerChunk,  consume,    metadata,       stopToken};
             package.streamTextEntry(
