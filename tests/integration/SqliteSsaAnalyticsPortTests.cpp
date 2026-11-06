@@ -187,7 +187,7 @@ TEST_CASE("analytics series and dimensions use selected week indexes") {
     CHECK(registeredPlan.find("SEARCH ssa_table USING INDEX idx_analytics_registration_week") !=
           std::string::npos);
 
-    // Executed uses COALESCE week fallback + STE/SES membership, so it may scan rather
+    // Executed filters by STE/SES membership and the execution week, so it may scan rather
     // than bind a single semana_executada index. Verify the plan still references the table.
     auto executedRequest = requestFor(AnalyticsMetric::Executed);
     executedRequest.period = {{2026, 1}, {2026, 3}};
@@ -243,7 +243,10 @@ TEST_CASE("analytics sqlite port classifies event registered inside the period")
     CHECK(result.points.front().cohort == RegistrationCohort::RegisteredInPeriod);
 }
 
-TEST_CASE("analytics sqlite port counts STE without semana_executada via week fallback") {
+// Slice 5 (owner rule "semana_programada is never execution"): was "counts STE without
+// semana_executada via week fallback" and expected 2 in the period and 1 for week 202610, counting
+// the programmed week of SSAs 010 and 011 as if it were their execution.
+TEST_CASE("analytics sqlite port never counts an STE without semana_executada in any week") {
     AnalyticsFixture fixture;
     fixture.executeSql(
         "INSERT INTO ssa_table VALUES"
@@ -263,12 +266,14 @@ TEST_CASE("analytics sqlite port counts STE without semana_executada via week fa
     // IEE3 belongs to the official division SMIN.
     request.divisions = {"SMIN"};
 
+    // Only 012 has an execution week (202603); 010 and 011 have none.
     const auto inPeriod = port.series(request);
-    CHECK(total(inPeriod) == 2);
+    CHECK(total(inPeriod) == 1);
 
+    // 010 was programmed for 202610: that is a plan, so week 202610 has no execution.
     request.period = {{2026, 10}, {2026, 10}};
-    const auto fallbackOutsideRange = port.series(request);
-    CHECK(total(fallbackOutsideRange) == 1);
+    const auto programmedWeek = port.series(request);
+    CHECK(total(programmedWeek) == 0);
 
     request.period = {{2026, 1}, {2026, 3}};
     request.grain = TimeGrain::IsoWeek;
@@ -462,8 +467,8 @@ TEST_CASE("analytics sqlite port reports live and projected availability") {
     REQUIRE(values.size() == 9);
     const auto& executed = availabilityFor(values, AnalyticsMetric::Executed);
     CHECK(executed.available);
-    // captureHistory promotes 001/005 to SES, so executed spans 202601..202603 via
-    // semana_executada plus SES 004 fallback week 202602.
+    // captureHistory promotes 001/005 to SES, so executed spans 202601..202603 by
+    // semana_executada alone (slice 5: no programmed-week fallback).
     CHECK(executed.firstIsoYearWeek == 202601);
     CHECK(executed.lastIsoYearWeek == 202603);
     const auto& pending = availabilityFor(values, AnalyticsMetric::Pending);

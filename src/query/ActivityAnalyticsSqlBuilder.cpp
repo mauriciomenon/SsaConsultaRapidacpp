@@ -104,12 +104,11 @@ namespace ssa::query {
                    ", ''))) IN ('STE', 'SES')";
         }
 
-        // Prefer semana_executada; fall back to programada then cadastro so STE/SES rows
-        // without a canonical execution week still enter the period count.
+        // The week an SSA was executed is semana_executada and nothing else: the programmed week
+        // is a plan and the registration week is when it was opened, never an execution. An
+        // STE/SES row without an execution week is not counted in any week.
         std::string executedEventWeekExpression() {
-            return "COALESCE(" + weekExpression(quoteColumnIdentifier("semana_executada")) + ", " +
-                   weekExpression(quoteColumnIdentifier("semana_programada")) + ", " +
-                   weekExpression(quoteColumnIdentifier("semana_cadastro")) + ')';
+            return weekExpression(quoteColumnIdentifier("semana_executada"));
         }
 
         std::string eventWeekExpression(const domain::AnalyticsMetric metric) {
