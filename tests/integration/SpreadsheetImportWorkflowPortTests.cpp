@@ -9588,6 +9588,48 @@ TEST_CASE("spreadsheet import workflow holds the corpus lock until an alternate 
     contender.unlock();
 }
 
+// The real report of 12-06-2026 has a 40 MB sharedStrings.xml and a 80 MB sheet (120 MB of XML
+// in a 21 MB zip). The limits were 32 MB per held entry, 96 MB per streamed entry and 96 MB in
+// total, so it was rejected with "xlsx entry too large". Same profile here.
+TEST_CASE("spreadsheet import reads a report with 40 MB of shared strings and a 100 MB sheet") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto path = root / "Consulta SSA - 12-06-2026_1049AM.xlsx";
+    // Many 1 KB strings (a cell is capped at 32767 characters, so one 40 MB string is not real).
+    std::string sharedStrings =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><sst "
+        "xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"1\" "
+        "uniqueCount=\"40960\">";
+    const std::string entry = "<si><t>" + std::string(1024U, 'a') + "</t></si>";
+    for (int i = 0; i < 40 * 1024; ++i) {
+        sharedStrings += entry;
+    }
+    sharedStrings += "</sst>";
+    const auto rows =
+        row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
+                inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")}) +
+        row(2, {inlineCell("A2", "202600777"), inlineCell("B2", "ADM"),
+                inlineCell("C2", "Large report"), inlineCell("D2", "2026-06-12")}) +
+        std::string(100U * 1024U * 1024U, ' ');
+    writeWorkbook(path, rows, 0, sharedStrings);
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(dbPath.parent_path());
+    ssa::infra::importing::SpreadsheetImportWorkflowPort port(root / "docs_entrada", dbPath,
+                                                              importColumns(), false);
+
+    const auto result = port.importExternalFiles({.files = {path}});
+
+    INFO(result.message << " | " << result.diagnostic);
+    REQUIRE(result.ok());
+    REQUIRE(result.message.find("too large") == std::string::npos);
+    sqlite3* db = nullptr;
+    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    REQUIRE(scalarText(db, "SELECT descricao_ssa FROM ssa_table WHERE numero_ssa='202600777'") ==
+            "Large report");
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
 TEST_CASE("spreadsheet import workflow rejects files larger than 128 MiB before staging") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
