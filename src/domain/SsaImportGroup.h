@@ -65,6 +65,7 @@ namespace ssa::domain {
                                 const std::shared_ptr<const Rank>& rank, const Values& row,
                                 bool newest);
 
+        Fold values_; // every row: the value of each field except the decided ones
         Fold open_;
         Fold terminal_;
         std::shared_ptr<const Rank> newestOpenRank_;

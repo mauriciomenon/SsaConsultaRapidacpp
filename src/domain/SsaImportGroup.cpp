@@ -2,6 +2,7 @@
 
 #include "domain/WhitespaceTrim.h"
 
+#include <algorithm>
 #include <array>
 #include <string_view>
 #include <tuple>
@@ -34,6 +35,15 @@ namespace ssa::domain {
                 text += (found == values.end() ? std::string{} : found->second) + '';
             }
             return text;
+        }
+
+        // The state of the SSA and where it came from: decided by one row, never mixed.
+        constexpr std::array<std::string_view, 5> kDecidedFields{
+            "situacao", "arquivo_origem", "data_planilha", "data_arquivo_origem",
+            "data_criacao_arquivo"};
+
+        bool isDecidedField(const std::string& key) {
+            return std::ranges::find(kDecidedFields, key) != kDecidedFields.end();
         }
 
         bool isTerminalRow(const SsaImportPolicy::Values& row) {
@@ -116,6 +126,10 @@ namespace ssa::domain {
         const auto rank = std::make_shared<const Rank>(Rank{SsaImportPolicy::precedenceKey(row),
                                                             SsaImportPolicy::contentKey(row),
                                                             sourceName, source});
+        // Every row feeds the field values, terminal or not: a terminal row never reopens but
+        // the other fields keep following the newest row that has them. The two folds below only
+        // decide the state, where it came from, and the diagnostics.
+        values_.add(row, rank);
         if (!isTerminalRow(row)) {
             if (!terminal_.top) {
                 open_.add(row, rank); // open rows no longer count once a terminal row exists
@@ -135,15 +149,27 @@ namespace ssa::domain {
     }
 
     SsaImportGroup::Values SsaImportGroup::values() const {
-        const auto& fold = terminal_.top ? terminal_ : open_;
+        const auto& decided = terminal_.top ? terminal_ : open_;
         Values result;
         SsaImportPolicy::OriginalValues originals;
-        for (const auto& [key, field] : fold.fields) {
+        const auto take = [&](const std::string& key, const Field& field) {
             if (!field.value.empty()) {
                 result.emplace(key, field.value);
             }
             if (field.original) {
                 originals.emplace(key, *field.original);
+            }
+        };
+        for (const auto& [key, field] : values_.fields) {
+            if (!isDecidedField(key)) {
+                take(key, field);
+            }
+        }
+        // The state and its provenance come from the row that decides the state.
+        for (const auto key : kDecidedFields) {
+            if (const auto field = decided.fields.find(std::string{key});
+                field != decided.fields.end()) {
+                take(field->first, field->second);
             }
         }
         SsaImportPolicy::setOriginalValues(result, originals);

@@ -149,7 +149,10 @@ TEST_CASE("SSA import group takes each field from the newest row that has it, in
     REQUIRE(group.rows() == 3);
 }
 
-TEST_CASE("SSA import group keeps only the newest terminal rows, whole, and drops open rows") {
+// Slice 4 (D8): was "keeps only the newest terminal rows, whole, and drops open rows". The state
+// and its provenance still come from the newest terminal row; the other fields now follow the
+// newest row that has them, so the older terminal and the open row fill what SCA left empty.
+TEST_CASE("SSA import group takes the state from the newest terminal row and fills the rest") {
     auto ste = rowAt("STE", "2026-01-10");
     ste["setor_executor"] = "MEL1";
     auto sca = rowAt("SCA", "2026-06-10");
@@ -158,8 +161,10 @@ TEST_CASE("SSA import group keeps only the newest terminal rows, whole, and drop
 
     const auto group = foldInEveryOrder({{ste, "jan.xlsx"}, {adm, "mar.xlsx"}, {sca, "jun.xlsx"}});
 
-    // Neither the older terminal nor the open row fills the winning terminal row.
-    REQUIRE(group.values() == sca);
+    auto expected = sca;
+    expected["setor_executor"] = "MEL1";
+    expected["prazo_limite"] = "2026-03-30";
+    REQUIRE(group.values() == expected);
     REQUIRE(group.winnerSource() == 2);
     // The open row of March is newer than the January terminal: a stale file or wrong date.
     REQUIRE(ssa::domain::SsaImportPolicy::isOpenAfterTerminal(group.newestOpen(),
@@ -183,14 +188,19 @@ TEST_CASE("SSA import group lets terminal rows of equal precedence fill each oth
                                                                     group.oldestTerminal()));
 }
 
-TEST_CASE("SSA import group lets an undated terminal row win over dated open rows") {
+// Slice 4 (D8): was "lets an undated terminal row win over dated open rows" with the whole terminal
+// row as the result. The undated terminal row still decides the state (and claims no file date);
+// a dated field is newer than an undated one, so the open row's description is kept.
+TEST_CASE("SSA import group lets an undated terminal row decide the state over dated open rows") {
     const Values terminal{
         {"numero_ssa", "202600100"}, {"situacao", "SCA"}, {"descricao_ssa", "Canceled"}};
 
     const auto group =
         foldInEveryOrder({{rowAt("ADM", "2026-07-13"), "a.xlsx"}, {terminal, "b.xlsx"}});
 
-    REQUIRE(group.values() == terminal);
+    const Values expected{
+        {"numero_ssa", "202600100"}, {"situacao", "SCA"}, {"descricao_ssa", "ADM 2026-07-13"}};
+    REQUIRE(group.values() == expected);
     REQUIRE(group.winnerSource() == 1);
     // No date on the terminal row: nothing to compare, no warning.
     REQUIRE_FALSE(ssa::domain::SsaImportPolicy::isOpenAfterTerminal(group.newestOpen(),
@@ -277,4 +287,91 @@ TEST_CASE("SSA import group dating fields of a row spelled twice do not depend o
 
     REQUIRE(group.newestOpen().at("data_planilha") == "2026-07-13");
     REQUIRE(group.oldestTerminal().at("data_planilha") == "2026-07-12");
+}
+
+// Slice 4 (F1): a terminal row keeps its state but every other field follows the newest row that
+// has it; nothing a row carried is dropped because another row is terminal.
+TEST_CASE("slice 4 a terminal row receives the executed week of a newer open row") {
+    auto terminal = rowAt("STE", "2026-07-10");
+    terminal["setor_executor"] = "MEL1";
+    auto open = rowAt("ADM", "2026-07-12");
+    open["semana_executada"] = "202630";
+    open["prazo_limite"] = "2026-07-30";
+
+    const auto group = foldInEveryOrder({{terminal, "t.xlsx"}, {open, "o.xlsx"}});
+
+    const auto values = group.values();
+    REQUIRE(values.at("semana_executada") == "202630");
+    REQUIRE(values.at("prazo_limite") == "2026-07-30");
+    REQUIRE(values.at("setor_executor") == "MEL1");
+    // The state and where it came from stay with the terminal row.
+    REQUIRE(values.at("situacao") == "STE");
+    REQUIRE(values.at("data_planilha") == "2026-07-10");
+    REQUIRE(values.at("arquivo_origem") == "SSA_2026-07-10.xlsx");
+    REQUIRE(group.winnerSource() == 0);
+    REQUIRE(ssa::domain::SsaImportPolicy::isOpenAfterTerminal(group.newestOpen(),
+                                                              group.oldestTerminal()));
+}
+
+TEST_CASE("slice 4 an older terminal row fills a field the newer terminal row left empty") {
+    auto older = rowAt("STE", "2026-01-10");
+    older["prazo_limite"] = "2026-01-30";
+    older["setor_executor"] = "MEL1";
+    auto newer = rowAt("SCA", "2026-06-10");
+    newer["setor_executor"] = "MEL2";
+
+    const auto group = foldInEveryOrder({{older, "jan.xlsx"}, {newer, "jun.xlsx"}});
+
+    const auto values = group.values();
+    REQUIRE(values.at("situacao") == "SCA");
+    REQUIRE(values.at("prazo_limite") == "2026-01-30");
+    REQUIRE(values.at("setor_executor") == "MEL2");
+    REQUIRE(values.at("data_planilha") == "2026-06-10");
+}
+
+TEST_CASE("slice 4 three rows in any order give one result and an empty cell never erases") {
+    auto first = rowAt("ADM", "2026-07-03");
+    first["semana_executada"] = "202603";
+    auto terminal = rowAt("STE", "2026-07-05");
+    terminal["prazo_limite"] = "";
+    auto middle = rowAt("ADM", "2026-07-04");
+    middle["semana_executada"] = "202604";
+    middle["prazo_limite"] = "2026-07-30";
+
+    const auto group =
+        foldInEveryOrder({{first, "a.xlsx"}, {terminal, "b.xlsx"}, {middle, "c.xlsx"}});
+
+    const auto values = group.values();
+    REQUIRE(values.at("semana_executada") == "202604");
+    REQUIRE(values.at("prazo_limite") == "2026-07-30");
+    REQUIRE(values.at("situacao") == "STE");
+    REQUIRE(values.at("data_planilha") == "2026-07-05");
+}
+
+TEST_CASE("slice 4 a terminal state is recognised by the shared predicate, case and suffix") {
+    auto terminal = rowAt("ste - finalizada", "2026-07-10");
+    auto open = rowAt("ADM", "2026-07-12");
+    open["prazo_limite"] = "2026-07-30";
+
+    const auto group = foldInEveryOrder({{terminal, "t.xlsx"}, {open, "o.xlsx"}});
+
+    REQUIRE(group.values().at("situacao") == "ste - finalizada");
+    REQUIRE(group.values().at("prazo_limite") == "2026-07-30");
+}
+
+TEST_CASE("slice 4 an undated terminal row keeps its state and takes the dated fields") {
+    const Values terminal{
+        {"numero_ssa", "202600100"}, {"situacao", "SCA"}, {"descricao_ssa", "Canceled"}};
+    auto open = rowAt("ADM", "2026-07-13");
+    open["prazo_limite"] = "2026-07-30";
+
+    const auto group = foldInEveryOrder({{open, "a.xlsx"}, {terminal, "b.xlsx"}});
+
+    const auto values = group.values();
+    REQUIRE(values.at("situacao") == "SCA");
+    REQUIRE(values.at("prazo_limite") == "2026-07-30");
+    // The state came from the undated terminal row: no file date is claimed for it.
+    REQUIRE_FALSE(values.contains("data_planilha"));
+    REQUIRE_FALSE(values.contains("arquivo_origem"));
+    REQUIRE(group.winnerSource() == 1);
 }
