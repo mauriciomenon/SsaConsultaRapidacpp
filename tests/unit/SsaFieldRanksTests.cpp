@@ -41,6 +41,19 @@ TEST_CASE("field ranks round trip the owner of every field that holds a value") 
     REQUIRE(*decoded == twoObservations());
 }
 
+TEST_CASE("field ranks round trip the owner of an empty cell that keeps an original") {
+    auto row = storedRow();
+    row["valores_originais"] = R"({"solicitante":"-","descricao_ssa":" Done "})";
+    auto owners = twoObservations();
+    owners["solicitante"] = FieldOwner{"2026-07-12 20260712"};
+
+    const auto decoded = SsaFieldRanks::decode(SsaFieldRanks::encode(owners, row), row);
+
+    REQUIRE(decoded.has_value());
+    REQUIRE(*decoded == owners);
+    REQUIRE(SsaFieldRanks::ownersOfRow(row).contains("solicitante"));
+}
+
 TEST_CASE("field ranks of one observation store no per-field entry") {
     const FieldOwner only{"2026-07-10 20260710"};
     FieldOwners owners;

@@ -6,6 +6,7 @@
 #include <charconv>
 #include <cstdint>
 #include <map>
+#include <set>
 #include <vector>
 
 namespace ssa::domain {
@@ -103,13 +104,26 @@ namespace ssa::domain {
                ColumnCatalog::contains(key) && !ColumnCatalog::isDerivedCountColumn(key);
     }
 
+    std::vector<std::string> SsaFieldRanks::ownedFields(const SsaImportPolicy::Values& row) {
+        std::set<std::string> keys;
+        for (const auto& [key, value] : row) {
+            if (isRankedField(key) && !trimWhitespace(value).empty()) {
+                keys.insert(key);
+            }
+        }
+        for (const auto& [key, original] : SsaImportPolicy::originalValues(row)) {
+            if (isRankedField(key)) {
+                keys.insert(key);
+            }
+        }
+        return {keys.begin(), keys.end()};
+    }
+
     FieldOwners SsaFieldRanks::ownersOfRow(const SsaImportPolicy::Values& row) {
         const FieldOwner owner{SsaImportPolicy::precedenceKey(row)};
         FieldOwners owners;
-        for (const auto& [key, value] : row) {
-            if (isRankedField(key) && !trimWhitespace(value).empty()) {
-                owners.emplace(key, owner);
-            }
+        for (const auto& key : ownedFields(row)) {
+            owners.emplace(key, owner);
         }
         return owners;
     }
@@ -145,14 +159,11 @@ namespace ssa::domain {
 
     std::string SsaFieldRanks::encode(const FieldOwners& owners,
                                       const SsaImportPolicy::Values& row) {
-        // Only the fields that hold a value are ranked; the owner seen most often is the base,
-        // so a row written by one observation stores no per-field entry at all.
+        // The fields the row owns are ranked; the owner seen most often is the base, so a row
+        // written by one observation stores no per-field entry at all.
         std::map<std::string, FieldOwner> ranked;
         std::map<FieldOwner, std::size_t> counts;
-        for (const auto& [key, value] : row) {
-            if (!isRankedField(key) || trimWhitespace(value).empty()) {
-                continue;
-            }
+        for (const auto& key : ownedFields(row)) {
             const auto owner = owners.find(key);
             if (owner == owners.end()) {
                 continue;
@@ -243,17 +254,15 @@ namespace ssa::domain {
             }
             return std::nullopt;
         }
+        const auto owned = ownedFields(row);
         for (const auto& [key, index] : exceptions) {
-            const auto field = row.find(key);
-            if (field == row.end() || trimWhitespace(field->second).empty()) {
-                return std::nullopt; // the hash matches, so an owner for no value is damage
+            if (!std::ranges::binary_search(owned, key)) {
+                return std::nullopt; // the hash matches, so an owner for no field of the row is
+                                     // damage
             }
         }
         FieldOwners owners;
-        for (const auto& [key, value] : row) {
-            if (!isRankedField(key) || trimWhitespace(value).empty()) {
-                continue;
-            }
+        for (const auto& key : owned) {
             const auto exception = exceptions.find(key);
             owners.emplace(key,
                            observations[exception == exceptions.end() ? 0 : exception->second]);

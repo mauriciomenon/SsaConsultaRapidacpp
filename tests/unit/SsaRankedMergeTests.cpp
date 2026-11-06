@@ -211,6 +211,19 @@ TEST_CASE("ranked merge decides the state by the stored owner, not by recomputin
     REQUIRE(stored.values.at("descricao_ssa") == "Newer file");
 }
 
+TEST_CASE("ranked merge keeps the original of an empty cell from its newest owner in any order") {
+    auto older = rowAt("ADM", "2026-07-03");
+    older["valores_originais"] = R"({"solicitante":"N/A"})";
+    auto newer = rowAt("ADM", "2026-07-05");
+    newer["valores_originais"] = R"({"solicitante":"-"})";
+    auto newest = rowAt("ADM", "2026-07-07");
+
+    const auto result = importInEveryOrder({{older, "a"}, {newer, "b"}, {newest, "c"}});
+
+    REQUIRE(result.values.at("valores_originais") == R"({"solicitante":"-"})");
+    REQUIRE(result.owners.at("solicitante").precedence == precedence(newer));
+}
+
 TEST_CASE("ranked merge of the same observation twice changes nothing") {
     auto row = rowAt("STE", "2026-07-10");
     row["prazo_limite"] = "2026-07-30";

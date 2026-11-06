@@ -384,6 +384,20 @@ TEST_CASE("slice 4 each field is owned by the observation that supplied it, in a
     }
 }
 
+TEST_CASE("slice 4 the original of an empty cell is owned by the observation that supplied it") {
+    using ssa::domain::FieldOwner;
+    auto old = rowAt("ADM", "2026-09-01");
+    old["valores_originais"] = R"({"solicitante":"N/A"})";
+    auto newest = rowAt("ADM", "2026-09-02");
+    newest["valores_originais"] = R"({"solicitante":"-"})";
+
+    const auto group = foldInEveryOrder({{old, "a.xlsx"}, {newest, "b.xlsx"}});
+
+    REQUIRE_FALSE(group.values().contains("solicitante"));
+    REQUIRE(group.fieldOwners().at("solicitante") ==
+            FieldOwner{ssa::domain::SsaImportPolicy::precedenceKey(newest)});
+}
+
 TEST_CASE("slice 4 an undated terminal row keeps its state and takes the dated fields") {
     const Values terminal{
         {"numero_ssa", "202600100"}, {"situacao", "SCA"}, {"descricao_ssa", "Canceled"}};

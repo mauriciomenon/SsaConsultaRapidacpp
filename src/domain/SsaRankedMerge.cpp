@@ -126,6 +126,11 @@ namespace ssa::domain {
                 keys.insert(entry.first);
             }
         }
+        for (const auto* recorded : {&existingOriginals, &incomingOriginals}) {
+            for (const auto& entry : *recorded) {
+                keys.insert(entry.first);
+            }
+        }
         for (const auto& key : keys) {
             if (isStateField(key) || key == "valores_originais") {
                 continue;
@@ -169,10 +174,18 @@ namespace ssa::domain {
             } else if (!existingValue.empty()) {
                 owners[key] = ownerOf(existingOwners, key, existing);
             } else {
-                // An empty cell with a recorded original spelling is kept, as before.
-                if (const auto original = incomingOriginals.find(key);
-                    original != incomingOriginals.end() && !originals.contains(key)) {
-                    originals[key] = original->second;
+                // No value on either side: the original spelling of the empty cell follows the
+                // newest owner, so it does not depend on which file came first.
+                const auto incomingOriginal = incomingOriginals.find(key);
+                const bool existingKeeps = existingOriginals.contains(key);
+                const bool incomingKeeps = incomingOriginal != incomingOriginals.end();
+                if (incomingKeeps &&
+                    (!existingKeeps || ownerOf(incomingOwners, key, incoming) >
+                                           ownerOf(existingOwners, key, existing))) {
+                    originals[key] = incomingOriginal->second;
+                    owners[key] = ownerOf(incomingOwners, key, incoming);
+                } else if (existingKeeps) {
+                    owners[key] = ownerOf(existingOwners, key, existing);
                 }
             }
         }
@@ -185,9 +198,9 @@ namespace ssa::domain {
         flags.metadataOnly = change == SsaImportPolicy::StoredChange::Verified;
 
         FieldOwners stored;
-        for (const auto& [key, owner] : existingOwners) {
-            if (!valueOf(existing, key).empty()) {
-                stored.emplace(key, owner);
+        for (const auto& key : SsaFieldRanks::ownedFields(existing)) {
+            if (const auto owner = existingOwners.find(key); owner != existingOwners.end()) {
+                stored.emplace(key, owner->second);
             }
         }
         const bool spellingChanged = std::ranges::any_of(owners, [&](const auto& entry) {
