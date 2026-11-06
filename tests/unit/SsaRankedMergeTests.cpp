@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <map>
 #include <numeric>
 #include <string>
 #include <vector>
@@ -34,8 +35,14 @@ namespace {
                 {"arquivo_origem", "SSA_" + date + ".xlsx"}};
     }
 
+    // What the database keeps of a row: the transient file creation time is never stored.
+    Values persisted(Values row) {
+        row.erase("data_criacao_arquivo");
+        return row;
+    }
+
     Stored insert(const Observation& observation) {
-        return {observation.row, SsaFieldRanks::ownersOfRow(observation.row)};
+        return {persisted(observation.row), SsaFieldRanks::ownersOfRow(observation.row)};
     }
 
     SsaRankedMerge::Result apply(const Stored& stored, const Observation& observation) {
@@ -55,13 +62,25 @@ namespace {
             auto stored = insert(observations[sequence.front()]);
             for (std::size_t position = 1; position < sequence.size(); ++position) {
                 const auto result = apply(stored, observations[sequence[position]]);
-                stored = {result.merge.values, result.owners};
+                stored = {persisted(result.merge.values), result.owners};
             }
             return stored;
         };
+        const auto describe = [](const Stored& stored) {
+            std::map<std::string, std::string> sorted(stored.values.begin(), stored.values.end());
+            std::string text;
+            for (const auto& [key, value] : sorted) {
+                text += key + "=" + value + " [" +
+                        (stored.owners.contains(key) ? stored.owners.at(key).precedence : "-") +
+                        "]\n";
+            }
+            return text;
+        };
         const auto first = run(order);
         while (std::ranges::next_permutation(order).found) {
-            REQUIRE(run(order) == first);
+            const auto other = run(order);
+            INFO("first:\n" << describe(first) << "other:\n" << describe(other));
+            REQUIRE(other == first);
         }
         return first;
     }
@@ -174,6 +193,22 @@ TEST_CASE("ranked merge takes the spelling and original of the newer owner") {
     REQUIRE(result.values.at("setor_executor") == "mel1");
     REQUIRE(result.values.at("valores_originais") == R"({"setor_executor":"mel1"})");
     REQUIRE(result.owners.at("setor_executor").precedence == precedence(newer));
+}
+
+TEST_CASE("ranked merge decides the state by the stored owner, not by recomputing the row") {
+    // Two open rows dated only by the file creation time, which the database does not keep:
+    // the stored row would look undated and lose to anything.
+    const auto undated = [](const std::string& description, const std::string& createdAt) {
+        return Values{{"numero_ssa", "202600100"},
+                      {"situacao", "ADM"},
+                      {"descricao_ssa", description},
+                      {"data_criacao_arquivo", createdAt}};
+    };
+
+    const auto stored = importInEveryOrder({{undated("Newer file", "2026-07-03 10:00:00"), "a"},
+                                            {undated("Older file", "2026-07-02 10:00:00"), "b"}});
+
+    REQUIRE(stored.values.at("descricao_ssa") == "Newer file");
 }
 
 TEST_CASE("ranked merge of the same observation twice changes nothing") {

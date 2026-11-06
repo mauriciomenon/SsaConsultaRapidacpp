@@ -35,8 +35,13 @@ namespace ssa::domain {
 
         // Which row decides the state: a terminal row over an open one whatever the dates,
         // otherwise the newest; nullopt when both have the same precedence and kind, which the
-        // row-level merge settles by content as it always did.
-        std::optional<bool> stateFromIncoming(const Values& existing, const Values& incoming) {
+        // row-level merge settles by content as it always did. The precedence of the stored row
+        // is the one its state was written with: recomputing it from the stored columns would
+        // lose what is not stored (the file creation time).
+        std::optional<bool> stateFromIncoming(const Values& existing,
+                                              const FieldOwners& existingOwners,
+                                              const Values& incoming,
+                                              const FieldOwners& incomingOwners) {
             const bool existingTerminal =
                 SsaImportPolicy::isTerminalStatus(valueOf(existing, "situacao"));
             const bool incomingTerminal =
@@ -44,8 +49,10 @@ namespace ssa::domain {
             if (existingTerminal != incomingTerminal) {
                 return incomingTerminal;
             }
-            const auto existingPrecedence = SsaImportPolicy::precedenceKey(existing);
-            const auto incomingPrecedence = SsaImportPolicy::precedenceKey(incoming);
+            const auto existingPrecedence =
+                ownerOf(existingOwners, "situacao", existing).precedence;
+            const auto incomingPrecedence =
+                ownerOf(incomingOwners, "situacao", incoming).precedence;
             if (existingPrecedence == incomingPrecedence) {
                 return std::nullopt;
             }
@@ -75,7 +82,7 @@ namespace ssa::domain {
         const auto incomingOriginals = SsaImportPolicy::originalValues(incoming);
         auto originals = existingOriginals;
 
-        const auto decider = stateFromIncoming(existing, incoming);
+        const auto decider = stateFromIncoming(existing, existingOwners, incoming, incomingOwners);
         for (const auto key : kStateFields) {
             const std::string name{key};
             const auto fromExisting = valueOf(existing, name);

@@ -96,9 +96,11 @@ namespace ssa::domain {
     bool SsaFieldRanks::isRankedField(const std::string_view key) {
         // derivada_de is a relation the derivadas screens rewrite (orphan cleanup) and F4 will
         // own; it keeps the older row-level merge and is outside the rank and its hash.
-        // data_criacao_arquivo is the transient file timestamp the merge never compares.
+        // data_criacao_arquivo is the transient file timestamp the merge never compares. Only
+        // columns the table stores are ranked (not a stray key, nor the derived count).
         return key != "id" && key != "valores_originais" && key != "campos_rank" &&
-               key != "derivada_de" && key != "data_criacao_arquivo";
+               key != "derivada_de" && key != "data_criacao_arquivo" &&
+               ColumnCatalog::contains(key) && !ColumnCatalog::isDerivedCountColumn(key);
     }
 
     FieldOwners SsaFieldRanks::ownersOfRow(const SsaImportPolicy::Values& row) {
@@ -193,8 +195,10 @@ namespace ssa::domain {
         }
         std::vector<FieldOwner> observations;
         std::map<std::string, std::size_t> exceptions;
+        std::string_view storedHash;
         bool header = false;
         std::size_t start = 0;
+        // The whole text is checked for damage first; only a well formed text can be stale.
         while (start < text.size()) {
             auto end = text.find('\n', start);
             if (end == std::string_view::npos) {
@@ -206,12 +210,7 @@ namespace ssa::domain {
                 if (parts.size() != 2 || parts[0] != kVersion) {
                     return std::nullopt;
                 }
-                if (parts[1] != rowHash(row)) {
-                    if (stale != nullptr) {
-                        *stale = true;
-                    }
-                    return std::nullopt;
-                }
+                storedHash = parts[1];
                 header = true;
             } else if (parts[0] == "o" && parts.size() == 3) {
                 const auto index = parseIndex(parts[1]);
@@ -234,10 +233,20 @@ namespace ssa::domain {
             return std::nullopt;
         }
         for (const auto& [key, index] : exceptions) {
+            if (index == 0 || index >= observations.size() || !isRankedField(key)) {
+                return std::nullopt; // base spelled as an exception, bad index or unknown field
+            }
+        }
+        if (storedHash != rowHash(row)) {
+            if (stale != nullptr) {
+                *stale = true;
+            }
+            return std::nullopt;
+        }
+        for (const auto& [key, index] : exceptions) {
             const auto field = row.find(key);
-            if (index == 0 || index >= observations.size() || !isRankedField(key) ||
-                field == row.end() || trimWhitespace(field->second).empty()) {
-                return std::nullopt; // unknown field, base spelled as an exception, or no value
+            if (field == row.end() || trimWhitespace(field->second).empty()) {
+                return std::nullopt; // the hash matches, so an owner for no value is damage
             }
         }
         FieldOwners owners;
