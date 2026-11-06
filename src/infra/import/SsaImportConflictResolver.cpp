@@ -87,6 +87,7 @@ namespace ssa::infra::importing {
             throwIfStopped(stopToken);
             const auto& group = entry->second;
             resolved.rows.push_back(group.values());
+            resolved.fieldOwners.push_back(group.fieldOwners());
             resolved.sources.push_back(group.winnerSource());
             resolved.newestOpen.push_back(group.newestOpen());
             resolved.oldestTerminal.push_back(group.oldestTerminal());
@@ -100,6 +101,7 @@ namespace ssa::infra::importing {
         }
         for (auto& [row, source] : unkeyed_) {
             resolved.rows.push_back(std::move(row));
+            resolved.fieldOwners.emplace_back();
             resolved.sources.push_back(source);
             resolved.newestOpen.emplace_back();
             resolved.oldestTerminal.emplace_back();

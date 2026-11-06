@@ -37,6 +37,7 @@ namespace {
         while (std::ranges::next_permutation(order).found) {
             const auto other = fold(order);
             REQUIRE(other.values() == first.values());
+            REQUIRE(other.fieldOwners() == first.fieldOwners());
             REQUIRE(other.winnerSource() == first.winnerSource());
             REQUIRE(other.newestOpen() == first.newestOpen());
             REQUIRE(other.oldestTerminal() == first.oldestTerminal());
@@ -357,6 +358,30 @@ TEST_CASE("slice 4 a terminal state is recognised by the shared predicate, case 
 
     REQUIRE(group.values().at("situacao") == "ste - finalizada");
     REQUIRE(group.values().at("prazo_limite") == "2026-07-30");
+}
+
+TEST_CASE("slice 4 each field is owned by the observation that supplied it, in any order") {
+    using ssa::domain::FieldOwner;
+    using Policy = ssa::domain::SsaImportPolicy;
+    auto first = rowAt("ADM", "2026-07-03");
+    first["semana_executada"] = "202603";
+    const auto terminal = rowAt("STE", "2026-07-05");
+    auto middle = rowAt("ADM", "2026-07-04");
+    middle["semana_executada"] = "202604";
+
+    const auto group =
+        foldInEveryOrder({{first, "a.xlsx"}, {terminal, "b.xlsx"}, {middle, "c.xlsx"}});
+
+    const auto owners = group.fieldOwners();
+    const FieldOwner byTerminal{Policy::precedenceKey(terminal)};
+    REQUIRE(owners.at("semana_executada") == FieldOwner{Policy::precedenceKey(middle)});
+    REQUIRE(owners.at("situacao") == byTerminal);
+    REQUIRE(owners.at("data_planilha") == byTerminal);
+    REQUIRE(owners.at("descricao_ssa") == byTerminal);
+    REQUIRE_FALSE(owners.contains("valores_originais"));
+    for (const auto& [key, value] : group.values()) {
+        REQUIRE(owners.contains(key) == (key != "valores_originais"));
+    }
 }
 
 TEST_CASE("slice 4 an undated terminal row keeps its state and takes the dated fields") {

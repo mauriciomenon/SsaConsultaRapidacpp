@@ -572,8 +572,8 @@ namespace ssa::domain {
                                       const SsaImportPolicy::Values& right,
                                       const bool ignoreMetadata = false) {
             const auto ignored = [ignoreMetadata](const std::string_view key) {
-                return key == "valores_originais" || isTransientField(key) ||
-                       (ignoreMetadata && isMetadataField(key));
+                return key == "valores_originais" || key == "campos_rank" ||
+                       isTransientField(key) || (ignoreMetadata && isMetadataField(key));
             };
             const auto differs = [&ignored](const SsaImportPolicy::Values& values,
                                             const SsaImportPolicy::Values& other) {

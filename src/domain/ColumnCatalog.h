@@ -76,6 +76,10 @@ namespace ssa::domain {
         [[nodiscard]] static bool isReprogrammingColumn(std::string_view key);
         [[nodiscard]] static bool isDerivedCountColumn(std::string_view key);
         [[nodiscard]] static bool isCanonicalStorageKey(std::string_view key);
+        // Storage-only metadata the import writer adds to ssa_table (slice 4: who owns each
+        // field). Not a catalog column: never validated, shown, filtered or mapped from a sheet,
+        // but it may be named in the writer's own SQL.
+        [[nodiscard]] static bool isFieldRanksColumn(std::string_view key);
         [[nodiscard]] static const ColumnDef* find(std::string_view key);
         [[nodiscard]] static bool contains(std::string_view key);
     };

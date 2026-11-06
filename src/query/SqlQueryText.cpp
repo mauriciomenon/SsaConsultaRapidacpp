@@ -12,7 +12,8 @@
 namespace ssa::query {
 
     std::string quoteColumnIdentifier(const std::string& key) {
-        if (!ssa::domain::ColumnCatalog::contains(key)) {
+        if (!ssa::domain::ColumnCatalog::contains(key) &&
+            !ssa::domain::ColumnCatalog::isFieldRanksColumn(key)) {
             throw std::invalid_argument("unknown column: " + key);
         }
         return "\"" + key + "\"";
