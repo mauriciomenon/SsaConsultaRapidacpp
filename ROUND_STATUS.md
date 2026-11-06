@@ -1,5 +1,19 @@
 # Status Da Rodada
 
+## Correcao da importacao (branch `rev`) - 2026-11-06
+
+- Sincronizacao: 18 commits LOCAIS sem push, de `3bffb9a` a `4a7be50` sobre `b82904f` (o dono manda: commits
+  locais livres, push so com ordem). Nada confirmado em GitHub, GitLab ou CI.
+- Feito e validado localmente (suite completa 954/954, `clang-format`, cppcheck do hook, gitleaks): tabelas de
+  valores de origem (fatia 1), chaves de significado (2A), regra por campo no lote e na gravacao com a coluna
+  interna `campos_rank` (4A-4C), execucao so por `semana_executada` na macro (5), corte de 64 arquivos sem separar
+  arquivos de mesma data (L1), hook cppcheck por host, timeouts QML 180 s.
+- Dado real: as 2 planilhas de 01-07-2026 em 3 ordens dao o mesmo banco (21.252 SSAs; antes 5.809 diferentes).
+  Releitura Release das 2.076 planilhas: 26 min; STE com semana executada 25% -> 98%.
+- NAO feito: banco operacional NAO substituido (banco novo em `data/novo-banco-2026-11-06/`); relatorio de 12-06
+  (limite de XML, teste vermelho no working tree); fatia 6 (auditoria completa); R1 e R2. Pendencias P55-P62 em
+  `RECOVERY_BACKLOG.md`; detalhe em `docs/plans/2026-11-04-control-list.md` e no handoff.
+
 ## Analises por setor e P45 (branch `rev`) - 2026-11-03
 
 - `991245b` P45: `VSLANG=1033` em `build-windows.ps1` e `configure-dev.ps1`; o build do pacote

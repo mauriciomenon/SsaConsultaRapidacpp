@@ -113,6 +113,11 @@ F9. Restantes da auditoria Codex:
 
 ## Fatias (cada uma com teste que falha hoje; Codex revisa antes de cada commit)
 
+Estado em 2026-11-06 (commits locais, sem push; detalhe no control list): 1 e 2A FEITAS (`3bffb9a`); 3 releitura FEITA em
+Release (26 min), refazer com as 3 pastas apos o limite de XML (P55); 4A, 4B, 4C FEITAS (`0735020`, `bad9064`, `3491b2e`,
+`cd54f17`; D13 revisada) mais L1 (`f37de10`, `084efd1`); 4D (contagem x rotulo) espera D6; 5 FEITA (`daead4e`), falta a
+contagem visivel; 6 (auditoria completa) pendente; 2B/2C adiadas. Banco operacional NAO substituido (P56).
+
 1. Tabelas de valores de origem + H13 (detalhe e testes: `2026-11-05-slice1-patch.md`). F5
    (normalizacao em `ssa_table`) fica coberta porque o valor original passa a estar guardado
    nas tabelas de origem; `ssa_table` e a projecao.
