@@ -12,6 +12,7 @@
 #include <QString>
 #include <QVariantMap>
 
+#include <atomic>
 #include <chrono>
 #include <exception>
 #include <filesystem>
@@ -288,9 +289,21 @@ namespace ssa::tests::presentation_smoke {
 
         ssa::ports::WorkflowResult rescan(const ssa::ports::RescanRequest& request,
                                           std::stop_token = {}) override {
-            const std::scoped_lock lock(mutex_);
-            requests_.push_back(request);
-            return nextResult_;
+            ssa::ports::WorkflowResult result;
+            {
+                const std::scoped_lock lock(mutex_);
+                requests_.push_back(request);
+                result = nextResult_;
+            }
+            // Real work that outlives a cancel request until the test releases it.
+            while (holdRescans_.load()) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            return result;
+        }
+
+        void holdRescans(const bool hold) {
+            holdRescans_ = hold;
         }
 
         [[nodiscard]] std::vector<ssa::ports::RescanRequest> requests() const {
@@ -313,6 +326,7 @@ namespace ssa::tests::presentation_smoke {
         std::vector<ssa::ports::ImportExternalFilesRequest> importRequests_;
         std::vector<ssa::ports::RescanRequest> requests_;
         ssa::ports::WorkflowResult nextResult_;
+        std::atomic_bool holdRescans_{false};
     };
 
     class CapturingDerivadasPort final : public ssa::ports::IDerivadasPort {

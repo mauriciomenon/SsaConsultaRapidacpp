@@ -1106,7 +1106,15 @@ namespace {
             window->hide();
         }
 
+        // Deprecated and disabled: it expected "Cancelando..." with only the status loading flag
+        // set, and passed only when an unrelated background operation happened to still run
+        // (it failed in 3 of 4 release runs). Replaced, with the same steps, by
+        // main_window_menus_dialogs_and_cancel_with_running_work.
         void main_window_opens_closes_and_reopens_help_and_about() {
+            QSKIP("Deprecated: replaced by main_window_menus_dialogs_and_cancel_with_running_work");
+        }
+
+        void main_window_menus_dialogs_and_cancel_with_running_work() {
             QGuiApplication::setApplicationVersion(QStringLiteral("9.8.7-test"));
             auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
@@ -1123,6 +1131,13 @@ namespace {
                 importPort, nullptr, maintenancePort, derivadasPort);
             ssa::presentation::MainViewModel viewModel(service, commands, preferences, nullptr,
                                                        workflows);
+            // A failed check must not leave the held rescan blocking the teardown.
+            struct ReleaseHeldRescans final {
+                ssa::tests::presentation_smoke::CapturingImportPort& port;
+                ~ReleaseHeldRescans() {
+                    port.holdRescans(false);
+                }
+            } releaseHeldRescans{*importPort};
             SourceQmlUrlInterceptor sourceInterceptor;
             QQmlEngine engine;
             engine.addUrlInterceptor(&sourceInterceptor);
@@ -1414,7 +1429,12 @@ namespace {
             QVERIFY(cancelButton != nullptr);
             QVERIFY(forceShutdownDialog != nullptr);
 
-            viewModel.browse()->status()->setLoading(true);
+            // Real work in progress: requestCancelAll reports "Cancelando..." only while an
+            // operation runs (the status loading flag alone is presentation state), so a
+            // rescan is held until the end of the test.
+            importPort->holdRescans(true);
+            QVERIFY(QMetaObject::invokeMethod(rescanIncremental, "triggered"));
+            QTRY_VERIFY_WITH_TIMEOUT(viewModel.actions()->workflows()->running(), 1000);
             QTRY_VERIFY_WITH_TIMEOUT(cancelButton->property("visible").toBool(), 1000);
             QCOMPARE(cancelButton->property("text").toString(), QStringLiteral("Cancelar"));
             const auto statusCancelScreenshotError =
@@ -1438,7 +1458,8 @@ namespace {
             QVERIFY2(forceShutdownScreenshotError.isEmpty(),
                      qPrintable(forceShutdownScreenshotError));
             QVERIFY(QMetaObject::invokeMethod(forceShutdownDialog, "close"));
-            viewModel.browse()->status()->setLoading(false);
+            importPort->holdRescans(false);
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.actions()->workflows()->running(), 2000);
         }
     };
 
