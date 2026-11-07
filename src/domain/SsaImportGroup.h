@@ -6,7 +6,8 @@
 #include <cstddef>
 #include <memory>
 #include <string>
-#include <unordered_map>
+#include <utility>
+#include <vector>
 
 namespace ssa::domain {
 
@@ -52,17 +53,24 @@ namespace ssa::domain {
 
             [[nodiscard]] bool operator<(const Rank& other) const;
         };
+        // A run folds one group per SSA (100k+), each with ~60 fields in up to two folds, so a
+        // field stays small: the key is the interned column name and the rare original
+        // spelling lives behind a pointer.
+        using Key = const std::string*;
         struct Field {
             std::shared_ptr<const Rank> rank;
             std::string value;
-            std::optional<std::string> original;
+            std::shared_ptr<const std::string> original; // shared, so a group stays copyable
         };
         struct Fold {
-            std::unordered_map<std::string, Field> fields;
+            std::vector<std::pair<Key, Field>> fields; // sorted by key address
             std::shared_ptr<const Rank> top;
             bool resolvedByContent = false;
 
             void add(const Values& row, const std::shared_ptr<const Rank>& rank);
+            // Inserts an empty field when the key has none.
+            [[nodiscard]] Field& fieldFor(Key key);
+            [[nodiscard]] const Field* find(Key key) const;
         };
 
         static void keepExtreme(std::shared_ptr<const Rank>& kept, Values& dating,

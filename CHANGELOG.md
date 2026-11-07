@@ -22,6 +22,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Alterado
 
+- Importacao completa usa menos memoria: na releitura das 2.119 planilhas o pico caiu de
+  4,4 para 3,7 GB e o patamar de 3,3 para 2,6 GB; o banco resultante tem as mesmas linhas.
 - Janela de importacao: agora e uma janela propria, nao modal, que pode ser movida, maximizada
   e fechada pelo X a qualquer momento sem cancelar a operacao. Abre maior (ate 1120x700,
   limitada a tela) e pode ser reaberta em Importacao > Relatorio da importacao. O relatorio

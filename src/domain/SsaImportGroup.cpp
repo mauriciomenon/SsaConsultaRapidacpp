@@ -4,12 +4,45 @@
 
 #include <algorithm>
 #include <array>
+#include <functional>
+#include <mutex>
 #include <string_view>
 #include <tuple>
+#include <unordered_set>
 
 namespace ssa::domain {
 
     namespace {
+
+        // Column names are interned so a field key is one pointer shared by every group of
+        // the process (the set is node based: its elements never move).
+        struct KeyPool final {
+            std::mutex mutex;
+            std::unordered_set<std::string> names;
+        };
+
+        KeyPool& keyPool() {
+            static KeyPool pool;
+            return pool;
+        }
+
+        const std::string* internKey(const std::string& name) {
+            auto& pool = keyPool();
+            const std::scoped_lock lock{pool.mutex};
+            return &*pool.names.insert(name).first;
+        }
+
+        // Null when no field was ever stored under this name.
+        const std::string* lookupKey(const std::string& name) {
+            auto& pool = keyPool();
+            const std::scoped_lock lock{pool.mutex};
+            const auto found = pool.names.find(name);
+            return found == pool.names.end() ? nullptr : &*found;
+        }
+
+        std::shared_ptr<const std::string> originalSpelling(const std::string& original) {
+            return std::make_shared<const std::string>(original);
+        }
 
         // The fields that date a row and name it in a warning.
         constexpr std::array<std::string_view, 7> kDatingFields{
@@ -58,8 +91,28 @@ namespace ssa::domain {
                std::tie(other.precedence, other.content, other.sourceName);
     }
 
+    SsaImportGroup::Field& SsaImportGroup::Fold::fieldFor(const Key key) {
+        const auto at = std::ranges::lower_bound(
+            fields, key, std::less<Key>{},
+            [](const std::pair<Key, Field>& entry) { return entry.first; });
+        if (at != fields.end() && at->first == key) {
+            return at->second;
+        }
+        return fields.emplace(at, key, Field{})->second;
+    }
+
+    const SsaImportGroup::Field* SsaImportGroup::Fold::find(const Key key) const {
+        const auto at = std::ranges::lower_bound(
+            fields, key, std::less<Key>{},
+            [](const std::pair<Key, Field>& entry) { return entry.first; });
+        return at != fields.end() && at->first == key ? &at->second : nullptr;
+    }
+
     void SsaImportGroup::Fold::add(const Values& row, const std::shared_ptr<const Rank>& rank) {
         const auto originals = SsaImportPolicy::originalValues(row);
+        if (fields.empty()) {
+            fields.reserve(row.size()); // the first row sizes the fold; later rows rarely add keys
+        }
         // Tracks only the leading precedence: a newer one starts over.
         if (top && top->precedence == rank->precedence && top->content != rank->content) {
             resolvedByContent = true;
@@ -77,16 +130,15 @@ namespace ssa::domain {
             if (value.empty()) {
                 continue;
             }
-            auto& field = fields[key];
+            auto& field = fieldFor(internKey(key));
             // An equal rank is the same row read twice: the larger spelling keeps the result
             // independent of the read order.
             if (!field.rank || field.value.empty() || *field.rank < *rank ||
                 (!(*rank < *field.rank) && field.value < value)) {
                 const auto original = originals.find(key);
                 field = {rank, std::move(value),
-                         original == originals.end()
-                             ? std::nullopt
-                             : std::optional<std::string>{original->second}};
+                         original == originals.end() ? nullptr
+                                                     : originalSpelling(original->second)};
             }
         }
         for (const auto& [key, original] : originals) {
@@ -97,9 +149,9 @@ namespace ssa::domain {
             if (source != row.end() && !trimWhitespace(source->second).empty()) {
                 continue;
             }
-            auto& field = fields[key];
+            auto& field = fieldFor(internKey(key));
             if (field.value.empty() && (!field.rank || *field.rank < *rank)) {
-                field = {rank, {}, original};
+                field = {rank, {}, originalSpelling(original)};
             }
         }
     }
@@ -161,15 +213,14 @@ namespace ssa::domain {
             }
         };
         for (const auto& [key, field] : values_.fields) {
-            if (!isDecidedField(key)) {
-                take(key, field);
+            if (!isDecidedField(*key)) {
+                take(*key, field);
             }
         }
         // The state and its provenance come from the row that decides the state.
         for (const auto key : kDecidedFields) {
-            if (const auto field = decided.fields.find(std::string{key});
-                field != decided.fields.end()) {
-                take(field->first, field->second);
+            if (const auto* field = decided.find(lookupKey(std::string{key}))) {
+                take(std::string{key}, *field);
             }
         }
         SsaImportPolicy::setOriginalValues(result, originals);
@@ -187,14 +238,13 @@ namespace ssa::domain {
             }
         };
         for (const auto& [key, field] : values_.fields) {
-            if (!isDecidedField(key)) {
-                take(key, field);
+            if (!isDecidedField(*key)) {
+                take(*key, field);
             }
         }
         for (const auto key : kDecidedFields) {
-            if (const auto field = decided.fields.find(std::string{key});
-                field != decided.fields.end()) {
-                take(field->first, field->second);
+            if (const auto* field = decided.find(lookupKey(std::string{key}))) {
+                take(std::string{key}, *field);
             }
         }
         return owners;
@@ -220,19 +270,19 @@ namespace ssa::domain {
     }
 
     bool SsaImportGroup::hasRepeatDifference(const Values& row) const {
-        const auto& fields = terminal_.top ? terminal_.fields : open_.fields;
+        const auto& fold = terminal_.top ? terminal_ : open_;
         for (const auto& [key, raw] : row) {
             if (key == "valores_originais" || key == "situacao" || key == "arquivo_origem" ||
                 key == "data_planilha" || key == "data_criacao_arquivo" ||
                 key == "data_arquivo_origem") {
                 continue;
             }
-            const auto field = fields.find(key);
-            if (field == fields.end() || field->second.value.empty()) {
+            const auto* field = fold.find(lookupKey(key));
+            if (field == nullptr || field->value.empty()) {
                 continue;
             }
             const auto value = trimWhitespace(raw);
-            if (!value.empty() && !SsaImportPolicy::sameValue(key, value, field->second.value)) {
+            if (!value.empty() && !SsaImportPolicy::sameValue(key, value, field->value)) {
                 return true;
             }
         }
