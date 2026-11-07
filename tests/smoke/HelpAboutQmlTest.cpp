@@ -32,6 +32,7 @@
 #include <QThread>
 #include <QWindow>
 #include <QtQml/qqml.h>
+#include <QtQuickTest/quicktest.h>
 
 #include <atomic>
 #include <memory>
@@ -877,6 +878,8 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT((!(headerHandles = locateHeaderMenu()).cell.isNull() &&
                                       !headerHandles.menu.isNull()),
                                      1000);
+            // The header Row places its cells on the next polish; before that all sit at x=0.
+            QVERIFY(QQuickTest::qWaitForPolish(window));
             openHeaderMenu(headerHandles);
             QTRY_VERIFY_WITH_TIMEOUT(headerHandles.menu->property("visible").toBool(), 1000);
 
