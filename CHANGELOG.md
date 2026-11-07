@@ -42,6 +42,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Uma planilha que nao e de SSA (sem nenhuma coluna de numero de SSA, ex. lista de pontos de UTR) na
+  pasta de entrada nao derruba mais a releitura completa: ela e ignorada e preservada, e as
+  planilhas de SSA sao importadas. Antes o lote inteiro era recusado e nada era gravado. Uma
+  planilha que tem a coluna de numero mas falta outra obrigatoria continua recusando o lote.
 - Relatorios grandes (ex. 40 MB de textos compartilhados e planilha de 80 MB descompactados)
   deixam de ser recusados como "xlsx entry too large". O limite de XML passou de 96 MB para
   200 MB por arquivo e no total, e de 32 MB para 64 MB para as partes lidas inteiras.
