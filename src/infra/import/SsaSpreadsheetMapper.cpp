@@ -596,7 +596,14 @@ namespace ssa::infra::importing {
             return batch;
         }
         if (!hasRequiredColumns(columnMap)) {
-            batch.mappingStatus = SpreadsheetMappingStatus::RequiredColumnsMissing;
+            // No SSA number column at all is not an SSA export (generic headers such as
+            // "descricao" matched by chance); a number column with others missing stays rejected.
+            const bool hasSsaNumber =
+                std::ranges::any_of(columnMap.columns, [](const auto& column) {
+                    return column.second.starts_with("numero_ssa");
+                });
+            batch.mappingStatus = hasSsaNumber ? SpreadsheetMappingStatus::RequiredColumnsMissing
+                                               : SpreadsheetMappingStatus::HeaderNotRecognized;
             batch.skippedRows =
                 hasExternalHeader ? table.rows.size() : table.rows.size() - *headerIndex - 1;
             return batch;

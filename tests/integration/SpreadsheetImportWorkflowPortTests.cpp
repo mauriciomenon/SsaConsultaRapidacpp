@@ -10851,6 +10851,49 @@ TEST_CASE("full rescan imports valid workbooks while preserving an unrelated wor
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
+// Real case: a UTR points list in the input folder rejected a 2,119-workbook full rescan and
+// left the database empty, because its generic headers (description...) looked like an SSA sheet.
+TEST_CASE("full rescan imports valid workbooks next to a sheet with no SSA number column") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto inputDirectory = root / "docs_entrada";
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(inputDirectory);
+    std::filesystem::create_directories(dbPath.parent_path());
+    const auto validWorkbook = inputDirectory / "a-valid.xlsx";
+    writeWorkbook(
+        validWorkbook,
+        row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
+                inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")}) +
+            row(2, {inlineCell("A2", "202600405"), inlineCell("B2", "ASE"),
+                    inlineCell("C2", "Nova"), inlineCell("D2", "2026-07-01")}));
+    const auto pointsWorkbook = inputDirectory / "b-points.xlsx";
+    writeWorkbook(
+        pointsWorkbook,
+        row(1, {inlineCell("A1", "UTR"), inlineCell("B1", "ITEM"), inlineCell("C1", "RTUNO"),
+                inlineCell("D1", "DESCRICAO"), inlineCell("E1", "Entrada/Saida"),
+                inlineCell("F1", "BITBYTE"), inlineCell("G1", "Disp Primario"),
+                inlineCell("H1", "Origem"), inlineCell("I1", "Cabo"), inlineCell("J1", "STS"),
+                inlineCell("K1", "Destino")}) +
+            row(2,
+                {inlineCell("A2", "UTR506"), inlineCell("B2", "30SK3"), inlineCell("C2", "ULP-18"),
+                 inlineCell("D2", "MOTO VENT 1/2 REC ANEL COL ANORM")}));
+
+    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
+                                                              importColumns());
+    const auto result = port.rescan({ssa::ports::RescanMode::Full});
+
+    INFO(result.message << " | " << result.diagnostic);
+    REQUIRE(result.ok());
+    REQUIRE(std::filesystem::exists(pointsWorkbook));
+    sqlite3* db = nullptr;
+    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600405'") == 1);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
 TEST_CASE("full rescan rejects workbooks without valid rows and preserves their sources") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());

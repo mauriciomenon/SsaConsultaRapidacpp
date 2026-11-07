@@ -9,6 +9,17 @@
 #include <string_view>
 #include <utility>
 
+TEST_CASE("a sheet with no SSA number column is not recognized instead of rejected as incomplete") {
+    using namespace ssa::infra::importing;
+    SpreadsheetTable table;
+    table.sheetName = "UTR points";
+    table.headerRow = {"UTR", "ITEM", "RTUNO", "DESCRICAO", "Origem", "STS", "Destino"};
+    table.rows = {{"UTR506", "30SK3", "ULP-18", "MOTO VENT 1/2 REC ANEL COL ANORM"}};
+    const auto batch = SsaSpreadsheetMapper::map(table);
+    REQUIRE(batch.mappingStatus == SpreadsheetMappingStatus::HeaderNotRecognized);
+    REQUIRE(batch.rows.empty());
+}
+
 TEST_CASE("A1 mapper guarantees a raw primary number before either diagnostic path", "[A1]") {
     using namespace ssa::infra::importing;
     SpreadsheetTable table;
