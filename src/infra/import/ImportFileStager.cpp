@@ -145,8 +145,11 @@ namespace ssa::infra::importing {
                    "_" + std::to_string(sequence.fetch_add(1, std::memory_order_relaxed));
         }
 
+        // Only external picks carry the total cap: the input and processed folders are the
+        // whole corpus, which a full rescan must read without a size limit.
         std::string preflightFiles(const std::vector<std::filesystem::path>& files,
-                                   const std::stop_token& stopToken, std::string& diagnostic) {
+                                   const std::stop_token& stopToken, std::string& diagnostic,
+                                   const bool capBatchBytes) {
             if (stopToken.stop_requested()) {
                 return "canceled";
             }
@@ -182,7 +185,7 @@ namespace ssa::infra::importing {
                 if (fileBytes > kMaxImportFileBytes) {
                     return "file_too_large max_bytes=134217728";
                 }
-                if (totalBytes > kMaxImportBatchBytes - fileBytes) {
+                if (capBatchBytes && totalBytes > kMaxImportBatchBytes - fileBytes) {
                     return "batch_too_large max_bytes=1073741824";
                 }
                 totalBytes += fileBytes;
@@ -245,7 +248,7 @@ namespace ssa::infra::importing {
         for (const auto& source : files) {
             recordDiscoveredFile(result, source);
         }
-        result.rejectionReason = preflightFiles(files, stopToken, result.diagnostic);
+        result.rejectionReason = preflightFiles(files, stopToken, result.diagnostic, true);
         if (!result.rejectionReason.empty()) {
             result.operationalFailure = result.rejectionReason == "file_size_unavailable" ||
                                         result.rejectionReason == "source_status_unavailable";
@@ -627,7 +630,8 @@ namespace ssa::infra::importing {
         for (const auto& path : importCandidates) {
             result.discoveredXlsxSources.push_back(qt::toUtf8(path.filename()));
         }
-        result.rejectionReason = preflightFiles(importCandidates, stopToken, result.diagnostic);
+        result.rejectionReason =
+            preflightFiles(importCandidates, stopToken, result.diagnostic, false);
         if (!result.rejectionReason.empty()) {
             result.operationalFailure = result.rejectionReason == "file_size_unavailable" ||
                                         result.rejectionReason == "source_status_unavailable";

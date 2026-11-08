@@ -9823,6 +9823,31 @@ TEST_CASE("spreadsheet import workflow rejects batches larger than 1 GiB before 
     REQUIRE_FALSE(std::filesystem::exists(dbPath));
 }
 
+TEST_CASE("P86 rescan staging has no total size limit across the input and processed folders") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+
+    constexpr std::uintmax_t maxFileBytes = 128ULL * 1024ULL * 1024ULL;
+    const auto inputDirectory =
+        std::filesystem::path{tempDir.path().toStdString()} / "docs_entrada";
+    const auto processedDirectory = inputDirectory / "processadas";
+    std::filesystem::create_directories(processedDirectory);
+    // Nine files at the per-file limit pass 1 GiB; the rescan lists them without copying.
+    for (std::size_t index = 0; index < 8; ++index) {
+        createSparseFile(inputDirectory / ("input_" + std::to_string(index) + ".xlsx"),
+                         maxFileBytes);
+    }
+    createSparseFile(processedDirectory / "processed.xlsx", maxFileBytes);
+    const ssa::infra::importing::ImportFileStager stager(inputDirectory);
+
+    const auto result = stager.stageInputFiles({}, true);
+
+    INFO(result.diagnostic);
+    REQUIRE(result.rejectionReason.empty());
+    REQUIRE_FALSE(result.operationalFailure);
+    REQUIRE(result.files.size() == 9);
+}
+
 TEST_CASE("spreadsheet import workflow full rescan replaces existing rows") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
