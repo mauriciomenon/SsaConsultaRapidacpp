@@ -259,6 +259,59 @@ TEST_CASE("DataSetupPort rejects an existing destination without changing its by
     REQUIRE(readBytes(databasePath) == original);
 }
 
+TEST_CASE("DataSetupPort replaces an empty destination file left by a failed first write") {
+    const TemporaryDirectory temporary;
+    const auto projectRoot = temporary.path() / "selected-root";
+    const auto databasePath = projectRoot / "data" / "ssas.db";
+    std::filesystem::create_directories(databasePath.parent_path());
+    // SQLite creates the file when it opens it, so a first write that fails leaves 0 bytes:
+    // nothing to lose, and without this the setup refuses and the user is stuck.
+    std::ofstream{databasePath, std::ios::binary}.close();
+    REQUIRE(std::filesystem::file_size(databasePath) == 0);
+    ssa::infra::importing::DataSetupPort port(ssa::platform::publishFileExclusively);
+
+    const auto result = port.execute(
+        {.action = ssa::ports::DataSetupAction::CreateEmpty, .projectRoot = projectRoot});
+
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(result.ok);
+    ssa::infra::sqlite::SqliteConnection database(databasePath,
+                                                  ssa::infra::sqlite::SqliteOpenMode::ReadOnly);
+    REQUIRE(scalarText(database.handle(), "PRAGMA integrity_check") == "ok");
+    REQUIRE(scalarText(database.handle(), "SELECT COUNT(*) FROM ssa_table") == "0");
+}
+
+TEST_CASE("isEmptyRegularFile is true only for an existing regular file of 0 bytes") {
+    const TemporaryDirectory temporary;
+    const auto empty = temporary.path() / "empty.db";
+    const auto filled = temporary.path() / "filled.db";
+    const auto folder = temporary.path() / "ssas.db";
+    std::ofstream{empty, std::ios::binary}.close();
+    std::ofstream{filled, std::ios::binary} << "x";
+    std::filesystem::create_directories(folder);
+
+    REQUIRE(ssa::infra::importing::isEmptyRegularFile(empty));
+    REQUIRE_FALSE(ssa::infra::importing::isEmptyRegularFile(filled));
+    REQUIRE_FALSE(ssa::infra::importing::isEmptyRegularFile(temporary.path() / "missing.db"));
+    REQUIRE_FALSE(ssa::infra::importing::isEmptyRegularFile(folder));
+}
+
+TEST_CASE("DataSetupPort does not remove a destination folder named like the database") {
+    const TemporaryDirectory temporary;
+    const auto projectRoot = temporary.path() / "selected-root";
+    const auto folder = projectRoot / "data" / "ssas.db";
+    std::filesystem::create_directories(folder);
+    ssa::infra::importing::DataSetupPort port(ssa::platform::publishFileExclusively);
+
+    const auto result = port.execute(
+        {.action = ssa::ports::DataSetupAction::CreateEmpty, .projectRoot = projectRoot});
+
+    REQUIRE_FALSE(result.ok);
+    REQUIRE(result.message == "O banco de destino ja existe");
+    REQUIRE(std::filesystem::is_directory(folder));
+}
+
 TEST_CASE("DataSetupPort copies and validates a populated database") {
     const TemporaryDirectory temporary;
     const auto source = temporary.path() / "source.db";
