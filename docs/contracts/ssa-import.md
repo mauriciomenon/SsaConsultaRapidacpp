@@ -205,6 +205,11 @@ Equal snapshots and repeated rows:
   write leaves, because SQLite creates the file on open) counts as no database; the
   app opens the setup and the setup removes it and goes on. A file with any content
   is never touched and the setup answers "O banco de destino ja existe".
+- The setup removes its private folders on every exit. Another process (an antivirus, an
+  indexer) can hold a file of the private area open for a moment on Windows ("being used by
+  another process"), so the removal retries up to 10 times, 100 ms apart, and only after a
+  failure. A folder that still stays is reported in the diagnostic ("cannot remove private
+  data setup directory") and the next setup clears it; it is never silent.
 - Consolidation of an identical workbook (user decision U1): when the archive
   name in `processadas/` (or `nosurvivor/`) already holds a file with the same
   size and SHA-256, the source is removed from `docs_entrada` instead of

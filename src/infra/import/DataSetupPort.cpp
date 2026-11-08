@@ -22,6 +22,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -99,6 +100,24 @@ namespace ssa::infra::importing {
             } catch (const std::filesystem::filesystem_error& error) {
                 return error.what();
             }
+        }
+
+        // On Windows a scanner or indexer can hold a file of the private area open for a moment
+        // ("being used by another process", seen about 1 run in 8 of the suite), and the folder
+        // cannot be removed until it lets go. Retry briefly; if the folder is still there the
+        // error is returned and reported, and the next setup clears it.
+        std::error_code removeAllWithRetry(const std::filesystem::path& directory) {
+            constexpr int kAttempts = 10;
+            constexpr std::chrono::milliseconds kPause{100};
+            std::error_code error;
+            for (int attempt = 0; attempt < kAttempts; ++attempt) {
+                std::filesystem::remove_all(directory, error);
+                if (!error) {
+                    break;
+                }
+                std::this_thread::sleep_for(kPause);
+            }
+            return error;
         }
 
         void removeMovedCopies(const std::vector<std::filesystem::path>& moved,
@@ -219,7 +238,7 @@ namespace ssa::infra::importing {
                 for (const auto& directory : {temporaryPath, stagedInputDirectory}) {
                     std::error_code cleanupError;
                     if (!directory.empty()) {
-                        std::filesystem::remove_all(directory, cleanupError);
+                        cleanupError = removeAllWithRetry(directory);
                     }
                     if (cleanupError) {
                         if (!result.diagnostic.empty()) {

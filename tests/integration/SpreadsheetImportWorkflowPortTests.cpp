@@ -46,6 +46,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -5267,12 +5268,70 @@ TEST_CASE("initial data setup publishes nothing and reports a private folder it 
         UNSCOPED_INFO("published: " << file);
     }
     REQUIRE(published.empty());
-    // Windows can keep a just-deleted file "pending" (antivirus, indexer) and refuse to remove
-    // its folder for a moment (about 1 run in 40 here). That is allowed, never silent: the
-    // diagnostic says so and the next setup clears the folder.
+    // The setup retries the removal while another process holds a file (see the test with a
+    // scanner above). If the folder still stays, that is never silent: the diagnostic says
+    // so and the next setup clears the folder.
     if (privateFolderLeft) {
         REQUIRE(result.diagnostic.find("cannot remove private data setup directory") !=
                 std::string::npos);
+    }
+}
+
+namespace {
+
+    std::atomic_bool scannerHoldsFile{false};
+    std::jthread scanner;
+
+    // A scanner or indexer opening the private copy just as the setup cleans up: Qt opens
+    // without share-delete, so the file (and its folder) cannot be removed until it is closed,
+    // as in the 1-in-8 failure "The process cannot access the file because it is being used by
+    // another process". The publish itself fails so that the cleanup runs at once.
+    ssa::ports::ExclusiveFilePublishResult
+    publishWhileAScannerHoldsTheSource(const std::filesystem::path& source,
+                                       const std::filesystem::path&) {
+        scannerHoldsFile = false;
+        scanner = std::jthread([path = source] {
+            QFile held{ssa::qt::toQString(path)};
+            if (held.open(QIODeviceBase::ReadOnly)) {
+                scannerHoldsFile = true;
+                std::this_thread::sleep_for(std::chrono::milliseconds{300});
+            }
+        });
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{5};
+        while (!scannerHoldsFile && std::chrono::steady_clock::now() < deadline) {
+            std::this_thread::yield();
+        }
+        return {ssa::ports::ExclusiveFilePublishStatus::Failed, "injected failure"};
+    }
+
+} // namespace
+
+TEST_CASE("initial data setup cleans its private folders although a scanner holds a file") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto root = ssa::qt::toFileSystemPath(tempDir.path());
+    const auto source = root / "external" / "A_SSA_06-07-2026_0922AM.xlsx";
+    const auto projectRoot = root / "project";
+    std::filesystem::create_directories(source.parent_path());
+    writeWorkbook(source, row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
+                                  inlineCell("C1", "Descricao da SSA"),
+                                  inlineCell("D1", "Data de emissao")}) +
+                              row(2, {inlineCell("A2", "202600801"), inlineCell("B2", "APV"),
+                                      inlineCell("C2", "First"), inlineCell("D2", "2026-07-01")}));
+    ssa::infra::importing::DataSetupPort port(publishWhileAScannerHoldsTheSource);
+
+    const auto result = port.execute({.action = ssa::ports::DataSetupAction::ImportXlsx,
+                                      .projectRoot = projectRoot,
+                                      .xlsxFiles = {source}});
+    scanner.join();
+
+    REQUIRE(scannerHoldsFile);
+    REQUIRE_FALSE(result.ok);
+    INFO(result.diagnostic);
+    REQUIRE(result.diagnostic.find("cannot remove") == std::string::npos);
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(projectRoot)) {
+        INFO(entry.path().string());
+        REQUIRE(entry.path().filename().string().find(".ssa-data-setup-") == std::string::npos);
     }
 }
 
