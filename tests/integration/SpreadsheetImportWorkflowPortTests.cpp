@@ -72,6 +72,37 @@
 
 namespace {
 
+    using Port = ssa::infra::importing::SpreadsheetImportWorkflowPort;
+    using Writer = ssa::infra::sqlite::SqliteSsaImportWriter;
+
+    // Every test here works in a temporary folder that must exist.
+    class TempDir final : public QTemporaryDir {
+      public:
+        TempDir() {
+            REQUIRE(isValid());
+        }
+    };
+
+    // A raw handle the test closes itself (closing releases the file before the next run).
+    sqlite3* openDatabase(const std::filesystem::path& path) {
+        sqlite3* db = nullptr;
+        REQUIRE(sqlite3_open(path.string().c_str(), &db) == SQLITE_OK);
+        return db;
+    }
+
+    // The usual project layout: docs_entrada and data/ exist, the database does not yet.
+    struct Workspace final {
+        TempDir tempDir;
+        std::filesystem::path root{tempDir.path().toStdString()};
+        std::filesystem::path inputDirectory{root / "docs_entrada"};
+        std::filesystem::path dbPath{root / "data" / "ssas.db"};
+
+        Workspace() {
+            std::filesystem::create_directories(inputDirectory);
+            std::filesystem::create_directories(dbPath.parent_path());
+        }
+    };
+
     // Waits for a worker to reach a synchronization point. The bound only detects a hang:
     // a Windows CI runner took over 1 s to parse the workbook and lock the snapshot.
     constexpr std::chrono::seconds kWorkerEventTimeout{30};
@@ -565,15 +596,13 @@ stem="${base%.*}"
 } // namespace
 
 TEST_CASE("spreadsheet import workflow rejects a stopped token before staging") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
     const auto dbPath = root / "data" / "ssas.db";
     std::filesystem::create_directories(dbPath.parent_path());
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     ssa::ports::ImportExternalFilesRequest request;
     request.files = {root / "source.xlsx"};
     std::stop_source stopSource;
@@ -594,14 +623,12 @@ TEST_CASE("spreadsheet import workflow rejects a stopped token before staging") 
 }
 
 TEST_CASE("spreadsheet import workflow rejects invalid execution options before staging") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
     const auto dbPath = root / "data" / "ssas.db";
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     ssa::ports::ImportExternalFilesRequest request;
     request.files = {root / "source.xlsx"};
     request.execution.rowsPerChunk = 0;
@@ -617,14 +644,12 @@ TEST_CASE("spreadsheet import workflow rejects invalid execution options before 
 }
 
 TEST_CASE("external import preflight preserves the failed XLSX source in its summary") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
     const auto missingWorkbook = root / "missing.xlsx";
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(
-        inputDirectory, root / "data" / "ssas.db", importColumns());
+    Port port(inputDirectory, root / "data" / "ssas.db", importColumns());
 
     const auto result = port.importExternalFiles({{missingWorkbook}});
 
@@ -642,8 +667,7 @@ TEST_CASE("external import preflight preserves the failed XLSX source in its sum
 }
 
 TEST_CASE("external import rejects a symlink source before copying") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto source = root / "source.xlsx";
@@ -664,8 +688,7 @@ TEST_CASE("external import rejects a symlink source before copying") {
     REQUIRE(std::filesystem::exists(source));
     REQUIRE(std::filesystem::exists(link));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(
-        root / "docs_entrada", root / "data" / "ssas.db", importColumns());
+    Port port(root / "docs_entrada", root / "data" / "ssas.db", importColumns());
     const auto workflow = port.importExternalFiles({.files = {link}});
 
     REQUIRE(workflow.status == ssa::ports::WorkflowStatus::Rejected);
@@ -678,14 +701,12 @@ TEST_CASE("external import rejects a symlink source before copying") {
 }
 
 TEST_CASE("external import rejects a directory source as not regular") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto source = root / "selected.xlsx";
     std::filesystem::create_directory(source);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(
-        root / "docs_entrada", root / "data" / "ssas.db", importColumns());
+    Port port(root / "docs_entrada", root / "data" / "ssas.db", importColumns());
 
     const auto result = port.importExternalFiles({.files = {source}});
 
@@ -706,8 +727,7 @@ TEST_CASE("external import classifies unavailable source status as operational f
     if (::geteuid() == 0) {
         SKIP("source status permission failure cannot be simulated as root");
     }
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "blocked";
@@ -718,8 +738,7 @@ TEST_CASE("external import classifies unavailable source status as operational f
     std::filesystem::permissions(sourceDirectory, std::filesystem::perms::none,
                                  std::filesystem::perm_options::replace, permissionError);
     REQUIRE_FALSE(permissionError);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(
-        root / "docs_entrada", root / "data" / "ssas.db", importColumns());
+    Port port(root / "docs_entrada", root / "data" / "ssas.db", importColumns());
 
     const auto result = port.importExternalFiles({.files = {source}});
 
@@ -736,8 +755,7 @@ TEST_CASE("external import classifies unavailable source status as operational f
 #endif
 
 TEST_CASE("SAM import rolls back every sector when a later workbook cannot be read") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "sam";
@@ -760,15 +778,13 @@ TEST_CASE("SAM import rolls back every sector when a later workbook cannot be re
     const ssa::infra::sqlite::SqliteSsaImportWriter seedWriter(sqliteWriterAccess(), dbPath,
                                                                importColumns());
     REQUIRE(seedWriter.write(seedRows, 1, 0, false).rowsWritten == 1);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.importSamArtifacts(
         {{{validWorkbook, "IEE3", 1, 1, 0}, {corruptWorkbook, "MEL4", 1, 1, 0}}});
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Failed);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600713'") == 0);
     REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
@@ -779,8 +795,7 @@ TEST_CASE("SAM import rolls back every sector when a later workbook cannot be re
 }
 
 TEST_CASE("SAM import rejects an impossible ISO week") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "sam";
@@ -790,15 +805,13 @@ TEST_CASE("SAM import rejects an impossible ISO week") {
     std::filesystem::create_directories(dbPath.parent_path());
     const auto workbook = sourceDirectory / "invalid-week.xlsx";
     writeWorkbook(workbook, samWorkbookRows("202600714", "IEE3", "Impossible ISO week", "202153"));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.importSamArtifacts({{{workbook, "IEE3", 1, 1, 0}}});
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Rejected);
     REQUIRE(result.message.find("sam_row_contract_invalid") != std::string::npos);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND "
                           "name='ssa_table'") == 0);
     REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
@@ -807,8 +820,7 @@ TEST_CASE("SAM import rejects an impossible ISO week") {
 }
 
 TEST_CASE("SAM import accepts a valid ISO week 53") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "sam";
@@ -818,14 +830,12 @@ TEST_CASE("SAM import accepts a valid ISO week 53") {
     std::filesystem::create_directories(dbPath.parent_path());
     const auto workbook = sourceDirectory / "valid-week-53.xlsx";
     writeWorkbook(workbook, samWorkbookRows("202000714", "IEE3", "Valid ISO week", "202053"));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.importSamArtifacts({{{workbook, "IEE3", 1, 1, 0}}});
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "SELECT semana_cadastro FROM ssa_table WHERE "
                            "numero_ssa='202000714'") == "202053");
     REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
@@ -833,8 +843,7 @@ TEST_CASE("SAM import accepts a valid ISO week 53") {
 }
 
 TEST_CASE("SAM import keeps numbered rows with out of policy weeks") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "sam";
@@ -852,8 +861,7 @@ TEST_CASE("SAM import keeps numbered rows with out of policy weeks") {
                               inlineCell("G3", "IEE3"), inlineCell("H3", "210001"),
                               inlineCell("I3", "STE - SERVICO TERMINADO"),
                               inlineCell("J3", "SSA Terminada"), inlineCell("K3", "true")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.importSamArtifacts({{{workbook, "IEE3", 2, 2, 0}}});
 
@@ -868,8 +876,7 @@ TEST_CASE("SAM import keeps numbered rows with out of policy weeks") {
     REQUIRE(result.importSummary->files.front().invalidRows == 0);
     REQUIRE(result.importSummary->files.front().invalidDateRows == 0);
     REQUIRE(result.importSummary->files.front().inserts == 2);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 2);
     REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
@@ -878,8 +885,7 @@ TEST_CASE("SAM import keeps numbered rows with out of policy weeks") {
 }
 
 TEST_CASE("SAM import rolls back prior sectors when a later sector conflicts") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "sam";
@@ -902,8 +908,7 @@ TEST_CASE("SAM import rolls back prior sectors when a later sector conflicts") {
                     inlineCell("K3", "true")}));
     setLocalModificationTime(firstWorkbook, 2026, 7, 15, 9, 0);
     setLocalModificationTime(conflictingWorkbook, 2026, 7, 15, 9, 0);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const bool reversed = GENERATE(false, true);
     const ssa::ports::SamArtifact first{firstWorkbook, "IEE3", 1, 1, 0};
@@ -916,8 +921,7 @@ TEST_CASE("SAM import rolls back prior sectors when a later sector conflicts") {
     INFO(result.message);
     REQUIRE(result.ok());
     REQUIRE(result.message.find("duplicate_conflict") == std::string::npos);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 2);
     REQUIRE(scalarText(db, "SELECT descricao_ssa FROM ssa_table WHERE numero_ssa='202600717'") ==
             "Conflict second");
@@ -926,8 +930,7 @@ TEST_CASE("SAM import rolls back prior sectors when a later sector conflicts") {
 }
 
 TEST_CASE("import file stager rejects a stopped token before copying") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -942,8 +945,7 @@ TEST_CASE("import file stager rejects a stopped token before copying") {
 }
 
 TEST_CASE("input preflight preserves XLSX inventory and pending XLS classification") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto inputDirectory =
         std::filesystem::path{tempDir.path().toStdString()} / "docs_entrada";
@@ -967,8 +969,7 @@ TEST_CASE("input preflight preserves XLSX inventory and pending XLS classificati
 }
 
 TEST_CASE("import file stager cancels a copy without publishing partial files") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     constexpr std::uintmax_t copyBytes = 128ULL * 1024ULL * 1024ULL;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
@@ -991,8 +992,7 @@ TEST_CASE("import file stager cancels a copy without publishing partial files") 
 }
 
 TEST_CASE("file copy keeps the source modification time") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto source = root / "source.xlsx";
     const auto destination = root / "docs_entrada" / "staged.xlsx";
@@ -1008,8 +1008,7 @@ TEST_CASE("file copy keeps the source modification time") {
 }
 
 TEST_CASE("file copy reports a first chunk callback failure and removes the temporary output") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto source = root / "source.xlsx";
@@ -1027,16 +1026,15 @@ TEST_CASE("file copy reports a first chunk callback failure and removes the temp
 }
 
 TEST_CASE("external import reports a total staged copy failure causally") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto source = root / "selected.xlsx";
     createSparseFile(source, 1);
     ssa::infra::importing::SpreadsheetImportWorkflowPort::SynchronizationSignals synchronization;
     synchronization.afterFirstChunkWritten = [] { throw std::runtime_error{"copy hook failed"}; };
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(
-        root / "docs_entrada", root / "data" / "ssas.db", importColumns(), true, synchronization);
+    Port port(root / "docs_entrada", root / "data" / "ssas.db", importColumns(), true,
+              synchronization);
 
     const auto result = port.importExternalFiles({.files = {source}});
 
@@ -1055,8 +1053,7 @@ TEST_CASE("file copy rejects a source changed during the staged copy") {
 #ifdef _WIN32
     SKIP("Windows denies writers while the capture handle is open");
 #else
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     constexpr std::uintmax_t copyBytes = 2ULL * 1024ULL * 1024ULL;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
@@ -1100,8 +1097,7 @@ TEST_CASE("file copy keeps the opened source when its path is replaced") {
 #ifdef _WIN32
     SKIP("replacing an open source is not supported by this Windows fixture");
 #else
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     constexpr std::uintmax_t copyBytes = 2ULL * 1024ULL * 1024ULL;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
@@ -1152,8 +1148,7 @@ TEST_CASE("file copy keeps the opened source when its path is replaced") {
 }
 
 TEST_CASE("import file stager preserves inventory after a later source disappears") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     constexpr std::uintmax_t copyBytes = 128ULL * 1024ULL * 1024ULL;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
@@ -1182,8 +1177,7 @@ TEST_CASE("import file stager preserves inventory after a later source disappear
 }
 
 TEST_CASE("external import reports one applied and one failed staging source") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     constexpr std::uintmax_t paddingBytes = 96ULL * 1024ULL * 1024ULL;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
@@ -1211,8 +1205,7 @@ TEST_CASE("external import reports one applied and one failed staging source") {
         firstChunkWritten = true;
         removed = std::filesystem::remove(missingSource, removeError);
     };
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(
-        inputDirectory, dbPath, importColumns(), true, synchronization);
+    Port port(inputDirectory, dbPath, importColumns(), true, synchronization);
     ssa::ports::ImportExternalFilesRequest request;
     request.files = {firstSource, missingSource};
 
@@ -1239,8 +1232,7 @@ TEST_CASE("external import reports one applied and one failed staging source") {
 }
 
 TEST_CASE("staging cancellation stays clean with a pending legacy workbook") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     constexpr std::uintmax_t copyBytes = 128ULL * 1024ULL * 1024ULL;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
@@ -1266,8 +1258,7 @@ TEST_CASE("staging cancellation stays clean with a pending legacy workbook") {
 }
 
 TEST_CASE("workflow cancellation after staging removes the owned external copy") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "source";
@@ -1280,8 +1271,7 @@ TEST_CASE("workflow cancellation after staging removes the owned external copy")
                                   inlineCell("C1", "Descricao da SSA")}) +
                               row(2, {inlineCell("A2", "202600408"), inlineCell("B2", "ASE"),
                                       inlineCell("C2", "Cancelar apos staging")}));
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows previous;
     previous.rows.push_back({{"numero_ssa", "202600409"}, {"descricao_ssa", "Anterior"}});
     REQUIRE(writer.write(previous, 1, 0, false).rowsWritten == 1);
@@ -1289,12 +1279,10 @@ TEST_CASE("workflow cancellation after staging removes the owned external copy")
                                                  ssa::infra::sqlite::SqliteOpenMode::ReadWrite);
     REQUIRE(sqlite3_exec(blocker.handle(), "BEGIN EXCLUSIVE", nullptr, nullptr, nullptr) ==
             SQLITE_OK);
-    const auto writerBusyEntered =
-        std::make_shared<ssa::infra::sqlite::SqliteSsaImportWriter::SynchronizationSemaphore>(0);
+    const auto writerBusyEntered = std::make_shared<Writer::SynchronizationSemaphore>(0);
     ssa::infra::importing::SpreadsheetImportWorkflowPort::SynchronizationSignals synchronization;
     synchronization.writerBusyEntered = writerBusyEntered;
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(
-        inputDirectory, dbPath, importColumns(), true, synchronization);
+    Port port(inputDirectory, dbPath, importColumns(), true, synchronization);
     std::stop_source stopSource;
     auto operation = std::async(std::launch::async, [&] {
         return port.importExternalFiles({.files = {source}}, stopSource.get_token());
@@ -1310,8 +1298,7 @@ TEST_CASE("workflow cancellation after staging removes the owned external copy")
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Canceled);
     REQUIRE(directWorkbookCount(inputDirectory) == 0);
     REQUIRE(std::filesystem::exists(source));
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600409'") == 1);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600408'") == 0);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
@@ -1322,8 +1309,7 @@ TEST_CASE("workflow preserves canceled status when owned staging cleanup cannot 
     if (::geteuid() == 0) {
         SKIP("permission cleanup failure cannot be simulated as root");
     }
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "source";
@@ -1338,19 +1324,16 @@ TEST_CASE("workflow preserves canceled status when owned staging cleanup cannot 
                                       inlineCell("C1", "Descricao da SSA")}) +
                               row(2, {inlineCell("A2", "202600410"), inlineCell("B2", "ASE"),
                                       inlineCell("C2", "Cleanup bloqueado")}));
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     REQUIRE(writer.write({}, 0, 0, false).rowsWritten == 0);
     ssa::infra::sqlite::SqliteConnection blocker(dbPath,
                                                  ssa::infra::sqlite::SqliteOpenMode::ReadWrite);
     REQUIRE(sqlite3_exec(blocker.handle(), "BEGIN EXCLUSIVE", nullptr, nullptr, nullptr) ==
             SQLITE_OK);
-    const auto writerBusyEntered =
-        std::make_shared<ssa::infra::sqlite::SqliteSsaImportWriter::SynchronizationSemaphore>(0);
+    const auto writerBusyEntered = std::make_shared<Writer::SynchronizationSemaphore>(0);
     ssa::infra::importing::SpreadsheetImportWorkflowPort::SynchronizationSignals synchronization;
     synchronization.writerBusyEntered = writerBusyEntered;
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(
-        inputDirectory, dbPath, importColumns(), true, synchronization);
+    Port port(inputDirectory, dbPath, importColumns(), true, synchronization);
     std::stop_source stopSource;
     auto operation = std::async(std::launch::async, [&] {
         return port.importExternalFiles({.files = {source}}, stopSource.get_token());
@@ -1385,8 +1368,7 @@ TEST_CASE("canceled staging reports any pending temporary artifact") {
     if (::geteuid() == 0) {
         SKIP("permission cleanup failure cannot be simulated as root");
     }
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     constexpr std::uintmax_t copyBytes = 128ULL * 1024ULL * 1024ULL;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
@@ -1426,8 +1408,7 @@ TEST_CASE("canceled staging reports any pending temporary artifact") {
 
 #ifndef _WIN32
 TEST_CASE("import file stager rejects a symlinked input directory") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto realInputDirectory = root / "real-input";
@@ -1473,8 +1454,7 @@ TEST_CASE("import file stager rejects a symlinked input directory") {
 #endif
 
 TEST_CASE("consolidation plan refuses a root file replaced after it was found") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto inputDirectory = ssa::qt::toFileSystemPath(tempDir.path()) / "docs_entrada";
     std::filesystem::create_directories(inputDirectory);
@@ -1502,8 +1482,7 @@ TEST_CASE("consolidation plan refuses a root file replaced after it was found") 
 }
 
 TEST_CASE("import file consolidation observes cancellation with an empty source list") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto inputDirectory =
         std::filesystem::path{tempDir.path().toStdString()} / "docs_entrada";
@@ -1520,8 +1499,7 @@ TEST_CASE("import file consolidation observes cancellation with an empty source 
 }
 
 TEST_CASE("consolidation preflight counts failed sources rather than manifest entries") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto inputDirectory =
         std::filesystem::path{tempDir.path().toStdString()} / "docs_entrada";
@@ -1548,8 +1526,7 @@ TEST_CASE("consolidation preflight counts failed sources rather than manifest en
 }
 
 TEST_CASE("partial consolidation reports each manifest entry independently") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto inputDirectory =
         std::filesystem::path{tempDir.path().toStdString()} / "docs_entrada";
@@ -1581,8 +1558,7 @@ TEST_CASE("partial consolidation reports each manifest entry independently") {
 }
 
 TEST_CASE("consolidation journal rejects paths outside the input root") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -1605,8 +1581,7 @@ TEST_CASE("consolidation journal rejects paths outside the input root") {
 
 #ifdef _WIN32
 TEST_CASE("consolidation refuses a processadas junction that leaves the input root") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -1636,8 +1611,7 @@ TEST_CASE("consolidation refuses a processadas junction that leaves the input ro
 #endif
 
 TEST_CASE("consolidation rejects a source replaced after journal planning") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto inputDirectory =
         std::filesystem::path{tempDir.path().toStdString()} / "docs_entrada";
@@ -1664,8 +1638,7 @@ TEST_CASE("consolidation rejects a source replaced after journal planning") {
 }
 
 TEST_CASE("consolidation rejects a source rewritten in place after planning") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto inputDirectory =
         std::filesystem::path{tempDir.path().toStdString()} / "docs_entrada";
@@ -1688,8 +1661,7 @@ TEST_CASE("consolidation rejects a source rewritten in place after planning") {
 }
 
 TEST_CASE("consolidation journal rejects a source replaced after planning") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -1704,8 +1676,7 @@ TEST_CASE("consolidation journal rejects a source replaced after planning") {
     std::filesystem::rename(source, original);
     createSparseFile(source, 1);
 
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), root / "ssas.db",
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), root / "ssas.db", importColumns());
     auto session = writer.startSession(false);
     try {
         session.recordConsolidation(plan.entries.front().moves);
@@ -1719,8 +1690,7 @@ TEST_CASE("consolidation journal rejects a source replaced after planning") {
 }
 
 TEST_CASE("consolidation rejects an unrelated destination while resuming a moved source") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto inputDirectory =
         std::filesystem::path{tempDir.path().toStdString()} / "docs_entrada";
@@ -1746,8 +1716,7 @@ TEST_CASE("consolidation rejects an unrelated destination while resuming a moved
 }
 
 TEST_CASE("legacy converter rejects a stopped token before starting a process") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const ssa::infra::importing::LegacySpreadsheetConverter converter(root / "soffice", nullptr);
@@ -1764,8 +1733,7 @@ TEST_CASE("legacy converter rejects a stopped token before starting a process") 
 
 #ifndef _WIN32
 TEST_CASE("legacy converter treats a configured directory as unavailable") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const ssa::infra::importing::LegacySpreadsheetConverter converter(root, nullptr);
@@ -1780,8 +1748,7 @@ TEST_CASE("legacy converter treats a configured directory as unavailable") {
 
 #ifndef _WIN32
 TEST_CASE("legacy converter keeps dotted source names") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto source = root / "relatorio.v1.xls";
     const auto destination = root / "output.xlsx";
@@ -1800,8 +1767,7 @@ TEST_CASE("legacy converter keeps dotted source names") {
 }
 
 TEST_CASE("xlsx reader rejects an invalid shared string reference") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto workbook = std::filesystem::path{tempDir.path().toStdString()} / "bad-shared.xlsx";
     writeWorkbook(workbook, row(1, {"<c r=\"A1\" t=\"s\"><v>99</v></c>"}), 0,
                   R"(<?xml version="1.0" encoding="UTF-8"?>
@@ -1813,8 +1779,7 @@ TEST_CASE("xlsx reader rejects an invalid shared string reference") {
 }
 
 TEST_CASE("legacy converter cancellation preserves destination and removes temporary output") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto source = root / "source.xls";
@@ -1852,8 +1817,7 @@ TEST_CASE("legacy converter reports cleanup failure when output copy is canceled
     if (::geteuid() == 0) {
         SKIP("permission cleanup failure cannot be simulated as root");
     }
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto source = root / "source.xls";
@@ -1893,8 +1857,7 @@ TEST_CASE("legacy converter reports cleanup failure when output copy is canceled
 #endif
 
 TEST_CASE("input staging leaves legacy workbooks pending") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto inputDirectory =
         std::filesystem::path{tempDir.path().toStdString()} / "docs_entrada";
@@ -1921,8 +1884,7 @@ TEST_CASE("input staging leaves legacy workbooks pending") {
 }
 
 TEST_CASE("xlsx reader rejects a stopped token before opening the package") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     std::stop_source stopSource;
@@ -1934,8 +1896,7 @@ TEST_CASE("xlsx reader rejects a stopped token before opening the package") {
 }
 
 TEST_CASE("xlsx reader enforces the shared string count limit") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto workbook = std::filesystem::path{tempDir.path().toStdString()} / "shared-limit.xlsx";
     writeWorkbook(workbook, row(1, {"<c r=\"A1\" t=\"s\"><v>0</v></c>"}), 0,
                   R"(<?xml version="1.0" encoding="UTF-8"?>
@@ -1947,8 +1908,7 @@ TEST_CASE("xlsx reader enforces the shared string count limit") {
 }
 
 TEST_CASE("xlsx extraction cancellation is prompt and a second read succeeds") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     constexpr std::size_t largeXmlBytes = std::size_t{24} * 1024 * 1024;
     const auto workbook =
@@ -1997,14 +1957,8 @@ TEST_CASE("xlsx extraction cancellation is prompt and a second read succeeds") {
 }
 
 TEST_CASE("spreadsheet workflow imports a worksheet larger than the buffered entry limit") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     constexpr std::size_t bufferedEntryLimit = 32ULL * 1024ULL * 1024ULL;
     const auto workbook = inputDirectory / "large-entry.xlsx";
     const auto rowsXml = std::string(bufferedEntryLimit + 1, ' ') +
@@ -2013,28 +1967,20 @@ TEST_CASE("spreadsheet workflow imports a worksheet larger than the buffered ent
                          row(2, {inlineCell("A2", "202600301"), inlineCell("B2", "Streamed"),
                                  inlineCell("C2", "2026-07-14")});
     writeWorkbook(workbook, rowsXml);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
     INFO(result.message);
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600301'") == 1);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 TEST_CASE("spreadsheet workflow counts equal duplicates across chunk boundaries") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     const auto rowsXml = row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao"),
                                  inlineCell("C1", "Data Cadastro")}) +
                          row(2, {inlineCell("A2", "202600302"), inlineCell("B2", "Duplicate"),
@@ -2045,8 +1991,7 @@ TEST_CASE("spreadsheet workflow counts equal duplicates across chunk boundaries"
     writeWorkbook(inputDirectory / "z-empty.xlsx",
                   row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao"),
                           inlineCell("C1", "Data Cadastro")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     ssa::ports::RescanRequest request;
     request.mode = ssa::ports::RescanMode::Incremental;
     request.execution.rowsPerChunk = 1;
@@ -2060,14 +2005,8 @@ TEST_CASE("spreadsheet workflow counts equal duplicates across chunk boundaries"
 }
 
 TEST_CASE("spreadsheet workflow drops chunk counters when a later worksheet is damaged") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     const auto header = row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao"),
                                 inlineCell("C1", "Data Cadastro")});
     const auto workbook = inputDirectory / "B_SSA_14-07-2026_0145PM.xlsx";
@@ -2088,8 +2027,7 @@ TEST_CASE("spreadsheet workflow drops chunk counters when a later worksheet is d
     const ssa::infra::sqlite::SqliteSsaImportWriter seedWriter(sqliteWriterAccess(), dbPath,
                                                                importColumns());
     REQUIRE(seedWriter.write(seedRows, 1, 0, false).rowsWritten == 1);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
@@ -2114,8 +2052,7 @@ TEST_CASE("spreadsheet workflow drops chunk counters when a later worksheet is d
     REQUIRE(result.importSummary->files.front().inserts == 0);
     REQUIRE(result.importSummary->files.front().updates == 0);
     REQUIRE(result.importSummary->files.front().unchangedRows == 0);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
     REQUIRE(scalarText(db, "SELECT descricao_ssa FROM ssa_table WHERE numero_ssa='202600304'") ==
             "Sibling");
@@ -2123,8 +2060,7 @@ TEST_CASE("spreadsheet workflow drops chunk counters when a later worksheet is d
 }
 
 TEST_CASE("sqlite import writer rejects a future schema before mutation") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
     {
@@ -2136,8 +2072,7 @@ TEST_CASE("sqlite import writer rejects a future schema before mutation") {
                              "PRAGMA user_version=2;",
                              nullptr, nullptr, nullptr) == SQLITE_OK);
     }
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
 
     REQUIRE_THROWS_AS(writer.startSession(false), ssa::ports::OperationError);
 
@@ -2151,13 +2086,11 @@ TEST_CASE("sqlite import writer rejects a future schema before mutation") {
 }
 
 TEST_CASE("sqlite import writer rejects a stopped token before creating the database") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto dbPath = root / "data" / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     std::stop_source stopSource;
     stopSource.request_stop();
 
@@ -2166,14 +2099,12 @@ TEST_CASE("sqlite import writer rejects a stopped token before creating the data
 }
 
 TEST_CASE("sqlite import writer rolls back schema when a session is abandoned") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto dbPath = root / "data" / "ssas.db";
     std::filesystem::create_directories(dbPath.parent_path());
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
 
     {
         auto session = writer.startSession(false);
@@ -2183,8 +2114,7 @@ TEST_CASE("sqlite import writer rolls back schema when a session is abandoned") 
         REQUIRE_THROWS_AS(session.finish(), std::logic_error);
     }
 
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
     REQUIRE(scalarInt(
                 db, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='ssa_table'") ==
@@ -2193,14 +2123,12 @@ TEST_CASE("sqlite import writer rolls back schema when a session is abandoned") 
 }
 
 TEST_CASE("sqlite import cancellation rolls back rows and permits a second write") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto dbPath = root / "data" / "ssas.db";
     std::filesystem::create_directories(dbPath.parent_path());
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows previous;
     previous.rows.push_back({{"numero_ssa", "202600200"}, {"descricao_ssa", "Anterior"}});
     REQUIRE(writer.write(previous, 1, 0, false).rowsWritten == 1);
@@ -2218,8 +2146,7 @@ TEST_CASE("sqlite import cancellation rolls back rows and permits a second write
         REQUIRE_THROWS_AS(session.finish(), std::logic_error);
     }
 
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600200'") == 1);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600201'") == 0);
@@ -2234,16 +2161,13 @@ TEST_CASE("sqlite import cancellation rolls back rows and permits a second write
 }
 
 TEST_CASE("sqlite import stops promptly while locked and remains reusable") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const auto busyEntered =
-        std::make_shared<ssa::infra::sqlite::SqliteSsaImportWriter::SynchronizationSemaphore>(0);
-    const ssa::infra::sqlite::SqliteSsaImportWriter::SynchronizationSignals synchronization{
-        .busyEntered = busyEntered};
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(
-        sqliteWriterAccess(), dbPath, importColumns(), "ssa_table", synchronization);
+    const auto busyEntered = std::make_shared<Writer::SynchronizationSemaphore>(0);
+    const Writer::SynchronizationSignals synchronization{.busyEntered = busyEntered};
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns(), "ssa_table",
+                        synchronization);
     ssa::infra::importing::ResolvedSsaImportRows previous;
     previous.rows.push_back({{"numero_ssa", "202600205"}, {"descricao_ssa", "Anterior"}});
     REQUIRE(writer.write(previous, 1, 0, false).rowsWritten == 1);
@@ -2282,12 +2206,10 @@ TEST_CASE("sqlite import stops promptly while locked and remains reusable") {
 }
 
 TEST_CASE("sqlite import writer honors zero busy wait under an exclusive lock") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows previous;
     previous.rows.push_back({{"numero_ssa", "202600216"}, {"descricao_ssa", "Anterior"}});
     REQUIRE(writer.write(previous, 1, 0, false).rowsWritten == 1);
@@ -2309,16 +2231,13 @@ TEST_CASE("sqlite import writer honors zero busy wait under an exclusive lock") 
 }
 
 TEST_CASE("sqlite import cancels a blocked commit and rolls back explicitly") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const auto busyEntered =
-        std::make_shared<ssa::infra::sqlite::SqliteSsaImportWriter::SynchronizationSemaphore>(0);
-    const ssa::infra::sqlite::SqliteSsaImportWriter::SynchronizationSignals synchronization{
-        .busyEntered = busyEntered};
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(
-        sqliteWriterAccess(), dbPath, importColumns(), "ssa_table", synchronization);
+    const auto busyEntered = std::make_shared<Writer::SynchronizationSemaphore>(0);
+    const Writer::SynchronizationSignals synchronization{.busyEntered = busyEntered};
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns(), "ssa_table",
+                        synchronization);
     ssa::infra::importing::ResolvedSsaImportRows previous;
     previous.rows.push_back({{"numero_ssa", "202600207"}, {"descricao_ssa", "Anterior"}});
     REQUIRE(writer.write(previous, 1, 0, false).rowsWritten == 1);
@@ -2365,8 +2284,7 @@ TEST_CASE("sqlite import cancels a blocked commit and rolls back explicitly") {
 }
 
 TEST_CASE("sqlite import survives process death before and after commit") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     for (const bool commitBeforeKill : {false, true}) {
@@ -2421,8 +2339,7 @@ TEST_CASE("sqlite import survives process death before and after commit") {
 
         const std::vector<ssa::domain::ColumnDef> columns{{.key = "numero_ssa"},
                                                           {.key = "descricao_ssa"}};
-        const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                               columns);
+        const Writer writer(sqliteWriterAccess(), dbPath, columns);
         ssa::infra::importing::ResolvedSsaImportRows retry;
         retry.rows.push_back({{"numero_ssa", "202600212"}, {"descricao_ssa", "Retry"}});
         REQUIRE(writer.write(retry, 1, 0, true).rowsWritten == 1);
@@ -2453,8 +2370,7 @@ TEST_CASE("sqlite import writer rejects columns outside the canonical schema dic
 }
 
 TEST_CASE("sqlite consolidation journal rolls back and commits with the import session") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto dbPath = root / "ssas.db";
@@ -2462,8 +2378,7 @@ TEST_CASE("sqlite consolidation journal rolls back and commits with the import s
     const auto destination = root / "docs_entrada" / "processadas" / "pending.xlsx";
     std::filesystem::create_directories(source.parent_path());
     createSparseFile(source, 1);
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows rows;
     rows.rows.push_back({{"numero_ssa", "202600213"}, {"descricao_ssa", "Journal"}});
 
@@ -2492,8 +2407,7 @@ TEST_CASE("sqlite consolidation journal rolls back and commits with the import s
 }
 
 TEST_CASE("sqlite consolidation journal migrates legacy identity columns during direct cleanup") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto dbPath = root / "ssas.db";
@@ -2517,8 +2431,7 @@ TEST_CASE("sqlite consolidation journal migrates legacy identity columns during 
         insert.executeAndReset();
     }
 
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     const auto legacy = writer.pendingConsolidation();
     REQUIRE(legacy.size() == 2);
     REQUIRE(legacy.front().sourceIdentity.empty());
@@ -2543,8 +2456,7 @@ TEST_CASE("sqlite consolidation journal migrates legacy identity columns during 
 }
 
 TEST_CASE("consolidation cleanup rejects a future schema after lookup") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto dbPath = root / "ssas.db";
@@ -2552,8 +2464,7 @@ TEST_CASE("consolidation cleanup rejects a future schema after lookup") {
     const auto destination = root / "docs_entrada" / "processadas" / "pending.xlsx";
     std::filesystem::create_directories(source.parent_path());
     createSparseFile(source, 1);
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     auto session = writer.startSession(false);
     session.recordConsolidation({{{source, destination, true}}});
     static_cast<void>(session.finish());
@@ -2578,8 +2489,7 @@ TEST_CASE("consolidation cleanup rejects a future schema after lookup") {
 }
 
 TEST_CASE("pending consolidation rejects an already stopped token on an unlocked database") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto dbPath = root / "ssas.db";
@@ -2587,8 +2497,7 @@ TEST_CASE("pending consolidation rejects an already stopped token on an unlocked
     const auto destination = root / "docs_entrada" / "processadas" / "pending.xlsx";
     std::filesystem::create_directories(source.parent_path());
     createSparseFile(source, 1);
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     auto session = writer.startSession(false);
     session.recordConsolidation({{{source, destination, true}}});
     static_cast<void>(session.finish());
@@ -2604,17 +2513,14 @@ TEST_CASE("pending consolidation rejects an already stopped token on an unlocked
 }
 
 TEST_CASE("consolidation journal cleanup is one bounded atomic batch") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto dbPath = root / "ssas.db";
-    const auto busyEntered =
-        std::make_shared<ssa::infra::sqlite::SqliteSsaImportWriter::SynchronizationSemaphore>(0);
-    const ssa::infra::sqlite::SqliteSsaImportWriter::SynchronizationSignals synchronization{
-        .busyEntered = busyEntered};
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(
-        sqliteWriterAccess(), dbPath, importColumns(), "ssa_table", synchronization);
+    const auto busyEntered = std::make_shared<Writer::SynchronizationSemaphore>(0);
+    const Writer::SynchronizationSignals synchronization{.busyEntered = busyEntered};
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns(), "ssa_table",
+                        synchronization);
     std::vector<ssa::infra::importing::ImportConsolidationMove> moves;
     std::filesystem::create_directories(root / "docs_entrada");
     for (std::size_t index = 0; index < 65; ++index) {
@@ -2654,8 +2560,7 @@ TEST_CASE("consolidation journal cleanup is one bounded atomic batch") {
 }
 
 TEST_CASE("spreadsheet workflow resumes committed consolidation after process death") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     for (const auto scenario : {"journal-before-move", "journal-after-move"}) {
@@ -2689,8 +2594,7 @@ TEST_CASE("spreadsheet workflow resumes committed consolidation after process de
         REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_import_consolidation_journal") == 1);
         REQUIRE(sqlite3_close(db) == SQLITE_OK);
 
-        ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                                  importColumns());
+        Port port(inputDirectory, dbPath, importColumns());
         const auto resumed = port.rescan({ssa::ports::RescanMode::Incremental});
 
         INFO(resumed.message);
@@ -2711,8 +2615,7 @@ TEST_CASE("spreadsheet workflow resumes committed consolidation after process de
 }
 
 TEST_CASE("consolidation recovery rejects a future schema before moving files") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -2723,8 +2626,7 @@ TEST_CASE("consolidation recovery rejects a future schema before moving files") 
     std::filesystem::create_directories(dbPath.parent_path());
     createSparseFile(source, 1);
 
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows rows;
     rows.rows.push_back({{"numero_ssa", "202600214"}, {"descricao_ssa", "Preserved"}});
     auto session = writer.startSession(false);
@@ -2738,8 +2640,7 @@ TEST_CASE("consolidation recovery rejects a future schema before moving files") 
                              nullptr) == SQLITE_OK);
     }
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
     INFO(result.message);
@@ -2758,8 +2659,7 @@ TEST_CASE("consolidation recovery rejects a future schema before moving files") 
 }
 
 TEST_CASE("rescan resumes completed journal moves and keeps partial failure resumable") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -2781,8 +2681,7 @@ TEST_CASE("rescan resumes completed journal moves and keeps partial failure resu
     const auto heldSecondSource = root / "held-second.xlsx";
     std::filesystem::rename(secondSource, heldSecondSource);
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto partial = port.rescan({ssa::ports::RescanMode::Incremental});
 
     // The resume stopped short, so the rescan itself never ran: failed, but resumable.
@@ -2804,8 +2703,7 @@ TEST_CASE("rescan resumes completed journal moves and keeps partial failure resu
 }
 
 TEST_CASE("rescan resumes a journal before importing the current input batch") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -2817,8 +2715,7 @@ TEST_CASE("rescan resumes a journal before importing the current input batch") {
     std::filesystem::create_directories(dbPath.parent_path());
     createSparseFile(pendingSource, 1);
 
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     auto session = writer.startSession(false);
     session.recordConsolidation({{{pendingSource, pendingDestination, true}}});
     static_cast<void>(session.finish());
@@ -2830,8 +2727,7 @@ TEST_CASE("rescan resumes a journal before importing the current input batch") {
             row(2, {inlineCell("A2", "202600911"), inlineCell("B2", "APV"),
                     inlineCell("C2", "Current input batch"), inlineCell("D2", "2026-07-16")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
@@ -2844,16 +2740,14 @@ TEST_CASE("rescan resumes a journal before importing the current input batch") {
     REQUIRE_FALSE(std::filesystem::exists(currentSource));
     REQUIRE(writer.pendingConsolidation().empty());
 
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600911'") == 1);
     REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 TEST_CASE("sqlite consolidation journal survives process death around cleanup commit") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     for (const auto scenario : {"journal-delete-before-commit", "journal-delete-after-commit"}) {
@@ -2867,8 +2761,7 @@ TEST_CASE("sqlite consolidation journal survives process death around cleanup co
         createSparseFile(source, 1);
         const std::vector<ssa::domain::ColumnDef> columns{{.key = "numero_ssa"},
                                                           {.key = "descricao_ssa"}};
-        const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                               columns);
+        const Writer writer(sqliteWriterAccess(), dbPath, columns);
         auto session = writer.startSession(false);
         session.recordConsolidation({{{source, destination, true}}});
         static_cast<void>(session.finish());
@@ -2931,8 +2824,7 @@ TEST_CASE("sqlite consolidation journal survives process death around cleanup co
 }
 
 TEST_CASE("canceling committed consolidation reports success and remains resumable") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -2942,16 +2834,14 @@ TEST_CASE("canceling committed consolidation reports success and remains resumab
     std::filesystem::create_directories(inputDirectory);
     std::filesystem::create_directories(dbPath.parent_path());
     createSparseFile(source, 1);
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows rows;
     rows.rows.push_back({{"numero_ssa", "202600214"}, {"descricao_ssa", "Committed"}});
     auto session = writer.startSession(false);
     REQUIRE(session.write(rows, 1, 0).rowsWritten == 1);
     session.recordConsolidation({{{source, destination, true}}});
     static_cast<void>(session.finish());
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     std::stop_source stopSource;
     stopSource.request_stop();
 
@@ -2975,8 +2865,7 @@ TEST_CASE("canceling committed consolidation reports success and remains resumab
 }
 
 TEST_CASE("external import resumes a prior journal and imports distinct selected files") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -2991,8 +2880,7 @@ TEST_CASE("external import resumes a prior journal and imports distinct selected
     std::filesystem::create_directories(dbPath.parent_path());
     createSparseFile(pendingSource, 1);
 
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows pendingRows;
     pendingRows.rows.push_back(
         {{"numero_ssa", "202600214"}, {"descricao_ssa", "Recovered journal row"}});
@@ -3008,8 +2896,7 @@ TEST_CASE("external import resumes a prior journal and imports distinct selected
             row(2, {inlineCell("A2", "202600215"), inlineCell("B2", "ASE"),
                     inlineCell("C2", "Selected after recovery"), inlineCell("D2", "2026-07-18")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.importExternalFiles({.files = {pendingSource, selectedSource}});
 
     INFO(result.message);
@@ -3031,8 +2918,7 @@ TEST_CASE("external import resumes a prior journal and imports distinct selected
 }
 
 TEST_CASE("full rescan stays blocked while a journaled staged copy is missing") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -3043,8 +2929,7 @@ TEST_CASE("full rescan stays blocked while a journaled staged copy is missing") 
     std::filesystem::create_directories(dbPath.parent_path());
     createSparseFile(stagedCopy, 1);
 
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     auto session = writer.startSession(false);
     session.recordConsolidation({{{stagedCopy, destination, true}}});
     static_cast<void>(session.finish());
@@ -3053,8 +2938,7 @@ TEST_CASE("full rescan stays blocked while a journaled staged copy is missing") 
     // rebuilt from the corpus would drop them: the pending move must keep blocking it.
     REQUIRE(std::filesystem::remove(stagedCopy));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.rescan({ssa::ports::RescanMode::Full});
 
     INFO(result.message);
@@ -3065,8 +2949,7 @@ TEST_CASE("full rescan stays blocked while a journaled staged copy is missing") 
 }
 
 TEST_CASE("external import resume failure reports selected inventory and cleans staging") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -3081,8 +2964,7 @@ TEST_CASE("external import resume failure reports selected inventory and cleans 
     std::filesystem::create_directories(dbPath.parent_path());
     createSparseFile(pendingSource, 1);
 
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     auto session = writer.startSession(false);
     session.recordConsolidation({{{pendingSource, pendingDestination, true}}});
     static_cast<void>(session.finish());
@@ -3094,8 +2976,7 @@ TEST_CASE("external import resume failure reports selected inventory and cleans 
             row(2, {inlineCell("A2", "202603007"), inlineCell("B2", "ASE"),
                     inlineCell("C2", "Selected inventory"), inlineCell("D2", "2026-07-01")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.importExternalFiles({.files = {selectedSource}});
 
     INFO(result.message);
@@ -3116,8 +2997,7 @@ TEST_CASE("external import resume failure reports selected inventory and cleans 
 }
 
 TEST_CASE("external import does not repeat a selected source recovered from staged journal") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "external";
@@ -3143,8 +3023,7 @@ TEST_CASE("external import does not repeat a selected source recovered from stag
     REQUIRE(plan.error.empty());
     REQUIRE(plan.entries.size() == 1);
 
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows rows;
     rows.rows.push_back(
         {{"numero_ssa", "202600216"}, {"descricao_ssa", "Recovered staged source"}});
@@ -3153,8 +3032,7 @@ TEST_CASE("external import does not repeat a selected source recovered from stag
     session.recordConsolidation(plan.entries.front().moves);
     static_cast<void>(session.finish());
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.importExternalFiles({.files = {source}});
 
     INFO(result.message);
@@ -3174,8 +3052,7 @@ TEST_CASE("external import does not repeat a selected source recovered from stag
 }
 
 TEST_CASE("external import reselects a file whose journal source was already moved") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "external";
@@ -3202,8 +3079,7 @@ TEST_CASE("external import reselects a file whose journal source was already mov
     REQUIRE(plan.entries.size() == 1);
     REQUIRE(plan.entries.front().moves.size() == 1);
 
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     auto session = writer.startSession(false);
     session.recordConsolidation(plan.entries.front().moves);
     static_cast<void>(session.finish());
@@ -3213,8 +3089,7 @@ TEST_CASE("external import reselects a file whose journal source was already mov
     std::filesystem::rename(move.source, move.destination);
     REQUIRE_FALSE(std::filesystem::exists(move.source));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.importExternalFiles({.files = {source}});
 
     INFO(result.message);
@@ -3234,8 +3109,7 @@ TEST_CASE("external import reselects a file whose journal source was already mov
 }
 
 TEST_CASE("external import continues a changed selected source after staged journal recovery") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "external";
@@ -3261,8 +3135,7 @@ TEST_CASE("external import continues a changed selected source after staged jour
     REQUIRE(plan.error.empty());
     REQUIRE(plan.entries.size() == 1);
 
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows recoveredRows;
     recoveredRows.rows.push_back(
         {{"numero_ssa", "202600217"}, {"descricao_ssa", "Recovered staged source"}});
@@ -3278,8 +3151,7 @@ TEST_CASE("external import continues a changed selected source after staged jour
             row(2, {inlineCell("A2", "202600218"), inlineCell("B2", "ASE"),
                     inlineCell("C2", "Changed selected source"), inlineCell("D2", "2026-07-18")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.importExternalFiles({.files = {source}});
 
     INFO(result.message);
@@ -3300,8 +3172,7 @@ TEST_CASE("external import continues a changed selected source after staged jour
 }
 
 TEST_CASE("spreadsheet import workflow stages xlsx and writes sqlite rows") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "source";
@@ -3319,8 +3190,7 @@ TEST_CASE("spreadsheet import workflow stages xlsx and writes sqlite rows") {
                               inlineCell("C2", "MEL1"), inlineCell("D2", "Primeira importacao"),
                               inlineCell("E2", "2026-07-01")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     ssa::ports::ImportExternalFilesRequest request;
     request.files = {workbook};
 
@@ -3329,8 +3199,7 @@ TEST_CASE("spreadsheet import workflow stages xlsx and writes sqlite rows") {
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
     REQUIRE(result.message.find("rows=1") != std::string::npos);
 
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
     REQUIRE(scalarText(db, "SELECT setor_executor FROM ssa_table WHERE numero_ssa='202600001'") ==
             "MEL1");
@@ -3347,8 +3216,7 @@ TEST_CASE("spreadsheet import workflow stages xlsx and writes sqlite rows") {
 }
 
 TEST_CASE("spreadsheet import workflow rolls analytics failure back before commit") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -3363,8 +3231,7 @@ TEST_CASE("spreadsheet import workflow rolls analytics failure back before commi
             row(2, {inlineCell("A2", "202600901"), inlineCell("B2", "SPG"),
                     inlineCell("C2", "Must roll back"), inlineCell("D2", "2026-07-18")}));
 
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), databasePath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), databasePath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows seed;
     seed.rows.push_back({{"numero_ssa", "202600900"}, {"descricao_ssa", "Existing"}});
     REQUIRE(writer.write(seed, 1, 0, false).rowsWritten == 1);
@@ -3376,8 +3243,7 @@ TEST_CASE("spreadsheet import workflow rolls analytics failure back before commi
                          nullptr, nullptr, nullptr) == SQLITE_OK);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, databasePath,
-                                                              importColumns());
+    Port port(inputDirectory, databasePath, importColumns());
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
     INFO(result.message);
@@ -3405,8 +3271,7 @@ TEST_CASE("spreadsheet import workflow rolls analytics failure back before commi
 }
 
 TEST_CASE("spreadsheet import normalizes real deviation formats into SQLite integers or null") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "source";
@@ -3441,13 +3306,11 @@ TEST_CASE("spreadsheet import normalizes real deviation formats into SQLite inte
                               inlineCell("C8", "Unknown optional deviation"),
                               inlineCell("D8", "2026-07-14"), inlineCell("E8", "N/A")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.importExternalFiles({.files = {workbook}});
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT numero_desvios FROM ssa_table WHERE numero_ssa='202600136'") ==
             2);
     REQUIRE(scalarInt(db, "SELECT numero_desvios FROM ssa_table WHERE numero_ssa='202600137'") ==
@@ -3471,8 +3334,7 @@ TEST_CASE("spreadsheet import normalizes real deviation formats into SQLite inte
 }
 
 TEST_CASE("external import updates legacy deviation text and continues with the next file") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "external";
@@ -3489,8 +3351,7 @@ TEST_CASE("external import updates legacy deviation text and continues with the 
                          {"data_cadastro", "2026-07-14"},
                          {"numero_desvios", "1"}});
     REQUIRE(seedWriter.write(seed, 1, 0, false).rowsWritten == 1);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(sqlite3_exec(db,
                          "UPDATE ssa_table SET numero_desvios='Desvio #1' "
                          "WHERE numero_ssa='202600146'",
@@ -3511,8 +3372,7 @@ TEST_CASE("external import updates legacy deviation text and continues with the 
                                     inlineCell("C2", "Added"), inlineCell("D2", "2026-07-14"),
                                     inlineCell("E2", "sem desvio")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.importExternalFiles({.files = {update, addition}});
 
     // Legacy "Desvio #1" text and the incoming "Desvio #2" label are row labels, not counts:
@@ -3530,8 +3390,7 @@ TEST_CASE("external import updates legacy deviation text and continues with the 
 }
 
 TEST_CASE("external import overwrites spreadsheet metadata with the original file timestamp") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "external";
@@ -3548,14 +3407,12 @@ TEST_CASE("external import overwrites spreadsheet metadata with the original fil
                               inlineCell("C2", "Metadata"), inlineCell("D2", "2026-07-01"),
                               inlineCell("E2", "2026-07-13T13:20:00")}));
     setLocalModificationTime(source, 2026, 7, 13, 10, 15);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.importExternalFiles({.files = {source}});
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "SELECT arquivo_origem FROM ssa_table WHERE numero_ssa='202600501'") ==
             source.filename().string());
     REQUIRE(scalarText(db, "SELECT data_planilha FROM ssa_table WHERE numero_ssa='202600501'") ==
@@ -3569,8 +3426,7 @@ TEST_CASE("import defers a source changed during capture and retries it next run
 #ifdef _WIN32
     SKIP("Windows denies writers while the capture handle is open");
 #else
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const int scenario = GENERATE(0, 1, 2);
     INFO("0=selected staging, 1=incremental capture, 2=full rescan capture: " << scenario);
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
@@ -3579,7 +3435,7 @@ TEST_CASE("import defers a source changed during capture and retries it next run
     const auto dbPath = root / "data" / "ssas.db";
     std::filesystem::create_directories(inputDirectory);
     std::filesystem::create_directories(dbPath.parent_path());
-    ssa::infra::sqlite::SqliteSsaImportWriter::createEmpty(dbPath, importColumns());
+    Writer::createEmpty(dbPath, importColumns());
     {
         ssa::infra::sqlite::SqliteConnection seed(dbPath,
                                                   ssa::infra::sqlite::SqliteOpenMode::ReadWrite);
@@ -3610,8 +3466,7 @@ TEST_CASE("import defers a source changed during capture and retries it next run
     } else {
         synchronization.afterFirstSourceChunkRead = changeDuringRead;
     }
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(
-        inputDirectory, dbPath, importColumns(), true, synchronization);
+    Port port(inputDirectory, dbPath, importColumns(), true, synchronization);
     const auto mode =
         scenario == 2 ? ssa::ports::RescanMode::Full : ssa::ports::RescanMode::Incremental;
     const auto result =
@@ -3630,8 +3485,7 @@ TEST_CASE("import defers a source changed during capture and retries it next run
     REQUIRE(std::filesystem::exists(source));
     REQUIRE(directWorkbookCount(inputDirectory) == (scenario == 0 ? 0 : 1));
     REQUIRE_FALSE(std::filesystem::exists(inputDirectory / "processadas" / "source.xlsx"));
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     REQUIRE(writer.pendingConsolidation().empty());
     {
         ssa::infra::sqlite::SqliteConnection verification(dbPath);
@@ -3656,8 +3510,7 @@ TEST_CASE("import defers a source changed during capture and retries it next run
 
 #ifdef _WIN32
 TEST_CASE("import defers same-size writes through an already open Windows writer") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const bool selected = GENERATE(false, true);
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -3665,7 +3518,7 @@ TEST_CASE("import defers same-size writes through an already open Windows writer
     const auto dbPath = root / "data" / "ssas.db";
     std::filesystem::create_directories(inputDirectory);
     std::filesystem::create_directories(dbPath.parent_path());
-    ssa::infra::sqlite::SqliteSsaImportWriter::createEmpty(dbPath, importColumns());
+    Writer::createEmpty(dbPath, importColumns());
     writeWorkbook(source,
                   row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
                           inlineCell("C1", "Data de emissao")}) +
@@ -3702,8 +3555,7 @@ TEST_CASE("import defers same-size writes through an already open Windows writer
     } else {
         synchronization.afterFirstSourceChunkRead = overwrite;
     }
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(
-        inputDirectory, dbPath, importColumns(), true, synchronization);
+    Port port(inputDirectory, dbPath, importColumns(), true, synchronization);
     const auto result = selected ? port.importExternalFiles({.files = {source}})
                                  : port.rescan({ssa::ports::RescanMode::Incremental});
     INFO(result.diagnostic);
@@ -3722,8 +3574,7 @@ TEST_CASE("import defers same-size writes through an already open Windows writer
 }
 
 TEST_CASE("import defers a workbook locked exclusively and imports it next run") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const int scenario = GENERATE(0, 1, 2);
     INFO("0=selected staging, 1=incremental capture, 2=full rescan capture: " << scenario);
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
@@ -3732,7 +3583,7 @@ TEST_CASE("import defers a workbook locked exclusively and imports it next run")
     const auto dbPath = root / "data" / "ssas.db";
     std::filesystem::create_directories(inputDirectory);
     std::filesystem::create_directories(dbPath.parent_path());
-    ssa::infra::sqlite::SqliteSsaImportWriter::createEmpty(dbPath, importColumns());
+    Writer::createEmpty(dbPath, importColumns());
     writeWorkbook(source,
                   row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
                           inlineCell("C1", "Data de emissao")}) +
@@ -3741,8 +3592,7 @@ TEST_CASE("import defers a workbook locked exclusively and imports it next run")
     const auto mode =
         scenario == 2 ? ssa::ports::RescanMode::Full : ssa::ports::RescanMode::Incremental;
     const auto run = [&] {
-        ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                                  importColumns());
+        Port port(inputDirectory, dbPath, importColumns());
         return scenario == 0 ? port.importExternalFiles({.files = {source}}) : port.rescan({mode});
     };
     {
@@ -3772,8 +3622,7 @@ TEST_CASE("import defers a workbook locked exclusively and imports it next run")
 }
 
 TEST_CASE("import reads an unchanged workbook held open for writing by another process") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     // Excel keeps an open workbook with write access: the verified copy still reads it.
     const int scenario = GENERATE(0, 1);
     const bool selected = scenario != 0;
@@ -3784,7 +3633,7 @@ TEST_CASE("import reads an unchanged workbook held open for writing by another p
     const auto dbPath = root / "data" / "ssas.db";
     std::filesystem::create_directories(inputDirectory);
     std::filesystem::create_directories(dbPath.parent_path());
-    ssa::infra::sqlite::SqliteSsaImportWriter::createEmpty(dbPath, importColumns());
+    Writer::createEmpty(dbPath, importColumns());
     writeWorkbook(source,
                   row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
                           inlineCell("C1", "Data de emissao")}) +
@@ -3799,8 +3648,7 @@ TEST_CASE("import reads an unchanged workbook held open for writing by another p
                     FILE_ATTRIBUTE_NORMAL, nullptr),
         closeWriter);
     REQUIRE(writer.get() != INVALID_HANDLE_VALUE);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = selected ? port.importExternalFiles({.files = {source}})
                                  : port.rescan({ssa::ports::RescanMode::Incremental});
@@ -3815,8 +3663,7 @@ TEST_CASE("import reads an unchanged workbook held open for writing by another p
 }
 #endif
 TEST_CASE("import uses the captured mtime when a workbook is replaced after discovery") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
     // Processed files participate in a full rescan without root consolidation identity checks.
@@ -3825,7 +3672,7 @@ TEST_CASE("import uses the captured mtime when a workbook is replaced after disc
     const auto dbPath = root / "data" / "ssas.db";
     std::filesystem::create_directories(source.parent_path());
     std::filesystem::create_directories(dbPath.parent_path());
-    ssa::infra::sqlite::SqliteSsaImportWriter::createEmpty(dbPath, importColumns());
+    Writer::createEmpty(dbPath, importColumns());
     const auto rows = row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
                               inlineCell("C1", "Data de emissao")}) +
                       row(2, {inlineCell("A2", "202600502"), inlineCell("B2", "Replacement"),
@@ -3843,8 +3690,7 @@ TEST_CASE("import uses the captured mtime when a workbook is replaced after disc
             replaced = true;
         }
     };
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns(), false);
+    Port port(inputDirectory, dbPath, importColumns(), false);
     const auto result = port.rescan(request);
     INFO(result.message);
     INFO(result.diagnostic);
@@ -3867,14 +3713,9 @@ TEST_CASE("import uses the captured mtime when a workbook is replaced after disc
 }
 
 TEST_CASE("rescan materializes the derivadas sheets after the commit as the Python import") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
-    ssa::infra::sqlite::SqliteSsaImportWriter::createEmpty(dbPath, importColumns());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
+    Writer::createEmpty(dbPath, importColumns());
     writeWorkbook(inputDirectory / "Consulta SSA.xlsx",
                   row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
                           inlineCell("C1", "Data de emissao")}) +
@@ -3889,8 +3730,7 @@ TEST_CASE("rescan materializes the derivadas sheets after the commit as the Pyth
                               inlineCell("C2", "N\xC3\xBAmero da SSA")}) +
                       row(3, {inlineCell("A3", "202600602"), inlineCell("B3", "Derivada da"),
                               inlineCell("C3", "202600601")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns(), false);
+    Port port(inputDirectory, dbPath, importColumns(), false);
 
     const auto result = port.rescan({ssa::ports::RescanMode::Full});
 
@@ -3914,8 +3754,7 @@ TEST_CASE("derivadas reports accepted files and keeps sheets in place on first a
     const auto mode = GENERATE(0, 1, 2);
     const auto onlySheets = mode == 2 ? false : GENERATE(false, true);
     CAPTURE(mode, onlySheets);
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto input = root / "docs_entrada";
     const auto external = root / "external";
@@ -3923,7 +3762,7 @@ TEST_CASE("derivadas reports accepted files and keeps sheets in place on first a
     std::filesystem::create_directories(input / "processadas" / "nosurvivor");
     std::filesystem::create_directories(external);
     std::filesystem::create_directories(dbPath.parent_path());
-    ssa::infra::sqlite::SqliteSsaImportWriter::createEmpty(dbPath, importColumns());
+    Writer::createEmpty(dbPath, importColumns());
     const auto source =
         (mode == 1 ? external : input) / "SSAs Derivadas e Relacionadas_01-07-2026.xlsx";
     const auto regular = (mode == 1 ? external : input) / "Consulta SSA.xlsx";
@@ -3938,7 +3777,7 @@ TEST_CASE("derivadas reports accepted files and keeps sheets in place on first a
                   row(1, {inlineCell("A1", "parent_ssa"), inlineCell("B1", "child_ssa")}) +
                       row(2, {inlineCell("A2", "202600601"), inlineCell("B2", "202600602")}) +
                       row(3, {inlineCell("A3", "202600601"), inlineCell("B3", "202600601")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(input, dbPath, importColumns());
+    Port port(input, dbPath, importColumns());
     for (int run = 0; run < 2; ++run) {
         CAPTURE(run);
         const auto result =
@@ -3993,14 +3832,13 @@ TEST_CASE("derivadas reports accepted files and keeps sheets in place on first a
 TEST_CASE("derivadas sync failures report failed files in every import mode") {
     const auto mode = GENERATE(0, 1, 2);
     CAPTURE(mode);
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto input = root / "docs_entrada";
     const auto dbPath = root / "data" / "ssas.db";
     std::filesystem::create_directories(input);
     std::filesystem::create_directories(dbPath.parent_path());
-    ssa::infra::sqlite::SqliteSsaImportWriter::createEmpty(dbPath, importColumns());
+    Writer::createEmpty(dbPath, importColumns());
     const auto source = input / "SSAs Derivadas e Relacionadas_bad.xlsx";
     writeWorkbook(source, row(1, {inlineCell("A1", "other"), inlineCell("B1", "value")}) +
                               row(2, {inlineCell("A2", "a"), inlineCell("B2", "b")}));
@@ -4010,7 +3848,7 @@ TEST_CASE("derivadas sync failures report failed files in every import mode") {
                           inlineCell("C1", "Data de emissao")}) +
                       row(2, {inlineCell("A2", "202600601"), inlineCell("B2", "Parent"),
                               inlineCell("C2", "2026-07-01")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(input, dbPath, importColumns());
+    Port port(input, dbPath, importColumns());
     const auto result = mode == 1 ? port.importExternalFiles({{regular, source}})
                                   : port.rescan({mode == 2 ? ssa::ports::RescanMode::Full
                                                            : ssa::ports::RescanMode::Incremental});
@@ -4029,14 +3867,9 @@ TEST_CASE("derivadas sync failures report failed files in every import mode") {
 }
 
 TEST_CASE("full rescan does not publish when the derivadas sync fails") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
-    ssa::infra::sqlite::SqliteSsaImportWriter::createEmpty(dbPath, importColumns());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
+    Writer::createEmpty(dbPath, importColumns());
     writeWorkbook(inputDirectory / "Consulta SSA.xlsx",
                   row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
                           inlineCell("C1", "Data de emissao")}) +
@@ -4046,8 +3879,7 @@ TEST_CASE("full rescan does not publish when the derivadas sync fails") {
     writeWorkbook(inputDirectory / "SSAs Derivadas e Relacionadas_01-07-2026.xlsx",
                   row(1, {inlineCell("A1", "other"), inlineCell("B1", "value")}) +
                       row(2, {inlineCell("A2", "a"), inlineCell("B2", "b")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns(), false);
+    Port port(inputDirectory, dbPath, importColumns(), false);
 
     const auto result = port.rescan({ssa::ports::RescanMode::Full});
 
@@ -4059,14 +3891,9 @@ TEST_CASE("full rescan does not publish when the derivadas sync fails") {
 }
 
 TEST_CASE("an invalid derivada_de drops only that edge as the Python import") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
-    ssa::infra::sqlite::SqliteSsaImportWriter::createEmpty(dbPath, importColumns());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
+    Writer::createEmpty(dbPath, importColumns());
     const auto ssaRow = [](const int number, const std::string& ssa, const std::string& parent) {
         const auto n = std::to_string(number);
         const auto a = "A" + n;
@@ -4081,8 +3908,7 @@ TEST_CASE("an invalid derivada_de drops only that edge as the Python import") {
                           inlineCell("C1", "Data de emissao"), inlineCell("D1", "Derivada de")}) +
                       ssaRow(2, "202600901", "") + ssaRow(3, "202600902", "202600901") +
                       ssaRow(4, "202600903", "ABC") + ssaRow(5, "202600904", "197912345"));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns(), false);
+    Port port(inputDirectory, dbPath, importColumns(), false);
 
     const auto result = port.rescan({ssa::ports::RescanMode::Full});
 
@@ -4100,8 +3926,7 @@ TEST_CASE("an invalid derivada_de drops only that edge as the Python import") {
 }
 
 TEST_CASE("mixed external import writes one derivadas sync run as the Python round") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto external = root / "external";
     const auto inputDirectory = root / "docs_entrada";
@@ -4109,7 +3934,7 @@ TEST_CASE("mixed external import writes one derivadas sync run as the Python rou
     std::filesystem::create_directories(external);
     std::filesystem::create_directories(inputDirectory);
     std::filesystem::create_directories(dbPath.parent_path());
-    ssa::infra::sqlite::SqliteSsaImportWriter::createEmpty(dbPath, importColumns());
+    Writer::createEmpty(dbPath, importColumns());
     const auto regular = external / "Consulta SSA.xlsx";
     const auto sheet = external / "SSAs Derivadas e Relacionadas_01-07-2026.xlsx";
     writeWorkbook(regular,
@@ -4120,8 +3945,7 @@ TEST_CASE("mixed external import writes one derivadas sync run as the Python rou
     writeWorkbook(sheet,
                   row(1, {inlineCell("A1", "parent_ssa"), inlineCell("B1", "child_ssa")}) +
                       row(2, {inlineCell("A2", "202600701"), inlineCell("B2", "202600702")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns(), false);
+    Port port(inputDirectory, dbPath, importColumns(), false);
 
     const auto result = port.importExternalFiles({{regular, sheet}});
 
@@ -4138,21 +3962,15 @@ TEST_CASE("mixed external import writes one derivadas sync run as the Python rou
 }
 
 TEST_CASE("incremental rescan without files runs the DB-only derivadas sync after a failed run") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
-    ssa::infra::sqlite::SqliteSsaImportWriter::createEmpty(dbPath, importColumns());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
+    Writer::createEmpty(dbPath, importColumns());
     writeWorkbook(inputDirectory / "Consulta SSA.xlsx",
                   row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
                           inlineCell("C1", "Data de emissao")}) +
                       row(2, {inlineCell("A2", "202600801"), inlineCell("B2", "Parent"),
                               inlineCell("C2", "2026-07-01")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns(), false);
+    Port port(inputDirectory, dbPath, importColumns(), false);
     REQUIRE(port.rescan({ssa::ports::RescanMode::Incremental}).ok());
     {
         ssa::infra::sqlite::SqliteConnection connection(
@@ -4178,8 +3996,7 @@ TEST_CASE("incremental rescan without files runs the DB-only derivadas sync afte
 }
 
 TEST_CASE("external import falls back to the original source modification time") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "external";
@@ -4194,14 +4011,12 @@ TEST_CASE("external import falls back to the original source modification time")
                               row(2, {inlineCell("A2", "202600502"), inlineCell("B2", "APV"),
                                       inlineCell("C2", "Mtime"), inlineCell("D2", "2026-07-01")}));
     setLocalModificationTime(source, 2026, 7, 12, 9, 45);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.importExternalFiles({.files = {source}});
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "SELECT arquivo_origem FROM ssa_table WHERE numero_ssa='202600502'") ==
             source.filename().string());
     REQUIRE(scalarText(db, "SELECT data_arquivo_origem FROM ssa_table "
@@ -4249,11 +4064,9 @@ namespace {
 } // namespace
 
 TEST_CASE("import report counts the database SSAs before and after the run") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto pair = writeDailyWorkbooks(tempDir, "");
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(
-        pair.root / "docs_entrada", pair.root / "data" / "ssas.db", importColumns());
+    Port port(pair.root / "docs_entrada", pair.root / "data" / "ssas.db", importColumns());
 
     // No database yet: it held zero SSAs.
     const auto first = port.importExternalFiles({.files = {pair.older}});
@@ -4285,12 +4098,10 @@ TEST_CASE("import report counts the database SSAs before and after the run") {
 }
 
 TEST_CASE("import report does not wait to count SSAs in a locked database") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto pair = writeDailyWorkbooks(tempDir, "");
     const auto dbPath = pair.root / "data" / "ssas.db";
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(pair.root / "docs_entrada", dbPath,
-                                                              importColumns());
+    Port port(pair.root / "docs_entrada", dbPath, importColumns());
     REQUIRE(port.importExternalFiles({.files = {pair.older}}).ok());
 
     // A rollback-journal EXCLUSIVE lock blocks readers too, so the count cannot run.
@@ -4315,13 +4126,11 @@ TEST_CASE("import report does not wait to count SSAs in a locked database") {
 }
 
 TEST_CASE("full rescan reports changes against the database it replaces") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto pair = writeDailyWorkbooks(tempDir, "Second edited");
     const auto inputDirectory = pair.root / "docs_entrada";
     const auto dbPath = pair.root / "data" / "ssas.db";
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     REQUIRE(port.importExternalFiles({.files = {pair.older}}).importSummary->inserts == 3);
 
     // The rebuilt table writes every row again; the report counts what the user would see.
@@ -4357,8 +4166,7 @@ TEST_CASE("full rescan reports changes against the database it replaces") {
 TEST_CASE("P42 import report attributes every SSA to one winning file") {
     const auto mode = GENERATE("external", "full", "incremental");
     INFO(mode);
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto seedDirectory = root / "seed";
     const auto inputDirectory = root / "docs_entrada";
@@ -4415,8 +4223,7 @@ TEST_CASE("P42 import report attributes every SSA to one winning file") {
     const ssa::infra::sqlite::SqliteSsaImportWriter seedWriter(sqliteWriterAccess(), dbPath,
                                                                importColumns());
     REQUIRE(seedWriter.write(seedRows.resolve(), 10, 0, false).rowsInserted == 11);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result =
         std::string_view{mode} == "external"
             ? port.importExternalFiles({.files = sources})
@@ -4466,13 +4273,12 @@ TEST_CASE("P99 rescan sets a damaged workbook aside and publishes the others") {
     const auto damage =
         GENERATE(as<std::string>{}, "not_zip", "empty", "truncated", "sheet_xml", "shared_string");
     INFO(damage);
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto inputDirectory =
         std::filesystem::path{tempDir.path().toStdString()} / "docs_entrada";
     const auto dbPath = inputDirectory.parent_path() / "ssas.db";
     std::filesystem::create_directories(inputDirectory / "processadas");
-    ssa::infra::sqlite::SqliteSsaImportWriter::createEmpty(dbPath, importColumns());
+    Writer::createEmpty(dbPath, importColumns());
     const auto header = row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao"),
                                 inlineCell("C1", "Data de emissao")});
     writeWorkbook(inputDirectory / "a-valid.xlsx",
@@ -4494,8 +4300,7 @@ TEST_CASE("P99 rescan sets a damaged workbook aside and publishes the others") {
     } else {
         writeWorkbook(damaged, R"(<row r="1"><c r="A1" t="s"><v>7</v></c></row>)", 0, "<sst/>");
     }
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({mode});
 
@@ -4516,12 +4321,10 @@ TEST_CASE("P99 rescan sets a damaged workbook aside and publishes the others") {
 }
 
 TEST_CASE("external import counts metadata-only changes as verified rows") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto pair = writeDailyWorkbooks(tempDir);
     const auto dbPath = pair.root / "data" / "ssas.db";
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(pair.root / "docs_entrada", dbPath,
-                                                              importColumns());
+    Port port(pair.root / "docs_entrada", dbPath, importColumns());
 
     const auto first = port.importExternalFiles({.files = {pair.older}});
     REQUIRE(first.status == ssa::ports::WorkflowStatus::Succeeded);
@@ -4549,8 +4352,7 @@ TEST_CASE("external import counts metadata-only changes as verified rows") {
     REQUIRE(second.importSummary->files.front().verified == 3);
     REQUIRE(second.message.find(" updated=0 verified=3 ") != std::string::npos);
 
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, ("SELECT COUNT(*) FROM ssa_table WHERE arquivo_origem='" +
                            pair.newer.filename().string() + "'")
                               .c_str()) == 3);
@@ -4560,12 +4362,10 @@ TEST_CASE("external import counts metadata-only changes as verified rows") {
 }
 
 TEST_CASE("external import keeps a business change counted as updated beside verified rows") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto pair = writeDailyWorkbooks(tempDir, "Second revised");
     const auto dbPath = pair.root / "data" / "ssas.db";
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(pair.root / "docs_entrada", dbPath,
-                                                              importColumns());
+    Port port(pair.root / "docs_entrada", dbPath, importColumns());
 
     REQUIRE(port.importExternalFiles({.files = {pair.older}}).status ==
             ssa::ports::WorkflowStatus::Succeeded);
@@ -4578,8 +4378,7 @@ TEST_CASE("external import keeps a business change counted as updated beside ver
     REQUIRE(second.importSummary->files.front().verified == 2);
     REQUIRE(second.message.find(" updated=1 verified=2 ") != std::string::npos);
 
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "SELECT descricao_ssa FROM ssa_table WHERE numero_ssa='202600602'") ==
             "Second revised");
     REQUIRE(scalarInt(db, ("SELECT COUNT(*) FROM ssa_table WHERE arquivo_origem='" +
@@ -4606,8 +4405,7 @@ TEST_CASE("spreadsheet mapper uses file modification time for both source dates"
 }
 
 TEST_CASE("external imports compare source times within the same day") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "external";
@@ -4627,8 +4425,7 @@ TEST_CASE("external imports compare source times within the same day") {
     writeWorkbook(newer, workbookRows("Newer", "STE"));
     setLocalModificationTime(older, 2026, 7, 14, 13, 30);
     setLocalModificationTime(newer, 2026, 7, 14, 13, 45);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     REQUIRE(port.importExternalFiles({.files = {older}}).status ==
             ssa::ports::WorkflowStatus::Succeeded);
@@ -4637,8 +4434,7 @@ TEST_CASE("external imports compare source times within the same day") {
     REQUIRE(port.importExternalFiles({.files = {older}}).status ==
             ssa::ports::WorkflowStatus::NoChanges);
 
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "SELECT descricao_ssa FROM ssa_table WHERE numero_ssa='202600507'") ==
             "Newer");
     REQUIRE(scalarText(db, "SELECT situacao FROM ssa_table WHERE numero_ssa='202600507'") == "STE");
@@ -4650,8 +4446,7 @@ TEST_CASE("external imports compare source times within the same day") {
 }
 
 TEST_CASE("input staging keeps filename and local modification time separate") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -4749,8 +4544,7 @@ TEST_CASE("spreadsheet mapper rejects exceptional rows without the date column")
 }
 
 TEST_CASE("external import rejects a workbook without the required date column") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "external";
@@ -4763,8 +4557,7 @@ TEST_CASE("external import rejects a workbook without the required date column")
                                   inlineCell("C1", "Descricao da SSA")}) +
                               row(2, {inlineCell("A2", "202600503"), inlineCell("B2", "ASE"),
                                       inlineCell("C2", "Sem coluna de data")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.importExternalFiles({.files = {source}});
 
@@ -4778,8 +4571,7 @@ TEST_CASE("external import rejects a workbook without the required date column")
     REQUIRE(result.importSummary->files.front().reason == "required_columns_missing");
     REQUIRE(std::filesystem::exists(source));
     REQUIRE_FALSE(std::filesystem::exists(inputDirectory / "processadas"));
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND "
                           "name='ssa_table'") == 0);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
@@ -4851,8 +4643,7 @@ TEST_CASE("SSA duplicate resolution rejects conflicting values at the same snaps
 }
 
 TEST_CASE("external import resolves an SSA repeated in one workbook by content") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "external";
@@ -4869,8 +4660,7 @@ TEST_CASE("external import resolves an SSA repeated in one workbook by content")
                     inlineCell("C2", "SECRET_FIRST"), inlineCell("D2", "2026-07-01")}) +
             row(3, {inlineCell("A3", "202600509"), inlineCell("B3", "APV"),
                     inlineCell("C3", "SECRET_SECOND"), inlineCell("D3", "2026-07-01")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.importExternalFiles({.files = {source}});
 
@@ -4883,8 +4673,7 @@ TEST_CASE("external import resolves an SSA repeated in one workbook by content")
     REQUIRE(result.importSummary.has_value());
     REQUIRE(result.importSummary->accepted == 1);
     REQUIRE(result.importSummary->inserts == 1);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
     REQUIRE(scalarText(db, "SELECT descricao_ssa FROM ssa_table WHERE numero_ssa='202600509'") ==
             "SECRET_SECOND");
@@ -4892,8 +4681,7 @@ TEST_CASE("external import resolves an SSA repeated in one workbook by content")
 }
 
 TEST_CASE("external import keeps a malformed related SSA as text as the Python import") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "external";
@@ -4908,8 +4696,7 @@ TEST_CASE("external import keeps a malformed related SSA as text as the Python i
                 inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")}) +
             row(2, {inlineCell("A2", "202600719"), inlineCell("B2", "INVALID-REF"),
                     inlineCell("C2", "Malformed relation"), inlineCell("D2", "2026-07-15")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.importExternalFiles({.files = {source}});
 
@@ -4922,15 +4709,14 @@ TEST_CASE("external import keeps a malformed related SSA as text as the Python i
 }
 
 TEST_CASE("full rescan removes the working copy a killed rescan left next to the database") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = ssa::qt::toFileSystemPath(tempDir.path());
     const auto inputDirectory = root / "docs_entrada";
     const auto dbPath = root / "data" / "ssas.db";
     std::filesystem::create_directories(inputDirectory);
     std::filesystem::create_directories(dbPath.parent_path());
-    ssa::infra::sqlite::SqliteSsaImportWriter::createEmpty(dbPath, importColumns());
+    Writer::createEmpty(dbPath, importColumns());
     writeWorkbook(
         inputDirectory / "source.xlsx",
         row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
@@ -4942,8 +4728,7 @@ TEST_CASE("full rescan removes the working copy a killed rescan left next to the
     std::filesystem::create_directories(abandoned);
     std::filesystem::create_directories(otherDatabase);
     std::ofstream{abandoned / "ssas.db"} << "half copy";
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Full});
 
@@ -4959,8 +4744,7 @@ TEST_CASE("full rescan removes the working copy a killed rescan left next to the
 }
 
 TEST_CASE("rescan recovers a database whose writer died with a hot journal") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = ssa::qt::toFileSystemPath(tempDir.path());
     const auto livePath = root / "live" / "ssas.db";
@@ -4969,7 +4753,7 @@ TEST_CASE("rescan recovers a database whose writer died with a hot journal") {
     std::filesystem::create_directories(livePath.parent_path());
     std::filesystem::create_directories(crashedPath.parent_path());
     std::filesystem::create_directories(inputDirectory);
-    ssa::infra::sqlite::SqliteSsaImportWriter::createEmpty(livePath, importColumns());
+    Writer::createEmpty(livePath, importColumns());
     // A tiny cache spills the open transaction into the database file: copying both files
     // now is what a writer killed before COMMIT leaves behind.
     sqlite3* writer = nullptr;
@@ -4998,8 +4782,7 @@ TEST_CASE("rescan recovers a database whose writer died with a hot journal") {
             SQLITE_OK);
     REQUIRE(sqlite3_extended_errcode(reader) == SQLITE_READONLY_ROLLBACK);
     REQUIRE(sqlite3_close(reader) == SQLITE_OK);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, crashedPath,
-                                                              importColumns());
+    Port port(inputDirectory, crashedPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
@@ -5015,8 +4798,7 @@ TEST_CASE("rescan recovers a database whose writer died with a hot journal") {
 }
 
 TEST_CASE("external import keeps the summary of committed batches when a later batch aborts") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = ssa::qt::toFileSystemPath(tempDir.path());
     const auto sourceDirectory = root / "external";
@@ -5024,11 +4806,10 @@ TEST_CASE("external import keeps the summary of committed batches when a later b
     const auto dbPath = root / "data" / "ssas.db";
     std::filesystem::create_directories(sourceDirectory);
     std::filesystem::create_directories(dbPath.parent_path());
-    ssa::infra::sqlite::SqliteSsaImportWriter::createEmpty(dbPath, importColumns());
+    Writer::createEmpty(dbPath, importColumns());
     // RAISE(ROLLBACK) ends the whole transaction, as SQLite does on a full disk, so the
     // file savepoint is gone when the import tries to roll the file back.
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(sqlite3_exec(db,
                          "CREATE TRIGGER abort_batch BEFORE INSERT ON ssa_table "
                          "WHEN NEW.numero_ssa = '202600999' "
@@ -5052,8 +4833,7 @@ TEST_CASE("external import keeps the summary of committed batches when a later b
                       header + row(2, {inlineCell("A2", number), inlineCell("B2", "APV"),
                                        inlineCell("C2", "Row"), inlineCell("D2", "2026-07-01")}));
     }
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.importExternalFiles({.files = files});
 
@@ -5073,8 +4853,7 @@ TEST_CASE("external import keeps the summary of committed batches when a later b
 }
 
 TEST_CASE("external import leaves no staged copy of an ignored or unapplied workbook") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = ssa::qt::toFileSystemPath(tempDir.path());
     const auto sourceDirectory = root / "external";
@@ -5112,8 +4891,7 @@ TEST_CASE("external import leaves no staged copy of an ignored or unapplied work
                           inlineCell("C1", "Descricao da SSA")}) +
                       row(2, {inlineCell("A2", "202600803"), inlineCell("B2", "APV"),
                               inlineCell("C2", "No date")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     SECTION("an ignored workbook beside an applied one") {
         const auto result = port.importExternalFiles({.files = {valid, unknown}});
@@ -5136,8 +4914,7 @@ TEST_CASE("external import leaves no staged copy of an ignored or unapplied work
 }
 
 TEST_CASE("external import isolates a duplicate conflict and keeps the sibling workbooks") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "external";
@@ -5166,8 +4943,7 @@ TEST_CASE("external import isolates a duplicate conflict and keeps the sibling w
                                    inlineCell("C2", "Sibling"), inlineCell("D2", "2026-07-01")}));
     setLocalModificationTime(first, 2026, 7, 6, 9, 22);
     setLocalModificationTime(conflicting, 2026, 7, 6, 9, 22);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.importExternalFiles({.files = {first, conflicting, sibling}});
 
@@ -5183,8 +4959,7 @@ TEST_CASE("external import isolates a duplicate conflict and keeps the sibling w
     REQUIRE(summary.rejected == 0);
     REQUIRE(summary.failed == 0);
     REQUIRE(summary.inserts == 3); // distinct SSAs: 801 counts once as new
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 3);
     REQUIRE(scalarText(db, "SELECT descricao_ssa FROM ssa_table WHERE numero_ssa = '202600801'") ==
             "Second");
@@ -5192,8 +4967,7 @@ TEST_CASE("external import isolates a duplicate conflict and keeps the sibling w
 }
 
 TEST_CASE("initial data setup publishes nothing when one selected workbook is rejected") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = ssa::qt::toFileSystemPath(tempDir.path());
     const auto sourceDirectory = root / "external";
@@ -5239,8 +5013,7 @@ TEST_CASE("initial data setup publishes nothing when one selected workbook is re
 }
 
 TEST_CASE("initial data setup publishes nothing and reports a private folder it cannot remove") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = ssa::qt::toFileSystemPath(tempDir.path());
     const auto projectRoot = root / "project";
     const auto valid = root / "external" / "A_SSA_06-07-2026_0922AM.xlsx";
@@ -5316,8 +5089,7 @@ namespace {
 } // namespace
 
 TEST_CASE("initial data setup cleans its private folders although a scanner holds a file") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = ssa::qt::toFileSystemPath(tempDir.path());
     const auto source = root / "external" / "A_SSA_06-07-2026_0922AM.xlsx";
     const auto projectRoot = root / "project";
@@ -5358,8 +5130,7 @@ namespace {
 } // namespace
 
 TEST_CASE("initial data setup publishes the database with its processed workbooks") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = ssa::qt::toFileSystemPath(tempDir.path());
     const auto source = root / "external" / "A_SSA_06-07-2026_0922AM.xlsx";
@@ -5458,14 +5229,8 @@ TEST_CASE("initial data setup publishes the database with its processed workbook
 }
 
 TEST_CASE("equal window timestamps in different formats are not a conflict") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     // Real case: two SAM families of the same minute wrote the same instant as ISO text and
     // as dd/mm/yyyy, which rejected the second workbook.
     const auto workbookWithSince = [](const std::string& since) {
@@ -5480,30 +5245,22 @@ TEST_CASE("equal window timestamps in different formats are not a conflict") {
     writeWorkbook(second, workbookWithSince("06/02/2026 14:55:07"));
     setLocalModificationTime(first, 2026, 7, 14, 9, 17);
     setLocalModificationTime(second, 2026, 7, 14, 9, 17);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
     INFO(result.message);
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
     REQUIRE(result.message.find("conflicts=0") != std::string::npos);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "SELECT desde FROM ssa_table WHERE numero_ssa='202208810'") ==
             "2026-02-06 14:55:07");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 TEST_CASE("incremental rescan applies the readable workbook and sets the broken one aside") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     const auto good = inputDirectory / "A_ok.xlsx";
     writeWorkbook(good, row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao"),
                                 inlineCell("C1", "Data Cadastro")}) +
@@ -5513,8 +5270,7 @@ TEST_CASE("incremental rescan applies the readable workbook and sets the broken 
         std::ofstream broken(inputDirectory / "B_broken.xlsx", std::ios::binary | std::ios::trunc);
         broken << "not a zip package";
     }
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
@@ -5537,21 +5293,14 @@ TEST_CASE("incremental rescan applies the readable workbook and sets the broken 
     // The applied one is consolidated; the broken one stays in the input folder.
     REQUIRE_FALSE(std::filesystem::exists(good));
     REQUIRE(std::filesystem::exists(inputDirectory / "B_broken.xlsx"));
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600821'") == 1);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 TEST_CASE("incremental rescan isolates a rejected workbook and applies the remaining files") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     const auto header = row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao"),
                                 inlineCell("C1", "Data Cadastro")});
     // The first two workbooks claim the same snapshot instant for SSA 202600811.
@@ -5570,8 +5319,7 @@ TEST_CASE("incremental rescan isolates a rejected workbook and applies the remai
                                    inlineCell("C2", "2026-07-14")}));
     setLocalModificationTime(first, 2026, 7, 14, 13, 45);
     setLocalModificationTime(conflicting, 2026, 7, 14, 13, 45);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
@@ -5583,8 +5331,7 @@ TEST_CASE("incremental rescan isolates a rejected workbook and applies the remai
     REQUIRE(summary.files.size() == 3);
     REQUIRE(summary.rejected == 0);
     REQUIRE(summary.inserts == 3);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 3);
     REQUIRE(scalarText(db, "SELECT descricao_ssa FROM ssa_table WHERE numero_ssa = '202600811'") ==
             "Second");
@@ -5592,8 +5339,7 @@ TEST_CASE("incremental rescan isolates a rejected workbook and applies the remai
 }
 
 TEST_CASE("external import rejects only the sibling that repeats an equal snapshot") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "external";
@@ -5613,8 +5359,7 @@ TEST_CASE("external import rejects only the sibling that repeats an equal snapsh
     writeWorkbook(second, workbookRows("SECOND_FILE"));
     setLocalModificationTime(first, 2026, 7, 14, 13, 45);
     setLocalModificationTime(second, 2026, 7, 14, 13, 45);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.importExternalFiles({.files = {first, second}});
 
@@ -5626,8 +5371,7 @@ TEST_CASE("external import rejects only the sibling that repeats an equal snapsh
     REQUIRE(result.importSummary.has_value());
     REQUIRE(result.importSummary->accepted == 2);
     REQUIRE(result.importSummary->rejected == 0);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
     REQUIRE(scalarText(db, "SELECT descricao_ssa FROM ssa_table WHERE numero_ssa = '202600510'") ==
             "SECOND_FILE");
@@ -5635,25 +5379,17 @@ TEST_CASE("external import rejects only the sibling that repeats an equal snapsh
 }
 
 TEST_CASE("incremental rescan preserves an unrecognized workbook without moving it") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     const auto workbook = inputDirectory / "unknown.xlsx";
     writeWorkbook(workbook, row(1, {inlineCell("A1", "Unknown A"), inlineCell("B1", "Unknown B"),
                                     inlineCell("C1", "Unknown C")}));
 
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows previous;
     previous.rows.push_back({{"numero_ssa", "202600130"}, {"descricao_ssa", "Existing"}});
     REQUIRE(writer.write(previous, 1, 0, false).rowsWritten == 1);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
@@ -5661,8 +5397,7 @@ TEST_CASE("incremental rescan preserves an unrecognized workbook without moving 
     REQUIRE(result.message.find("no_valid_rows") != std::string::npos);
     REQUIRE(std::filesystem::exists(workbook));
     REQUIRE_FALSE(std::filesystem::exists(inputDirectory / "processadas"));
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600130'") == 1);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
@@ -5696,17 +5431,10 @@ TEST_CASE("spreadsheet mapper drops only invalid numbers and keeps missing dates
 }
 
 TEST_CASE("spreadsheet workflow keeps deadline status textual and updates existing SSA") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
 
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
-
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows previous;
     previous.rows.push_back({{"numero_ssa", "202600777"},
                              {"situacao", "APV"},
@@ -5725,16 +5453,14 @@ TEST_CASE("spreadsheet workflow keeps deadline status textual and updates existi
                     inlineCell("C2", "Updated description"), inlineCell("D2", "2026-07-02"),
                     inlineCell("E2", "Dentro do Prazo"), inlineCell("F2", "2026-07-31")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
     REQUIRE(result.ok());
     REQUIRE(result.message.find("invalid_rows=0") != std::string::npos);
     REQUIRE(result.message.find("invalid_number=0") != std::string::npos);
 
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "SELECT status_execucao_prazo FROM ssa_table "
                            "WHERE numero_ssa='202600777'") == "Dentro do Prazo");
     REQUIRE(scalarText(db, "SELECT data_limite FROM ssa_table "
@@ -5763,14 +5489,8 @@ TEST_CASE("spreadsheet mapper ignores continuation-only waiting rows") {
 }
 
 TEST_CASE("spreadsheet workflow reports invalid row causes without cell content") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     const auto workbook = inputDirectory / "rows.xlsx";
     writeWorkbook(
         workbook,
@@ -5780,8 +5500,7 @@ TEST_CASE("spreadsheet workflow reports invalid row causes without cell content"
                     inlineCell("C2", "SECRET_ROW_PAYLOAD"), inlineCell("D2", "not-a-date")}) +
             row(3, {inlineCell("A3", "202600511"), inlineCell("B3", "APV"),
                     inlineCell("C3", "Valid"), inlineCell("D3", "2026-07-01")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
@@ -5800,11 +5519,9 @@ TEST_CASE("spreadsheet workflow reports invalid row causes without cell content"
 }
 
 TEST_CASE("sqlite import counts one category per distinct SSA per session") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     const auto rowAt = [](const std::string& day, const std::string& description) {
         return ssa::infra::importing::SsaImportRow{{"numero_ssa", "202600141"},
                                                    {"descricao_ssa", description},
@@ -5876,12 +5593,10 @@ TEST_CASE("sqlite import counts one category per distinct SSA per session") {
 }
 
 TEST_CASE("sqlite incremental import never overwrites a terminal row") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows previous;
     previous.rows.push_back({{"numero_ssa", "202600131"},
                              {"descricao_ssa", "Existing"},
@@ -5908,8 +5623,7 @@ TEST_CASE("sqlite incremental import never overwrites a terminal row") {
     REQUIRE(summary.rowsWritten == 1);
     REQUIRE(summary.rowsUpdated == 1);
     REQUIRE(summary.openAfterTerminalRows == 1);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "SELECT descricao_ssa FROM ssa_table WHERE numero_ssa='202600131'") ==
             "Regressed");
     REQUIRE(scalarText(db, "SELECT setor_executor FROM ssa_table WHERE numero_ssa='202600131'") ==
@@ -5961,11 +5675,9 @@ namespace {
 } // namespace
 
 TEST_CASE("slice 4 a stored terminal row receives the fields of a newer open row") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     REQUIRE(
         writer
             .write(fileRows(ssaRow("STE", "2026-05-01", {{"setor_executor", "MEL1"}}), "t.xlsx"), 1,
@@ -5981,8 +5693,7 @@ TEST_CASE("slice 4 a stored terminal row receives the fields of a newer open row
     REQUIRE(summary.rowsWritten == 1);
     REQUIRE(summary.rowsUpdated == 1);
     REQUIRE(summary.openAfterTerminalRows == 1);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "SELECT situacao FROM ssa_table") == "STE");
     REQUIRE(scalarText(db, "SELECT substr(data_planilha,1,10) FROM ssa_table") == "2026-05-01");
     REQUIRE(scalarText(db, "SELECT substr(prazo_limite,1,10) FROM ssa_table") == "2026-05-30");
@@ -6003,8 +5714,7 @@ TEST_CASE("slice 4 three files with crossed dates give the same stored row in an
         QTemporaryDir tempDir;
         REQUIRE(tempDir.isValid());
         const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-        const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                               importColumns());
+        const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
         for (const auto index : order) {
             writer.write(fileRows(files[index].first, files[index].second), 1, 0, false);
         }
@@ -6024,11 +5734,9 @@ TEST_CASE("slice 4 a newer file with the same value keeps its rank for the next 
         std::pair{ssaRow("ADM", "2026-07-05", {{"prazo_limite", "2026-08-01"}}), "b.xlsx"},
         std::pair{ssaRow("ADM", "2026-07-04", {{"prazo_limite", "2026-09-01"}}), "c.xlsx"},
     };
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     for (const auto& [row, source] : files) {
         writer.write(fileRows(row, source), 1, 0, false);
     }
@@ -6069,8 +5777,7 @@ TEST_CASE("slice 4 one run and separate runs through the resolver give the same 
         QTemporaryDir tempDir;
         REQUIRE(tempDir.isValid());
         const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-        const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                               importColumns());
+        const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
         std::vector<ssa::infra::importing::SsaImportBatch> batches;
         for (const auto index : order) {
             batches.push_back(batchOf(files[index]));
@@ -6096,11 +5803,9 @@ TEST_CASE("slice 4 one run and separate runs through the resolver give the same 
 }
 
 TEST_CASE("slice 4 a newer file that only moves the owner is counted as verified, then unchanged") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     REQUIRE(writer
                 .write(fileRows(ssaRow("ADM", "2026-07-03", {{"prazo_limite", "2026-08-01"}}), "a"),
                        1, 0, false)
@@ -6118,11 +5823,9 @@ TEST_CASE("slice 4 a newer file that only moves the owner is counted as verified
 }
 
 TEST_CASE("slice 4 the savepoint of a file takes the first campos_rank column back with it") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     const auto rows = fileRows(ssaRow("ADM", "2026-07-03"), "a");
     auto session = writer.startSession(false);
     session.beginFile();
@@ -6133,8 +5836,7 @@ TEST_CASE("slice 4 the savepoint of a file takes the first campos_rank column ba
     session.commitFile();
     REQUIRE(session.finish().rowsWritten == 1);
 
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM pragma_table_info('ssa_table') "
                           "WHERE name='campos_rank'") == 1);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE campos_rank LIKE 'v1%'") == 1);
@@ -6143,11 +5845,9 @@ TEST_CASE("slice 4 the savepoint of a file takes the first campos_rank column ba
 
 TEST_CASE("slice 4 an incremental import refuses a damaged rank and takes a missing or stale one "
           "as a single observation") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     REQUIRE(
         writer.write(fileRows(ssaRow("ADM", "2026-05-01"), "a.xlsx"), 1, 0, false).rowsWritten ==
         1);
@@ -6182,11 +5882,9 @@ TEST_CASE("slice 4 an incremental import refuses a damaged rank and takes a miss
 }
 
 TEST_CASE("slice 4 a refused row rolls back the rows of the same run written before it") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     auto first = ssaRow("ADM", "2026-05-01");
     auto second = ssaRow("ADM", "2026-05-01");
     second["numero_ssa"] = "202600132";
@@ -6196,8 +5894,7 @@ TEST_CASE("slice 4 a refused row rolls back the rows of the same run written bef
         both.fieldOwners.push_back(ssa::domain::SsaFieldRanks::ownersOfRow(*row));
     }
     REQUIRE(writer.write(both, 1, 0, false).rowsWritten == 2);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(sqlite3_exec(db, "UPDATE ssa_table SET campos_rank = 'v9' WHERE numero_ssa='202600132'",
                          nullptr, nullptr, nullptr) == SQLITE_OK);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
@@ -6216,14 +5913,8 @@ TEST_CASE("slice 4 a refused row rolls back the rows of the same run written bef
 }
 
 TEST_CASE("incremental no-op reports a successful non-mutating outcome") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     const auto workbook = inputDirectory / "same.xlsx";
     writeWorkbook(
         workbook,
@@ -6233,8 +5924,7 @@ TEST_CASE("incremental no-op reports a successful non-mutating outcome") {
                     inlineCell("C2", "Unchanged"), inlineCell("D2", "2026-07-01")}));
     setLocalModificationTime(workbook, 2026, 7, 14, 12, 0);
 
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows previous;
     previous.rows.push_back({{"numero_ssa", "202600132"},
                              {"situacao", "ASE"},
@@ -6244,8 +5934,7 @@ TEST_CASE("incremental no-op reports a successful non-mutating outcome") {
                              {"data_arquivo_origem", "2026-07-14 12:00:00"},
                              {"data_planilha", "2026-07-14T12:00:00"}});
     REQUIRE(writer.write(previous, 1, 0, false).rowsWritten == 1);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
@@ -6258,8 +5947,7 @@ TEST_CASE("incremental no-op reports a successful non-mutating outcome") {
 }
 
 TEST_CASE("incremental rescan rejects an empty recognized workbook and preserves its source") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -6271,8 +5959,7 @@ TEST_CASE("incremental rescan rejects an empty recognized workbook and preserves
                   row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
                           inlineCell("C1", "Data de emissao")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Rejected);
@@ -6283,14 +5970,8 @@ TEST_CASE("incremental rescan rejects an empty recognized workbook and preserves
 }
 
 TEST_CASE("incremental no-op reports success when post commit consolidation is interrupted") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     const auto workbook = inputDirectory / "same.xlsx";
     writeWorkbook(
         workbook,
@@ -6301,8 +5982,7 @@ TEST_CASE("incremental no-op reports success when post commit consolidation is i
     setLocalModificationTime(workbook, 2026, 7, 14, 12, 0);
     createSparseFile(inputDirectory / "processadas", 1);
 
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows previous;
     previous.rows.push_back({{"numero_ssa", "202600216"},
                              {"situacao", "ASE"},
@@ -6312,8 +5992,7 @@ TEST_CASE("incremental no-op reports success when post commit consolidation is i
                              {"data_arquivo_origem", "2026-07-14 12:00:00"},
                              {"data_planilha", "2026-07-14T12:00:00"}});
     REQUIRE(writer.write(previous, 1, 0, false).rowsWritten == 1);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
@@ -6328,12 +6007,10 @@ TEST_CASE("incremental no-op reports success when post commit consolidation is i
 }
 
 TEST_CASE("sqlite writer maintains an indexed derived count summary") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "summary.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows rows;
     rows.rows = {
         {{"numero_ssa", "202600600"},
@@ -6353,8 +6030,7 @@ TEST_CASE("sqlite writer maintains an indexed derived count summary") {
     };
     REQUIRE(writer.write(rows, 1, 0, false).rowsWritten == 3);
 
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT qtd_derivadas FROM ssa_table_derived_counts WHERE "
                           "parent_ssa='202600600'") == 2);
     REQUIRE(sqlite3_exec(db,
@@ -6399,14 +6075,8 @@ TEST_CASE("sqlite writer maintains an indexed derived count summary") {
 }
 
 TEST_CASE("incremental summary reports transactional legacy normalization separately from file") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     const auto workbook = inputDirectory / "same-normalized.xlsx";
     writeWorkbook(
         workbook,
@@ -6416,8 +6086,7 @@ TEST_CASE("incremental summary reports transactional legacy normalization separa
                     inlineCell("C2", "Unchanged"), inlineCell("D2", "2026-07-01")}));
     setLocalModificationTime(workbook, 2026, 7, 14, 12, 0);
 
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows previous;
     previous.rows.push_back({{"numero_ssa", "202600526"},
                              {"situacao", "ASE"},
@@ -6427,16 +6096,14 @@ TEST_CASE("incremental summary reports transactional legacy normalization separa
                              {"data_arquivo_origem", "2026-07-14 12:00:00"},
                              {"data_planilha", "2026-07-14T12:00:00"}});
     REQUIRE(writer.write(previous, 1, 0, false).rowsWritten == 1);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(sqlite3_exec(db,
                          "UPDATE ssa_table SET numero_ssa='2026-00526.0' WHERE "
                          "numero_ssa='202600526'",
                          nullptr, nullptr, nullptr) == SQLITE_OK);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
@@ -6449,12 +6116,10 @@ TEST_CASE("incremental summary reports transactional legacy normalization separa
 }
 
 TEST_CASE("sqlite import normalizes legacy dates only when the SSA row is touched") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows seed;
     seed.rows.push_back({{"numero_ssa", "202600527"},
                          {"situacao", "APV"},
@@ -6463,8 +6128,7 @@ TEST_CASE("sqlite import normalizes legacy dates only when the SSA row is touche
                          {"data_planilha", "2026-07-15"}});
     REQUIRE(writer.write(seed, 1, 0, false).rowsWritten == 1);
 
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(sqlite3_exec(db,
                          "UPDATE ssa_table SET data_cadastro='21/10/2025 11:10:36' "
                          "WHERE numero_ssa='202600527'",
@@ -6486,11 +6150,9 @@ TEST_CASE("sqlite import normalizes legacy dates only when the SSA row is touche
 
 TEST_CASE("sqlite upsert dates normalize mapper direct and legacy values with zero-write replay") {
     using namespace ssa::infra::importing;
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     SpreadsheetTable table;
     table.sourcePath = "dates.xlsx";
     table.rows = {{"numero_ssa", "descricao_ssa", "data_cadastro", "executado",
@@ -6504,8 +6166,7 @@ TEST_CASE("sqlite upsert dates normalize mapper direct and legacy values with ze
     REQUIRE(writer.write(incoming, 1, 0, false).rowsWritten == 1);
     REQUIRE(writer.write(incoming, 1, 0, false).rowsWritten == 0);
 
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "SELECT data_cadastro FROM ssa_table") == "2025-07-14 15:43:12");
     REQUIRE(scalarText(db, "SELECT executado FROM ssa_table") == "2022-02-11 14:57:56");
     REQUIRE(scalarText(db, "SELECT instalacao_estimada FROM ssa_table") == "2025-07-14 00:00:00");
@@ -6541,17 +6202,14 @@ TEST_CASE("sqlite upsert dates normalize mapper direct and legacy values with ze
 }
 
 TEST_CASE("sqlite import rejects duplicate existing SSA numbers before mutation") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows legacyRow;
     legacyRow.rows.push_back({{"numero_ssa", "202600133"}, {"descricao_ssa", "First"}});
     REQUIRE(writer.write(legacyRow, 1, 0, false).rowsWritten == 1);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(sqlite3_exec(db, "DROP INDEX ux_ssa_table_numero_ssa", nullptr, nullptr, nullptr) ==
             SQLITE_OK);
     REQUIRE(sqlite3_exec(
@@ -6572,12 +6230,10 @@ TEST_CASE("sqlite import rejects duplicate existing SSA numbers before mutation"
 }
 
 TEST_CASE("sqlite import rejects invalid integer values before mutation") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows seed;
     seed.rows.push_back({{"numero_ssa", "202600134"}, {"descricao_ssa", "Existing"}});
     REQUIRE(writer.write(seed, 1, 0, false).rowsWritten == 1);
@@ -6587,8 +6243,7 @@ TEST_CASE("sqlite import rejects invalid integer values before mutation") {
                              {"semana_cadastro", "not-an-integer"}});
 
     REQUIRE_THROWS(writer.write(incoming, 1, 0, false));
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
     REQUIRE(scalarText(db, "SELECT descricao_ssa FROM ssa_table WHERE numero_ssa='202600134'") ==
             "Existing");
@@ -6596,12 +6251,10 @@ TEST_CASE("sqlite import rejects invalid integer values before mutation") {
 }
 
 TEST_CASE("sqlite import repairs invalid legacy optional integers while updating a valid row") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows seed;
     seed.rows.push_back({{"numero_ssa", "202600146"},
                          {"descricao_ssa", "Existing"},
@@ -6609,8 +6262,7 @@ TEST_CASE("sqlite import repairs invalid legacy optional integers while updating
                          {"numero_desvios", "2"}});
     REQUIRE(writer.write(seed, 1, 0, false).rowsWritten == 1);
 
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(sqlite3_exec(db,
                          "UPDATE ssa_table SET numero_desvios='Desvio #1' "
                          "WHERE numero_ssa='202600146'",
@@ -6631,12 +6283,10 @@ TEST_CASE("sqlite import repairs invalid legacy optional integers while updating
 }
 
 TEST_CASE("sqlite import normalizes raw deviation values before binding") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows incoming;
     incoming.rows = {{{"numero_ssa", "202600149"},
                       {"descricao_ssa", "Excel numeric deviation"},
@@ -6648,8 +6298,7 @@ TEST_CASE("sqlite import normalizes raw deviation values before binding") {
     const auto result = writer.write(incoming, 1, 0, false);
 
     REQUIRE(result.rowsInserted == 2);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT numero_desvios FROM ssa_table WHERE numero_ssa='202600149'") ==
             2);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600150' "
@@ -6658,12 +6307,10 @@ TEST_CASE("sqlite import normalizes raw deviation values before binding") {
 }
 
 TEST_CASE("sqlite import keeps invalid legacy non-deviation integers fail-closed") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows seed;
     seed.rows.push_back({{"numero_ssa", "202600148"},
                          {"descricao_ssa", "Legacy week"},
@@ -6671,8 +6318,7 @@ TEST_CASE("sqlite import keeps invalid legacy non-deviation integers fail-closed
                          {"semana_programada", "202628"}});
     REQUIRE(writer.write(seed, 1, 0, false).rowsWritten == 1);
 
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(sqlite3_exec(db,
                          "UPDATE ssa_table SET semana_programada='invalid' "
                          "WHERE numero_ssa='202600148'",
@@ -6691,18 +6337,15 @@ TEST_CASE("sqlite import keeps invalid legacy non-deviation integers fail-closed
 }
 
 TEST_CASE("sqlite import rejects semantic SSA collisions before mutation") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows legacy;
     legacy.rows = {{{"numero_ssa", "202600512"}, {"descricao_ssa", "First"}},
                    {{"numero_ssa", "202600599"}, {"descricao_ssa", "Second"}}};
     REQUIRE(writer.write(legacy, 1, 0, false).rowsWritten == 2);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(sqlite3_exec(db,
                          "UPDATE ssa_table SET numero_ssa='2026-00512' WHERE "
                          "descricao_ssa='First'",
@@ -6736,12 +6379,10 @@ TEST_CASE("sqlite import rejects semantic SSA collisions before mutation") {
 }
 
 TEST_CASE("sqlite import normalizes unique legacy SSA values transactionally") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows legacy;
     legacy.rows = {{{"numero_ssa", "202600514"}, {"descricao_ssa", "Legacy"}},
                    {{"numero_ssa", "202600515"},
@@ -6749,8 +6390,7 @@ TEST_CASE("sqlite import normalizes unique legacy SSA values transactionally") {
                     {"derivada_de", "202600514"},
                     {"numero_ssa_relacionada_1", "202600514"}}};
     REQUIRE(writer.write(legacy, 1, 0, false).rowsWritten == 2);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(sqlite3_exec(db,
                          "UPDATE ssa_table SET numero_ssa='2026-00514.0' WHERE "
                          "numero_ssa='202600514'",
@@ -6779,18 +6419,15 @@ TEST_CASE("sqlite import normalizes unique legacy SSA values transactionally") {
 }
 
 TEST_CASE("sqlite import keeps a canonical second session on the dirty-index fast path") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows seed;
     seed.rows.push_back({{"numero_ssa", "202600610"}, {"descricao_ssa", "Canonical"}});
     REQUIRE(writer.write(seed, 1, 0, false).rowsWritten == 1);
 
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "SELECT sql FROM sqlite_master WHERE "
                            "name='ux_ssa_table_numero_ssa'") == kFullUniqueSsaIndexSql);
     REQUIRE(scalarInt(db, "SELECT partial FROM pragma_index_list('ssa_table') WHERE "
@@ -6841,12 +6478,10 @@ TEST_CASE("sqlite import keeps a canonical second session on the dirty-index fas
 }
 
 TEST_CASE("sqlite import writer keeps the status-last expression index across replacement") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows initial;
     initial.rows = {
         {{"numero_ssa", "202600710"}, {"descricao_ssa", "Approved"}, {"situacao", "APV"}},
@@ -6873,8 +6508,7 @@ TEST_CASE("sqlite import writer keeps the status-last expression index across re
     };
     verifyStatusLastIndex();
 
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(sqlite3_exec(db, "DROP INDEX idx_ssa_table_status_last_numero_ssa_desc", nullptr,
                          nullptr, nullptr) == SQLITE_OK);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
@@ -6891,12 +6525,10 @@ TEST_CASE("sqlite import writer keeps the status-last expression index across re
 }
 
 TEST_CASE("sqlite import writer creates the status-last index for a legacy custom table") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(sqlite3_exec(db,
                          "CREATE TABLE ssa_custom (numero_ssa TEXT, descricao_ssa TEXT, "
                          "situacao TEXT)",
@@ -6905,8 +6537,7 @@ TEST_CASE("sqlite import writer creates the status-last index for a legacy custo
 
     const std::vector<ssa::domain::ColumnDef> columns{
         {.key = "numero_ssa"}, {.key = "descricao_ssa"}, {.key = "situacao"}};
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath, columns,
-                                                           "ssa_custom");
+    const Writer writer(sqliteWriterAccess(), dbPath, columns, "ssa_custom");
     ssa::infra::importing::ResolvedSsaImportRows incoming;
     incoming.rows.push_back(
         {{"numero_ssa", "202600714"}, {"descricao_ssa", "Legacy custom"}, {"situacao", "APV"}});
@@ -6922,12 +6553,10 @@ TEST_CASE("sqlite import writer creates the status-last index for a legacy custo
 }
 
 TEST_CASE("sqlite import writer preserves a status-last index owned by another table") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(sqlite3_exec(db,
                          "CREATE TABLE ssa_custom (numero_ssa TEXT, descricao_ssa TEXT, "
                          "situacao TEXT)",
@@ -6942,8 +6571,7 @@ TEST_CASE("sqlite import writer preserves a status-last index owned by another t
 
     const std::vector<ssa::domain::ColumnDef> columns{
         {.key = "numero_ssa"}, {.key = "descricao_ssa"}, {.key = "situacao"}};
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath, columns,
-                                                           "ssa_custom");
+    const Writer writer(sqliteWriterAccess(), dbPath, columns, "ssa_custom");
     ssa::infra::importing::ResolvedSsaImportRows incoming;
     incoming.rows.push_back(
         {{"numero_ssa", "202600715"}, {"descricao_ssa", "Collision"}, {"situacao", "APV"}});
@@ -6956,20 +6584,17 @@ TEST_CASE("sqlite import writer preserves a status-last index owned by another t
 }
 
 TEST_CASE("sqlite import coalesces identity indexes for a custom table name") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
     const std::vector<ssa::domain::ColumnDef> columns{{.key = "numero_ssa"},
                                                       {.key = "descricao_ssa"}};
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath, columns,
-                                                           "ssa_custom");
+    const Writer writer(sqliteWriterAccess(), dbPath, columns, "ssa_custom");
     ssa::infra::importing::ResolvedSsaImportRows seed;
     seed.rows.push_back({{"numero_ssa", "202600642"}, {"descricao_ssa", "Custom"}});
     REQUIRE(writer.write(seed, 1, 0, false).rowsWritten == 1);
 
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "SELECT sql FROM sqlite_master WHERE "
                            "name='ux_ssa_custom_numero_ssa'") ==
             "CREATE UNIQUE INDEX \"ux_ssa_custom_numero_ssa\" ON \"ssa_custom\" "
@@ -6983,18 +6608,15 @@ TEST_CASE("sqlite import coalesces identity indexes for a custom table name") {
 }
 
 TEST_CASE("sqlite import upgrades partial unique and redundant legacy indexes") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows seed;
     seed.rows.push_back({{"numero_ssa", "202600640"}, {"descricao_ssa", "Canonical"}});
     REQUIRE(writer.write(seed, 1, 0, false).rowsWritten == 1);
 
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(sqlite3_exec(db, "DROP INDEX idx_ssa_table_import_dirty_canonical", nullptr, nullptr,
                          nullptr) == SQLITE_OK);
     REQUIRE(sqlite3_exec(db, "DROP INDEX ux_ssa_table_numero_ssa", nullptr, nullptr, nullptr) ==
@@ -7037,17 +6659,14 @@ TEST_CASE("sqlite import upgrades partial unique and redundant legacy indexes") 
 }
 
 TEST_CASE("sqlite import detects external noncanonical identities through dirty indexes") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows seed;
     seed.rows.push_back({{"numero_ssa", "202600612"}, {"descricao_ssa", "Legacy"}});
     REQUIRE(writer.write(seed, 1, 0, false).rowsWritten == 1);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(sqlite3_exec(db,
                          "UPDATE ssa_table SET numero_ssa='2026-00612.0' WHERE "
                          "numero_ssa='202600612'",
@@ -7065,18 +6684,15 @@ TEST_CASE("sqlite import detects external noncanonical identities through dirty 
 }
 
 TEST_CASE("sqlite import converts an external nine-digit BLOB identity to TEXT") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows seed;
     seed.rows.push_back({{"numero_ssa", "202600660"}, {"descricao_ssa", "External blob"}});
     REQUIRE(writer.write(seed, 1, 0, false).rowsWritten == 1);
 
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     const std::string externalIdentity{"202600661"};
     executeBoundBytes(db, "UPDATE ssa_table SET numero_ssa=? WHERE descricao_ssa='External blob'",
                       externalIdentity, true);
@@ -7101,19 +6717,16 @@ TEST_CASE("sqlite import converts an external nine-digit BLOB identity to TEXT")
 }
 
 TEST_CASE("sqlite import rejects an external BLOB identity duplicating TEXT") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows seed;
     seed.rows = {{{"numero_ssa", "202600670"}, {"descricao_ssa", "Text identity"}},
                  {{"numero_ssa", "202600671"}, {"descricao_ssa", "Blob identity"}}};
     REQUIRE(writer.write(seed, 1, 0, false).rowsWritten == 2);
 
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     const std::string duplicateIdentity{"202600670"};
     executeBoundBytes(db, "UPDATE ssa_table SET numero_ssa=? WHERE descricao_ssa='Blob identity'",
                       duplicateIdentity, true);
@@ -7159,8 +6772,7 @@ TEST_CASE("sqlite import fails closed for embedded-NUL identities and references
             REQUIRE(tempDir.isValid());
 
             const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-            const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                                   importColumns());
+            const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
             ssa::infra::importing::ResolvedSsaImportRows seed;
             if (testCase.identity) {
                 seed.rows.push_back({{"numero_ssa", "202600681"}, {"descricao_ssa", "Target"}});
@@ -7218,18 +6830,15 @@ TEST_CASE("sqlite import fails closed for embedded-NUL identities and references
 }
 
 TEST_CASE("sqlite import fails closed for external null and empty identities") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows seed;
     seed.rows.push_back({{"numero_ssa", "202600650"}, {"descricao_ssa", "Existing"}});
     REQUIRE(writer.write(seed, 1, 0, false).rowsWritten == 1);
 
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(sqlite3_exec(db, "UPDATE ssa_table SET numero_ssa=NULL", nullptr, nullptr, nullptr) ==
             SQLITE_OK);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
@@ -7253,8 +6862,7 @@ TEST_CASE("sqlite import fails closed for external null and empty identities") {
 }
 
 TEST_CASE("sqlite import detects external noncanonical references through dirty indexes") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
     const auto allColumns = importColumns();
@@ -7269,8 +6877,7 @@ TEST_CASE("sqlite import detects external noncanonical references through dirty 
         }
     }
     REQUIRE(customColumns.size() == 4);
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           std::move(customColumns));
+    const Writer writer(sqliteWriterAccess(), dbPath, std::move(customColumns));
     ssa::infra::importing::ResolvedSsaImportRows seed;
     seed.rows = {{{"numero_ssa", "202600614"}, {"descricao_ssa", "Parent"}},
                  {{"numero_ssa", "202600615"},
@@ -7278,8 +6885,7 @@ TEST_CASE("sqlite import detects external noncanonical references through dirty 
                   {"derivada_de", "202600614"},
                   {"numero_ssa_relacionada_2", "202600614"}}};
     REQUIRE(writer.write(seed, 1, 0, false).rowsWritten == 2);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(sqlite3_exec(db,
                          "UPDATE ssa_table SET numero_ssa='2026-00614.0', derivada_de='   ' "
                          "WHERE numero_ssa='202600614'",
@@ -7318,20 +6924,17 @@ TEST_CASE("sqlite import detects external noncanonical references through dirty 
 }
 
 TEST_CASE("sqlite import normalizes an isolated whitespace-only reference") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows seed;
     seed.rows = {
         {{"numero_ssa", "202600630"}, {"descricao_ssa", "Parent"}},
         {{"numero_ssa", "202600631"}, {"descricao_ssa", "Child"}, {"derivada_de", "202600630"}}};
     REQUIRE(writer.write(seed, 1, 0, false).rowsWritten == 2);
 
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(sqlite3_exec(db,
                          "UPDATE ssa_table SET derivada_de='   ' WHERE "
                          "numero_ssa='202600631'",
@@ -7349,20 +6952,17 @@ TEST_CASE("sqlite import normalizes an isolated whitespace-only reference") {
 }
 
 TEST_CASE("sqlite import rejects a non-digit nine-character external reference") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows seed;
     seed.rows = {
         {{"numero_ssa", "202600633"}, {"descricao_ssa", "Parent"}},
         {{"numero_ssa", "202600634"}, {"descricao_ssa", "Child"}, {"derivada_de", "202600633"}}};
     REQUIRE(writer.write(seed, 1, 0, false).rowsWritten == 2);
 
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(sqlite3_exec(db,
                          "UPDATE ssa_table SET derivada_de='20260063X' WHERE "
                          "numero_ssa='202600634'",
@@ -7381,19 +6981,16 @@ TEST_CASE("sqlite import rejects a non-digit nine-character external reference")
 }
 
 TEST_CASE("sqlite import replaces an adulterated dirty ledger before trusting it") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows seed;
     seed.rows = {
         {{"numero_ssa", "202600617"}, {"descricao_ssa", "Parent"}},
         {{"numero_ssa", "202600618"}, {"descricao_ssa", "Child"}, {"derivada_de", "202600617"}}};
     REQUIRE(writer.write(seed, 1, 0, false).rowsWritten == 2);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(sqlite3_exec(db, "DROP INDEX idx_ssa_table_import_dirty_canonical", nullptr, nullptr,
                          nullptr) == SQLITE_OK);
     REQUIRE(sqlite3_exec(db,
@@ -7421,18 +7018,15 @@ TEST_CASE("sqlite import replaces an adulterated dirty ledger before trusting it
 }
 
 TEST_CASE("sqlite import normalizes before replacing an incorrect unique index") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows seed;
     seed.rows = {{{"numero_ssa", "202600619"}, {"descricao_ssa", "First"}},
                  {{"numero_ssa", "202600620"}, {"descricao_ssa", "Second"}}};
     REQUIRE(writer.write(seed, 1, 0, false).rowsWritten == 2);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(sqlite3_exec(db, "DROP INDEX ux_ssa_table_numero_ssa", nullptr, nullptr, nullptr) ==
             SQLITE_OK);
     REQUIRE(sqlite3_exec(db,
@@ -7472,17 +7066,14 @@ TEST_CASE("sqlite import normalizes before replacing an incorrect unique index")
 }
 
 TEST_CASE("sqlite full import replaces exact duplicate legacy identities") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows legacy;
     legacy.rows.push_back({{"numero_ssa", "202600519"}, {"descricao_ssa", "First"}});
     REQUIRE(writer.write(legacy, 1, 0, false).rowsWritten == 1);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(sqlite3_exec(db, "DROP INDEX ux_ssa_table_numero_ssa", nullptr, nullptr, nullptr) ==
             SQLITE_OK);
     REQUIRE(sqlite3_exec(db, "CREATE INDEX idx_ssa_table_numero_ssa ON ssa_table(numero_ssa)",
@@ -7508,12 +7099,10 @@ TEST_CASE("sqlite full import replaces exact duplicate legacy identities") {
 }
 
 TEST_CASE("sqlite import normalizes formatted references to canonical existing identities") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows legacy;
     legacy.rows = {{{"numero_ssa", "202600521"}, {"descricao_ssa", "Parent"}},
                    {{"numero_ssa", "202600522"},
@@ -7521,8 +7110,7 @@ TEST_CASE("sqlite import normalizes formatted references to canonical existing i
                     {"derivada_de", "202600521"},
                     {"numero_ssa_relacionada_1", "202600521"}}};
     REQUIRE(writer.write(legacy, 1, 0, false).rowsWritten == 2);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(sqlite3_exec(db,
                          "UPDATE ssa_table SET derivada_de='2026-00521.0', "
                          "numero_ssa_relacionada_1='2026-00521.0' WHERE "
@@ -7546,12 +7134,10 @@ TEST_CASE("sqlite import normalizes formatted references to canonical existing i
 }
 
 TEST_CASE("sqlite import normalizes formatted references before inserting rows") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows incoming;
     incoming.rows = {{{"numero_ssa", "202600524"}, {"descricao_ssa", "Parent"}},
                      {{"numero_ssa", "202600525"},
@@ -7562,8 +7148,7 @@ TEST_CASE("sqlite import normalizes formatted references before inserting rows")
     const auto summary = writer.write(incoming, 1, 0, false);
 
     REQUIRE(summary.rowsWritten == 2);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     // Python normalize_strict: a dash before ".0" is not a decimal artifact, so no edge.
     REQUIRE(scalarText(db, "SELECT COALESCE(derivada_de, '<null>') FROM ssa_table "
                            "WHERE numero_ssa='202600525'") == "<null>");
@@ -7574,17 +7159,14 @@ TEST_CASE("sqlite import normalizes formatted references before inserting rows")
 }
 
 TEST_CASE("sqlite full import replaces an invalid legacy database") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows legacy;
     legacy.rows.push_back({{"numero_ssa", "202600517"}, {"descricao_ssa", "Legacy"}});
     REQUIRE(writer.write(legacy, 1, 0, false).rowsWritten == 1);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(sqlite3_exec(db, "UPDATE ssa_table SET numero_ssa='invalid-legacy'", nullptr, nullptr,
                          nullptr) == SQLITE_OK);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
@@ -7602,18 +7184,15 @@ TEST_CASE("sqlite full import replaces an invalid legacy database") {
 }
 
 TEST_CASE("sqlite import rolls back legacy SSA normalization when preflight fails") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows legacy;
     legacy.rows.push_back({{"numero_ssa", "202600516"}, {"descricao_ssa", "Legacy"}});
     REQUIRE(writer.write(legacy, 1, 0, false).rowsWritten == 1);
 
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(sqlite3_exec(db,
                          "UPDATE ssa_table SET numero_ssa='2026-00516.0' WHERE "
                          "numero_ssa='202600516'",
@@ -7634,8 +7213,7 @@ TEST_CASE("sqlite import rolls back legacy SSA normalization when preflight fail
 }
 
 TEST_CASE("incremental rescan consolidates only committed input workbooks") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -7646,8 +7224,7 @@ TEST_CASE("incremental rescan consolidates only committed input workbooks") {
     std::filesystem::create_directories(dbPath.parent_path());
     ssa::infra::importing::ResolvedSsaImportRows previous;
     previous.rows.push_back({{"numero_ssa", "202600119"}, {"descricao_ssa", "Anterior"}});
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     REQUIRE(writer.write(previous, 1, 0, false).rowsWritten == 1);
 
     const auto validWorkbook = inputDirectory / "valid.xlsx";
@@ -7668,8 +7245,7 @@ TEST_CASE("incremental rescan consolidates only committed input workbooks") {
         output << "pending";
     }
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
     INFO(result.message);
@@ -7681,16 +7257,14 @@ TEST_CASE("incremental rescan consolidates only committed input workbooks") {
     REQUIRE_FALSE(std::filesystem::exists(validWorkbook));
     REQUIRE_FALSE(std::filesystem::exists(emptyWorkbook));
 
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 2);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600119'") == 1);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 TEST_CASE("incremental rescan preserves an existing destination with a unique name") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -7711,8 +7285,7 @@ TEST_CASE("incremental rescan preserves an existing destination with a unique na
             row(2, {inlineCell("A2", "202600121"), inlineCell("B2", "ASE"),
                     inlineCell("C2", "Novo arquivo"), inlineCell("D2", "2026-07-01")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
     INFO(result.message);
@@ -7723,8 +7296,7 @@ TEST_CASE("incremental rescan preserves an existing destination with a unique na
 }
 
 TEST_CASE("rescan removes a source whose bytes are already archived under its name") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -7743,8 +7315,7 @@ TEST_CASE("rescan removes a source whose bytes are already archived under its na
     std::filesystem::copy_file(workbook, archived);
     const auto archivedBytes = readFile(archived);
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
     INFO(result.message);
@@ -7757,14 +7328,12 @@ TEST_CASE("rescan removes a source whose bytes are already archived under its na
     REQUIRE(result.importSummary->files.size() == 1);
     REQUIRE(result.importSummary->files.front().consolidated);
     // Nothing waits for resume: the removal is never journaled.
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     REQUIRE(writer.pendingConsolidation().empty());
 }
 
 TEST_CASE("consolidation keeps the source when the archived copy changes after planning") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto inputDirectory = std::filesystem::path{tempDir.path().toStdString()} / "in";
     const auto processedDirectory = inputDirectory / "processadas";
     std::filesystem::create_directories(processedDirectory);
@@ -7792,8 +7361,7 @@ TEST_CASE("consolidation keeps the source when the archived copy changes after p
 }
 
 TEST_CASE("post commit consolidation failure stays visible and preserves the input") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -7813,8 +7381,7 @@ TEST_CASE("post commit consolidation failure stays visible and preserves the inp
             row(2, {inlineCell("A2", "202600124"), inlineCell("B2", "ASE"),
                     inlineCell("C2", "Commit antes do move"), inlineCell("D2", "2026-07-01")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
     INFO(result.message);
@@ -7839,14 +7406,8 @@ TEST_CASE("post commit consolidation failure stays visible and preserves the inp
 }
 
 TEST_CASE("rescan keeps an open reader attached to the published database") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     ssa::infra::importing::ResolvedSsaImportRows seedRows;
     seedRows.rows.push_back({{"numero_ssa", "202600125"}, {"descricao_ssa", "Linha anterior"}});
     const ssa::infra::sqlite::SqliteSsaImportWriter seedWriter(sqliteWriterAccess(), dbPath,
@@ -7865,8 +7426,7 @@ TEST_CASE("rescan keeps an open reader attached to the published database") {
                 inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")}) +
             row(2, {inlineCell("A2", "202600126"), inlineCell("B2", "ASE"),
                     inlineCell("C2", "Published to open reader"), inlineCell("D2", "2026-07-01")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
@@ -7888,14 +7448,8 @@ TEST_CASE("rescan keeps an open reader attached to the published database") {
 }
 
 TEST_CASE("full rescan preserves a WAL reader snapshot across backup publication") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     ssa::infra::importing::ResolvedSsaImportRows seedRows;
     seedRows.rows.push_back({{"numero_ssa", "202600127"}, {"descricao_ssa", "Snapshot antigo"}});
     const ssa::infra::sqlite::SqliteSsaImportWriter seedWriter(sqliteWriterAccess(), dbPath,
@@ -7918,8 +7472,7 @@ TEST_CASE("full rescan preserves a WAL reader snapshot across backup publication
                 inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")}) +
             row(2, {inlineCell("A2", "202600128"), inlineCell("B2", "ASE"),
                     inlineCell("C2", "Backup publication"), inlineCell("D2", "2026-07-01")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Full});
     const auto oldReaderOldRows =
@@ -7966,14 +7519,8 @@ TEST_CASE("full rescan preserves a WAL reader snapshot across backup publication
 }
 
 TEST_CASE("full rescan honors configured busy wait while database preflight is locked") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     ssa::infra::importing::ResolvedSsaImportRows seedRows;
     seedRows.rows.push_back({{"numero_ssa", "202600129"}, {"descricao_ssa", "Original"}});
     const ssa::infra::sqlite::SqliteSsaImportWriter seedWriter(sqliteWriterAccess(), dbPath,
@@ -7994,8 +7541,7 @@ TEST_CASE("full rescan honors configured busy wait while database preflight is l
                                 row(2, {inlineCell("A2", "202600130"), inlineCell("B2", "ASE"),
                                         inlineCell("C2", "Published after source retry"),
                                         inlineCell("D2", "2026-07-01")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     ssa::ports::RescanRequest request;
     request.mode = ssa::ports::RescanMode::Full;
     request.execution.sqliteBusyWait = std::chrono::milliseconds{0};
@@ -8021,8 +7567,7 @@ TEST_CASE("full rescan honors configured busy wait while database preflight is l
     REQUIRE(sqlite3_exec(blocker.handle(), "BEGIN EXCLUSIVE", nullptr, nullptr, nullptr) ==
             SQLITE_OK);
     request.execution.sqliteBusyWait = std::chrono::milliseconds{3'000};
-    const auto writerBusyEntered =
-        std::make_shared<ssa::infra::sqlite::SqliteSsaImportWriter::SynchronizationSemaphore>(0);
+    const auto writerBusyEntered = std::make_shared<Writer::SynchronizationSemaphore>(0);
     ssa::infra::importing::SpreadsheetImportWorkflowPort::SynchronizationSignals synchronization;
     synchronization.writerBusyEntered = writerBusyEntered;
     ssa::infra::importing::SpreadsheetImportWorkflowPort retryPort(
@@ -8052,14 +7597,8 @@ TEST_CASE("full rescan honors configured busy wait while database preflight is l
 }
 
 TEST_CASE("full rescan honors busy wait when publication destination is locked") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     ssa::infra::importing::ResolvedSsaImportRows seedRows;
     seedRows.rows.push_back({{"numero_ssa", "202600127"}, {"descricao_ssa", "Original"}});
     const ssa::infra::sqlite::SqliteSsaImportWriter seedWriter(sqliteWriterAccess(), dbPath,
@@ -8083,8 +7622,7 @@ TEST_CASE("full rescan honors busy wait when publication destination is locked")
                 inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")}) +
             row(2, {inlineCell("A2", "202600128"), inlineCell("B2", "ASE"),
                     inlineCell("C2", "Blocked publication"), inlineCell("D2", "2026-07-01")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     ssa::ports::RescanRequest request;
     request.mode = ssa::ports::RescanMode::Full;
     request.execution.sqliteBusyWait = std::chrono::milliseconds{0};
@@ -8111,8 +7649,7 @@ TEST_CASE("full rescan honors busy wait when publication destination is locked")
                                nullptr) == SQLITE_OK);
     REQUIRE(sqlite3_step(statement) == SQLITE_ROW);
     request.execution.sqliteBusyWait = std::chrono::milliseconds{3'000};
-    const auto snapshotLocked =
-        std::make_shared<ssa::infra::sqlite::SqliteSsaImportWriter::SynchronizationSemaphore>(0);
+    const auto snapshotLocked = std::make_shared<Writer::SynchronizationSemaphore>(0);
     ssa::infra::importing::SpreadsheetImportWorkflowPort::SynchronizationSignals synchronization;
     synchronization.snapshotLocked = snapshotLocked;
     ssa::infra::importing::SpreadsheetImportWorkflowPort retryPort(
@@ -8149,14 +7686,8 @@ TEST_CASE("full rescan honors busy wait when publication destination is locked")
 }
 
 TEST_CASE("full rescan rejects a future schema before replacing database or source") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     ssa::infra::importing::ResolvedSsaImportRows seedRows;
     seedRows.rows.push_back({{"numero_ssa", "202600131"}, {"descricao_ssa", "Original"}});
     const ssa::infra::sqlite::SqliteSsaImportWriter seedWriter(sqliteWriterAccess(), dbPath,
@@ -8176,8 +7707,7 @@ TEST_CASE("full rescan rejects a future schema before replacing database or sour
                 inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")}) +
             row(2, {inlineCell("A2", "202600132"), inlineCell("B2", "ASE"),
                     inlineCell("C2", "Must not publish"), inlineCell("D2", "2026-07-01")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Full});
 
@@ -8197,8 +7727,7 @@ TEST_CASE("full rescan rejects a future schema before replacing database or sour
 }
 
 TEST_CASE("external import consolidates its staged copy and preserves the selected source") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "external";
@@ -8215,8 +7744,7 @@ TEST_CASE("external import consolidates its staged copy and preserves the select
             row(2, {inlineCell("A2", "202600122"), inlineCell("B2", "ASE"),
                     inlineCell("C2", "Import externo"), inlineCell("D2", "2026-07-01")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     ssa::ports::ImportExternalFilesRequest request;
     request.files = {source};
     const auto result = port.importExternalFiles(request);
@@ -8230,8 +7758,7 @@ TEST_CASE("external import consolidates its staged copy and preserves the select
 }
 
 TEST_CASE("spreadsheet import workflow preserves unicode paths") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto asciiWorkbook =
         std::filesystem::path{tempDir.path().toStdString()} / "unicode-source.xlsx";
@@ -8255,8 +7782,7 @@ TEST_CASE("spreadsheet import workflow preserves unicode paths") {
     std::filesystem::create_directories(dbPath.parent_path());
     std::filesystem::rename(asciiWorkbook, workbook);
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     ssa::ports::ImportExternalFilesRequest request;
     request.files = {workbook};
 
@@ -8272,8 +7798,7 @@ TEST_CASE("spreadsheet import workflow preserves unicode paths") {
 }
 
 TEST_CASE("spreadsheet import workflow maps sparse xlsx cells by cell reference") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "source";
@@ -8291,8 +7816,7 @@ TEST_CASE("spreadsheet import workflow maps sparse xlsx cells by cell reference"
                               inlineCell("C2", "Linha esparsa"), inlineCell("D2", "2026-07-01"),
                               inlineCell("E2", "MEL9")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     ssa::ports::ImportExternalFilesRequest request;
     request.files = {workbook};
 
@@ -8300,16 +7824,14 @@ TEST_CASE("spreadsheet import workflow maps sparse xlsx cells by cell reference"
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
 
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "SELECT setor_executor FROM ssa_table WHERE numero_ssa='202600777'") ==
             "MEL9");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 TEST_CASE("spreadsheet import workflow reports xlsx read failure cause") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "source";
@@ -8323,8 +7845,7 @@ TEST_CASE("spreadsheet import workflow reports xlsx read failure cause") {
     output << "not a zip package";
     output.close();
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     ssa::ports::ImportExternalFilesRequest request;
     request.files = {workbook};
 
@@ -8344,8 +7865,7 @@ TEST_CASE("spreadsheet import workflow reports xlsx read failure cause") {
 }
 
 TEST_CASE("external import isolates a broken workbook and keeps sibling rows") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "Telegram Desktop";
@@ -8366,8 +7886,7 @@ TEST_CASE("external import isolates a broken workbook and keeps sibling rows") {
     brokenOutput << "not a zip package";
     brokenOutput.close();
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.importExternalFiles({.files = {goodWorkbook, brokenWorkbook}});
 
     INFO(result.message);
@@ -8383,8 +7902,7 @@ TEST_CASE("external import isolates a broken workbook and keeps sibling rows") {
     REQUIRE(std::ranges::none_of(
         result.importSummary->files,
         [](const ssa::ports::ImportFileResult& file) { return file.reason == "batch_rejected"; }));
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
     REQUIRE(scalarText(db, "SELECT descricao_ssa FROM ssa_table WHERE numero_ssa = '202600901'") ==
             "Sibling ok");
@@ -8403,13 +7921,8 @@ TEST_CASE("external import preserves partial batch for telegram desktop folder p
         SKIP("telegram fixture folder is unavailable on this machine");
     }
 
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
 
     std::vector<std::filesystem::path> workbooks;
     for (const auto& entry : std::filesystem::directory_iterator(folder, error)) {
@@ -8424,8 +7937,7 @@ TEST_CASE("external import preserves partial batch for telegram desktop folder p
         SKIP("telegram fixture folder has no xlsx workbooks");
     }
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.importExternalFiles({.files = workbooks});
 
     INFO(result.message);
@@ -8440,15 +7952,13 @@ TEST_CASE("external import preserves partial batch for telegram desktop folder p
         REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
         REQUIRE(result.warning);
     }
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == static_cast<int>(summary.inserts));
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 TEST_CASE("classification message does not rewrite counter-like workbook names") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "source";
@@ -8463,8 +7973,7 @@ TEST_CASE("classification message does not rewrite counter-like workbook names")
                                 row(2, {inlineCell("A2", "202600504"), inlineCell("B2", "ASE"),
                                         inlineCell("C2", "Sem coluna de data")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.importExternalFiles({.files = {workbook}});
 
     const std::string classification = " ignored=0 rejected=1 failed_files=0";
@@ -8476,14 +7985,8 @@ TEST_CASE("classification message does not rewrite counter-like workbook names")
 }
 
 TEST_CASE("spreadsheet import workflow processes more than 64 discovered files") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     for (std::size_t index = 0; index < 65; ++index) {
         const auto workbook = inputDirectory / ("source_" + std::to_string(index) + ".xlsx");
         writeWorkbook(
@@ -8493,8 +7996,7 @@ TEST_CASE("spreadsheet import workflow processes more than 64 discovered files")
                 row(2, {inlineCell("A2", std::to_string(202600000 + index)),
                         inlineCell("B2", "Windowed import"), inlineCell("C2", "2026-07-14")}));
     }
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     std::vector<ssa::ports::WorkflowProgress> progress;
     ssa::ports::RescanRequest request{ssa::ports::RescanMode::Incremental};
     request.progress = [&](const auto& update) { progress.push_back(update); };
@@ -8529,16 +8031,14 @@ TEST_CASE("spreadsheet import workflow processes more than 64 discovered files")
     CHECK(publishing < consolidating);
     CHECK(consolidating < progress.end() - 1);
     REQUIRE(directWorkbookCount(inputDirectory / "processadas") == 65);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 65);
     REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 TEST_CASE("full rescan progress follows processing order across root and processed files") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -8559,8 +8059,7 @@ TEST_CASE("full rescan progress follows processing order across root and process
                       row(2, {inlineCell("A2", "202603102"), inlineCell("B2", "Processed workbook"),
                               inlineCell("C2", "2026-07-19")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     std::vector<ssa::ports::WorkflowProgress> progress;
     ssa::ports::RescanRequest request{ssa::ports::RescanMode::Full};
     request.progress = [&](const auto& update) { progress.push_back(update); };
@@ -8606,16 +8105,14 @@ TEST_CASE("full rescan progress follows processing order across root and process
     CHECK(consolidating < progress.end() - 1);
 
     REQUIRE(directWorkbookCount(processedDirectory) == 2);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 2);
     REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 TEST_CASE("external import of more than 64 unchanged files reports no changes") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "external";
     const auto inputDirectory = root / "docs_entrada";
@@ -8633,8 +8130,7 @@ TEST_CASE("external import of more than 64 unchanged files reports no changes") 
                                   inlineCell("C2", "2026-07-14")}));
         files.push_back(workbook);
     }
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns(), false);
+    Port port(inputDirectory, dbPath, importColumns(), false);
     REQUIRE(port.importExternalFiles({.files = files}).status ==
             ssa::ports::WorkflowStatus::Succeeded);
 
@@ -8646,8 +8142,7 @@ TEST_CASE("external import of more than 64 unchanged files reports no changes") 
 }
 
 TEST_CASE("external import processes selected files in blocks of 64") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "external";
@@ -8668,8 +8163,7 @@ TEST_CASE("external import processes selected files in blocks of 64") {
         files.push_back(workbook);
     }
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     std::vector<ssa::ports::WorkflowProgress> progress;
     std::vector<int> callbackSequence;
     ssa::ports::ImportExternalFilesRequest request{.files = files};
@@ -8709,15 +8203,13 @@ TEST_CASE("external import processes selected files in blocks of 64") {
           }) == 1);
     REQUIRE(progress.back().stage == ssa::ports::WorkflowProgressStage::Completed);
     CHECK(progress.back().percentage == 100);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 65);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 TEST_CASE("external import preserves a failed second block after committing the first") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "external";
@@ -8747,8 +8239,7 @@ TEST_CASE("external import preserves a failed second block after committing the 
     setLocalModificationTime(invalid, 2026, 7, 15, 9, 0);
     files.push_back(invalid);
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.importExternalFiles({.files = files});
 
     INFO(result.message);
@@ -8762,16 +8253,14 @@ TEST_CASE("external import preserves a failed second block after committing the 
     REQUIRE(directWorkbookCount(inputDirectory / "processadas") == 64);
     REQUIRE(std::filesystem::exists(invalid));
 
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 64);
     REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 TEST_CASE("external import cancellation after the first block reports aggregate classification") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "external";
@@ -8792,8 +8281,7 @@ TEST_CASE("external import cancellation after the first block reports aggregate 
         files.push_back(workbook);
     }
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     std::stop_source stopSource;
     ssa::ports::ImportExternalFilesRequest request{.files = files};
     request.progress = [&](const auto& update) {
@@ -8818,8 +8306,7 @@ TEST_CASE("external import cancellation after the first block reports aggregate 
 }
 
 TEST_CASE("external import continues after a failed middle block") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "external";
@@ -8855,8 +8342,7 @@ TEST_CASE("external import continues after a failed middle block") {
     }
     stampModificationTimesInOrder(files);
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     std::vector<ssa::ports::WorkflowProgress> progress;
     const auto result = port.importExternalFiles(
         {.files = files, .progress = [&](const auto& update) { progress.push_back(update); }});
@@ -8890,8 +8376,7 @@ TEST_CASE("external import continues after a failed middle block") {
     REQUIRE(progress.back().stage == ssa::ports::WorkflowProgressStage::Completed);
     CHECK(progress.back().percentage == 100);
 
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 128);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa LIKE '2026021%'") == 64);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202602163'") == 1);
@@ -8900,8 +8385,7 @@ TEST_CASE("external import continues after a failed middle block") {
 }
 
 TEST_CASE("progress callback failure does not alter import commit or consolidation") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "external";
@@ -8916,8 +8400,7 @@ TEST_CASE("progress callback failure does not alter import commit or consolidati
                                         inlineCell("B2", "Observer failure must not alter import"),
                                         inlineCell("C2", "2026-07-14")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     ssa::ports::ImportExternalFilesRequest request{.files = {workbook}};
     request.progress = [calls = 0](const auto&) mutable {
         if (++calls == 1) {
@@ -8934,22 +8417,19 @@ TEST_CASE("progress callback failure does not alter import commit or consolidati
     REQUIRE(result.importSummary->inserts == 1);
     REQUIRE(directWorkbookCount(inputDirectory / "processadas") == 1);
     REQUIRE(std::filesystem::exists(workbook));
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
     REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 TEST_CASE("spreadsheet import workflow reports missing selected file metadata as failed") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
     const auto dbPath = root / "data" / "ssas.db";
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.importExternalFiles({.files = {root / "missing.xlsx"}});
 
@@ -8960,8 +8440,7 @@ TEST_CASE("spreadsheet import workflow reports missing selected file metadata as
 }
 
 TEST_CASE("import file stager accepts exactly 64 files") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "source";
@@ -8983,8 +8462,7 @@ TEST_CASE("import file stager accepts exactly 64 files") {
 }
 
 TEST_CASE("import file stager processes externally selected files in blocks of 64") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "source";
@@ -9007,8 +8485,7 @@ TEST_CASE("import file stager processes externally selected files in blocks of 6
 }
 
 TEST_CASE("input file stager inventories 1769 xlsx files without a quantity rejection") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto inputDirectory =
         std::filesystem::path{tempDir.path().toStdString()} / "docs_entrada";
@@ -9026,8 +8503,7 @@ TEST_CASE("input file stager inventories 1769 xlsx files without a quantity reje
 }
 
 TEST_CASE("input file stager removes abandoned owned staging artifacts") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto inputDirectory =
         std::filesystem::path{tempDir.path().toStdString()} / "docs_entrada";
@@ -9045,8 +8521,7 @@ TEST_CASE("input file stager removes abandoned owned staging artifacts") {
 }
 
 TEST_CASE("input file stager leaves a folder that carries a staging name") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto inputDirectory = ssa::qt::toFileSystemPath(tempDir.path()) / "docs_entrada";
     const auto folder = inputDirectory / ".ssa-staged-x_1_0.xlsx";
@@ -9063,8 +8538,7 @@ TEST_CASE("input file stager leaves a folder that carries a staging name") {
 }
 
 TEST_CASE("input file stager treats an interrupted staging copy as a staging artifact") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto inputDirectory = ssa::qt::toFileSystemPath(tempDir.path()) / "docs_entrada";
     std::filesystem::create_directories(inputDirectory);
@@ -9101,8 +8575,7 @@ TEST_CASE("import extension check lowercases ASCII and keeps UTF-8 intact") {
 }
 
 TEST_CASE("input file stager keeps the tagged staging copies of another database") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto inputDirectory =
         std::filesystem::path{tempDir.path().toStdString()} / "docs_entrada";
@@ -9129,8 +8602,7 @@ TEST_CASE("input file stager keeps the tagged staging copies of another database
 }
 
 TEST_CASE("a second database rescan leaves the first database's journaled staging copy") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -9149,8 +8621,7 @@ TEST_CASE("a second database rescan leaves the first database's journaled stagin
     const auto stagedCopy = inputDirectory / (".ssa-staged@" + owner + "-selected_1_0_0.xlsx");
     const auto destination = inputDirectory / "processadas" / "selected.xlsx";
     createSparseFile(stagedCopy, 1);
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), firstDb,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), firstDb, importColumns());
     auto session = writer.startSession(false);
     session.recordConsolidation({{{stagedCopy, destination, true}}});
     static_cast<void>(session.finish());
@@ -9173,8 +8644,7 @@ TEST_CASE("a second database rescan leaves the first database's journaled stagin
 }
 
 TEST_CASE("the staging tag names a database file whatever path spelling opens it") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = ssa::qt::toFileSystemPath(tempDir.path());
     std::filesystem::create_directories(root / "real" / "data");
@@ -9193,8 +8663,7 @@ TEST_CASE("the staging tag names a database file whatever path spelling opens it
 }
 
 TEST_CASE("external import tags its staging copies with the importing database") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const ssa::infra::importing::ImportFileStager stager(
         std::filesystem::path{tempDir.path().toStdString()}, {}, "aaaaaaaaaaaa");
@@ -9215,8 +8684,7 @@ TEST_CASE("workflow reports an abandoned staging artifact that cannot be removed
     if (::geteuid() == 0) {
         SKIP("permission cleanup failure cannot be simulated as root");
     }
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto inputDirectory =
         std::filesystem::path{tempDir.path().toStdString()} / "docs_entrada";
@@ -9228,8 +8696,7 @@ TEST_CASE("workflow reports an abandoned staging artifact that cannot be removed
     std::filesystem::permissions(
         inputDirectory, std::filesystem::perms::owner_read | std::filesystem::perms::owner_exec,
         std::filesystem::perm_options::replace);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
@@ -9249,8 +8716,7 @@ TEST_CASE("workflow reports an abandoned staging artifact that cannot be removed
 #endif
 
 TEST_CASE("spreadsheet import workflow rejects a second instance before discovery") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -9261,8 +8727,7 @@ TEST_CASE("spreadsheet import workflow rejects a second instance before discover
     const auto workbook = inputDirectory / "pending.xlsx";
     std::filesystem::create_directories(inputDirectory);
     createSparseFile(workbook, 0);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
@@ -9302,8 +8767,7 @@ TEST_CASE("Windows UNC same-machine share import contract", "[windows-unc]") {
                 inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")}) +
             row(2, {inlineCell("A2", "202600801"), inlineCell("B2", "ASE"),
                     inlineCell("C2", "UNC first import"), inlineCell("D2", "2026-07-19")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto first = port.rescan({ssa::ports::RescanMode::Full});
 
@@ -9361,8 +8825,7 @@ TEST_CASE("Windows UNC same-machine share import contract", "[windows-unc]") {
 #endif
 
 TEST_CASE("spreadsheet import corpus lock resolves input directory symlink aliases") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto realParent = root / "real";
@@ -9381,7 +8844,7 @@ TEST_CASE("spreadsheet import corpus lock resolves input directory symlink alias
     heldLock.setStaleLockTime(0);
     REQUIRE(heldLock.tryLock(0));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputAlias, dbPath, importColumns());
+    Port port(inputAlias, dbPath, importColumns());
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Failed);
@@ -9392,8 +8855,7 @@ TEST_CASE("spreadsheet import corpus lock resolves input directory symlink alias
 }
 
 TEST_CASE("spreadsheet import freezes the canonical corpus behind a parent symlink") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto firstParent = root / "first";
@@ -9420,8 +8882,7 @@ TEST_CASE("spreadsheet import freezes the canonical corpus behind a parent symli
     if (error) {
         SKIP("symbolic links are unavailable in this environment");
     }
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(parentAlias / "docs_entrada", dbPath,
-                                                              importColumns());
+    Port port(parentAlias / "docs_entrada", dbPath, importColumns());
     std::filesystem::remove(parentAlias, error);
     REQUIRE_FALSE(error);
     std::filesystem::create_directory_symlink(secondParent, parentAlias, error);
@@ -9441,8 +8902,7 @@ TEST_CASE("spreadsheet import freezes the canonical corpus behind a parent symli
 }
 
 TEST_CASE("spreadsheet import rejects a second input root targeting the same database") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto firstInput = root / "first" / "docs_entrada";
@@ -9457,7 +8917,7 @@ TEST_CASE("spreadsheet import rejects a second input root targeting the same dat
     REQUIRE(heldLock.tryLock(0));
     createSparseFile(secondInput / "pending.xlsx", 0);
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(secondInput, dbPath, importColumns());
+    Port port(secondInput, dbPath, importColumns());
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Failed);
@@ -9468,8 +8928,7 @@ TEST_CASE("spreadsheet import rejects a second input root targeting the same dat
 }
 
 TEST_CASE("sqlite mutators fail closed while the import database lock is held") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto dbPath = root / "ssas.db";
@@ -9500,8 +8959,7 @@ TEST_CASE("sqlite mutators fail closed while the import database lock is held") 
 }
 
 TEST_CASE("spreadsheet import lock resolves database symlink aliases") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "input" / "docs_entrada";
@@ -9522,8 +8980,7 @@ TEST_CASE("spreadsheet import lock resolves database symlink aliases") {
     REQUIRE(heldLock.tryLock(0));
     createSparseFile(inputDirectory / "pending.xlsx", 0);
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, aliasPath,
-                                                              importColumns());
+    Port port(inputDirectory, aliasPath, importColumns());
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Failed);
@@ -9533,8 +8990,7 @@ TEST_CASE("spreadsheet import lock resolves database symlink aliases") {
 }
 
 TEST_CASE("spreadsheet import recreates a renamed database without deleting the backup") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -9548,8 +9004,7 @@ TEST_CASE("spreadsheet import recreates a renamed database without deleting the 
                       row(2, {inlineCell("A2", "202600701"), inlineCell("B2", "First"),
                               inlineCell("C2", "2026-07-15")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto first = port.rescan({ssa::ports::RescanMode::Incremental});
     REQUIRE(first.status == ssa::ports::WorkflowStatus::Succeeded);
     REQUIRE(std::filesystem::exists(dbPath));
@@ -9584,8 +9039,7 @@ TEST_CASE("spreadsheet import recreates a renamed database without deleting the 
 }
 
 TEST_CASE("external import lock failure preserves the selected file inventory") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -9597,8 +9051,7 @@ TEST_CASE("external import lock failure preserves the selected file inventory") 
     QLockFile heldLock(ssa::qt::toQString(root / ".ssa_import.lock"));
     heldLock.setStaleLockTime(0);
     REQUIRE(heldLock.tryLock(0));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.importExternalFiles({.files = {first, second}});
 
@@ -9621,8 +9074,7 @@ TEST_CASE("external import lock failure preserves the selected file inventory") 
 }
 
 TEST_CASE("database write lock failure preserves its public error code") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -9632,8 +9084,7 @@ TEST_CASE("database write lock failure preserves its public error code") {
     QLockFile heldDatabaseLock(ssa::qt::toQString(databaseImportLockPathForTest(dbPath)));
     heldDatabaseLock.setStaleLockTime(0);
     REQUIRE(heldDatabaseLock.tryLock(0));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.importExternalFiles({.files = {source}});
 
@@ -9651,16 +9102,14 @@ TEST_CASE("external import lock permission failure includes a technical diagnost
     if (::geteuid() == 0) {
         SKIP("permission lock failure cannot be simulated as root");
     }
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
     const auto dbPath = root / "alternate.sqlite";
     const auto source = root / "selected.xlsx";
     createSparseFile(source, 0);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     std::filesystem::permissions(
         root, std::filesystem::perms::owner_read | std::filesystem::perms::owner_exec,
         std::filesystem::perm_options::replace);
@@ -9683,8 +9132,7 @@ TEST_CASE("external import lock permission failure includes a technical diagnost
 
 TEST_CASE("spreadsheet import workflow holds the corpus lock until an alternate database import "
           "finishes") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -9697,19 +9145,16 @@ TEST_CASE("spreadsheet import workflow holds the corpus lock until an alternate 
                           inlineCell("C1", "Data Cadastro")}) +
                       row(2, {inlineCell("A2", "202600901"), inlineCell("B2", "Lock lifetime"),
                               inlineCell("C2", "2026-07-14")}));
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     REQUIRE(writer.write({}, 0, 0, false).rowsWritten == 0);
     ssa::infra::sqlite::SqliteConnection blocker(dbPath,
                                                  ssa::infra::sqlite::SqliteOpenMode::ReadWrite);
     REQUIRE(sqlite3_exec(blocker.handle(), "BEGIN EXCLUSIVE", nullptr, nullptr, nullptr) ==
             SQLITE_OK);
-    const auto writerBusyEntered =
-        std::make_shared<ssa::infra::sqlite::SqliteSsaImportWriter::SynchronizationSemaphore>(0);
+    const auto writerBusyEntered = std::make_shared<Writer::SynchronizationSemaphore>(0);
     ssa::infra::importing::SpreadsheetImportWorkflowPort::SynchronizationSignals synchronization;
     synchronization.writerBusyEntered = writerBusyEntered;
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(
-        inputDirectory, dbPath, importColumns(), true, synchronization);
+    Port port(inputDirectory, dbPath, importColumns(), true, synchronization);
 
     auto operation = std::async(std::launch::async,
                                 [&] { return port.rescan({ssa::ports::RescanMode::Incremental}); });
@@ -9734,8 +9179,7 @@ TEST_CASE("spreadsheet import workflow holds the corpus lock until an alternate 
 // in a 21 MB zip). The limits were 32 MB per held entry, 96 MB per streamed entry and 96 MB in
 // total, so it was rejected with "xlsx entry too large". Same profile here.
 TEST_CASE("spreadsheet import reads a report with 40 MB of shared strings and a 100 MB sheet") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto path = root / "Consulta SSA - 12-06-2026_1049AM.xlsx";
     // Many 1 KB strings (a cell is capped at 32767 characters, so one 40 MB string is not real).
@@ -9757,24 +9201,21 @@ TEST_CASE("spreadsheet import reads a report with 40 MB of shared strings and a 
     writeWorkbook(path, rows, 0, sharedStrings);
     const auto dbPath = root / "data" / "ssas.db";
     std::filesystem::create_directories(dbPath.parent_path());
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(root / "docs_entrada", dbPath,
-                                                              importColumns(), false);
+    Port port(root / "docs_entrada", dbPath, importColumns(), false);
 
     const auto result = port.importExternalFiles({.files = {path}});
 
     INFO(result.message << " | " << result.diagnostic);
     REQUIRE(result.ok());
     REQUIRE(result.message.find("too large") == std::string::npos);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "SELECT descricao_ssa FROM ssa_table WHERE numero_ssa='202600777'") ==
             "Large report");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 TEST_CASE("spreadsheet import workflow rejects files larger than 128 MiB before staging") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     constexpr std::uintmax_t maxFileBytes = 128ULL * 1024ULL * 1024ULL;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
@@ -9783,8 +9224,7 @@ TEST_CASE("spreadsheet import workflow rejects files larger than 128 MiB before 
     const auto dbPath = root / "data" / "ssas.db";
     createSparseFile(source, maxFileBytes + 1);
     createSparseFile(blockedInputPath, 1);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(blockedInputPath, dbPath,
-                                                              importColumns());
+    Port port(blockedInputPath, dbPath, importColumns());
     ssa::ports::ImportExternalFilesRequest request;
     request.files = {source};
 
@@ -9800,8 +9240,7 @@ TEST_CASE("spreadsheet import workflow rejects files larger than 128 MiB before 
 }
 
 TEST_CASE("spreadsheet import workflow rejects batches larger than 1 GiB before staging") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     constexpr std::uintmax_t maxFileBytes = 128ULL * 1024ULL * 1024ULL;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
@@ -9816,8 +9255,7 @@ TEST_CASE("spreadsheet import workflow rejects batches larger than 1 GiB before 
         createSparseFile(source, maxFileBytes);
         request.files.push_back(source);
     }
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(blockedInputPath, dbPath,
-                                                              importColumns());
+    Port port(blockedInputPath, dbPath, importColumns());
 
     const auto result = port.importExternalFiles(request);
 
@@ -9831,8 +9269,7 @@ TEST_CASE("spreadsheet import workflow rejects batches larger than 1 GiB before 
 }
 
 TEST_CASE("P86 rescan staging has no total size limit across the input and processed folders") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     constexpr std::uintmax_t maxFileBytes = 128ULL * 1024ULL * 1024ULL;
     const auto inputDirectory =
@@ -9856,14 +9293,8 @@ TEST_CASE("P86 rescan staging has no total size limit across the input and proce
 }
 
 TEST_CASE("spreadsheet import workflow full rescan replaces existing rows") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
 
     const auto workbook = inputDirectory / "first.xlsx";
     writeWorkbook(
@@ -9881,8 +9312,7 @@ TEST_CASE("spreadsheet import workflow full rescan replaces existing rows") {
                       row(2, {inlineCell("A2", "202600011"), inlineCell("B2", "ASE"),
                               inlineCell("C2", "Nao deve voltar")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto first = port.rescan({ssa::ports::RescanMode::Full});
     INFO(first.message);
     INFO(first.diagnostic);
@@ -9894,8 +9324,7 @@ TEST_CASE("spreadsheet import workflow full rescan replaces existing rows") {
     INFO(second.diagnostic);
     REQUIRE(second.ok());
 
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600011'") == 0);
     // Like the Python app's new database: the second full rescan restarts ids and sequence.
@@ -9905,22 +9334,15 @@ TEST_CASE("spreadsheet import workflow full rescan replaces existing rows") {
 }
 
 TEST_CASE("full rescan publishes the analytics sidecar with the database") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     const auto header =
         row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
                 inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")});
     writeWorkbook(inputDirectory / "first.xlsx",
                   header + row(2, {inlineCell("A2", "202600020"), inlineCell("B2", "SPG"),
                                    inlineCell("C2", "Primeira"), inlineCell("D2", "2026-07-01")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto first = port.rescan({ssa::ports::RescanMode::Full});
     INFO(first.message);
     INFO(first.diagnostic);
@@ -9933,8 +9355,7 @@ TEST_CASE("full rescan publishes the analytics sidecar with the database") {
 
     INFO(second.diagnostic);
     REQUIRE(second.ok());
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 2);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM sqlite_master "
                           "WHERE name LIKE '%activity_analytics%'") == 0);
@@ -9949,19 +9370,12 @@ TEST_CASE("full rescan publishes the analytics sidecar with the database") {
 }
 
 TEST_CASE("full rescan leaves legacy XLS pending and imports valid XLSX") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     ssa::infra::importing::ResolvedSsaImportRows previous;
     previous.rows.push_back(
         {{"numero_ssa", "202600399"}, {"situacao", "ASE"}, {"descricao_ssa", "Anterior"}});
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     REQUIRE(writer.write(previous, 1, 0, false).rowsWritten == 1);
     const auto legacy = inputDirectory / "pending.xls";
     {
@@ -9974,16 +9388,14 @@ TEST_CASE("full rescan leaves legacy XLS pending and imports valid XLSX") {
                                     inlineCell("D1", "Data de emissao")}) +
                                 row(2, {inlineCell("A2", "202600400"), inlineCell("B2", "ASE"),
                                         inlineCell("C2", "Nova"), inlineCell("D2", "2026-07-01")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Full});
 
     REQUIRE(result.ok());
     REQUIRE(std::filesystem::exists(legacy));
     REQUIRE(std::filesystem::exists(inputDirectory / "processadas" / "valid.xlsx"));
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600399'") == 0);
@@ -9992,8 +9404,7 @@ TEST_CASE("full rescan leaves legacy XLS pending and imports valid XLSX") {
 }
 #ifndef _WIN32
 TEST_CASE("full rescan rejects a symlinked processed directory without clearing the database") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -10016,8 +9427,7 @@ TEST_CASE("full rescan rejects a symlinked processed directory without clearing 
                           inlineCell("C1", "Descricao da SSA")}) +
                       row(2, {inlineCell("A2", "202600127"), inlineCell("B2", "ASE"),
                               inlineCell("C2", "Fora da entrada")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     ssa::ports::ImportExternalFilesRequest seedRequest;
     seedRequest.files = {seedWorkbook};
     REQUIRE(port.importExternalFiles(seedRequest).ok());
@@ -10033,8 +9443,7 @@ TEST_CASE("full rescan rejects a symlinked processed directory without clearing 
     REQUIRE(result.importSummary.has_value());
     REQUIRE(result.importSummary->discovered == 1);
     REQUIRE(result.importSummary->pending == 1);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600126'") == 1);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
@@ -10043,29 +9452,20 @@ TEST_CASE("full rescan rejects a symlinked processed directory without clearing 
 #endif
 
 TEST_CASE("full rescan rejects empty input without clearing the database") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     ssa::infra::importing::ResolvedSsaImportRows previous;
     previous.rows.push_back({{"numero_ssa", "202600401"}, {"descricao_ssa", "Anterior"}});
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     REQUIRE(writer.write(previous, 1, 0, false).rowsWritten == 1);
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.rescan({ssa::ports::RescanMode::Full});
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Rejected);
     REQUIRE(result.message.find("no_importable_files") != std::string::npos);
     requireClassificationMessage(result);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600401'") == 1);
@@ -10073,14 +9473,8 @@ TEST_CASE("full rescan rejects empty input without clearing the database") {
 }
 
 TEST_CASE("incremental import exposes truthful per-file and aggregate summary") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     const auto appliedWorkbook = inputDirectory / "a-applied.xlsx";
     writeWorkbook(
         appliedWorkbook,
@@ -10096,8 +9490,7 @@ TEST_CASE("incremental import exposes truthful per-file and aggregate summary") 
         row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
                 inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
@@ -10132,19 +9525,12 @@ TEST_CASE("incremental import exposes truthful per-file and aggregate summary") 
 }
 
 TEST_CASE("ignored workbook summary preserves source and current global status") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     const auto workbook = inputDirectory / "unknown-header.xlsx";
     writeWorkbook(workbook, row(1, {inlineCell("A1", "Unknown A"), inlineCell("B1", "Unknown B")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Rejected);
@@ -10172,14 +9558,8 @@ TEST_CASE("ignored workbook summary preserves source and current global status")
 }
 
 TEST_CASE("incremental rescan ignores the SAM legacy SSA report") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     // "SSAs Legadas": own layout with alphanumeric numbers, not imported yet (backlog).
     const auto workbook = inputDirectory / "SAAs_29-09-2026_1054AM.xlsx";
     writeWorkbook(
@@ -10193,8 +9573,7 @@ TEST_CASE("incremental rescan ignores the SAM legacy SSA report") {
                     inlineCell("C3", "27/09/1990 00:00:00"), inlineCell("D3", "STE"),
                     inlineCell("E3", "Legacy study"), inlineCell("F3", "1x1"),
                     inlineCell("G3", "Legacy execution"), inlineCell("H3", "10.00")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
@@ -10210,14 +9589,8 @@ TEST_CASE("incremental rescan ignores the SAM legacy SSA report") {
 }
 
 TEST_CASE("incremental rescan publishes valid files and preserves a later ignored workbook") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     const auto validWorkbook = inputDirectory / "a-valid.xlsx";
     writeWorkbook(
         validWorkbook,
@@ -10229,8 +9602,7 @@ TEST_CASE("incremental rescan publishes valid files and preserves a later ignore
     writeWorkbook(invalidWorkbook,
                   row(1, {inlineCell("A1", "Unknown A"), inlineCell("B1", "Unknown B")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
     REQUIRE(result.ok());
@@ -10250,8 +9622,7 @@ TEST_CASE("incremental rescan publishes valid files and preserves a later ignore
     REQUIRE_FALSE(summary.files[1].consolidated);
     REQUIRE(std::filesystem::exists(inputDirectory / "processadas" / validWorkbook.filename()));
     REQUIRE(std::filesystem::exists(invalidWorkbook));
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600602'") == 1);
@@ -10261,8 +9632,7 @@ TEST_CASE("incremental rescan publishes valid files and preserves a later ignore
 }
 
 TEST_CASE("incremental cancellation before publication preserves the original database") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -10285,14 +9655,12 @@ TEST_CASE("incremental cancellation before publication preserves the original da
             row(2, {inlineCell("A2", "202600604"), inlineCell("B2", "ASE"),
                     inlineCell("C2", "Canceled second"), inlineCell("D2", "2026-07-01")}));
 
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows previous;
     previous.rows.push_back({{"numero_ssa", "202600605"}, {"descricao_ssa", "Original"}});
     REQUIRE(writer.write(previous, 1, 0, false).rowsWritten == 1);
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     std::stop_source stopSource;
     stopSource.request_stop();
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental}, stopSource.get_token());
@@ -10304,8 +9672,7 @@ TEST_CASE("incremental cancellation before publication preserves the original da
                                           firstWorkbook.filename()));
     REQUIRE(std::filesystem::exists(firstWorkbook));
     REQUIRE(std::filesystem::exists(secondWorkbook));
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600605'") == 1);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600603'") == 0);
@@ -10314,8 +9681,7 @@ TEST_CASE("incremental cancellation before publication preserves the original da
 }
 
 TEST_CASE("incremental cancellation during snapshot publication preserves the original database") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -10330,8 +9696,7 @@ TEST_CASE("incremental cancellation during snapshot publication preserves the or
                                         inlineCell("C2", "Canceled during publication"),
                                         inlineCell("D2", "2026-07-01")}));
 
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows previous;
     previous.rows.push_back({{"numero_ssa", "202600607"}, {"descricao_ssa", "Original"}});
     REQUIRE(writer.write(previous, 1, 0, false).rowsWritten == 1);
@@ -10345,12 +9710,10 @@ TEST_CASE("incremental cancellation during snapshot publication preserves the or
                                nullptr) == SQLITE_OK);
     REQUIRE(sqlite3_step(statement) == SQLITE_ROW);
 
-    const auto snapshotLocked =
-        std::make_shared<ssa::infra::sqlite::SqliteSsaImportWriter::SynchronizationSemaphore>(0);
+    const auto snapshotLocked = std::make_shared<Writer::SynchronizationSemaphore>(0);
     ssa::infra::importing::SpreadsheetImportWorkflowPort::SynchronizationSignals synchronization;
     synchronization.snapshotLocked = snapshotLocked;
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(
-        inputDirectory, dbPath, importColumns(), true, synchronization);
+    Port port(inputDirectory, dbPath, importColumns(), true, synchronization);
     ssa::ports::RescanRequest request;
     request.mode = ssa::ports::RescanMode::Incremental;
     request.execution.sqliteBusyWait = std::chrono::milliseconds{3'000};
@@ -10372,8 +9735,7 @@ TEST_CASE("incremental cancellation during snapshot publication preserves the or
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Canceled);
     REQUIRE(std::filesystem::exists(workbook));
     REQUIRE_FALSE(std::filesystem::exists(inputDirectory / "processadas" / workbook.filename()));
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600607'") == 1);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600606'") == 0);
@@ -10384,8 +9746,7 @@ TEST_CASE("incremental cancellation during snapshot publication preserves the or
 }
 
 TEST_CASE("incremental rescan cancels promptly after SQLite busy is observed") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -10400,8 +9761,7 @@ TEST_CASE("incremental rescan cancels promptly after SQLite busy is observed") {
             row(2, {inlineCell("A2", "202600608"), inlineCell("B2", "ASE"),
                     inlineCell("C2", "After snapshot cancel"), inlineCell("D2", "2026-07-01")}));
 
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows previous;
     previous.rows.push_back({{"numero_ssa", "202600609"}, {"descricao_ssa", "Original"}});
     REQUIRE(writer.write(previous, 1, 0, false).rowsWritten == 1);
@@ -10413,12 +9773,10 @@ TEST_CASE("incremental rescan cancels promptly after SQLite busy is observed") {
     REQUIRE(sqlite3_exec(blocker.handle(), "BEGIN EXCLUSIVE", nullptr, nullptr, nullptr) ==
             SQLITE_OK);
 
-    const auto writerBusyEntered =
-        std::make_shared<ssa::infra::sqlite::SqliteSsaImportWriter::SynchronizationSemaphore>(0);
+    const auto writerBusyEntered = std::make_shared<Writer::SynchronizationSemaphore>(0);
     ssa::infra::importing::SpreadsheetImportWorkflowPort::SynchronizationSignals synchronization;
     synchronization.writerBusyEntered = writerBusyEntered;
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(
-        inputDirectory, dbPath, importColumns(), true, synchronization);
+    Port port(inputDirectory, dbPath, importColumns(), true, synchronization);
     std::stop_source stopSource;
     auto operation = std::async(std::launch::async, [&] {
         return port.rescan({ssa::ports::RescanMode::Incremental}, stopSource.get_token());
@@ -10451,18 +9809,11 @@ TEST_CASE("incremental rescan cancels promptly after SQLite busy is observed") {
 }
 
 TEST_CASE("full rescan rejects an unrelated-only folder without clearing or moving the source") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     ssa::infra::importing::ResolvedSsaImportRows previous;
     previous.rows.push_back({{"numero_ssa", "202600402"}, {"descricao_ssa", "Anterior"}});
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     REQUIRE(writer.write(previous, 1, 0, false).rowsWritten == 1);
     const auto workbook = inputDirectory / "unknown-header.xlsx";
     writeWorkbook(workbook, row(1, {inlineCell("A1", "Unknown A"), inlineCell("B1", "Unknown B"),
@@ -10470,8 +9821,7 @@ TEST_CASE("full rescan rejects an unrelated-only folder without clearing or movi
                                 row(2, {inlineCell("A2", "one"), inlineCell("B2", "two"),
                                         inlineCell("C2", "three")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.rescan({ssa::ports::RescanMode::Full});
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Rejected);
@@ -10479,8 +9829,7 @@ TEST_CASE("full rescan rejects an unrelated-only folder without clearing or movi
     requireClassificationMessage(result);
     REQUIRE(std::filesystem::exists(workbook));
     REQUIRE_FALSE(std::filesystem::exists(inputDirectory / "processadas"));
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600402'") == 1);
@@ -10488,14 +9837,8 @@ TEST_CASE("full rescan rejects an unrelated-only folder without clearing or movi
 }
 
 TEST_CASE("spreadsheet workflow rejects ambiguous positional headers without moving the source") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     const auto workbook = inputDirectory / "ambiguous.xlsx";
     writeWorkbook(
         workbook,
@@ -10505,8 +9848,7 @@ TEST_CASE("spreadsheet workflow rejects ambiguous positional headers without mov
             row(2, {inlineCell("A2", "202600001"), inlineCell("B2", "202600002"),
                     inlineCell("C2", "202600003"), inlineCell("D2", "Colisao"),
                     inlineCell("E2", "2026-07-14")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
@@ -10523,14 +9865,8 @@ TEST_CASE("spreadsheet workflow rejects ambiguous positional headers without mov
 }
 
 TEST_CASE("spreadsheet workflow skips a cover sheet and imports the following data sheet") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     const auto workbook = inputDirectory / "two-sheets.xlsx";
     const auto header = row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao"),
                                 inlineCell("C1", "Data Cadastro")});
@@ -10542,8 +9878,7 @@ TEST_CASE("spreadsheet workflow skips a cover sheet and imports the following da
                 inlineCell("C2", "2026-07-14")});
     writeWorkbookSheets(workbook, {row(1, {inlineCell("A1", "SAM report cover")}),
                                    header + firstData, header + secondData});
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
@@ -10552,8 +9887,7 @@ TEST_CASE("spreadsheet workflow skips a cover sheet and imports the following da
     REQUIRE(result.importSummary.has_value());
     REQUIRE(result.importSummary->validRows == 2);
     REQUIRE(result.importSummary->inserts == 2);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 2);
     REQUIRE(scalarText(db, "SELECT descricao_ssa FROM ssa_table WHERE numero_ssa='202600321'") ==
             "Imported from sheet two");
@@ -10561,14 +9895,8 @@ TEST_CASE("spreadsheet workflow skips a cover sheet and imports the following da
 }
 
 TEST_CASE("spreadsheet workflow rejects an unknown sheet after valid data") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     const auto workbook = inputDirectory / "invalid-tail.xlsx";
     const auto valid = row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao"),
                                inlineCell("C1", "Data Cadastro")}) +
@@ -10582,16 +9910,14 @@ TEST_CASE("spreadsheet workflow rejects an unknown sheet after valid data") {
     const ssa::infra::sqlite::SqliteSsaImportWriter seedWriter(sqliteWriterAccess(), dbPath,
                                                                importColumns());
     REQUIRE(seedWriter.write(seedRows, 1, 0, false).rowsWritten == 1);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
     INFO(result.message);
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Rejected);
     REQUIRE(std::filesystem::exists(workbook));
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
     REQUIRE(scalarText(db, "SELECT descricao_ssa FROM ssa_table WHERE numero_ssa='202600100'") ==
             "Existing");
@@ -10599,14 +9925,8 @@ TEST_CASE("spreadsheet workflow rejects an unknown sheet after valid data") {
 }
 
 TEST_CASE("spreadsheet workflow keeps rows of an unknown trailing sheet out of a mixed batch") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     const auto header = row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao"),
                                 inlineCell("C1", "Data Cadastro")});
     const auto good = inputDirectory / "good.xlsx";
@@ -10618,8 +9938,7 @@ TEST_CASE("spreadsheet workflow keeps rows of an unknown trailing sheet out of a
                                 inlineCell("C2", "2026-07-14")}),
                row(1, {inlineCell("A1", "Unexpected trailing report")}) +
                    row(2, {inlineCell("A2", "free text without an SSA")})});
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
@@ -10631,21 +9950,15 @@ TEST_CASE("spreadsheet workflow keeps rows of an unknown trailing sheet out of a
     CHECK(tailResult->status == ssa::ports::ImportFileStatus::Rejected);
     CHECK(tailResult->reason == "header_not_recognized");
     CHECK(std::filesystem::exists(tail));
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     CHECK(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600323'") == 0);
     CHECK(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600324'") == 1);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 TEST_CASE("an unknown sheet blocks its workbook only when it has data, in any order") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     const auto valid = row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao"),
                                inlineCell("C1", "Data Cadastro")}) +
                        row(2, {inlineCell("A2", "202600330"), inlineCell("B2", "Valid"),
@@ -10657,8 +9970,7 @@ TEST_CASE("an unknown sheet blocks its workbook only when it has data, in any or
     writeWorkbookSheets(inputDirectory / "title_first.xlsx", {title, valid});
     writeWorkbookSheets(inputDirectory / "notes_first.xlsx", {notes, valid});
     writeWorkbookSheets(inputDirectory / "notes_last.xlsx", {valid, notes});
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns(), false);
+    Port port(inputDirectory, dbPath, importColumns(), false);
 
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
@@ -10675,13 +9987,8 @@ TEST_CASE("an unknown sheet blocks its workbook only when it has data, in any or
 }
 
 TEST_CASE("import keeps and logs the first row of an SSA repeated in the same sheet") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     writeWorkbook(
         inputDirectory / "executors.xlsx",
         row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao"),
@@ -10690,8 +9997,7 @@ TEST_CASE("import keeps and logs the first row of an SSA repeated in the same sh
                     inlineCell("C2", "2026-07-14"), inlineCell("D2", "FELIPE")}) +
             row(3, {inlineCell("A3", "202600326"), inlineCell("B3", "Same"),
                     inlineCell("C3", "2026-07-14"), inlineCell("D3", "PAULO")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     struct WarningCapture final {
         static QStringList& lines() {
             static QStringList captured;
@@ -10715,21 +10021,15 @@ TEST_CASE("import keeps and logs the first row of an SSA repeated in the same sh
         "Import repeated SSA, resolved by content: ssa=202600326 field=responsavel_execucao "
         "existing=\"FELIPE\" incoming=\"PAULO\" existing_file=\"executors.xlsx\" "
         "incoming_file=\"executors.xlsx\"")));
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "SELECT responsavel_execucao FROM ssa_table "
                            "WHERE numero_ssa='202600326'") == "PAULO");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 TEST_CASE("reprogramming report row label does not overwrite the reprogramming count") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     // An older "SSAs Executadas" export stored the real count.
     ssa::infra::importing::ResolvedSsaImportRows seedRows;
     seedRows.rows.push_back({{"numero_ssa", "202208352"},
@@ -10750,15 +10050,13 @@ TEST_CASE("reprogramming report row label does not overwrite the reprogramming c
                               inlineCell("C2", "2026-07-14"), inlineCell("D2", "Reprogramacao #1"),
                               inlineCell("E2", "3")}) +
                       row(3, {inlineCell("D3", "Reprogramacao #2"), inlineCell("E3", "0")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
     INFO(result.message);
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "SELECT num_reprogramacoes FROM ssa_table "
                            "WHERE numero_ssa='202208352'") == "3");
     REQUIRE(scalarText(db, "SELECT total_de_reprogramacoes FROM ssa_table "
@@ -10767,13 +10065,8 @@ TEST_CASE("reprogramming report row label does not overwrite the reprogramming c
 }
 
 TEST_CASE("deviation report row label does not overwrite the deviation count") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     // An older "SSAs em Desvio" export stored the count ("Numero de Desvios").
     ssa::infra::importing::ResolvedSsaImportRows seedRows;
     seedRows.rows.push_back(
@@ -10791,29 +10084,21 @@ TEST_CASE("deviation report row label does not overwrite the deviation count") {
                           inlineCell("C1", "Data Cadastro"), inlineCell("D1", "Desvio")}) +
                       row(2, {inlineCell("A2", "202208334"), inlineCell("B2", "Deviated"),
                               inlineCell("C2", "2026-07-14"), inlineCell("D2", "Desvio #1")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
     INFO(result.message);
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "SELECT numero_desvios FROM ssa_table WHERE numero_ssa='202208334'") ==
             "3");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 TEST_CASE("full rescan names the workbook that holds a duplicate conflict") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     const auto header = row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao"),
                                 inlineCell("C1", "Data Cadastro")});
     // Two workbooks of the same snapshot instant disagree on SSA 202600325.
@@ -10826,8 +10111,7 @@ TEST_CASE("full rescan names the workbook that holds a duplicate conflict") {
                                    inlineCell("C2", "2026-07-14")}));
     setLocalModificationTime(first, 2026, 7, 14, 13, 45);
     setLocalModificationTime(conflicting, 2026, 7, 14, 13, 45);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     struct WarningCapture final {
         static QStringList& lines() {
             static QStringList captured;
@@ -10856,14 +10140,8 @@ TEST_CASE("full rescan names the workbook that holds a duplicate conflict") {
 }
 
 TEST_CASE("spreadsheet workflow resolves an SSA repeated across worksheets by content") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     const auto workbook = inputDirectory / "conflict.xlsx";
     const auto header = row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao"),
                                 inlineCell("C1", "Data Cadastro")});
@@ -10877,8 +10155,7 @@ TEST_CASE("spreadsheet workflow resolves an SSA repeated across worksheets by co
     const ssa::infra::sqlite::SqliteSsaImportWriter seedWriter(sqliteWriterAccess(), dbPath,
                                                                importColumns());
     REQUIRE(seedWriter.write(seedRows, 1, 0, false).rowsWritten == 1);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
@@ -10886,8 +10163,7 @@ TEST_CASE("spreadsheet workflow resolves an SSA repeated across worksheets by co
     INFO(result.message);
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
     REQUIRE(result.message.find("conflicts=0") != std::string::npos);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 2);
     // Resolved by content, not by worksheet order: "Second" has the larger serialization.
     REQUIRE(scalarText(db, "SELECT descricao_ssa FROM ssa_table WHERE numero_ssa='202600324'") ==
@@ -10928,18 +10204,11 @@ TEST_CASE("spreadsheet mapper observes cancellation during a large worksheet") {
 }
 
 TEST_CASE("full rescan keeps valid rows from mixed workbooks") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     ssa::infra::importing::ResolvedSsaImportRows previous;
     previous.rows.push_back({{"numero_ssa", "202600519"}, {"descricao_ssa", "Previous"}});
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     REQUIRE(writer.write(previous, 1, 0, false).rowsWritten == 1);
     const auto workbook = inputDirectory / "mixed.xlsx";
     writeWorkbook(
@@ -10951,8 +10220,7 @@ TEST_CASE("full rescan keeps valid rows from mixed workbooks") {
             row(3, {inlineCell("A3", "invalid"), inlineCell("B3", "APV"), inlineCell("C3", ""),
                     inlineCell("D3", "2026-07-01")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.rescan({ssa::ports::RescanMode::Full});
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
@@ -10966,8 +10234,7 @@ TEST_CASE("full rescan keeps valid rows from mixed workbooks") {
     requireClassificationMessage(result);
     REQUIRE_FALSE(std::filesystem::exists(workbook));
     REQUIRE(std::filesystem::exists(inputDirectory / "processadas"));
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600519'") == 0);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600520'") == 1);
@@ -10976,18 +10243,11 @@ TEST_CASE("full rescan keeps valid rows from mixed workbooks") {
 }
 
 TEST_CASE("full rescan imports valid workbooks while preserving an unrelated workbook") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     ssa::infra::importing::ResolvedSsaImportRows previous;
     previous.rows.push_back({{"numero_ssa", "202600404"}, {"descricao_ssa", "Anterior"}});
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     REQUIRE(writer.write(previous, 1, 0, false).rowsWritten == 1);
 
     const auto validWorkbook = inputDirectory / "a-valid.xlsx";
@@ -11002,15 +10262,13 @@ TEST_CASE("full rescan imports valid workbooks while preserving an unrelated wor
                   row(1, {inlineCell("A1", "Unknown A"), inlineCell("B1", "Unknown B"),
                           inlineCell("C1", "Unknown C")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.rescan({ssa::ports::RescanMode::Full});
 
     REQUIRE(result.ok());
     REQUIRE(result.warning);
     REQUIRE(std::filesystem::exists(invalidWorkbook));
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600404'") == 0);
@@ -11021,14 +10279,8 @@ TEST_CASE("full rescan imports valid workbooks while preserving an unrelated wor
 // Real case: a UTR points list in the input folder rejected a 2,119-workbook full rescan and
 // left the database empty, because its generic headers (description...) looked like an SSA sheet.
 TEST_CASE("full rescan imports valid workbooks next to a sheet with no SSA number column") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     const auto validWorkbook = inputDirectory / "a-valid.xlsx";
     writeWorkbook(
         validWorkbook,
@@ -11048,48 +10300,37 @@ TEST_CASE("full rescan imports valid workbooks next to a sheet with no SSA numbe
                 {inlineCell("A2", "UTR506"), inlineCell("B2", "30SK3"), inlineCell("C2", "ULP-18"),
                  inlineCell("D2", "MOTO VENT 1/2 REC ANEL COL ANORM")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.rescan({ssa::ports::RescanMode::Full});
 
     INFO(result.message << " | " << result.diagnostic);
     REQUIRE(result.ok());
     REQUIRE(std::filesystem::exists(pointsWorkbook));
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600405'") == 1);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 TEST_CASE("full rescan rejects workbooks without valid rows and preserves their sources") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     ssa::infra::importing::ResolvedSsaImportRows previous;
     previous.rows.push_back({{"numero_ssa", "202600403"}, {"descricao_ssa", "Anterior"}});
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     REQUIRE(writer.write(previous, 1, 0, false).rowsWritten == 1);
     const auto workbook = inputDirectory / "header-only.xlsx";
     writeWorkbook(workbook, row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
                                     inlineCell("C1", "Descricao da SSA"),
                                     inlineCell("D1", "Data de emissao")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.rescan({ssa::ports::RescanMode::Full});
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Rejected);
     REQUIRE(result.message.find("no_valid_rows") != std::string::npos);
     REQUIRE(std::filesystem::exists(workbook));
     REQUIRE_FALSE(std::filesystem::exists(inputDirectory / "processadas"));
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600403'") == 1);
@@ -11097,19 +10338,12 @@ TEST_CASE("full rescan rejects workbooks without valid rows and preserves their 
 }
 
 TEST_CASE("full rescan rolls back valid data when another workbook has no valid rows") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     ssa::infra::importing::ResolvedSsaImportRows previous;
     previous.rows.push_back(
         {{"numero_ssa", "202600412"}, {"situacao", "ASE"}, {"descricao_ssa", "Anterior"}});
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     REQUIRE(writer.write(previous, 1, 0, false).rowsWritten == 1);
 
     const auto validWorkbook = inputDirectory / "a-valid.xlsx";
@@ -11125,8 +10359,7 @@ TEST_CASE("full rescan rolls back valid data when another workbook has no valid 
         row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
                 inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.rescan({ssa::ports::RescanMode::Full});
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Rejected);
@@ -11134,8 +10367,7 @@ TEST_CASE("full rescan rolls back valid data when another workbook has no valid 
     REQUIRE(std::filesystem::exists(validWorkbook));
     REQUIRE(std::filesystem::exists(emptyWorkbook));
     REQUIRE_FALSE(std::filesystem::exists(inputDirectory / "processadas"));
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600412'") == 1);
@@ -11144,8 +10376,7 @@ TEST_CASE("full rescan rolls back valid data when another workbook has no valid 
 }
 
 TEST_CASE("full rescan reports database open failure for a valid workbook") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -11158,8 +10389,7 @@ TEST_CASE("full rescan reports database open failure for a valid workbook") {
                                 row(2, {inlineCell("A2", "202600406"), inlineCell("B2", "ASE"),
                                         inlineCell("C2", "Nova"), inlineCell("D2", "2026-07-01")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.rescan({ssa::ports::RescanMode::Full});
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Failed);
@@ -11179,16 +10409,9 @@ TEST_CASE("full rescan reports database open failure for a valid workbook") {
 }
 
 TEST_CASE("full rescan plan failure preserves discovered inventory before publication") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows seed;
     seed.rows.push_back({{"numero_ssa", "202603001"}, {"descricao_ssa", "Seed intacto"}});
     REQUIRE(writer.write(seed, 1, 0, false).rowsWritten == 1);
@@ -11208,8 +10431,7 @@ TEST_CASE("full rescan plan failure preserves discovered inventory before public
             blockedPlan = true;
         }
     };
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.rescan(request);
     std::filesystem::rename(withheldWorkbook, workbook);
 
@@ -11224,24 +10446,16 @@ TEST_CASE("full rescan plan failure preserves discovered inventory before public
     REQUIRE(result.importSummary->files.size() == 1);
     REQUIRE(result.importSummary->files.front().status == ssa::ports::ImportFileStatus::Failed);
     REQUIRE(std::filesystem::exists(workbook));
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202603001'") == 1);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202603002'") == 0);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 TEST_CASE("full rescan plan failure preserves ignored workbook classification") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows seed;
     seed.rows.push_back({{"numero_ssa", "202603005"}, {"descricao_ssa", "Seed intacto"}});
     REQUIRE(writer.write(seed, 1, 0, false).rowsWritten == 1);
@@ -11266,8 +10480,7 @@ TEST_CASE("full rescan plan failure preserves ignored workbook classification") 
             blockedPlan = true;
         }
     };
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.rescan(request);
     std::filesystem::rename(withheldWorkbook, validWorkbook);
 
@@ -11290,24 +10503,16 @@ TEST_CASE("full rescan plan failure preserves ignored workbook classification") 
     requireClassificationMessage(result);
     REQUIRE(std::filesystem::exists(validWorkbook));
     REQUIRE(std::filesystem::exists(ignoredWorkbook));
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202603005'") == 1);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202603006'") == 0);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 TEST_CASE("full rescan cancellation at commit preserves discovered inventory") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows seed;
     seed.rows.push_back({{"numero_ssa", "202603003"}, {"descricao_ssa", "Seed intacto"}});
     REQUIRE(writer.write(seed, 1, 0, false).rowsWritten == 1);
@@ -11325,8 +10530,7 @@ TEST_CASE("full rescan cancellation at commit preserves discovered inventory") {
             stopSource.request_stop();
         }
     };
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.rescan(request, stopSource.get_token());
 
     REQUIRE(stopSource.stop_requested());
@@ -11340,16 +10544,14 @@ TEST_CASE("full rescan cancellation at commit preserves discovered inventory") {
     REQUIRE(result.importSummary->files.size() == 1);
     REQUIRE(result.importSummary->files.front().status == ssa::ports::ImportFileStatus::Canceled);
     REQUIRE(std::filesystem::exists(workbook));
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202603003'") == 1);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202603004'") == 0);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 TEST_CASE("spreadsheet import workflow leaves selected legacy xls pending") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "source";
@@ -11363,8 +10565,7 @@ TEST_CASE("spreadsheet import workflow leaves selected legacy xls pending") {
     output << "legacy";
     output.close();
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     ssa::ports::ImportExternalFilesRequest request;
     request.files = {legacy};
 
@@ -11378,8 +10579,7 @@ TEST_CASE("spreadsheet import workflow leaves selected legacy xls pending") {
 }
 
 TEST_CASE("import file stager counts legacy xls with existing xlsx without conversion") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto inputDirectory = std::filesystem::path{tempDir.path().toStdString()};
     const auto legacy = inputDirectory / "legacy.xls";
@@ -11408,8 +10608,7 @@ TEST_CASE("import file stager counts legacy xls with existing xlsx without conve
 }
 
 TEST_CASE("incremental rescan keeps an unrelated legacy file pending beside an existing xlsx") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -11429,8 +10628,7 @@ TEST_CASE("incremental rescan keeps an unrelated legacy file pending beside an e
                 inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")}) +
             row(2, {inlineCell("A2", "202600128"), inlineCell("B2", "ASE"),
                     inlineCell("C2", "Existing workbook"), inlineCell("D2", "2026-07-01")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
@@ -11439,15 +10637,13 @@ TEST_CASE("incremental rescan keeps an unrelated legacy file pending beside an e
     REQUIRE(std::filesystem::exists(legacy));
     REQUIRE_FALSE(std::filesystem::exists(workbook));
     REQUIRE(std::filesystem::exists(processedDirectory / workbook.filename()));
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600128'") == 1);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 TEST_CASE("import file stager rejects an input path that is not a directory") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto inputPath = std::filesystem::path{tempDir.path().toStdString()} / "not-a-folder";
     {
@@ -11468,8 +10664,7 @@ TEST_CASE("spreadsheet import workflow reports an unreadable input directory as 
     if (::geteuid() == 0) {
         SKIP("permission scan failure cannot be simulated as root");
     }
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -11477,8 +10672,7 @@ TEST_CASE("spreadsheet import workflow reports an unreadable input directory as 
     std::filesystem::create_directories(inputDirectory);
     std::filesystem::permissions(inputDirectory, std::filesystem::perms::none,
                                  std::filesystem::perm_options::replace);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
@@ -11494,8 +10688,7 @@ TEST_CASE("spreadsheet import workflow reports input status IO errors as failed"
     if (::geteuid() == 0) {
         SKIP("permission status failure cannot be simulated as root");
     }
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto blockedDirectory = root / "blocked";
@@ -11504,8 +10697,7 @@ TEST_CASE("spreadsheet import workflow reports input status IO errors as failed"
     std::filesystem::create_directories(blockedDirectory);
     std::filesystem::permissions(blockedDirectory, std::filesystem::perms::none,
                                  std::filesystem::perm_options::replace);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
@@ -11520,8 +10712,7 @@ TEST_CASE("spreadsheet import workflow reports input status IO errors as failed"
 
 #ifndef _WIN32
 TEST_CASE("spreadsheet import workflow does not invoke the legacy converter") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "source";
@@ -11538,8 +10729,7 @@ TEST_CASE("spreadsheet import workflow does not invoke the legacy converter") {
             row(2, {inlineCell("A2", "202600099"), inlineCell("B2", "ASE"),
                     inlineCell("C2", "MEL2"), inlineCell("D2", "Legado convertido")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     ssa::ports::ImportExternalFilesRequest request;
     request.files = {legacyWorkbook};
 
@@ -11553,8 +10743,7 @@ TEST_CASE("spreadsheet import workflow does not invoke the legacy converter") {
 }
 
 TEST_CASE("SAM manifest count mismatch rolls back the entire external import") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "sam";
@@ -11583,15 +10772,13 @@ TEST_CASE("SAM manifest count mismatch rolls back the entire external import") {
     const ssa::infra::sqlite::SqliteSsaImportWriter seedWriter(sqliteWriterAccess(), dbPath,
                                                                importColumns());
     REQUIRE(seedWriter.write(seedRows, 1, 0, false).rowsWritten == 1);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.importSamArtifacts({{{workbook, "IEE3", 2, 1, 1}}});
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Rejected);
     REQUIRE(result.message.find("physical_count_mismatch") != std::string::npos);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600700'") == 1);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600701'") == 0);
@@ -11600,8 +10787,7 @@ TEST_CASE("SAM manifest count mismatch rolls back the entire external import") {
 }
 
 TEST_CASE("SAM service validates and imports a real workbook into SQLite") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "sam";
@@ -11636,8 +10822,7 @@ TEST_CASE("SAM service validates and imports a real workbook into SQLite") {
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
     REQUIRE(samPort->discardCalls == 1);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600702'") == 1);
     REQUIRE(scalarText(db, "SELECT descricao_ssa FROM ssa_table WHERE numero_ssa='202600702'") ==
             "Imported from SAM");
@@ -11652,8 +10837,7 @@ TEST_CASE("SAM service validates and imports a real workbook into SQLite") {
 }
 
 TEST_CASE("SAM physical row mismatch rolls back valid rows hidden by an invalid row") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "sam";
@@ -11691,15 +10875,13 @@ TEST_CASE("SAM physical row mismatch rolls back valid rows hidden by an invalid 
     const ssa::infra::sqlite::SqliteSsaImportWriter seedWriter(sqliteWriterAccess(), dbPath,
                                                                importColumns());
     REQUIRE(seedWriter.write(seedRows, 1, 0, false).rowsWritten == 1);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.importSamArtifacts({{{workbook, "IEE3", 1, 1, 0}}});
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Rejected);
     REQUIRE(result.message.find("physical_count_mismatch") != std::string::npos);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600700'") == 1);
     REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
@@ -11708,8 +10890,7 @@ TEST_CASE("SAM physical row mismatch rolls back valid rows hidden by an invalid 
 }
 
 TEST_CASE("SAM import stages every sector before opening the atomic write session") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "sam";
@@ -11727,15 +10908,13 @@ TEST_CASE("SAM import stages every sector before opening the atomic write sessio
     const ssa::infra::sqlite::SqliteSsaImportWriter seedWriter(sqliteWriterAccess(), dbPath,
                                                                importColumns());
     REQUIRE(seedWriter.write(seedRows, 1, 0, false).rowsWritten == 1);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.importSamArtifacts(
         {{{validWorkbook, "IEE3", 1, 1, 0}, {missingWorkbook, "MEL4", 1, 1, 0}}});
 
     REQUIRE_FALSE(result.ok());
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600704'") == 0);
     REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
@@ -11745,8 +10924,7 @@ TEST_CASE("SAM import stages every sector before opening the atomic write sessio
 }
 
 TEST_CASE("SAM import rejects invalid SQLite busy wait before staging") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "sam";
@@ -11757,8 +10935,7 @@ TEST_CASE("SAM import rejects invalid SQLite busy wait before staging") {
     std::filesystem::create_directories(dbPath.parent_path());
     const auto workbook = sourceDirectory / "invalid-busy-wait.xlsx";
     writeWorkbook(workbook, samWorkbookRows("202600708", "IEE3", "Invalid busy wait"));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     ssa::ports::SamImportRequest request;
     request.artifacts = {{workbook, "IEE3", 1, 1, 0}};
     request.sqliteBusyWait = std::chrono::milliseconds{1};
@@ -11775,8 +10952,7 @@ TEST_CASE("SAM import rejects invalid SQLite busy wait before staging") {
 }
 
 TEST_CASE("SAM import rejects invalid rows per chunk before staging") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "sam";
@@ -11787,8 +10963,7 @@ TEST_CASE("SAM import rejects invalid rows per chunk before staging") {
     std::filesystem::create_directories(dbPath.parent_path());
     const auto workbook = sourceDirectory / "invalid-rows-per-chunk.xlsx";
     writeWorkbook(workbook, samWorkbookRows("202600712", "IEE3", "Invalid rows per chunk"));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     ssa::ports::SamImportRequest request;
     request.artifacts = {{workbook, "IEE3", 1, 1, 0}};
     request.rowsPerChunk = 0;
@@ -11804,8 +10979,7 @@ TEST_CASE("SAM import rejects invalid rows per chunk before staging") {
 }
 
 TEST_CASE("SAM import honors zero SQLite busy wait while writing") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "sam";
@@ -11832,12 +11006,10 @@ TEST_CASE("SAM import honors zero SQLite busy wait while writing") {
 
     const auto workbook = sourceDirectory / "zero-busy-wait.xlsx";
     writeWorkbook(workbook, samWorkbookRows("202600710", "IEE3", "Zero busy wait"));
-    const auto writerBusyEntered =
-        std::make_shared<ssa::infra::sqlite::SqliteSsaImportWriter::SynchronizationSemaphore>(0);
+    const auto writerBusyEntered = std::make_shared<Writer::SynchronizationSemaphore>(0);
     ssa::infra::importing::SpreadsheetImportWorkflowPort::SynchronizationSignals synchronization;
     synchronization.writerBusyEntered = writerBusyEntered;
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(
-        inputDirectory, dbPath, importColumns(), true, synchronization);
+    Port port(inputDirectory, dbPath, importColumns(), true, synchronization);
     ssa::ports::SamImportRequest request;
     request.artifacts = {{workbook, "IEE3", 1, 1, 0}};
     request.sqliteBusyWait = std::chrono::milliseconds{0};
@@ -11875,8 +11047,7 @@ TEST_CASE("SAM import honors zero SQLite busy wait while writing") {
 }
 
 TEST_CASE("SAM import honors zero SQLite busy wait while resuming consolidation") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "sam";
@@ -11888,8 +11059,7 @@ TEST_CASE("SAM import honors zero SQLite busy wait while resuming consolidation"
     std::filesystem::create_directories(inputDirectory);
     std::filesystem::create_directories(dbPath.parent_path());
     createSparseFile(pendingSource, 1);
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     auto session = writer.startSession(false);
     session.recordConsolidation({{{pendingSource, pendingDestination, true}}});
     static_cast<void>(session.finish());
@@ -11902,12 +11072,10 @@ TEST_CASE("SAM import honors zero SQLite busy wait while resuming consolidation"
 
     const auto workbook = sourceDirectory / "zero-resume-busy-wait.xlsx";
     writeWorkbook(workbook, samWorkbookRows("202600711", "IEE3", "Zero resume busy wait"));
-    const auto writerBusyEntered =
-        std::make_shared<ssa::infra::sqlite::SqliteSsaImportWriter::SynchronizationSemaphore>(0);
+    const auto writerBusyEntered = std::make_shared<Writer::SynchronizationSemaphore>(0);
     ssa::infra::importing::SpreadsheetImportWorkflowPort::SynchronizationSignals synchronization;
     synchronization.writerBusyEntered = writerBusyEntered;
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(
-        inputDirectory, dbPath, importColumns(), true, synchronization);
+    Port port(inputDirectory, dbPath, importColumns(), true, synchronization);
     ssa::ports::SamImportRequest request;
     request.artifacts = {{workbook, "IEE3", 1, 1, 0}};
     request.sqliteBusyWait = std::chrono::milliseconds{0};
@@ -11948,8 +11116,7 @@ TEST_CASE("SAM import honors zero SQLite busy wait while resuming consolidation"
 }
 
 TEST_CASE("SAM import resumes prior consolidation and still imports the current batch") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "sam";
@@ -11961,15 +11128,13 @@ TEST_CASE("SAM import resumes prior consolidation and still imports the current 
     std::filesystem::create_directories(inputDirectory);
     std::filesystem::create_directories(dbPath.parent_path());
     createSparseFile(pendingSource, 1);
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     auto session = writer.startSession(false);
     session.recordConsolidation({{{pendingSource, pendingDestination, true}}});
     static_cast<void>(session.finish());
     const auto workbook = sourceDirectory / "current.xlsx";
     writeWorkbook(workbook, samWorkbookRows("202600705", "IEE3", "Current SAM batch"));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.importSamArtifacts({{{workbook, "IEE3", 1, 1, 0}}});
 
@@ -11979,16 +11144,14 @@ TEST_CASE("SAM import resumes prior consolidation and still imports the current 
     REQUIRE_FALSE(std::filesystem::exists(pendingSource));
     REQUIRE(std::filesystem::exists(pendingDestination));
     REQUIRE(writer.pendingConsolidation().empty());
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600705'") == 1);
     REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 TEST_CASE("SAM import reports cancellation while resuming a prior journal") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "sam";
@@ -12000,15 +11163,13 @@ TEST_CASE("SAM import reports cancellation while resuming a prior journal") {
     std::filesystem::create_directories(inputDirectory);
     std::filesystem::create_directories(dbPath.parent_path());
     createSparseFile(pendingSource, 1);
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     auto session = writer.startSession(false);
     session.recordConsolidation({{{pendingSource, pendingDestination, true}}});
     static_cast<void>(session.finish());
     const auto workbook = sourceDirectory / "current.xlsx";
     writeWorkbook(workbook, samWorkbookRows("202600706", "IEE3", "Canceled SAM batch"));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     std::stop_source stopSource;
     stopSource.request_stop();
 
@@ -12024,8 +11185,7 @@ TEST_CASE("SAM import reports cancellation while resuming a prior journal") {
 }
 
 TEST_CASE("rescan reports a partial journal resume as failed, not as completed") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
@@ -12036,8 +11196,7 @@ TEST_CASE("rescan reports a partial journal resume as failed, not as completed")
     std::filesystem::create_directories(dbPath.parent_path());
     createSparseFile(movable, 1);
     createSparseFile(missing, 1);
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     auto session = writer.startSession(false);
     session.recordConsolidation(
         {{{movable, inputDirectory / "processadas" / "movable.xlsx", true},
@@ -12050,8 +11209,7 @@ TEST_CASE("rescan reports a partial journal resume as failed, not as completed")
                                  inlineCell("C1", "Data Cadastro")}) +
                              row(2, {inlineCell("A2", "202600831"), inlineCell("B2", "Fresh"),
                                      inlineCell("C2", "2026-07-14")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
@@ -12064,8 +11222,7 @@ TEST_CASE("rescan reports a partial journal resume as failed, not as completed")
 }
 
 TEST_CASE("SAM import preserves a real failure while resuming a prior journal") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
 
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto sourceDirectory = root / "sam";
@@ -12077,16 +11234,14 @@ TEST_CASE("SAM import preserves a real failure while resuming a prior journal") 
     std::filesystem::create_directories(inputDirectory);
     std::filesystem::create_directories(dbPath.parent_path());
     createSparseFile(missingSource, 1);
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     auto session = writer.startSession(false);
     session.recordConsolidation({{{missingSource, missingDestination, true}}});
     static_cast<void>(session.finish());
     std::filesystem::remove(missingSource);
     const auto workbook = sourceDirectory / "current.xlsx";
     writeWorkbook(workbook, samWorkbookRows("202600707", "IEE3", "Blocked SAM batch"));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
 
     const auto result = port.importSamArtifacts({{{workbook, "IEE3", 1, 1, 0}}});
 
@@ -12094,22 +11249,15 @@ TEST_CASE("SAM import preserves a real failure while resuming a prior journal") 
     REQUIRE(result.message.find("resume_failed") != std::string::npos);
     REQUIRE(std::filesystem::exists(workbook));
     REQUIRE(writer.pendingConsolidation().size() == 1);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600707'") == 0);
     REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 TEST_CASE("incremental rescan leaves legacy xls pending without conversion") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     const auto legacyWorkbook = inputDirectory / "legacy-input.xls";
     writeWorkbook(legacyWorkbook,
                   row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
@@ -12117,8 +11265,7 @@ TEST_CASE("incremental rescan leaves legacy xls pending without conversion") {
                       row(2, {inlineCell("A2", "202600123"), inlineCell("B2", "ASE"),
                               inlineCell("C2", "Legado da entrada")}));
 
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
     INFO(result.message);
@@ -12160,8 +11307,7 @@ namespace {
 } // namespace
 
 TEST_CASE("import run writes each SSA once and gives one result in any file order") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto older = root / "SSA_14-07-2026_0900AM.xlsx";
     const auto newer = root / "SSA_15-07-2026_0900AM.xlsx";
@@ -12170,8 +11316,7 @@ TEST_CASE("import run writes each SSA once and gives one result in any file orde
     const bool reversed = GENERATE(false, true);
     const auto dbPath = root / (reversed ? "reversed" : "forward") / "ssas.db";
     std::filesystem::create_directories(dbPath.parent_path());
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(dbPath.parent_path() / "docs_entrada",
-                                                              dbPath, importColumns(), false);
+    Port port(dbPath.parent_path() / "docs_entrada", dbPath, importColumns(), false);
 
     const auto result = port.importExternalFiles(
         {.files = reversed ? std::vector{newer, older} : std::vector{older, newer}});
@@ -12189,15 +11334,13 @@ TEST_CASE("import run writes each SSA once and gives one result in any file orde
     REQUIRE(loser.inserts + loser.updates + loser.verified == 0);
     REQUIRE(loser.status == ssa::ports::ImportFileStatus::NoChanges);
     REQUIRE(result.message.find(" rows=1 ") != std::string::npos);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(ssaTableDump(db) == "202600901|APV|New version|SSA_15-07-2026_0900AM.xlsx");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 TEST_CASE("import run A then B then A over a database at A rewrites only metadata once") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto dbPath = root / "data" / "ssas.db";
     std::filesystem::create_directories(dbPath.parent_path());
@@ -12207,8 +11350,7 @@ TEST_CASE("import run A then B then A over a database at A rewrites only metadat
     writeSsaWorkbook(first, "202600902", "ADM", "Version A");
     writeSsaWorkbook(changed, "202600902", "ADM", "Version B");
     writeSsaWorkbook(again, "202600902", "ADM", "Version A");
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(root / "docs_entrada", dbPath,
-                                                              importColumns(), false);
+    Port port(root / "docs_entrada", dbPath, importColumns(), false);
     REQUIRE(port.importExternalFiles({.files = {first}}).status ==
             ssa::ports::WorkflowStatus::Succeeded);
 
@@ -12220,15 +11362,13 @@ TEST_CASE("import run A then B then A over a database at A rewrites only metadat
     REQUIRE(result.importSummary->updates == 0);
     REQUIRE(result.importSummary->verified == 1);
     REQUIRE(result.message.find(" rows=1 ") != std::string::npos);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(ssaTableDump(db) == "202600902|ADM|Version A|SSA_15-07-2026_0900AM.xlsx");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 TEST_CASE("import run warns about an open row newer than a stored terminal row") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto dbPath = root / "data" / "ssas.db";
     std::filesystem::create_directories(dbPath.parent_path());
@@ -12238,8 +11378,7 @@ TEST_CASE("import run warns about an open row newer than a stored terminal row")
     writeSsaWorkbook(stored, "202600903", "STE", "Closed");
     writeSsaWorkbook(reopened, "202600903", "APV", "Stale reopen");
     writeSsaWorkbook(closedAgain, "202600903", "STE", "Closed later");
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(root / "docs_entrada", dbPath,
-                                                              importColumns(), false);
+    Port port(root / "docs_entrada", dbPath, importColumns(), false);
     REQUIRE(port.importExternalFiles({.files = {stored}}).status ==
             ssa::ports::WorkflowStatus::Succeeded);
 
@@ -12252,8 +11391,7 @@ TEST_CASE("import run warns about an open row newer than a stored terminal row")
     REQUIRE(result.importSummary.has_value());
     REQUIRE(result.importSummary->openAfterTerminalRows == 1);
     REQUIRE(result.message.find("open_after_terminal=1") != std::string::npos);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     // Slice 4 (D8): was "STE|Closed|SSA_01-07-2026..." (the stored terminal row frozen against
     // the newer terminal row of the run). The newest terminal row now decides the state and,
     // having the newest value of the description, also that field.
@@ -12262,8 +11400,7 @@ TEST_CASE("import run warns about an open row newer than a stored terminal row")
 }
 
 TEST_CASE("import run keeps a file with an invalid related SSA in the run as Python") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto broken = root / "SSA_14-07-2026_0900AM.xlsx";
     const auto valid = root / "SSA_15-07-2026_0900AM.xlsx";
@@ -12281,16 +11418,14 @@ TEST_CASE("import run keeps a file with an invalid related SSA in the run as Pyt
     const bool reversed = GENERATE(false, true);
     const auto dbPath = root / (reversed ? "reversed" : "forward") / "ssas.db";
     std::filesystem::create_directories(dbPath.parent_path());
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(dbPath.parent_path() / "docs_entrada",
-                                                              dbPath, importColumns(), false);
+    Port port(dbPath.parent_path() / "docs_entrada", dbPath, importColumns(), false);
 
     const auto result = port.importExternalFiles(
         {.files = reversed ? std::vector{valid, broken} : std::vector{broken, valid}});
 
     INFO(result.message);
     REQUIRE(result.ok());
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     // The newer file wins 202600911; the other row of the older file is imported too.
     REQUIRE(scalarText(db, "SELECT group_concat(numero_ssa || '|' || descricao_ssa || '|' || "
                            "arquivo_origem, ';') FROM (SELECT * FROM ssa_table "
@@ -12301,8 +11436,7 @@ TEST_CASE("import run keeps a file with an invalid related SSA in the run as Pyt
 }
 
 TEST_CASE("import run breaks a tie between same-named files by their original path") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto first = root / "dirA" / "report.xlsx";
     const auto second = root / "dirB" / "report.xlsx";
@@ -12316,24 +11450,21 @@ TEST_CASE("import run breaks a tie between same-named files by their original pa
     const bool reversed = GENERATE(false, true);
     const auto dbPath = root / (reversed ? "reversed" : "forward") / "ssas.db";
     std::filesystem::create_directories(dbPath.parent_path());
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(dbPath.parent_path() / "docs_entrada",
-                                                              dbPath, importColumns(), false);
+    Port port(dbPath.parent_path() / "docs_entrada", dbPath, importColumns(), false);
 
     const auto result = port.importExternalFiles(
         {.files = reversed ? std::vector{second, first} : std::vector{first, second}});
 
     INFO(result.message);
     REQUIRE(result.ok());
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     // dirB sorts after dirA: its spelling wins whatever the selection order.
     REQUIRE(ssaTableDump(db) == "202600913|ADM|1.0|report.xlsx");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 TEST_CASE("import run keeps files with invalid weeks and their valid sibling rows") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto broken = root / "SSA_14-07-2026_0900AM.xlsx";
     const auto valid = root / "SSA_15-07-2026_0900AM.xlsx";
@@ -12349,8 +11480,7 @@ TEST_CASE("import run keeps files with invalid weeks and their valid sibling row
     writeSsaWorkbook(valid, "202600921", "ADM", "Fixed");
     const auto dbPath = root / "data" / "ssas.db";
     std::filesystem::create_directories(dbPath.parent_path());
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(root / "docs_entrada", dbPath,
-                                                              importColumns(), false);
+    Port port(root / "docs_entrada", dbPath, importColumns(), false);
 
     const auto result = port.importExternalFiles({.files = {broken, valid}});
 
@@ -12361,8 +11491,7 @@ TEST_CASE("import run keeps files with invalid weeks and their valid sibling row
     REQUIRE(fileResultNamed(*result.importSummary, valid.filename().string()).status ==
             ssa::ports::ImportFileStatus::Applied);
     REQUIRE(result.diagnostic.find("invalid integer value in import batch") == std::string::npos);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 2);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE semana_programada IS NULL") == 2);
     REQUIRE(scalarText(db, "SELECT descricao_ssa FROM ssa_table WHERE numero_ssa='202600921'") ==
@@ -12373,11 +11502,9 @@ TEST_CASE("import run keeps files with invalid weeks and their valid sibling row
 }
 
 TEST_CASE("sqlite import warns about a stored open row newer than the oldest run terminal") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows stored;
     stored.rows.push_back({{"numero_ssa", "202600923"},
                            {"descricao_ssa", "Open"},
@@ -12405,8 +11532,7 @@ TEST_CASE("sqlite import warns about a stored open row newer than the oldest run
 }
 
 TEST_CASE("selection above 64 files is imported oldest file first, whatever its order") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto older = root / "SSA_10-07-2026_0900AM.xlsx";
     const auto newer = root / "SSA_20-07-2026_0900AM.xlsx";
@@ -12424,15 +11550,13 @@ TEST_CASE("selection above 64 files is imported oldest file first, whatever its 
     selection.push_back(newerFirst ? older : newer);
     const auto dbPath = root / (newerFirst ? "newer" : "older") / "ssas.db";
     std::filesystem::create_directories(dbPath.parent_path());
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(dbPath.parent_path() / "docs_entrada",
-                                                              dbPath, importColumns(), false);
+    Port port(dbPath.parent_path() / "docs_entrada", dbPath, importColumns(), false);
 
     const auto result = port.importExternalFiles({.files = selection});
 
     INFO(result.message);
     REQUIRE(result.ok());
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     // Slice 4 (D8): was "SCA|Canceled first" (the oldest terminal row, committed by the first
     // batch, stayed frozen). Between two terminal rows the newest decides, in either order of
     // the two batches.
@@ -12446,8 +11570,7 @@ TEST_CASE("selection above 64 files is imported oldest file first, whatever its 
 // together, by the content of the whole row, not one in each batch of 64 where the second would
 // be merged field by field into the first.
 TEST_CASE("selection above 64 files never splits files of the same date between two batches") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto writeTwoFields = [](const std::filesystem::path& path, const std::string& number,
                                    const std::string& description, const std::string& requester) {
@@ -12474,8 +11597,7 @@ TEST_CASE("selection above 64 files never splits files of the same date between 
 
     const auto dbPath = root / "split" / "ssas.db";
     std::filesystem::create_directories(dbPath.parent_path());
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(dbPath.parent_path() / "docs_entrada",
-                                                              dbPath, importColumns(), false);
+    Port port(dbPath.parent_path() / "docs_entrada", dbPath, importColumns(), false);
     const auto result = port.importExternalFiles({.files = selection});
     INFO(result.message);
     REQUIRE(result.ok());
@@ -12492,8 +11614,7 @@ TEST_CASE("selection above 64 files never splits files of the same date between 
 
     const auto sql = "SELECT descricao_ssa || '|' || solicitante FROM ssa_table "
                      "WHERE numero_ssa='202600941'";
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     const auto split = scalarText(db, sql);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
     REQUIRE(sqlite3_open(aloneDb.string().c_str(), &db) == SQLITE_OK);
@@ -12504,8 +11625,7 @@ TEST_CASE("selection above 64 files never splits files of the same date between 
 }
 
 TEST_CASE("selection above 64 files breaks a date tie by the case-folded file name") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     // No date in either name and the same modification time: "a" sorts before "Z" once
     // case-folded, although 'Z' < 'a' in raw bytes.
@@ -12528,22 +11648,19 @@ TEST_CASE("selection above 64 files breaks a date tie by the case-folded file na
     selection.push_back(upperFirst ? lower : upper);
     const auto dbPath = root / (upperFirst ? "upper" : "lower") / "ssas.db";
     std::filesystem::create_directories(dbPath.parent_path());
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(dbPath.parent_path() / "docs_entrada",
-                                                              dbPath, importColumns(), false);
+    Port port(dbPath.parent_path() / "docs_entrada", dbPath, importColumns(), false);
 
     const auto result = port.importExternalFiles({.files = selection});
 
     INFO(result.message);
     REQUIRE(result.ok());
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "SELECT situacao FROM ssa_table WHERE numero_ssa='202600932'") == "SCA");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 TEST_CASE("selection above 64 files puts a file without any date last") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     // A selected file that no longer exists has neither a date in its name nor a
     // modification time: Python sorts it after every dated file.
@@ -12554,8 +11671,7 @@ TEST_CASE("selection above 64 files puts a file without any date last") {
     }
     const auto dbPath = root / "data" / "ssas.db";
     std::filesystem::create_directories(dbPath.parent_path());
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(root / "docs_entrada", dbPath,
-                                                              importColumns(), false);
+    Port port(root / "docs_entrada", dbPath, importColumns(), false);
 
     const auto result = port.importExternalFiles({.files = selection});
 
@@ -12567,8 +11683,7 @@ TEST_CASE("selection above 64 files puts a file without any date last") {
 }
 
 TEST_CASE("spreadsheet import preserves null literals and trims business text") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto workbook = root / "SSA_15-07-2026.xlsx";
     const auto dbPath = root / "ssas.db";
@@ -12579,15 +11694,13 @@ TEST_CASE("spreadsheet import preserves null literals and trims business text") 
                       row(2, {inlineCell("A2", "202601300"), inlineCell("B2", "ADM"),
                               inlineCell("C2", "Trim and null"), inlineCell("D2", "2026-07-01"),
                               inlineCell("E2", "  Equipe A  "), inlineCell("F2", " NULL ")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(root / "docs_entrada", dbPath,
-                                                              importColumns(), false);
+    Port port(root / "docs_entrada", dbPath, importColumns(), false);
 
     const auto result = port.importExternalFiles({.files = {workbook}});
 
     INFO(result.message);
     REQUIRE(result.ok());
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "SELECT setor_executor FROM ssa_table WHERE numero_ssa='202601300'") ==
             "Equipe A");
     REQUIRE(scalarText(db, "SELECT setor_emissor FROM ssa_table "
@@ -12596,11 +11709,9 @@ TEST_CASE("spreadsheet import preserves null literals and trims business text") 
 }
 
 TEST_CASE("sqlite import normalizes direct rows and retained merged business values") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows rows;
     rows.rows.push_back({{"numero_ssa", "202601301"},
                          {"descricao_ssa", "  Original  "},
@@ -12608,8 +11719,7 @@ TEST_CASE("sqlite import normalizes direct rows and retained merged business val
                          {"arquivo_origem", "  source.xlsx  "},
                          {"data_planilha", "2026-07-01"}});
     REQUIRE(writer.write(rows, 1, 0, false).rowsWritten == 1);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "SELECT descricao_ssa || '|' || arquivo_origem FROM ssa_table") ==
             "Original|source.xlsx");
     REQUIRE(scalarText(db, "SELECT setor_emissor FROM ssa_table") == "NULL");
@@ -12638,11 +11748,9 @@ TEST_CASE("sqlite import normalizes direct rows and retained merged business val
 }
 
 TEST_CASE("P13 sqlite import lets dash overwrite and clears its obsolete original") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(
-        sqliteWriterAccess(), dbPath, ssa::domain::ColumnCatalog::storageColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, ssa::domain::ColumnCatalog::storageColumns());
     ssa::infra::importing::ResolvedSsaImportRows rows;
     rows.rows.push_back({{"numero_ssa", "202216182"},
                          {"justificativa", "Previous"},
@@ -12653,8 +11761,7 @@ TEST_CASE("P13 sqlite import lets dash overwrite and clears its obsolete origina
     rows.rows.front()["justificativa"] = "-";
     rows.rows.front()["data_planilha"] = "2026-07-02";
     REQUIRE(writer.write(rows, 1, 0, false).rowsWritten == 1);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "SELECT justificativa FROM ssa_table") == "-");
     REQUIRE(scalarInt(db, "SELECT valores_originais IS NULL FROM ssa_table") == 1);
     REQUIRE(writer.write(rows, 1, 0, false).rowsWritten == 0);
@@ -12662,17 +11769,14 @@ TEST_CASE("P13 sqlite import lets dash overwrite and clears its obsolete origina
 }
 
 TEST_CASE("sqlite import includes literal null text when breaking a content tie") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows rows;
     rows.rows.push_back(
         {{"numero_ssa", "202601302"}, {"descricao_ssa", "A"}, {"data_planilha", "2026-07-01"}});
     REQUIRE(writer.write(rows, 1, 0, false).rowsWritten == 1);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(sqlite3_exec(db,
                          "UPDATE ssa_table SET setor_executor='NULL', descricao_ssa='A', "
                          "data_planilha='2026-07-01' WHERE numero_ssa='202601302'",
@@ -12691,8 +11795,7 @@ TEST_CASE("sqlite import includes literal null text when breaking a content tie"
 }
 
 TEST_CASE("spreadsheet import replay of padded business cells writes zero rows") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto workbook = root / "SSA_15-07-2026.xlsx";
     const auto dbPath = root / "ssas.db";
@@ -12710,8 +11813,7 @@ TEST_CASE("spreadsheet import replay of padded business cells writes zero rows")
     std::filesystem::create_directories(copy.parent_path());
     std::filesystem::copy_file(workbook, copy);
     setLocalModificationTime(copy, 2026, 7, 15, 9, 0);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(root / "docs_entrada", dbPath,
-                                                              importColumns());
+    Port port(root / "docs_entrada", dbPath, importColumns());
     const auto first = port.importExternalFiles({.files = {workbook}});
     INFO(first.message);
     REQUIRE(first.ok());
@@ -12725,16 +11827,14 @@ TEST_CASE("spreadsheet import replay of padded business cells writes zero rows")
     const auto& summary = *replay.importSummary;
     REQUIRE(summary.inserts + summary.updates + summary.verified == 0);
     REQUIRE(summary.unchangedRows == 1);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "SELECT setor_executor FROM ssa_table WHERE numero_ssa='202601303'") ==
             "Equipe A");
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 TEST_CASE("workbook source dates overwrite sheet cells with the filename date or local mtime") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto dbPath = root / "ssas.db";
     std::string filename;
@@ -12771,15 +11871,13 @@ TEST_CASE("workbook source dates overwrite sheet cells with the filename date or
                     inlineCell("E3", "invalid"), inlineCell("F3", "2000-01-01"),
                     inlineCell("G3", "wrong.xlsx")}));
     setLocalModificationTime(workbook, 2026, 10, 30, 9, 8);
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(root / "docs_entrada", dbPath,
-                                                              importColumns());
+    Port port(root / "docs_entrada", dbPath, importColumns());
     const auto result = port.importExternalFiles({.files = {workbook}});
     INFO(result.message);
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
     REQUIRE(result.importSummary.has_value());
     REQUIRE(result.importSummary->inserts == 2);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 2);
     for (const auto* number : {"202601401", "202601402"}) {
         const auto where = std::string{" FROM ssa_table WHERE numero_ssa='"} + number + "'";
@@ -12831,8 +11929,7 @@ TEST_CASE("spreadsheet mapper falls back to creation time or removes stale sourc
 }
 
 TEST_CASE("P88 spreadsheet invalid count is stored empty with its original and shown") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto workbook = root / "counts.xlsx";
     writeWorkbook(workbook,
@@ -12843,8 +11940,7 @@ TEST_CASE("P88 spreadsheet invalid count is stored empty with its original and s
                               inlineCell("C2", "2026-07-14"), inlineCell("D2", "2.5"),
                               inlineCell("E2", "7")}));
     const auto dbPath = root / "ssas.db";
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(root / "docs_entrada", dbPath,
-                                                              importColumns(), false);
+    Port port(root / "docs_entrada", dbPath, importColumns(), false);
     std::vector<std::string> warnings;
     const auto result = port.importExternalFiles(
         {.files = {workbook}, .progress = [&](const auto& update) {
@@ -12870,8 +11966,7 @@ TEST_CASE("sqlite legacy deviation counts use the same numeric coercion") {
         QTemporaryDir tempDir;
         REQUIRE(tempDir.isValid());
         const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-        const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                               importColumns());
+        const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
         ssa::infra::importing::ResolvedSsaImportRows rows;
         rows.rows.push_back({{"numero_ssa", "202600001"},
                              {"descricao_ssa", "Existing"},
@@ -12904,8 +11999,7 @@ TEST_CASE("sqlite legacy deviation counts use the same numeric coercion") {
 }
 
 TEST_CASE("spreadsheet workflow stores exact Python originals and ignores spelling-only replay") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto workbook = root / "Consulta SSA - 01-09-2026_0800AM.xlsx";
     const auto replayWorkbook = root / "again" / workbook.filename();
@@ -12926,15 +12020,13 @@ TEST_CASE("spreadsheet workflow stores exact Python originals and ignores spelli
         setLocalModificationTime(path, 2026, 9, 1, 8, 0);
     }
     const auto dbPath = root / "ssas.db";
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(
-        root / "docs_entrada", dbPath, ssa::domain::ColumnCatalog::storageColumns());
+    Port port(root / "docs_entrada", dbPath, ssa::domain::ColumnCatalog::storageColumns());
     const auto first = port.importExternalFiles({.files = {workbook}});
     INFO(first.message);
     REQUIRE(first.ok());
     REQUIRE(first.importSummary.has_value());
     REQUIRE(first.importSummary->inserts == 1);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     const std::string expected = "{\"data_cadastro\":\"13/07/2026\",\"descricao_ssa\":\" texto \","
                                  "\"semana_programada\":\"001\","
                                  "\"tempo_excedido\":\"25d 1h : 9mi\"}";
@@ -12959,11 +12051,9 @@ TEST_CASE("spreadsheet workflow stores exact Python originals and ignores spelli
 }
 
 TEST_CASE("sqlite original-only changes do not write and a new value clears its last original") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(sqlite3_exec(db,
                          "CREATE TABLE ssa_table (id INTEGER PRIMARY KEY, numero_ssa TEXT, "
                          "descricao_ssa TEXT, data_cadastro TEXT, data_planilha TEXT)",
@@ -12975,7 +12065,7 @@ TEST_CASE("sqlite original-only changes do not write and a new value clears its 
         {"data_cadastro", ssa::domain::ColumnType::DateText},
         {"data_planilha", ssa::domain::ColumnType::DateText},
         {"valores_originais", ssa::domain::ColumnType::Text}};
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath, columns);
+    const Writer writer(sqliteWriterAccess(), dbPath, columns);
     ssa::infra::importing::ResolvedSsaImportRows rows;
     rows.rows.push_back(
         {{"numero_ssa", "202660001"},
@@ -13006,19 +12096,16 @@ TEST_CASE("sqlite original-only changes do not write and a new value clears its 
 }
 
 TEST_CASE("sqlite replay creates originals column only on a real write") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(sqliteWriterAccess(), dbPath,
-                                                           importColumns());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
     ssa::infra::importing::ResolvedSsaImportRows rows;
     rows.rows.push_back({{"numero_ssa", "202660001"},
                          {"descricao_ssa", "text"},
                          {"data_cadastro", "2026-07-13 00:00:00"},
                          {"data_planilha", "2026-09-01T08:00:00"}});
     REQUIRE(writer.write(rows, 1, 0, false).rowsInserted == 1);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     const std::string columnCount =
         "SELECT COUNT(*) FROM pragma_table_info('ssa_table') WHERE name='valores_originais'";
     REQUIRE(scalarInt(db, columnCount.c_str()) == 0);
@@ -13112,8 +12199,7 @@ TEST_CASE("spreadsheet deadline status keeps the original under prazo_limite") {
 TEST_CASE("xlsx registration dates never use another column for empty or sparse cells") {
     const auto layout = GENERATE("absent", "empty", "sparse", "trailing", "missing-canonical");
     INFO(layout);
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto path = std::filesystem::path{tempDir.path().toStdString()} / "fallback.xlsx";
     if (std::string_view{layout} == "missing-canonical") {
         // Mirror test_regressao_nan_de_aba_sem_coluna_produz_json_valido in Python.
@@ -13160,8 +12246,7 @@ TEST_CASE("xlsx registration dates never use another column for empty or sparse 
 }
 
 TEST_CASE("a newer file that differs only in original spelling is verified, not updated") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto older = root / "SSA_14-07-2026_0900AM.xlsx";
     const auto newer = root / "SSA_15-07-2026_0900AM.xlsx";
@@ -13170,8 +12255,7 @@ TEST_CASE("a newer file that differs only in original spelling is verified, not 
     writeSsaWorkbook(newer, "202600941", "ADM", "  Same text  ");
     const auto dbPath = root / "data" / "ssas.db";
     std::filesystem::create_directories(dbPath.parent_path());
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(root / "docs_entrada", dbPath,
-                                                              importColumns(), false);
+    Port port(root / "docs_entrada", dbPath, importColumns(), false);
     REQUIRE(port.importExternalFiles({.files = {older}}).ok());
 
     const auto result = port.importExternalFiles({.files = {newer}});
@@ -13183,8 +12267,7 @@ TEST_CASE("a newer file that differs only in original spelling is verified, not 
 }
 
 TEST_CASE("an empty data_cadastro stays null even with another date") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto workbook = root / "SSA_15-07-2026_0900AM.xlsx";
     writeWorkbook(workbook,
@@ -13195,15 +12278,13 @@ TEST_CASE("an empty data_cadastro stays null even with another date") {
                               inlineCell("C2", ""), inlineCell("D2", ""),
                               inlineCell("E2", "08/07/2026 15:50:41")}));
     const auto dbPath = root / "ssas.db";
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(
-        root / "docs_entrada", dbPath, ssa::domain::ColumnCatalog::storageColumns(), false);
+    Port port(root / "docs_entrada", dbPath, ssa::domain::ColumnCatalog::storageColumns(), false);
 
     const auto result = port.importExternalFiles({.files = {workbook}});
 
     INFO(result.message);
     REQUIRE(result.ok());
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT data_cadastro IS NULL FROM ssa_table") == 1);
     REQUIRE(scalarText(db, "SELECT valores_originais FROM ssa_table") ==
             "{\"desde_1\":\"08/07/2026 15:50:41\"}");
@@ -13280,8 +12361,7 @@ TEST_CASE("C1 initial setup accepts informational sector warnings across batches
 }
 
 TEST_CASE("initial data setup accepts a later snapshot of an SSA an earlier workbook holds") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = ssa::qt::toFileSystemPath(tempDir.path());
     const auto projectRoot = root / "project";
     const auto sourceDirectory = root / "external";
@@ -13349,8 +12429,7 @@ TEST_CASE("C1 initial setup still rejects data loss with a new sector", "[C1]") 
 }
 
 TEST_CASE("P46 import warns once for an unknown SAM sector and keeps the row") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto workbook = root / "SSA_03-11-2026_0800AM.xlsx";
     writeWorkbook(workbook,
@@ -13371,8 +12450,7 @@ TEST_CASE("P46 import warns once for an unknown SAM sector and keeps the row") {
     REQUIRE(mapped.rows.at(0).at("setor_emissor") == "IEE5");
     REQUIRE(mapped.rows.at(1).at("setor_emissor") == "MEL0");
     REQUIRE(mapped.newSamSectors == std::vector<std::string>{"IEE5"});
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(root / "input", root / "ssas.db",
-                                                              importColumns(), false);
+    Port port(root / "input", root / "ssas.db", importColumns(), false);
     std::vector<ssa::ports::WorkflowProgress> warnings;
     ssa::ports::ImportExternalFilesRequest request;
     request.files = {workbook};
@@ -13402,8 +12480,7 @@ TEST_CASE("P46 import warns once for an unknown SAM sector and keeps the row") {
 }
 
 TEST_CASE("P31 an event-capturing sheet also logs a row without SSA number and description") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto workbook =
         std::filesystem::path{tempDir.path().toStdString()} / "SSA_03-11-2026_0900AM.xlsx";
     writeWorkbook(workbook,
@@ -13433,8 +12510,7 @@ TEST_CASE("P31 an event-capturing sheet also logs a row without SSA number and d
 TEST_CASE("spreadsheet import keeps edge rows with null invalid fields and exact warnings") {
     const auto mode = GENERATE("external", "incremental", "full");
     INFO(mode);
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto input = root / "docs_entrada";
     std::filesystem::create_directories(input);
@@ -13459,8 +12535,7 @@ TEST_CASE("spreadsheet import keeps edge rows with null invalid fields and exact
             row(8, {inlineCell("A8", "202690006"), inlineCell("B8", "Excel date error"),
                     "<c r=\"C8\" t=\"e\"><v>#VALUE!</v></c>"}));
     const auto dbPath = root / "ssas.db";
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(input, dbPath, importColumns(),
-                                                              false);
+    Port port(input, dbPath, importColumns(), false);
     struct WarningCapture final {
         static QStringList& lines() {
             static QStringList captured;
@@ -13505,8 +12580,7 @@ TEST_CASE("spreadsheet import keeps edge rows with null invalid fields and exact
         "Importacao: 1 campo(s) invalido(s) em Em Execucao_01-11-2026_1000AM.xlsx: "
         "aba Consulta SSA linha 6 semana_cadastro='abc'"};
     REQUIRE(WarningCapture::lines() == expected);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 6);
     REQUIRE(scalarText(db, "SELECT data_cadastro FROM ssa_table WHERE numero_ssa='202690001'") ==
             "2026-01-02 10:00:00");
@@ -13535,8 +12609,7 @@ TEST_CASE("spreadsheet import keeps edge rows with null invalid fields and exact
 }
 
 TEST_CASE("P7 import captures Unicode and structural markers through workbook mapping") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto dbPath = root / "ssas.db";
     const auto workbook = root / "SSA_16-07-2026_0849AM.xlsx";
@@ -13551,14 +12624,12 @@ TEST_CASE("P7 import captures Unicode and structural markers through workbook ma
             row(4, {inlineCell("A4", "202600002"), inlineCell("B4", "Structural"),
                     inlineCell("C4", "2026-07-14"), inlineCell("E4", "Stage #1")}) +
             row(5, {inlineCell("E5", "STAGE #2")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(root / "input", dbPath,
-                                                              importColumns(), false);
+    Port port(root / "input", dbPath, importColumns(), false);
     const auto result = port.importExternalFiles({.files = {workbook}});
     INFO(result.message);
     INFO(result.diagnostic);
     REQUIRE(result.ok());
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarInt(db, "SELECT count(*) FROM ssa_event_records") == 4);
     REQUIRE(scalarText(db, "SELECT payload_json FROM ssa_event_records WHERE id=2") ==
             R"({"justificativa":"#VALUE!","num_reprogramacoes":"\u00f8"})");
@@ -13571,8 +12642,7 @@ TEST_CASE("P7 import captures Unicode and structural markers through workbook ma
 }
 
 TEST_CASE("P7 import rejects fractional SSA without canonical marker columns") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto workbook = root / "SSA_16-07-2026.xlsx";
     writeWorkbook(workbook,
@@ -13582,8 +12652,7 @@ TEST_CASE("P7 import rejects fractional SSA without canonical marker columns") {
                               inlineCell("C2", "2026-07-14")}) +
                       row(3, {inlineCell("A3", "202600002"), inlineCell("B3", "Valid"),
                               inlineCell("C3", "2026-07-14")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(root / "input", root / "ssas.db",
-                                                              importColumns(), false);
+    Port port(root / "input", root / "ssas.db", importColumns(), false);
     const auto result = port.importExternalFiles({.files = {workbook}});
     INFO(result.message);
     INFO(result.diagnostic);
@@ -13591,13 +12660,11 @@ TEST_CASE("P7 import rejects fractional SSA without canonical marker columns") {
 }
 
 TEST_CASE("P7 repeated workbook event updates metadata and preserves legacy payload and sequence") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
+    TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto dbPath = root / "ssas.db";
     std::filesystem::create_directories(root / "input" / "processadas" / "nosurvivor");
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(root / "input", dbPath,
-                                                              importColumns());
+    Port port(root / "input", dbPath, importColumns());
     for (const auto* filename : {"SSA_15-07-2026_0800AM.xlsx", "SSA_16-07-2026_0849AM.xlsx"}) {
         const auto workbook = root / filename;
         writeWorkbook(
@@ -13647,14 +12714,8 @@ FROM ssa_event_records WHERE id=1)",
 }
 
 TEST_CASE("full rescan writes the hierarchical events of a report in key order") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "data" / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
-    std::filesystem::create_directories(dbPath.parent_path());
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
     // The report layout: a title row, the header on row 2, a child row under its SSA.
     writeWorkbook(
         inputDirectory / "SSAscomReprogramacoes_16-07-2026_0849AM.xlsx",
@@ -13670,8 +12731,7 @@ TEST_CASE("full rescan writes the hierarchical events of a report in key order")
                     inlineCell("C5", "2026-07-14"), inlineCell("D5", "Reprogramacao #1")}) +
             row(6, {inlineCell("A6", "202600003"), inlineCell("B6", "Three"),
                     inlineCell("C6", "2026-07-14")}));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
-                                                              importColumns());
+    Port port(inputDirectory, dbPath, importColumns());
     ssa::ports::RescanRequest request;
     request.mode = ssa::ports::RescanMode::Full;
     request.execution.rowsPerChunk = 3; // the SSA of row 3 has its child in the next chunk
@@ -13681,8 +12741,7 @@ TEST_CASE("full rescan writes the hierarchical events of a report in key order")
     INFO(result.message);
     INFO(result.diagnostic);
     REQUIRE(result.ok());
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    sqlite3* db = openDatabase(dbPath);
     REQUIRE(scalarText(db, "SELECT group_concat(line, char(10)) FROM (SELECT id || '|' || "
                            "numero_ssa || '|' || record_type || '|' || record_order || '|' || "
                            "record_label || '|' || payload_json || '|' || arquivo_origem || '|' "
@@ -13750,8 +12809,7 @@ namespace {
             const auto base = root / name;
             const auto dbPath = base / "data" / "ssas.db";
             std::filesystem::create_directories(dbPath.parent_path());
-            ssa::infra::importing::SpreadsheetImportWorkflowPort port(base / "docs_entrada", dbPath,
-                                                                      importColumns());
+            Port port(base / "docs_entrada", dbPath, importColumns());
             for (const auto& files : runs) {
                 const auto result = port.importExternalFiles({.files = files});
                 INFO(result.message);
@@ -13870,8 +12928,7 @@ TEST_CASE("source values never come from a rejected workbook or a rolled back im
     const auto base = fixture.root / "rejected";
     const auto dbPath = base / "data" / "ssas.db";
     std::filesystem::create_directories(dbPath.parent_path());
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(base / "docs_entrada", dbPath,
-                                                              importColumns());
+    Port port(base / "docs_entrada", dbPath, importColumns());
     const auto result = port.importExternalFiles({.files = {fixture.executadas, rejected}});
     INFO(result.message);
     REQUIRE(sourceValueCount(dbPath, "numero_ssa='202607918'") > 0);
@@ -13909,8 +12966,7 @@ TEST_CASE("source values keep the original SAM report, not the adapted table") {
     std::filesystem::create_directories(samDb.parent_path());
     const auto workbook = fixture.sources / "sam.xlsx";
     writeWorkbook(workbook, samWorkbookRows("202600713", "IEE3", "First sector"));
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(samRoot / "docs_entrada", samDb,
-                                                              importColumns());
+    Port port(samRoot / "docs_entrada", samDb, importColumns());
     const auto result = port.importSamArtifacts({{{workbook, "IEE3", 1, 1, 0}}});
     INFO(result.message);
     REQUIRE(result.ok());
@@ -13946,8 +13002,7 @@ TEST_CASE("source values of a sheet read in chunks equal the whole sheet, with E
         const auto base = fixture.root / ("chunk" + std::to_string(chunk));
         const auto dbPath = base / "data" / "ssas.db";
         std::filesystem::create_directories(dbPath.parent_path());
-        ssa::infra::importing::SpreadsheetImportWorkflowPort port(base / "docs_entrada", dbPath,
-                                                                  importColumns());
+        Port port(base / "docs_entrada", dbPath, importColumns());
         ssa::ports::ImportExternalFilesRequest request{.files = {workbook}};
         request.execution.rowsPerChunk = chunk;
         const auto result = port.importExternalFiles(request);
@@ -14144,8 +13199,7 @@ TEST_CASE("full rescan keeps the source value tables") {
                          "'Descricao da SSA','',1,'sentinela','2020-01-01 00:00:00','zz','S',2,"
                          "'2020-01-01 00:00:00','zz','S',2)");
     }
-    ssa::infra::importing::SpreadsheetImportWorkflowPort port(
-        fixture.root / "rescan" / "docs_entrada", dbPath, importColumns());
+    Port port(fixture.root / "rescan" / "docs_entrada", dbPath, importColumns());
     ssa::ports::RescanRequest request;
     request.mode = ssa::ports::RescanMode::Full;
     const auto result = port.rescan(request);
