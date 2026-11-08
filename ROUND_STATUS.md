@@ -1,5 +1,33 @@
 # Status Da Rodada
 
+## Erros de importacao e entrada do banco, testes instaveis e pacote de teste (branch `rev`) - 2026-11-08
+
+- Sincronizacao: `HEAD` `a2ef4e2` (mais os commits locais de docs desta rodada) sobre `origin/rev` `a2ef4e2`,
+  publicado em GitLab e GitHub com o mesmo hash (`git ls-remote`). A partir daqui o dono mandou SEGURAR pushes
+  durante o trabalho urgente; commits locais seguem livres. PR #10 / MR !1 e CI NAO lidos (token do `gh` invalido).
+- Feito e validado localmente (P96, P97, P98 em `RECOVERY_BACKLOG.md`): Configurar dados aceita a mesma SSA em varias
+  planilhas (`dbea51a`; so repeticao com conteudo descartado, `discardedRepeatRows`, ainda recusa); `ssas.db` de 0
+  byte e tratado como sem banco (`5091b8b`); "banco em uso por outro programa" (`OperationError.nativeCode()`) e
+  "arquivo selecionado nao e um banco SQLite valido" (`2ba61d7`); limpeza da area privada com retry de 10 x 100 ms
+  quando outro processo segura um arquivo (`78f37c9`); `mtime` unico por planilha nos testes de lote (`87c5db0`);
+  timeouts maiores (`a2ef4e2`: infra 30->90 s, `ssa_qml_*` 180->540 s, smoke GUI 12->60 s, detalhes 40->120 s).
+- Medido: suite 965/965 em 6 de 6 rodadas com a maquina livre; com 8 nucleos a 100% e ANTES dos timeouts novos, 4
+  rodadas falharam 1, 1, 8 e 10 testes (volume do P55 e GUI/QML). Retest so dos 13 que falharam: 13/13 livre; sob
+  carga 13/13, 13/13 e 12/13 (falhou `ssa_qml_details_legacy_tests` em 34 s, SEM explicacao; isolado 15/15).
+- Pacote de teste Windows do commit `a2ef4e2` em `dist\windows\amd64\msvc\final\` (instalador, `.exe` portatil, `.zip`,
+  standalone, `SHA256SUMS`): suite Release 965/965 (5 pulados por plataforma), hashes conferidos, `--version` 0.9.98 e
+  commit certo, standalone abre e sai com codigo 0 em ~6 s. NAO testado: instalar/desinstalar, extrair o zip, arm64,
+  uso com banco real. Nao publicado. O de `6d757e8` esta em `previous\`.
+- Rescan completo e atualizacao das SSAs, estado: funciona de ponta a ponta (2.119 planilhas, banco identico apos a
+  otimizacao de memoria; fusao por SSA com `campos_rank`; terminal nao reabre). GRAVE e aberto: P86 (teto de 1 GiB
+  somado recusa o rescan; acervo em 82-88%, ~127 MiB de folga; precisa de ordem do dono), P88 (contagem invalida
+  rejeita o arquivo e derruba o rescan; decisao do dono), P56/P83 (banco novo com `campos_rank` NAO instalado; o
+  operacional segue o antigo; script com furos), P59/P84 (velocidade: 26 min para 2.076 planilhas; so memoria tratada).
+  Medios/latentes: P63, P64, P65, P66-P68.
+- NAO feito: codigo do P86; P88; instalar o banco novo; itens 3 (banco corrompido com conteudo) e 5 (sidecar) do P96;
+  explicar a falha unica do `details_legacy` e as falhas sem nome de rodadas feitas com builds ao lado; semgrep,
+  gitleaks, cppcheck e clang-tidy (so `clang-format` e os hooks).
+
 ## Memoria da importacao, testes instaveis e reverificacao das pendencias (branch `rev`) - 2026-11-07
 
 - Sincronizacao: 22 commits LOCAIS sem push, de `3bffb9a` a `bc71d7f` sobre `b82904f`; PR #10 e MR !1 ainda em
