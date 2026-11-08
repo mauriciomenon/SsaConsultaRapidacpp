@@ -245,8 +245,10 @@ TEST_CASE("DataSetupPort rejects an existing destination without changing its by
     const auto databasePath = projectRoot / "data" / "ssas.db";
     std::filesystem::create_directories(databasePath.parent_path());
     {
+        // The SQLite header makes it a database the setup must not touch; a file without it
+        // is kept aside instead (P96 item 3, test below).
         std::ofstream output(databasePath, std::ios::binary);
-        output << "existing-database-sentinel";
+        output << std::string_view{"SQLite format 3\0", 16} << "existing-database-sentinel";
     }
     const auto original = readBytes(databasePath);
     ssa::infra::importing::DataSetupPort port(ssa::platform::publishFileExclusively);
@@ -257,6 +259,52 @@ TEST_CASE("DataSetupPort rejects an existing destination without changing its by
     REQUIRE_FALSE(result.ok);
     REQUIRE(result.message == "O banco de destino ja existe");
     REQUIRE(readBytes(databasePath) == original);
+}
+
+TEST_CASE("P96 DataSetupPort keeps a destination that is not SQLite under another name") {
+    const TemporaryDirectory temporary;
+    const auto projectRoot = temporary.path() / "selected-root";
+    const auto dataDirectory = projectRoot / "data";
+    const auto databasePath = dataDirectory / "ssas.db";
+    std::filesystem::create_directories(dataDirectory);
+    std::ofstream{databasePath, std::ios::binary} << "damaged-database-content";
+    const auto damaged = readBytes(databasePath);
+    ssa::infra::importing::DataSetupPort port(ssa::platform::publishFileExclusively);
+
+    const auto result = port.execute(
+        {.action = ssa::ports::DataSetupAction::CreateEmpty, .projectRoot = projectRoot});
+
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(result.ok);
+    std::vector<std::filesystem::path> kept;
+    for (const auto& entry : std::filesystem::directory_iterator(dataDirectory)) {
+        if (entry.path().filename().string().starts_with("ssas.db.corrompido-")) {
+            kept.push_back(entry.path());
+        }
+    }
+    REQUIRE(kept.size() == 1);
+    REQUIRE(readBytes(kept.front()) == damaged);
+    REQUIRE(result.diagnostic.find(kept.front().filename().string()) != std::string::npos);
+    ssa::infra::sqlite::SqliteConnection database(databasePath,
+                                                  ssa::infra::sqlite::SqliteOpenMode::ReadOnly);
+    REQUIRE(scalarText(database.handle(), "PRAGMA integrity_check") == "ok");
+    REQUIRE(scalarText(database.handle(), "SELECT COUNT(*) FROM ssa_table") == "0");
+}
+
+TEST_CASE("hasSqliteHeader is true only for a file that starts with the SQLite header") {
+    const TemporaryDirectory temporary;
+    const auto sqlite = temporary.path() / "real.db";
+    const auto empty = temporary.path() / "empty.db";
+    const auto other = temporary.path() / "other.db";
+    std::ofstream{sqlite, std::ios::binary} << std::string_view{"SQLite format 3\0", 16} << "x";
+    std::ofstream{empty, std::ios::binary}.close();
+    std::ofstream{other, std::ios::binary} << "not a database at all";
+
+    REQUIRE(ssa::infra::importing::hasSqliteHeader(sqlite));
+    REQUIRE_FALSE(ssa::infra::importing::hasSqliteHeader(empty));
+    REQUIRE_FALSE(ssa::infra::importing::hasSqliteHeader(other));
+    REQUIRE_FALSE(ssa::infra::importing::hasSqliteHeader(temporary.path() / "missing.db"));
 }
 
 TEST_CASE("DataSetupPort replaces an empty destination file left by a failed first write") {

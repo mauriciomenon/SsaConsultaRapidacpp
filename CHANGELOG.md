@@ -48,6 +48,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Um `ssas.db` com conteudo que nao e banco SQLite (arquivo danificado ou trocado) nao abre mais
+  a janela que falha em toda consulta: o app abre Configurar dados, que cria o banco novo e
+  guarda o arquivo antigo como `ssas.db.corrompido-<data-hora>`, sem apagar nada.
 - Importacao completa e importacao da pasta de entrada nao recusam mais o acervo quando a soma
   dos arquivos passa de 1 GiB (`batch_too_large`); o limite de 1 GiB vale so para arquivos
   escolhidos de fora, e cada planilha segue limitada a 128 MiB.
