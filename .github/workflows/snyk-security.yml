@@ -46,7 +46,8 @@ jobs:
         run: snyk code test --sarif-file-output=snyk-code.sarif
       - name: Upload Snyk Code SARIF
         if: always() && env.TRUSTED_EVENT == 'true' && env.SNYK_TOKEN != '' && hashFiles('snyk-code.sarif') != ''
-        uses: github/codeql-action/upload-sarif@b0c4fd77f6c559021d78430ec4d0d169ae74a4eb
+        uses: github/codeql-action/upload-sarif@5895b2c9be147bc7f1c75ce72c5cb577febb1907 # v4
+        continue-on-error: true
         with:
           sarif_file: snyk-code.sarif
           category: snyk-code
