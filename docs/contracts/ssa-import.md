@@ -220,7 +220,9 @@ Equal snapshots and repeated rows:
   workbook as failed". Trimmed the same day at the owner's request (lean tests):
   5 kinds, one per reader layer (not a zip, empty, truncated, worksheet XML,
   shared string), x full (file in `processadas/`) and incremental (file in the
-  input folder).
+  input folder). The "P99 external import" test was then removed as a repeat of
+  "spreadsheet import workflow reports xlsx read failure cause", which pins the
+  same external `Failed` result.
 - Public workflow status includes `NoChanges`. Per-file status is `Applied`,
   `NoChanges`, `NoValidRows`, `Rejected`, `Failed`, or `Canceled`.
 - `ImportSummary` reconciles discovered, accepted, rejected, pending,

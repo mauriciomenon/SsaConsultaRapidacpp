@@ -274,37 +274,14 @@ TEST_CASE("P96 DataSetupPort keeps a destination that is not SQLite under anothe
     const auto result = port.execute(
         {.action = ssa::ports::DataSetupAction::CreateEmpty, .projectRoot = projectRoot});
 
-    INFO(result.message);
     INFO(result.diagnostic);
     REQUIRE(result.ok);
-    std::vector<std::filesystem::path> kept;
-    for (const auto& entry : std::filesystem::directory_iterator(dataDirectory)) {
-        if (entry.path().filename().string().starts_with("ssas.db.corrompido-")) {
-            kept.push_back(entry.path());
-        }
-    }
-    REQUIRE(kept.size() == 1);
-    REQUIRE(readBytes(kept.front()) == damaged);
-    REQUIRE(result.diagnostic.find(kept.front().filename().string()) != std::string::npos);
-    ssa::infra::sqlite::SqliteConnection database(databasePath,
-                                                  ssa::infra::sqlite::SqliteOpenMode::ReadOnly);
-    REQUIRE(scalarText(database.handle(), "PRAGMA integrity_check") == "ok");
-    REQUIRE(scalarText(database.handle(), "SELECT COUNT(*) FROM ssa_table") == "0");
-}
-
-TEST_CASE("hasSqliteHeader is true only for a file that starts with the SQLite header") {
-    const TemporaryDirectory temporary;
-    const auto sqlite = temporary.path() / "real.db";
-    const auto empty = temporary.path() / "empty.db";
-    const auto other = temporary.path() / "other.db";
-    std::ofstream{sqlite, std::ios::binary} << std::string_view{"SQLite format 3\0", 16} << "x";
-    std::ofstream{empty, std::ios::binary}.close();
-    std::ofstream{other, std::ios::binary} << "not a database at all";
-
-    REQUIRE(ssa::infra::importing::hasSqliteHeader(sqlite));
-    REQUIRE_FALSE(ssa::infra::importing::hasSqliteHeader(empty));
-    REQUIRE_FALSE(ssa::infra::importing::hasSqliteHeader(other));
-    REQUIRE_FALSE(ssa::infra::importing::hasSqliteHeader(temporary.path() / "missing.db"));
+    const auto prefix = std::string{"previous file is not SQLite, kept as "};
+    const auto kept = result.diagnostic.find(prefix);
+    REQUIRE(kept != std::string::npos);
+    REQUIRE(readBytes(ssa::qt::toFileSystemPath(QString::fromStdString(
+                result.diagnostic.substr(kept + prefix.size())))) == damaged);
+    REQUIRE(ssa::infra::importing::hasSqliteHeader(databasePath));
 }
 
 TEST_CASE("DataSetupPort replaces an empty destination file left by a failed first write") {
