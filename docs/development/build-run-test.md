@@ -79,7 +79,7 @@ wrapper, PATH de Qt ou extracao temporaria.
 
 Na primeira abertura normal, a aplicacao cria
 `~/.ssaconsultarapida` (Windows: `%USERPROFILE%\.ssaconsultarapida`). A falta
-de `data/ssas.db` e valida: a GUI abre para permitir a primeira carga.
+de `data/ssas.db` abre o assistente "Configurar dados" (criar banco vazio, importar banco, importar XLSX ou banco mais XLSX). Texto anterior, mantido: "A falta de `data/ssas.db` e valida: a GUI abre para permitir a primeira carga."
 Preferencias e logs ficam em `config/` abaixo da mesma raiz. Os smoke tests e
 os scripts de pacote passam `--project-root` e `--config-dir` para usar um
 runtime controlado.
@@ -182,6 +182,9 @@ do build. Assim, a ferramenta de deploy usa exatamente o mesmo patch Qt do
 binario e nao mistura patches diferentes da familia 6.11.x.
 
 ## Matriz de compiladores
+
+Nota de 2026-11-07: as contagens de testes da tabela sao de julho de 2026. A suite
+atual no Windows MSVC tem 957 testes (5 ignorados), medida no pacote `6d757e8`.
 
 | Plataforma | Compilador | Estado atual |
 | --- | --- | --- |
@@ -291,7 +294,8 @@ Default commit hooks follow these conditions:
   detects the diff and blocks until the formatted files are reviewed and staged.
 - shellcheck blocks on findings in changed shell scripts.
 - qmllint runs only when QML is staged, blocks on findings, and requires an
-  existing `build/dev/build.ninja` configuration.
+  existing build tree of the host (`scripts/dev-build-dir.sh`; on Windows run the
+  hook from Git Bash, which builds through `scripts/lazy_scripts/build-windows.ps1 -Target`). Previous text, kept: "requires an existing `build/dev/build.ninja` configuration."
 - the local Semgrep QML policy runs only when QML is staged, blocks on findings,
   and requires Semgrep 1.169.0 or newer.
 - gitleaks, detect-secrets, and the changed-file TruffleHog hook block on secret

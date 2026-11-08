@@ -40,4 +40,4 @@ uma escada de luminosidade entre superficies, bordas visiveis e botoes quiet:
 Nao altere larguras, padding ou tipografia para obter o efeito. O relevo e uma
 relacao de cores. A perda observada em 20/07 nao foi remocao do `ssa-dark`: a
 preferencia runtime havia mudado para `classico`, possivelmente pelo botao
-circular ao lado de Preferencias, que troca e persiste o tema com um clique.
+circular ao lado de Preferencias, que trocava e persistia o tema com um clique. Corrigido: o botao agora abre o dialogo de tema (aplicar ou cancelar), como o botao Tema do Python (`docs/contracts/gui-behavior.md`). Texto anterior, mantido: "que troca e persiste o tema com um clique."

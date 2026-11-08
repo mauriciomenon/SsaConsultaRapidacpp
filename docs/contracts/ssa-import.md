@@ -8,7 +8,14 @@
   future workflow.
 - Full discovery freezes root plus `processadas/`, excludes `nosurvivor/`, and
   processes each file sequentially without a corpus cap. The 64-file guard is
-  limited to explicit external selection.
+  limited to explicit external selection. Known gap (open item P86): the
+  preflight still sums the sizes of the whole corpus against 1 GiB
+  (`ImportFileStager.cpp`), so a full rescan is refused above that total; only the
+  128 MiB per-file cap belongs to the rescan. Two ways to close it, both recorded
+  until the owner picks one: (A) apply the total only to explicit external
+  selections and keep the per-file cap for the rescan (matches this contract,
+  recommended); (B) keep a total for the rescan too and raise it to a documented
+  value, which postpones the failure instead of removing it.
 - Every worksheet is read in workbook order. A cover sheet may precede a data
   sheet; every data sheet must satisfy the same validation contract.
 
@@ -31,6 +38,14 @@
   an invalid field (date, `semana_*`, integer) is stored as NULL and its raw
   text goes to `valores_originais`. A missing description or date does not
   drop the row. A workbook is rejected only when it has no valid row.
+  Exception pinned by tests: a fractional or int64-overflowing value in
+  `num_reprogramacoes`, `total_de_reprogramacoes` or `numero_desvios` rejects the
+  whole file (`SsaSpreadsheetMapper.cpp`); in a full rescan that fails the
+  publication (open item P88, OWNER DECISION PENDING, two options recorded:
+  (A) keep it: a malformed count rejects the file, which protects the data but
+  lets one bad cell in an old sheet block a full rescan; (B) treat it like the
+  other integer columns: store NULL and keep the raw text in `valores_originais`,
+  which never blocks a rescan but turns a bad count into a missing one).
 - SSA number normalizes spaces, `YYYY-XXXXX`, and Excel `.0`, then must contain
   exactly nine digits. Letters, ambiguity, and out-of-contract values drop the
   row.
@@ -97,8 +112,13 @@ finalize a transient state, and may complete only empty fields or allowed
 operational indicators. A newer snapshot updates only fields present and
 non-empty in the input. Missing fields never erase stored values. `STE` (final
 execution) and `SCA` (approved cancellation) are terminal; `SCS` remains
-transient. A terminal record is never overwritten by a newer snapshot, not even
-its indicators or metadata. Coded fields (`situacao`,
+transient. A terminal record never reopens: `situacao` and where it came from
+(`arquivo_origem`, `data_planilha`, `data_arquivo_origem`, `data_criacao_arquivo`)
+are decided by one row (a terminal row over an open one, otherwise the newest);
+every other field keeps following the newest observation that has a value for it
+(slice 4, `campos_rank`), and an empty value never erases. Previous wording, kept:
+"A terminal record is never overwritten by a newer snapshot, not even its
+indicators or metadata." Coded fields (`situacao`,
 `setor_emissor`, `setor_executor`, `localizacao_codigo`,
 `grau_prioridade_emissao`, `grau_prioridade_planejamento`, `execucao_simples`)
 compare without case: a case-only difference is neither a change nor a conflict.
@@ -130,16 +150,26 @@ Equal snapshots and repeated rows:
   with SSA, first differing field, both values and both files.
 - Numbers compare by exact decimal value (`1.0`, `1`, `1e0`), except codes with
   leading zeros or an explicit sign, which stay text (`007` differs from `7`).
-- Known limits, pending an owner decision: rows are merged in read order
-  against the session state, so a terminal row of the batch and a newer open row
-  of the same SSA can end differently depending on order; a whole-run
-  consolidation per SSA (as planned in the Python importer) would remove it.
+- The rows of a run are folded per SSA before anything is written
+  (`SsaImportGroup`), and each stored field carries its owner (`campos_rank`), so
+  the same sheets give the same database in any order or batch split (slices 4
+  and 5, proven on the two real 2026-07-01 sheets in three orders). Known limit
+  (L1): rows with the same precedence and different content that land in
+  different batches of 64 files are settled by the larger text, not by content;
+  files of the same date are kept in one batch to avoid it.
+- Previous text, kept (superseded by slices 4-5): "Known limits, pending an owner
+  decision: rows are merged in read order against the session state, so a terminal
+  row of the batch and a newer open row of the same SSA can end differently
+  depending on order; a whole-run consolidation per SSA (as planned in the Python
+  importer) would remove it."
 
 ## Atomicity And Results
 
 - Incremental import commits each accepted file atomically through selective
   merge. Full rescan commits the complete accepted corpus in one transaction.
-- A mixed or rejected full corpus preserves the complete previous database.
+- A mixed or rejected full corpus preserves the complete previous database. A
+  workbook with no SSA number column is not an SSA export: it is ignored and
+  preserved in `docs_entrada`, and the rest of the rescan proceeds (`6c8e080`).
 - Public workflow status includes `NoChanges`. Per-file status is `Applied`,
   `NoChanges`, `NoValidRows`, `Rejected`, `Failed`, or `Canceled`.
 - `ImportSummary` reconciles discovered, accepted, rejected, pending,

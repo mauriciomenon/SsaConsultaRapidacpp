@@ -32,9 +32,18 @@ Plano de execucao detalhado da correcao do PR: `docs/plans/2026-11-04-pr10-corre
 Origem: R = `.clawness/work/codex_deep_review.md`; F = `docs/local/architecture/codebase-deep-dive.md`;
 PR = comentarios do GitHub PR #10. Linhas exatas no plano de correcao.
 
+REVERIFICACAO 2026-11-07 (HEAD `bc71d7f`, tres leituras de codigo independentes; nada executado): todos os itens
+abaixo marcados ABERTO continuam PRESENTES, exceto os tres marcados FEITO. Os itens agora tem linha propria na
+fila de `RECOVERY_BACKLOG.md`: R12 = P63; R2/qodo 1 = P64; R10 = P65; R3 = P66; R1 = P67; R13/R14 = P68; R18 = P69;
+R6/R17 = P70; R11/R15/R16/qodo 7/qodo 9 = P71; F3/F4/F5-F8/cubic SqliteDerivadasSync/DerivationGraph = P72; R7/R8/D4,
+AppSpinBox, SsaTable, Limpar filtros, R5, cubic DetailsViewModel = P73; rollback do pacote = P76; testes faltando = P81;
+itens DONO = P82. Refutados: qodo 2-6 qmllint (todo QML de producao esta em `QML_FILES`); cubic AppComboBox.qml:148
+(corrigido em `d646dcd`, antes da revisao). `qmlformat --check`: nenhuma chamada no repositorio (vem de ferramenta
+externa). Nao lido: estado do PR #10 e dos comentarios (token do `gh` invalido).
+
 | ID | Sev. | Resumo | Status |
 |---|---|---|---|
-| R9 / F1 | alta | cancelar + invalidar + reload deixa `loading=true`; pedido durante Canceling e descartado | ABERTO |
+| R9 / F1 | alta | cancelar + invalidar + reload deixa `loading=true`; pedido durante Canceling e descartado | FEITO `b82904f` (terminal publicado; teste `page_query_cancel_then_invalidate_still_publishes_one_terminal`). O pedido durante Canceling continua descartado por contrato (P73 g); estado anterior, mantido: ABERTO |
 | R12 | alta | duplicata removida por caminho apos troca do arquivo pode apagar planilha nova | ABERTO |
 | R2 / qodo 1 / greptile | alta | rescan publica sidecar de analises antes do banco; cancelamento diverge | ABERTO |
 | R10 | alta | importacao > 64 arquivos pode desativar derivadas aceitas | ABERTO |
@@ -42,7 +51,7 @@ PR = comentarios do GitHub PR #10. Linhas exatas no plano de correcao.
 | R1 | alta | referencia aceita torna o banco nao importavel | ABERTO |
 | R13 / R14 | alta | closure do grafo explode; verificacao no-op sem stop token | ABERTO |
 | R18 | alta | shared strings XLSX sem limite de memoria expandida | ABERTO |
-| R4 / R5 | media | encerramento e tempo de vida das pesquisas em aba | ABERTO |
+| R4 / R5 | media | encerramento e tempo de vida das pesquisas em aba | R4 FEITO `b82904f` (`closeAll` nao espera; teste `close_all_returns_while_a_capture_is_still_running`); R5 ABERTO (P73 e); estado anterior de R4/R5, mantido: ABERTO |
 | R6 | media | veto de workbook diverge do Python | ABERTO |
 | R11 | media | igualdade Unicode (casefold) difere entre caminhos | ABERTO |
 | R15 | media | `.db` e `.sqlite` de mesmo nome compartilham sidecar | ABERTO |
@@ -60,7 +69,7 @@ PR = comentarios do GitHub PR #10. Linhas exatas no plano de correcao.
 | cubic DetailsViewModel.cpp:456 | media | reselecionar SSA deixa `currentRelationIndex_` incoerente | ABERTO |
 | cubic SqliteDerivadasSync.h:38/43 | media | checagem so por contagem perde troca de aresta; progresso 0 | ABERTO |
 | cubic DerivationGraph.h:93 | media | prioridade por par e nao por campo | ABERTO |
-| cubic DesktopMainViewModelFactory.cpp:150 | media | porta de pesquisa em aba sem guarda de pasta temporaria | ABERTO |
+| cubic DesktopMainViewModelFactory.cpp:150 | media | porta de pesquisa em aba sem guarda de pasta temporaria | FEITO `826cbe4` (pasta em `<raiz>/tmp`, recriada antes de cada captura, trava por instancia); estado anterior, mantido: ABERTO |
 | Copilot AppSpinBox.qml:19 | media | binding de value nao reinstalado | ABERTO |
 | cubic SsaTable.qml:409 | baixa | resize esconde a linha atual sem rolar | ABERTO |
 | cubic AppComboBox.qml:148 / SearchAndPager.qml:186 | baixa | popup abaixo em espaco minimo; "Limpar filtros" bloqueado com preferencias | ABERTO |

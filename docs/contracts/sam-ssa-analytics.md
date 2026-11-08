@@ -557,7 +557,7 @@ Open point:
 Current repository:
 
 - The Executed metric uses terminal STE/SES membership.
-- Its event week falls back from semana_executada to semana_programada and then semana_cadastro.
+- Its event week is `semana_executada` only; the fallback to `semana_programada` and `semana_cadastro` was removed in `daead4e` (a programmed week is never an execution). Previous text, kept: "Its event week falls back from semana_executada to semana_programada and then semana_cadastro."
 - That is not R08 and must not be mapped to it.
 
 Read-only operational snapshot evidence from 2026-08-07 narrows, but does not close, C-05:
@@ -773,7 +773,7 @@ Evidence:
 
 When either existing or incoming has no valid snapshot, the existing row wins and a difference is
 reported as conflict. An older snapshot is ignored except for terminal promotion. Commit
-`ef851ee1` replaced the order-dependent equal-snapshot rule with a per-field fail-closed rule:
+[SUPERSEDED 2026-10-29: equal precedence is now resolved by content, never rejected; see `ssa-import.md`.] `ef851ee1` replaced the order-dependent equal-snapshot rule with a per-field fail-closed rule:
 
 - the same nonempty value is unchanged;
 - an empty incoming value never clears an existing value;
@@ -998,7 +998,7 @@ closely resembles the July SMIN dashboard, not the twelve desired SAM report set
 - Registered and Issued use the same registration-week event; the difference is executor/emitter
   dimension.
 - Executed membership is STE or SES.
-- Executed event time falls back from execution week to programmed week and registration week.
+- Executed event time is the execution week only (the fallback to programmed and registration week was removed in `daead4e`). Previous text, kept: "Executed event time falls back from execution week to programmed week and registration week."
 - Pending means status not in SCA, SES, STE. Blank or unknown status is therefore pending.
 - SPG/APG/APL are current stock counts.
 - Partial attention is explicitly incomplete.
@@ -1015,7 +1015,7 @@ closely resembles the July SMIN dashboard, not the twelve desired SAM report set
 | HIGH | NotApplicableOrUnknown combines a valid functional result with data-quality failure | OPEN: [ActivityAnalyticsTypes.h](../../src/domain/ActivityAnalyticsTypes.h#L67) |
 | MEDIUM | Colors resemble SAM but use fixed day classes | OPEN in current SQL/chart behavior |
 | MEDIUM | Event and snapshot histories use similar visual language without per-point revision | OPEN in ViewModel/chart mapping |
-| MEDIUM | Historico de executadas can use programmed or registration week when execution week is absent | OPEN: fallback is explicit in the projection, but the generic label does not disclose it |
+| MEDIUM | Historico de executadas can use programmed or registration week when execution week is absent | FIXED IN `daead4e`: no fallback to the programmed or registration week; an SSA without `semana_executada` is not counted as executed. Previous state, kept: OPEN, fallback is explicit in the projection, but the generic label does not disclose it |
 | MEDIUM | Unknown unavailability reasons can fall through as English technical strings | OPEN in QML reason mapping |
 | MEDIUM | Unavailability can appear in both quality note and body | OPEN in chart model plus card |
 | LOW | Person-role title/control can appear when the selected breakdown does not use people | OPEN in current custom analysis UI |
@@ -1365,13 +1365,13 @@ Paths named by the audit:
 | A-07 | Which versioned source supplies weekends and BR/PY holidays to the application? | G05 names Calendario do SOM; no application access contract is defined | Calendar source OPEN; fixed UTC-03:00 decided 2026-08-09 |
 | A-08a | Which adjacent color owns exactly 50 percent? | Owner selected the least restrictive adjacent color | DECIDED 2026-08-09: green |
 | A-08b | Which adjacent color owns exactly zero? | Owner selected the least restrictive adjacent color | DECIDED 2026-08-09: yellow; overdue starts below zero |
-| A-09 | Two files disagree about one nonempty SSA field at the same update time. Which value wins? | Per-field behavior committed in `ef851ee1` | DECIDED 2026-08-09: reject as visible conflict; do not select a winner |
+| A-09 | Two files disagree about one nonempty SSA field at the same update time. Which value wins? | Per-field behavior committed in `ef851ee1` | DECIDED 2026-08-09: reject as visible conflict; do not select a winner. SUPERSEDED 2026-10-29: rows of equal precedence are resolved by content, as the Python importer (`11fe342`, `829a99e`; `ssa-import.md`, Snapshot And Merge Policy) |
 | A-10 | What traversal direction per relation category, depth, cycle rule, missing-node behavior, and result/paging limit define expanded R11? | UNKNOWN | OPEN |
 | A-11 | How are not-applicable and unknown displayed and counted? | Current model conflates them | OPEN |
 | A-12 | Which event source can prove deviation, partial, approval, and cancellation history? | Current snapshots insufficient | OPEN |
 | A-13 | Is simple execution limited by G05's 48 hours or the report specification's programmed week, and from which start instant/clock? | CONFLICT and UNKNOWN C-08 | OPEN |
 | A-14 | If business holidays are imported instead of read from SAM, which holiday set and revision are authoritative? | The public location calendar was Codex research; no SSA-to-location requirement was supplied | OPEN under D-02; no location mapping will be invented |
-| A-15 | Should Historico de executadas disclose or prohibit fallback to programmed/registration week? | Current generic projection uses fallback; no SAM formula authorizes it | OPEN |
+| A-15 | Should Historico de executadas disclose or prohibit fallback to programmed/registration week? | Current generic projection uses fallback; no SAM formula authorizes it | DECIDED 2026-11-06 (owner rule "semana_programada is never execution"): fallback prohibited, `daead4e`. Previous state, kept: OPEN |
 
 No default in this table is implied.
 
