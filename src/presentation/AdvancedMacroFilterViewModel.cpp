@@ -17,7 +17,6 @@
 namespace ssa::presentation {
 
     namespace {
-        constexpr auto kNone = "";
         constexpr auto kGraph = "ssas_executadas_grafico";
         constexpr auto kBaixar = "ssas_para_baixar";
         constexpr auto kExecutadasSetor = "ssas_executadas_setor";

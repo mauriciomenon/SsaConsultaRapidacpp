@@ -89,7 +89,8 @@ if(MSVC)
   # getenv is used for plain opt-in switches; the secure variant buys nothing here.
   add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
 else()
-  add_compile_options(-Wall -Wextra -Wpedantic)
+  # Brace initialization that leaves trailing members at their defaults is the house style.
+  add_compile_options(-Wall -Wextra -Wpedantic -Wno-missing-field-initializers)
 endif()
 
 qt_standard_project_setup(REQUIRES 6.6)

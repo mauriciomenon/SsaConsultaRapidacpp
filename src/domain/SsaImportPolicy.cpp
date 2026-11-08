@@ -454,33 +454,6 @@ namespace ssa::domain {
             return std::nullopt;
         }
 
-        // Folds UTF-8 Latin-1 letters (U+00C0..U+00FF, two bytes 0xC3 xx) to their ASCII
-        // base: SAM exports the same text with and without Portuguese accents.
-        std::string withoutAccents(const std::string_view text) {
-            static constexpr std::string_view kBase =
-                "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYTsaaaaaaaceeeeiiiidnooooo/ouuuuyty";
-            std::string folded;
-            folded.reserve(text.size());
-            for (std::size_t index = 0; index < text.size(); ++index) {
-                const auto lead = static_cast<unsigned char>(text[index]);
-                const auto next =
-                    index + 1 < text.size() ? static_cast<unsigned char>(text[index + 1]) : 0U;
-                if (lead == 0xC3U && next >= 0x80U && next <= 0xBFU) {
-                    folded += kBase[next - 0x80U];
-                    ++index;
-                } else {
-                    folded += static_cast<char>(lead);
-                }
-            }
-            return folded;
-        }
-
-        bool hasNonAscii(const std::string_view text) {
-            return std::ranges::any_of(text, [](const char character) {
-                return static_cast<unsigned char>(character) > 0x7FU;
-            });
-        }
-
         // Python file date: the date in the filename, else the modification time, else the
         // creation time (a staged copy carries a fresh one, so it comes last).
         std::optional<std::string> fileDateKey(const SsaImportPolicy::Values& values) {
@@ -515,53 +488,6 @@ namespace ssa::domain {
         // the result never depends on row order. Rows still equal are resolved by content.
         std::string snapshotTieKey(const SsaImportPolicy::Values& values) {
             return " " + fileDateKey(values).value_or("");
-        }
-
-        bool isIndicatorField(const std::string_view key) {
-            static constexpr std::array<std::string_view, 40> indicators{
-                "prazo_limite",
-                "status_execucao_prazo",
-                "tempo_disponivel",
-                "data_limite",
-                "tempo_excedido",
-                "desde",
-                "desde_1",
-                "desde_2",
-                "ate",
-                "ate_1",
-                "ate_2",
-                "tempo_total",
-                "total_tempo_tpe_planejado",
-                "total_tempo_tex_planejado",
-                "total_tempo_tpo_planejado",
-                "total_horas_programadas",
-                "total_tempo_tpe_executada",
-                "total_tempo_tex_executada",
-                "total_tempo_tpo_executada",
-                "semana_executada",
-                "num_reprogramacoes",
-                "total_de_reprogramacoes",
-                "execucao_parcial",
-                "parciais",
-                "situacao_da_parcial",
-                "anomalia",
-                "registros_espera",
-                "situacao_espera",
-                "num_reprobaciones",
-                "numero_desvios",
-                "situacao_de_desvio",
-                "justificativa",
-                "data_inicio_programada",
-                "data_programacao",
-                "data_reprogramacao",
-                "semana_programada",
-                "responsavel_programacao",
-                "responsavel_execucao",
-                "execucao_simples",
-                "descricao_execucao"};
-            return std::ranges::find(indicators, key) != indicators.end() ||
-                   key == "data_inicio_reprogramada" || key == "situacao_reprogramacao" ||
-                   key == "executado" || key == "concluido";
         }
 
         bool isTransientField(const std::string_view key) {

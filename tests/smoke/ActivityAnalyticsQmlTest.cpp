@@ -162,7 +162,7 @@ namespace {
             QTimer timeout;
             timeout.setSingleShot(true);
             QObject::connect(&component, &QQmlComponent::statusChanged, &loop,
-                             [&component, &loop](QQmlComponent::Status status) {
+                             [&loop](QQmlComponent::Status status) {
                                  if (status != QQmlComponent::Loading) {
                                      loop.quit();
                                  }
