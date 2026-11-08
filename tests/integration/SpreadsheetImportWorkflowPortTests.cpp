@@ -5533,10 +5533,12 @@ TEST_CASE("slice 4 one run and separate runs through the resolver give the same 
         }
         const ssa::infra::importing::SsaImportConflictResolver resolver;
         if (oneRun) {
-            writer.write(resolver.resolveBySsaNumberKeepingUnkeyedRows(batches), 1, 0, false);
+            static_cast<void>(
+                writer.write(resolver.resolveBySsaNumberKeepingUnkeyedRows(batches), 1, 0, false));
         } else {
             for (const auto& batch : batches) {
-                writer.write(resolver.resolveBySsaNumberKeepingUnkeyedRows({batch}), 1, 0, false);
+                static_cast<void>(writer.write(
+                    resolver.resolveBySsaNumberKeepingUnkeyedRows({batch}), 1, 0, false));
             }
         }
         return storedRow(dbPath);
