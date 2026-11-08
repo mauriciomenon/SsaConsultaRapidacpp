@@ -188,3 +188,28 @@ TEST_CASE("database validator rejects a populated future schema") {
     REQUIRE(result.status == ssa::ports::DatabaseValidationStatus::Invalid);
     REQUIRE(result.message == "Schema incompativel: versao 2 nao suportada (aceitas 0 e 1)");
 }
+
+TEST_CASE("database validator reports a database locked by another program as in use") {
+    const TemporaryDirectory temporary;
+    const auto databasePath = temporary.path() / "locked.db";
+    executeSql(databasePath, compatibleSchema());
+    executeSql(databasePath, "INSERT INTO ssa_table (id, numero_ssa) VALUES (1, 'SSA-1')");
+
+    // Another program (the Python app importing) holds the write lock: a reader gets BUSY.
+    sqlite3* holder = nullptr;
+    const auto sqlitePath = ssa::qt::toUtf8(databasePath);
+    REQUIRE(sqlite3_open(sqlitePath.c_str(), &holder) == SQLITE_OK);
+    REQUIRE(sqlite3_exec(holder, "BEGIN EXCLUSIVE", nullptr, nullptr, nullptr) == SQLITE_OK);
+
+    const ssa::infra::sqlite::SqliteDatabaseValidator validator;
+    const auto result = validator.validate(databasePath);
+
+    REQUIRE(sqlite3_exec(holder, "ROLLBACK", nullptr, nullptr, nullptr) == SQLITE_OK);
+    REQUIRE(sqlite3_close(holder) == SQLITE_OK);
+    INFO(result.message);
+    INFO(result.diagnostic);
+    // The file is a good database; saying it is not SQLite would send the user to the wrong fix.
+    REQUIRE(result.status == ssa::ports::DatabaseValidationStatus::Failed);
+    REQUIRE(result.message == "O banco esta em uso por outro programa");
+    REQUIRE_FALSE(result.diagnostic.empty());
+}

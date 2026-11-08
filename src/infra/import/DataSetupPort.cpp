@@ -13,11 +13,14 @@
 
 #include <QTemporaryDir>
 
+#include <array>
 #include <chrono>
 #include <exception>
 #include <filesystem>
+#include <fstream>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -25,6 +28,17 @@
 namespace ssa::infra::importing {
 
     namespace {
+
+        // Every SQLite file starts with this 16-byte header; anything else is refused before
+        // the setup touches the disk, with a message that names the file, not the copy.
+        bool hasSqliteHeader(const std::filesystem::path& path) {
+            std::ifstream input(path, std::ios::binary);
+            std::array<char, 16> header{};
+            input.read(header.data(), static_cast<std::streamsize>(header.size()));
+            constexpr std::string_view kMagic{"SQLite format 3\0", 16};
+            return input.gcount() == static_cast<std::streamsize>(header.size()) &&
+                   std::string_view{header.data(), header.size()} == kMagic;
+        }
 
         // As the consolidator does, a symlinked folder below the input root (processadas,
         // nosurvivor) is never followed out of the project tree.
@@ -142,6 +156,12 @@ namespace ssa::infra::importing {
         if (stopToken.stop_requested()) {
             return {false, "Configuracao de dados cancelada", {}, {}};
         }
+        if (importsDatabase && !hasSqliteHeader(request.sourceDatabase)) {
+            return {false,
+                    "O arquivo selecionado nao e um banco SQLite valido",
+                    qt::toUtf8(request.sourceDatabase) + ": no SQLite header",
+                    {}};
+        }
 
         const auto dataDirectory = request.projectRoot / "data";
         const auto inputDirectory = request.projectRoot / "docs_entrada";
@@ -240,7 +260,13 @@ namespace ssa::infra::importing {
                                                               sqlite::SqliteOpenMode::ReadWrite);
                         sqlite::SqliteStatement journalMode(staged.handle(),
                                                             "PRAGMA journal_mode=DELETE");
-                        static_cast<void>(journalMode.step());
+                        // The pragma answers the mode now in force; anything but "delete" means
+                        // the private copy would be published still in WAL mode.
+                        if (!journalMode.step() || journalMode.columnText(0) != "delete") {
+                            return complete({false, "Falha ao copiar o banco de dados",
+                                             "journal_mode=DELETE was not applied to the copy",
+                                             databasePath});
+                        }
                         // The analytics sidecar holds weekly snapshots the database cannot
                         // rebuild; a source without one (a Python database) has none to carry.
                         const auto sourceSidecar =
