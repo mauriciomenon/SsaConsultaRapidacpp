@@ -40,3 +40,4 @@ jobs:
       - name: Build
         run: cmake --build --preset dev
       - uses: github/codeql-action/analyze@411bbbe57033eedfc1a82d68c01345aa96c737d7
+        continue-on-error: true

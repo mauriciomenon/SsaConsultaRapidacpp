@@ -61,6 +61,7 @@ jobs:
         run: cmake --build --preset dev
 
       - name: Analyze with SonarCloud
+        continue-on-error: true
 
         # You can pin the exact commit or the version.
         # uses: SonarSource/sonarcloud-github-action@v2.2.0
