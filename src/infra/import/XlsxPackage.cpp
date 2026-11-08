@@ -26,7 +26,7 @@ namespace ssa::infra::importing {
                 },
                 stopToken, 128ULL * 1024ULL * 1024ULL, afterFirstChunkRead);
             if (snapshot_.size == 0) {
-                throw std::runtime_error("xlsx file is empty");
+                throw XlsxFormatError("xlsx file is empty");
             }
             // Identity of exactly the bytes that will be parsed, not of the live path.
             contentSha256_ =
@@ -36,7 +36,7 @@ namespace ssa::infra::importing {
                     .toHex()
                     .toStdString();
             if (mz_zip_reader_init_mem(&archive_, bytes_.data(), bytes_.size(), 0) == 0) {
-                throw std::runtime_error("cannot read xlsx zip package");
+                throw XlsxFormatError("cannot read xlsx zip package");
             }
             open_ = true;
         }
@@ -89,19 +89,19 @@ namespace ssa::infra::importing {
                 mz_zip_reader_locate_file(&archive_, entryName.c_str(), nullptr, 0);
             if (fileIndex < 0) {
                 if (required) {
-                    throw std::runtime_error("missing xlsx entry: " + entryName);
+                    throw XlsxFormatError("missing xlsx entry: " + entryName);
                 }
                 return;
             }
             mz_zip_archive_file_stat stat{};
             if (mz_zip_reader_file_stat(&archive_, static_cast<mz_uint>(fileIndex), &stat) == 0) {
-                throw std::runtime_error("cannot stat xlsx entry: " + entryName);
+                throw XlsxFormatError("cannot stat xlsx entry: " + entryName);
             }
             if (stat.m_uncomp_size > maxEntryBytes) {
-                throw std::runtime_error("xlsx entry too large: " + entryName);
+                throw XlsxFormatError("xlsx entry too large: " + entryName);
             }
             if (extractedBytes_ + stat.m_uncomp_size > kMaxTotalXmlBytes) {
-                throw std::runtime_error("xlsx package XML payload too large");
+                throw XlsxFormatError("xlsx package XML payload too large");
             }
             struct ExtractionContext {
                 const XlsxPackage::EntryChunkConsumer* consume = nullptr;
@@ -144,7 +144,7 @@ namespace ssa::infra::importing {
                 std::rethrow_exception(context.exception);
             }
             if (extracted == 0 || context.failed) {
-                throw std::runtime_error("cannot extract xlsx entry: " + entryName);
+                throw XlsxFormatError("cannot extract xlsx entry: " + entryName);
             }
             extractedBytes_ += context.extractedBytes;
         }

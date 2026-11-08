@@ -2059,7 +2059,7 @@ TEST_CASE("spreadsheet workflow counts equal duplicates across chunk boundaries"
     REQUIRE(result.message.find("duplicates=1") != std::string::npos);
 }
 
-TEST_CASE("spreadsheet workflow keeps chunk counters when a later worksheet fails") {
+TEST_CASE("spreadsheet workflow drops chunk counters when a later worksheet is damaged") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
 
@@ -2094,18 +2094,23 @@ TEST_CASE("spreadsheet workflow keeps chunk counters when a later worksheet fail
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
     INFO(result.message);
-    // The malformed third worksheet fails the workbook; the equal-instant repeat of 304 is
-    // resolved by content (never a conflict), and every counter rolls back with the file.
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Failed);
+    // The malformed third worksheet makes the workbook damaged: since P99 the rescan sets it
+    // aside (before: Failed) and, the only file, leaves no valid rows. The equal-instant
+    // repeat of 304 is resolved by content (never a conflict), and every counter of the
+    // already-read worksheets goes with the file.
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Rejected);
+    REQUIRE(result.message.find("error=no_valid_rows") != std::string::npos);
     REQUIRE(result.message.find("conflicts=0") != std::string::npos);
     REQUIRE(result.importSummary.has_value());
     REQUIRE(result.importSummary->conflicts == 0);
-    REQUIRE(result.importSummary->failed == 1);
+    REQUIRE(result.importSummary->failed == 0);
+    REQUIRE(result.importSummary->ignored == 1);
     REQUIRE(result.importSummary->inserts == 0);
     REQUIRE(result.importSummary->updates == 0);
     REQUIRE(result.importSummary->unchangedRows == 0);
     REQUIRE(result.importSummary->files.size() == 1);
-    REQUIRE(result.importSummary->files.front().status == ssa::ports::ImportFileStatus::Failed);
+    REQUIRE(result.importSummary->files.front().status == ssa::ports::ImportFileStatus::Ignored);
+    REQUIRE(result.importSummary->files.front().reason == "damaged_workbook");
     REQUIRE(result.importSummary->files.front().inserts == 0);
     REQUIRE(result.importSummary->files.front().updates == 0);
     REQUIRE(result.importSummary->files.front().unchangedRows == 0);
@@ -4452,58 +4457,155 @@ TEST_CASE("P42 import report attributes every SSA to one winning file") {
     CHECK(unchanged == summary.unchangedRows);
 }
 
-TEST_CASE("P43 failed rescan distinguishes the unreadable file from the rejected batch") {
+TEST_CASE("P99 rescan sets a damaged workbook aside and publishes the others") {
+    // Owner decision P99 (2026-11-08) replaces the P43 contract, where this unreadable file
+    // failed the rescan and reverted the valid ones.
     const auto mode = GENERATE(ssa::ports::RescanMode::Full, ssa::ports::RescanMode::Incremental);
+    const auto damage =
+        GENERATE(as<std::string>{}, "not_zip", "empty", "truncated_zip", "no_workbook_part",
+                 "broken_workbook_xml", "broken_sheet_xml", "broken_shared_strings",
+                 "bad_shared_string_index", "missing_sheet_part");
+    // processadas is read only by the full rescan, where one damaged old copy used to block it.
+    const bool inProcessed = GENERATE(false, true);
+    if (inProcessed && mode == ssa::ports::RescanMode::Incremental) {
+        return;
+    }
+    INFO(damage);
+    INFO(inProcessed);
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     const auto inputDirectory = root / "docs_entrada";
     const auto dbPath = root / "ssas.db";
-    std::filesystem::create_directories(inputDirectory);
+    std::filesystem::create_directories(inputDirectory / "processadas");
     ssa::infra::sqlite::SqliteSsaImportWriter::createEmpty(dbPath, importColumns());
+    const auto header =
+        row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
+                inlineCell("C1", "Data de emissao")});
     for (int index = 0; index < 2; ++index) {
         writeWorkbook(inputDirectory / ("a-valid-" + std::to_string(index) + ".xlsx"),
-                      row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
-                              inlineCell("C1", "Data de emissao")}) +
+                      header +
                           row(2, {inlineCell("A2", std::to_string(202690200 + index)),
                                   inlineCell("B2", "Valid SSA"), inlineCell("C2", "2026-10-01")}));
     }
-    {
-        std::ofstream unreadable(inputDirectory / "z-unreadable.xlsx");
-        unreadable << "not an XLSX package";
-        REQUIRE(unreadable.good());
+    const auto damaged =
+        (inProcessed ? inputDirectory / "processadas" : inputDirectory) / "z-damaged.xlsx";
+    const std::string contentTypes = R"(<?xml version="1.0" encoding="UTF-8"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="xml" ContentType="application/xml"/></Types>)";
+    const std::string workbookXml = R"(<?xml version="1.0" encoding="UTF-8"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheets><sheet name="Consulta SSA" sheetId="1" r:id="rId1"/></sheets></workbook>)";
+    const std::string relationships = R"(<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+</Relationships>)";
+    const std::string sheetStart = R"(<?xml version="1.0" encoding="UTF-8"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>)";
+    const auto writeParts = [&](const std::vector<std::pair<const char*, std::string>>& parts) {
+        mz_zip_archive zip{};
+        const auto utf8Path = ssa::qt::toUtf8(damaged);
+        REQUIRE(mz_zip_writer_init_file(&zip, utf8Path.c_str(), 0) != 0);
+        for (const auto& [name, content] : parts) {
+            addZipEntry(zip, name, content);
+        }
+        REQUIRE(mz_zip_writer_finalize_archive(&zip) != 0);
+        REQUIRE(mz_zip_writer_end(&zip) != 0);
+    };
+    const auto sharedStringCell = [](const char* index) {
+        return std::string{R"(<row r="1"><c r="A1" t="s"><v>)"} + index + "</v></c></row>";
+    };
+    if (damage == "not_zip") {
+        std::ofstream{damaged, std::ios::binary} << "not an XLSX package";
+    } else if (damage == "empty") {
+        std::ofstream{damaged, std::ios::binary}.close();
+    } else if (damage == "truncated_zip") {
+        writeWorkbook(damaged, header);
+        std::filesystem::resize_file(damaged, std::filesystem::file_size(damaged) / 2);
+    } else if (damage == "no_workbook_part") {
+        writeParts(
+            {{"[Content_Types].xml", contentTypes},
+             {"xl/worksheets/sheet1.xml", sheetStart + header + "</sheetData></worksheet>"}});
+    } else if (damage == "broken_workbook_xml") {
+        writeParts(
+            {{"[Content_Types].xml", contentTypes},
+             {"xl/workbook.xml", "<workbook><sheets><sheet name=\"Consulta"},
+             {"xl/_rels/workbook.xml.rels", relationships},
+             {"xl/worksheets/sheet1.xml", sheetStart + header + "</sheetData></worksheet>"}});
+    } else if (damage == "broken_sheet_xml") {
+        writeParts({{"[Content_Types].xml", contentTypes},
+                    {"xl/workbook.xml", workbookXml},
+                    {"xl/_rels/workbook.xml.rels", relationships},
+                    {"xl/worksheets/sheet1.xml",
+                     sheetStart + R"(<row r="1"><c r="A1" t="inlineStr"><is><t>Numero SSA)"}});
+    } else if (damage == "broken_shared_strings") {
+        writeWorkbook(damaged, sharedStringCell("0"), 0, "<sst><si><t>Numero SSA");
+    } else if (damage == "bad_shared_string_index") {
+        writeWorkbook(damaged, sharedStringCell("7"), 0,
+                      R"(<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">)"
+                      "<si><t>Numero SSA</t></si></sst>");
+    } else {
+        writeParts({{"[Content_Types].xml", contentTypes},
+                    {"xl/workbook.xml", workbookXml},
+                    {"xl/_rels/workbook.xml.rels", relationships}});
     }
-    std::vector<ssa::ports::WorkflowProgress> progress;
-    ssa::ports::RescanRequest request{mode};
-    request.progress = [&](const auto& update) { progress.push_back(update); };
+    std::string original;
+    {
+        std::ifstream input(damaged, std::ios::binary);
+        original.assign(std::istreambuf_iterator<char>{input}, {});
+    }
     ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
                                                               importColumns());
-    const auto result = port.rescan(request);
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Failed);
+
+    const auto result = port.rescan({mode});
+
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(result.ok());
+    REQUIRE(result.warning);
     REQUIRE(result.importSummary.has_value());
     REQUIRE(result.importSummary->files.size() == 3);
     for (const auto& file : result.importSummary->files) {
         INFO(file.source);
-        if (file.source == "z-unreadable.xlsx") {
-            CHECK(file.reason == "operation_failed");
-            CHECK(file.status == ssa::ports::ImportFileStatus::Failed);
+        if (file.source == "z-damaged.xlsx") {
+            CHECK(file.status == ssa::ports::ImportFileStatus::Ignored);
+            CHECK(file.reason == "damaged_workbook");
             CHECK_FALSE(file.detail.empty());
+            CHECK(file.inserts + file.updates + file.verified + file.unchangedRows == 0);
         } else {
-            CHECK(file.reason == "batch_rejected");
-            CHECK(file.status == ssa::ports::ImportFileStatus::Rejected);
+            CHECK(file.status == ssa::ports::ImportFileStatus::Applied);
         }
-        CHECK(file.inserts + file.updates + file.verified + file.unchangedRows == 0);
     }
-    // The summary agrees with the labels: one file failed, the reverted ones were rejected.
-    CHECK(result.importSummary->failed == 1);
-    CHECK(result.importSummary->rejected == 2);
-    REQUIRE_FALSE(progress.empty());
-    CHECK(std::ranges::none_of(progress, [](const auto& update) {
-        return update.status.find("Transacao confirmada") != std::string::npos ||
-               update.detail.find("Transacao confirmada") != std::string::npos;
-    }));
+    CHECK(result.importSummary->ignored == 1);
+    CHECK(result.importSummary->failed == 0);
+    CHECK(result.importSummary->rejected == 0);
+    // Kept where it was, byte for byte; one from the input folder never reaches processadas.
+    REQUIRE(std::filesystem::exists(damaged));
+    std::ifstream kept(damaged, std::ios::binary);
+    CHECK(std::string{std::istreambuf_iterator<char>{kept}, {}} == original);
+    CHECK(std::filesystem::exists(inputDirectory / "processadas" / "z-damaged.xlsx") ==
+          inProcessed);
     ssa::infra::sqlite::SqliteConnection verification(dbPath);
-    CHECK(scalarInt(verification.handle(), "SELECT COUNT(*) FROM ssa_table") == 0);
+    CHECK(scalarInt(verification.handle(), "SELECT COUNT(*) FROM ssa_table") == 2);
+}
+
+TEST_CASE("P99 external import still reports a damaged workbook as failed") {
+    // The P99 decision is about the rescan; an explicit pick keeps reporting the failure.
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto damaged = root / "damaged.xlsx";
+    std::ofstream{damaged, std::ios::binary} << "not an XLSX package";
+    ssa::infra::importing::SpreadsheetImportWorkflowPort port(
+        root / "docs_entrada", root / "data" / "ssas.db", importColumns());
+
+    const auto result = port.importExternalFiles({.files = {damaged}});
+
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Failed);
+    REQUIRE(result.importSummary.has_value());
+    REQUIRE(result.importSummary->files.front().status == ssa::ports::ImportFileStatus::Failed);
+    REQUIRE(result.importSummary->files.front().reason == "operation_failed");
 }
 
 TEST_CASE("external import counts metadata-only changes as verified rows") {
@@ -5486,7 +5588,7 @@ TEST_CASE("equal window timestamps in different formats are not a conflict") {
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
-TEST_CASE("failed incremental rescan reports no workbook as applied") {
+TEST_CASE("incremental rescan applies the readable workbook and sets the broken one aside") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
 
@@ -5509,30 +5611,28 @@ TEST_CASE("failed incremental rescan reports no workbook as applied") {
 
     const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
 
-    // The rescan works on a copy and publishes nothing when a file fails, so the report
-    // must not claim that the readable workbook was applied.
+    // Since P99 the broken file is set aside and the readable one is applied and published
+    // (before: the rescan failed and reported both as not applied, P43).
     INFO(result.message);
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Failed);
-    // The CLI prints this line; its attempt counters must not read as committed rows.
-    REQUIRE(result.message.find(" committed=0 ignored=") != std::string::npos);
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
+    REQUIRE(result.warning);
     REQUIRE(result.importSummary.has_value());
     const auto& summary = *result.importSummary;
     REQUIRE(summary.files.size() == 2);
-    REQUIRE(summary.accepted == 0);
-    REQUIRE(summary.inserts == 0);
-    // Only the broken file failed; the readable one was reverted with the batch (P43).
-    REQUIRE(summary.failed == 1);
-    REQUIRE(summary.rejected == 1);
-    REQUIRE(summary.files[0].status == ssa::ports::ImportFileStatus::Rejected);
-    REQUIRE(summary.files[0].reason == "batch_rejected");
-    REQUIRE(summary.files[0].inserts == 0);
-    REQUIRE(summary.files[1].status == ssa::ports::ImportFileStatus::Failed);
-    REQUIRE(summary.files[1].reason == "operation_failed");
-    REQUIRE(std::filesystem::exists(good));
+    REQUIRE(summary.inserts == 1);
+    REQUIRE(summary.failed == 0);
+    REQUIRE(summary.rejected == 0);
+    REQUIRE(summary.ignored == 1);
+    REQUIRE(summary.files[0].status == ssa::ports::ImportFileStatus::Applied);
+    REQUIRE(summary.files[0].inserts == 1);
+    REQUIRE(summary.files[1].status == ssa::ports::ImportFileStatus::Ignored);
+    REQUIRE(summary.files[1].reason == "damaged_workbook");
+    // The applied one is consolidated; the broken one stays in the input folder.
+    REQUIRE_FALSE(std::filesystem::exists(good));
+    REQUIRE(std::filesystem::exists(inputDirectory / "B_broken.xlsx"));
     sqlite3* db = nullptr;
     REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
-    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND "
-                          "name='ssa_table'") == 0);
+    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600821'") == 1);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 

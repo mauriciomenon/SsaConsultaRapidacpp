@@ -101,7 +101,7 @@ namespace ssa::infra::importing {
             bool parsed = false;
             const auto row = ref.toULongLong(&parsed);
             if (!parsed || row == 0 || row > kMaxWorksheetRows) {
-                throw std::runtime_error("xlsx row index out of supported range");
+                throw XlsxFormatError("xlsx row index out of supported range");
             }
             return static_cast<std::size_t>(row - 1);
         }
@@ -121,7 +121,7 @@ namespace ssa::infra::importing {
                     --depth_;
                 }
                 if (tokenCount_ > kMaxXmlTokens || depth_ > kMaxXmlDepth) {
-                    throw std::runtime_error("xlsx XML payload too complex");
+                    throw XlsxFormatError("xlsx XML payload too complex");
                 }
             }
 
@@ -137,7 +137,7 @@ namespace ssa::infra::importing {
                 constexpr qsizetype kMaxXmlTextCharacters = 134'217'728;
                 totalCharacters_ += characterCount;
                 if (totalCharacters_ > kMaxXmlTextCharacters) {
-                    throw std::runtime_error("xlsx text payload too large");
+                    throw XlsxFormatError("xlsx text payload too large");
                 }
             }
 
@@ -152,7 +152,7 @@ namespace ssa::infra::importing {
         void appendCharacters(QString& output, const QStringView text, XmlTextBudget& textBudget) {
             constexpr qsizetype kMaxCellTextLength = 32768;
             if (output.size() + text.size() > kMaxCellTextLength) {
-                throw std::runtime_error("xlsx cell text too large");
+                throw XlsxFormatError("xlsx cell text too large");
             }
             textBudget.record(text.size());
             output += text;
@@ -259,7 +259,7 @@ namespace ssa::infra::importing {
                 }
             }
             if (reader.hasError()) {
-                throw std::runtime_error("cannot parse xlsx styles");
+                throw XlsxFormatError("cannot parse xlsx styles");
             }
             std::vector<bool> dateStyles;
             dateStyles.reserve(formatIds.size());
@@ -285,7 +285,7 @@ namespace ssa::infra::importing {
                 }
             }
             if (reader.hasError()) {
-                throw std::runtime_error("cannot parse xlsx workbook properties");
+                throw XlsxFormatError("cannot parse xlsx workbook properties");
             }
             return false;
         }
@@ -294,11 +294,11 @@ namespace ssa::infra::importing {
             bool parsed = false;
             const double serial = rawValue.toDouble(&parsed);
             if (!parsed || !std::isfinite(serial) || serial < 0.0) {
-                throw std::runtime_error("invalid xlsx date serial");
+                throw XlsxFormatError("invalid xlsx date serial");
             }
             // 2958465 is 9999-12-31, the last Excel day; larger values must not reach the cast.
             if (serial >= 2'958'466.0) {
-                throw std::runtime_error("xlsx date serial out of supported range");
+                throw XlsxFormatError("xlsx date serial out of supported range");
             }
             auto wholeDays = static_cast<qint64>(std::floor(serial));
             auto seconds = static_cast<qint64>(
@@ -313,7 +313,7 @@ namespace ssa::infra::importing {
             }
             const auto date = baseDate.addDays(wholeDays);
             if (!date.isValid() || date.year() > 9999) {
-                throw std::runtime_error("xlsx date serial out of supported range");
+                throw XlsxFormatError("xlsx date serial out of supported range");
             }
             const auto hours = seconds / 3'600;
             const auto minutes = (seconds % 3'600) / 60;
@@ -332,7 +332,7 @@ namespace ssa::infra::importing {
             const double roundedSeconds = std::round(std::abs(serial) * 86'400.0);
             // The exclusive bound prevents an out-of-range integer conversion.
             if (!parsed || !std::isfinite(roundedSeconds) || roundedSeconds >= 0x1p63) {
-                throw std::runtime_error("invalid or out-of-range xlsx duration serial");
+                throw XlsxFormatError("invalid or out-of-range xlsx duration serial");
             }
             const auto seconds = static_cast<qint64>(roundedSeconds);
             return QStringLiteral("%1%2:%3:%4")
@@ -356,7 +356,7 @@ namespace ssa::infra::importing {
                     static_cast<std::size_t>(index) < sharedStrings.size()) {
                     return sharedStrings[static_cast<std::size_t>(index)];
                 }
-                throw std::runtime_error("invalid xlsx shared string index");
+                throw XlsxFormatError("invalid xlsx shared string index");
             }
             if (dateStyle && (type.empty() || type == "n")) {
                 return excelDateValue(rawValue, date1904);
@@ -408,7 +408,7 @@ namespace ssa::infra::importing {
                 }
                 if ((kind != Kind::Time && !date.isValid()) ||
                     (kind != Kind::Date && !time.isValid())) {
-                    throw std::runtime_error("invalid xlsx original date or time");
+                    throw XlsxFormatError("invalid xlsx original date or time");
                 }
                 auto value = kind == Kind::Time ? QString{} : date.toString(Qt::ISODate);
                 if (kind != Kind::Date) {
@@ -430,7 +430,7 @@ namespace ssa::infra::importing {
                     if (digits.empty() || !std::ranges::all_of(digits, [](const char character) {
                             return character >= '0' && character <= '9';
                         })) {
-                        throw std::runtime_error("invalid xlsx original number");
+                        throw XlsxFormatError("invalid xlsx original number");
                     }
                     const auto first = value.find_first_not_of("+-0");
                     value = first == std::string::npos
@@ -440,14 +440,14 @@ namespace ssa::infra::importing {
                     bool parsed = false;
                     const double number = rawValue.toDouble(&parsed);
                     if (!parsed || !std::isfinite(number)) {
-                        throw std::runtime_error("invalid xlsx original number");
+                        throw XlsxFormatError("invalid xlsx original number");
                     }
                     std::array<char, 64> buffer{};
                     const auto [end, error] =
                         std::to_chars(buffer.data(), buffer.data() + buffer.size(), number,
                                       std::chars_format::scientific);
                     if (error != std::errc{}) {
-                        throw std::runtime_error("cannot format xlsx original number");
+                        throw XlsxFormatError("cannot format xlsx original number");
                     }
                     value.assign(buffer.data(), end);
                     const auto exponentAt = value.find('e');
@@ -497,10 +497,10 @@ namespace ssa::infra::importing {
             }
             path = QDir::cleanPath(path);
             if (path == "." || path.startsWith("../") || path.contains("/../")) {
-                throw std::runtime_error("unsafe xlsx worksheet target");
+                throw XlsxFormatError("unsafe xlsx worksheet target");
             }
             if (!path.startsWith("xl/worksheets/") || !path.endsWith(".xml")) {
-                throw std::runtime_error("unexpected xlsx worksheet target");
+                throw XlsxFormatError("unexpected xlsx worksheet target");
             }
             return path.toStdString();
         }
@@ -539,7 +539,7 @@ namespace ssa::infra::importing {
             void finish() {
                 parseAvailable();
                 if (!documentComplete_ || reader_.hasError()) {
-                    throw std::runtime_error("cannot parse xlsx worksheet");
+                    throw XlsxFormatError("cannot parse xlsx worksheet");
                 }
                 flush(true);
             }
@@ -569,7 +569,7 @@ namespace ssa::infra::importing {
                 }
                 if (reader_.hasError() &&
                     reader_.error() != QXmlStreamReader::PrematureEndOfDocumentError) {
-                    throw std::runtime_error("cannot parse xlsx worksheet");
+                    throw XlsxFormatError("cannot parse xlsx worksheet");
                 }
             }
 
@@ -621,7 +621,7 @@ namespace ssa::infra::importing {
 
             void finishCell() {
                 if (cellValue_.hasFormula && !cellValue_.hasCachedValue) {
-                    throw std::runtime_error("xlsx formula cell has no cached value");
+                    throw XlsxFormatError("xlsx formula cell has no cached value");
                 }
                 const auto columnIndex = columnIndexFromCellRef(cellRef_);
                 if (!columnIndex && !cellRef_.isEmpty()) {
@@ -650,7 +650,7 @@ namespace ssa::infra::importing {
                 nextColumnIndex_ = resolvedColumn + 1;
                 ++totalCells_;
                 if (totalCells_ > kMaxWorksheetCells) {
-                    throw std::runtime_error("xlsx worksheet has too many cells");
+                    throw XlsxFormatError("xlsx worksheet has too many cells");
                 }
                 inCell_ = false;
             }
@@ -658,7 +658,7 @@ namespace ssa::infra::importing {
             void finishRow() {
                 const auto rowIndex = currentRowIndex_.value_or(nextRowIndex_);
                 if (rowIndex < nextRowIndex_) {
-                    throw std::runtime_error("xlsx rows are not ordered");
+                    throw XlsxFormatError("xlsx rows are not ordered");
                 }
                 while (nextRowIndex_ < rowIndex) {
                     appendRow({});
@@ -678,7 +678,7 @@ namespace ssa::infra::importing {
                 pendingRawRows_.push_back(std::move(rawRow));
                 ++nextRowIndex_;
                 if (nextRowIndex_ > kMaxWorksheetRows) {
-                    throw std::runtime_error("xlsx worksheet has too many rows");
+                    throw XlsxFormatError("xlsx worksheet has too many rows");
                 }
             }
 
@@ -856,7 +856,7 @@ namespace ssa::infra::importing {
                 bool parsed = false;
                 const auto count = reader.attributes().value("uniqueCount").toInt(&parsed);
                 if (parsed && count > static_cast<int>(kMaxSharedStrings)) {
-                    throw std::runtime_error("xlsx shared strings exceed supported limit");
+                    throw XlsxFormatError("xlsx shared strings exceed supported limit");
                 }
                 if (parsed && count > 0) {
                     values.reserve(static_cast<std::size_t>(count));
@@ -877,14 +877,14 @@ namespace ssa::infra::importing {
                 readTextElementInto(reader, budget, textBudget, current);
             } else if (reader.isEndElement() && reader.name() == "si") {
                 if (values.size() >= kMaxSharedStrings) {
-                    throw std::runtime_error("xlsx shared strings exceed supported limit");
+                    throw XlsxFormatError("xlsx shared strings exceed supported limit");
                 }
                 values.push_back(current.toStdString());
                 inString = false;
             }
         }
         if (reader.hasError()) {
-            throw std::runtime_error("cannot parse xlsx shared strings");
+            throw XlsxFormatError("cannot parse xlsx shared strings");
         }
         return values;
     }
@@ -903,22 +903,22 @@ namespace ssa::infra::importing {
             const auto attributes = reader.attributes();
             const auto relationship = std::ranges::find_if(attributes, isRelationshipIdAttribute);
             if (relationship == attributes.end()) {
-                throw std::runtime_error("xlsx worksheet has no relationship id");
+                throw XlsxFormatError("xlsx worksheet has no relationship id");
             }
             auto identifier = toStdString(relationship->value());
             if (identifier.empty() || !seenRelationships.insert(identifier).second) {
-                throw std::runtime_error("xlsx worksheet relationship id is invalid or duplicated");
+                throw XlsxFormatError("xlsx worksheet relationship id is invalid or duplicated");
             }
             relationships.push_back({std::move(identifier), toStdString(attributes.value("name"))});
             if (relationships.size() > kMaxWorksheets) {
-                throw std::runtime_error("xlsx workbook has too many worksheets");
+                throw XlsxFormatError("xlsx workbook has too many worksheets");
             }
         }
         if (reader.hasError()) {
-            throw std::runtime_error("cannot parse xlsx workbook sheets");
+            throw XlsxFormatError("cannot parse xlsx workbook sheets");
         }
         if (relationships.empty()) {
-            throw std::runtime_error("xlsx workbook has no sheet relationship");
+            throw XlsxFormatError("xlsx workbook has no sheet relationship");
         }
         return relationships;
     }
@@ -946,7 +946,7 @@ namespace ssa::infra::importing {
                 return normalizeWorksheetTarget(target);
             }
         }
-        throw std::runtime_error("xlsx worksheet relationship not found");
+        throw XlsxFormatError("xlsx worksheet relationship not found");
     }
 
     void XlsxWorkbookReader::parseSheetRowChunks(

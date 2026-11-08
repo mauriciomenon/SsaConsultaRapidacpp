@@ -205,6 +205,19 @@ Equal snapshots and repeated rows:
   test "P43 failed rescan distinguishes the unreadable file from the rejected
   batch"). One damaged workbook in `processadas/` therefore blocks every full
   rescan until it is removed or replaced.
+  Changed on 2026-11-08 by owner decision P99 (case 3 above is kept as the
+  record of the previous rule): in a full or incremental rescan, a workbook
+  whose content is not a usable XLSX (not a zip, empty, truncated, a missing
+  part, damaged XML, an invalid shared string, a size past the reader limits;
+  the reader's `XlsxFormatError`) is set aside like case 1: status `Ignored`,
+  reason `damaged_workbook` with the reader's message as detail, kept where it
+  is (never consolidated), a warning on the result, and the rest of the rescan
+  is published. I/O, database, cancellation and source-changed (deferred)
+  errors still fail the run. External import and SAM refresh keep reporting a
+  damaged workbook as `Failed`. Tests: "P99 rescan sets a damaged workbook aside
+  and publishes the others" (9 kinds of damage x full/incremental, plus the
+  file inside `processadas/`), "P99 external import still reports a damaged
+  workbook as failed".
 - Public workflow status includes `NoChanges`. Per-file status is `Applied`,
   `NoChanges`, `NoValidRows`, `Rejected`, `Failed`, or `Canceled`.
 - `ImportSummary` reconciles discovered, accepted, rejected, pending,
