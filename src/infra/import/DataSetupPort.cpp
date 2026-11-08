@@ -11,6 +11,7 @@
 #include "ports/OperationError.h"
 #include "qt/FilesystemPath.h"
 
+#include <QDateTime>
 #include <QTemporaryDir>
 
 #include <array>
@@ -28,18 +29,18 @@
 
 namespace ssa::infra::importing {
 
-    namespace {
+    // A source without it is refused before the setup touches the disk, with a message that
+    // names the file, not the copy.
+    bool hasSqliteHeader(const std::filesystem::path& path) {
+        std::ifstream input(path, std::ios::binary);
+        std::array<char, 16> header{};
+        input.read(header.data(), static_cast<std::streamsize>(header.size()));
+        constexpr std::string_view kMagic{"SQLite format 3\0", 16};
+        return input.gcount() == static_cast<std::streamsize>(header.size()) &&
+               std::string_view{header.data(), header.size()} == kMagic;
+    }
 
-        // Every SQLite file starts with this 16-byte header; anything else is refused before
-        // the setup touches the disk, with a message that names the file, not the copy.
-        bool hasSqliteHeader(const std::filesystem::path& path) {
-            std::ifstream input(path, std::ios::binary);
-            std::array<char, 16> header{};
-            input.read(header.data(), static_cast<std::streamsize>(header.size()));
-            constexpr std::string_view kMagic{"SQLite format 3\0", 16};
-            return input.gcount() == static_cast<std::streamsize>(header.size()) &&
-                   std::string_view{header.data(), header.size()} == kMagic;
-        }
+    namespace {
 
         // As the consolidator does, a symlinked folder below the input root (processadas,
         // nosurvivor) is never followed out of the project tree.
@@ -203,13 +204,20 @@ namespace ssa::infra::importing {
                 return {false, "Falha ao verificar o banco de destino", existenceError.message(),
                         databasePath};
             }
+            bool keepsNonSqliteFile = false;
             if (destinationExists) {
-                if (!isEmptyRegularFile(databasePath)) {
+                if (isEmptyRegularFile(databasePath)) {
+                    // A leftover of a failed first write; its sidecar, if any, goes with the
+                    // publication below.
+                    std::filesystem::remove(databasePath);
+                } else if (std::filesystem::is_regular_file(databasePath) &&
+                           !hasSqliteHeader(databasePath)) {
+                    // Owner option A (P96 item 3): renamed just before the new database is
+                    // published, so a failed setup leaves it where it was.
+                    keepsNonSqliteFile = true;
+                } else {
                     return {false, "O banco de destino ja existe", {}, databasePath};
                 }
-                // A leftover of a failed first write; its sidecar, if any, goes with the
-                // publication below.
-                std::filesystem::remove(databasePath);
             }
             // An interrupted setup leaves its private areas behind, and with no database the
             // user can only run setup again: this run clears them (the GUI runs one at a time).
@@ -390,6 +398,20 @@ namespace ssa::infra::importing {
                     return failWithoutCopies({false, "Falha ao mover as planilhas processadas",
                                               *moveError, databasePath});
                 }
+                std::string keptDiagnostic;
+                if (keepsNonSqliteFile) {
+                    auto kept = databasePath;
+                    kept += ".corrompido-" + QDateTime::currentDateTime()
+                                                 .toString(QStringLiteral("yyyyMMdd-HHmmss"))
+                                                 .toStdString();
+                    const auto moved = filePublisher_(databasePath, kept);
+                    if (moved.status != ports::ExclusiveFilePublishStatus::Succeeded) {
+                        return failWithoutCopies(
+                            {false, "Falha ao guardar o arquivo anterior, que nao e banco SQLite",
+                             qt::toUtf8(kept) + ": " + moved.diagnostic, databasePath});
+                    }
+                    keptDiagnostic = "previous file is not SQLite, kept as " + qt::toUtf8(kept);
+                }
                 const auto published = filePublisher_(stagedDatabasePath, databasePath);
                 if (published.status != ports::ExclusiveFilePublishStatus::Succeeded) {
                     return failWithoutCopies(
@@ -397,10 +419,13 @@ namespace ssa::infra::importing {
                          published.status == ports::ExclusiveFilePublishStatus::DestinationExists
                              ? "O banco de destino ja existe"
                              : "Falha ao publicar o banco de dados",
-                         published.diagnostic, databasePath});
+                         published.diagnostic +
+                             (keptDiagnostic.empty() ? "" : "; " + keptDiagnostic),
+                         databasePath});
                 }
 
-                return complete({true, "Configuracao de dados concluida", {}, databasePath});
+                return complete(
+                    {true, "Configuracao de dados concluida", keptDiagnostic, databasePath});
             } catch (const std::exception& exception) {
                 return complete({false,
                                  stopToken.stop_requested() ? "Configuracao de dados cancelada"

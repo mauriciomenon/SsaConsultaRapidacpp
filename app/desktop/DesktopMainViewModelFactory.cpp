@@ -129,10 +129,10 @@ namespace ssa::app::desktop {
             std::make_shared<ssa::platform::DesktopApplicationLauncher>(options);
         const auto dataSetupPort = std::make_shared<ssa::infra::importing::DataSetupPort>(
             ssa::platform::publishFileExclusively);
-        // An empty file is what a failed first write leaves: it is no database, so the setup
-        // opens instead of a window that fails on every query.
+        // An empty file (a failed first write) or one that is not SQLite is no database, so the
+        // setup opens instead of a window that fails on every query (P96 item 3).
         const bool hasDatabase = std::filesystem::is_regular_file(databasePath(options)) &&
-                                 !ssa::infra::importing::isEmptyRegularFile(databasePath(options));
+                                 ssa::infra::importing::hasSqliteHeader(databasePath(options));
         std::shared_ptr<const ssa::application::ActivityAnalyticsService> analyticsService;
         ssa::diagnostics::traceStartupEvent("analytics_start", "thread=gui");
         try {

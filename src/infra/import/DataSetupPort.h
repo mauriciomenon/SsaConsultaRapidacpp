@@ -11,6 +11,10 @@ namespace ssa::infra::importing {
     // setup replaces it; a file with content is never touched.
     [[nodiscard]] bool isEmptyRegularFile(const std::filesystem::path& path);
 
+    // Every SQLite file starts with a 16-byte header. A destination with content but without it
+    // cannot be the database: the app treats it as none and the setup keeps it renamed.
+    [[nodiscard]] bool hasSqliteHeader(const std::filesystem::path& path);
+
     class DataSetupPort final : public ports::IDataSetupPort {
       public:
         explicit DataSetupPort(ports::ExclusiveFilePublisher& filePublisher);

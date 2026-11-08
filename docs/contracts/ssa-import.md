@@ -240,6 +240,15 @@ Equal snapshots and repeated rows:
   write leaves, because SQLite creates the file on open) counts as no database; the
   app opens the setup and the setup removes it and goes on. A file with any content
   is never touched and the setup answers "O banco de destino ja existe".
+  Updated 2026-11-08 (P96 item 3, owner option A; the sentence above is kept as the
+  record and still holds for a SQLite file): a file with content that does not start
+  with the 16-byte SQLite header is not a database either. The app opens the setup;
+  the setup builds the new database and, just before publishing it, renames that file
+  to `ssas.db.corrompido-<yyyyMMdd-HHmmss>` without overwriting anything. Its bytes
+  are kept, the diagnostic (log) names the kept file, and a setup that fails or is
+  canceled before that point leaves it where it was. A SQLite file that is damaged
+  inside (valid header) is not detected here and is still refused. Test: "P96
+  DataSetupPort keeps a destination that is not SQLite under another name".
 - The setup removes its private folders on every exit. Another process (an antivirus, an
   indexer) can hold a file of the private area open for a moment on Windows ("being used by
   another process"), so the removal retries up to 10 times, 100 ms apart, and only after a
