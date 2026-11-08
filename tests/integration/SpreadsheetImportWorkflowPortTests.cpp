@@ -5201,6 +5201,44 @@ TEST_CASE("initial data setup publishes nothing when one selected workbook is re
     REQUIRE(std::filesystem::exists(conflicting));
 }
 
+TEST_CASE("initial data setup removes its private folders when a workbook is ignored") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto root = ssa::qt::toFileSystemPath(tempDir.path());
+    const auto projectRoot = root / "project";
+    const auto valid = root / "external" / "A_SSA_06-07-2026_0922AM.xlsx";
+    const auto ignored = root / "external" / "B_points_06-07-2026_0922AM.xlsx";
+    std::filesystem::create_directories(valid.parent_path());
+    writeWorkbook(
+        valid, row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
+                       inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")}) +
+                   row(2, {inlineCell("A2", "202600801"), inlineCell("B2", "APV"),
+                           inlineCell("C2", "First"), inlineCell("D2", "2026-07-01")}));
+    // No SSA number column: not an SSA export, so it is ignored with a warning that fails the
+    // setup after the valid workbook was already written into the private area.
+    writeWorkbook(ignored, row(1, {inlineCell("A1", "Ponto"), inlineCell("B1", "Valor")}) +
+                               row(2, {inlineCell("A2", "UTR 1"), inlineCell("B2", "10")}));
+    ssa::infra::importing::DataSetupPort port(ssa::platform::publishFileExclusively);
+
+    const auto result = port.execute({.action = ssa::ports::DataSetupAction::ImportXlsx,
+                                      .projectRoot = projectRoot,
+                                      .xlsxFiles = {valid, ignored}});
+
+    REQUIRE_FALSE(result.ok);
+    INFO(result.diagnostic);
+    REQUIRE(result.diagnostic.find("cannot remove") == std::string::npos);
+    std::vector<std::string> leftovers;
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(projectRoot)) {
+        if (entry.path().filename().string().starts_with(".ssa-data-setup-")) {
+            leftovers.push_back(entry.path().lexically_relative(projectRoot).generic_string());
+        }
+    }
+    for (const auto& leftover : leftovers) {
+        UNSCOPED_INFO("left: " << leftover);
+    }
+    REQUIRE(leftovers.empty());
+}
+
 namespace {
 
     ssa::ports::ExclusiveFilePublishResult

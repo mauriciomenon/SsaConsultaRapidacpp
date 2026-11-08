@@ -312,6 +312,27 @@ TEST_CASE("DataSetupPort does not remove a destination folder named like the dat
     REQUIRE(std::filesystem::is_directory(folder));
 }
 
+TEST_CASE("DataSetupPort rejects a source that is not a SQLite file before copying it") {
+    const TemporaryDirectory temporary;
+    const auto source = temporary.path() / "planilha.xlsx";
+    {
+        std::ofstream output(source, std::ios::binary);
+        output << "PK-not-a-sqlite-database";
+    }
+    const auto projectRoot = temporary.path() / "selected-root";
+    ssa::infra::importing::DataSetupPort port(ssa::platform::publishFileExclusively);
+
+    const auto result = port.execute({.action = ssa::ports::DataSetupAction::ImportDatabase,
+                                      .projectRoot = projectRoot,
+                                      .sourceDatabase = source});
+
+    INFO(result.diagnostic);
+    REQUIRE_FALSE(result.ok);
+    REQUIRE(result.message == "O arquivo selecionado nao e um banco SQLite valido");
+    // Refused before the setup touched the disk: not even the project folder exists.
+    REQUIRE_FALSE(std::filesystem::exists(projectRoot));
+}
+
 TEST_CASE("DataSetupPort copies and validates a populated database") {
     const TemporaryDirectory temporary;
     const auto source = temporary.path() / "source.db";

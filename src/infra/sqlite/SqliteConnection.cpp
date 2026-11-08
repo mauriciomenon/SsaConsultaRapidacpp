@@ -100,7 +100,8 @@ namespace ssa::infra::sqlite {
                 throw ports::OperationError(
                     "Falha ao acessar o banco de dados",
                     sqliteErrorMessage(db, "sqlite read transaction " + std::string{command}, rc) +
-                        " detail=" + detail);
+                        " detail=" + detail,
+                    rc);
             }
         }
 
@@ -154,7 +155,7 @@ namespace ssa::infra::sqlite {
                                         "sqlite query canceled");
             }
             throw ports::OperationError("Falha ao acessar o banco de dados",
-                                        sqliteErrorMessage(db_, "sqlite prepare", rc));
+                                        sqliteErrorMessage(db_, "sqlite prepare", rc), rc);
         }
     }
 
@@ -210,7 +211,7 @@ namespace ssa::infra::sqlite {
                                     "sqlite query canceled");
         }
         throw ports::OperationError("Falha ao acessar o banco de dados",
-                                    sqliteErrorMessage(db_, "sqlite step", rc));
+                                    sqliteErrorMessage(db_, "sqlite step", rc), rc);
     }
 
     void SqliteStatement::executeAndReset() {
@@ -230,7 +231,7 @@ namespace ssa::infra::sqlite {
                                     "sqlite query canceled");
         }
         if (rc != SQLITE_DONE) {
-            throw ports::OperationError("Falha ao acessar o banco de dados", stepError);
+            throw ports::OperationError("Falha ao acessar o banco de dados", stepError, rc);
         }
         if (resetError) {
             std::rethrow_exception(resetError);

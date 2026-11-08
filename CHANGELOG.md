@@ -44,6 +44,12 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Em Configurar dados, escolher como banco um arquivo que nao e SQLite (ex. uma planilha) agora
+  diz "O arquivo selecionado nao e um banco SQLite valido" em vez de "Falha ao copiar o banco
+  de dados", e nada e criado no disco.
+- Ao escolher outro banco que esta aberto por outro programa (ex. o Python importando), a
+  mensagem agora diz "O banco esta em uso por outro programa" em vez de "O arquivo nao e um
+  banco SQLite valido".
 - Um `ssas.db` de 0 bytes (o que sobra quando a primeira escrita falha) nao deixa mais o app
   abrir sem assistente nem o assistente recusar com "O banco de destino ja existe": e tratado
   como sem banco e substituido. Arquivo com conteudo nunca e apagado.
