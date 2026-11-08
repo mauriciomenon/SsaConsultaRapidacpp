@@ -45,7 +45,8 @@ execute_process(
   RESULT_VARIABLE result
   OUTPUT_VARIABLE output
   ERROR_VARIABLE error
-  TIMEOUT 12)
+  # Only bounds a hang: with every core busy the window needs more than the former 12 s.
+  TIMEOUT 60)
 
 set(COMBINED "${output}${error}")
 set(LOG_FILE "${WORK_DIR}/root/config/logs/ssa.log")
