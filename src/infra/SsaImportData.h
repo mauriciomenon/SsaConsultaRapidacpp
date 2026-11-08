@@ -64,6 +64,9 @@ namespace ssa::infra::importing {
         std::size_t invalidDescriptionRows{0};
         std::size_t invalidDateRows{0};
         std::size_t openAfterTerminalRows{0};
+        // Repeats of an SSA whose differing content was dropped (same precedence): data loss,
+        // unlike a repeat folded into its group.
+        std::size_t discardedRepeatRows{0};
     };
 
     struct SsaImportRowCounts {
@@ -100,6 +103,7 @@ namespace ssa::infra::importing {
         std::size_t duplicateRows{0};
         std::size_t conflictRows{0};
         std::size_t openAfterTerminalRows{0};
+        std::size_t discardedRepeatRows{0};
     };
 
 } // namespace ssa::infra::importing

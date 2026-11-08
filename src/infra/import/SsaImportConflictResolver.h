@@ -32,6 +32,7 @@ namespace ssa::infra::importing {
         std::map<std::string, domain::SsaImportGroup> groups_; // ordered: stable write order
         std::vector<std::pair<SsaImportRow, std::size_t>> unkeyed_;
         std::size_t duplicateRows_ = 0;
+        std::size_t discardedRepeatRows_ = 0;
     };
 
     class SsaImportConflictResolver final {

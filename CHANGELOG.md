@@ -44,6 +44,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Configurar dados com planilhas XLSX nao falha mais so porque a mesma SSA aparece em duas
+  planilhas (exportacoes semanais): vale a mais nova. O assistente continua recusando quando uma
+  repeticao teria conteudo descartado.
 - Uma planilha que nao e de SSA (sem nenhuma coluna de numero de SSA, ex. lista de pontos de UTR) na
   pasta de entrada nao derruba mais a releitura completa: ela e ignorada e preservada, e as
   planilhas de SSA sao importadas. Antes o lote inteiro era recusado e nada era gravado. Uma
