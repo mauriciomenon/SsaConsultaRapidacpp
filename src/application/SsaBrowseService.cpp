@@ -71,7 +71,7 @@ namespace ssa::application {
                 throw std::invalid_argument("unknown column: " + key);
             }
         }
-        return std::move(requestedColumns);
+        return requestedColumns;
     }
 
     domain::SsaPageRequest

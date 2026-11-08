@@ -103,10 +103,6 @@ namespace {
         }
     };
 
-    // Waits for a worker to reach a synchronization point. The bound only detects a hang:
-    // a Windows CI runner took over 1 s to parse the workbook and lock the snapshot.
-    constexpr std::chrono::seconds kWorkerEventTimeout{30};
-
     // The columns the CLI and the desktop pass to the writer (no display-only columns).
     std::vector<ssa::domain::ColumnDef> importColumns() {
         return ssa::domain::ColumnCatalog::schemaColumns();
@@ -311,11 +307,6 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><s
     constexpr std::string_view kFullUniqueSsaIndexSql =
         "CREATE UNIQUE INDEX \"ux_ssa_table_numero_ssa\" ON \"ssa_table\" (\"numero_ssa\")";
 
-    constexpr std::string_view kFullStatusLastNumeroSsaDescIndexSql =
-        "CREATE INDEX \"idx_ssa_table_status_last_numero_ssa_desc\" ON \"ssa_table\" "
-        "(CASE WHEN UPPER(COALESCE(\"situacao\", '')) <> 'STE' THEN 0 ELSE 1 END ASC, "
-        "\"numero_ssa\" DESC)";
-
     constexpr std::string_view kFullDirtyCanonicalLedgerSql =
         "CREATE INDEX \"idx_ssa_table_import_dirty_canonical\" ON \"ssa_table\" "
         "(\"numero_ssa\") WHERE (\"numero_ssa\" IS NULL OR TYPEOF(\"numero_ssa\") <> 'text' "
@@ -335,19 +326,6 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><s
         "(\"numero_ssa_relacionada_3\" IS NOT NULL AND (TYPEOF(\"numero_ssa_relacionada_3\") "
         "<> 'text' OR INSTR(\"numero_ssa_relacionada_3\", CHAR(0)) <> 0 OR "
         "(\"numero_ssa_relacionada_3\" <> '' AND \"numero_ssa_relacionada_3\" NOT GLOB "
-        "'[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]')))";
-
-    constexpr std::string_view kCustomDirtyCanonicalLedgerSql =
-        "CREATE INDEX \"idx_ssa_table_import_dirty_canonical\" ON \"ssa_table\" "
-        "(\"numero_ssa\") WHERE (\"numero_ssa\" IS NULL OR TYPEOF(\"numero_ssa\") <> 'text' "
-        "OR INSTR(\"numero_ssa\", CHAR(0)) <> 0 OR \"numero_ssa\" NOT GLOB "
-        "'[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]') OR (\"derivada_de\" IS NOT "
-        "NULL AND (TYPEOF(\"derivada_de\") <> 'text' OR INSTR(\"derivada_de\", CHAR(0)) <> 0 "
-        "OR (\"derivada_de\" <> '' AND \"derivada_de\" NOT GLOB "
-        "'[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'))) OR "
-        "(\"numero_ssa_relacionada_2\" IS NOT NULL AND (TYPEOF(\"numero_ssa_relacionada_2\") "
-        "<> 'text' OR INSTR(\"numero_ssa_relacionada_2\", CHAR(0)) <> 0 OR "
-        "(\"numero_ssa_relacionada_2\" <> '' AND \"numero_ssa_relacionada_2\" NOT GLOB "
         "'[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]')))";
 
     std::string readFile(const std::filesystem::path& path) {
@@ -1291,35 +1269,6 @@ TEST_CASE("external import keeps the summary of committed batches when a later b
         REQUIRE_FALSE(entry.path().filename().string().starts_with(".ssa-staged"));
     }
 }
-
-namespace {
-
-    std::atomic_bool scannerHoldsFile{false};
-    std::jthread scanner;
-
-    // A scanner or indexer opening the private copy just as the setup cleans up: Qt opens
-    // without share-delete, so the file (and its folder) cannot be removed until it is closed,
-    // as in the 1-in-8 failure "The process cannot access the file because it is being used by
-    // another process". The publish itself fails so that the cleanup runs at once.
-    ssa::ports::ExclusiveFilePublishResult
-    publishWhileAScannerHoldsTheSource(const std::filesystem::path& source,
-                                       const std::filesystem::path&) {
-        scannerHoldsFile = false;
-        scanner = std::jthread([path = source] {
-            QFile held{ssa::qt::toQString(path)};
-            if (held.open(QIODeviceBase::ReadOnly)) {
-                scannerHoldsFile = true;
-                std::this_thread::sleep_for(std::chrono::milliseconds{300});
-            }
-        });
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{5};
-        while (!scannerHoldsFile && std::chrono::steady_clock::now() < deadline) {
-            std::this_thread::yield();
-        }
-        return {ssa::ports::ExclusiveFilePublishStatus::Failed, "injected failure"};
-    }
-
-} // namespace
 
 namespace {
 
@@ -2281,8 +2230,8 @@ TEST_CASE("import run writes each SSA once and gives one result in any file orde
     REQUIRE(result.importSummary->inserts == 1);
     REQUIRE(result.importSummary->updates == 0);
     // The newer file won the SSA: it carries the insert, the older one changed nothing.
-    const auto& winner = fileResultNamed(*result.importSummary, newer.filename().string());
-    const auto& loser = fileResultNamed(*result.importSummary, older.filename().string());
+    const auto winner = fileResultNamed(*result.importSummary, newer.filename().string());
+    const auto loser = fileResultNamed(*result.importSummary, older.filename().string());
     REQUIRE(winner.inserts == 1);
     REQUIRE(winner.status == ssa::ports::ImportFileStatus::Applied);
     REQUIRE(loser.inserts + loser.updates + loser.verified == 0);

@@ -78,22 +78,6 @@ namespace ssa::infra::importing {
             return columnIndex ? static_cast<std::size_t>(*columnIndex + 1) : 0;
         }
 
-        std::size_t absoluteRowSlotsFromDimensionRef(const QStringView ref) {
-            const auto separator = ref.indexOf(':');
-            const auto lastCell =
-                separator >= 0 && separator + 1 < ref.size() ? ref.sliced(separator + 1) : ref;
-            qsizetype digitStart = 0;
-            while (digitStart < lastCell.size() && !lastCell[digitStart].isDigit()) {
-                ++digitStart;
-            }
-            if (digitStart >= lastCell.size()) {
-                return 0;
-            }
-            bool parsed = false;
-            const auto rows = lastCell.sliced(digitStart).toULongLong(&parsed);
-            return parsed ? static_cast<std::size_t>(rows) : 0;
-        }
-
         std::optional<std::size_t> rowIndexFromRowRef(const QStringView ref) {
             if (ref.empty()) {
                 return std::nullopt;

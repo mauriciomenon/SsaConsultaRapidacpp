@@ -24,7 +24,6 @@ namespace ssa::infra::importing {
         constexpr std::size_t kMaxImportFilesPerBatch = 64;
         constexpr std::uintmax_t kMaxImportFileBytes = 128ULL * 1024ULL * 1024ULL;
         constexpr std::uintmax_t kMaxImportBatchBytes = 1024ULL * 1024ULL * 1024ULL;
-        constexpr std::size_t kMaxDestinationAttempts = 10'000;
         constexpr std::size_t kMaxDiagnosticBytes = 4'096;
 
         void appendDiagnostic(std::string& destination, const std::string_view diagnostic) {
