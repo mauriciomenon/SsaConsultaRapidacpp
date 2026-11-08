@@ -132,6 +132,9 @@ namespace ssa::presentation {
             if (reason == "header_not_recognized") {
                 return QStringLiteral("cabecalho SSA nao reconhecido; planilha ignorada");
             }
+            if (reason == "damaged_workbook") {
+                return QStringLiteral("planilha danificada (nao abre); ignorada e preservada");
+            }
             if (reason == "required_columns_missing") {
                 return QStringLiteral("colunas obrigatorias ausentes");
             }

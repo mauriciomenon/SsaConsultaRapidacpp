@@ -5,6 +5,7 @@
 #include "infra/import/DerivadasSourceReader.h"
 #include "infra/import/SourceFileCapture.h"
 #include "infra/import/SsaSpreadsheetMapper.h"
+#include "infra/import/XlsxPackage.h"
 #include "infra/import/XlsxWorkbookReader.h"
 #include "infra/sqlite/SqliteActivityAnalyticsProjection.h"
 #include "infra/sqlite/SqliteConnection.h"
@@ -1736,7 +1737,7 @@ namespace ssa::infra::importing {
 
         SsaImportWriteSummary totalSummary;
         totalSummary.files = files.files.size();
-        bool ignoredUnrecognizedWorkbook = false;
+        bool ignoredWorkbook = false;
         std::unique_ptr<sqlite::SqliteSsaImportWriter::WriteSession> writeSession;
         try {
             writeSession = std::make_unique<sqlite::SqliteSsaImportWriter::WriteSession>(
@@ -1939,6 +1940,25 @@ namespace ssa::infra::importing {
                            "file=" + file.originalFilename + "; " + error.diagnostic())));
             } catch (const std::exception& exc) {
                 applyChunkedWorkbookResult();
+                // Owner decision P99: in a rescan a workbook whose content is not usable is set
+                // aside like an unrecognized one (kept where it is) and the run goes on. I/O,
+                // database and cancellation errors never reach this branch.
+                if (progress != nullptr && progress->rescan &&
+                    dynamic_cast<const XlsxFormatError*>(&exc) != nullptr) {
+                    commitFile();
+                    fileResult.status = ports::ImportFileStatus::Ignored;
+                    fileResult.reason = "damaged_workbook";
+                    fileResult.detail = exc.what();
+                    ++importSummary.ignored;
+                    ++importSummary.preserved;
+                    ignoredWorkbook = true;
+                    unconsolidatedStaging.files.push_back(file);
+                    const auto line = "file=" + file.originalFilename +
+                                      " ignored=damaged_workbook detail=" + exc.what();
+                    qWarning().noquote() << QString::fromStdString(line);
+                    appendWorkflowDiagnostic(perFileDiagnostic, line);
+                    continue;
+                }
                 if (!atomicBatch) {
                     isolateFileFailure(file, "operation_failed", exc.what());
                     continue;
@@ -2045,7 +2065,7 @@ namespace ssa::infra::importing {
                 fileResult.reason = "header_not_recognized";
                 ++importSummary.ignored;
                 ++importSummary.preserved;
-                ignoredUnrecognizedWorkbook = true;
+                ignoredWorkbook = true;
                 unconsolidatedStaging.files.push_back(file);
                 continue;
             }
@@ -2333,8 +2353,8 @@ namespace ssa::infra::importing {
                 status, workflowMessage(operation, files, totalSummary, {0, batchRejectionError}),
                 files.warning || files.failedCopies > 0 || files.failedLegacyXls > 0 ||
                     totalSummary.invalidRows > 0 || totalSummary.discardedRepeatRows > 0 ||
-                    totalSummary.openAfterTerminalRows > 0 || ignoredUnrecognizedWorkbook ||
-                    partialBatch || derivadasSyncFailed,
+                    totalSummary.openAfterTerminalRows > 0 || ignoredWorkbook || partialBatch ||
+                    derivadasSyncFailed,
                 std::move(diagnostic)};
             markNotices(result, totalSummary.duplicateRows > 0 || !reportedNewSamSectors.empty());
             return withSummary(std::move(result), importSummary);
@@ -2415,8 +2435,8 @@ namespace ssa::infra::importing {
             files.warning || files.failedCopies > 0 || files.failedLegacyXls > 0 ||
                 consolidation.failed > 0 || consolidation.canceled || journalFailures > 0 ||
                 totalSummary.invalidRows > 0 || totalSummary.discardedRepeatRows > 0 ||
-                totalSummary.openAfterTerminalRows > 0 || ignoredUnrecognizedWorkbook ||
-                partialBatch || derivadasSyncFailed,
+                totalSummary.openAfterTerminalRows > 0 || ignoredWorkbook || partialBatch ||
+                derivadasSyncFailed,
             std::move(diagnostic)};
         markNotices(result, totalSummary.duplicateRows > 0 || !reportedNewSamSectors.empty());
         return withSummary(std::move(result), importSummary);

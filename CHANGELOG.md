@@ -48,6 +48,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Importacao completa e reimportacao incremental nao falham mais por causa de uma planilha
+  danificada (nao abre, cortada, XML quebrado): ela e ignorada e mantida onde esta, o relatorio
+  mostra "planilha danificada (nao abre); ignorada e preservada" e as demais sao importadas.
+  Antes uma unica planilha assim em `processadas` travava toda reimportacao completa.
 - Um `ssas.db` com conteudo que nao e banco SQLite (arquivo danificado ou trocado) nao abre mais
   a janela que falha em toda consulta: o app abre Configurar dados, que cria o banco novo e
   guarda o arquivo antigo como `ssas.db.corrompido-<data-hora>`, sem apagar nada.

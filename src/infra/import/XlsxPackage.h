@@ -5,11 +5,20 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <stdexcept>
 #include <stop_token>
 #include <string>
 #include <string_view>
 
 namespace ssa::infra::importing {
+
+    // The workbook content is not a usable XLSX (not a zip, damaged XML, a missing part, a
+    // value or size past the supported limits). I/O, cancellation and deferral keep their own
+    // types, so a rescan can set such a workbook aside and go on (P99).
+    class XlsxFormatError final : public std::runtime_error {
+      public:
+        using std::runtime_error::runtime_error;
+    };
 
     class XlsxPackage final {
       public:
