@@ -217,7 +217,10 @@ Equal snapshots and repeated rows:
   damaged workbook as `Failed`. Tests: "P99 rescan sets a damaged workbook aside
   and publishes the others" (9 kinds of damage x full/incremental, plus the
   file inside `processadas/`), "P99 external import still reports a damaged
-  workbook as failed".
+  workbook as failed". Trimmed the same day at the owner's request (lean tests):
+  5 kinds, one per reader layer (not a zip, empty, truncated, worksheet XML,
+  shared string), x full (file in `processadas/`) and incremental (file in the
+  input folder).
 - Public workflow status includes `NoChanges`. Per-file status is `Applied`,
   `NoChanges`, `NoValidRows`, `Rejected`, `Failed`, or `Canceled`.
 - `ImportSummary` reconciles discovered, accepted, rejected, pending,

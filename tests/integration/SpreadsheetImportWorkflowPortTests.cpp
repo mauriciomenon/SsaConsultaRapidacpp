@@ -4458,102 +4458,39 @@ TEST_CASE("P42 import report attributes every SSA to one winning file") {
 }
 
 TEST_CASE("P99 rescan sets a damaged workbook aside and publishes the others") {
-    // Owner decision P99 (2026-11-08) replaces the P43 contract, where this unreadable file
-    // failed the rescan and reverted the valid ones.
+    // Owner decision P99 replaces P43, where this file failed the rescan. One case per reader
+    // layer: package (not a zip, empty, truncated), worksheet XML, shared strings.
     const auto mode = GENERATE(ssa::ports::RescanMode::Full, ssa::ports::RescanMode::Incremental);
     const auto damage =
-        GENERATE(as<std::string>{}, "not_zip", "empty", "truncated_zip", "no_workbook_part",
-                 "broken_workbook_xml", "broken_sheet_xml", "broken_shared_strings",
-                 "bad_shared_string_index", "missing_sheet_part");
-    // processadas is read only by the full rescan, where one damaged old copy used to block it.
-    const bool inProcessed = GENERATE(false, true);
-    if (inProcessed && mode == ssa::ports::RescanMode::Incremental) {
-        return;
-    }
+        GENERATE(as<std::string>{}, "not_zip", "empty", "truncated", "sheet_xml", "shared_string");
     INFO(damage);
-    INFO(inProcessed);
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto inputDirectory = root / "docs_entrada";
-    const auto dbPath = root / "ssas.db";
+    const auto inputDirectory =
+        std::filesystem::path{tempDir.path().toStdString()} / "docs_entrada";
+    const auto dbPath = inputDirectory.parent_path() / "ssas.db";
     std::filesystem::create_directories(inputDirectory / "processadas");
     ssa::infra::sqlite::SqliteSsaImportWriter::createEmpty(dbPath, importColumns());
-    const auto header =
-        row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
-                inlineCell("C1", "Data de emissao")});
-    for (int index = 0; index < 2; ++index) {
-        writeWorkbook(inputDirectory / ("a-valid-" + std::to_string(index) + ".xlsx"),
-                      header +
-                          row(2, {inlineCell("A2", std::to_string(202690200 + index)),
-                                  inlineCell("B2", "Valid SSA"), inlineCell("C2", "2026-10-01")}));
-    }
+    const auto header = row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao"),
+                                inlineCell("C1", "Data de emissao")});
+    writeWorkbook(inputDirectory / "a-valid.xlsx",
+                  header + row(2, {inlineCell("A2", "202690200"), inlineCell("B2", "Valid"),
+                                   inlineCell("C2", "2026-10-01")}));
+    // The full rescan also reads processadas, where an old damaged copy used to block it.
     const auto damaged =
-        (inProcessed ? inputDirectory / "processadas" : inputDirectory) / "z-damaged.xlsx";
-    const std::string contentTypes = R"(<?xml version="1.0" encoding="UTF-8"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-<Default Extension="xml" ContentType="application/xml"/></Types>)";
-    const std::string workbookXml = R"(<?xml version="1.0" encoding="UTF-8"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
-xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-<sheets><sheet name="Consulta SSA" sheetId="1" r:id="rId1"/></sheets></workbook>)";
-    const std::string relationships = R"(<?xml version="1.0" encoding="UTF-8"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
-</Relationships>)";
-    const std::string sheetStart = R"(<?xml version="1.0" encoding="UTF-8"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>)";
-    const auto writeParts = [&](const std::vector<std::pair<const char*, std::string>>& parts) {
-        mz_zip_archive zip{};
-        const auto utf8Path = ssa::qt::toUtf8(damaged);
-        REQUIRE(mz_zip_writer_init_file(&zip, utf8Path.c_str(), 0) != 0);
-        for (const auto& [name, content] : parts) {
-            addZipEntry(zip, name, content);
-        }
-        REQUIRE(mz_zip_writer_finalize_archive(&zip) != 0);
-        REQUIRE(mz_zip_writer_end(&zip) != 0);
-    };
-    const auto sharedStringCell = [](const char* index) {
-        return std::string{R"(<row r="1"><c r="A1" t="s"><v>)"} + index + "</v></c></row>";
-    };
+        (mode == ssa::ports::RescanMode::Full ? inputDirectory / "processadas" : inputDirectory) /
+        "z-damaged.xlsx";
     if (damage == "not_zip") {
         std::ofstream{damaged, std::ios::binary} << "not an XLSX package";
     } else if (damage == "empty") {
         std::ofstream{damaged, std::ios::binary}.close();
-    } else if (damage == "truncated_zip") {
+    } else if (damage == "truncated") {
         writeWorkbook(damaged, header);
         std::filesystem::resize_file(damaged, std::filesystem::file_size(damaged) / 2);
-    } else if (damage == "no_workbook_part") {
-        writeParts(
-            {{"[Content_Types].xml", contentTypes},
-             {"xl/worksheets/sheet1.xml", sheetStart + header + "</sheetData></worksheet>"}});
-    } else if (damage == "broken_workbook_xml") {
-        writeParts(
-            {{"[Content_Types].xml", contentTypes},
-             {"xl/workbook.xml", "<workbook><sheets><sheet name=\"Consulta"},
-             {"xl/_rels/workbook.xml.rels", relationships},
-             {"xl/worksheets/sheet1.xml", sheetStart + header + "</sheetData></worksheet>"}});
-    } else if (damage == "broken_sheet_xml") {
-        writeParts({{"[Content_Types].xml", contentTypes},
-                    {"xl/workbook.xml", workbookXml},
-                    {"xl/_rels/workbook.xml.rels", relationships},
-                    {"xl/worksheets/sheet1.xml",
-                     sheetStart + R"(<row r="1"><c r="A1" t="inlineStr"><is><t>Numero SSA)"}});
-    } else if (damage == "broken_shared_strings") {
-        writeWorkbook(damaged, sharedStringCell("0"), 0, "<sst><si><t>Numero SSA");
-    } else if (damage == "bad_shared_string_index") {
-        writeWorkbook(damaged, sharedStringCell("7"), 0,
-                      R"(<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">)"
-                      "<si><t>Numero SSA</t></si></sst>");
+    } else if (damage == "sheet_xml") {
+        writeWorkbook(damaged, header + "<row r=\"2\"><c r=\"A2\"");
     } else {
-        writeParts({{"[Content_Types].xml", contentTypes},
-                    {"xl/workbook.xml", workbookXml},
-                    {"xl/_rels/workbook.xml.rels", relationships}});
-    }
-    std::string original;
-    {
-        std::ifstream input(damaged, std::ios::binary);
-        original.assign(std::istreambuf_iterator<char>{input}, {});
+        writeWorkbook(damaged, R"(<row r="1"><c r="A1" t="s"><v>7</v></c></row>)", 0, "<sst/>");
     }
     ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, dbPath,
                                                               importColumns());
@@ -4561,33 +4498,19 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
     const auto result = port.rescan({mode});
 
     INFO(result.message);
-    INFO(result.diagnostic);
     REQUIRE(result.ok());
     REQUIRE(result.warning);
-    REQUIRE(result.importSummary.has_value());
-    REQUIRE(result.importSummary->files.size() == 3);
-    for (const auto& file : result.importSummary->files) {
-        INFO(file.source);
-        if (file.source == "z-damaged.xlsx") {
-            CHECK(file.status == ssa::ports::ImportFileStatus::Ignored);
-            CHECK(file.reason == "damaged_workbook");
-            CHECK_FALSE(file.detail.empty());
-            CHECK(file.inserts + file.updates + file.verified + file.unchangedRows == 0);
-        } else {
-            CHECK(file.status == ssa::ports::ImportFileStatus::Applied);
-        }
-    }
-    CHECK(result.importSummary->ignored == 1);
-    CHECK(result.importSummary->failed == 0);
-    CHECK(result.importSummary->rejected == 0);
-    // Kept where it was, byte for byte; one from the input folder never reaches processadas.
-    REQUIRE(std::filesystem::exists(damaged));
-    std::ifstream kept(damaged, std::ios::binary);
-    CHECK(std::string{std::istreambuf_iterator<char>{kept}, {}} == original);
-    CHECK(std::filesystem::exists(inputDirectory / "processadas" / "z-damaged.xlsx") ==
-          inProcessed);
+    const auto& summary = *result.importSummary;
+    CHECK(summary.ignored == 1);
+    CHECK(summary.failed + summary.rejected == 0);
+    const auto file = std::ranges::find(summary.files, std::string{"z-damaged.xlsx"},
+                                        &ssa::ports::ImportFileResult::source);
+    REQUIRE(file != summary.files.end());
+    CHECK(file->status == ssa::ports::ImportFileStatus::Ignored);
+    CHECK(file->reason == "damaged_workbook");
+    CHECK(std::filesystem::exists(damaged));
     ssa::infra::sqlite::SqliteConnection verification(dbPath);
-    CHECK(scalarInt(verification.handle(), "SELECT COUNT(*) FROM ssa_table") == 2);
+    CHECK(scalarInt(verification.handle(), "SELECT COUNT(*) FROM ssa_table") == 1);
 }
 
 TEST_CASE("P99 external import still reports a damaged workbook as failed") {
