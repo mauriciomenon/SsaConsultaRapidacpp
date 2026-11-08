@@ -85,6 +85,7 @@ Pasta: `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\f
   - Avulso: `ssa_consulta_rapida_cpp-0.9.98-8b0b2314a28c-windows-amd64-msvc-standalone\`
 - O pacote anterior (10fe95b) ficou em `dist\windows\amd64\msvc\previous\`.
 - `SHA256SUMS` e `release.json` na mesma pasta.
+- Atualizacao 2026-11-07: o pacote atual e o `0.9.98-6d757e826bc6` (957/957 testes Release, 5 ignorados), gerado antes de `6a7e398` (teste) e `bc71d7f` (memoria da importacao). Ele inclui as entregas das fatias 1 a 5 da importacao descritas no `CHANGELOG.md`: valores de origem guardados como chegaram, regra por campo no lote e na gravacao, STE/SCA recebendo todos os campos menos a situacao, execucao contada so por `semana_executada` e limites de XML de 200 MB.
 
 ## Limites
 

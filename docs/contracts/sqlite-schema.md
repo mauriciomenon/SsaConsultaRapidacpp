@@ -37,8 +37,12 @@ SQLite compara a tabela contra essa lista completa. O mapper de planilhas usa
 
 - Coluna obrigatoria ausente rejeita o workbook antes da escrita SQLite.
 - Coluna opcional ausente nao apaga valor existente durante merge incremental.
-- Campo inteiro invalido rejeita a linha; nao existe conversao silenciosa para
-  zero ou `NULL`.
+- Campo inteiro invalido em coluna comum vira `NULL` e o texto original vai para
+  `valores_originais` (`ssa-import.md`); contagem fracionaria ou acima de int64 em
+  `num_reprogramacoes`, `total_de_reprogramacoes` e `numero_desvios` rejeita o
+  arquivo. Nao existe conversao silenciosa para zero.
+  Texto anterior, mantido: "Campo inteiro invalido rejeita a linha; nao existe
+  conversao silenciosa para zero ou `NULL`."
 - `qtd_derivadas` e derivada e nao faz parte da escrita do snapshot importado.
 - Uma recriacao deve ocorrer em caminho novo ou depois de renomear o banco
   anterior. O banco anterior permanece disponivel para validacao e rollback.

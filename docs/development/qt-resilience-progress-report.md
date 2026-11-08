@@ -4,7 +4,7 @@ Date: 2026-11-02. Request: Parts A and B on rev, baseline HEAD 38ba8a3.
 
 ## State
 
-Implemented in the working tree only. HEAD remains 38ba8a3. No commit, push, branch,
+(Historical, written against 38ba8a3 with the work still in the working tree; it was committed afterwards in `b27e355` on 2026-11-02.) Original sentence, kept: "Implemented in the working tree only. HEAD remains 38ba8a3." No commit, push, branch,
 worktree or PR was created. Existing local .clawness.md and .clawness/ were preserved.
 No external CI or remote service proof is claimed.
 

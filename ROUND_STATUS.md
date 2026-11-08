@@ -1,5 +1,19 @@
 # Status Da Rodada
 
+## Memoria da importacao, testes instaveis e reverificacao das pendencias (branch `rev`) - 2026-11-07
+
+- Sincronizacao: 22 commits LOCAIS sem push, de `3bffb9a` a `bc71d7f` sobre `b82904f`; PR #10 e MR !1 ainda em
+  `b82904f`. Nada confirmado em GitHub, GitLab ou CI nesta rodada.
+- Feito e validado localmente: pacote Windows com testes verdes a partir de `6d757e8` (ctest 957/957, 5 skipped) em
+  `dist\windows\amd64\msvc\final\` (NAO inclui `6a7e398` nem `bc71d7f`); teste instavel do menu de cabecalho corrigido
+  (`6a7e398`, 0 de 24 falhas sob carga); R2 parte 1 (`bc71d7f`): releitura Release das 2.119 planilhas, pico 4.433 ->
+  3.712 MB e patamar 3,3 -> 2,6 GB, banco identico, `ctest -L import|domain` 547/547.
+- Reverificacao das listas antigas (so leitura): `RECOVERY_BACKLOG.md` ganhou P63-P82 e correcoes de P49, P52, P54,
+  P55, P59, P60, P61; `docs/plans/2026-11-04-control-list.md` marca R9, R4 e D5 como feitos. Nao lido: PR #10 (token do
+  `gh` invalido).
+- NAO feito: R2 parte 2 (plano no handoff, adiada pelo dono); push; banco novo instalado; contratos
+  `ssa-import.md` e `sam-ssa-analytics.md` defasados (P77).
+
 ## Correcao da importacao (branch `rev`) - 2026-11-06
 
 - Sincronizacao: 18 commits LOCAIS sem push, de `3bffb9a` a `4a7be50` sobre `b82904f` (o dono manda: commits
