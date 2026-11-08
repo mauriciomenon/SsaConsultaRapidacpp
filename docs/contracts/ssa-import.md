@@ -192,6 +192,15 @@ Equal snapshots and repeated rows:
   copies move to `docs_entrada` before the database is published, never over
   an existing file (a taken name gets the next free one, `name__1`, as the
   import consolidation does), and a failed publication takes them back.
+  Which warnings fail the setup: a repeat of an SSA that the run folded without
+  losing content (the later snapshot wins) and a new SAM sector are notices
+  (`informationalWarningOnly`) and do not fail it; a repeat whose differing content
+  was dropped (`discardedRepeatRows`: same precedence, different content), an
+  invalid row, an open row after a terminal one, an ignored workbook and a failed
+  copy still do. Previous wording, kept: "a rejected workbook or a warning fails
+  the setup" (any repeat of an SSA counted as a warning, so two weekly exports of
+  the same SSA failed the setup; fixed 2026-11-07, test "initial data setup
+  accepts a later snapshot of an SSA an earlier workbook holds").
 - Consolidation of an identical workbook (user decision U1): when the archive
   name in `processadas/` (or `nosurvivor/`) already holds a file with the same
   size and SHA-256, the source is removed from `docs_entrada` instead of

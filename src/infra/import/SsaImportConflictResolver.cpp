@@ -70,6 +70,7 @@ namespace ssa::infra::importing {
                 const auto current = group.values();
                 const auto merged = domain::SsaImportPolicy::merge(current, row);
                 if (merged.repeatDiscarded) {
+                    ++discardedRepeatRows_;
                     qInfo().noquote() << QString::fromStdString(
                         domain::SsaImportPolicy::describeConflict(current, row, merged));
                 }
@@ -81,6 +82,7 @@ namespace ssa::infra::importing {
     ResolvedSsaImportRows SsaImportRunRows::resolve(const std::stop_token& stopToken) {
         ResolvedSsaImportRows resolved;
         resolved.duplicateRows = duplicateRows_;
+        resolved.discardedRepeatRows = discardedRepeatRows_;
         resolved.rows.reserve(groups_.size() + unkeyed_.size());
         // Each group is released once materialized: the run never holds both copies.
         for (auto entry = groups_.begin(); entry != groups_.end(); entry = groups_.erase(entry)) {

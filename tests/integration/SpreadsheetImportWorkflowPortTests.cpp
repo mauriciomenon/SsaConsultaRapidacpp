@@ -13110,6 +13110,50 @@ TEST_CASE("C1 initial setup accepts informational sector warnings across batches
     }
 }
 
+TEST_CASE("initial data setup accepts a later snapshot of an SSA an earlier workbook holds") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto root = ssa::qt::toFileSystemPath(tempDir.path());
+    const auto projectRoot = root / "project";
+    const auto sourceDirectory = root / "external";
+    std::filesystem::create_directories(sourceDirectory);
+    const auto header =
+        row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
+                inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")});
+    // Real corpora hold the same SSA in many weekly exports; the later snapshot wins and no row
+    // is lost, so the setup must not fail only because the number repeats.
+    const auto earlier = sourceDirectory / "A_SSA_06-07-2026_0922AM.xlsx";
+    const auto later = sourceDirectory / "B_SSA_13-07-2026_0922AM.xlsx";
+    writeWorkbook(earlier,
+                  header + row(2, {inlineCell("A2", "202600801"), inlineCell("B2", "APV"),
+                                   inlineCell("C2", "First"), inlineCell("D2", "2026-07-01")}));
+    writeWorkbook(later,
+                  header + row(2, {inlineCell("A2", "202600801"), inlineCell("B2", "APV"),
+                                   inlineCell("C2", "Second"), inlineCell("D2", "2026-07-01")}));
+    setLocalModificationTime(earlier, 2026, 7, 6, 9, 22);
+    setLocalModificationTime(later, 2026, 7, 13, 9, 22);
+    ssa::infra::importing::DataSetupPort port(ssa::platform::publishFileExclusively);
+
+    const auto result = port.execute({.action = ssa::ports::DataSetupAction::ImportXlsx,
+                                      .projectRoot = projectRoot,
+                                      .xlsxFiles = {earlier, later}});
+
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(result.ok);
+    ssa::infra::sqlite::SqliteConnection database(projectRoot / "data" / "ssas.db",
+                                                  ssa::infra::sqlite::SqliteOpenMode::ReadOnly);
+    REQUIRE(scalarInt(database.handle(), "SELECT COUNT(*) FROM ssa_table") == 1);
+    REQUIRE(scalarText(database.handle(),
+                       "SELECT descricao_ssa FROM ssa_table WHERE numero_ssa = '202600801'") ==
+            "Second");
+    for (const auto& file : {earlier, later}) {
+        REQUIRE(std::filesystem::exists(file));
+        REQUIRE(std::filesystem::exists(projectRoot / "docs_entrada" / "processadas" /
+                                        file.filename()));
+    }
+}
+
 TEST_CASE("C1 initial setup still rejects data loss with a new sector", "[C1]") {
     QTemporaryDir temporary;
     REQUIRE(temporary.isValid());

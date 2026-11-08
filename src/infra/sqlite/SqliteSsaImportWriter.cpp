@@ -980,6 +980,7 @@ namespace ssa::infra::sqlite {
             summary.duplicateRows += rows.duplicateRows;
             summary.conflictRows += rows.conflictRows;
             summary.openAfterTerminalRows += rows.openAfterTerminalRows;
+            summary.discardedRepeatRows += rows.discardedRepeatRows;
             importing::SsaImportBatchWriteSummary result;
             result.duplicateRows = rows.duplicateRows;
             result.conflictRows = rows.conflictRows;
@@ -1001,7 +1002,10 @@ namespace ssa::infra::sqlite {
                 const auto [seen, firstTouch] =
                     seenImportedNumbers.try_emplace(number, RowCategory::Unchanged);
                 if (!firstTouch) {
+                    // Rows the resolver already folded are unique, so a repeat here was not
+                    // folded: the later row overwrites the earlier one.
                     ++summary.duplicateRows;
+                    ++summary.discardedRepeatRows;
                     ++result.duplicateRows;
                 } else if (fileScope) {
                     fileScope->touched.emplace_back(number, std::nullopt);

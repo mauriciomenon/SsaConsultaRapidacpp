@@ -596,6 +596,13 @@ namespace ssa::infra::importing {
                                summary);
         }
 
+        // A notice shows as a warning but, with nothing else wrong, does not block an initial
+        // setup (informationalWarningOnly): repeats folded without loss, new SAM sectors.
+        void markNotices(ports::WorkflowResult& result, const bool notice) {
+            result.informationalWarningOnly = result.ok() && !result.warning && notice;
+            result.warning = result.warning || notice;
+        }
+
         void mergeImportSummary(ports::ImportSummary& total, const ports::ImportSummary& batch) {
             total.discovered += batch.discovered;
             total.accepted += batch.accepted;
@@ -2211,6 +2218,7 @@ namespace ssa::infra::importing {
             totalSummary.rowsUnchanged = writeSummary.rowsUnchanged;
             totalSummary.skippedRows += writeSummary.skippedRows;
             totalSummary.duplicateRows = writeSummary.duplicateRows;
+            totalSummary.discardedRepeatRows = writeSummary.discardedRepeatRows;
             totalSummary.openAfterTerminalRows = writeSummary.openAfterTerminalRows;
             importSummary.openAfterTerminalRows = writeSummary.openAfterTerminalRows;
             importSummary.inserts = writeSummary.rowsInserted;
@@ -2311,13 +2319,11 @@ namespace ssa::infra::importing {
             ports::WorkflowResult result{
                 status, workflowMessage(operation, files, totalSummary, {0, batchRejectionError}),
                 files.warning || files.failedCopies > 0 || files.failedLegacyXls > 0 ||
-                    totalSummary.invalidRows > 0 || totalSummary.duplicateRows > 0 ||
+                    totalSummary.invalidRows > 0 || totalSummary.discardedRepeatRows > 0 ||
                     totalSummary.openAfterTerminalRows > 0 || ignoredUnrecognizedWorkbook ||
                     partialBatch || derivadasSyncFailed,
                 std::move(diagnostic)};
-            result.informationalWarningOnly =
-                result.ok() && !result.warning && !reportedNewSamSectors.empty();
-            result.warning = result.warning || !reportedNewSamSectors.empty();
+            markNotices(result, totalSummary.duplicateRows > 0 || !reportedNewSamSectors.empty());
             return withSummary(std::move(result), importSummary);
         }
         if (progress != nullptr) {
@@ -2395,13 +2401,11 @@ namespace ssa::infra::importing {
             workflowMessage(operation, files, totalSummary, {failedFiles, consolidationState}),
             files.warning || files.failedCopies > 0 || files.failedLegacyXls > 0 ||
                 consolidation.failed > 0 || consolidation.canceled || journalFailures > 0 ||
-                totalSummary.invalidRows > 0 || totalSummary.duplicateRows > 0 ||
+                totalSummary.invalidRows > 0 || totalSummary.discardedRepeatRows > 0 ||
                 totalSummary.openAfterTerminalRows > 0 || ignoredUnrecognizedWorkbook ||
                 partialBatch || derivadasSyncFailed,
             std::move(diagnostic)};
-        result.informationalWarningOnly =
-            result.ok() && !result.warning && !reportedNewSamSectors.empty();
-        result.warning = result.warning || !reportedNewSamSectors.empty();
+        markNotices(result, totalSummary.duplicateRows > 0 || !reportedNewSamSectors.empty());
         return withSummary(std::move(result), importSummary);
     }
 
