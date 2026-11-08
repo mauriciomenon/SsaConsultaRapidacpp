@@ -44,6 +44,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Importacao completa e importacao da pasta de entrada nao recusam mais o acervo quando a soma
+  dos arquivos passa de 1 GiB (`batch_too_large`); o limite de 1 GiB vale so para arquivos
+  escolhidos de fora, e cada planilha segue limitada a 128 MiB.
 - Em Configurar dados, uma falha no meio nao deixa mais pastas temporarias para tras quando um
   antivirus ou indexador esta com um arquivo aberto: a limpeza tenta de novo por ate 1 s; se ainda
   assim nao der, o aviso fica no diagnostico e a proxima execucao apaga as pastas.

@@ -16,6 +16,12 @@
   selections and keep the per-file cap for the rescan (matches this contract,
   recommended); (B) keep a total for the rescan too and raise it to a documented
   value, which postpones the failure instead of removing it.
+  P86 closed on 2026-11-08 with option A (owner order; the text above is kept as
+  the record): the 1 GiB total applies only to explicit external selections
+  (`stageExternalFiles`). Import from the input folder and both rescans list the
+  input and `processadas/` files without a total; each file keeps the 128 MiB cap.
+  Test: `P86 rescan staging has no total size limit across the input and processed
+  folders`.
 - Every worksheet is read in workbook order. A cover sheet may precede a data
   sheet; every data sheet must satisfy the same validation contract.
 
