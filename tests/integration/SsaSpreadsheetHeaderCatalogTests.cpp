@@ -673,7 +673,7 @@ TEST_CASE("SSA spreadsheet mapper drops nonnumeric deviation text") {
     }
 }
 
-TEST_CASE("SSA spreadsheet mapper rejects the file for invalid integer counts") {
+TEST_CASE("P88 SSA spreadsheet mapper stores an invalid integer count empty and keeps the file") {
     using namespace ssa::infra::importing;
     for (const auto* key : {"num_reprogramacoes", "total_de_reprogramacoes", "numero_desvios"}) {
         for (const auto* text : {"2.5", "9223372036854775808"}) {
@@ -692,12 +692,16 @@ TEST_CASE("SSA spreadsheet mapper rejects the file for invalid integer counts") 
                                 : key == std::string_view{"total_de_reprogramacoes"} ? 4
                                                                                      : 5;
             table.rows.back()[column] = text;
-            try {
-                static_cast<void>(SsaSpreadsheetMapper::map(table));
-                FAIL("Expected InvalidInteger to reject the entire file");
-            } catch (const ssa::ports::OperationError& error) {
-                REQUIRE(error.diagnostic().find("InvalidInteger") != std::string::npos);
-            }
+
+            const auto batch = SsaSpreadsheetMapper::map(table);
+
+            REQUIRE(batch.rows.size() == 2);
+            REQUIRE(batch.rows.front().at(key) == table.rows.front()[column]);
+            // Not backfilled from the total: an invalid count is not an empty one.
+            REQUIRE_FALSE(batch.rows.back().contains(key));
+            REQUIRE(batch.invalidCountWarnings.size() == 1);
+            REQUIRE(batch.invalidCountWarnings.front().ends_with(std::string{" "} + key + "='" +
+                                                                 text + "'"));
         }
     }
 }

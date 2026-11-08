@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 namespace ssa::domain {
 
@@ -104,8 +105,11 @@ namespace ssa::domain {
         [[nodiscard]] static RowValidationIssue validateRow(const Values& row);
         enum class ImportedRowIssue { None, InvalidNumber, InvalidInteger };
         // Header presence is required: an absent row key can also mean an empty cell.
-        [[nodiscard]] static ImportedRowIssue normalizeImportedCounts(Values& row,
-                                                                      bool hasReprogrammingColumn);
+        // A number that is not a 64-bit integer (2.5, 1e30) rejects the row, unless invalidKeys
+        // is given: then the count becomes empty, is not backfilled and its key is listed (P88).
+        [[nodiscard]] static ImportedRowIssue
+        normalizeImportedCounts(Values& row, bool hasReprogrammingColumn,
+                                std::vector<std::string>* invalidKeys = nullptr);
         // Canonical numero_ssa, numero_desvios (dropped when not a count) and SSA references
         // (derivada_de, numero_ssa_relacionada_N) of an imported row, in place; every Integer
         // column of the catalog must then hold a 64-bit integer.

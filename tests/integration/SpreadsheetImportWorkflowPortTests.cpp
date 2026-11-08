@@ -12823,7 +12823,7 @@ TEST_CASE("spreadsheet mapper falls back to creation time or removes stale sourc
     }
 }
 
-TEST_CASE("spreadsheet count conversion rejects the whole file before persistence") {
+TEST_CASE("P88 spreadsheet invalid count is stored empty with its original and shown") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
@@ -12841,17 +12841,31 @@ TEST_CASE("spreadsheet count conversion rejects the whole file before persistenc
     const auto dbPath = root / "ssas.db";
     ssa::infra::importing::SpreadsheetImportWorkflowPort port(root / "docs_entrada", dbPath,
                                                               importColumns(), false);
-    const auto result = port.importExternalFiles({.files = {workbook}});
+    std::vector<ssa::ports::WorkflowProgress> progress;
+    const auto result = port.importExternalFiles(
+        {.files = {workbook}, .progress = [&](const auto& update) { progress.push_back(update); }});
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(result.ok());
     REQUIRE(result.importSummary.has_value());
-    REQUIRE(fileResultNamed(*result.importSummary, workbook.filename().string()).status ==
-            ssa::ports::ImportFileStatus::Failed);
-    REQUIRE(result.diagnostic.find("InvalidInteger") != std::string::npos);
+    REQUIRE(result.importSummary->validRows == 2);
+    const auto shown = std::ranges::find_if(progress, [](const auto& update) {
+        return update.level == ssa::ports::WorkflowProgressLevel::Warning &&
+               update.status.find("contagem(ns) invalida(s)") != std::string::npos;
+    });
+    REQUIRE(shown != progress.end());
+    REQUIRE(shown->status.find("num_reprogramacoes='2.5'") != std::string::npos);
     sqlite3* db = nullptr;
     REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
-    // The only file failed: the database may not even have the table, and never a row.
-    const bool hasTable =
-        scalarInt(db, "SELECT COUNT(*) FROM sqlite_master WHERE name='ssa_table'") == 1;
-    REQUIRE((!hasTable || scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 0));
+    REQUIRE(scalarInt(
+                db, "SELECT num_reprogramacoes FROM ssa_table WHERE numero_ssa='202600001'") == 3);
+    // Empty, not backfilled with the total of 7; the sheet text stays in valores_originais.
+    REQUIRE(scalarInt(db, "SELECT num_reprogramacoes IS NULL FROM ssa_table "
+                          "WHERE numero_ssa='202600002'") == 1);
+    REQUIRE(scalarInt(db, "SELECT total_de_reprogramacoes FROM ssa_table "
+                          "WHERE numero_ssa='202600002'") == 7);
+    REQUIRE(scalarText(db, "SELECT valores_originais FROM ssa_table WHERE numero_ssa='202600002'")
+                .find(R"("num_reprogramacoes":"2.5")") != std::string::npos);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 

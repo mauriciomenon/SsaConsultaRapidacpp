@@ -22,6 +22,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Alterado
 
+- Importacao: uma contagem com numero que nao e inteiro (ex. "2.5") em Reprogramacoes, Total de
+  Reprogramacoes ou Numero de Desvios nao recusa mais a planilha nem trava a releitura completa:
+  fica vazia, o texto da planilha e guardado nos valores originais e a importacao mostra um aviso
+  com aba, linha e valor. Antes a planilha inteira era recusada, como no Python.
 - Importacao completa usa menos memoria: na releitura das 2.119 planilhas o pico caiu de
   4,4 para 3,7 GB e o patamar de 3,3 para 2,6 GB; o banco resultante tem as mesmas linhas.
 - Janela de importacao: agora e uma janela propria, nao modal, que pode ser movida, maximizada

@@ -52,6 +52,26 @@
   lets one bad cell in an old sheet block a full rescan; (B) treat it like the
   other integer columns: store NULL and keep the raw text in `valores_originais`,
   which never blocks a rescan but turns a bad count into a missing one).
+  P88 closed on 2026-11-08 with option B (owner decision; the text above is kept
+  as the record, and the exception no longer holds for spreadsheets). An invalid
+  count is a value that looks like a number but is not an exact 64-bit integer: a
+  non-zero fraction (`2.5`, `1e-1`) or a value past +/-9223372036854775807. In
+  `num_reprogramacoes`, `total_de_reprogramacoes` and `numero_desvios` it is stored
+  NULL, its sheet text goes to `valores_originais`, and an invalid
+  `num_reprogramacoes` is not backfilled from the total (only an empty one is).
+  The import shows one warning per file on screen and in the log: `Importacao: N
+  contagem(ns) invalida(s) gravada(s) vazia(s) (texto original em
+  valores_originais) em <file>: aba <S> linha <R> <coluna>='<raw>'`. Not invalid,
+  unchanged: `3`, `3.0`, `3e0` store 3; text that is not a number (`abc`,
+  `Reprogramacao #1`, `Desvio #1`) is stored NULL without that warning. This
+  differs from Python, where `astype("Int64")` raises on a fraction
+  (`extracao/extractor.py:648-653`). Still rejecting: a count value of that kind
+  already stored in an old database, met when the SSA is updated (writer path,
+  test "sqlite legacy deviation counts use the same numeric coercion"); no case
+  exists in the current data. Tests: "P88 SSA spreadsheet mapper stores an invalid
+  integer count empty and keeps the file", "P88 spreadsheet invalid count is stored
+  empty with its original and shown", "P88 SSA import count with an invalid key
+  list stores it empty without backfill".
 - SSA number normalizes spaces, `YYYY-XXXXX`, and Excel `.0`, then must contain
   exactly nine digits. Letters, ambiguity, and out-of-contract values drop the
   row.
@@ -176,6 +196,15 @@ Equal snapshots and repeated rows:
 - A mixed or rejected full corpus preserves the complete previous database. A
   workbook with no SSA number column is not an SSA export: it is ignored and
   preserved in `docs_entrada`, and the rest of the rescan proceeds (`6c8e080`).
+  Stated explicitly on 2026-11-08 (same behavior, read from code and tests): three
+  cases differ. (1) No SSA number column: ignored and preserved, the rescan goes
+  on. (2) An SSA number column but another required column missing: the batch is
+  rejected. (3) A workbook that cannot be read (not a zip package, damaged): that
+  file is `Failed`, the others `Rejected` ("lote revertido"), and a full or
+  incremental rescan publishes nothing, so the previous database stays (P43,
+  test "P43 failed rescan distinguishes the unreadable file from the rejected
+  batch"). One damaged workbook in `processadas/` therefore blocks every full
+  rescan until it is removed or replaced.
 - Public workflow status includes `NoChanges`. Per-file status is `Applied`,
   `NoChanges`, `NoValidRows`, `Rejected`, `Failed`, or `Canceled`.
 - `ImportSummary` reconciles discovered, accepted, rejected, pending,

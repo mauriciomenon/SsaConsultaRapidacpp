@@ -971,7 +971,9 @@ namespace ssa::domain {
     }
 
     SsaImportPolicy::ImportedRowIssue
-    SsaImportPolicy::normalizeImportedCounts(Values& row, const bool hasReprogrammingColumn) {
+    SsaImportPolicy::normalizeImportedCounts(Values& row, const bool hasReprogrammingColumn,
+                                             std::vector<std::string>* invalidKeys) {
+        bool invalidReprogramming = false;
         for (const auto* key :
              {"total_de_reprogramacoes", "numero_desvios", "num_reprogramacoes"}) {
             const auto entry = row.find(key);
@@ -979,16 +981,21 @@ namespace ssa::domain {
                 continue;
             }
             auto count = normalizeIntegerCount(entry->second);
-            if (!count) {
+            if (!count && invalidKeys == nullptr) {
                 return ImportedRowIssue::InvalidInteger;
             }
-            if (count->empty()) {
+            if (!count) {
+                invalidKeys->emplace_back(key);
+                invalidReprogramming = invalidReprogramming || entry->first == "num_reprogramacoes";
+                row.erase(entry);
+            } else if (count->empty()) {
                 row.erase(entry);
             } else {
                 entry->second = std::move(*count);
             }
         }
-        if (hasReprogrammingColumn && !row.contains("num_reprogramacoes")) {
+        if (hasReprogrammingColumn && !invalidReprogramming &&
+            !row.contains("num_reprogramacoes")) {
             if (const auto total = row.find("total_de_reprogramacoes"); total != row.end()) {
                 row.emplace("num_reprogramacoes", total->second);
             }

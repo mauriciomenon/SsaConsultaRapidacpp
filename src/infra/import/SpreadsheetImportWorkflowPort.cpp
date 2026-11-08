@@ -295,7 +295,8 @@ namespace ssa::infra::importing {
                     for (auto warnings :
                          {&SsaImportBatch::skippedPayloadWarnings,
                           &SsaImportBatch::invalidNumberWarnings,
-                          &SsaImportBatch::missingDateWarnings, &SsaImportBatch::newSamSectors}) {
+                          &SsaImportBatch::missingDateWarnings, &SsaImportBatch::newSamSectors,
+                          &SsaImportBatch::invalidCountWarnings}) {
                         std::ranges::move(worksheetBatch.*warnings,
                                           std::back_inserter(result.batch.*warnings));
                     }
@@ -1954,9 +1955,9 @@ namespace ssa::infra::importing {
             }
             fileResult.validRows = validRows;
             const auto logWarnings = [&](const std::vector<std::string>& entries,
-                                         const std::string_view kind) {
+                                         const std::string_view kind) -> std::string {
                 if (entries.empty()) {
-                    return;
+                    return {};
                 }
                 std::ostringstream message;
                 message << "Importacao: " << entries.size() << ' ' << kind << " em "
@@ -1968,6 +1969,7 @@ namespace ssa::infra::importing {
                     message << entries[index];
                 }
                 qWarning().noquote() << QString::fromStdString(message.str());
+                return message.str();
             };
             logWarnings(batch.skippedPayloadWarnings, "linha(s) descartada(s)");
             logWarnings(batch.invalidNumberWarnings, "linha(s) descartada(s)");
@@ -1990,6 +1992,17 @@ namespace ssa::infra::importing {
                 std::ranges::move(entries, std::back_inserter(invalidFields));
             }
             logWarnings(invalidFields, "campo(s) invalido(s)");
+            // P88 B: shown on screen too, since the count is lost from the visible columns.
+            if (const auto warning =
+                    logWarnings(batch.invalidCountWarnings,
+                                "contagem(ns) invalida(s) gravada(s) vazia(s) (texto original "
+                                "em valores_originais)");
+                !warning.empty() && progress != nullptr) {
+                reportProgress(*progress, ports::WorkflowProgressStage::ProcessingFile,
+                               ports::WorkflowProgressLevel::Warning,
+                               progress->fileOffset + fileIndex + 1, -1, warning, {},
+                               file.originalFilename);
+            }
             fileResult.invalidRows = batch.invalidRows;
             fileResult.invalidNumberRows = batch.invalidNumberRows;
             fileResult.invalidDescriptionRows = batch.invalidDescriptionRows;

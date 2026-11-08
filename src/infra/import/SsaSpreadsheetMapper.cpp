@@ -682,11 +682,10 @@ namespace ssa::infra::importing {
             }
             // Nulls are dropped before the conversions; row validation comes after them.
             domain::SsaImportPolicy::dropNullValues(row);
-            if (domain::SsaImportPolicy::normalizeImportedCounts(row, hasReprogrammingColumn) ==
-                domain::SsaImportPolicy::ImportedRowIssue::InvalidInteger) {
-                throw ports::OperationError("Falha ao validar valor numerico importado",
-                                            "InvalidInteger: invalid integer count in spreadsheet");
-            }
+            // Owner decision P88 B: a malformed count is stored empty, never rejects the file.
+            std::vector<std::string> invalidCountKeys;
+            static_cast<void>(domain::SsaImportPolicy::normalizeImportedCounts(
+                row, hasReprogrammingColumn, &invalidCountKeys));
             for (auto entry = row.begin(); entry != row.end();) {
                 const auto& columnKey = entry->first;
                 auto& value = entry->second;
@@ -793,6 +792,14 @@ namespace ssa::infra::importing {
                     batch.missingDateWarnings.push_back(valueFor(row, "numero_ssa") + "=" +
                                                         pythonRepr(date->second));
                 }
+            }
+            for (const auto& key : invalidCountKeys) {
+                auto message = location;
+                message += ' ';
+                message += key;
+                message += '=';
+                message += pythonRepr(raw.at(key));
+                batch.invalidCountWarnings.push_back(std::move(message));
             }
             if (!metadata.createdTimestamp.empty() &&
                 valueFor(row, "data_criacao_arquivo").empty()) {
