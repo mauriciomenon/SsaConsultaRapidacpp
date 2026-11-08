@@ -83,6 +83,15 @@ endif()
 
 include(cmake/Dependencies.cmake)
 
+# After the fetched dependencies, so only project code gets the warning level.
+if(MSVC)
+  add_compile_options(/W4)
+  # getenv is used for plain opt-in switches; the secure variant buys nothing here.
+  add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
+else()
+  add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
+
 qt_standard_project_setup(REQUIRES 6.6)
 qt_policy(SET QTP0004 NEW)
 

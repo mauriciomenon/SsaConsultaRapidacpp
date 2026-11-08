@@ -430,7 +430,7 @@ namespace ssa::infra::sqlite {
     }
 
     std::size_t SqliteSsaRepository::executeCount(sqlite3* db, const query::SqlQuery& query,
-                                                  const std::stop_token& stopToken,
+                                                  [[maybe_unused]] const std::stop_token& stopToken,
                                                   const std::atomic_bool* busyCanceled) {
         SqliteStatement statement(db, query.sql, busyCanceled);
         bindAll(statement, query.bindings);

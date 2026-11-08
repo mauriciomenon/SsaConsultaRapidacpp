@@ -576,16 +576,17 @@ namespace {
                                         QStringLiteral("101.439")};
             const auto firstKey = summaryRows.size() - keyLabels.size();
             for (qsizetype index = 0; index < summaryRows.size(); ++index) {
-                const auto row = summaryRows.at(index).toMap();
-                QCOMPARE(row.value("key").toBool(), index >= firstKey);
+                const auto summaryRow = summaryRows.at(index).toMap();
+                QCOMPARE(summaryRow.value("key").toBool(), index >= firstKey);
                 if (index >= firstKey) {
-                    QCOMPARE(row.value("label").toString(), keyLabels.at(index - firstKey));
+                    QCOMPARE(summaryRow.value("label").toString(), keyLabels.at(index - firstKey));
                     if (index - firstKey < keyValues.size()) {
-                        QCOMPARE(row.value("value").toString(), keyValues.at(index - firstKey));
+                        QCOMPARE(summaryRow.value("value").toString(),
+                                 keyValues.at(index - firstKey));
                     }
                 } else if (index >= 9) {
-                    QVERIFY2(row.value("value").toString() != QStringLiteral("0"),
-                             qPrintable(row.value("label").toString()));
+                    QVERIFY2(summaryRow.value("value").toString() != QStringLiteral("0"),
+                             qPrintable(summaryRow.value("label").toString()));
                 }
             }
         }

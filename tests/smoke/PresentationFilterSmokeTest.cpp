@@ -2080,8 +2080,8 @@ namespace {
                 bool foundExcLabel = false;
                 const auto entries = model.browse()->filters()->activeFilterEntries();
                 for (const auto& entry : entries) {
-                    const auto text = entry.toMap().value("text").toString();
-                    if (text.contains("Exc:") && text.contains("APV")) {
+                    const auto label = entry.toMap().value("text").toString();
+                    if (label.contains("Exc:") && label.contains("APV")) {
                         foundExcLabel = true;
                         break;
                     }
