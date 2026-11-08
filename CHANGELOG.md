@@ -44,6 +44,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Um `ssas.db` de 0 bytes (o que sobra quando a primeira escrita falha) nao deixa mais o app
+  abrir sem assistente nem o assistente recusar com "O banco de destino ja existe": e tratado
+  como sem banco e substituido. Arquivo com conteudo nunca e apagado.
 - Configurar dados com planilhas XLSX nao falha mais so porque a mesma SSA aparece em duas
   planilhas (exportacoes semanais): vale a mais nova. O assistente continua recusando quando uma
   repeticao teria conteudo descartado.

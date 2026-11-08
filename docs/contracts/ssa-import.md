@@ -201,6 +201,10 @@ Equal snapshots and repeated rows:
   the setup" (any repeat of an SSA counted as a warning, so two weekly exports of
   the same SSA failed the setup; fixed 2026-11-07, test "initial data setup
   accepts a later snapshot of an SSA an earlier workbook holds").
+- The setup destination `data/ssas.db`: a regular file of 0 bytes (what a failed first
+  write leaves, because SQLite creates the file on open) counts as no database; the
+  app opens the setup and the setup removes it and goes on. A file with any content
+  is never touched and the setup answers "O banco de destino ja existe".
 - Consolidation of an identical workbook (user decision U1): when the archive
   name in `processadas/` (or `nosurvivor/`) already holds a file with the same
   size and SHA-256, the source is removed from `docs_entrada` instead of

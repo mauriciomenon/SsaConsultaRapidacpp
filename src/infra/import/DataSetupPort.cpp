@@ -101,6 +101,12 @@ namespace ssa::infra::importing {
 
     } // namespace
 
+    bool isEmptyRegularFile(const std::filesystem::path& path) {
+        std::error_code error;
+        return std::filesystem::is_regular_file(path, error) &&
+               std::filesystem::file_size(path, error) == 0 && !error;
+    }
+
     DataSetupPort::DataSetupPort(ports::ExclusiveFilePublisher& filePublisher)
         : filePublisher_(filePublisher) {}
 
@@ -159,7 +165,12 @@ namespace ssa::infra::importing {
                         databasePath};
             }
             if (destinationExists) {
-                return {false, "O banco de destino ja existe", {}, databasePath};
+                if (!isEmptyRegularFile(databasePath)) {
+                    return {false, "O banco de destino ja existe", {}, databasePath};
+                }
+                // A leftover of a failed first write; its sidecar, if any, goes with the
+                // publication below.
+                std::filesystem::remove(databasePath);
             }
             // An interrupted setup leaves its private areas behind, and with no database the
             // user can only run setup again: this run clears them (the GUI runs one at a time).
