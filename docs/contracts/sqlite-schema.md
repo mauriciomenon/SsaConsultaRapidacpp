@@ -43,6 +43,12 @@ SQLite compara a tabela contra essa lista completa. O mapper de planilhas usa
   arquivo. Nao existe conversao silenciosa para zero.
   Texto anterior, mantido: "Campo inteiro invalido rejeita a linha; nao existe
   conversao silenciosa para zero ou `NULL`."
+  Atualizado em 2026-11-08 (P88, opcao B decidida pelo dono; o texto acima fica
+  como registro): na planilha, contagem fracionaria ou acima de int64 nessas tres
+  colunas vira `NULL`, o texto original vai para `valores_originais`, nao recebe o
+  total, e a importacao mostra um aviso por arquivo na tela e no log. O arquivo
+  nao e mais rejeitado. Um valor desses ja gravado num banco antigo continua
+  rejeitando quando a SSA e atualizada.
 - `qtd_derivadas` e derivada e nao faz parte da escrita do snapshot importado.
 - Uma recriacao deve ocorrer em caminho novo ou depois de renomear o banco
   anterior. O banco anterior permanece disponivel para validacao e rollback.

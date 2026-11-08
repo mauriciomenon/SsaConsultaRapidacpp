@@ -396,6 +396,27 @@ TEST_CASE("SSA import count backfill requires explicit header presence") {
             Policy::ImportedRowIssue::InvalidInteger);
 }
 
+TEST_CASE("P88 SSA import count with an invalid key list stores it empty without backfill") {
+    using Policy = ssa::domain::SsaImportPolicy;
+    Policy::Values row{{"num_reprogramacoes", "2.5"},
+                       {"total_de_reprogramacoes", "7"},
+                       {"numero_desvios", "1e30"}};
+    std::vector<std::string> invalidKeys;
+    REQUIRE(Policy::normalizeImportedCounts(row, true, &invalidKeys) ==
+            Policy::ImportedRowIssue::None);
+    REQUIRE(invalidKeys == std::vector<std::string>{"numero_desvios", "num_reprogramacoes"});
+    REQUIRE_FALSE(row.contains("num_reprogramacoes"));
+    REQUIRE_FALSE(row.contains("numero_desvios"));
+    REQUIRE(row.at("total_de_reprogramacoes") == "7");
+    // A label is not a malformed number: it stays a silent empty value, as before.
+    Policy::Values label{{"num_reprogramacoes", "Reprogramacao #1"}};
+    invalidKeys.clear();
+    REQUIRE(Policy::normalizeImportedCounts(label, false, &invalidKeys) ==
+            Policy::ImportedRowIssue::None);
+    REQUIRE(invalidKeys.empty());
+    REQUIRE_FALSE(label.contains("num_reprogramacoes"));
+}
+
 TEST_CASE("SSA import equal snapshot preserves state and completes empty fields") {
     using Values = ssa::domain::SsaImportPolicy::Values;
     const Values existing{{"numero_ssa", "202600011"},

@@ -38,6 +38,8 @@ namespace ssa::infra::importing {
         std::vector<std::string> invalidNumberWarnings;
         std::vector<std::string> missingDateWarnings;
         std::vector<std::string> newSamSectors;
+        // Counts that were numbers but not 64-bit integers, stored empty (P88 B).
+        std::vector<std::string> invalidCountWarnings;
         // Column order first, then worksheet/row order, including continuation chunks.
         std::vector<std::pair<std::string, std::vector<std::string>>> invalidFieldWarnings;
         std::size_t skippedRows{0};
