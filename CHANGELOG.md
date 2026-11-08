@@ -44,6 +44,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Em Configurar dados, uma falha no meio nao deixa mais pastas temporarias para tras quando um
+  antivirus ou indexador esta com um arquivo aberto: a limpeza tenta de novo por ate 1 s; se ainda
+  assim nao der, o aviso fica no diagnostico e a proxima execucao apaga as pastas.
 - Em Configurar dados, escolher como banco um arquivo que nao e SQLite (ex. uma planilha) agora
   diz "O arquivo selecionado nao e um banco SQLite valido" em vez de "Falha ao copiar o banco
   de dados", e nada e criado no disco.
