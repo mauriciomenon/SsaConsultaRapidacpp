@@ -36,8 +36,10 @@ namespace {
     constexpr std::size_t kFixtureRows = 250'000;
     constexpr std::int64_t kFirstSsaNumber = 700'000'000;
     // The run is consolidated per SSA in memory, as in the Python app (owner accepted the cost):
-    // 250k rows peaked at 1.25 GB extra on Linux CI and 0.87 GB on macOS.
-    constexpr std::uint64_t kMaxAdditionalRssBytes = 1536ULL * 1024ULL * 1024ULL;
+    // 250k rows peaked at 1.25 GB extra on Linux CI and 0.87 GB on macOS (limit 1.5 GiB then).
+    // Since 2026-11-08 at the latest it reaches 1824 MB on Linux and 1577 MB on macOS; owner
+    // raised the limit to 2 GiB until the growth is studied (backlog P100).
+    constexpr std::uint64_t kMaxAdditionalRssBytes = 2048ULL * 1024ULL * 1024ULL;
 
     struct FixtureSpec final {
         std::int64_t firstSsaNumber{kFirstSsaNumber};
