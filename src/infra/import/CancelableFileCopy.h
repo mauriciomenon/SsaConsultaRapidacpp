@@ -35,8 +35,6 @@ namespace ssa::infra::importing {
     using FileCopyFirstChunkWrittenHook = std::function<void()>;
 
     struct FileCopyRequest {
-        // Source and destination are explicit at every call site.
-        // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
         FileCopyRequest(const std::filesystem::path& source,
                         const std::filesystem::path& destination,
                         FileCopyFirstChunkWrittenHook afterFirstChunkWritten = {})

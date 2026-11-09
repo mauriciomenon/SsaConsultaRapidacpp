@@ -354,8 +354,6 @@ namespace ssa::infra::importing {
             return resumed;
         }
 
-        // Both call sites name source and destination explicitly.
-        // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
         void backupDatabaseSnapshot(const std::filesystem::path& source,
                                     const std::filesystem::path& destination,
                                     const std::stop_token& stopToken,
