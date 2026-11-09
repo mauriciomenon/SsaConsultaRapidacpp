@@ -256,7 +256,13 @@ namespace ssa::presentation {
         reordered.reserve(columns_.size());
         std::set<std::string> added;
 
-        for (const auto& key : visibleColumns) {
+        // Saved keys without the SSA number still show it first, as BrowseQueryState does.
+        auto orderedKeys = visibleColumns;
+        if (const std::string ssaKey{domain::kSsaNumberColumnKey};
+            !orderedKeys.empty() && std::ranges::find(orderedKeys, ssaKey) == orderedKeys.end()) {
+            orderedKeys.insert(orderedKeys.begin(), ssaKey);
+        }
+        for (const auto& key : orderedKeys) {
             if (added.contains(key)) {
                 continue;
             }

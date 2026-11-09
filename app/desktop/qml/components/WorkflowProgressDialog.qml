@@ -23,6 +23,8 @@ ApplicationWindow {
     property url logFileUrl
     property string reportFeedback: ""
     property var fullOutput: []
+    // push() on a var array does not notify bindings; this flag does, without copying the log.
+    property bool hasOutput: false
     property var fullErrors: []
     readonly property var fileRows: workflowViewModel.fileReportRows
     readonly property var summaryRows: workflowViewModel.importSummaryRows
@@ -231,6 +233,7 @@ ApplicationWindow {
         outputModel.clear();
         reportFeedback = "";
         fullOutput = [];
+        hasOutput = false;
         fullErrors = [];
         logExpanded = true;
         helpVisible = false;
@@ -258,7 +261,7 @@ ApplicationWindow {
             implicitHeight: Math.max(28, Theme.controlHeight - Theme.gap)
             Layout.maximumWidth: implicitWidth
             Layout.maximumHeight: implicitHeight
-            enabled: root.fullOutput.length > 0 || root.terminal
+            enabled: root.hasOutput || root.terminal
             onClicked: root.copyTextRequested(root.reportText())
         }
         ActionButton {
@@ -269,7 +272,7 @@ ApplicationWindow {
             implicitHeight: Math.max(28, Theme.controlHeight - Theme.gap)
             Layout.maximumWidth: implicitWidth
             Layout.maximumHeight: implicitHeight
-            enabled: root.fullOutput.length > 0 || root.terminal
+            enabled: root.hasOutput || root.terminal
             onClicked: {
                 reportSaveDialog.selectedFile = root.workflowViewModel.suggestedReportUrl;
                 reportSaveDialog.open();
@@ -730,6 +733,7 @@ ApplicationWindow {
         }
         function onProgressOutputLine(line) {
             root.fullOutput.push(line);
+            root.hasOutput = true;
             root.appendOutput(line);
         }
         function onProgressErrorLine(line) {

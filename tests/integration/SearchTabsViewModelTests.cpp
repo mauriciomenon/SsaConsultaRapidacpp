@@ -365,6 +365,15 @@ class SearchTabsViewModelTests final : public QObject {
         QCOMPARE(model.tabs()->activeIndex(), 0);
     }
 
+    void saved_columns_without_the_ssa_number_still_show_it_first() {
+        ssa::presentation::ColumnSettingsModel columns;
+        columns.applyPreferences({"situacao", "descricao_ssa"}, {});
+        const auto keys = columns.visibleKeys();
+        QVERIFY(keys.size() == 3);
+        QCOMPARE(QString::fromStdString(keys.front()), QStringLiteral("numero_ssa"));
+        QCOMPARE(QString::fromStdString(keys.at(1)), QStringLiteral("situacao"));
+    }
+
     void close_all_returns_while_a_capture_is_still_running() {
         // P49: shutdown must not freeze the GUI waiting for a slow capture.
         auto held = std::make_shared<HeldCapture>();
