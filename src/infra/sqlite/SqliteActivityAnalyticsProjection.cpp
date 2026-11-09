@@ -361,11 +361,23 @@ namespace ssa::infra::sqlite {
             throw std::invalid_argument("activity analytics requires a database file");
         }
         const auto sidecar = sidecarPath(qt::toFileSystemPath(QString::fromUtf8(mainFile)));
+        std::string attached = qt::toUtf8(sidecar);
         if (!std::filesystem::exists(sidecar)) {
-            const SqliteConnection created(sidecar, SqliteOpenMode::ReadWriteCreate);
+            bool readOnly = false;
+            {
+                SqliteStatement queryOnly(db, "PRAGMA query_only", busyCancellationObserved);
+                readOnly = queryOnly.step() && queryOnly.columnInt64(0) != 0;
+            }
+            // A read never creates the file (P104): an empty in-memory schema reads exactly
+            // like a new empty sidecar, so the projection reports itself unavailable.
+            if (readOnly) {
+                attached = ":memory:";
+            } else {
+                const SqliteConnection created(sidecar, SqliteOpenMode::ReadWriteCreate);
+            }
         }
         SqliteStatement attach(db, "ATTACH DATABASE ? AS analytics", busyCancellationObserved);
-        attach.bindTextOneBased(1, qt::toUtf8(sidecar));
+        attach.bindTextOneBased(1, attached);
         attach.executeAndReset();
     }
 
