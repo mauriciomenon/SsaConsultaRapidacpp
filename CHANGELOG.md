@@ -55,6 +55,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Importacao de mais de 64 arquivos com varias planilhas "SSAs Derivadas e Relacionadas" nao
+  desativa mais as ligacoes trazidas pelas planilhas de um lote anterior: todas sao lidas
+  juntas, depois de gravadas todas as SSAs da importacao.
 - Importacao completa e reimportacao incremental nao falham mais por causa de uma planilha
   danificada (nao abre, cortada, XML quebrado): ela e ignorada e mantida onde esta, o relatorio
   mostra "planilha danificada (nao abre); ignorada e preservada" e as demais sao importadas.
