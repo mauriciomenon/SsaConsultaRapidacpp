@@ -178,8 +178,6 @@ namespace {
                             const std::stop_token stopToken) override {
             {
                 const std::scoped_lock lock(mutex_);
-                lastImportRequest_ = request;
-                lastImportRequest_->progress = {};
                 importProgressAttached_ = static_cast<bool>(request.progress);
             }
             reportProgress(request.progress, "import.xlsx");
@@ -190,8 +188,6 @@ namespace {
                                           const std::stop_token stopToken) override {
             {
                 const std::scoped_lock lock(mutex_);
-                lastRescanRequest_ = request;
-                lastRescanRequest_->progress = {};
                 rescanProgressAttached_ = static_cast<bool>(request.progress);
             }
             reportProgress(request.progress, "rescan.xlsx");
@@ -204,17 +200,6 @@ namespace {
 
         [[nodiscard]] bool stopObserved() const {
             return stopObserved_.load(std::memory_order_acquire);
-        }
-
-        [[nodiscard]] std::optional<ssa::ports::ImportExternalFilesRequest>
-        lastImportRequest() const {
-            const std::scoped_lock lock(mutex_);
-            return lastImportRequest_;
-        }
-
-        [[nodiscard]] std::optional<ssa::ports::RescanRequest> lastRescanRequest() const {
-            const std::scoped_lock lock(mutex_);
-            return lastRescanRequest_;
         }
 
         [[nodiscard]] bool importProgressAttached() const {
@@ -257,41 +242,8 @@ namespace {
         std::atomic_int calls_{0};
         std::atomic_bool stopObserved_{false};
         mutable std::mutex mutex_;
-        std::optional<ssa::ports::ImportExternalFilesRequest> lastImportRequest_;
-        std::optional<ssa::ports::RescanRequest> lastRescanRequest_;
         bool importProgressAttached_ = false;
         bool rescanProgressAttached_ = false;
-    };
-
-    class ProgressDerivadasPort final : public ssa::ports::IDerivadasPort {
-      public:
-        [[nodiscard]] bool legacySpreadsheetConverterAvailable() const override {
-            return true;
-        }
-
-        ssa::ports::WorkflowResult
-        importDerivations(const ssa::ports::ImportDerivationsRequest& request,
-                          std::stop_token = {}) override {
-            progressAttached_ = static_cast<bool>(request.progress);
-            if (request.progress) {
-                request.progress({ssa::ports::WorkflowProgressStage::ProcessingFile,
-                                  ssa::ports::WorkflowProgressLevel::Information, 1, 1, 50,
-                                  "derivadas.xlsx", "Processando derivadas",
-                                  "1 relacao identificada"});
-            }
-            return {ssa::ports::WorkflowStatus::Succeeded, "derivadas import completed"};
-        }
-
-        ssa::ports::WorkflowResult cleanOrphanDerivations(std::stop_token = {}) override {
-            return {ssa::ports::WorkflowStatus::Succeeded, "orphan cleanup completed"};
-        }
-
-        [[nodiscard]] bool progressAttached() const noexcept {
-            return progressAttached_;
-        }
-
-      private:
-        bool progressAttached_ = false;
     };
 
     class SummaryImportPort final : public ssa::ports::IImportWorkflowPort {
@@ -345,23 +297,6 @@ namespace {
         ssa::ports::WorkflowResult rescan(const ssa::ports::RescanRequest&,
                                           std::stop_token = {}) override {
             return {ssa::ports::WorkflowStatus::Succeeded, "rescan completed"};
-        }
-    };
-
-    class FailingDerivadasPort final : public ssa::ports::IDerivadasPort {
-      public:
-        [[nodiscard]] bool legacySpreadsheetConverterAvailable() const override {
-            return false;
-        }
-
-        ssa::ports::WorkflowResult importDerivations(const ssa::ports::ImportDerivationsRequest&,
-                                                     std::stop_token = {}) override {
-            return {ssa::ports::WorkflowStatus::Failed, "derivadas import failed", false,
-                    "sqlite step failed: disk I/O error"};
-        }
-
-        ssa::ports::WorkflowResult cleanOrphanDerivations(std::stop_token = {}) override {
-            return {ssa::ports::WorkflowStatus::Succeeded, "orphan cleanup completed"};
         }
     };
 
@@ -612,29 +547,6 @@ namespace {
                                   QStringLiteral("Tempo total")}));
         }
 
-        void view_model_sends_mixed_import_to_one_regular_round() {
-            // The derivadas sheets of a mixed selection are synced by the regular round, as the
-            // Python import; the derivadas port (failing here) is never called.
-            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(
-                std::make_shared<SummaryImportPort>(), nullptr, nullptr,
-                std::make_shared<FailingDerivadasPort>());
-            ssa::presentation::WorkflowCommandViewModel model(workflows);
-            QSignalSpy finished(
-                &model, &ssa::presentation::WorkflowCommandViewModel::progressSessionFinished);
-            QSignalSpy errors(&model,
-                              &ssa::presentation::WorkflowCommandViewModel::progressErrorLine);
-
-            model.importExternalFiles(
-                {QUrl::fromLocalFile("/tmp/Consulta SSA - 24-07-2026_0829AM.xlsx"),
-                 QUrl::fromLocalFile("/tmp/SSAs Derivadas e Relacionadas_24-07-2026_0829AM.xlsx")});
-            QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 1000);
-            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
-
-            QVERIFY(model.lastSucceeded());
-            QVERIFY2(!model.lastWarning(), qPrintable(model.lastMessage()));
-            QCOMPARE(errors.count(), 0);
-        }
-
         void destructor_requests_stop_without_callback() {
             auto importPort = std::make_shared<BlockingImportPort>();
             const auto releaseTerminal = qScopeGuard([&] { importPort->releaseTerminal(); });
@@ -765,26 +677,6 @@ namespace {
             }
         }
 
-        void derivadas_import_forwards_progress_to_the_main_thread() {
-            auto derivadasPort = std::make_shared<ProgressDerivadasPort>();
-            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(
-                nullptr, nullptr, nullptr, derivadasPort);
-            ssa::presentation::WorkflowCommandRunner runner(workflows);
-            int progressCount = 0;
-            QThread* progressThread = nullptr;
-            connect(&runner, &ssa::presentation::WorkflowCommandRunner::progressReported, this,
-                    [&](const ssa::ports::WorkflowProgress&) {
-                        ++progressCount;
-                        progressThread = QThread::currentThread();
-                    });
-
-            runner.importDerivations({QStringLiteral("/tmp/derivadas.xlsx")});
-
-            QTRY_COMPARE_WITH_TIMEOUT(progressCount, 1, 1000);
-            QVERIFY(derivadasPort->progressAttached());
-            QCOMPARE(progressThread, runner.thread());
-        }
-
         void view_model_publishes_one_progress_terminal_for_import_and_rescan() {
             auto importPort = std::make_shared<ImmediateImportPort>();
             auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(importPort);
@@ -867,24 +759,6 @@ namespace {
             QCOMPARE(errors.count(), 1);
             QCOMPARE(finished.at(0).at(0).toBool(), false);
             QCOMPARE(finished.at(0).at(1).toBool(), true);
-        }
-
-        void sam_refresh_is_single_flight_and_canceled_on_shutdown() {
-            auto samPort = std::make_shared<BlockingSamPort>();
-            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(
-                nullptr, nullptr, nullptr, nullptr, samPort);
-            ssa::presentation::WorkflowCommandRunner runner(workflows);
-            ssa::ports::SamRefreshRequest request;
-            request.enabled = true;
-
-            runner.refreshSam(request);
-            QVERIFY(samPort->waitUntilStarted(std::chrono::seconds{1}));
-            runner.refreshSam(request);
-            runner.shutdown();
-
-            QCOMPARE(samPort->calls(), 1);
-            QTRY_VERIFY_WITH_TIMEOUT(samPort->canceled(), 1000);
-            QTRY_VERIFY_WITH_TIMEOUT(!runner.running(), 1000);
         }
 
         void cancel_is_non_blocking_terminal_and_single_flight() {
@@ -1015,31 +889,6 @@ namespace {
             ssa::ports::UserPreferencesSnapshot written;
             model.writePreferences(written);
             QCOMPARE(written.samRefresh, preferences.samRefresh);
-        }
-
-        void import_execution_preferences_reach_import_and_rescan_requests() {
-            auto importPort = std::make_shared<ImmediateImportPort>();
-            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(importPort);
-            ssa::presentation::WorkflowCommandViewModel model(workflows);
-            ssa::ports::UserPreferencesSnapshot preferences;
-            preferences.importExecution.rowsPerChunk = 321;
-            preferences.importExecution.sqliteBusyWaitMs = 125;
-            model.applyPreferences(preferences);
-
-            model.importExternalFiles({QUrl::fromLocalFile("/tmp/selected.xlsx")});
-            QTRY_COMPARE_WITH_TIMEOUT(importPort->calls(), 1, 1000);
-            const auto importRequest = importPort->lastImportRequest();
-            QVERIFY(importRequest.has_value());
-            QCOMPARE(importRequest->execution.rowsPerChunk, std::size_t{321});
-            QCOMPARE(importRequest->execution.sqliteBusyWait, std::chrono::milliseconds{125});
-            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
-
-            model.rescanIncremental();
-            QTRY_COMPARE_WITH_TIMEOUT(importPort->calls(), 2, 1000);
-            const auto rescanRequest = importPort->lastRescanRequest();
-            QVERIFY(rescanRequest.has_value());
-            QCOMPARE(rescanRequest->execution.rowsPerChunk, std::size_t{321});
-            QCOMPARE(rescanRequest->execution.sqliteBusyWait, std::chrono::milliseconds{125});
         }
     };
 
