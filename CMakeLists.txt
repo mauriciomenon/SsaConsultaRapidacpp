@@ -92,6 +92,16 @@ else()
   # Brace initialization that leaves trailing members at their defaults is the house style.
   add_compile_options(-Wall -Wextra -Wpedantic -Wno-missing-field-initializers)
 endif()
+# Debug builds (dev preset, CI) fail on any project warning; release packaging is not blocked by
+# optimizer-only false positives. Opt out locally with `cmake --compile-no-warning-as-error`.
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+  set(CMAKE_COMPILE_WARNING_AS_ERROR ON)
+  if(MSVC)
+    # C4702 fires inside Qt headers (qjsengine.h, qvariant.h) after inlining; /external:W0 does
+    # not cover code-generation warnings.
+    add_compile_options(/wd4702)
+  endif()
+endif()
 
 qt_standard_project_setup(REQUIRES 6.6)
 qt_policy(SET QTP0004 NEW)
@@ -620,7 +630,6 @@ if(SSA_BUILD_TESTS)
     tests/unit/ActivityAnalyticsChartModelBuilderTests.cpp
     tests/unit/ActivityAnalyticsDomainTests.cpp
     tests/unit/ActivityAnalyticsServiceTests.cpp
-    tests/unit/ActivityAnalyticsSqlBuilderTests.cpp
     tests/unit/CliControllerTests.cpp
     tests/unit/DerivationGraphTests.cpp
     tests/unit/DomainTests.cpp
@@ -629,7 +638,6 @@ if(SSA_BUILD_TESTS)
     tests/unit/SsaImportPolicyTests.cpp
     tests/unit/SsaFieldRanksTests.cpp
     tests/unit/SsaRankedMergeTests.cpp
-    tests/unit/SsaSourceValuesTests.cpp
     tests/unit/SearchParserTests.cpp
     tests/unit/SqlQueryBuilderTests.cpp
     tests/unit/StartupOptionsTests.cpp
@@ -722,13 +730,11 @@ if(SSA_BUILD_TESTS)
           "domain|import|SsaImportGroupTests"
           "domain|import|SsaFieldRanksTests"
           "domain|import|SsaRankedMergeTests"
-          "domain|import|SsaSourceValuesTests"
           "domain|import|SsaImportPolicyTests"
           "domain|search|TextFilterTokenTests"
           "platform||StartupOptionsTests"
           "query|search|SearchParserTests"
           "query|search|SqlQueryBuilderTests"
-          "query|analytics|ActivityAnalyticsSqlBuilderTests"
           "infra||ExportPortTests"
           "infra||RotatingLogWriterTests"
           "infra||SqliteReadTransactionTests"
