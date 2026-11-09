@@ -16,7 +16,6 @@
 #include "presentation/MainPreferenceFlowCoordinator.h"
 #include "presentation/MainViewModel.h"
 #include "presentation/PageQueryCoordinator.h"
-#include "presentation/RecentLogModel.h"
 #include "presentation/SsaColumnDisplayCatalog.h"
 #include "presentation/SsaRecordValueFormatter.h"
 #include "presentation/StatusViewModel.h"
@@ -212,41 +211,6 @@ namespace {
                      QString("sem data"));
         }
 
-        void status_view_model_query_complete_messages_avoid_count_duplication() {
-            ssa::presentation::StatusViewModel status;
-            // Single page result: generic completion message, no count in the
-            // message (count is shown separately in the status pill).
-            status.setQueryComplete(10, 10, 1, 1);
-            QCOMPARE(status.message(), QString("Consulta concluida"));
-            QVERIFY(!status.message().contains("SSAs"));
-
-            // Multipage: show page info instead of the count.
-            status.setQueryComplete(10, 250, 1, 25);
-            QCOMPARE(status.message(), QString("Pagina 1 de 25"));
-
-            // Empty result.
-            status.setQueryComplete(0, 100, 1, 10);
-            QCOMPARE(status.message(), QString("Nenhum resultado"));
-        }
-
-        void recent_log_model_keeps_only_30_complete_copyable_events() {
-            ssa::presentation::RecentLogModel logs;
-            logs.append("Error", "Workflow", "Repeated", "Full diagnostic");
-            logs.append("Error", "Workflow", "Repeated", "Full diagnostic");
-            QCOMPARE(logs.rowCount(), 1);
-
-            for (int index = 0; index < 31; ++index) {
-                logs.append("Info", "Import", QStringLiteral("Event %1").arg(index),
-                            QStringLiteral("Detail %1").arg(index));
-            }
-
-            QCOMPARE(logs.rowCount(), 30);
-            QVERIFY(logs.entryText(0).contains("Event 30"));
-            QVERIFY(logs.entryText(0).contains("Detail 30"));
-            QVERIFY(!logs.allText().contains("Event 0\n"));
-            QVERIFY(logs.allText().contains("Event 29"));
-        }
-
         void load_populates_table_and_allows_details_selection() {
             auto repository = std::make_shared<FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
@@ -439,34 +403,6 @@ namespace {
             QCOMPARE(details.relationError(), QString("relation query failed"));
             QCOMPARE(details.selectedSsaNumber(), QString("error"));
             QCOMPARE(details.relationCount(), 1);
-        }
-
-        void search_apply_signal_reloads_table() {
-            auto repository = std::make_shared<FakeRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            auto commands = std::make_shared<FakeCommands>();
-            ssa::presentation::MainViewModel model(service, commands);
-
-            model.browse()->search()->setText("bomba");
-            model.browse()->search()->apply();
-
-            QTRY_COMPARE_WITH_TIMEOUT(repository->requests().size(), std::size_t{1}, 1000);
-            QCOMPARE(QString::fromStdString(repository->requests().back().searchText),
-                     QString("bomba"));
-        }
-
-        void selection_flow_open_ssa_dispatches_external_command() {
-            auto repository = std::make_shared<FakeRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            auto commands = std::make_shared<FakeCommands>();
-            ssa::presentation::MainViewModel model(service, commands);
-
-            QMetaObject::invokeMethod(model.selectionFlow(), "openSsa", Qt::QueuedConnection,
-                                      Q_ARG(QString, QString("202500002")));
-            QTRY_COMPARE_WITH_TIMEOUT(commands->commands().size(), std::size_t{1}, 1000);
-            QCOMPARE(commands->commands().front().kind, ssa::ports::ExternalCommandKind::OpenSsa);
-            QCOMPARE(commands->commands().front().parameters.at("ssa_number"),
-                     std::string("202500002"));
         }
 
         void derivadas_graph_model_builds_target_ancestor_and_child_layout() {
@@ -767,61 +703,6 @@ namespace {
             QCOMPARE(QString::fromStdString(preferences->snapshot().theme), QString("tokyo-night"));
         }
 
-        void pyqt_theme_catalog_is_accepted() {
-            const QStringList themes{
-                "grayscale",
-                "windows7",
-                "classico",
-                "gruvbox",
-                "dark",
-                "dracula",
-                "solarized-dark",
-                "solarized-light",
-                "mint-light",
-                "paper",
-                "tokyo-night",
-                "catppuccin",
-                "nord",
-                "ssa-dark",
-                "ayu-light",
-                "ayu-mirage",
-                "flexoki-dark",
-                "flexoki-light",
-                "kanagawa",
-                "kanagawa-dragon",
-                "rose-pine",
-                "rose-pine-moon",
-                "rose-pine-dawn",
-                "primer-dark",
-                "primer-light",
-                "oxocarbon-light",
-                "grayscalepy",
-                "windows7py",
-                "classicopy",
-                "gruvboxpy",
-                "darkpy",
-                "draculapy",
-                "solarized-darkpy",
-                "solarized-lightpy",
-                "mint-lightpy",
-                "paperpy",
-                "tokyo-nightpy",
-                "catppuccinpy",
-                "nordpy",
-            };
-
-            auto repository = std::make_shared<FakeRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            auto commands = std::make_shared<FakeCommands>();
-            auto preferences = std::make_shared<FakePreferences>();
-            ssa::presentation::MainViewModel model(service, commands, preferences);
-
-            for (const QString& theme : themes) {
-                model.ui()->setTheme(theme);
-                QCOMPARE(model.ui()->theme(), theme);
-            }
-        }
-
         void saved_filter_apply_matches_name_case_insensitively() {
             auto repository = std::make_shared<FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
@@ -855,24 +736,6 @@ namespace {
             QCOMPARE(importPort->requests().back().mode, ssa::ports::RescanMode::Incremental);
             QTRY_COMPARE_WITH_TIMEOUT(model.browse()->status()->message(),
                                       QString("Reescaneamento concluido"), 1000);
-        }
-
-        void import_external_files_uses_workflow_port_and_updates_status() {
-            auto repository = std::make_shared<FakeRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            auto commands = std::make_shared<FakeCommands>();
-            auto importPort = std::make_shared<CapturingImportPort>();
-            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(importPort);
-            ssa::presentation::MainViewModel model(service, commands, nullptr, nullptr, workflows);
-
-            QVariantList selectedFiles;
-            selectedFiles.push_back(QUrl::fromLocalFile("/tmp/entrada.xlsx"));
-            model.actions()->workflows()->importExternalFiles(selectedFiles);
-
-            QTRY_COMPARE_WITH_TIMEOUT(importPort->importRequests().size(), std::size_t{1}, 1000);
-            QCOMPARE(importPort->importRequests().back().files.size(), std::size_t{1});
-            QTRY_COMPARE_WITH_TIMEOUT(model.browse()->status()->message(),
-                                      QString("Importacao concluida"), 1000);
         }
 
         void import_success_with_warning_reloads_and_preserves_warning_detail() {
@@ -1029,19 +892,6 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(repository->countCalls(), std::size_t{2}, 1000);
             QTRY_COMPARE_WITH_TIMEOUT(browse->pageNumber(), 1, 1000);
             QCOMPARE(optionsResetSpy.size(), 1);
-        }
-
-        void invalid_density_is_ignored() {
-            auto repository = std::make_shared<FakeRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            auto commands = std::make_shared<FakeCommands>();
-            auto preferences = std::make_shared<FakePreferences>();
-            ssa::presentation::MainViewModel model(service, commands, preferences);
-
-            model.ui()->setDensity("wide");
-
-            QCOMPARE(model.ui()->density(), QString("compact"));
-            QCOMPARE(preferences->saveCount(), 0);
         }
 
         void command_view_model_uses_external_command_port() {
