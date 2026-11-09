@@ -47,6 +47,8 @@ para o usuario esta no `CHANGELOG.md`, secao 0.9.98.
 - Graficos: etiqueta de valor e de pessoa so aparecem quando cabem na barra (sem sobreposicao).
 - Significado das siglas de situacao (STE - Servico Terminado) no mouse over, no foco do teclado
   e no leitor de tela, nos botoes rapidos e na coluna Situacao.
+  Correcao (2026-11-09): na coluna Situacao as celulas nao recebem foco do teclado; ali o
+  significado sai no mouse over e no leitor de tela. O foco do teclado vale para os botoes rapidos.
 - Importacao: aviso, sem erro, de setor fora do cadastro SAM (ex. IEE5); log de linha descartada
   sem numero e sem descricao tambem em abas de eventos, como o Python.
 

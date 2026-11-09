@@ -1,5 +1,7 @@
 # Qt resilience and workflow progress delivery
 
+Status: ENTREGUE (b27e355).
+
 Date: 2026-11-02. Request: Parts A and B on rev, baseline HEAD 38ba8a3.
 
 ## State

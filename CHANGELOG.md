@@ -55,6 +55,20 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Pasta do projeto sem permissao de escrita (`--project-root`) nao impede mais abrir o app:
+  so as abas congeladas ficam indisponiveis.
+- Copiar e Exportar do dialogo de progresso ja ficam ativos durante a execucao, assim que sai a
+  primeira linha do log.
+- Colunas salvas sem o numero da SSA mostram o numero da SSA primeiro, como a tabela.
+- Detalhes: recarregar a SSA que ja esta na tela devolve a navegacao de relacoes para ela.
+- Preferencias: falha ao montar um snapshot nao perde mais o snapshot anterior que estava na fila.
+- Derivadas sem alteracao nao mostram mais "0 derivacoes ativas".
+- Configuracao de dados: banco escolhido sem permissao de leitura mostra "Sem permissao para ler
+  o banco selecionado", e nao mais "nao e um banco SQLite valido".
+- CLI: `--details` mantem um campo por linha mesmo com quebra de linha no valor; `--version` e
+  `--check-fts5` devolvem erro quando a saida nao pode ser escrita.
+- Build: um commit novo reconfigura o CMake, e o commit e a data no "Sobre" ficam atuais.
+
 - Releitura que nao consegue publicar o banco (outro programa com o banco aberto para
   escrita, cancelamento) devolve tambem o arquivo de analytics anterior: os graficos nao ficam
   com numeros de uma releitura que nao entrou no banco.

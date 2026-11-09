@@ -13,7 +13,8 @@
 namespace ssa::infra::importing {
 
     // Normalizes an imported row in place (domain::SsaImportPolicy::normalizeImportedRow);
-    // throws ports::OperationError when its SSA number or an SSA reference is invalid.
+    // throws ports::OperationError when its SSA number or an integer field is invalid. An
+    // invalid derivada_de reference is dropped, not thrown.
     void requireValidImportedRow(SsaImportRow& row);
 
     // Rows of the accepted files of an import run, folded per SSA (domain::SsaImportGroup):
