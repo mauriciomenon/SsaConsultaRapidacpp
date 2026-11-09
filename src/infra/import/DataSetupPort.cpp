@@ -176,6 +176,13 @@ namespace ssa::infra::importing {
         if (stopToken.stop_requested()) {
             return {false, "Configuracao de dados cancelada", {}, {}};
         }
+        // A file that cannot be read is an access problem, not a file of the wrong kind.
+        if (importsDatabase && !std::ifstream(request.sourceDatabase, std::ios::binary)) {
+            return {false,
+                    "Sem permissao para ler o banco selecionado",
+                    qt::toUtf8(request.sourceDatabase) + ": cannot open for reading",
+                    {}};
+        }
         if (importsDatabase && !hasSqliteHeader(request.sourceDatabase)) {
             return {false,
                     "O arquivo selecionado nao e um banco SQLite valido",

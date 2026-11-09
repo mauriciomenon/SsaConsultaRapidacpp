@@ -269,13 +269,15 @@ namespace ssa::infra::sqlite {
             const auto report = synchronizeDerivadas(connection.handle(), input,
                                                      busy.cancellationObserved(), stopToken);
             auto result = importSucceeded(report, sourcesWithoutEdges);
-            reportProgress(request, ports::WorkflowProgressStage::Completed,
-                           result.warning ? ports::WorkflowProgressLevel::Warning
-                                          : ports::WorkflowProgressLevel::Information,
-                           request.files.size(), 100, {},
-                           report.unchanged ? "Sem alteracoes nas derivadas"
-                                            : "Derivadas atualizadas",
-                           std::to_string(report.activeEdges) + " derivacoes ativas");
+            reportProgress(
+                request, ports::WorkflowProgressStage::Completed,
+                result.warning ? ports::WorkflowProgressLevel::Warning
+                               : ports::WorkflowProgressLevel::Information,
+                request.files.size(), 100, {},
+                report.unchanged ? "Sem alteracoes nas derivadas" : "Derivadas atualizadas",
+                // An unchanged sync returns before counting, so it has no count.
+                report.unchanged ? std::string{}
+                                 : std::to_string(report.activeEdges) + " derivacoes ativas");
             return result;
         } catch (const std::system_error& error) {
             if (error.code() == std::make_error_code(std::errc::operation_canceled)) {
