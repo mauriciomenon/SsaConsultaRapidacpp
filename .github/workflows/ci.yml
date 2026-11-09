@@ -63,6 +63,8 @@ jobs:
           set -euo pipefail
           sdk="$(xcrun --sdk macosx --show-sdk-path)"
           resource="$("$(brew --prefix llvm)/bin/clang" -print-resource-dir)"
+          # Debug compile commands carry -Werror (COMPILE_WARNING_AS_ERROR); -Wno-error keeps clazy
+          # reporting so reviewdog, not clazy's exit code, decides on the changed lines.
           # Only translation units the dev build compiles (optional Arrow tools are not in it).
           python3 -I -c 'import json, os, sys
           root = os.getcwd() + "/"
@@ -72,6 +74,7 @@ jobs:
             --header-filter="$PWD/(src|app|tools)/.*" \
             --ignore-dirs='/(build|_deps)/' \
             --extra-arg="-resource-dir=$resource" \
+            --extra-arg=-Wno-error \
             --extra-arg=-isysroot --extra-arg="$sdk" \
             --extra-arg=-isystem --extra-arg="$sdk/usr/include/c++/v1" \
             2>&1 | tee "$BUILD_DIR/clazy.log"
