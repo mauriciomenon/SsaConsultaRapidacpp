@@ -1088,11 +1088,9 @@ namespace ssa::infra::sqlite {
                 warnOpenAfterTerminal(newestOpen.empty() ? normalizedRow : newestOpen, existing);
                 warnOpenAfterTerminal(existing,
                                       oldestTerminal.empty() ? normalizedRow : oldestTerminal);
-                if (merged.conflict) {
-                    ++summary.conflictRows;
-                    ++result.conflictRows;
-                    return result;
-                }
+                // P85: no early return here. merge() never sets `conflict` (equal precedence is
+                // resolved by content), and a return inside this loop would let the workflow
+                // commit the SSAs written so far and silently skip the rest of the run.
                 if (!existing.empty() && !merged.changed && !ranked.rankChanged &&
                     !normalizedExistingDates && !normalizedExistingDeviation) {
                     countRow(number, seen->second, firstTouch, RowCategory::Unchanged, result);
