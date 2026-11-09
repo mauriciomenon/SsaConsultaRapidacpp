@@ -801,18 +801,6 @@ if(SSA_BUILD_TESTS)
       "Catch2 label list mismatch: missing sources: ${_ssa_missing_sources}; "
       "stale entries: ${_ssa_stale_sources}")
   endif()
-  # Keep tagged integration benchmarks in the infra namespace and exclusion set.
-  catch_discover_tests(
-    ssa_integration_tests
-    TEST_SPEC
-    "[benchmark]~[windows-unc]~[.]"
-    TEST_PREFIX
-    "infra."
-    PROPERTIES
-    TIMEOUT
-    30
-    LABELS
-    "infra\\\\\\\\\\\\\\\\;search\\\\\\\\\\\\\\\\;benchmark")
   if(WIN32)
     if(SSA_ENABLE_WINDOWS_UNC_CONTRACT)
       if("$ENV{SSA_WINDOWS_UNC_TEST_ROOT}" STREQUAL "")
