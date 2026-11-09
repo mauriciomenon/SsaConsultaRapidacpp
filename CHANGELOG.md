@@ -6,6 +6,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Adicionado
 
+- Importacao guarda cada dia em que uma planilha mostrou a SSA em uma situacao
+  (`ssa_situacao_observations`): a volta a um estado anterior (ex. AMP > SEE > AMP em execucoes
+  parciais) deixa de se perder. Para preencher o historico das planilhas ja importadas, rode
+  uma releitura completa.
 - Importacao registra no log toda linha descartada sem numero e sem descricao, tambem em abas
   de eventos, como o Python; o banco nao muda.
 - Siglas de situacao: o significado aparece tambem com foco do teclado e e lido pelo leitor

@@ -40,7 +40,18 @@ CREATE TABLE IF NOT EXISTS ssa_source_values (
     last_sheet TEXT NOT NULL,
     last_row INTEGER NOT NULL,
     PRIMARY KEY (numero_ssa, column_key, source_header, header_context, header_occurrence, value)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS ssa_situacao_observations (
+    numero_ssa TEXT NOT NULL,
+    observed_at TEXT NOT NULL,
+    situacao TEXT NOT NULL,
+    PRIMARY KEY (numero_ssa, observed_at, situacao)
 ) WITHOUT ROWID)";
+
+        // One row per day a workbook showed the SSA in a state: a return to an earlier state
+        // (AMP > SEE > AMP) survives here, while ssa_source_values keeps one span per value.
+        constexpr const char* kInsertSituacao =
+            "INSERT OR IGNORE INTO ssa_situacao_observations VALUES (?, ?, ?)";
 
         // Row values compare TEXT bytewise (BINARY), as std::string does in SsaSourceValueSet.
         // Every SET expression reads the old row, so each column repeats the same whole-tuple
@@ -111,6 +122,7 @@ WHERE excluded.file_name < file_name)";
             file.executeAndReset();
         }
         SqliteStatement value(db, kUpsertValue, busyCancellationObserved);
+        SqliteStatement situacao(db, kInsertSituacao, busyCancellationObserved);
         for (const auto& [key, span] : values.values()) {
             throwIfCanceled(stopToken);
             value.bindTextOneBased(1, key.numeroSsa);
@@ -127,6 +139,16 @@ WHERE excluded.file_name < file_name)";
                 value.bindInt64OneBased(index++, occurrence->row);
             }
             value.executeAndReset();
+            if (key.columnKey != "situacao" || key.value.empty()) {
+                continue;
+            }
+            // A set holds one workbook, so first and last differ only across its sheets.
+            for (const auto* occurrence : {&span.first, &span.last}) {
+                situacao.bindTextOneBased(1, key.numeroSsa);
+                situacao.bindTextOneBased(2, occurrence->timestamp);
+                situacao.bindTextOneBased(3, key.value);
+                situacao.executeAndReset();
+            }
         }
     }
 

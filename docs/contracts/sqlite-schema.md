@@ -96,6 +96,24 @@ Regras:
   removida no update (contrato do teste "SSA merge keeps originals per matching source and
   removes stale keys"); o valor como chegou fica em `ssa_source_values`.
 
+`ssa_situacao_observations` (2026-11-09) - uma linha por (SSA, data da planilha, situacao), na
+mesma gravacao e com as mesmas regras de `ssa_source_values` (savepoint do arquivo, nunca
+apagada, mesmo resultado em qualquer ordem: `INSERT OR IGNORE`):
+
+| Coluna | Significado |
+|---|---|
+| `numero_ssa` | numero ja normalizado |
+| `observed_at` | `file_timestamp` da planilha que mostrou a SSA nesse estado |
+| `situacao` | situacao como chegou (celula vazia nao entra) |
+
+Motivo: `ssa_source_values` guarda um intervalo por valor, entao uma volta a um estado anterior
+(AMP > SEE > AMP) vira um so AMP do primeiro ao ultimo dia e a ordem se perde. Na releitura das
+2.076 planilhas de 2026-11-09, 281 SSAs voltam a um estado anterior (ex. 202505410, 15 parciais).
+As faixas de cada estado saem por consulta: ordenar por `observed_at` e juntar dias seguidos com
+a mesma situacao. Cada transicao fica entre o ultimo dia do estado anterior e o primeiro do
+novo; a hora exata, o responsavel e o grupo de acesso de cada passo (Historico de Alteracoes do
+SAM) nao vem nas planilhas.
+
 ## API de referencia
 
 ```cpp
