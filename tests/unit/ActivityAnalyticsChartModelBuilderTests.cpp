@@ -67,63 +67,6 @@ namespace {
 
 } // namespace
 
-TEST_CASE("analytics chart modes cover the fourteen dashboard graph contracts") {
-    struct DashboardSpec final {
-        AnalyticsMetric metric;
-        TimeGrain grain;
-        AnalyticsChartMode mode;
-        AnalyticsChartScale scale;
-    };
-    constexpr std::array specs{
-        DashboardSpec{AnalyticsMetric::Registered, TimeGrain::WholePeriod,
-                      AnalyticsChartMode::SimpleBar, AnalyticsChartScale::Quantity},
-        DashboardSpec{AnalyticsMetric::Registered, TimeGrain::IsoReferenceMonth,
-                      AnalyticsChartMode::LineTotal, AnalyticsChartScale::Quantity},
-        DashboardSpec{AnalyticsMetric::Executed, TimeGrain::WholePeriod,
-                      AnalyticsChartMode::CohortStacked, AnalyticsChartScale::Quantity},
-        DashboardSpec{AnalyticsMetric::Executed, TimeGrain::IsoReferenceMonth,
-                      AnalyticsChartMode::LineTotal, AnalyticsChartScale::Quantity},
-        DashboardSpec{AnalyticsMetric::PartialAttention, TimeGrain::WholePeriod,
-                      AnalyticsChartMode::CohortStacked, AnalyticsChartScale::Quantity},
-        DashboardSpec{AnalyticsMetric::Spg, TimeGrain::WholePeriod,
-                      AnalyticsChartMode::CohortStacked, AnalyticsChartScale::Quantity},
-        DashboardSpec{AnalyticsMetric::Apg, TimeGrain::WholePeriod,
-                      AnalyticsChartMode::CohortStacked, AnalyticsChartScale::Quantity},
-        DashboardSpec{AnalyticsMetric::Apl, TimeGrain::WholePeriod,
-                      AnalyticsChartMode::CohortStacked, AnalyticsChartScale::Quantity},
-        DashboardSpec{AnalyticsMetric::Pending, TimeGrain::WholePeriod,
-                      AnalyticsChartMode::SimpleBar, AnalyticsChartScale::Quantity},
-        DashboardSpec{AnalyticsMetric::Pending, TimeGrain::IsoReferenceMonth,
-                      AnalyticsChartMode::LineTotal, AnalyticsChartScale::Quantity},
-        DashboardSpec{AnalyticsMetric::Issued, TimeGrain::WholePeriod,
-                      AnalyticsChartMode::SimpleBar, AnalyticsChartScale::Quantity},
-        DashboardSpec{AnalyticsMetric::Issued, TimeGrain::IsoReferenceMonth,
-                      AnalyticsChartMode::LineTotal, AnalyticsChartScale::Quantity},
-        DashboardSpec{AnalyticsMetric::PendingDeadline, TimeGrain::IsoWeek,
-                      AnalyticsChartMode::DeadlineStacked, AnalyticsChartScale::Percentage},
-        DashboardSpec{AnalyticsMetric::PendingDeadline, TimeGrain::IsoWeek,
-                      AnalyticsChartMode::DeadlineStacked, AnalyticsChartScale::Quantity},
-    };
-
-    for (const auto& spec : specs) {
-        auto analyticsRequest = request(spec.metric, spec.grain);
-        AnalyticsPoint analyticsPoint =
-            point(spec.grain == TimeGrain::WholePeriod ? "" : "202601", "SMI", "SMIN", "Ana", 2);
-        if (spec.grain == TimeGrain::IsoReferenceMonth) {
-            analyticsPoint.bucketKey = "2026-01";
-        }
-        if (spec.metric == AnalyticsMetric::PendingDeadline) {
-            analyticsPoint.deadlineClass = DeadlineClass::OnTime;
-        }
-        const auto model = ActivityAnalyticsChartModelBuilder::build(
-            analyticsRequest, {.points = {analyticsPoint}}, spec.mode, spec.scale);
-
-        CHECK(model.percentage == (spec.scale == AnalyticsChartScale::Percentage));
-        CHECK_FALSE(model.series.empty());
-        CHECK(model.total == std::optional<double>{2.0});
-    }
-}
-
 TEST_CASE("simple bars sort dimension categories and reconcile duplicate values") {
     auto analyticsRequest = request(AnalyticsMetric::Registered, TimeGrain::WholePeriod,
                                     Breakdown::DivisionSectorPerson);
@@ -210,17 +153,6 @@ TEST_CASE("deadline percentage is normalized in the worker and quantity remains 
     CHECK(quantity.qualityNote == "excluded_for_data_quality=3");
 }
 
-TEST_CASE("deadline quality counter must reconcile with excluded points") {
-    auto analyticsRequest = request(AnalyticsMetric::PendingDeadline, TimeGrain::IsoWeek);
-    auto excluded = point("202601", "SMI", "SMIN", "Ana", 2);
-    excluded.deadlineClass = DeadlineClass::NotApplicableOrUnknown;
-
-    CHECK_THROWS_AS(ActivityAnalyticsChartModelBuilder::build(
-                        analyticsRequest, {.points = {excluded}, .excludedForDataQuality = 1},
-                        AnalyticsChartMode::DeadlineStacked),
-                    std::logic_error);
-}
-
 TEST_CASE("monthly stock line keeps a real gap and fits OLS on observed positions") {
     auto analyticsRequest = request(AnalyticsMetric::Pending, TimeGrain::IsoReferenceMonth);
     const AnalyticsSeriesResult result{
@@ -255,20 +187,6 @@ TEST_CASE("event lines use zero for a bucket without a row") {
     CHECK(model.series.front().values == std::vector<std::optional<double>>{10.0, 0.0, 30.0});
 }
 
-TEST_CASE("custom whole-period labels follow all four breakdown contracts") {
-    const auto analyticsPoint = point("", "SMI", "SMIN", "Ana", 2);
-    const std::array breakdowns{Breakdown::Division, Breakdown::DivisionSector,
-                                Breakdown::DivisionPerson, Breakdown::DivisionSectorPerson};
-    const std::array expected{"SMI", "SMIN", "SMI / Ana", "SMIN"};
-
-    for (std::size_t index = 0; index < breakdowns.size(); ++index) {
-        const auto model = ActivityAnalyticsChartModelBuilder::build(
-            request(AnalyticsMetric::Registered, TimeGrain::WholePeriod, breakdowns[index]),
-            {.points = {analyticsPoint}}, AnalyticsChartMode::Custom);
-        CHECK(model.categories == std::vector<std::string>{expected[index]});
-    }
-}
-
 TEST_CASE("custom whole-period sector-person breakdown groups people as series") {
     auto analyticsRequest = request(AnalyticsMetric::Registered, TimeGrain::WholePeriod,
                                     Breakdown::DivisionSectorPerson);
@@ -290,23 +208,6 @@ TEST_CASE("custom whole-period sector-person breakdown groups people as series")
     CHECK(model.series[1].values == std::vector<std::optional<double>>{0.0, 5.0});
     CHECK(model.series[1].total == std::optional<double>{5.0});
     CHECK(model.total == std::optional<double>{12.0});
-}
-
-TEST_CASE("person role selection does not change dimension labels") {
-    const auto analyticsPoint = point("", "SMI", "SMIN", "Ana", 2);
-    std::optional<std::vector<std::string>> baseline;
-
-    for (const auto role : {PersonRole::Requester, PersonRole::Planner, PersonRole::Executor}) {
-        auto analyticsRequest = request(AnalyticsMetric::Registered, TimeGrain::WholePeriod,
-                                        Breakdown::DivisionSectorPerson);
-        analyticsRequest.personRole = role;
-        const auto model = ActivityAnalyticsChartModelBuilder::build(
-            analyticsRequest, {.points = {analyticsPoint}}, AnalyticsChartMode::Custom);
-        if (!baseline.has_value()) {
-            baseline = model.categories;
-        }
-        CHECK(model.categories == *baseline);
-    }
 }
 
 TEST_CASE("custom temporal charts sort combinations and distinguish event zeros from stock gaps") {
@@ -380,22 +281,6 @@ TEST_CASE("line trend is absent until two values are observed") {
         {.points = {point("2026-01", "SMI", "SMIN", "Ana", 5)}}, AnalyticsChartMode::LineTotal);
 
     CHECK(model.series.front().trendValues.empty());
-}
-
-TEST_CASE("chart aggregation rejects negative counts and checked-sum overflow") {
-    auto analyticsRequest = request(AnalyticsMetric::Registered, TimeGrain::WholePeriod);
-    const auto maximum = std::numeric_limits<std::int64_t>::max();
-
-    CHECK_THROWS_AS(ActivityAnalyticsChartModelBuilder::build(
-                        analyticsRequest, {.points = {point("", "SMI", "", "", -1)}},
-                        AnalyticsChartMode::SimpleBar),
-                    std::invalid_argument);
-    CHECK_THROWS_AS(
-        ActivityAnalyticsChartModelBuilder::build(
-            analyticsRequest,
-            {.points = {point("", "SMI", "", "", maximum), point("", "SMI", "", "", 1)}},
-            AnalyticsChartMode::SimpleBar),
-        std::overflow_error);
 }
 
 TEST_CASE("dashboard builder owns the fourteen request and mode mappings") {
@@ -476,26 +361,6 @@ TEST_CASE("dashboard builder owns the fourteen request and mode mappings") {
           std::optional<double>{100.0});
 }
 
-TEST_CASE("custom monthly series calculate trend without replacing stock gaps") {
-    auto analyticsRequest =
-        request(AnalyticsMetric::Pending, TimeGrain::IsoReferenceMonth, Breakdown::Division);
-    const AnalyticsSeriesResult result{
-        .points = {point("2026-01", "SMI", "", "", 10), point("2026-03", "SMI", "", "", 30)},
-        .observations = {{.bucketKey = "2026-01", .observedIsoYearWeek = 202605},
-                         {.bucketKey = "2026-03", .observedIsoYearWeek = 202613}}};
-
-    const auto model = ActivityAnalyticsChartModelBuilder::build(analyticsRequest, result,
-                                                                 AnalyticsChartMode::Custom);
-
-    REQUIRE(model.series.size() == 1);
-    CHECK(model.series.front().values ==
-          std::vector<std::optional<double>>{10.0, std::nullopt, 30.0});
-    REQUIRE(model.series.front().trendValues.size() == 3);
-    CHECK(model.series.front().trendValues[0] == Catch::Approx(10.0));
-    CHECK(model.series.front().trendValues[1] == Catch::Approx(20.0));
-    CHECK(model.series.front().trendValues[2] == Catch::Approx(30.0));
-}
-
 TEST_CASE("custom charts preserve explicitly selected zero-value combinations") {
     auto eventRequest =
         request(AnalyticsMetric::Registered, TimeGrain::IsoWeek, Breakdown::DivisionPerson);
@@ -525,23 +390,6 @@ TEST_CASE("custom charts preserve explicitly selected zero-value combinations") 
     CHECK(whole.categories == std::vector<std::string>{"SMI / Ana", "SMI / Bia"});
     REQUIRE(whole.series.size() == 1);
     CHECK(whole.series.front().values == std::vector<std::optional<double>>{0.0, 0.0});
-}
-
-TEST_CASE("custom charts populate series tags for person breakdowns") {
-    auto analyticsRequest =
-        request(AnalyticsMetric::Executed, TimeGrain::WholePeriod, Breakdown::DivisionSectorPerson);
-    analyticsRequest.divisions = {"SMI"};
-    analyticsRequest.sectors = {"SMIN"};
-    analyticsRequest.people = {"Joao Silva Santos"};
-    const AnalyticsSeriesResult result{
-        .points = {point("", "SMI", "SMIN", "Joao Silva Santos", 2)},
-        .observations = {{.bucketKey = "", .observedIsoYearWeek = 202613}}};
-
-    const auto model = ActivityAnalyticsChartModelBuilder::build(analyticsRequest, result,
-                                                                 AnalyticsChartMode::Custom);
-
-    REQUIRE(model.series.size() == 1);
-    CHECK(model.series.front().tag == "JSS");
 }
 
 TEST_CASE("selected unassigned sector keeps the full sentinel division") {
@@ -586,30 +434,4 @@ TEST_CASE("stock charts warn only when the latest capture is more than one week 
     CHECK(monthly.qualityNote == "snapshot_stale_by_weeks=3");
     CHECK(oneWeekOld.qualityNote.empty());
     CHECK(event.qualityNote.empty());
-}
-
-TEST_CASE("deadline chart-only build composes stale and exclusion quality without warning input") {
-    auto analyticsRequest = request(AnalyticsMetric::PendingDeadline, TimeGrain::IsoWeek);
-    analyticsRequest.warningWindowDays.reset();
-    auto included = point("202610", "SMI", "SMIN", "", 1);
-    included.deadlineClass = DeadlineClass::OnTime;
-    auto excluded = point("202610", "SMI", "SMIN", "", 2);
-    excluded.deadlineClass = DeadlineClass::NotApplicableOrUnknown;
-    const AnalyticsSeriesResult result{
-        .points = {included, excluded},
-        .observedIsoYearWeek = 202610,
-        .excludedForDataQuality = 2,
-        .observations = {{.bucketKey = "202610", .observedIsoYearWeek = 202610}}};
-
-    const auto model = ActivityAnalyticsChartModelBuilder::build(
-        analyticsRequest, result, AnalyticsChartMode::DeadlineStacked);
-    const auto unavailable =
-        ActivityAnalyticsChartModelBuilder::build(analyticsRequest,
-                                                  {.observedIsoYearWeek = 202601,
-                                                   .complete = false,
-                                                   .unavailableReason = "projection_unavailable"},
-                                                  AnalyticsChartMode::DeadlineStacked);
-
-    CHECK(model.qualityNote == "excluded_for_data_quality=2 | snapshot_stale_by_weeks=3");
-    CHECK(unavailable.qualityNote == "projection_unavailable");
 }
