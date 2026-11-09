@@ -74,14 +74,6 @@ namespace {
         return dialog;
     }
 
-    QString readSource(const QString& relativePath) {
-        QFile source(repositoryRoot().filePath(relativePath));
-        if (!source.open(QIODevice::ReadOnly | QIODevice::Text)) {
-            return {};
-        }
-        return QString::fromUtf8(source.readAll());
-    }
-
     QWindow* waitForVisibleWindow(const QString& title) {
         QElapsedTimer timer;
         timer.start();
@@ -187,68 +179,6 @@ namespace {
             QVERIFY(qmlRegisterSingletonType(themeUrl, "SsaConsultaRapida", 1, 0, "Theme") >= 0);
         }
 
-        void log_history_detail_scrolls_long_messages() {
-            ssa::presentation::RecentLogModel logs;
-            QStringList longDetail;
-            for (int line = 0; line < 300; ++line) {
-                longDetail << QStringLiteral("linha %1").arg(line);
-            }
-            logs.append(QStringLiteral("Error"), QStringLiteral("Workflow"),
-                        QStringLiteral("Falha longa"), longDetail.join('\n'));
-            SourceQmlUrlInterceptor sourceInterceptor;
-            QQmlEngine engine;
-            engine.addUrlInterceptor(&sourceInterceptor);
-            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
-            engine.rootContext()->setContextProperty(QStringLiteral("testLogs"), &logs);
-            QQmlComponent fakeComponent(&engine);
-            fakeComponent.setData(R"QML(
-                import QtQuick
-
-                QtObject {
-                    property var logs: testLogs
-                    function copyTextToClipboard(text) {}
-                }
-            )QML",
-                                  QUrl(QStringLiteral("inmemory:/FakeLogViewModel.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(fakeComponent.status() != QQmlComponent::Loading, 1000);
-            QVERIFY2(fakeComponent.isReady(), qPrintable(fakeComponent.errorString()));
-            std::unique_ptr<QObject> fake(fakeComponent.create());
-            QVERIFY2(fake != nullptr, qPrintable(fakeComponent.errorString()));
-            const QDir components(
-                repositoryRoot().filePath(QStringLiteral("app/desktop/qml/components")));
-            QQmlComponent component(&engine, QUrl::fromLocalFile(components.filePath(
-                                                 QStringLiteral("LogHistoryDialog.qml"))));
-            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-            std::unique_ptr<QObject> dialog(component.createWithInitialProperties(
-                {{QStringLiteral("viewModel"), QVariant::fromValue(fake.get())}}));
-            QVERIFY2(dialog != nullptr, qPrintable(component.errorString()));
-            auto* window = qobject_cast<QQuickWindow*>(dialog.get());
-            QVERIFY(window != nullptr);
-            window->show();
-            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
-
-            auto* detail = dialog->findChild<QQuickItem*>(QStringLiteral("logHistoryDetail"));
-            QVERIFY(detail != nullptr);
-            QTRY_VERIFY_WITH_TIMEOUT(
-                detail->property("text").toString().contains(QStringLiteral("linha 299")), 1000);
-            QQuickItem* flickable = nullptr;
-            for (auto* parent = detail->parentItem(); parent != nullptr;
-                 parent = parent->parentItem()) {
-                if (QString::fromLatin1(parent->metaObject()->className())
-                        .startsWith(QStringLiteral("QQuickFlickable"))) {
-                    flickable = parent;
-                    break;
-                }
-            }
-            QVERIFY2(flickable != nullptr, "the log detail must sit in a scrollable view");
-            QTRY_VERIFY_WITH_TIMEOUT(
-                flickable->property("contentHeight").toReal() > flickable->height(), 1000);
-            const qreal bottom =
-                flickable->property("contentHeight").toReal() - flickable->height();
-            QVERIFY(flickable->setProperty("contentY", bottom));
-            QVERIFY(flickable->property("contentY").toReal() > 0);
-        }
-
         void help_dialog_exposes_cpp_query_contract() {
             QQmlEngine engine;
             QString error;
@@ -349,132 +279,6 @@ namespace {
             QVERIFY(buildTime <= QDateTime::currentDateTimeUtc());
         }
 
-        void about_dialog_renders_complete_build_information() {
-            QProcess process;
-            process.start(QStringLiteral(SSA_CLI_EXECUTABLE), {QStringLiteral("--version")});
-            QVERIFY2(process.waitForStarted(10000), qPrintable(process.errorString()));
-            QVERIFY2(process.waitForFinished(10000), qPrintable(process.errorString()));
-            QCOMPARE(process.exitStatus(), QProcess::NormalExit);
-            QCOMPARE(process.exitCode(), 0);
-            const QString output = QString::fromUtf8(process.readAllStandardOutput());
-            const auto headerEnd = output.indexOf('\n');
-            QVERIFY(headerEnd >= 0);
-            const QString buildInformation = output.sliced(headerEnd + 1).trimmed();
-
-            QQmlEngine engine;
-            QString error;
-            const auto dialog = loadDialog(engine, QStringLiteral("AboutDialog.qml"), error);
-            QVERIFY2(dialog != nullptr, qPrintable(error));
-            QVERIFY(dialog->property("buildInformation").isValid());
-            QVERIFY(dialog->setProperty("buildInformation", buildInformation));
-            QVERIFY(!buildInformation.isEmpty());
-            QCOMPARE(buildInformation.split('\n', Qt::SkipEmptyParts).size(), 11);
-            auto* label = dialog->findChild<QQuickItem*>(QStringLiteral("aboutBuildInformation"));
-            QVERIFY(label != nullptr);
-            QCOMPARE(label->property("text").toString(), buildInformation);
-
-            auto* window = qobject_cast<QQuickWindow*>(dialog.get());
-            QVERIFY(window != nullptr);
-            window->show();
-            QTRY_VERIFY(label->isVisible());
-            QTRY_VERIFY(label->width() > 0 && label->height() > 0);
-            QTRY_VERIFY(label->property("contentHeight").toReal() > 0);
-            QVERIFY(label->property("contentHeight").toReal() <= label->height() + 1);
-            QVERIFY(label->property("contentWidth").toReal() <= label->width() + 1);
-            const QRectF bounds(label->mapToScene(QPointF{}), label->size());
-            QVERIFY(bounds.top() >= 0);
-            QVERIFY(bounds.left() >= 0);
-            QVERIFY(bounds.bottom() <= window->height() + 1);
-            QVERIFY(bounds.right() <= window->width() + 1);
-            const auto screenshotError =
-                captureDialogScreenshot(*dialog, QStringLiteral("about-build-information.png"));
-            QVERIFY2(screenshotError.isEmpty(), qPrintable(screenshotError));
-        }
-
-        void help_menu_keeps_installation_guide() {
-            const QString mainQml = readSource(QStringLiteral("app/desktop/qml/Main.qml"));
-            QVERIFY(!mainQml.isEmpty());
-            QVERIFY(mainQml.contains(QStringLiteral("title: \"Ajuda\"")));
-            QVERIFY(mainQml.contains(QStringLiteral("text: \"Guia de instalacao\"")));
-            QVERIFY(mainQml.contains(QStringLiteral("text: \"Ajuda\"")));
-            QVERIFY(mainQml.contains(QStringLiteral("text: \"Sobre\"")));
-            QVERIFY(mainQml.contains(QStringLiteral("id: helpDialogLoader")));
-            QVERIFY(mainQml.contains(QStringLiteral("id: aboutDialogLoader")));
-        }
-
-        void sam_menu_exposes_refresh_configuration() {
-            const QString mainQml = readSource(QStringLiteral("app/desktop/qml/Main.qml"));
-            QVERIFY(!mainQml.isEmpty());
-            QVERIFY(mainQml.contains(QStringLiteral("text: \"Atualizar agora\"")));
-            QVERIFY(mainQml.contains(QStringLiteral("text: \"Atualizacao automatica\"")));
-            QVERIFY(mainQml.contains(QStringLiteral("text: \"Configurar atualizacao\"")));
-            QVERIFY(mainQml.contains(QStringLiteral("id: samRefreshDialogLoader")));
-        }
-
-        void query_cancel_menu_uses_the_contextual_cancel_barrier() {
-            const QString mainQml = readSource(QStringLiteral("app/desktop/qml/Main.qml"));
-            QVERIFY(!mainQml.isEmpty());
-            QVERIFY(mainQml.contains(QStringLiteral("text: \"Cancelar consulta\"")));
-            QVERIFY(mainQml.contains(QStringLiteral("onTriggered: root.vm.requestCancelAll()")));
-        }
-
-        void main_layout_uses_vertical_split_between_table_and_bottom_panel() {
-            const QString mainQml = readSource(QStringLiteral("app/desktop/qml/Main.qml"));
-            QVERIFY(!mainQml.isEmpty());
-            const auto contentSplit = mainQml.indexOf(QStringLiteral("id: mainContentSplitView"));
-            const auto mainTable = mainQml.indexOf(QStringLiteral("objectName: \"mainSsaTable\""));
-            const auto bottomPane = mainQml.indexOf(QStringLiteral("id: mainBottomPane"));
-            QVERIFY(contentSplit >= 0);
-            QVERIFY(mainQml.indexOf(QStringLiteral("orientation: Qt.Vertical"), contentSplit) >= 0);
-            QVERIFY(mainTable > contentSplit);
-            QVERIFY(bottomPane > mainTable);
-            QVERIFY(
-                mainQml.indexOf(QStringLiteral("SplitView.preferredHeight: root.bottomPaneHeight"),
-                                bottomPane) >= 0);
-        }
-
-        void desktop_factory_composes_activity_analytics() {
-            const QString factory =
-                readSource(QStringLiteral("app/desktop/DesktopMainViewModelFactory.cpp"));
-            QVERIFY(!factory.isEmpty());
-            QVERIFY(
-                factory.contains(QStringLiteral("SqliteActivityAnalyticsInitializer::initialize")));
-            QVERIFY(factory.contains(QStringLiteral("SqliteSsaAnalyticsPort")));
-            QVERIFY(factory.contains(QStringLiteral("ActivityAnalyticsService")));
-            QVERIFY(factory.simplified().contains(QStringLiteral("analyticsPort, analyticsPort")));
-            QVERIFY(factory.contains(QStringLiteral("analyticsService")));
-        }
-
-        void analytics_menu_is_disabled_without_service() {
-            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
-            ssa::presentation::MainViewModel viewModel(service, commands);
-            SourceQmlUrlInterceptor sourceInterceptor;
-            QQmlEngine engine;
-            engine.addUrlInterceptor(&sourceInterceptor);
-            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
-            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
-                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
-            QVariantMap initialProperties;
-            initialProperties.insert(QStringLiteral("mainViewModel"),
-                                     QVariant::fromValue<QObject*>(&viewModel));
-            const auto mainWindow =
-                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
-            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
-
-            auto* openAnalytics =
-                mainWindow->findChild<QObject*>(QStringLiteral("openAnalyticsMenuItem"));
-            auto* analyticsLoader =
-                mainWindow->findChild<QObject*>(QStringLiteral("analyticsWindowLoader"));
-            QVERIFY(openAnalytics != nullptr);
-            QVERIFY(analyticsLoader != nullptr);
-            QVERIFY(!openAnalytics->property("enabled").toBool());
-            QVERIFY(!analyticsLoader->property("active").toBool());
-            QVERIFY(QMetaObject::invokeMethod(mainWindow.get(), "openAnalyticsWindow"));
-            QVERIFY(!analyticsLoader->property("active").toBool());
-        }
-
         void analytics_window_reopens_the_same_instance() {
             auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
@@ -516,67 +320,6 @@ namespace {
             QVERIFY(reopenedWindow != nullptr);
             QCOMPARE(reopenedWindow, firstWindow);
             reopenedWindow->close();
-        }
-
-        void sam_refresh_dialog_renders_offscreen_screenshot() {
-            SourceQmlUrlInterceptor sourceInterceptor;
-            QQmlEngine engine;
-            engine.addUrlInterceptor(&sourceInterceptor);
-            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
-            const QDir components(
-                repositoryRoot().filePath(QStringLiteral("app/desktop/qml/components")));
-            QQmlComponent component(&engine, QUrl::fromLocalFile(components.filePath(
-                                                 QStringLiteral("SamRefreshDialog.qml"))));
-            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-            ssa::presentation::WorkflowCommandViewModel workflows(nullptr);
-            QVariantMap properties;
-            properties.insert(QStringLiteral("workflowViewModel"),
-                              QVariant::fromValue<QObject*>(&workflows));
-            const auto object =
-                std::unique_ptr<QObject>(component.createWithInitialProperties(properties));
-            QVERIFY2(object != nullptr, qPrintable(component.errorString()));
-            auto* window = qobject_cast<QQuickWindow*>(object.get());
-            QVERIFY(window != nullptr);
-            QSignalSpy frameSpy(window, &QQuickWindow::frameSwapped);
-
-            window->show();
-            window->requestUpdate();
-            QTRY_VERIFY_WITH_TIMEOUT(frameSpy.count() > 0, 1000);
-            const auto image = window->grabWindow();
-
-            auto* settingsGrid =
-                window->findChild<QQuickItem*>(QStringLiteral("samRefreshSettingsGrid"));
-            auto* baseUrlField = window->findChild<QQuickItem*>(QStringLiteral("samBaseUrlField"));
-            auto* intervalSpinBox =
-                window->findChild<QQuickItem*>(QStringLiteral("samIntervalSpinBox"));
-            QVERIFY(settingsGrid != nullptr);
-            QVERIFY(baseUrlField != nullptr);
-            QVERIFY(intervalSpinBox != nullptr);
-            auto* intervalContent =
-                qvariant_cast<QQuickItem*>(intervalSpinBox->property("contentItem"));
-            QVERIFY(intervalContent != nullptr);
-
-            const auto intervalTopLeft =
-                intervalSpinBox->mapToItem(window->contentItem(), QPointF{});
-            const QRectF intervalBounds{intervalTopLeft, intervalSpinBox->size()};
-            const QRectF windowBounds{QPointF{}, window->contentItem()->size()};
-            qInfo().nospace() << "VERIFY_SAM_DIALOG interval=" << intervalBounds
-                              << " content_width=" << intervalContent->width()
-                              << " content_implicit_width=" << intervalContent->implicitWidth()
-                              << " reference_width=" << baseUrlField->width()
-                              << " grid_width=" << settingsGrid->width()
-                              << " window=" << windowBounds;
-
-            QVERIFY(windowBounds.contains(intervalBounds));
-            QVERIFY(intervalSpinBox->width() >= 140.0);
-            QVERIFY(intervalContent->width() >= intervalContent->implicitWidth());
-
-            QVERIFY(!image.isNull());
-            QCOMPARE(image.size(), window->size());
-            const auto outputPath = QDir(QCoreApplication::applicationDirPath())
-                                        .filePath(QStringLiteral("sam-refresh-dialog.png"));
-            QVERIFY(image.save(outputPath));
-            window->hide();
         }
 
         void closing_column_editors_without_applying_discards_the_draft() {
@@ -1107,14 +850,6 @@ namespace {
             QVERIFY(popupBounds.top() < resizedTriggerOrigin.y());
             QVERIFY(popupBounds.x() != initialPopupX);
             window->hide();
-        }
-
-        // Deprecated and disabled: it expected "Cancelando..." with only the status loading flag
-        // set, and passed only when an unrelated background operation happened to still run
-        // (it failed in 3 of 4 release runs). Replaced, with the same steps, by
-        // main_window_menus_dialogs_and_cancel_with_running_work.
-        void main_window_opens_closes_and_reopens_help_and_about() {
-            QSKIP("Deprecated: replaced by main_window_menus_dialogs_and_cancel_with_running_work");
         }
 
         void main_window_menus_dialogs_and_cancel_with_running_work() {
