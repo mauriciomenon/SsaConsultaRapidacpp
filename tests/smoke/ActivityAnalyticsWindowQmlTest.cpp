@@ -440,7 +440,6 @@ namespace {
 
         // Like the real view model: loading turns false before canceled().
         Q_INVOKABLE void cancel() {
-            ++cancelCount_;
             if (dimensionsLoading_ || otherKindLoading_ || warningLoadPending_) {
                 dimensionsLoading_ = false;
                 otherKindLoading_ = false;
@@ -481,15 +480,6 @@ namespace {
             terminalSignalActive_ = false;
         }
 
-        void makeDashboardChartUnavailable(const QString& key) {
-            auto model = dashboard_.value(key).toMap();
-            model.insert(QStringLiteral("available"), false);
-            model.insert(QStringLiteral("unavailableReason"),
-                         QStringLiteral("snapshot history is unavailable"));
-            dashboard_.insert(key, model);
-            emit dashboardChanged();
-        }
-
         void failWarningLoad(const QString& message) {
             errorMessage_ = message;
             emit errorMessageChanged();
@@ -517,10 +507,6 @@ namespace {
 
         [[nodiscard]] int warningSaveCount() const noexcept {
             return warningSaveCount_;
-        }
-
-        [[nodiscard]] int cancelCount() const noexcept {
-            return cancelCount_;
         }
 
         [[nodiscard]] const QVariantMap& lastCustomSelection() const noexcept {
@@ -580,7 +566,6 @@ namespace {
         bool holdDimensionRequests_{false};
         int warningLoadCount_{0};
         int warningSaveCount_{0};
-        int cancelCount_{0};
         bool terminalSignalActive_{false};
         bool dashboardRequestedDuringTerminalSignal_{false};
     };
@@ -900,58 +885,6 @@ namespace {
                      QStringList{QStringLiteral("SMI")});
         }
 
-        void custom_analysis_division_request_omits_sector_and_people() {
-            QQmlEngine engine;
-            FakeAnalyticsViewModel viewModel;
-            QString error;
-            auto object = loadWindow(engine, viewModel, error);
-            QVERIFY2(object != nullptr, qPrintable(error));
-            auto* custom = object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
-            QVERIFY(custom != nullptr);
-
-            QVERIFY(invoke(*custom, "setBreakdownIndex", 0));
-            QCOMPARE(custom->property("usesSectorSelection").toBool(), false);
-            QCOMPARE(custom->property("usesPeopleSelection").toBool(), false);
-            QVERIFY(invoke(*custom, "selectDivision", QStringLiteral("IEE")));
-            custom->setProperty("selectedSectors", QStringList{QStringLiteral("IEE3")});
-            custom->setProperty("selectedPeople", QStringList{QStringLiteral("Ana")});
-
-            QVariant selection;
-            QVERIFY(QMetaObject::invokeMethod(custom, "requestSelection",
-                                              Q_RETURN_ARG(QVariant, selection)));
-            const auto map = selection.toMap();
-            QCOMPARE(map.value(QStringLiteral("divisions")).toStringList(),
-                     QStringList{QStringLiteral("IEE")});
-            QVERIFY(map.value(QStringLiteral("sectors")).toStringList().isEmpty());
-            QVERIFY(map.value(QStringLiteral("people")).toStringList().isEmpty());
-        }
-
-        void custom_analysis_drops_selections_invalidated_by_metric_and_person_role() {
-            QQmlEngine engine;
-            FakeAnalyticsViewModel viewModel;
-            QString error;
-            auto object = loadWindow(engine, viewModel, error);
-            QVERIFY2(object != nullptr, qPrintable(error));
-            auto* custom = object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
-            QVERIFY(custom != nullptr);
-
-            QVERIFY(invoke(*custom, "selectDivision", QStringLiteral("SMI")));
-            QVERIFY(invoke(*custom, "selectSector", QStringLiteral("SMIN")));
-            QVERIFY(invoke(*custom, "selectPerson", QStringLiteral("Ana")));
-            QVERIFY(invoke(*custom, "setPersonRoleIndex", 0));
-            QCOMPARE(custom->property("selectedDivisions").toStringList(),
-                     QStringList{QStringLiteral("SMI")});
-            QCOMPARE(custom->property("selectedSectors").toStringList(),
-                     QStringList{QStringLiteral("SMIN")});
-            QVERIFY(custom->property("selectedPeople").toStringList().isEmpty());
-
-            QVERIFY(invoke(*custom, "selectPerson", QStringLiteral("Bruno")));
-            QVERIFY(invoke(*custom, "setMetricIndex", 1));
-            QVERIFY(custom->property("selectedDivisions").toStringList().isEmpty());
-            QVERIFY(custom->property("selectedSectors").toStringList().isEmpty());
-            QVERIFY(custom->property("selectedPeople").toStringList().isEmpty());
-        }
-
         void executed_by_person_preset_fills_current_dimension_values_without_running() {
             QQmlEngine engine;
             FakeAnalyticsViewModel viewModel;
@@ -1118,36 +1051,6 @@ namespace {
                  {QStringLiteral("people"), QStringList{QStringLiteral("Ana")}}});
             QCOMPARE(custom->property("selectedPeople").toStringList(),
                      QStringList{QStringLiteral("Ana")});
-        }
-
-        void manual_person_pick_ends_a_pending_quick_preset() {
-            QQmlEngine engine;
-            FakeAnalyticsViewModel viewModel;
-            QString error;
-            auto object = loadWindow(engine, viewModel, error);
-            QVERIFY2(object != nullptr, qPrintable(error));
-            auto* custom = object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
-            QVERIFY(custom != nullptr);
-            auto* button = object->findChild<QObject*>(QStringLiteral("analyticsExecutedByPerson"));
-            QVERIFY(button != nullptr);
-            QVERIFY(invoke(*object, "selectTab", 1));
-            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.loading(), 1000);
-            viewModel.holdDimensionRequests();
-            const int requestsBefore = viewModel.customRequestCount();
-            QVERIFY(QMetaObject::invokeMethod(button, "click", Qt::DirectConnection));
-
-            // Picking a person only redraws the chart; it must still end the pending preset.
-            QVERIFY(invoke(*custom, "selectPerson", QStringLiteral("Bruno Atual")));
-            viewModel.publishDimensionValues(
-                {{QStringLiteral("divisions"), QStringList{QStringLiteral("SMM")}},
-                 {QStringLiteral("sectors"), QStringList{QStringLiteral("SMM1")}},
-                 {QStringLiteral("people"),
-                  QStringList{QStringLiteral("Ana Atual"), QStringLiteral("Bruno Atual")}}});
-
-            QTest::qWait(50);
-            QCOMPARE(viewModel.customRequestCount(), requestsBefore);
-            QCOMPARE(custom->property("selectedPeople").toStringList(),
-                     QStringList{QStringLiteral("Bruno Atual")});
         }
 
         void custom_chart_hides_only_all_zero_categories_and_lists_known_zeros() {

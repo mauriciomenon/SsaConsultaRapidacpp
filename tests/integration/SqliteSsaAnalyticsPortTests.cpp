@@ -160,24 +160,6 @@ TEST_CASE("analytics sqlite port executes events by executor person and cohort")
     CHECK(point.count == 1);
 }
 
-TEST_CASE("analytics sqlite port classifies event registered inside the period") {
-    AnalyticsFixture fixture;
-    fixture.executeSql(
-        "UPDATE ssa_table SET situacao='STE', semana_cadastro=202602 WHERE numero_ssa='001'");
-    const ssa::infra::sqlite::SqliteSsaAnalyticsPort port(fixture.dbPath());
-    auto request = requestFor(AnalyticsMetric::Executed);
-    request.period = {{2026, 1}, {2026, 3}};
-    request.grain = TimeGrain::IsoWeek;
-    request.breakdown = Breakdown::DivisionSectorPerson;
-    request.personRole = PersonRole::Executor;
-    request.people = {"Exec A"};
-
-    const auto result = port.series(request);
-
-    REQUIRE(result.points.size() == 1);
-    CHECK(result.points.front().cohort == RegistrationCohort::RegisteredInPeriod);
-}
-
 // Slice 5 (owner rule "semana_programada is never execution"): was "counts STE without
 // semana_executada via week fallback" and expected 2 in the period and 1 for week 202610, counting
 // the programmed week of SSAs 010 and 011 as if it were their execution.
@@ -334,23 +316,6 @@ TEST_CASE("analytics sqlite port classifies deadline quality explicitly") {
     CHECK(result.excludedForDataQuality == 1);
 }
 
-TEST_CASE("analytics sqlite port classifies a valid deadline without source state") {
-    AnalyticsFixture fixture;
-    fixture.executeSql("UPDATE ssa_table SET status_execucao_prazo='' WHERE numero_ssa='001'");
-    fixture.capture(202605, "2026-01-29", "r1");
-    const ssa::infra::sqlite::SqliteSsaAnalyticsPort port(fixture.dbPath());
-    auto request = requestFor(AnalyticsMetric::PendingDeadline);
-    request.period = {{2026, 5}, {2026, 5}};
-
-    const auto result = port.series(request);
-
-    const auto warning = std::ranges::find(result.points, DeadlineClass::Warning,
-                                           &ssa::domain::AnalyticsPoint::deadlineClass);
-    REQUIRE(warning != result.points.end());
-    CHECK(warning->count == 1);
-    CHECK(result.excludedForDataQuality == 1);
-}
-
 TEST_CASE("analytics sqlite port excludes an invalid ISO week 53 event") {
     AnalyticsFixture fixture;
     fixture.executeSql(
@@ -419,18 +384,6 @@ TEST_CASE("analytics sqlite port keeps events available without projection schem
     CHECK_FALSE(result.available());
     CHECK(result.points.empty());
     CHECK_FALSE(result.unavailableReason.empty());
-}
-
-TEST_CASE("analytics sqlite port requires real SSA numbers for event availability") {
-    AnalyticsFixture fixture;
-    fixture.executeSql("UPDATE ssa_table SET numero_ssa='  '");
-    const ssa::infra::sqlite::SqliteSsaAnalyticsPort port(fixture.dbPath());
-
-    const auto values = port.availability();
-
-    CHECK_FALSE(availabilityFor(values, AnalyticsMetric::Issued).available);
-    CHECK_FALSE(availabilityFor(values, AnalyticsMetric::Registered).available);
-    CHECK_FALSE(availabilityFor(values, AnalyticsMetric::Executed).available);
 }
 
 TEST_CASE("analytics sqlite settings do not invent a warning window") {

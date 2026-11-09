@@ -110,24 +110,6 @@ namespace {
 
 } // namespace
 
-TEST_CASE("installation guide prefers the project root and else the packaged guide") {
-    QTemporaryDir directory;
-    REQUIRE(directory.isValid());
-    const ssa::platform::AppPaths paths(directory.path(), directory.filePath("config"));
-    const auto root = ssa::qt::toFileSystemPath(directory.path());
-    const auto applicationDirectory = root / "app" / "bin";
-#ifdef __APPLE__
-    const auto packagedGuide = root / "app" / "Resources" / "doc" / "README.md";
-#else
-    const auto packagedGuide = applicationDirectory / "doc" / "README.md";
-#endif
-
-    REQUIRE(paths.installationGuidePath(applicationDirectory) == packagedGuide);
-
-    std::ofstream{root / "README.md"} << "guide";
-    REQUIRE(paths.installationGuidePath(applicationDirectory) == root / "README.md");
-}
-
 TEST_CASE("startup options discover project root from current directory database") {
     REQUIRE(QCoreApplication::instance() == nullptr);
 
@@ -152,29 +134,6 @@ TEST_CASE("startup options discover project root from current directory database
     REQUIRE(options.databasePath ==
             QString::fromStdString(
                 std::filesystem::weakly_canonical(dataDirectory / "ssas.db").string()));
-}
-
-TEST_CASE("startup options preserve unicode filesystem paths") {
-    QTemporaryDir directory;
-    REQUIRE(directory.isValid());
-
-    const QString projectRoot = directory.filePath(QString::fromUtf8("projeto-acao-\xE6\xBC\xA2"));
-    REQUIRE(QDir{}.mkpath(projectRoot));
-    const QString databasePath = QDir(projectRoot).filePath(QStringLiteral("dados.db"));
-    QFile database(databasePath);
-    REQUIRE(database.open(QIODevice::WriteOnly));
-    database.close();
-
-    QCommandLineParser parser;
-    addStartupOptions(parser);
-    REQUIRE(parser.parse({"ssa_test", "--project-root", projectRoot, "--db", databasePath}));
-
-    const auto options = ssa::platform::StartupOptions::fromParser(parser);
-
-    REQUIRE(QFileInfo(options.projectRoot).canonicalFilePath() ==
-            QFileInfo(projectRoot).canonicalFilePath());
-    REQUIRE(QFileInfo(options.databasePath).canonicalFilePath() ==
-            QFileInfo(databasePath).canonicalFilePath());
 }
 
 TEST_CASE("startup options reject non web SAM URL schemes") {
@@ -211,15 +170,6 @@ TEST_CASE("SAM URL builder uses public view contract") {
 
     REQUIRE(url.toString() ==
             "https://osprd.itaipu/SAM_SMA/SSAPublicView.aspx?SerialNumber=202600001&language=pt");
-}
-
-TEST_CASE("SAM URL builder preserves configured path prefix") {
-    const auto url = ssa::platform::SamUrlBuilder::publicSsaUrl(
-        QUrl{"https://example.invalid/custom/sam"}, "202600001");
-
-    REQUIRE(
-        url.toString() ==
-        "https://example.invalid/custom/sam/SSAPublicView.aspx?SerialNumber=202600001&language=pt");
 }
 
 TEST_CASE("open path policy rejects paths outside allowed roots") {

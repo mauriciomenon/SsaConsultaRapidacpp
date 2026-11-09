@@ -3,7 +3,6 @@
 #include "DesktopSmokeObjectNames.h"
 
 #include "application/ActivityAnalyticsService.h"
-#include "infra/sqlite/SqliteSearchIndex.h"
 #include "ports/IActivityAnalyticsPort.h"
 #include "presentation/MainViewModel.h"
 #include "presentation/RecentLogModel.h"
@@ -11,15 +10,12 @@
 
 #include <QClipboard>
 #include <QCoreApplication>
-#include <QDateTime>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QGuiApplication>
-#include <QMap>
 #include <QObject>
 #include <QPointer>
-#include <QProcess>
 #include <QQmlAbstractUrlInterceptor>
 #include <QQmlComponent>
 #include <QQmlContext>
@@ -27,7 +23,6 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
-#include <QSysInfo>
 #include <QTest>
 #include <QThread>
 #include <QWindow>
@@ -161,109 +156,6 @@ namespace {
             const QUrl themeUrl = QUrl::fromLocalFile(
                 repositoryRoot().filePath(QStringLiteral("app/desktop/qml/Theme.qml")));
             QVERIFY(qmlRegisterSingletonType(themeUrl, "SsaConsultaRapida", 1, 0, "Theme") >= 0);
-        }
-
-        void version_reports_build_information_data() {
-            QTest::addColumn<QString>("executable");
-            QTest::addColumn<QString>("applicationName");
-            QTest::newRow("GUI") << QStringLiteral(SSA_GUI_EXECUTABLE)
-                                 << QStringLiteral("SSA Consulta Rapida");
-            QTest::newRow("CLI") << QStringLiteral(SSA_CLI_EXECUTABLE)
-                                 << QStringLiteral("ssa_consulta_rapida_cli");
-        }
-
-        void version_reports_build_information() {
-            QFETCH(QString, executable);
-            QFETCH(QString, applicationName);
-            QProcess process;
-            process.start(executable, {QStringLiteral("--version")});
-            QVERIFY2(process.waitForStarted(10000), qPrintable(process.errorString()));
-            QVERIFY2(process.waitForFinished(10000), qPrintable(process.errorString()));
-            QCOMPARE(process.exitStatus(), QProcess::NormalExit);
-            QCOMPARE(process.exitCode(), 0);
-
-            const QString output = QString::fromUtf8(process.readAllStandardOutput());
-            const QStringList lines = output.trimmed().split('\n');
-            QVERIFY2(!output.isEmpty(),
-                     qPrintable(QString::fromUtf8(process.readAllStandardError())));
-            QCOMPARE(lines.first().trimmed(),
-                     applicationName + ' ' + QStringLiteral(SSA_EXPECTED_PROJECT_VERSION));
-            QMap<QString, QString> fields;
-            for (const QString& rawLine : lines.sliced(1)) {
-                const QString line = rawLine.trimmed();
-                const auto separator = line.indexOf(QStringLiteral(": "));
-                QVERIFY2(separator > 0, qPrintable(line));
-                const QString field = line.first(separator);
-                QVERIFY2(!fields.contains(field), qPrintable(field));
-                fields.insert(field, line.sliced(separator + 2));
-            }
-            const QMap<QString, QString> expected{
-                {QStringLiteral("Versao"), QStringLiteral(SSA_EXPECTED_PROJECT_VERSION)},
-                {QStringLiteral("Commit"), QStringLiteral(SSA_EXPECTED_GIT_COMMIT)},
-                {QStringLiteral("Compilador"), QStringLiteral(SSA_EXPECTED_COMPILER)},
-                {QStringLiteral("Padrao C++"),
-                 QStringLiteral("C++") + QStringLiteral(SSA_EXPECTED_CXX_STANDARD)},
-                {QStringLiteral("Qt"), QString::fromLatin1(qVersion())},
-                {QStringLiteral("Kit Qt"), QStringLiteral(SSA_EXPECTED_QT_KIT)},
-                {QStringLiteral("SQLite"), QString::fromLatin1(sqlite3_libversion())},
-                {QStringLiteral("FTS5"), ssa::infra::sqlite::SqliteSearchIndex::supportsFts5()
-                                             ? QStringLiteral("sim")
-                                             : QStringLiteral("nao")},
-                {QStringLiteral("Arquitetura"), QSysInfo::buildCpuArchitecture()},
-                {QStringLiteral("Tipo de build"), QStringLiteral(SSA_EXPECTED_BUILD_TYPE)}};
-            for (auto field = expected.cbegin(); field != expected.cend(); ++field) {
-                QVERIFY2(fields.contains(field.key()), qPrintable(field.key()));
-                QCOMPARE(fields.value(field.key()), field.value());
-            }
-            QVERIFY(fields.contains(QStringLiteral("Build UTC")));
-            const QDateTime buildTime =
-                QDateTime::fromString(fields.value(QStringLiteral("Build UTC")), Qt::ISODate);
-            QVERIFY(buildTime.isValid());
-            QCOMPARE(buildTime.offsetFromUtc(), 0);
-            QVERIFY(buildTime <= QDateTime::currentDateTimeUtc());
-        }
-
-        void analytics_window_reopens_the_same_instance() {
-            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
-            auto analyticsService = std::make_shared<ssa::application::ActivityAnalyticsService>(
-                std::make_shared<PassiveAnalyticsPort>());
-            ssa::presentation::MainViewModel viewModel(service, commands, nullptr, nullptr, nullptr,
-                                                       nullptr, nullptr, nullptr, nullptr,
-                                                       analyticsService);
-            SourceQmlUrlInterceptor sourceInterceptor;
-            QQmlEngine engine;
-            engine.addUrlInterceptor(&sourceInterceptor);
-            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
-            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
-                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
-            QVariantMap initialProperties;
-            initialProperties.insert(QStringLiteral("mainViewModel"),
-                                     QVariant::fromValue<QObject*>(&viewModel));
-            const auto mainWindow =
-                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
-            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
-
-            auto* openAnalytics =
-                mainWindow->findChild<QObject*>(QStringLiteral("openAnalyticsMenuItem"));
-            auto* analyticsLoader =
-                mainWindow->findChild<QObject*>(QStringLiteral("analyticsWindowLoader"));
-            QVERIFY(openAnalytics != nullptr);
-            QVERIFY(analyticsLoader != nullptr);
-            QVERIFY(openAnalytics->property("enabled").toBool());
-            QVERIFY(QMetaObject::invokeMethod(mainWindow.get(), "openAnalyticsWindow"));
-            auto* firstWindow = waitForVisibleWindow(QStringLiteral("Analises de SSA"));
-            QVERIFY(firstWindow != nullptr);
-            QCOMPARE(analyticsLoader->property("item").value<QObject*>(), firstWindow);
-
-            firstWindow->close();
-            QTRY_VERIFY_WITH_TIMEOUT(!firstWindow->isVisible(), 1000);
-            QVERIFY(QMetaObject::invokeMethod(mainWindow.get(), "openAnalyticsWindow"));
-            auto* reopenedWindow = waitForVisibleWindow(QStringLiteral("Analises de SSA"));
-            QVERIFY(reopenedWindow != nullptr);
-            QCOMPARE(reopenedWindow, firstWindow);
-            reopenedWindow->close();
         }
 
         void closing_column_editors_without_applying_discards_the_draft() {

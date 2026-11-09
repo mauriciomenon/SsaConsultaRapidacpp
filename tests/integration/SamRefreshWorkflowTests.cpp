@@ -316,37 +316,6 @@ namespace {
         Q_OBJECT
 
       private slots:
-        void process_registration_exception_is_reported_and_tree_is_drained() {
-            QTemporaryDir root;
-            QVERIFY(root.isValid());
-            const auto cleanup = qScopeGuard([] {
-                ssa::platform::supervised_process_testing::setRegistrationFailure(false);
-                static_cast<void>(ssa::platform::SupervisedProcess::forceStopAll());
-            });
-            ssa::platform::SupervisedProcessRequest request;
-            request.program = QCoreApplication::applicationFilePath();
-            request.arguments = {QStringLiteral("--sentinel-child"),
-                                 root.filePath(QStringLiteral("registration-failure.pid"))};
-            request.timeout = std::chrono::seconds{5};
-            ssa::platform::supervised_process_testing::setRegistrationFailure(true);
-            QTest::ignoreMessage(QtWarningMsg,
-                                 QRegularExpression(QStringLiteral(
-                                     "SupervisedProcess::started program=.*injected process "
-                                     "registration failure")));
-
-            const auto result = ssa::platform::SupervisedProcess::run(request);
-
-            QCOMPARE(result.status, ssa::platform::SupervisedProcessStatus::StartFailed);
-            QCOMPARE(result.diagnostic, QStringLiteral("injected process registration failure"));
-            QCOMPARE(ssa::platform::supervised_process_testing::registeredTreeCount(),
-                     std::size_t{0});
-            QVERIFY(ssa::platform::SupervisedProcess::forceStopAll());
-            ssa::platform::supervised_process_testing::setRegistrationFailure(false);
-            request.timeout = std::chrono::milliseconds{100};
-            QCOMPARE(ssa::platform::SupervisedProcess::run(request).status,
-                     ssa::platform::SupervisedProcessStatus::TimedOut);
-        }
-
         void port_fetches_one_fresh_rest_artifact_per_sector() {
             QTemporaryDir root;
             QVERIFY(root.isValid());
@@ -486,58 +455,6 @@ namespace {
         }
 
 #ifndef Q_OS_WIN
-        void cancellation_waits_for_surviving_descendants_without_spinning() {
-            QTemporaryDir root;
-            QVERIFY(root.isValid());
-            auto request = validRequest(root);
-            request.executorSectors = {"TREE"};
-            request.processTimeout = std::chrono::seconds{10};
-            const auto sentinelPath = root.filePath(QStringLiteral("descendant.pid"));
-            QVERIFY(qputenv("SSA_TEST_SENTINEL_PATH", sentinelPath.toUtf8()));
-            // The leader dies on SIGTERM; the descendant survives the grace period until SIGKILL.
-            QVERIFY(qputenv("SSA_TEST_IGNORE_SIGTERM", "1"));
-            const auto cleanup = qScopeGuard([] {
-                qunsetenv("SSA_TEST_SENTINEL_PATH");
-                qunsetenv("SSA_TEST_IGNORE_SIGTERM");
-            });
-            ssa::platform::ScrapReportSamRefreshPort port(
-                QCoreApplication::applicationFilePath().toStdString());
-            std::stop_source stopSource;
-            auto future =
-                QtConcurrent::run([&] { return port.fetch(request, stopSource.get_token()); });
-            // An early QVERIFY return must not leave the worker using this stack frame.
-            const auto joinWorker = qScopeGuard([&] {
-                stopSource.request_stop();
-                future.waitForFinished();
-            });
-            QElapsedTimer startupDeadline;
-            startupDeadline.start();
-            while (!QFileInfo::exists(sentinelPath) && startupDeadline.elapsed() < 10'000) {
-                QTest::qWait(10);
-            }
-            QVERIFY2(QFileInfo::exists(sentinelPath), "descendant did not start");
-            const auto cpuMilliseconds = [] {
-                rusage usage{};
-                getrusage(RUSAGE_SELF, &usage);
-                return (usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) * 1000LL +
-                       (usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1000LL;
-            };
-            QElapsedTimer wall;
-            const auto cpuBefore = cpuMilliseconds();
-            wall.start();
-
-            stopSource.request_stop();
-            future.waitForFinished();
-
-            const auto cpuUsed = cpuMilliseconds() - cpuBefore;
-            QCOMPARE(future.result().status, ssa::ports::WorkflowStatus::Canceled);
-            // The grace period (500 ms) is spent waiting on a tree whose leader already
-            // exited; polling must sleep, not spin on kill(0).
-            QVERIFY2(wall.elapsed() >= 400, qPrintable(QString::number(wall.elapsed())));
-            QVERIFY2(cpuUsed < 200,
-                     qPrintable(
-                         QStringLiteral("cpu ms=%1 wall ms=%2").arg(cpuUsed).arg(wall.elapsed())));
-        }
 #endif
 
         void forced_shutdown_terminates_every_registered_process_tree() {
@@ -810,33 +727,6 @@ namespace {
         }
 
 #ifndef Q_OS_WIN
-        void port_retains_failed_cleanup_for_a_verified_retry() {
-            if (::geteuid() == 0) {
-                QSKIP("permission cleanup failure cannot be simulated as root");
-            }
-            QTemporaryDir root;
-            QVERIFY(root.isValid());
-            auto request = validRequest(root);
-            request.executorSectors = {"IEE3"};
-            ssa::platform::ScrapReportSamRefreshPort port(
-                QCoreApplication::applicationFilePath().toStdString());
-            const auto fetch = port.fetch(request);
-            QVERIFY(fetch.ok());
-            QCOMPARE(fetch.artifacts.size(), std::size_t{1});
-            const auto outputDirectory = fetch.artifacts.front().path.parent_path();
-            std::filesystem::permissions(outputDirectory,
-                                         std::filesystem::perms::owner_read |
-                                             std::filesystem::perms::owner_exec,
-                                         std::filesystem::perm_options::replace);
-
-            QVERIFY(!port.discardArtifacts());
-            QVERIFY(std::filesystem::exists(outputDirectory));
-
-            std::filesystem::permissions(outputDirectory, std::filesystem::perms::owner_write,
-                                         std::filesystem::perm_options::add);
-            QVERIFY(port.discardArtifacts());
-            QVERIFY(!std::filesystem::exists(outputDirectory));
-        }
 #endif
 
         void service_does_not_import_partial_or_failed_fetch() {

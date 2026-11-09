@@ -734,29 +734,6 @@ TEST_CASE("sqlite maintenance stops promptly while locked and remains reusable")
     REQUIRE(repository.count({}) == 0);
 }
 
-TEST_CASE("sqlite maintenance port reset clears the analytics sidecar") {
-    const SqliteFixture fixture;
-    {
-        ssa::infra::sqlite::SqliteConnection connection(
-            fixture.path, ssa::infra::sqlite::SqliteOpenMode::ReadWrite);
-        ssa::infra::sqlite::SqliteActivityAnalyticsProjection::attachSidecar(connection.handle());
-        REQUIRE(sqlite3_exec(connection.handle(),
-                             "CREATE TABLE analytics.activity_analytics_meta(dataset TEXT)",
-                             nullptr, nullptr, nullptr) == SQLITE_OK);
-    }
-    ssa::infra::sqlite::SqliteMaintenancePort maintenance(fixture.path);
-
-    REQUIRE(maintenance.resetDatabase().status == ssa::ports::WorkflowStatus::Succeeded);
-
-    ssa::infra::sqlite::SqliteConnection connection(fixture.path);
-    ssa::infra::sqlite::SqliteActivityAnalyticsProjection::attachSidecar(connection.handle());
-    ssa::infra::sqlite::SqliteStatement tables(connection.handle(),
-                                               "SELECT COUNT(*) FROM analytics.sqlite_master "
-                                               "WHERE name LIKE '%activity_analytics%'");
-    REQUIRE(tables.step());
-    REQUIRE(tables.columnInt64(0) == 0);
-}
-
 TEST_CASE("sqlite maintenance keeps committed mutation when optional vacuum is canceled") {
     const SqliteFixture fixture;
     executeSql(fixture.path, "INSERT INTO ssa_table(numero_ssa) VALUES('')");

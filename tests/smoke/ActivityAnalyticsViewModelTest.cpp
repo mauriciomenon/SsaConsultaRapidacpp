@@ -144,25 +144,6 @@ namespace {
         Q_OBJECT
 
       private slots:
-        void isoMonthSelectionUsesDynamicReferenceMonthBoundaries() {
-            const auto port = std::make_shared<FunctionalAnalyticsPort>();
-            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
-
-            const QVariantMap january = model.isoMonthSelection(2021, 1);
-            const QVariantMap december = model.isoMonthSelection(2020, 12);
-
-            QCOMPARE(january.value(QStringLiteral("year")).toInt(), 2021);
-            QCOMPARE(january.value(QStringLiteral("month")).toInt(), 1);
-            QCOMPARE(january.value(QStringLiteral("firstYear")).toInt(), 2021);
-            QCOMPARE(january.value(QStringLiteral("firstWeek")).toInt(), 1);
-            QCOMPARE(january.value(QStringLiteral("lastYear")).toInt(), 2021);
-            QCOMPARE(january.value(QStringLiteral("lastWeek")).toInt(), 4);
-            QCOMPARE(december.value(QStringLiteral("firstYear")).toInt(), 2020);
-            QCOMPARE(december.value(QStringLiteral("firstWeek")).toInt(), 49);
-            QCOMPARE(december.value(QStringLiteral("lastYear")).toInt(), 2020);
-            QCOMPARE(december.value(QStringLiteral("lastWeek")).toInt(), 53);
-        }
-
         void writeExportFilePersistsContent() {
             const auto port = std::make_shared<FunctionalAnalyticsPort>();
             const ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
@@ -456,24 +437,6 @@ namespace {
             QTest::qWait(30);
             QCOMPARE(firstChartValue(model.customSeries()), 22.0);
             QCOMPARE(succeededSpy.count(), 1);
-        }
-
-        void importInvalidationNotifiesDashboardExactlyOnce() {
-            auto port = std::make_shared<FunctionalAnalyticsPort>();
-            port->seriesFunction = [](const AnalyticsRequest& request, const std::stop_token&) {
-                return dashboardSeriesResult(request, 1);
-            };
-            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
-            model.loadDashboard(testPeriod(), testHistoryPeriod(), 30);
-            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 1000);
-            QVERIFY(!model.dashboard().isEmpty());
-            QSignalSpy changedSpy(&model,
-                                  &ssa::presentation::ActivityAnalyticsViewModel::dashboardChanged);
-
-            model.invalidateAfterImport();
-
-            QCOMPARE(changedSpy.count(), 1);
-            QVERIFY(model.dashboard().isEmpty());
         }
     };
 

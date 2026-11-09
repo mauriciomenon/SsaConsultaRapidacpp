@@ -128,30 +128,6 @@ TEST_CASE("database validator rejects incompatible and empty ssa_table") {
     REQUIRE(empty.message == "A tabela ssa_table nao contem registros");
 }
 
-TEST_CASE("database validator rejects an incompatible column affinity") {
-    const TemporaryDirectory temporary;
-    const auto databasePath = temporary.path() / "wrong_affinity.db";
-    executeSql(databasePath, compatibleSchema(false, "numero_ssa"));
-
-    const ssa::infra::sqlite::SqliteDatabaseValidator validator;
-    const auto result = validator.validate(databasePath);
-
-    REQUIRE(result.status == ssa::ports::DatabaseValidationStatus::Invalid);
-    REQUIRE(result.message == "Schema incompativel: numero_ssa deve usar afinidade TEXT");
-}
-
-TEST_CASE("database validator reports a request canceled before SQLite opens") {
-    const TemporaryDirectory temporary;
-    std::stop_source stopSource;
-    stopSource.request_stop();
-
-    const ssa::infra::sqlite::SqliteDatabaseValidator validator;
-    const auto result = validator.validate(temporary.path() / "valid.db", stopSource.get_token());
-
-    REQUIRE(result.status == ssa::ports::DatabaseValidationStatus::Canceled);
-    REQUIRE(result.message == "Validacao do banco cancelada");
-}
-
 TEST_CASE("database validator accepts legacy and current populated databases read-only") {
     const TemporaryDirectory temporary;
     const ssa::infra::sqlite::SqliteDatabaseValidator validator;

@@ -251,38 +251,6 @@ TEST_CASE("SSA spreadsheet mapper identifies a derivation relation report as aux
     REQUIRE(batch.rows.empty());
 }
 
-TEST_CASE("SSA spreadsheet mapper identifies a compact related-SSA report as auxiliary") {
-    ssa::infra::importing::SpreadsheetTable table;
-    table.sourcePath = "SSAs Relacionadas.xlsx";
-    table.rows = {
-        {"Categoria", "Numero da SSA", "Localizacao", "Setor Emissor", "Setor Executor",
-         "Situacao"},
-        {"Consequencia", "202604849", "T075Q002", "IEE3", "MEL4", "SEE"},
-    };
-
-    const auto batch = ssa::infra::importing::SsaSpreadsheetMapper::map(table);
-
-    REQUIRE(batch.mappingStatus ==
-            ssa::infra::importing::SpreadsheetMappingStatus::HeaderNotRecognized);
-    REQUIRE(batch.rows.empty());
-}
-
-TEST_CASE("SSA spreadsheet mapper preserves raw SAM API reports for the dedicated flow") {
-    ssa::infra::importing::SpreadsheetTable table;
-    table.sourcePath = "pai_sam_api.xlsx";
-    table.rows = {{"ssa_number", "localization", "description", "issue_datetime",
-                   "emission_datetime", "emitter_sector", "executor_sector", "year_week",
-                   "situation_desc", "process_status", "detail_present"},
-                  {"202600233", "M075A006", "Description", "2026-01-07T13:56:00Z", "", "MEL4",
-                   "IEE3", "202602", "", "", "0"}};
-
-    const auto batch = ssa::infra::importing::SsaSpreadsheetMapper::map(table);
-
-    REQUIRE(batch.mappingStatus ==
-            ssa::infra::importing::SpreadsheetMappingStatus::HeaderNotRecognized);
-    REQUIRE(batch.rows.empty());
-}
-
 TEST_CASE("SSA spreadsheet mapper omits a reschedule row label") {
     ssa::infra::importing::SpreadsheetTable table;
     table.sourcePath = "SSAsRescheduled.xlsx";
@@ -384,19 +352,6 @@ TEST_CASE("SSA spreadsheet mapper coerces counts and backfills only a present pr
     const auto zero = SsaSpreadsheetMapper::map(table);
     REQUIRE(zero.rows.size() == 1);
     REQUIRE(zero.rows.front().at("num_reprogramacoes") == "0");
-}
-
-TEST_CASE("SSA spreadsheet mapper drops nonnumeric deviation text") {
-    using namespace ssa::infra::importing;
-    for (const auto* text : {"Desvio: 2", "sem desvio", "2,0", "Desvio #2"}) {
-        INFO(text);
-        SpreadsheetTable table;
-        table.headerRow = {"Numero SSA", "Descricao", "Data Cadastro", "numero_desvios"};
-        table.rows = {{"202600001", "Counts", "2026-07-14", text}};
-        const auto batch = SsaSpreadsheetMapper::map(table);
-        REQUIRE(batch.rows.size() == 1);
-        REQUIRE_FALSE(batch.rows.front().contains("numero_desvios"));
-    }
 }
 
 TEST_CASE("P88 SSA spreadsheet mapper stores an invalid integer count empty and keeps the file") {

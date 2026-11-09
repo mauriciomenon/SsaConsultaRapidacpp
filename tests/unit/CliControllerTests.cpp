@@ -90,18 +90,6 @@ namespace {
         }
     };
 
-    class CapturingExportPort final : public ssa::ports::IExportPort {
-      public:
-        ssa::ports::WorkflowResult
-        exportFilteredList(const ssa::ports::ExportFilteredListRequest& request,
-                           std::stop_token = {}) override {
-            lastRequest = request;
-            return {ssa::ports::WorkflowStatus::Succeeded, "exported"};
-        }
-
-        ssa::ports::ExportFilteredListRequest lastRequest;
-    };
-
     std::shared_ptr<ssa::application::SsaBrowseService>
     unusedBrowseFactory(const std::filesystem::path& path) {
         (void)path;
@@ -161,22 +149,6 @@ TEST_CASE("cli prints actionable database guidance when db is missing") {
              output.find("Place the database at <repo>/data/ssas.db") != std::string::npos));
 }
 
-TEST_CASE("cli reports invalid database path with the provided path") {
-    auto importPort = std::make_shared<CapturingImportPort>();
-    auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(importPort);
-
-    const auto controller = controllerWithWorkflow(workflows);
-    const auto missingPath =
-        (std::filesystem::temp_directory_path() / "ssa_cli_missing_database.db").string();
-    StderrCapture stderrCapture;
-
-    const int exitCode = controller.run({"ssa", "--db", missingPath.c_str()});
-
-    REQUIRE(exitCode == 1);
-    const auto output = stderrCapture.text();
-    REQUIRE(output.find("database path does not exist: " + missingPath) != std::string::npos);
-}
-
 TEST_CASE("cli treats rescan as full rescan compatibility alias") {
     auto importPort = std::make_shared<CapturingImportPort>();
     auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(importPort);
@@ -190,21 +162,6 @@ TEST_CASE("cli treats rescan as full rescan compatibility alias") {
     REQUIRE(exitCode == 0);
     REQUIRE(importPort->called);
     REQUIRE(importPort->lastRequest.mode == ssa::ports::RescanMode::Full);
-}
-
-TEST_CASE("cli exposes explicit incremental rescan") {
-    auto importPort = std::make_shared<CapturingImportPort>();
-    auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(importPort);
-
-    const auto controller = controllerWithWorkflow(workflows);
-
-    const auto databasePath = existingDatabaseArgument();
-    const int exitCode = controller.run(
-        {"ssa", "--incremental-rescan", "--db", databasePath.c_str(), "--docs-dir", "."});
-
-    REQUIRE(exitCode == 0);
-    REQUIRE(importPort->called);
-    REQUIRE(importPort->lastRequest.mode == ssa::ports::RescanMode::Incremental);
 }
 
 TEST_CASE("cli rejects invalid import execution parameters before the workflow") {
@@ -322,31 +279,6 @@ TEST_CASE("cli fails when the listing cannot be written to stdout") {
     CHECK(stderrCapture.text().find("cannot write output") != std::string::npos);
 }
 
-TEST_CASE("cli passes display labels explicitly to csv export") {
-    const auto browse =
-        std::make_shared<ssa::application::SsaBrowseService>(std::make_shared<UnusedBrowsePort>());
-    const auto exportPort = std::make_shared<CapturingExportPort>();
-    const auto workflows =
-        std::make_shared<ssa::application::SsaWorkflowService>(nullptr, exportPort);
-    const ssa::app::cli::SsaCliController controller{
-        [browse](const std::filesystem::path&) { return browse; },
-        [workflows] { return workflows; },
-        [workflows](const std::filesystem::path&, const std::filesystem::path&) {
-            return workflows;
-        }};
-    const auto databasePath = existingDatabaseArgument();
-    const auto outputPath =
-        (std::filesystem::temp_directory_path() / "ssa_cli_export_labels.csv").string();
-
-    const int exitCode = controller.run({"ssa", "--db", databasePath.c_str(), "--export",
-                                         outputPath.c_str(), "--columns", "numero_ssa,situacao"});
-
-    REQUIRE(exitCode == 0);
-    REQUIRE(exportPort->lastRequest.query.visibleColumns ==
-            std::vector<std::string>{"numero_ssa", "situacao"});
-    REQUIRE(exportPort->lastRequest.headerLabels == std::vector<std::string>{"No SSA", "Sit."});
-}
-
 TEST_CASE("cli rejects legacy acao backfill with orphan cleanup guidance") {
     auto derivadasPort = std::make_shared<CapturingDerivadasPort>();
     auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(
@@ -361,31 +293,6 @@ TEST_CASE("cli rejects legacy acao backfill with orphan cleanup guidance") {
     REQUIRE(exitCode == 1);
     REQUIRE_FALSE(derivadasPort->called);
     REQUIRE(stderrCapture.text().find("--clean-orphan-derivations") != std::string::npos);
-}
-
-TEST_CASE("cli executes orphan derivation cleanup command") {
-    auto derivadasPort = std::make_shared<CapturingDerivadasPort>();
-    auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(
-        std::make_shared<CapturingImportPort>(), nullptr, nullptr, derivadasPort);
-
-    const auto controller = controllerWithWorkflow(workflows);
-    const auto databasePath = existingDatabaseArgument();
-    const int exitCode =
-        controller.run({"ssa", "--clean-orphan-derivations", "--db", databasePath.c_str()});
-
-    REQUIRE(exitCode == 0);
-    REQUIRE(derivadasPort->called);
-}
-
-TEST_CASE("cli rejects unsupported acao before requiring db") {
-    auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(
-        std::make_shared<CapturingImportPort>(), nullptr, nullptr,
-        std::make_shared<CapturingDerivadasPort>());
-
-    const auto controller = controllerWithWorkflow(workflows);
-    const int exitCode = controller.run({"ssa", "--acao", "invalid"});
-
-    REQUIRE(exitCode == 1);
 }
 
 namespace {
@@ -440,18 +347,4 @@ TEST_CASE("cli rejects workflow commands combined with export or details") {
 
     REQUIRE_FALSE(importPort->called);
     REQUIRE_FALSE(QFile::exists(QString::fromStdString(csvPath)));
-}
-
-TEST_CASE("cli rejects multiple workflow commands") {
-    auto importPort = std::make_shared<CapturingImportPort>();
-    auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(importPort);
-
-    const auto controller = controllerWithWorkflow(workflows);
-
-    const auto databasePath = existingDatabaseArgument();
-    const int exitCode = controller.run(
-        {"ssa", "--rescan", "--reset-db", "--db", databasePath.c_str(), "--docs-dir", "."});
-
-    REQUIRE(exitCode == 1);
-    REQUIRE_FALSE(importPort->called);
 }

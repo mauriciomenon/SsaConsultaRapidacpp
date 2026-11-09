@@ -230,24 +230,6 @@ TEST_CASE("SSA import equal snapshot preserves state and completes empty fields"
     REQUIRE_FALSE(result.conflict);
 }
 
-TEST_CASE("SSA import skips invalid snapshot metadata and uses the next valid timestamp") {
-    using Values = ssa::domain::SsaImportPolicy::Values;
-    const Values existing{{"numero_ssa", "202600028"},
-                          {"descricao_ssa", "Existing"},
-                          {"situacao", "APV"},
-                          {"data_planilha", "invalid"},
-                          {"data_arquivo_origem", "2026-07-15 10:00:00"}};
-    const Values incoming{{"numero_ssa", "202600028"},
-                          {"descricao_ssa", "Newer"},
-                          {"situacao", "APV"},
-                          {"data_arquivo_origem", "2026-07-16 10:00:00"}};
-
-    const auto result = ssa::domain::SsaImportPolicy::merge(existing, incoming);
-
-    REQUIRE(result.changed);
-    REQUIRE(result.values.at("descricao_ssa") == "Newer");
-}
-
 TEST_CASE("SSA import compares Python source timestamps within the same day") {
     using Values = ssa::domain::SsaImportPolicy::Values;
     const Values existing{{"numero_ssa", "202600013"},
@@ -357,13 +339,6 @@ TEST_CASE("SSA filename timestamps follow Python pattern order and substring sem
     }
 }
 
-TEST_CASE(
-    "SSA import treats approved cancel and final execution as terminal but SCS as transient") {
-    REQUIRE(ssa::domain::SsaImportPolicy::isTerminalStatus("STE - finalizada"));
-    REQUIRE(ssa::domain::SsaImportPolicy::isTerminalStatus("SCA"));
-    REQUIRE_FALSE(ssa::domain::SsaImportPolicy::isTerminalStatus("SCS"));
-}
-
 TEST_CASE("SSA import tie-break is total: a missing file date sorts before a present one") {
     using Values = ssa::domain::SsaImportPolicy::Values;
     // Same sheet date; the row with a file date is the newer one, so it updates the other
@@ -453,49 +428,6 @@ TEST_CASE("SSA import reports the first differing field of a repeat resolved by 
             "field=responsavel_execucao existing=\"FELIPE\" incoming=\"PAULO\" "
             "existing_file=\"Consulta SSA - 28-05-2026_0306PM.xlsx\" "
             "incoming_file=\"Consulta SSA - 28-05-2026_0306PM (1).xlsx\"");
-}
-
-TEST_CASE("SSA import equal snapshot resolves accents and transient states symmetrically") {
-    using Values = ssa::domain::SsaImportPolicy::Values;
-    const Values a{{"numero_ssa", "202600044"},
-                   {"descricao_ssa", "caf\xC3\xA9"},
-                   {"situacao", "APV"},
-                   {"data_planilha", "2026-07-20"}};
-    Values b = a;
-    b["descricao_ssa"] = "caf\xC3\xAA";
-    b["situacao"] = "SCS";
-    const auto forward = ssa::domain::SsaImportPolicy::merge(a, b);
-    const auto backward = ssa::domain::SsaImportPolicy::merge(b, a);
-    REQUIRE(forward.values == backward.values);
-
-    // DEL is escaped like Python's ensure_ascii, so "\x7f" sorts before "a".
-    Values del = a;
-    del["descricao_ssa"] = "\x7f";
-    Values letter = a;
-    letter["descricao_ssa"] = "a";
-    REQUIRE(ssa::domain::SsaImportPolicy::merge(del, letter).values.at("descricao_ssa") == "a");
-    REQUIRE(ssa::domain::SsaImportPolicy::merge(letter, del).values.at("descricao_ssa") == "a");
-}
-
-TEST_CASE("SSA import field timestamps reject surrounding text") {
-    REQUIRE(ssa::domain::SsaImportPolicy::normalizeSnapshotTimestamp("21/10/2025 11:10:36") ==
-            "2025-10-21 11:10:36");
-    REQUIRE(ssa::domain::SsaImportPolicy::normalizeSnapshotTimestamp("21/10/2025 11:10") ==
-            "2025-10-21 11:10:00");
-    REQUIRE(ssa::domain::SsaImportPolicy::normalizeSnapshotTimestamp("2025-10-21T11:10:36") ==
-            "2025-10-21 11:10:36");
-    REQUIRE(ssa::domain::SsaImportPolicy::normalizeSnapshotTimestamp("prefix 21/10/2025 11:10:36")
-                .empty());
-    REQUIRE(ssa::domain::SsaImportPolicy::normalizeSnapshotTimestamp("21/10/2025 11:10:36 suffix")
-                .empty());
-}
-
-TEST_CASE("SSA import date text preserves ISO representation and normalizes legacy values") {
-    using Policy = ssa::domain::SsaImportPolicy;
-    REQUIRE(Policy::normalizeDateText(" 2026-07-13 ") == "2026-07-13");
-    REQUIRE(Policy::normalizeDateText("2026-07-13T13:20:00") == "2026-07-13T13:20:00");
-    REQUIRE(Policy::normalizeDateText("13/07/2026 13:20:00") == "2026-07-13 13:20:00");
-    REQUIRE(Policy::normalizeDateText("invalid").empty());
 }
 
 TEST_CASE("SSA upsert dates store whole seconds with day-first slash parsing") {

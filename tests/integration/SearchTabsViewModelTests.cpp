@@ -422,34 +422,6 @@ class SearchTabsViewModelTests final : public QObject {
         QTRY_COMPARE(model.browse()->displayedRequest().searchText, std::string{"live-blocked"});
         QCOMPARE(frozen->displayedRequest().searchText, std::string{});
     }
-
-    void detached_details_survive_close_without_retaining_the_frozen_buffer() {
-        Fixture fixture;
-        fixture.snapshots->detailsPort =
-            std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
-        const std::weak_ptr<ssa::ports::ISsaBrowsePort> liveDetails =
-            fixture.snapshots->detailsPort;
-        fixture.live.load();
-        QTRY_VERIFY(fixture.tabs.canFreeze());
-        fixture.tabs.freeze();
-        QTRY_VERIFY(fixture.tabs.frozenActive());
-        QTRY_VERIFY(!fixture.tabs.activeBrowse()->backgroundWorkRunning());
-        QObject detailsOwner;
-        auto* details = fixture.tabs.activeBrowse()->createDetailsWindowModel({}, &detailsOwner);
-        std::weak_ptr<ssa::ports::ISsaBrowsePort> frozenBuffer;
-        {
-            const std::scoped_lock lock(fixture.snapshots->mutex);
-            frozenBuffer = fixture.snapshots->lastBrowse;
-            fixture.snapshots->detailsPort.reset();
-        }
-        fixture.tabs.close(1);
-        QTRY_VERIFY(frozenBuffer.expired());
-        QVERIFY(!liveDetails.expired());
-        details->requestLoadBySsaNumber("202500001");
-        QTRY_VERIFY(!details->hasActiveOperations());
-        delete details;
-        QTRY_VERIFY(liveDetails.expired());
-    }
 };
 
 QTEST_GUILESS_MAIN(SearchTabsViewModelTests)

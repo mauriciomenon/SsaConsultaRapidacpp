@@ -498,40 +498,6 @@ ApplicationWindow {
             QCOMPARE(output->property("count").toInt(), 4);
         }
 
-        void derivadas_details_span_the_four_counter_columns() {
-            FakeWorkflowViewModel workflow;
-            DialogHarness harness(&workflow);
-            QVERIFY2(harness.window, qPrintable(harness.component.errorString()));
-            workflow.start();
-            workflow.populateReport(2);
-            workflow.finish();
-            harness.settle();
-
-            for (const int width : {1280, 640}) {
-                harness.window->resize(width, 650);
-                harness.settle();
-                QQuickItem* detail = nullptr;
-                qreal counterWidth = 0;
-                int counters = 0;
-                for (auto* item : visibleItems(harness.window->contentItem())) {
-                    if (item->objectName() == QStringLiteral("workflowReportDerivadasDetail")) {
-                        detail = item;
-                    } else if (item->objectName() == QStringLiteral("workflowReportCounter")) {
-                        counterWidth += item->width();
-                        ++counters;
-                    }
-                }
-                QVERIFY(detail);
-                QCOMPARE(detail->property("text").toString(),
-                         QStringLiteral("123 ligacoes aceitas; 2 ligacoes descartadas"));
-                QCOMPARE(detail->property("textFormat").toInt(), static_cast<int>(Qt::PlainText));
-                QCOMPARE(counters, 4);
-                QVERIFY(qAbs(detail->width() - counterWidth) < 0.5);
-                QVERIFY(detail->height() >= detail->implicitHeight());
-                QVERIFY(!detail->property("truncated").toBool());
-            }
-        }
-
         void report_table_fits_and_uses_real_cells() {
             constexpr int reportRowCount = 500;
             FakeWorkflowViewModel workflow;

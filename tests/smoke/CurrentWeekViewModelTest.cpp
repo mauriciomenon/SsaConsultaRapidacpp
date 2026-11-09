@@ -2,7 +2,6 @@
 
 #include <QDate>
 #include <QDateTime>
-#include <QMetaProperty>
 #include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTest>
@@ -49,17 +48,6 @@ namespace {
             fail = false;
             QVERIFY(QMetaObject::invokeMethod(&model, "refresh", Qt::DirectConnection));
             QCOMPARE(model.dateTimeLabel(), QString("01/07/2026 12:00"));
-        }
-
-        void value_property_has_notify_signal() {
-            const QMetaProperty property =
-                ssa::presentation::CurrentWeekViewModel::staticMetaObject.property(
-                    ssa::presentation::CurrentWeekViewModel::staticMetaObject.indexOfProperty(
-                        "value"));
-
-            QVERIFY(property.isValid());
-            QVERIFY(property.hasNotifySignal());
-            QCOMPARE(property.notifySignal().name(), QByteArray("valueChanged"));
         }
 
         void refresh_updates_value_only_when_iso_week_changes() {

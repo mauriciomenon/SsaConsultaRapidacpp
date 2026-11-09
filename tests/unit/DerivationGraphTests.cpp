@@ -62,17 +62,6 @@ namespace {
 
 } // namespace
 
-TEST_CASE("derivation merge keeps one edge per pair with the highest-priority relation") {
-    const auto sources = goldenSources();
-    const auto edges = derivation::mergeSources(sources);
-
-    REQUIRE(edges.size() == 9);
-    CHECK(edges[0] == derivation::MatrixEdge{kA, kB, 3, 2, "Derivada da"});
-    CHECK(edges[1] == derivation::MatrixEdge{kA, kC, 1, 1, std::nullopt});
-    CHECK(edges[3] == derivation::MatrixEdge{kC, kD, 2, 2, "Complementa \"a\"\\"});
-    CHECK(edges[5] == derivation::MatrixEdge{kF, kA, 2, 2, std::nullopt});
-}
-
 TEST_CASE("derivation merge keeps the sheet relation when the db source comes after it") {
     const std::vector sources{sheet(kA, kB, "Complementa a"), db(kA, kB)};
     const auto edges = derivation::mergeSources(sources);

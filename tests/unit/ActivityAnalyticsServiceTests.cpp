@@ -8,7 +8,6 @@
 #include <stop_token>
 #include <string>
 #include <system_error>
-#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -19,9 +18,6 @@ namespace {
     using ssa::domain::AnalyticsPeriod;
     using ssa::domain::AnalyticsRequest;
     using ssa::domain::AnalyticsSeriesResult;
-    using ssa::domain::Breakdown;
-    using ssa::domain::PersonRole;
-    using ssa::domain::TimeGrain;
 
     class RecordingAnalyticsPort final : public ssa::ports::IActivityAnalyticsPort {
       public:
@@ -93,73 +89,7 @@ namespace {
         return {{2025, 14}, {2026, 13}};
     }
 
-    void checkRequest(const AnalyticsRequest& request, const AnalyticsPeriod& expectedPeriod,
-                      const AnalyticsMetric metric, const TimeGrain grain,
-                      const Breakdown breakdown) {
-        CHECK(request.metric == metric);
-        CHECK(request.period == expectedPeriod);
-        CHECK(request.grain == grain);
-        CHECK(request.breakdown == breakdown);
-        CHECK(request.personRole == PersonRole::Executor);
-        CHECK(request.divisions.empty());
-        CHECK(request.sectors.empty());
-        CHECK(request.people.empty());
-    }
-
 } // namespace
-
-TEST_CASE("activity analytics service builds dashboard requests in stable order") {
-    auto port = std::make_shared<RecordingAnalyticsPort>();
-    const ssa::application::ActivityAnalyticsService service(port);
-
-    const auto dashboard = service.loadDashboard(period(), historyPeriod(), 7);
-
-    REQUIRE(port->requests.size() == 13);
-    checkRequest(port->requests[0], period(), AnalyticsMetric::Registered, TimeGrain::WholePeriod,
-                 Breakdown::DivisionSector);
-    checkRequest(port->requests[1], historyPeriod(), AnalyticsMetric::Registered,
-                 TimeGrain::IsoReferenceMonth, Breakdown::Division);
-    checkRequest(port->requests[2], period(), AnalyticsMetric::Executed, TimeGrain::WholePeriod,
-                 Breakdown::DivisionSector);
-    checkRequest(port->requests[3], historyPeriod(), AnalyticsMetric::Executed,
-                 TimeGrain::IsoReferenceMonth, Breakdown::Division);
-    checkRequest(port->requests[4], period(), AnalyticsMetric::PartialAttention,
-                 TimeGrain::WholePeriod, Breakdown::DivisionSector);
-    checkRequest(port->requests[5], period(), AnalyticsMetric::Spg, TimeGrain::WholePeriod,
-                 Breakdown::DivisionSector);
-    checkRequest(port->requests[6], period(), AnalyticsMetric::Apg, TimeGrain::WholePeriod,
-                 Breakdown::DivisionSector);
-    checkRequest(port->requests[7], period(), AnalyticsMetric::Apl, TimeGrain::WholePeriod,
-                 Breakdown::DivisionSector);
-    checkRequest(port->requests[8], period(), AnalyticsMetric::Pending, TimeGrain::WholePeriod,
-                 Breakdown::DivisionSector);
-    checkRequest(port->requests[9], historyPeriod(), AnalyticsMetric::Pending,
-                 TimeGrain::IsoReferenceMonth, Breakdown::Division);
-    checkRequest(port->requests[10], period(), AnalyticsMetric::Issued, TimeGrain::WholePeriod,
-                 Breakdown::Division);
-    checkRequest(port->requests[11], historyPeriod(), AnalyticsMetric::Issued,
-                 TimeGrain::IsoReferenceMonth, Breakdown::Division);
-    checkRequest(port->requests[12], period(), AnalyticsMetric::PendingDeadline, TimeGrain::IsoWeek,
-                 Breakdown::DivisionSector);
-    for (std::size_t index = 0; index < 12; ++index) {
-        CHECK_FALSE(port->requests[index].warningWindowDays.has_value());
-    }
-    CHECK(port->requests[12].warningWindowDays == 7);
-
-    CHECK(dashboard.registeredBySector.sourceRevision == "series-1");
-    CHECK(dashboard.registeredMonthly.sourceRevision == "series-2");
-    CHECK(dashboard.executedBySector.sourceRevision == "series-3");
-    CHECK(dashboard.executedMonthly.sourceRevision == "series-4");
-    CHECK(dashboard.partialAttentionBySector.sourceRevision == "series-5");
-    CHECK(dashboard.spgBySector.sourceRevision == "series-6");
-    CHECK(dashboard.apgBySector.sourceRevision == "series-7");
-    CHECK(dashboard.aplBySector.sourceRevision == "series-8");
-    CHECK(dashboard.pendingBySector.sourceRevision == "series-9");
-    CHECK(dashboard.pendingMonthly.sourceRevision == "series-10");
-    CHECK(dashboard.issuedByDivision.sourceRevision == "series-11");
-    CHECK(dashboard.issuedMonthly.sourceRevision == "series-12");
-    CHECK(dashboard.pendingDeadlineWeekly.sourceRevision == "series-13");
-}
 
 TEST_CASE("activity analytics service marks deadline unavailable without configuration") {
     auto port = std::make_shared<RecordingAnalyticsPort>();

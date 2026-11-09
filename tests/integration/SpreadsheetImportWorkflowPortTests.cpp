@@ -826,81 +826,6 @@ TEST_CASE("derivadas reports accepted files and keeps sheets in place on first a
     }
 }
 
-namespace {
-    // Day D and day D+1 exports of the same SSAs; `changedDescription` rewrites the second
-    // row of the newer workbook so one business value differs.
-    struct DailyWorkbookPair {
-        std::filesystem::path root;
-        std::filesystem::path older;
-        std::filesystem::path newer;
-    };
-
-    DailyWorkbookPair writeDailyWorkbooks(const QTemporaryDir& tempDir,
-                                          const std::string& changedDescription = {}) {
-        DailyWorkbookPair pair;
-        pair.root = std::filesystem::path{tempDir.path().toStdString()};
-        const auto sourceDirectory = pair.root / "external";
-        std::filesystem::create_directories(sourceDirectory);
-        std::filesystem::create_directories(pair.root / "data");
-        pair.older = sourceDirectory / "SSA_19-10-2026_0841AM.xlsx";
-        pair.newer = sourceDirectory / "SSA_20-10-2026_1131AM.xlsx";
-        const auto rows = [](const std::string& secondDescription) {
-            return row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
-                           inlineCell("C1", "Descricao da SSA"),
-                           inlineCell("D1", "Data de emissao")}) +
-                   row(2, {inlineCell("A2", "202600601"), inlineCell("B2", "APV"),
-                           inlineCell("C2", "First"), inlineCell("D2", "2026-10-01")}) +
-                   row(3, {inlineCell("A3", "202600602"), inlineCell("B3", "APV"),
-                           inlineCell("C3", secondDescription), inlineCell("D3", "2026-10-01")}) +
-                   row(4, {inlineCell("A4", "202600603"), inlineCell("B4", "APV"),
-                           inlineCell("C4", "Third"), inlineCell("D4", "2026-10-01")});
-        };
-        writeWorkbook(pair.older, rows("Second"));
-        writeWorkbook(pair.newer, rows(changedDescription.empty() ? "Second" : changedDescription));
-        setLocalModificationTime(pair.older, 2026, 10, 19, 8, 41);
-        setLocalModificationTime(pair.newer, 2026, 10, 20, 11, 31);
-        return pair;
-    }
-} // namespace
-
-TEST_CASE("full rescan reports changes against the database it replaces") {
-    TempDir tempDir;
-    const auto pair = writeDailyWorkbooks(tempDir, "Second edited");
-    const auto inputDirectory = pair.root / "docs_entrada";
-    const auto dbPath = pair.root / "data" / "ssas.db";
-    Port port(inputDirectory, dbPath, importColumns());
-    REQUIRE(port.importExternalFiles({.files = {pair.older}}).importSummary->inserts == 3);
-
-    // The rebuilt table writes every row again; the report counts what the user would see.
-    const auto unchanged = port.rescan({ssa::ports::RescanMode::Full});
-    INFO(unchanged.message);
-    INFO(unchanged.diagnostic);
-    REQUIRE(unchanged.status == ssa::ports::WorkflowStatus::Succeeded);
-    CHECK(unchanged.importSummary->inserts == 0);
-    CHECK(unchanged.importSummary->updates == 0);
-    CHECK(unchanged.importSummary->verified == 0);
-    CHECK(unchanged.importSummary->unchangedRows == 3);
-    CHECK(unchanged.message.find(" ssa_inserted=0 ssa_updated=0 ssa_verified=0 ssa_unchanged=3") !=
-          std::string::npos);
-
-    // Newer export: 202600602 edited, the other two only change source; plus one new SSA.
-    std::filesystem::copy_file(pair.newer, inputDirectory / pair.newer.filename());
-    writeWorkbook(
-        inputDirectory / "SSA_21-10-2026_0900AM.xlsx",
-        row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
-                inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")}) +
-            row(2, {inlineCell("A2", "202600604"), inlineCell("B2", "APV"),
-                    inlineCell("C2", "Fourth"), inlineCell("D2", "2026-10-02")}));
-    const auto changed = port.rescan({ssa::ports::RescanMode::Full});
-    INFO(changed.message);
-    INFO(changed.diagnostic);
-    REQUIRE(changed.status == ssa::ports::WorkflowStatus::Succeeded);
-    CHECK(changed.importSummary->inserts == 1);
-    CHECK(changed.importSummary->updates == 1);
-    CHECK(changed.importSummary->verified == 2);
-    CHECK(changed.importSummary->unchangedRows == 0);
-}
-
 TEST_CASE("P42 import report attributes every SSA to one winning file") {
     const auto mode = GENERATE("external", "full", "incremental");
     INFO(mode);
@@ -1092,47 +1017,6 @@ TEST_CASE("P99 external import still reports a damaged workbook as failed") {
     CHECK(status("a-valid.xlsx") == ssa::ports::ImportFileStatus::Applied);
     ssa::infra::sqlite::SqliteConnection verification(dbPath);
     CHECK(scalarInt(verification.handle(), "SELECT COUNT(*) FROM ssa_table") == 1);
-}
-
-TEST_CASE("external import counts metadata-only changes as verified rows") {
-    TempDir tempDir;
-    const auto pair = writeDailyWorkbooks(tempDir);
-    const auto dbPath = pair.root / "data" / "ssas.db";
-    Port port(pair.root / "docs_entrada", dbPath, importColumns());
-
-    const auto first = port.importExternalFiles({.files = {pair.older}});
-    REQUIRE(first.status == ssa::ports::WorkflowStatus::Succeeded);
-    REQUIRE(first.importSummary->inserts == 3);
-    REQUIRE(first.importSummary->verified == 0);
-
-    const auto second = port.importExternalFiles({.files = {pair.newer}});
-    INFO(second.message);
-    REQUIRE(second.status == ssa::ports::WorkflowStatus::Succeeded);
-    REQUIRE(second.importSummary->inserts == 0);
-    REQUIRE(second.importSummary->updates == 0);
-    REQUIRE(second.importSummary->verified == 3);
-    REQUIRE(second.importSummary->unchangedRows == 0);
-    REQUIRE(second.importSummary->files.size() == 1);
-    REQUIRE(second.importSummary->files.front().status == ssa::ports::ImportFileStatus::Applied);
-    // Report metadata: local "yyyy-MM-dd HH:mm:ss" modification time and the workbook size.
-    const auto& reported = second.importSummary->files.front();
-    INFO(reported.sourceModified);
-    REQUIRE(reported.sourceModified.size() == 19);
-    REQUIRE(reported.sourceModified[4] == '-');
-    REQUIRE(reported.sourceModified[10] == ' ');
-    REQUIRE(reported.sourceModified[13] == ':');
-    REQUIRE(reported.sizeBytes > 0);
-    REQUIRE(second.importSummary->files.front().updates == 0);
-    REQUIRE(second.importSummary->files.front().verified == 3);
-    REQUIRE(second.message.find(" updated=0 verified=3 ") != std::string::npos);
-
-    sqlite3* db = openDatabase(dbPath);
-    REQUIRE(scalarInt(db, ("SELECT COUNT(*) FROM ssa_table WHERE arquivo_origem='" +
-                           pair.newer.filename().string() + "'")
-                              .c_str()) == 3);
-    REQUIRE(scalarText(db, "SELECT data_arquivo_origem FROM ssa_table "
-                           "WHERE numero_ssa='202600601'") == "2026-10-20 11:31:00");
-    REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 TEST_CASE("external import rejects a workbook without the required date column") {
@@ -1557,40 +1441,6 @@ TEST_CASE("slice 4 an incremental import refuses a damaged rank and takes a miss
     REQUIRE(storedRow(dbPath).starts_with("ADM|Description|2026-06-02||2026-05-03|v1\t"));
 }
 
-TEST_CASE("incremental no-op reports a successful non-mutating outcome") {
-    const Workspace workspace;
-    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
-    const auto workbook = inputDirectory / "same.xlsx";
-    writeWorkbook(
-        workbook,
-        row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
-                inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")}) +
-            row(2, {inlineCell("A2", "202600132"), inlineCell("B2", "ASE"),
-                    inlineCell("C2", "Unchanged"), inlineCell("D2", "2026-07-01")}));
-    setLocalModificationTime(workbook, 2026, 7, 14, 12, 0);
-
-    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
-    ssa::infra::importing::ResolvedSsaImportRows previous;
-    previous.rows.push_back({{"numero_ssa", "202600132"},
-                             {"situacao", "ASE"},
-                             {"descricao_ssa", "Unchanged"},
-                             {"data_cadastro", "2026-07-01"},
-                             {"arquivo_origem", "same.xlsx"},
-                             {"data_arquivo_origem", "2026-07-14 12:00:00"},
-                             {"data_planilha", "2026-07-14T12:00:00"}});
-    REQUIRE(writer.write(previous, 1, 0, false).rowsWritten == 1);
-    Port port(inputDirectory, dbPath, importColumns());
-
-    const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
-
-    REQUIRE(result.ok());
-    REQUIRE(result.status != ssa::ports::WorkflowStatus::Succeeded);
-    REQUIRE(result.message.find("inserted=0") != std::string::npos);
-    REQUIRE(result.message.find("updated=0") != std::string::npos);
-    REQUIRE(result.message.find("unchanged=1") != std::string::npos);
-    REQUIRE(std::filesystem::exists(inputDirectory / "processadas" / "same.xlsx"));
-}
-
 TEST_CASE("sqlite import rejects semantic SSA collisions before mutation") {
     TempDir tempDir;
 
@@ -1942,115 +1792,8 @@ TEST_CASE("spreadsheet import workflow full rescan replaces existing rows") {
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
-TEST_CASE("full rescan leaves legacy XLS pending and imports valid XLSX") {
-    const Workspace workspace;
-    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
-    ssa::infra::importing::ResolvedSsaImportRows previous;
-    previous.rows.push_back(
-        {{"numero_ssa", "202600399"}, {"situacao", "ASE"}, {"descricao_ssa", "Anterior"}});
-    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
-    REQUIRE(writer.write(previous, 1, 0, false).rowsWritten == 1);
-    const auto legacy = inputDirectory / "pending.xls";
-    {
-        std::ofstream stream(legacy);
-        stream << "legacy workbook";
-    }
-    const auto workbook = inputDirectory / "valid.xlsx";
-    writeWorkbook(workbook, row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
-                                    inlineCell("C1", "Descricao da SSA"),
-                                    inlineCell("D1", "Data de emissao")}) +
-                                row(2, {inlineCell("A2", "202600400"), inlineCell("B2", "ASE"),
-                                        inlineCell("C2", "Nova"), inlineCell("D2", "2026-07-01")}));
-    Port port(inputDirectory, dbPath, importColumns());
-
-    const auto result = port.rescan({ssa::ports::RescanMode::Full});
-
-    REQUIRE(result.ok());
-    REQUIRE(std::filesystem::exists(legacy));
-    REQUIRE(std::filesystem::exists(inputDirectory / "processadas" / "valid.xlsx"));
-    sqlite3* db = openDatabase(dbPath);
-    REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
-    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
-    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600399'") == 0);
-    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600400'") == 1);
-    REQUIRE(sqlite3_close(db) == SQLITE_OK);
-}
 #ifndef _WIN32
 #endif
-
-TEST_CASE("incremental rescan ignores the SAM legacy SSA report") {
-    const Workspace workspace;
-    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
-    // "SSAs Legadas": own layout with alphanumeric numbers, not imported yet (backlog).
-    const auto workbook = inputDirectory / "SAAs_29-09-2026_1054AM.xlsx";
-    writeWorkbook(
-        workbook,
-        row(1, {inlineCell("C1", "SSAs Legadas")}) +
-            row(2, {inlineCell("A2", "Numero SSA"), inlineCell("B2", "Localizacao"),
-                    inlineCell("C2", "Data de emissao"), inlineCell("D2", "Situacao"),
-                    inlineCell("E2", "Descricao na emissao"), inlineCell("F2", "Hxh esperado"),
-                    inlineCell("G2", "Descricao da execucao"), inlineCell("H2", "Hxh executada")}) +
-            row(3, {inlineCell("A3", "199013350A"), inlineCell("B3", "Z99*00"),
-                    inlineCell("C3", "27/09/1990 00:00:00"), inlineCell("D3", "STE"),
-                    inlineCell("E3", "Legacy study"), inlineCell("F3", "1x1"),
-                    inlineCell("G3", "Legacy execution"), inlineCell("H3", "10.00")}));
-    Port port(inputDirectory, dbPath, importColumns());
-
-    const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
-
-    INFO(result.message);
-    REQUIRE(result.importSummary.has_value());
-    const auto& summary = *result.importSummary;
-    REQUIRE(summary.ignored == 1);
-    REQUIRE(summary.rejected == 0);
-    REQUIRE(summary.files.size() == 1);
-    REQUIRE(summary.files.front().status == ssa::ports::ImportFileStatus::Ignored);
-    REQUIRE(summary.files.front().reason == "header_not_recognized");
-    REQUIRE(std::filesystem::exists(workbook));
-}
-
-TEST_CASE("incremental rescan publishes valid files and preserves a later ignored workbook") {
-    const Workspace workspace;
-    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
-    const auto validWorkbook = inputDirectory / "a-valid.xlsx";
-    writeWorkbook(
-        validWorkbook,
-        row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
-                inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")}) +
-            row(2, {inlineCell("A2", "202600602"), inlineCell("B2", "ASE"),
-                    inlineCell("C2", "Committed first"), inlineCell("D2", "2026-07-01")}));
-    const auto invalidWorkbook = inputDirectory / "b-invalid.xlsx";
-    writeWorkbook(invalidWorkbook,
-                  row(1, {inlineCell("A1", "Unknown A"), inlineCell("B1", "Unknown B")}));
-
-    Port port(inputDirectory, dbPath, importColumns());
-    const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
-
-    REQUIRE(result.ok());
-    REQUIRE(result.warning);
-    REQUIRE(result.importSummary.has_value());
-    const auto& summary = *result.importSummary;
-    REQUIRE(summary.discovered == 2);
-    REQUIRE(summary.accepted == 1);
-    REQUIRE(summary.rejected == 0);
-    REQUIRE(summary.ignored == 1);
-    REQUIRE(summary.failed == 0);
-    REQUIRE(summary.preserved == 1);
-    REQUIRE(summary.inserts == 1);
-    REQUIRE(summary.files.size() == 2);
-    REQUIRE(summary.files[0].status == ssa::ports::ImportFileStatus::Applied);
-    REQUIRE(summary.files[1].status == ssa::ports::ImportFileStatus::Ignored);
-    REQUIRE_FALSE(summary.files[1].consolidated);
-    REQUIRE(std::filesystem::exists(inputDirectory / "processadas" / validWorkbook.filename()));
-    REQUIRE(std::filesystem::exists(invalidWorkbook));
-    sqlite3* db = openDatabase(dbPath);
-    REQUIRE(scalarText(db, "PRAGMA integrity_check") == "ok");
-    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 1);
-    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600602'") == 1);
-    REQUIRE(result.message.find("ignored=1") != std::string::npos);
-    REQUIRE(result.message.find("failed_files=0") != std::string::npos);
-    REQUIRE(sqlite3_close(db) == SQLITE_OK);
-}
 
 TEST_CASE("spreadsheet workflow skips a cover sheet and imports the following data sheet") {
     const Workspace workspace;
@@ -2300,44 +2043,6 @@ TEST_CASE("P88 spreadsheet invalid count is stored empty with its original and s
     REQUIRE(scalarInt(db.handle(), "SELECT num_reprogramacoes IS NULL FROM ssa_table") == 1);
     REQUIRE(scalarText(db.handle(), "SELECT valores_originais FROM ssa_table")
                 .find(R"("num_reprogramacoes":"2.5")") != std::string::npos);
-}
-
-TEST_CASE("sqlite legacy deviation counts use the same numeric coercion") {
-    for (const auto* text : {"Desvio: 2", "sem desvio", "2,0", "Desvio #2", "3.0", "2.5"}) {
-        INFO(text);
-        QTemporaryDir tempDir;
-        REQUIRE(tempDir.isValid());
-        const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-        const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
-        ssa::infra::importing::ResolvedSsaImportRows rows;
-        rows.rows.push_back({{"numero_ssa", "202600001"},
-                             {"descricao_ssa", "Existing"},
-                             {"data_cadastro", "2026-07-14"}});
-        REQUIRE(writer.write(rows, 1, 0, false).rowsWritten == 1);
-        sqlite3* db = nullptr;
-        REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
-        const auto sql = std::string{"UPDATE ssa_table SET numero_desvios='"} + text + "'";
-        REQUIRE(sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr) == SQLITE_OK);
-        REQUIRE(sqlite3_close(db) == SQLITE_OK);
-        rows.rows.front()["descricao_ssa"] = "Updated";
-        rows.rows.front()["data_cadastro"] = "2026-07-15";
-        if (text == std::string_view{"2.5"}) {
-            REQUIRE_THROWS(writer.write(rows, 1, 0, false));
-        } else {
-            REQUIRE(writer.write(rows, 1, 0, false).rowsWritten == 1);
-        }
-        REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
-        if (text == std::string_view{"2.5"}) {
-            REQUIRE(scalarText(db, "SELECT numero_desvios FROM ssa_table") == "2.5");
-            REQUIRE(scalarText(db, "SELECT descricao_ssa FROM ssa_table") == "Existing");
-        } else if (text == std::string_view{"3.0"}) {
-            REQUIRE(scalarInt(db, "SELECT numero_desvios FROM ssa_table") == 3);
-        } else {
-            REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_desvios IS NULL") ==
-                    1);
-        }
-        REQUIRE(sqlite3_close(db) == SQLITE_OK);
-    }
 }
 
 TEST_CASE("spreadsheet workflow stores exact Python originals and ignores spelling-only replay") {

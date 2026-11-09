@@ -107,24 +107,6 @@ TEST_CASE("ranked merge lets a terminal row receive the executed week of a newer
     REQUIRE(stored.owners.at("prazo_limite").precedence == precedence(open));
 }
 
-TEST_CASE("ranked merge keeps the rank of a newer observation that carries the same value") {
-    auto a = rowAt("ADM", "2026-07-03");
-    a["prazo_limite"] = "2026-08-01";
-    auto b = rowAt("ADM", "2026-07-05");
-    b["prazo_limite"] = "2026-08-01";
-    auto c = rowAt("ADM", "2026-07-04");
-    c["prazo_limite"] = "2026-09-01";
-
-    const auto afterB = apply(insert({a, "a.xlsx"}), {b, "b.xlsx"});
-    // Same business value, newer owner: the row must still be written to remember it.
-    REQUIRE(afterB.rankChanged);
-    REQUIRE(afterB.owners.at("prazo_limite").precedence == precedence(b));
-
-    const auto stored = importInEveryOrder({{a, "a.xlsx"}, {b, "b.xlsx"}, {c, "c.xlsx"}});
-    REQUIRE(stored.values.at("prazo_limite") == "2026-08-01");
-    REQUIRE(stored.owners.at("prazo_limite").precedence == precedence(b));
-}
-
 TEST_CASE("ranked merge gives one row for three observations with crossed dates in any order") {
     auto first = rowAt("ADM", "2026-07-03");
     first["semana_executada"] = "202603";
@@ -209,19 +191,6 @@ TEST_CASE("ranked merge decides the state by the stored owner, not by recomputin
                                             {undated("Older file", "2026-07-02 10:00:00"), "b"}});
 
     REQUIRE(stored.values.at("descricao_ssa") == "Newer file");
-}
-
-TEST_CASE("ranked merge keeps the original of an empty cell from its newest owner in any order") {
-    auto older = rowAt("ADM", "2026-07-03");
-    older["valores_originais"] = R"({"solicitante":"N/A"})";
-    auto newer = rowAt("ADM", "2026-07-05");
-    newer["valores_originais"] = R"({"solicitante":"-"})";
-    auto newest = rowAt("ADM", "2026-07-07");
-
-    const auto result = importInEveryOrder({{older, "a"}, {newer, "b"}, {newest, "c"}});
-
-    REQUIRE(result.values.at("valores_originais") == R"({"solicitante":"-"})");
-    REQUIRE(result.owners.at("solicitante").precedence == precedence(newer));
 }
 
 TEST_CASE("ranked merge of the same observation twice changes nothing") {

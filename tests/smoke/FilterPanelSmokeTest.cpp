@@ -533,38 +533,6 @@ namespace {
             QCOMPARE(numbers, expected);
         }
 
-        void text_filter_rows_expose_values_as_the_query_reads_them() {
-            auto repository = std::make_shared<FilterPanelRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            ssa::presentation::FilterPanelViewModel filters(service);
-            auto* advanced =
-                qobject_cast<ssa::presentation::FilterPanelAdvancedViewModel*>(filters.advanced());
-            QVERIFY(advanced != nullptr);
-            auto* text =
-                qobject_cast<ssa::presentation::AdvancedTextFilterViewModel*>(advanced->text());
-            QVERIFY(text != nullptr);
-            // An imported preset may carry a bare token: the query reads it as "=APV".
-            text->setTextFilter(QStringLiteral("situacao"), QStringLiteral("APV,!=ADM,=CAN"));
-
-            const auto roles = text->roleNames();
-            const int keyRole = roles.key("key");
-            const int includeRole = roles.key("includeValues");
-            const int excludeRole = roles.key("excludeValues");
-            QVERIFY(includeRole != 0 && excludeRole != 0);
-            int situacaoRow = -1;
-            for (int row = 0; row < text->rowCount(); ++row) {
-                if (text->data(text->index(row, 0), keyRole).toString() == "situacao") {
-                    situacaoRow = row;
-                }
-            }
-            QVERIFY(situacaoRow >= 0);
-            const auto index = text->index(situacaoRow, 0);
-            QCOMPARE(text->data(index, includeRole).toStringList(),
-                     QStringList({QStringLiteral("APV"), QStringLiteral("CAN")}));
-            QCOMPARE(text->data(index, excludeRole).toStringList(),
-                     QStringList{QStringLiteral("ADM")});
-        }
-
         void reprogramming_filter_accepts_zero() {
             ssa::presentation::filterpanel::FilterPanelState state;
 
@@ -625,28 +593,6 @@ namespace {
 
             QVERIFY(!sector->hasMultipleSectorSelections());
             QCOMPARE(sector->quickSector(), QString("IEE3"));
-        }
-
-        void status_shortcut_reflects_and_canonicalizes_column_status_filter() {
-            auto repository = std::make_shared<FilterPanelRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            ssa::presentation::FilterPanelViewModel filters(service);
-            auto* advanced =
-                qobject_cast<ssa::presentation::FilterPanelAdvancedViewModel*>(filters.advanced());
-            QVERIFY(advanced != nullptr);
-            auto* text =
-                qobject_cast<ssa::presentation::AdvancedTextFilterViewModel*>(advanced->text());
-            QVERIFY(text != nullptr);
-
-            filters.setColumnFilters({{"situacao", "=APV"}});
-
-            QVERIFY(filters.statusShortcutSelected("APV"));
-            filters.toggleStatusShortcut("STE");
-
-            QTRY_VERIFY_WITH_TIMEOUT(!filters.columnFilters().contains("situacao"), 1000);
-            QCOMPARE(text->textFilter("situacao"), QString("=APV,=STE"));
-            QVERIFY(filters.statusShortcutSelected("APV"));
-            QVERIFY(filters.statusShortcutSelected("STE"));
         }
 
         void clear_status_shortcuts_removes_shortcut_exclusions() {

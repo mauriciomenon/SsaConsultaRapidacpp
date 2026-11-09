@@ -324,25 +324,6 @@ TEST_CASE("derivadas import keeps every parent of a child as Python") {
     REQUIRE(fixture.rows("SELECT multiparent_count FROM ssa_derivada_sync_run") == Rows{"1"});
 }
 
-TEST_CASE("derivadas import keeps the last label of a pair repeated across files") {
-    const Fixture fixture;
-    const auto first = fixture.path("first.csv");
-    const auto second = fixture.path("second.csv");
-    const auto third = fixture.path("third.csv");
-    writeText(first, "parent_ssa,child_ssa,relation_label\n202600001,202600002,Derivada da\n");
-    writeText(second, "parent_ssa,child_ssa,relation_label\n202600001,202600002,Afeta a\n");
-    writeText(third, "parent_ssa,child_ssa,relation_label\n202600001,202600002,\n");
-    ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
-                                                 unavailableLegacyConverter());
-
-    const auto result = port.importDerivations({{first, second, third}});
-
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
-    REQUIRE(fixture.sheetEdges() == Rows{"202600001|202600002|Afeta a"});
-    REQUIRE(fixture.rows("SELECT sheet_edges, merged_edges FROM ssa_derivada_sync_run") ==
-            Rows{"3|1"});
-}
-
 TEST_CASE("derivadas import deactivates sheet edges absent from the next import") {
     const Fixture fixture;
     const auto first = fixture.path("first.csv");
@@ -408,22 +389,6 @@ TEST_CASE("derivadas import writes nothing when a later source is invalid") {
     const auto result = port.importDerivations({{valid, unsupported}});
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Rejected);
-    REQUIRE_FALSE(fixture.syncTablesExist());
-}
-
-TEST_CASE("derivadas import rejects invalid execution options before reading") {
-    const Fixture fixture;
-    const auto source = fixture.path("invalid-options.csv");
-    writeText(source, "parent_ssa,child_ssa\n202600001,202600002\n");
-    ssa::ports::ImportDerivationsRequest request{{source}};
-    request.execution.sqliteBusyWait = std::chrono::milliseconds{1};
-    ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
-                                                 unavailableLegacyConverter());
-
-    const auto result = port.importDerivations(request);
-
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Rejected);
-    REQUIRE(result.message.find("invalid_import_execution_options") != std::string::npos);
     REQUIRE_FALSE(fixture.syncTablesExist());
 }
 

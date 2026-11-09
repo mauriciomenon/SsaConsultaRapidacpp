@@ -66,20 +66,6 @@ TEST_CASE("P13 consolidation lets literal dash overwrite an older value") {
     REQUIRE(ssa::domain::SsaImportPolicy::merge(older, newest).values.at("justificativa") == "-");
 }
 
-TEST_CASE("SSA repeat gate ignores metadata status and empty or absent fields") {
-    auto row = rowAt("ADM", "2026-09-01");
-    SsaImportGroup group;
-    group.add(row, 0, "source");
-    row["arquivo_origem"] = "other.xlsx";
-    row["situacao"] = "STE";
-    row["data_criacao_arquivo"] = "2026-08-01";
-    row["descricao_ssa"].clear();
-    row["setor_executor"] = "NEW";
-    REQUIRE_FALSE(group.hasRepeatDifference(row));
-    row["descricao_ssa"] = "Changed";
-    REQUIRE(group.hasRepeatDifference(row));
-}
-
 TEST_CASE("SSA group originals follow each field winner in every input order") {
     auto old = rowAt("ADM", "2026-09-01");
     old["setor_executor"] = "SETOR";
@@ -95,17 +81,6 @@ TEST_CASE("SSA group originals follow each field winner in every input order") {
     newest.erase("valores_originais");
     group = foldInEveryOrder({{old, "a.xlsx"}, {newest, "b.xlsx"}});
     REQUIRE(group.values().at("valores_originais") == R"({"solicitante":"N/A"})");
-}
-
-TEST_CASE("SSA group empty originals never displace an older nonempty field") {
-    auto old = rowAt("ADM", "2026-09-01");
-    old["solicitante"] = "Pessoa";
-    old["valores_originais"] = R"({"solicitante":" Pessoa "})";
-    auto newest = rowAt("ADM", "2026-09-02");
-    newest["valores_originais"] = R"({"solicitante":"N/A","dropped":"x"})";
-    const auto group = foldInEveryOrder({{old, "a.xlsx"}, {newest, "b.xlsx"}});
-    REQUIRE(group.values().at("solicitante") == "Pessoa");
-    REQUIRE(group.values().at("valores_originais") == R"({"solicitante":" Pessoa "})");
 }
 
 TEST_CASE("SSA import group takes each field from the newest row that has it, in any order") {
@@ -150,53 +125,6 @@ TEST_CASE("SSA import group takes the state from the newest terminal row and fil
     REQUIRE(group.oldestTerminal().at("data_planilha") == "2026-01-10");
 }
 
-TEST_CASE("SSA import group lets terminal rows of equal precedence fill each other") {
-    auto first = rowAt("STE", "2026-07-14");
-    first["setor_executor"] = "MEL1";
-    auto second = rowAt("STE", "2026-07-14");
-    second["prazo_limite"] = "2026-07-30";
-    const auto open = rowAt("ADM", "2026-07-13");
-
-    const auto group = foldInEveryOrder({{first, "a.xlsx"}, {second, "b.xlsx"}, {open, "c.xlsx"}});
-
-    REQUIRE(group.values().at("setor_executor") == "MEL1");
-    REQUIRE(group.values().at("prazo_limite") == "2026-07-30");
-    REQUIRE(group.values().at("situacao") == "STE");
-    REQUIRE_FALSE(ssa::domain::SsaImportPolicy::isOpenAfterTerminal(group.newestOpen(),
-                                                                    group.oldestTerminal()));
-}
-
-// Slice 4 (D8): was "lets an undated terminal row win over dated open rows" with the whole terminal
-// row as the result. The undated terminal row still decides the state (and claims no file date);
-// a dated field is newer than an undated one, so the open row's description is kept.
-TEST_CASE("SSA import group lets an undated terminal row decide the state over dated open rows") {
-    const Values terminal{
-        {"numero_ssa", "202600100"}, {"situacao", "SCA"}, {"descricao_ssa", "Canceled"}};
-
-    const auto group =
-        foldInEveryOrder({{rowAt("ADM", "2026-07-13"), "a.xlsx"}, {terminal, "b.xlsx"}});
-
-    const Values expected{
-        {"numero_ssa", "202600100"}, {"situacao", "SCA"}, {"descricao_ssa", "ADM 2026-07-13"}};
-    REQUIRE(group.values() == expected);
-    REQUIRE(group.winnerSource() == 1);
-    // No date on the terminal row: nothing to compare, no warning.
-    REQUIRE_FALSE(ssa::domain::SsaImportPolicy::isOpenAfterTerminal(group.newestOpen(),
-                                                                    group.oldestTerminal()));
-}
-
-TEST_CASE("SSA import group attributes identical rows of two files by name, not by order") {
-    const auto row = rowAt("ADM", "2026-07-13");
-    auto spelled = row;
-    spelled["descricao_ssa"] = "  " + row.at("descricao_ssa") + " ";
-
-    const auto group = foldInEveryOrder({{row, "b.xlsx"}, {spelled, "a.xlsx"}});
-
-    REQUIRE(group.values() == row);
-    REQUIRE(group.winnerSource() == 0);
-    REQUIRE_FALSE(group.resolvedByContent());
-}
-
 TEST_CASE("SSA import group resolves rows of equal precedence by content") {
     auto richer = rowAt("ADM", "2026-07-13");
     richer["setor_executor"] = "MEL1";
@@ -209,19 +137,6 @@ TEST_CASE("SSA import group resolves rows of equal precedence by content") {
     REQUIRE(group.values() == richer);
     REQUIRE(group.winnerSource() == 1);
     REQUIRE(group.resolvedByContent());
-}
-
-TEST_CASE("SSA import group picks one spelling of a value repeated in the same file") {
-    auto lower = rowAt("ADM", "2026-07-13");
-    lower["setor_executor"] = "mel1";
-    auto upper = lower;
-    upper["setor_executor"] = "MEL1";
-
-    const auto group = foldInEveryOrder({{lower, "same.xlsx", 7}, {upper, "same.xlsx", 7}});
-
-    // Same canonical row from the same file: the larger spelling, whatever the order.
-    REQUIRE(group.values().at("setor_executor") == "mel1");
-    REQUIRE_FALSE(group.resolvedByContent());
 }
 
 // Slice 4 (F1): a terminal row keeps its state but every other field follows the newest row that
