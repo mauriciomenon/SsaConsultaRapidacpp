@@ -2419,6 +2419,32 @@ TEST_CASE("P7 import captures Unicode and structural markers through workbook ma
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
+// P59 keeps Qt casefolding for non-ASCII text only: "Ação #1" and "AÇÃO #2" are one structural
+// label only under the Unicode fold (an A-Z fold leaves "aÇÃo").
+TEST_CASE("import groups an accented structural label across case like the Python casefold") {
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto dbPath = root / "ssas.db";
+    const auto workbook = root / "SSA_16-07-2026_0849AM.xlsx";
+    writeWorkbook(
+        workbook,
+        row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao"),
+                inlineCell("C1", "Data Cadastro"), inlineCell("D1", "Justificativa")}) +
+            row(2, {inlineCell("A2", "202600003"), inlineCell("B2", "Accented"),
+                    inlineCell("C2", "2026-07-14"), inlineCell("D2", "A\xc3\xa7\xc3\xa3o #1")}) +
+            row(3, {inlineCell("D3", "A\xc3\x87\xc3\x83O #2")}));
+    Port port(root / "input", dbPath, importColumns(), false);
+    const auto result = port.importExternalFiles({.files = {workbook}});
+    INFO(result.message);
+    REQUIRE(result.ok());
+    sqlite3* db = openDatabase(dbPath);
+    REQUIRE(scalarInt(db, "SELECT count(*) FROM ssa_event_records") == 2);
+    REQUIRE(scalarText(db, "SELECT record_type || '|' || payload_json FROM ssa_event_records "
+                           "WHERE id=2") ==
+            "justificativa|{\"justificativa\":\"A\\u00c7\\u00c3O #2\"}");
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
 TEST_CASE("P7 import rejects fractional SSA without canonical marker columns") {
     TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};

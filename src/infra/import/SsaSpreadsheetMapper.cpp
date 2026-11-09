@@ -668,10 +668,17 @@ namespace ssa::infra::importing {
                 static const QRegularExpression textual{QStringLiteral("[\\p{L}\\p{Nl}\\p{No}]")};
                 for (const auto& [key, cell] : raw) {
                     if (auto text = pandasText(cell)) {
-                        const auto unicode = QString::fromStdString(*text);
-                        foldedTexts.emplace(key, unicode.toCaseFolded().toStdString());
-                        if (textual.match(unicode).hasMatch()) {
-                            textualKeys.emplace(key);
+                        // P59: ASCII text gets the same fold (A-Z lower case) and the same
+                        // letter test inside SsaEventCapture::addRow; only other text needs Qt.
+                        const bool ascii = std::ranges::all_of(*text, [](const char byte) {
+                            return static_cast<unsigned char>(byte) < 0x80U;
+                        });
+                        if (!ascii) {
+                            const auto unicode = QString::fromStdString(*text);
+                            foldedTexts.emplace(key, unicode.toCaseFolded().toStdString());
+                            if (textual.match(unicode).hasMatch()) {
+                                textualKeys.emplace(key);
+                            }
                         }
                         texts.emplace(key, std::move(*text));
                     }
