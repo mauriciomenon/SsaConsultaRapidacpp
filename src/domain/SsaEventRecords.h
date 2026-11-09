@@ -41,7 +41,9 @@ namespace ssa::domain {
         using Texts = std::map<std::string, std::string, std::less<>>;
 
         // Throws std::invalid_argument for a non-integral numeric SSA number, as pandas
-        // Int64 does for the whole file.
+        // Int64 does for the whole file. addRow (when it opens a group) and finish also throw it
+        // with AMBIGUOUS_HIERARCHICAL_MARKERS or AMBIGUOUS_HIERARCHICAL_TAIL when a closing group
+        // is ambiguous; the capture must not be used after any of these throws.
         // The mapper supplies Unicode casefolded labels and textual keys; ASCII callers
         // need no extra metadata. Keep Unicode library dependencies outside the domain.
         void addRow(std::string_view sheet, long long sourceRow, Texts texts,

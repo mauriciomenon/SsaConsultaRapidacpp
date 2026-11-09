@@ -15,9 +15,10 @@ namespace ssa::infra::sqlite {
     };
 
     // Online snapshot of `source` into `destination` with the SQLite backup API, so committed
-    // pages still in a WAL file are included. Throws ports::OperationError on failure and
+    // pages still in a WAL file are included. Throws std::runtime_error when either file cannot
+    // be opened, ports::OperationError when the copy fails and
     // std::system_error(operation_canceled) when the stop token fires. `lockedSignal`, when
-    // given, is released once the first SQLITE_LOCKED step is observed.
+    // given, is released once, at the first SQLITE_LOCKED step or busy-handler wait.
     void backupSqliteDatabase(const std::filesystem::path& source,
                               const std::filesystem::path& destination,
                               const std::stop_token& stopToken, std::chrono::milliseconds busyWait,

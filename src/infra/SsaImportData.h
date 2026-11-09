@@ -96,8 +96,8 @@ namespace ssa::infra::importing {
         // open row (empty when none), compared with a terminal row stored in the database.
         std::vector<std::size_t> sources;
         std::vector<SsaImportRow> newestOpen;
-        // Dating fields of the oldest terminal row of the run (empty when none), compared with
-        // an open row stored in the database.
+        // Aligned with rows: dating fields of the oldest terminal row of each SSA in the run
+        // (empty when none), compared with an open row stored in the database.
         std::vector<SsaImportRow> oldestTerminal;
         // Aligned with rows: the observation that owns each field of the row. Empty for a row
         // built without a resolver; the writer then takes the row as one observation.

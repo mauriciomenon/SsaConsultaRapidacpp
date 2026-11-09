@@ -37,6 +37,9 @@ Para arm64, use `"sqlite3[fts5]:arm64-windows"` (a busca geral exige FTS5). O he
 build; `sqlite3.dll` e copiada automaticamente ao lado dos executaveis e entra
 no pacote. O usuario final nao instala SQLite.
 
+Correcao (2026-11-09): o FTS5 acelera a busca geral (prefiltro MATCH quando o indice existe);
+sem ele a busca continua correta pelo LIKE, apenas mais lenta.
+
 ## Dependencias de pacote
 
 - `windeployqt.exe`, fornecido pelo mesmo kit Qt usado no build.

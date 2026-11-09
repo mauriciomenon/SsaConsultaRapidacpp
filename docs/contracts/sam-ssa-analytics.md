@@ -921,6 +921,10 @@ The current parser behavior is:
 | !=value | exact not-equal | exact not-equal |
 | =value | exact equal | exact equal |
 
+Correction (2026-11-09) to the -value row, third column: TextFilterToken negates only on `!`,
+so a column expression `-value` serializes as `=-value` (exact equal to the literal text
+`-value`), not not-contains. The general search column of that row is unchanged.
+
 SearchParser first consumes ! as negation and then consumes = as exact mode:
 [SearchParser.cpp](../../src/query/SearchParser.cpp#L9).
 

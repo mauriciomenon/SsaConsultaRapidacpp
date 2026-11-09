@@ -2,6 +2,8 @@
 
 ## Plano ativo (fonte unica de status) - atualizado 2026-11-07 (reverificacao das listas antigas), versao 0.9.98
 
+Ultima atualizacao: 2026-11-09 (P56/P83/P63/P64/P65/P85 FEITO; P102/P103/P104 novos; triagem do PR 10).
+
 Regra: cada item muda de status no mesmo commit que o entrega; a mensagem do commit leva a marca
 `[Pn]` (`git log --grep='\[P10\]'` acha a entrega), e a evidencia fica na tabela.
 Status: ABERTO | EM ANDAMENTO | FEITO | BLOQUEADO (motivo).
