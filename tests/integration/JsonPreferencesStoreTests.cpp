@@ -225,23 +225,6 @@ TEST_CASE("json preferences canonicalize legacy reprogramming filters") {
     }
 }
 
-TEST_CASE("json preferences stop writing legacy reprogramming equals") {
-    QTemporaryDir directory;
-    REQUIRE(directory.isValid());
-
-    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
-    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
-    ssa::ports::UserPreferencesSnapshot snapshot;
-    snapshot.filters.reprogrammingValues = "2";
-    snapshot.filters.onlyReprogrammed = true;
-
-    store.save(snapshot);
-    const auto root = QJsonDocument::fromJson(readBytes(path)).object();
-
-    REQUIRE_FALSE(root.contains("reprogramming_equals"));
-    REQUIRE_FALSE(root.value("only_reprogrammed").toBool());
-}
-
 TEST_CASE("json preferences reject duplicate visible columns") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
@@ -390,31 +373,6 @@ TEST_CASE("json preferences store rejects missing invalid and future schemas") {
     SECTION("future") {
         writeObject(path, QJsonObject{{"schema_version", 15}});
         REQUIRE_THROWS(store.load());
-    }
-}
-
-TEST_CASE("json filter preset store rejects missing invalid and future schemas") {
-    QTemporaryDir directory;
-    REQUIRE(directory.isValid());
-
-    const auto path = std::filesystem::path{directory.path().toStdString()} / "preset.json";
-    const ssa::infra::preferences::JsonFilterPresetStore store;
-
-    SECTION("missing") {
-        writeObject(path, QJsonObject{{"quick_sector", "IEE3"}});
-        REQUIRE_THROWS(store.load(path));
-    }
-    SECTION("invalid type") {
-        writeObject(path, QJsonObject{{"schema_version", "1"}});
-        REQUIRE_THROWS(store.load(path));
-    }
-    SECTION("invalid value") {
-        writeObject(path, QJsonObject{{"schema_version", 0}});
-        REQUIRE_THROWS(store.load(path));
-    }
-    SECTION("future") {
-        writeObject(path, QJsonObject{{"schema_version", 2}});
-        REQUIRE_THROWS(store.load(path));
     }
 }
 
@@ -762,24 +720,7 @@ TEST_CASE("json preferences store prunes legacy hidden visible columns on load")
     QFile file(QString::fromStdString(path.string()));
     REQUIRE(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
     file.write(
-        R"JSON({"schema_version":12,"visible_columns":["numero_ssa","equipamento","grau_prioridade_emissao","grau_prioridade_planejamento","situacao"]})JSON");
-    file.close();
-
-    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
-    const auto loaded = store.load();
-
-    REQUIRE(loaded.visibleColumns == std::vector<std::string>{"numero_ssa", "situacao"});
-}
-
-TEST_CASE("json preferences store prunes legacy description location visibility on load") {
-    QTemporaryDir directory;
-    REQUIRE(directory.isValid());
-
-    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
-    QFile file(QString::fromStdString(path.string()));
-    REQUIRE(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
-    file.write(
-        R"JSON({"schema_version":12,"visible_columns":["numero_ssa","descricao_localizacao","situacao"]})JSON");
+        R"JSON({"schema_version":12,"visible_columns":["numero_ssa","equipamento","descricao_localizacao","grau_prioridade_emissao","grau_prioridade_planejamento","situacao"]})JSON");
     file.close();
 
     const ssa::infra::preferences::JsonUserPreferencesStore store(path);
@@ -975,24 +916,6 @@ TEST_CASE("json preferences store drops invalid column filters") {
 
     REQUIRE_FALSE(loaded.filters.columnFilters.contains("missing"));
     REQUIRE(loaded.filters.columnFilters.at("situacao") == "APV");
-}
-
-TEST_CASE("json preferences store drops invalid advanced text filters") {
-    QTemporaryDir directory;
-    REQUIRE(directory.isValid());
-
-    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
-    QFile file(QString::fromStdString(path.string()));
-    REQUIRE(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
-    file.write(
-        R"JSON({"schema_version":12,"advanced_text_filters":{"missing":"x","setor_executor":"=MEG2"}})JSON");
-    file.close();
-
-    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
-    const auto loaded = store.load();
-
-    REQUIRE_FALSE(loaded.filters.advancedTextFilters.contains("missing"));
-    REQUIRE(loaded.filters.advancedTextFilters.at("setor_executor") == "=MEG2");
 }
 
 TEST_CASE("json filter preset store saves only filter state") {

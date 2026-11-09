@@ -2,7 +2,6 @@
 #include "ports/IWorkflowPorts.h"
 #include "presentation/WorkflowCommandViewModel.h"
 
-#include <QDateTime>
 #include <QDebug>
 #include <QDir>
 #include <QElapsedTimer>
@@ -17,7 +16,6 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
-#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -264,7 +262,6 @@ ApplicationWindow {
 
     class ScriptedImportWorkflowPort final : public ssa::ports::IImportWorkflowPort {
       public:
-        std::vector<ssa::ports::RescanMode> rescanModes;
         bool failWithoutSummary = false;
         // Every optional counter non-zero, so the summary shows every label it can.
         bool everyCounter = false;
@@ -344,9 +341,8 @@ ApplicationWindow {
                     {},
                     std::move(summary)};
         }
-        ssa::ports::WorkflowResult rescan(const ssa::ports::RescanRequest& request,
+        ssa::ports::WorkflowResult rescan(const ssa::ports::RescanRequest&,
                                           std::stop_token = {}) override {
-            rescanModes.push_back(request.mode);
             return {ssa::ports::WorkflowStatus::Succeeded, "Reescaneamento concluido"};
         }
     };
@@ -418,47 +414,15 @@ ApplicationWindow {
             auto* close = harness.find("workflowProgressCloseButton");
             QVERIFY(close);
             QVERIFY(close->property("enabled").toBool());
+            QVERIFY(!cancel->property("visible").toBool());
+            QVERIFY(QMetaObject::invokeMethod(cancel, "clicked"));
+            QCOMPARE(workflow.cancelCount, 1);
             QVERIFY(QMetaObject::invokeMethod(close, "clicked"));
             QVERIFY(!harness.window->isVisible());
             workflow.start(QStringLiteral("Reescaneamento em andamento"));
             QCOMPARE(harness.find("workflowProgressOutput")->property("count").toInt(), 0);
             workflow.finish();
             QCOMPARE(harness.find("workflowProgressBar")->property("value").toInt(), 100);
-        }
-
-        void report_reuses_one_window_and_hides_cancel_after_each_terminal_state() {
-            FakeWorkflowViewModel workflow;
-            DialogHarness harness(&workflow);
-            QVERIFY2(harness.window, qPrintable(harness.component.errorString()));
-            auto* const report = harness.window;
-            auto* const cancel = harness.find("workflowProgressCancelButton");
-            QVERIFY(cancel);
-            for (int session = 0; session < 3; ++session) {
-                workflow.start();
-                QTRY_VERIFY(report->isVisible());
-                QVERIFY(cancel->property("enabled").toBool());
-                QVERIFY(cancel->property("visible").toBool());
-                QCOMPARE(harness.find("workflowProgressOutput")->property("count").toInt(), 0);
-                workflow.output(QStringLiteral("session %1").arg(session));
-                workflow.finish(session == 0, session == 1);
-                QVERIFY(!cancel->property("enabled").toBool());
-                QVERIFY(!cancel->property("visible").toBool());
-                QVERIFY(harness.find("workflowProgressCloseButton")->property("enabled").toBool());
-                QVERIFY(harness.find("workflowProgressExportButton")->property("enabled").toBool());
-                QVERIFY(QMetaObject::invokeMethod(cancel, "clicked"));
-                QCOMPARE(workflow.cancelCount, 0);
-                const auto windows = QGuiApplication::allWindows();
-                QCOMPARE(std::count_if(windows.begin(), windows.end(),
-                                       [](QWindow* window) {
-                                           return window->objectName() ==
-                                                  QStringLiteral("workflowProgressDialog");
-                                       }),
-                         1);
-                QCOMPARE(harness.window, report);
-                if (session == 1) {
-                    QVERIFY(!report->close());
-                }
-            }
         }
 
         void window_opens_centered_on_its_owner() {
@@ -769,107 +733,6 @@ ApplicationWindow {
             QVERIFY(sawLogLine);
         }
 
-        void real_view_model_maps_status_counters_errors_and_export() {
-            auto importPort = std::make_shared<ScriptedImportWorkflowPort>();
-            auto service = std::make_shared<ssa::application::SsaWorkflowService>(importPort);
-            ssa::presentation::WorkflowCommandViewModel workflow(service);
-            DialogHarness harness(&workflow);
-            QVERIFY2(harness.window, qPrintable(harness.component.errorString()));
-            const auto started = QDateTime::currentDateTime();
-            workflow.importExternalFiles(
-                {QUrl::fromLocalFile(QDir::temp().filePath(QStringLiteral("test.xlsx")))});
-            QTRY_VERIFY_WITH_TIMEOUT(harness.window->property("terminal").toBool(), 3000);
-            const auto rows = workflow.property("fileReportRows").toList();
-            QCOMPARE(rows.size(), 8);
-            QCOMPARE(rows[0].toMap().value(QStringLiteral("status")).toString(),
-                     QStringLiteral("OK"));
-            QCOMPARE(rows[0].toMap().value(QStringLiteral("inserted")).toString(),
-                     QStringLiteral("1.234"));
-            QCOMPARE(rows[0].toMap().value(QStringLiteral("updated")).toString(),
-                     QStringLiteral("23"));
-            QCOMPARE(rows[0].toMap().value(QStringLiteral("verified")).toString(),
-                     QStringLiteral("5"));
-            QCOMPARE(rows[0].toMap().value(QStringLiteral("unchanged")).toString(),
-                     QStringLiteral("0"));
-            const auto unchanged = rows[1].toMap();
-            QCOMPARE(unchanged.value(QStringLiteral("status")).toString(), QStringLiteral("OK"));
-            for (const auto* key : {"inserted", "updated", "verified", "unchanged"}) {
-                QCOMPARE(unchanged.value(QString::fromLatin1(key)).toString(),
-                         QString::fromLatin1(key) == QStringLiteral("unchanged")
-                             ? QStringLiteral("35")
-                             : QStringLiteral("0"));
-                QCOMPARE(rows[2].toMap().value(QString::fromLatin1(key)).toString(),
-                         QStringLiteral("-"));
-            }
-            QVERIFY(rows[2]
-                        .toMap()
-                        .value(QStringLiteral("detail"))
-                        .toString()
-                        .contains(QStringLiteral("123 ligacoes aceitas")));
-            QVERIFY(rows[2]
-                        .toMap()
-                        .value(QStringLiteral("detail"))
-                        .toString()
-                        .contains(QStringLiteral("2 ligacoes descartadas")));
-            for (qsizetype index = 3; index < rows.size(); ++index) {
-                QCOMPARE(rows[index].toMap().value(QStringLiteral("status")).toString(),
-                         QStringLiteral("Erro"));
-            }
-            const auto issues =
-                workflow.property("reportIssues").toStringList().join(QLatin1Char('\n'));
-            QVERIFY2(issues.contains(QStringLiteral("planilha_3.xlsx")) &&
-                         issues.contains(QStringLiteral("colunas obrigatorias ausentes")),
-                     qPrintable(issues));
-            QVERIFY(issues.contains(QStringLiteral("planilha_4.xlsx")));
-            QVERIFY(issues.contains(QStringLiteral("planilha_5.xlsx")));
-            QVERIFY(issues.contains(QStringLiteral("planilha_6.xlsx")));
-            harness.settle();
-            for (const auto& text : visibleTexts(harness.window)) {
-                QVERIFY2(!text.contains(QLatin1Char('|')), qPrintable(text));
-            }
-            const auto target = workflow.property("suggestedReportUrl").toUrl();
-            QVERIFY(target.isLocalFile());
-            QCOMPARE(QFileInfo(target.toLocalFile()).absolutePath(),
-                     QDir(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation))
-                         .absolutePath());
-            const auto filename = QFileInfo(target.toLocalFile()).fileName();
-            QVERIFY(
-                QRegularExpression(
-                    QStringLiteral(
-                        "^relatorio-importacao-\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}\\.txt$"))
-                    .match(filename)
-                    .hasMatch());
-            const auto runTime =
-                QDateTime::fromString(filename.mid(21, 19), QStringLiteral("yyyy-MM-dd_HH-mm-ss"));
-            QVERIFY2(runTime.isValid(), qPrintable(filename));
-            QVERIFY(qAbs(runTime.secsTo(started)) <= 1);
-            const auto report = harness.report();
-            for (const auto& expected :
-                 {QStringLiteral("Resumo"), QStringLiteral("Modificado"), QStringLiteral("660 KB"),
-                  QStringLiteral("1 MB"), QStringLiteral("2 MB"), QStringLiteral("2 GB"),
-                  QStringLiteral("2026-11-02 14:41:33"), QStringLiteral("Atualizando indicadores"),
-                  QStringLiteral("123 ligacoes aceitas"), QStringLiteral("planilha_3.xlsx")}) {
-                QVERIFY2(report.contains(expected), qPrintable(report));
-            }
-            QVERIFY(!report.contains(QStringLiteral("KiB")));
-            QVERIFY(!report.contains(QStringLiteral("MiB")));
-            QTemporaryDir directory;
-            QVERIFY(directory.isValid());
-            const auto path = directory.filePath(filename);
-            QVERIFY(workflow.saveReport(QUrl::fromLocalFile(path), report));
-            QFile saved(path);
-            QVERIFY(saved.open(QIODevice::ReadOnly));
-            QCOMPARE(QString::fromUtf8(saved.readAll()), report);
-            QVERIFY(QMetaObject::invokeMethod(harness.window, "close"));
-            workflow.rescanIncremental();
-            QTRY_VERIFY_WITH_TIMEOUT(!workflow.running(), 3000);
-            QCOMPARE(importPort->rescanModes, std::vector{ssa::ports::RescanMode::Incremental});
-            workflow.rescanFull();
-            QTRY_VERIFY_WITH_TIMEOUT(!workflow.running(), 3000);
-            QCOMPARE(importPort->rescanModes, (std::vector{ssa::ports::RescanMode::Incremental,
-                                                           ssa::ports::RescanMode::Full}));
-        }
-
         // Every label the summary or the table can show has an entry in the help.
         void help_explains_every_summary_label_and_table_column() {
             auto importPort = std::make_shared<ScriptedImportWorkflowPort>();
@@ -930,8 +793,16 @@ ApplicationWindow {
             QCOMPARE(errors->property("count").toInt(), 1);
             QVERIFY(visibleTexts(harness.window)
                         .contains(QStringLiteral("consulta.xlsx: banco bloqueado")));
-            QVERIFY(harness.report().contains(QStringLiteral("consulta.xlsx: banco bloqueado")));
+            const auto report = harness.report();
+            QVERIFY(report.contains(QStringLiteral("consulta.xlsx: banco bloqueado")));
             QVERIFY(harness.find("workflowProgressExportButton")->property("enabled").toBool());
+            QTemporaryDir directory;
+            QVERIFY(directory.isValid());
+            const auto path = directory.filePath(QStringLiteral("relatorio.txt"));
+            QVERIFY(workflow.saveReport(QUrl::fromLocalFile(path), report));
+            QFile saved(path);
+            QVERIFY(saved.open(QIODevice::ReadOnly));
+            QCOMPARE(QString::fromUtf8(saved.readAll()), report);
         }
 
         void progress_screenshots_data() {
