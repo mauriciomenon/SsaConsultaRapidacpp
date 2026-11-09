@@ -215,6 +215,7 @@ namespace ssa::infra::importing {
             std::vector<domain::SsaEventRecord> events;
             domain::SsaSourceValueSet sourceValues; // written only when the workbook is accepted
             std::size_t validRows{0};
+            std::chrono::steady_clock::duration mapTime{}; // P59: mapper share of the read
         };
 
         void readChunkedWorkbook(const StagedImportFile& file, const std::size_t rowsPerChunk,
@@ -268,8 +269,10 @@ namespace ssa::infra::importing {
                     } else {
                         table.headerRow = headerRow;
                     }
+                    const auto mapStarted = std::chrono::steady_clock::now();
                     auto worksheetBatch = SsaSpreadsheetMapper::map(
                         std::move(table), *metadata, stopToken, {}, &events, &sourceValues);
+                    result.mapTime += std::chrono::steady_clock::now() - mapStarted;
                     if (worksheetBatch.mappingStatus ==
                         SpreadsheetMappingStatus::HeaderNotRecognized) {
                         ignoredWorksheet = true;
@@ -1652,6 +1655,11 @@ namespace ssa::infra::importing {
         // loop ends, or when an early result is built (which copies the summary).
         ports::ImportFileResult* timedFile = nullptr;
         auto timedFileStarted = std::chrono::steady_clock::now();
+        // P59: wall time of each import phase of this run, logged once after the write.
+        std::chrono::steady_clock::duration readTime{};
+        std::chrono::steady_clock::duration mapTime{};
+        std::chrono::steady_clock::duration sourceValuesTime{};
+        std::chrono::steady_clock::duration groupTime{};
         const auto closeFileDuration = [&timedFile, &timedFileStarted] {
             if (timedFile != nullptr) {
                 timedFile->duration = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -1893,9 +1901,12 @@ namespace ssa::infra::importing {
                     }
                 } else {
                     hasChunkedWorkbookResult = true;
+                    const auto readStarted = std::chrono::steady_clock::now();
                     readChunkedWorkbook(file, execution.rowsPerChunk, stopToken,
                                         chunkedWorkbookResult,
                                         synchronization_.afterFirstSourceChunkRead);
+                    readTime += std::chrono::steady_clock::now() - readStarted;
+                    mapTime += chunkedWorkbookResult.mapTime;
                     applyChunkedWorkbookResult();
                 }
             } catch (const SourceReadDeferred& error) {
@@ -2104,8 +2115,12 @@ namespace ssa::infra::importing {
                 try {
                     // Before the run keeps anything of this file: a failure here rolls back
                     // the file savepoint and leaves nothing of the file in memory or database.
+                    const auto sourceValuesStarted = std::chrono::steady_clock::now();
                     writeSession->writeSourceValues(fileSourceValues);
+                    const auto groupStarted = std::chrono::steady_clock::now();
+                    sourceValuesTime += groupStarted - sourceValuesStarted;
                     runRows.add(std::move(batch), file.summaryIndex, stopToken);
+                    groupTime += std::chrono::steady_clock::now() - groupStarted;
                     for (auto& event : chunkedWorkbookResult.events) {
                         runEvents.add(std::move(event));
                     }
@@ -2203,8 +2218,11 @@ namespace ssa::infra::importing {
                                progress->rescan ? 81 : -1, "Gravando SSAs consolidadas");
             }
             SsaImportBatchWriteSummary runWrite;
+            const auto resolveStarted = std::chrono::steady_clock::now();
+            auto writeStarted = resolveStarted;
             {
                 const auto resolved = runRows.resolve(stopToken);
+                writeStarted = std::chrono::steady_clock::now();
                 runWrite = writeSession->write(resolved, pendingOutcomes.size(), 0);
                 if (winningSources != nullptr) {
                     winningSources->reserve(resolved.rows.size());
@@ -2214,7 +2232,9 @@ namespace ssa::infra::importing {
                     }
                 }
             }
+            const auto eventsStarted = std::chrono::steady_clock::now();
             writeSession->writeEventRecords(runEvents);
+            const auto eventsFinished = std::chrono::steady_clock::now();
             for (const auto& [source, counts] : runWrite.bySource) {
                 auto& fileResult = importSummary.files[source];
                 fileResult.inserts = counts.rowsInserted;
@@ -2241,9 +2261,22 @@ namespace ssa::infra::importing {
                                ports::WorkflowProgressLevel::Information, currentFile,
                                progress->rescan ? 82 : -1, "Atualizando indicadores");
             }
+            const auto analyticsStarted = std::chrono::steady_clock::now();
             const auto writeSummary = writeSession->finishWithAnalytics(
                 observedIsoYear * domain::kYearWeekMultiplier + observedIsoWeek,
                 observedDate.toString(Qt::ISODate).toStdString());
+            const auto ms = [](const std::chrono::steady_clock::duration duration) {
+                return std::chrono::duration_cast<std::chrono::milliseconds>(duration).count();
+            };
+            qInfo().noquote() << "Import phases ms: files=" << files.files.size()
+                              << "read=" << ms(readTime - mapTime) << "map=" << ms(mapTime)
+                              << "source_values=" << ms(sourceValuesTime)
+                              << "group=" << ms(groupTime)
+                              << "resolve=" << ms(writeStarted - resolveStarted)
+                              << "write=" << ms(eventsStarted - writeStarted)
+                              << "events=" << ms(eventsFinished - eventsStarted)
+                              << "analytics_commit="
+                              << ms(std::chrono::steady_clock::now() - analyticsStarted);
             totalSummary.rowsWritten = writeSummary.rowsWritten;
             totalSummary.rowsInserted = writeSummary.rowsInserted;
             totalSummary.rowsUpdated = writeSummary.rowsUpdated;
