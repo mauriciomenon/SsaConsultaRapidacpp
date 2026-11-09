@@ -26,6 +26,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Alterado
 
+- Importacao registra no log (nivel info) o tempo de cada fase da importacao (leitura,
+  mapeamento, valores de origem, agrupamento, gravacao) e fica 3 a 5% mais rapida: o texto
+  sem acento dos eventos deixa de passar pela conversao Unicode; o banco gerado e o mesmo.
 - Importacao: uma contagem com numero que nao e inteiro (ex. "2.5") em Reprogramacoes, Total de
   Reprogramacoes ou Numero de Desvios nao recusa mais a planilha nem trava a releitura completa:
   fica vazia, o texto da planilha e guardado nos valores originais e a importacao mostra um aviso
