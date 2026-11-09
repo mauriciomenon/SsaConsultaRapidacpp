@@ -231,6 +231,8 @@ Equal snapshots and repeated rows:
   readable and one damaged workbook picked, the run is `Failed`, the damaged file
   is `Failed`, and the readable file is still `Applied` and written (observed
   behavior; unlike case 3 of the rescan, the other file is not "lote revertido").
+  Owner decision 2026-11-09: this is the wanted behavior; the readable workbook is
+  written and the damaged one is reported `Failed`.
 - Public workflow status includes `NoChanges`. Per-file status is `Applied`,
   `NoChanges`, `NoValidRows`, `Rejected`, `Failed`, or `Canceled`.
 - `ImportSummary` reconciles discovered, accepted, rejected, pending,

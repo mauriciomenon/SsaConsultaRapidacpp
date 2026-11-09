@@ -55,6 +55,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Releitura que nao consegue publicar o banco (outro programa com o banco aberto para
+  escrita, cancelamento) devolve tambem o arquivo de analytics anterior: os graficos nao ficam
+  com numeros de uma releitura que nao entrou no banco.
+- Importacao nao apaga uma planilha nova colocada no lugar de uma duplicata ja arquivada no
+  instante da limpeza (Windows: conferido no proprio arquivo que seria apagado).
 - Importacao de mais de 64 arquivos com varias planilhas "SSAs Derivadas e Relacionadas" nao
   desativa mais as ligacoes trazidas pelas planilhas de um lote anterior: todas sao lidas
   juntas, depois de gravadas todas as SSAs da importacao.
