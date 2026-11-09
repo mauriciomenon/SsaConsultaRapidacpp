@@ -371,6 +371,8 @@ namespace ssa::presentation {
             return;
         }
         if (trimmed == selectedSsa_) {
+            // A relation click may have moved the index before this reload; point it back.
+            setCurrentRelationIndex(currentRelationIndexFor(relations_, selectedSsa_));
             discardPendingRecordLoad();
             return;
         }

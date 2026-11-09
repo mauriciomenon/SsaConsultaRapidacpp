@@ -168,6 +168,35 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(preferences->saveCount(), 1, 1000);
         }
 
+        void throwing_snapshot_provider_still_saves_the_snapshot_queued_before_it() {
+            auto preferences = std::make_shared<BlockingPreferencesStore>();
+            ssa::presentation::UserPreferencesCoordinator coordinator(preferences);
+            QSignalSpy failed(&coordinator,
+                              &ssa::presentation::UserPreferencesCoordinator::saveFailed);
+            ssa::ports::UserPreferencesSnapshot first;
+            first.density = "first";
+            ssa::ports::UserPreferencesSnapshot queued;
+            queued.density = "queued";
+
+            coordinator.saveNowOrSchedule(first);
+            QVERIFY(preferences->waitForFirstSave(std::chrono::seconds{1}));
+            coordinator.saveNowOrSchedule(queued);
+            coordinator.scheduleSave([]() -> ssa::ports::UserPreferencesSnapshot {
+                throw std::runtime_error("snapshot failed");
+            });
+            // The 500 ms debounce fires while the first save runs, so only the save-finished
+            // flush is left to pick up the queued snapshot.
+            QTest::qWait(700);
+            QTest::ignoreMessage(
+                QtWarningMsg,
+                QRegularExpression("UserPreferencesCoordinator::flushPendingSave snapshot.*"));
+            preferences->releaseFirstSave();
+
+            QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 1500);
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->savedDensities(),
+                                      std::vector<std::string>({"first", "queued"}), 1500);
+        }
+
         void main_view_model_graceful_shutdown_flushes_latest_snapshot() {
             auto repository = std::make_shared<FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);

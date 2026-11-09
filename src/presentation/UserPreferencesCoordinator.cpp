@@ -148,19 +148,18 @@ namespace ssa::presentation {
         if (snapshotProvider_) {
             const auto provider = std::move(snapshotProvider_);
             snapshotProvider_ = nullptr;
+            // A failed provider still lets an earlier queued snapshot be saved below.
             try {
                 pendingSnapshot_ = provider();
+                hasPendingSnapshot_ = true;
             } catch (const std::exception& error) {
                 qWarning() << "UserPreferencesCoordinator::flushPendingSave snapshot"
                            << error.what();
                 emit saveFailed(QStringLiteral("Falha ao preparar preferencias"));
-                return;
             } catch (...) {
                 qWarning() << "UserPreferencesCoordinator::flushPendingSave snapshot unknown error";
                 emit saveFailed(QStringLiteral("Falha interna ao preparar preferencias"));
-                return;
             }
-            hasPendingSnapshot_ = true;
         }
         if (!hasPendingSnapshot_) {
             return;
