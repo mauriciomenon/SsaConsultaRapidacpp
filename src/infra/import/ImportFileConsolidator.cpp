@@ -229,11 +229,32 @@ namespace ssa::infra::importing {
             return sourceHandle;
         }
 
+        // `expectedFile` is the "volume:index" part of the planned identity (empty = no check).
+        // P63: it is checked on the very handle that deletes, so a workbook swapped in at the
+        // path after the identity check is never removed.
         bool removeAnchored(const DirectoryHandle& sourceDirectory,
-                            const std::filesystem::path& source, std::error_code& error) {
+                            const std::filesystem::path& source,
+                            const std::string_view expectedFile, std::error_code& error) {
             const HANDLE sourceHandle = openAnchoredSource(sourceDirectory, source, error);
             if (sourceHandle == INVALID_HANDLE_VALUE) {
                 return false;
+            }
+            if (!expectedFile.empty()) {
+                BY_HANDLE_FILE_INFORMATION information{};
+                if (GetFileInformationByHandle(sourceHandle, &information) == 0) {
+                    error = {static_cast<int>(GetLastError()), std::system_category()};
+                    CloseHandle(sourceHandle);
+                    return false;
+                }
+                const auto index = (static_cast<std::uint64_t>(information.nFileIndexHigh) << 32) |
+                                   information.nFileIndexLow;
+                if (std::to_string(information.dwVolumeSerialNumber) + ':' +
+                        std::to_string(index) !=
+                    expectedFile) {
+                    error = std::make_error_code(std::errc::operation_not_permitted);
+                    CloseHandle(sourceHandle);
+                    return false;
+                }
             }
             FILE_DISPOSITION_INFO disposition{TRUE};
             const bool removed = SetFileInformationByHandle(sourceHandle, FileDispositionInfo,
@@ -368,8 +389,25 @@ namespace ssa::infra::importing {
             return DirectoryEntryState::Error;
         }
 
+        // shortcut: POSIX cannot unlink by descriptor, so the "device:inode" check right before
+        // unlinkat narrows the P63 window without closing it; Windows deletes by handle.
         bool removeAnchored(const DirectoryHandle& sourceDirectory,
-                            const std::filesystem::path& source, std::error_code& error) {
+                            const std::filesystem::path& source,
+                            const std::string_view expectedFile, std::error_code& error) {
+            if (!expectedFile.empty()) {
+                struct stat status{};
+                if (fstatat(sourceDirectory.native(), source.filename().c_str(), &status,
+                            AT_SYMLINK_NOFOLLOW) != 0) {
+                    error = {errno, std::generic_category()};
+                    return false;
+                }
+                if (std::to_string(static_cast<std::uintmax_t>(status.st_dev)) + ':' +
+                        std::to_string(static_cast<std::uintmax_t>(status.st_ino)) !=
+                    expectedFile) {
+                    error = std::make_error_code(std::errc::operation_not_permitted);
+                    return false;
+                }
+            }
             if (unlinkat(sourceDirectory.native(), source.filename().c_str(), 0) == 0) {
                 error.clear();
                 return true;
@@ -815,8 +853,11 @@ namespace ssa::infra::importing {
                     std::error_code archivedError;
                     const auto archived = inspectFileIdentity(move.destination, archivedError);
                     std::error_code removeError;
+                    // The identity is "<file>@<modified time>"; the handle check uses <file>.
+                    const auto expectedFile = std::string_view{move.sourceIdentity}.substr(
+                        0, move.sourceIdentity.find('@'));
                     if (!archived || archived->value != move.archivedIdentity ||
-                        !removeAnchored(inputHandle, move.source, removeError)) {
+                        !removeAnchored(inputHandle, move.source, expectedFile, removeError)) {
                         result.error = !archived ? "cannot inspect archived consolidation copy: " +
                                                        archivedError.message()
                                        : removeError
