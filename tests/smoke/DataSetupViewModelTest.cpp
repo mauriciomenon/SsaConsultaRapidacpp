@@ -92,12 +92,6 @@ namespace {
             lastTargets = targets;
             launchThread = QThread::currentThread();
             ++configuredCalls;
-            if (throwOnLaunch == 1) {
-                throw std::runtime_error("launcher failed");
-            }
-            if (throwOnLaunch == 2) {
-                throw 42;
-            }
             if (configuredCalls == 1 && firstConfiguredResult) {
                 return *firstConfiguredResult;
             }
@@ -108,7 +102,6 @@ namespace {
         QThread* launchThread = nullptr;
         int databaseCalls = 0;
         int configuredCalls = 0;
-        int throwOnLaunch = 0;
         std::optional<ssa::ports::ApplicationLaunchResult> firstConfiguredResult;
         ssa::ports::ApplicationLaunchResult result{true, {}};
     };

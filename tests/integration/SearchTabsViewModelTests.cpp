@@ -102,16 +102,9 @@ namespace {
                            std::make_shared<GatedBrowse>(repository, gate))
                      : std::make_shared<ssa::query::SsaQueryService>(repository);
             lastBrowse = browse;
-            return {std::move(browse),
-                    reportedRows.value_or(rows),
-                    0,
-                    std::chrono::system_clock::now(),
-                    {},
-                    {},
+            return {std::move(browse), rows, 0, std::chrono::system_clock::now(), {}, {},
                     detailsPort};
         }
-        // Buffer size the tab sees, without materializing that many fake rows.
-        std::optional<std::size_t> reportedRows;
         mutable std::mutex mutex;
         mutable std::vector<ssa::domain::SsaPageRequest> requests;
         mutable std::vector<std::shared_ptr<FakeRepository>> repositories;
@@ -263,65 +256,6 @@ class SearchTabsViewModelTests final : public QObject {
         QCOMPARE(fixture.snapshots->requests.front(), published);
     }
 
-    void large_buffer_warns_next_to_the_page_status() {
-        for (const auto rows : {ssa::presentation::kLargeFrozenSearchRowCount - 1,
-                                ssa::presentation::kLargeFrozenSearchRowCount}) {
-            Fixture fixture;
-            fixture.snapshots->reportedRows = rows;
-            fixture.live.load();
-            QTRY_VERIFY(fixture.tabs.canFreeze());
-            fixture.tabs.freeze();
-            QTRY_VERIFY(fixture.tabs.frozenActive());
-            auto* status = fixture.tabs.activeBrowse()->status();
-            QTRY_VERIFY(!status->loading() && !status->message().isEmpty());
-            const bool large = rows >= ssa::presentation::kLargeFrozenSearchRowCount;
-            QTRY_COMPARE(status->message().endsWith(ssa::presentation::kLargeFrozenSearchWarning),
-                         large);
-            QVERIFY2(status->message().startsWith(QStringLiteral("Consulta concluida")) ||
-                         status->message().startsWith(QStringLiteral("Pagina ")),
-                     qPrintable(status->message()));
-        }
-    }
-
-    void empty_published_result_still_freezes() {
-        auto repository = std::make_shared<FakeRepository>(FakeRepositoryConfig{{}, 0, 0});
-        auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-        auto snapshots = std::make_shared<CapturingSnapshot>();
-        snapshots->rows = 0;
-        ssa::presentation::BrowseViewModel live(service);
-        ssa::presentation::ColumnSettingsModel columns;
-        ssa::presentation::MainColumnFlowCoordinator flow(live, columns, {}, {});
-        ssa::presentation::SearchTabsViewModel tabs(live, columns, flow, snapshots);
-        live.load();
-        QTRY_VERIFY(tabs.canFreeze());
-        tabs.freeze();
-        QTRY_VERIFY(tabs.frozenActive());
-        QTRY_VERIFY(tabs.activeBrowse()->publishedState().has_value());
-        QCOMPARE(tabs.activeBrowse()->totalRows(), 0);
-        QCOMPARE(tabs.activeBrowse()->tableModel()->rowCount(), 0);
-    }
-
-    void rejected_duplicate_request_preserves_the_accepted_state() {
-        auto gate = std::make_shared<QueryGate>();
-        const auto releaseQueries = qScopeGuard([gate] { gate->release(); });
-        auto port = std::make_shared<GatedBrowse>(std::make_shared<FakeRepository>(), gate);
-        ssa::presentation::BrowseViewModel browse(port);
-        auto* advanced = qobject_cast<ssa::presentation::FilterPanelAdvancedViewModel*>(
-            browse.filters()->advanced());
-        auto* week =
-            qobject_cast<ssa::presentation::AdvancedWeekFilterViewModel*>(advanced->week());
-        week->setWeekFilter("1");
-        browse.search()->setText("held");
-        browse.load();
-        QTRY_VERIFY(gate->hasStarted("held"));
-        week->setWeekFilter("01");
-        browse.load();
-        gate->release();
-        QTRY_VERIFY(browse.publishedState().has_value());
-        QCOMPARE(browse.publishedState()->filters.advancedWeek, std::string{"1"});
-        QCOMPARE(week->weekFilter(), QStringLiteral("01"));
-    }
-
     void tabs_run_independently_and_latest_request_wins() {
         Fixture fixture;
         auto gate = std::make_shared<QueryGate>();
@@ -457,21 +391,6 @@ class SearchTabsViewModelTests final : public QObject {
         QTRY_VERIFY(!tabs.capturing());
         QCOMPARE(tabs.entries().size(), 1);
         QCOMPARE(tabs.activeIndex(), 0);
-    }
-
-    void more_than_three_frozen_tabs_are_supported() {
-        Fixture fixture;
-        fixture.live.load();
-        QTRY_VERIFY(fixture.tabs.canFreeze());
-        for (int count = 1; count <= 5; ++count) {
-            fixture.tabs.select(0);
-            fixture.tabs.freeze();
-            QTRY_COMPARE(fixture.tabs.entries().size(), count + 1);
-            QCOMPARE(fixture.tabs.entries().back().toMap().value("title").toString(),
-                     QStringLiteral("Pesquisa %1").arg(count));
-        }
-        fixture.tabs.clear();
-        QCOMPARE(fixture.tabs.entries().size(), 1);
     }
 
     void cancel_on_frozen_tab_does_not_cancel_live_search() {

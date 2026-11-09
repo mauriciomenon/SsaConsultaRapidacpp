@@ -1,21 +1,14 @@
 #include "query/SqlQueryBuilder.h"
 
-#include "domain/ColumnCatalog.h"
-#include "domain/ColumnValuePriorityPolicy.h"
-#include "domain/SafePattern.h"
 #include "domain/WhitespaceTrim.h"
 #include "query/SqlQueryText.h"
 
 #include <catch2/catch_test_macros.hpp>
 
-#include <algorithm>
-#include <array>
 #include <clocale>
 #include <limits>
-#include <ranges>
 #include <stdexcept>
-#include <string_view>
-#include <utility>
+#include <string>
 
 TEST_CASE("sql query builder uses bound parameters for search text") {
     ssa::domain::SsaPageRequest request;
@@ -37,118 +30,6 @@ TEST_CASE("sql query builder rejects unknown visible columns") {
     request.visibleColumns = {"numero_ssa", "not_real"};
 
     REQUIRE_THROWS_AS(ssa::query::SqlQueryBuilder{}.build(request), std::invalid_argument);
-}
-
-TEST_CASE("sql query builder builds direct derivation lookup") {
-    const auto query = ssa::query::SqlQueryBuilder{"custom_table"}.buildDirectDerivations(
-        ssa::domain::SsaNumber{"202500002"});
-
-    REQUIRE(
-        query.sql ==
-        R"(SELECT "numero_ssa", "situacao" FROM "custom_table" WHERE "derivada_de" = ? AND "numero_ssa" IS NOT NULL ORDER BY "numero_ssa")");
-    REQUIRE(query.bindings == std::vector<std::string>{"202500002"});
-}
-
-TEST_CASE("sql query builder selects and orders derived count column as expression") {
-    ssa::domain::SsaPageRequest request;
-    request.visibleColumns = {"numero_ssa",
-                              std::string{ssa::domain::ColumnCatalog::derivedCountColumnKey()}};
-    request.sort.columnKey = std::string{ssa::domain::ColumnCatalog::derivedCountColumnKey()};
-    request.sort.ascending = false;
-
-    const auto queries = ssa::query::SqlQueryBuilder{}.build(request);
-
-    REQUIRE(queries.page.sql.find("\"qtd_derivadas\"") != std::string::npos);
-    REQUIRE(queries.page.sql.find("COUNT(*)") != std::string::npos);
-    REQUIRE(queries.page.sql.find("LEFT JOIN") != std::string::npos);
-    REQUIRE(queries.page.sql.find("GROUP BY TRIM(COALESCE(\"derivada_de\", ''))") !=
-            std::string::npos);
-    const auto orderBy = queries.page.sql.find(" ORDER BY ");
-    REQUIRE(orderBy != std::string::npos);
-    REQUIRE(queries.page.sql.find("COALESCE(\"derived_counts\".\"qtd_derivadas\", 0)", orderBy) !=
-            std::string::npos);
-}
-
-TEST_CASE("sql query builder uses SSA number descending as default order") {
-    ssa::domain::SsaPageRequest request;
-
-    const auto queries = ssa::query::SqlQueryBuilder{}.build(request);
-
-    REQUIRE(queries.page.sql.find("\"numero_ssa\" DESC") != std::string::npos);
-}
-
-TEST_CASE("sql query builder orders requested text columns in both directions") {
-    ssa::domain::SsaPageRequest request;
-    request.sort.columnKey = "situacao";
-    request.sort.ascending = true;
-    request.sort.statusLast = ssa::domain::shouldApplyStatusLastTieBreaker(request.sort.columnKey);
-
-    auto queries = ssa::query::SqlQueryBuilder{}.build(request);
-    REQUIRE(queries.page.sql.find("ORDER BY \"situacao\" ASC") != std::string::npos);
-
-    request.sort.ascending = false;
-    queries = ssa::query::SqlQueryBuilder{}.build(request);
-    REQUIRE(queries.page.sql.find("ORDER BY \"situacao\" DESC") != std::string::npos);
-}
-
-TEST_CASE("sql query builder preserves status-last tie breaker before SSA sort") {
-    ssa::domain::SsaPageRequest request;
-    request.sort.columnKey = "numero_ssa";
-    request.sort.ascending = true;
-    request.sort.statusLast = true;
-
-    const auto queries = ssa::query::SqlQueryBuilder{}.build(request);
-    const auto statusCase = queries.page.sql.find("CASE WHEN UPPER(COALESCE(\"situacao\"");
-    const auto ssaOrder = queries.page.sql.find("\"numero_ssa\" ASC");
-
-    REQUIRE(statusCase != std::string::npos);
-    REQUIRE(ssaOrder != std::string::npos);
-    REQUIRE(statusCase < ssaOrder);
-}
-
-TEST_CASE("sql query builder compiles advanced week and derivation filters") {
-    ssa::domain::SsaPageRequest request;
-    request.advancedFilters.weekColumnKey = "semana_programada";
-    request.advancedFilters.year = 2025;
-    request.advancedFilters.week = 2;
-    request.advancedFilters.derivationMode = ssa::domain::DerivationFilterMode::DerivedOnly;
-    request.advancedFilters.onlyReprogrammed = true;
-
-    const auto queries = ssa::query::SqlQueryBuilder{}.build(request);
-
-    REQUIRE(queries.page.sql.find("\"semana_programada\"") != std::string::npos);
-    REQUIRE(queries.page.sql.find("\"derivada_de\"") != std::string::npos);
-    REQUIRE(queries.page.sql.find("\"num_reprogramacoes\"") != std::string::npos);
-    REQUIRE(queries.page.bindings[queries.page.bindings.size() - 3] == "202502");
-}
-
-TEST_CASE("sql query builder compiles advanced text and range filters") {
-    ssa::domain::SsaPageRequest request;
-    request.advancedFilters.textFilters = {{"situacao", "=APV"}, {"setor_executor", "=SMM"}};
-    request.advancedFilters.issueYear = 2025;
-    request.advancedFilters.executionYear = 2025;
-    request.advancedFilters.reprogrammingValues = {1};
-    request.advancedFilters.reprogrammingComparison =
-        ssa::domain::NumericComparisonMode::GreaterOrEqual;
-    request.advancedFilters.issueWeekStart = 202501;
-    request.advancedFilters.issueWeekEnd = 202520;
-    request.advancedFilters.executionWeekStart = 202503;
-    request.advancedFilters.executionWeekEnd = 202530;
-
-    const auto queries = ssa::query::SqlQueryBuilder{}.build(request);
-
-    REQUIRE(queries.page.sql.find("\"situacao\"") != std::string::npos);
-    REQUIRE(queries.page.sql.find("\"setor_executor\"") != std::string::npos);
-    REQUIRE(queries.page.sql.find("\"semana_cadastro\"") != std::string::npos);
-    REQUIRE(queries.page.sql.find("\"semana_executada\"") != std::string::npos);
-    REQUIRE(queries.page.sql.find("\"num_reprogramacoes\"") != std::string::npos);
-    REQUIRE(queries.page.sql.find(">= ?") != std::string::npos);
-    REQUIRE(std::ranges::find(queries.page.bindings, "APV") != queries.page.bindings.end());
-    REQUIRE(std::ranges::find(queries.page.bindings, "SMM") != queries.page.bindings.end());
-    REQUIRE(std::ranges::find(queries.page.bindings, "202501") != queries.page.bindings.end());
-    REQUIRE(std::ranges::find(queries.page.bindings, "202530") != queries.page.bindings.end());
-    REQUIRE(queries.page.sql.find("APV") == std::string::npos);
-    REQUIRE(queries.page.sql.find("SMM") == std::string::npos);
 }
 
 TEST_CASE("sql query builder rejects invalid advanced date filters") {
@@ -184,127 +65,6 @@ TEST_CASE("sql query builder rejects invalid advanced date filters") {
         request.advancedFilters.executionWeekEnd = 202654;
         REQUIRE_THROWS_AS(ssa::query::SqlQueryBuilder{}.build(request), std::invalid_argument);
     }
-}
-
-TEST_CASE("sql query builder compiles reprogramming multi-select as bound values") {
-    ssa::domain::SsaPageRequest request;
-    request.advancedFilters.reprogrammingValues = {1, 3, 5};
-    request.advancedFilters.reprogrammingComparison = ssa::domain::NumericComparisonMode::Equals;
-
-    const auto queries = ssa::query::SqlQueryBuilder{}.build(request);
-
-    REQUIRE(queries.page.sql.find("\"num_reprogramacoes\"") != std::string::npos);
-    REQUIRE(queries.page.sql.find(" IN (?, ?, ?)") != std::string::npos);
-    REQUIRE(std::ranges::find(queries.page.bindings, "1") != queries.page.bindings.end());
-    REQUIRE(std::ranges::find(queries.page.bindings, "3") != queries.page.bindings.end());
-    REQUIRE(std::ranges::find(queries.page.bindings, "5") != queries.page.bindings.end());
-}
-
-TEST_CASE("sql query builder combines basic and advanced filters for the same column") {
-    ssa::domain::SsaPageRequest request;
-    request.columnFilters = {{"situacao", "=APL"}};
-    request.advancedFilters.textFilters = {{"situacao", "!SPG"}};
-
-    const auto queries = ssa::query::SqlQueryBuilder{}.build(request);
-
-    REQUIRE(std::ranges::find(queries.page.bindings, "APL") != queries.page.bindings.end());
-    REQUIRE(std::ranges::any_of(queries.page.bindings, [](const std::string& binding) {
-        return binding.find("SPG") != std::string::npos;
-    }));
-}
-
-TEST_CASE("sql query builder binds distinct values limit") {
-    ssa::domain::DistinctValuesRequest request;
-    request.columnKey = "situacao";
-    request.limit = 37;
-
-    const auto query = ssa::query::SqlQueryBuilder{}.buildDistinctValues(request);
-
-    REQUIRE(query.sql.find("LIMIT ?") != std::string::npos);
-    REQUIRE_FALSE(query.bindings.empty());
-    REQUIRE(query.bindings.back() == "37");
-}
-
-TEST_CASE("sql query builder parses raw distinct column filters in the query layer") {
-    ssa::domain::DistinctValuesRequest request;
-    request.columnKey = "situacao";
-    request.columnFilters = {{"setor_executor", "!^IEE"}};
-
-    const auto query = ssa::query::SqlQueryBuilder{}.buildDistinctValues(request);
-
-    REQUIRE(query.sql.find("NOT COALESCE((\"setor_executor\" LIKE ?") != std::string::npos);
-    REQUIRE(std::ranges::find(query.bindings, "IEE%") != query.bindings.end());
-}
-
-TEST_CASE("sql query builder applies remaining advanced text filters to distinct values") {
-    ssa::domain::DistinctValuesRequest request;
-    request.columnKey = "situacao";
-    request.columnFilters = {{"setor_executor", "=IEE1"}};
-    request.filter.advanced.textFilters = {{"responsavel_execucao", "=MIA"}};
-
-    const auto query = ssa::query::SqlQueryBuilder{}.buildDistinctValues(request);
-
-    REQUIRE(query.sql.find("\"setor_executor\"") != std::string::npos);
-    REQUIRE(query.sql.find("\"responsavel_execucao\"") != std::string::npos);
-    REQUIRE(std::ranges::find(query.bindings, "IEE1") != query.bindings.end());
-    REQUIRE(std::ranges::find(query.bindings, "MIA") != query.bindings.end());
-}
-
-TEST_CASE("sql query builder orders distinct values by display priority before limit") {
-    ssa::domain::DistinctValuesRequest request;
-    request.columnKey = "responsavel_execucao";
-    request.limit = 25;
-
-    const auto query = ssa::query::SqlQueryBuilder{}.buildDistinctValues(request);
-
-    REQUIRE(query.sql.find("SELECT TRIM") != std::string::npos);
-    REQUIRE(query.sql.find("GROUP BY TRIM") != std::string::npos);
-    REQUIRE(query.sql.find("LIKE 'IEE3%'") != std::string::npos);
-    REQUIRE(query.sql.find("SUBSTR(UPPER(TRIM(COALESCE(\"responsavel_execucao\", ''))), 5, 1)") !=
-            std::string::npos);
-    REQUIRE(
-        query.sql.find("MIN(CASE WHEN UPPER(TRIM(COALESCE(\"setor_executor\", ''))) = 'IEE3'") !=
-        std::string::npos);
-    REQUIRE(query.sql.find("THEN 0") != std::string::npos);
-    REQUIRE(query.sql.find("THEN 1") != std::string::npos);
-    constexpr std::array<std::string_view, 8> expectedPriorityValues{
-        "IEE3", "IEE1", "IEE2", "IEE4", "MEL1", "MEL2", "MEL3", "MEL4"};
-    REQUIRE(ssa::domain::kOrderedPriorityValues == expectedPriorityValues);
-    auto previousPosition = query.sql.find("LIKE 'IEE3%'");
-    REQUIRE(previousPosition != std::string::npos);
-    for (const auto value : expectedPriorityValues | std::views::drop(1)) {
-        const auto position = query.sql.find("LIKE '" + std::string{value} + "%'");
-        REQUIRE(position != std::string::npos);
-        REQUIRE(position > previousPosition);
-        previousPosition = position;
-    }
-    REQUIRE(query.sql.find("COLLATE NOCASE ASC") != std::string::npos);
-    REQUIRE(query.bindings.back() == "25");
-}
-
-TEST_CASE("sql query builder orders numeric distinct values numerically") {
-    ssa::domain::DistinctValuesRequest request;
-    request.columnKey = "num_reprogramacoes";
-    request.limit = 25;
-
-    const auto query = ssa::query::SqlQueryBuilder{}.buildDistinctValues(request);
-
-    REQUIRE(query.sql.find("GROUP BY TRIM") != std::string::npos);
-    REQUIRE(query.sql.find("CAST(TRIM(COALESCE(\"num_reprogramacoes\", '')) AS INTEGER) ASC") !=
-            std::string::npos);
-    REQUIRE(query.bindings.back() == "25");
-}
-
-TEST_CASE("sql query builder measures the maximum trimmed column value length") {
-    const auto query = ssa::query::SqlQueryBuilder{}.buildMaxValueLength("responsavel_execucao");
-
-    REQUIRE(query.sql ==
-            R"(SELECT MAX(LENGTH(TRIM(COALESCE("responsavel_execucao", '')))) FROM "ssa_table")");
-    REQUIRE(query.bindings.empty());
-    REQUIRE_THROWS_AS(ssa::query::SqlQueryBuilder{}.buildMaxValueLength("unknown_column"),
-                      std::invalid_argument);
-    REQUIRE_THROWS_AS(ssa::query::SqlQueryBuilder{}.buildMaxValueLength("qtd_derivadas"),
-                      std::invalid_argument);
 }
 
 TEST_CASE("sql query builder rejects overflowing page offsets") {

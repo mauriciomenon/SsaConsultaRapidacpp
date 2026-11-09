@@ -42,9 +42,6 @@ namespace {
                         "Validacao do banco cancelada",
                         {}};
             }
-            if (failAfterCompletion) {
-                throw std::runtime_error("late validation failure");
-            }
             return result;
         }
 
@@ -83,7 +80,6 @@ namespace {
         mutable bool validationStarted_ = false;
         mutable bool validationCompleted_ = false;
         bool blocked_ = false;
-        bool failAfterCompletion = false;
         ssa::ports::DatabaseValidationResult result{
             ssa::ports::DatabaseValidationStatus::Valid, {}, {}};
     };
@@ -95,12 +91,6 @@ namespace {
             lastPath = path;
             launchThread = QThread::currentThread();
             ++calls;
-            if (throwOnLaunch == 1) {
-                throw std::runtime_error("launcher failed");
-            }
-            if (throwOnLaunch == 2) {
-                throw 42;
-            }
             return result;
         }
 
@@ -112,7 +102,6 @@ namespace {
         std::filesystem::path lastPath;
         QThread* launchThread = nullptr;
         int calls = 0;
-        int throwOnLaunch = 0;
         ssa::ports::ApplicationLaunchResult result{true, {}};
     };
 

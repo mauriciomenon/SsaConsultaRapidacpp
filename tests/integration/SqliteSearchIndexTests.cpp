@@ -35,8 +35,6 @@ CATCH_TRANSLATE_EXCEPTION(const ssa::ports::OperationError& error) {
 namespace {
     using namespace ssa::infra::sqlite;
 
-    std::atomic_bool searchIndexFailureReported{false};
-
     struct SearchFixture {
         QTemporaryDir directory{QDir::currentPath() + "/p10-search-XXXXXX"};
         std::filesystem::path path;

@@ -58,22 +58,6 @@ namespace {
         }
     };
 
-    std::unique_ptr<QObject> loadDialog(QQmlEngine& engine, const QString& fileName,
-                                        QString& error) {
-        const QDir components(
-            repositoryRoot().filePath(QStringLiteral("app/desktop/qml/components")));
-        QQmlComponent component(&engine, QUrl::fromLocalFile(components.filePath(fileName)));
-        if (!component.isReady()) {
-            error = component.errorString();
-            return nullptr;
-        }
-        auto dialog = std::unique_ptr<QObject>(component.create());
-        if (!dialog) {
-            error = component.errorString();
-        }
-        return dialog;
-    }
-
     QWindow* waitForVisibleWindow(const QString& title) {
         QElapsedTimer timer;
         timer.start();
