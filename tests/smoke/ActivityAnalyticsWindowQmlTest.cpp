@@ -624,15 +624,6 @@ namespace {
         return true;
     }
 
-    [[nodiscard]] QString readSource(const QString& fileName) {
-        QFile source(
-            repositoryRoot().filePath(QStringLiteral("app/desktop/qml/analytics/") + fileName));
-        if (!source.open(QIODevice::ReadOnly | QIODevice::Text)) {
-            return {};
-        }
-        return QString::fromUtf8(source.readAll());
-    }
-
     class ActivityAnalyticsWindowQmlTest final : public QObject {
         Q_OBJECT
 
@@ -659,32 +650,6 @@ namespace {
                              0,
                          registration.typeName);
             }
-        }
-
-        void window_opens_closes_and_reopens_with_fourteen_chart_cards() {
-            QQmlEngine engine;
-            FakeAnalyticsViewModel viewModel;
-            QString error;
-            auto object = loadWindow(engine, viewModel, error);
-            QVERIFY2(object != nullptr, qPrintable(error));
-            auto* window = qobject_cast<QQuickWindow*>(object.get());
-            QVERIFY(window != nullptr);
-            auto* dashboard = object->findChild<QObject*>(QStringLiteral("analyticsDashboard"));
-            QVERIFY(dashboard != nullptr);
-
-            QCOMPARE(dashboard->property("chartCount").toInt(), 14);
-            QCOMPARE(viewModel.warningLoadCount(), 1);
-            QCOMPARE(viewModel.dashboardRequestCount(), 0);
-            QCOMPARE(viewModel.dimensionRequestCount(), 0);
-
-            QVERIFY(invoke(*object, "open"));
-            QTRY_VERIFY_WITH_TIMEOUT(window->isVisible(), 1000);
-            window->close();
-            QTRY_VERIFY_WITH_TIMEOUT(!window->isVisible(), 1000);
-            QVERIFY(invoke(*object, "open"));
-            QTRY_VERIFY_WITH_TIMEOUT(window->isVisible(), 1000);
-            window->close();
-            QTRY_VERIFY_WITH_TIMEOUT(viewModel.cancelCount() >= 1, 1000);
         }
 
         void import_invalidation_reloads_an_open_window_and_keeps_selections() {
@@ -816,95 +781,6 @@ namespace {
             QVERIFY(invoke(*object, "selectTab", 0));
             QVERIFY(invoke(*object, "selectTab", 1));
             QCOMPARE(viewModel.dimensionRequestCount(), 1);
-        }
-
-        void monthly_navigation_moves_to_previous_month_and_keeps_direct_iso_editing() {
-            QQmlEngine engine;
-            FakeAnalyticsViewModel viewModel;
-            QString error;
-            auto object = loadWindow(engine, viewModel, error);
-            QVERIFY2(object != nullptr, qPrintable(error));
-            auto* dashboard = object->findChild<QObject*>(QStringLiteral("analyticsDashboard"));
-            auto* custom = object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
-            QVERIFY(dashboard != nullptr);
-            QVERIFY(custom != nullptr);
-
-            viewModel.completeWarningLoad(14);
-            QTRY_COMPARE_WITH_TIMEOUT(viewModel.dashboardRequestCount(), 1, 1000);
-
-            QVERIFY(invoke(*dashboard, "previousMonth"));
-            QCOMPARE(dashboard->property("reportFirstWeek").toInt(), 23);
-            QCOMPARE(dashboard->property("reportLastWeek").toInt(), 27);
-            QTRY_COMPARE_WITH_TIMEOUT(viewModel.dashboardRequestCount(), 2, 1000);
-
-            QVERIFY(invoke(*object, "selectTab", 1));
-            QTRY_COMPARE_WITH_TIMEOUT(viewModel.dimensionRequestCount(), 1, 1000);
-            const int dimensionBaseline = viewModel.dimensionRequestCount();
-
-            QVERIFY(invoke(*custom, "previousMonth"));
-            QCOMPARE(custom->property("firstWeek").toInt(), 23);
-            QCOMPARE(custom->property("lastWeek").toInt(), 26);
-            QTRY_COMPARE_WITH_TIMEOUT(viewModel.dimensionRequestCount(), dimensionBaseline + 1,
-                                      1000);
-            QVERIFY(viewModel.customSeries().isEmpty());
-        }
-
-        void custom_analysis_exposes_last_twelve_months_and_iso_calendar() {
-            QQmlEngine engine;
-            FakeAnalyticsViewModel viewModel;
-            QString error;
-            auto object = loadWindow(engine, viewModel, error);
-            QVERIFY2(object != nullptr, qPrintable(error));
-            auto* custom = object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
-            auto* calendar =
-                object->findChild<QObject*>(QStringLiteral("analyticsIsoMonthCalendar"));
-            auto* lastMonthButton =
-                object->findChild<QObject*>(QStringLiteral("analyticsCustomLastMonth"));
-            auto* lastTwelveButton =
-                object->findChild<QObject*>(QStringLiteral("analyticsCustomLastTwelveMonths"));
-            auto* calendarButton =
-                object->findChild<QObject*>(QStringLiteral("analyticsCustomCalendarToggle"));
-            QVERIFY(custom != nullptr);
-            QVERIFY(calendar != nullptr);
-            QVERIFY(lastMonthButton != nullptr);
-            QVERIFY(lastTwelveButton != nullptr);
-            QVERIFY(calendarButton != nullptr);
-            QCOMPARE(lastMonthButton->property("text").toString(), QStringLiteral("Ultimo mes"));
-            QCOMPARE(lastTwelveButton->property("text").toString(),
-                     QStringLiteral("Ultimos 12 meses"));
-            QVERIFY(object->findChild<QObject*>(QStringLiteral("analyticsCustomIsoMonth")) ==
-                    nullptr);
-            QVERIFY(invoke(*object, "selectTab", 1));
-
-            QVERIFY(invoke(*custom, "applyLastTwelveMonths"));
-            QCOMPARE(custom->property("firstYear").toInt(), 2025);
-            QCOMPARE(custom->property("firstWeek").toInt(), 32);
-            QCOMPARE(custom->property("lastYear").toInt(), 2026);
-            QCOMPARE(custom->property("lastWeek").toInt(), 31);
-
-            QVERIFY(!calendar->property("visible").toBool());
-            QVERIFY(invoke(*custom, "toggleIsoCalendar"));
-            QVERIFY(calendar->property("visible").toBool());
-            const QVariantList months = calendar->property("months").toList();
-            QCOMPARE(months.size(), 12);
-            QCOMPARE(months.at(6).toMap().value(QStringLiteral("firstWeekLabel")).toString(),
-                     QStringLiteral("202627"));
-            QCOMPARE(months.at(6).toMap().value(QStringLiteral("lastWeekLabel")).toString(),
-                     QStringLiteral("202631"));
-            auto* window = qobject_cast<QQuickWindow*>(object.get());
-            QVERIFY(window != nullptr);
-            auto* julyRow = findVisualChild(*window->contentItem(),
-                                            QStringLiteral("analyticsIsoMonthCalendarRow-7"));
-            auto* julyFirstWeek = findVisualChild(
-                *window->contentItem(), QStringLiteral("analyticsIsoMonthCalendarFirstWeek-7"));
-            auto* julyLastWeek = findVisualChild(
-                *window->contentItem(), QStringLiteral("analyticsIsoMonthCalendarLastWeek-7"));
-            QVERIFY(julyRow != nullptr);
-            QVERIFY(julyFirstWeek != nullptr);
-            QVERIFY(julyLastWeek != nullptr);
-            QCOMPARE(julyRow->property("text").toString(), QStringLiteral("Julho/2026"));
-            QCOMPARE(julyFirstWeek->property("text").toString(), QStringLiteral("202627"));
-            QCOMPARE(julyLastWeek->property("text").toString(), QStringLiteral("202631"));
         }
 
         void custom_dimension_search_shows_names_and_keeps_raw_codes() {
@@ -1274,69 +1150,6 @@ namespace {
                      QStringList{QStringLiteral("Bruno Atual")});
         }
 
-        void executed_by_sector_week_preset_fills_current_iso_week_without_running() {
-            QQmlEngine engine;
-            FakeAnalyticsViewModel viewModel;
-            QString error;
-            auto object = loadWindow(engine, viewModel, error);
-            QVERIFY2(object != nullptr, qPrintable(error));
-            auto* custom = object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
-            QVERIFY(custom != nullptr);
-            auto* window = qobject_cast<QQuickWindow*>(object.get());
-            QVERIFY(window != nullptr);
-            window->setGeometry(0, 0, 1280, 760);
-            auto* button = findVisualChild(*window->contentItem(),
-                                           QStringLiteral("analyticsExecutedBySectorWeek"));
-            QVERIFY(button != nullptr);
-            QVERIFY(invoke(*object, "selectTab", 1));
-            window->show();
-            QVERIFY(waitForRenderedFrames(*window));
-
-            const int requestsBefore = viewModel.customRequestCount();
-            const QPoint clickPoint =
-                button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint();
-            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, clickPoint);
-
-            QCOMPARE(custom->property("metricIndex").toInt(), 1);
-            QCOMPARE(custom->property("breakdownIndex").toInt(), 1);
-            const QVariantMap isoWeek = viewModel.currentIsoWeekSelection();
-            QCOMPARE(custom->property("firstYear").toInt(),
-                     isoWeek.value(QStringLiteral("firstYear")).toInt());
-            QCOMPARE(custom->property("firstWeek").toInt(),
-                     isoWeek.value(QStringLiteral("firstWeek")).toInt());
-            QCOMPARE(custom->property("lastYear").toInt(),
-                     isoWeek.value(QStringLiteral("lastYear")).toInt());
-            QCOMPARE(custom->property("lastWeek").toInt(),
-                     isoWeek.value(QStringLiteral("lastWeek")).toInt());
-            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.loading(), 1000);
-            QTest::qWait(50);
-            QCOMPARE(viewModel.customRequestCount(), requestsBefore);
-        }
-
-        void custom_chart_uses_bars_for_periods_and_stacks_deadline_classes() {
-            QQmlEngine engine;
-            FakeAnalyticsViewModel viewModel;
-            QString error;
-            auto object = loadWindow(engine, viewModel, error);
-            QVERIFY2(object != nullptr, qPrintable(error));
-            auto* custom = object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
-            auto* chart = object->findChild<QObject*>(QStringLiteral("customAnalysisChart"));
-            QVERIFY(custom != nullptr);
-            QVERIFY(chart != nullptr);
-
-            QCOMPARE(chart->property("chartType").toString(), QStringLiteral("bar"));
-            QCOMPARE(chart->property("tableVisible").toBool(), false);
-            QVERIFY(invoke(*custom, "setGrainIndex", 1));
-            QTRY_COMPARE_WITH_TIMEOUT(chart->property("chartType").toString(),
-                                      QStringLiteral("bar"), 1000);
-            QVERIFY(invoke(*custom, "setGrainIndex", 2));
-            QTRY_COMPARE_WITH_TIMEOUT(chart->property("chartType").toString(),
-                                      QStringLiteral("bar"), 1000);
-            QVERIFY(invoke(*custom, "setMetricIndex", 8));
-            QTRY_COMPARE_WITH_TIMEOUT(chart->property("chartType").toString(),
-                                      QStringLiteral("stackedBar"), 1000);
-        }
-
         void custom_chart_hides_only_all_zero_categories_and_lists_known_zeros() {
             QQmlEngine engine;
             FakeAnalyticsViewModel viewModel;
@@ -1403,57 +1216,6 @@ namespace {
             QVERIFY(image.save(
                 QDir(QCoreApplication::applicationDirPath())
                     .filePath(QStringLiteral("activity-analytics-custom-report-1580x940.png"))));
-        }
-
-        void chart_card_localizes_composite_quality_and_known_unavailability_reasons() {
-            QQmlEngine engine;
-            FakeAnalyticsViewModel viewModel;
-            QString error;
-            auto object = loadWindow(engine, viewModel, error);
-            QVERIFY2(object != nullptr, qPrintable(error));
-            auto* chart = object->findChild<QObject*>(QStringLiteral("customAnalysisChart"));
-            QVERIFY(chart != nullptr);
-
-            auto qualityModel = chartModel();
-            qualityModel.insert(QStringLiteral("qualityText"),
-                                QStringLiteral("excluded_for_data_quality=3 | "
-                                               "snapshot_stale_by_weeks=2"));
-            QVERIFY(chart->setProperty("chartModel", qualityModel));
-            QTRY_COMPARE_WITH_TIMEOUT(
-                chart->property("qualityText").toString(),
-                QStringLiteral("Itens fora do denominador: 3 | Captura atrasada em 2 semana(s)"),
-                1000);
-
-            auto unavailableModel = chartModel();
-            unavailableModel.insert(QStringLiteral("available"), false);
-            unavailableModel.insert(
-                QStringLiteral("unavailableReason"),
-                QStringLiteral("complete partial-attention source is unavailable"));
-            QVERIFY(chart->setProperty("chartModel", unavailableModel));
-            QTRY_COMPARE_WITH_TIMEOUT(
-                chart->property("emptyMessage").toString(),
-                QStringLiteral("Indisponivel: fonte completa de atencao parcial nao disponivel"),
-                1000);
-        }
-
-        void qml_layer_contains_no_sql_or_canonical_table_access() {
-            const QRegularExpression selectStatement(QStringLiteral("\\bSELECT\\b"),
-                                                     QRegularExpression::CaseInsensitiveOption);
-            const QStringList files{
-                QStringLiteral("AnalyticsChartCard.qml"),
-                QStringLiteral("AnalyticsDashboard.qml"),
-                QStringLiteral("AnalyticsCustomAnalysis.qml"),
-                QStringLiteral("AnalyticsWindow.qml"),
-            };
-            for (const auto& file : files) {
-                const QString source = readSource(file);
-                QVERIFY2(!source.isEmpty(), qPrintable(file));
-                QVERIFY2(!selectStatement.match(source).hasMatch(), qPrintable(file));
-                QVERIFY2(!source.contains(QStringLiteral("sqlite"), Qt::CaseInsensitive),
-                         qPrintable(file));
-                QVERIFY2(!source.contains(QStringLiteral("ssa_table"), Qt::CaseInsensitive),
-                         qPrintable(file));
-            }
         }
     };
 

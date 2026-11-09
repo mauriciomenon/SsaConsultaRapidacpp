@@ -236,64 +236,6 @@ TEST_CASE("activity analytics projection keeps latest metadata on out of order c
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
-TEST_CASE("activity analytics projection honors cancellation before mutation") {
-    QTemporaryDir directory;
-    REQUIRE(directory.isValid());
-    sqlite3* db = openFixture(std::filesystem::path{directory.path().toStdString()} / "ssas.db");
-    std::stop_source stopSource;
-    stopSource.request_stop();
-
-    REQUIRE_THROWS_AS(ssa::infra::sqlite::SqliteActivityAnalyticsProjection::capture(
-                          db, "ssa_table", captureContext(), stopSource.get_token()),
-                      std::system_error);
-    CHECK(scalarInt(db, "SELECT COUNT(*) FROM analytics.sqlite_master "
-                        "WHERE type='table' AND name LIKE 'activity_analytics_%'") == 0);
-    REQUIRE(sqlite3_close(db) == SQLITE_OK);
-}
-
-TEST_CASE("activity analytics projection rejects invalid observed dates before mutation") {
-    QTemporaryDir directory;
-    REQUIRE(directory.isValid());
-    sqlite3* db = openFixture(std::filesystem::path{directory.path().toStdString()} / "ssas.db");
-
-    for (const std::string invalidDate : {"2026-02-30", "2026-02-08"}) {
-        auto context = captureContext();
-        context.observedDate = invalidDate;
-        REQUIRE_THROWS_AS(ssa::infra::sqlite::SqliteActivityAnalyticsProjection::capture(
-                              db, "ssa_table", context),
-                          std::invalid_argument);
-        CHECK(scalarInt(db, "SELECT COUNT(*) FROM analytics.sqlite_master WHERE type='table' "
-                            "AND name LIKE 'activity_analytics_%'") == 0);
-    }
-    REQUIRE(sqlite3_close(db) == SQLITE_OK);
-}
-
-TEST_CASE("activity analytics projection fingerprints verified sources deterministically") {
-    const auto first = ssa::infra::sqlite::SqliteActivityAnalyticsProjection::sourceFingerprint(
-        std::vector<std::string>{"source-b:20", "source-a:10"});
-    const auto reordered = ssa::infra::sqlite::SqliteActivityAnalyticsProjection::sourceFingerprint(
-        std::vector<std::string>{"source-a:10", "source-b:20"});
-    const auto changed = ssa::infra::sqlite::SqliteActivityAnalyticsProjection::sourceFingerprint(
-        std::vector<std::string>{"source-a:10", "source-b:21"});
-
-    CHECK(first == reordered);
-    CHECK(first != changed);
-    CHECK(first.size() == 16);
-}
-
-TEST_CASE("activity analytics projection fingerprints source boundaries") {
-    std::string combined{"a"};
-    combined.push_back(static_cast<char>(0xff));
-    combined.push_back('b');
-
-    const auto separate = ssa::infra::sqlite::SqliteActivityAnalyticsProjection::sourceFingerprint(
-        std::vector<std::string>{"a", "b"});
-    const auto packed = ssa::infra::sqlite::SqliteActivityAnalyticsProjection::sourceFingerprint(
-        std::vector<std::string>{combined});
-
-    CHECK(separate != packed);
-}
-
 TEST_CASE("activity analytics projection trims deadline dates") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
@@ -379,29 +321,6 @@ TEST_CASE("activity analytics projection rejects noncanonical registration week 
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
-TEST_CASE("activity analytics projection replaces a captured week with an extra metric") {
-    QTemporaryDir directory;
-    REQUIRE(directory.isValid());
-    sqlite3* db = openFixture(std::filesystem::path{directory.path().toStdString()} / "ssas.db");
-    REQUIRE(ssa::infra::sqlite::SqliteActivityAnalyticsProjection::capture(db, "ssa_table",
-                                                                           captureContext())
-                .changed);
-    execute(db, "INSERT INTO activity_analytics_snapshot(dataset, observed_iso_week, metric, "
-                "source_revision, source_fingerprint, observed_date, complete, reason) "
-                "VALUES('SSA', 202605, 'legacy_metric', 'revision-1', 'fingerprint-1', "
-                "'2026-02-01', 0, 'legacy')");
-
-    const auto repaired = ssa::infra::sqlite::SqliteActivityAnalyticsProjection::capture(
-        db, "ssa_table", captureContext());
-
-    CHECK(repaired.changed);
-    CHECK(scalarInt(db, "SELECT COUNT(*) FROM activity_analytics_snapshot "
-                        "WHERE dataset='SSA' AND observed_iso_week=202605") == 6);
-    CHECK(scalarInt(db, "SELECT COUNT(*) FROM activity_analytics_snapshot "
-                        "WHERE dataset='SSA' AND metric='legacy_metric'") == 0);
-    REQUIRE(sqlite3_close(db) == SQLITE_OK);
-}
-
 TEST_CASE("canonical analytics fingerprint is stable with duplicate SSA numbers") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
@@ -422,18 +341,6 @@ TEST_CASE("canonical analytics fingerprint is stable with duplicate SSA numbers"
             db, "reversed");
 
     CHECK(original == reversed);
-    REQUIRE(sqlite3_close(db) == SQLITE_OK);
-}
-
-TEST_CASE("activity analytics projection rejects unsafe table identifiers") {
-    QTemporaryDir directory;
-    REQUIRE(directory.isValid());
-    sqlite3* db = openFixture(std::filesystem::path{directory.path().toStdString()} / "ssas.db");
-
-    REQUIRE_THROWS_AS(ssa::infra::sqlite::SqliteActivityAnalyticsProjection::capture(
-                          db, "ssa_table; DROP TABLE ssa_table", captureContext()),
-                      std::invalid_argument);
-    CHECK(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == 5);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 

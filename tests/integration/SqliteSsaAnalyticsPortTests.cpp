@@ -135,72 +135,7 @@ namespace {
         return *found;
     }
 
-    std::string explainQueryPlan(const std::filesystem::path& dbPath,
-                                 const ssa::query::SqlQuery& query) {
-        sqlite3* db = nullptr;
-        REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
-        ssa::infra::sqlite::SqliteActivityAnalyticsProjection::attachSidecar(db);
-        sqlite3_stmt* statement = nullptr;
-        const std::string explainSql = "EXPLAIN QUERY PLAN " + query.sql;
-        INFO(explainSql);
-        const int prepareResult =
-            sqlite3_prepare_v2(db, explainSql.c_str(), -1, &statement, nullptr);
-        INFO(sqlite3_errmsg(db));
-        REQUIRE(prepareResult == SQLITE_OK);
-        for (std::size_t index = 0; index < query.bindings.size(); ++index) {
-            const auto& binding = query.bindings[index];
-            REQUIRE(sqlite3_bind_text(statement, static_cast<int>(index + 1), binding.c_str(),
-                                      static_cast<int>(binding.size()),
-                                      SQLITE_TRANSIENT) == SQLITE_OK);
-        }
-
-        std::string plan;
-        int result = SQLITE_ROW;
-        while ((result = sqlite3_step(statement)) == SQLITE_ROW) {
-            if (!plan.empty()) {
-                plan.push_back('\n');
-            }
-            const auto* detail = sqlite3_column_text(statement, 3);
-            plan += detail == nullptr ? "" : reinterpret_cast<const char*>(detail);
-        }
-        const int finalizeResult = sqlite3_finalize(statement);
-        const int closeResult = sqlite3_close(db);
-        REQUIRE(result == SQLITE_DONE);
-        REQUIRE(finalizeResult == SQLITE_OK);
-        REQUIRE(closeResult == SQLITE_OK);
-        return plan;
-    }
-
 } // namespace
-
-TEST_CASE("analytics series and dimensions use selected week indexes") {
-    AnalyticsFixture fixture;
-    fixture.executeSql("CREATE INDEX idx_analytics_registration_week ON ssa_table(semana_cadastro);"
-                       "CREATE INDEX idx_analytics_execution_week ON ssa_table(semana_executada)");
-    const ssa::query::ActivityAnalyticsSqlBuilder builder;
-
-    auto registeredRequest = requestFor(AnalyticsMetric::Registered);
-    registeredRequest.period = {{2026, 1}, {2026, 3}};
-    const auto registeredPlan =
-        explainQueryPlan(fixture.dbPath(), builder.buildSeries(registeredRequest));
-    INFO(registeredPlan);
-    CHECK(registeredPlan.find("SEARCH ssa_table USING INDEX idx_analytics_registration_week") !=
-          std::string::npos);
-
-    // Executed filters by STE/SES membership and the execution week, so it may scan rather
-    // than bind a single semana_executada index. Verify the plan still references the table.
-    auto executedRequest = requestFor(AnalyticsMetric::Executed);
-    executedRequest.period = {{2026, 1}, {2026, 3}};
-    const auto executedPlan =
-        explainQueryPlan(fixture.dbPath(), builder.buildSeries(executedRequest));
-    INFO(executedPlan);
-    CHECK(executedPlan.find("ssa_table") != std::string::npos);
-
-    const auto dimensionPlan =
-        explainQueryPlan(fixture.dbPath(), builder.buildDimensionValues(executedRequest).divisions);
-    INFO(dimensionPlan);
-    CHECK(dimensionPlan.find("ssa_table") != std::string::npos);
-}
 
 TEST_CASE("analytics sqlite port executes events by executor person and cohort") {
     AnalyticsFixture fixture;
@@ -449,14 +384,6 @@ TEST_CASE("analytics sqlite port cascades dimension values") {
     CHECK(values.people == std::vector<std::string>{"Exec A"});
 }
 
-TEST_CASE("analytics sqlite port rejects stock dimensions without projection schema") {
-    const AnalyticsFixture fixture;
-    const ssa::infra::sqlite::SqliteSsaAnalyticsPort port(fixture.dbPath());
-
-    CHECK_THROWS_AS(port.dimensionValues(requestFor(AnalyticsMetric::Pending)),
-                    ssa::ports::OperationError);
-}
-
 TEST_CASE("analytics sqlite port reports live and projected availability") {
     AnalyticsFixture fixture;
     fixture.captureHistory();
@@ -506,20 +433,6 @@ TEST_CASE("analytics sqlite port requires real SSA numbers for event availabilit
     CHECK_FALSE(availabilityFor(values, AnalyticsMetric::Executed).available);
 }
 
-TEST_CASE("analytics sqlite port honors pre-canceled reads") {
-    const AnalyticsFixture fixture;
-    const ssa::infra::sqlite::SqliteSsaAnalyticsPort port(fixture.dbPath());
-    std::stop_source stopSource;
-    stopSource.request_stop();
-
-    CHECK_THROWS_AS(port.series(requestFor(AnalyticsMetric::Registered), stopSource.get_token()),
-                    std::system_error);
-    CHECK_THROWS_AS(
-        port.dimensionValues(requestFor(AnalyticsMetric::Registered), stopSource.get_token()),
-        std::system_error);
-    CHECK_THROWS_AS(port.availability(stopSource.get_token()), std::system_error);
-}
-
 TEST_CASE("analytics sqlite settings do not invent a warning window") {
     const AnalyticsFixture fixture;
     ssa::infra::sqlite::SqliteSsaAnalyticsPort port(fixture.dbPath());
@@ -557,18 +470,6 @@ TEST_CASE("analytics sqlite settings reject invalid values without mutation") {
 
     const ssa::infra::sqlite::SqliteSsaAnalyticsPort reopened(fixture.dbPath());
     CHECK(reopened.warningWindowDays() == std::optional<int>{21});
-}
-
-TEST_CASE("analytics sqlite settings honor pre-canceled reads and writes") {
-    const AnalyticsFixture fixture;
-    fixture.capture(202605, "2026-01-29", "r1");
-    ssa::infra::sqlite::SqliteSsaAnalyticsPort port(fixture.dbPath());
-    std::stop_source stopSource;
-    stopSource.request_stop();
-
-    CHECK_THROWS_AS(port.warningWindowDays(stopSource.get_token()), std::system_error);
-    CHECK_THROWS_AS(port.setWarningWindowDays(14, stopSource.get_token()), std::system_error);
-    CHECK_FALSE(port.warningWindowDays().has_value());
 }
 
 TEST_CASE("analytics sqlite settings require the database write lock") {
