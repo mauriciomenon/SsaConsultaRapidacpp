@@ -31,15 +31,17 @@ namespace ssa::infra::sqlite {
 
         // Only a dead owner makes a lock stale (never its age), so live instances keep their data.
         void removeCrashedOwnerFolders(const QDir& root) {
-            for (const auto& lockName : root.entryList({"frozen-search-*.lock"}, QDir::Files)) {
+            const QStringList lockNames = root.entryList({"frozen-search-*.lock"}, QDir::Files);
+            for (const auto& lockName : lockNames) {
                 QLockFile owner(root.filePath(lockName));
                 owner.setStaleLockTime(0);
                 if (!owner.tryLock()) {
                     continue;
                 }
                 const auto prefix = lockName.chopped(5) + "-*";
-                for (const auto& folder : root.entryList(
-                         {prefix}, QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks)) {
+                const QStringList folders =
+                    root.entryList({prefix}, QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks);
+                for (const auto& folder : folders) {
                     if (!QDir(root.filePath(folder)).removeRecursively()) {
                         std::clog << "frozen search orphan cleanup failed: "
                                   << root.filePath(folder).toStdString() << '\n';
