@@ -407,6 +407,8 @@ Rectangle {
                     table.positionViewAtRow(row, TableView.Contain);
             }
             onRowsChanged: positionCurrentRow()
+            // P73c: a smaller window must not hide the current row (Contain moves only if needed).
+            onHeightChanged: positionCurrentRow()
 
             Connections {
                 target: root.viewModel
