@@ -49,6 +49,12 @@ SQLite compara a tabela contra essa lista completa. O mapper de planilhas usa
   total, e a importacao mostra um aviso por arquivo na tela e no log. O arquivo
   nao e mais rejeitado. Um valor desses ja gravado num banco antigo continua
   rejeitando quando a SSA e atualizada.
+- Colunas de `ssa_table` (conferido 2026-11-09, P95c): `src/infra/sqlite/sql/schema.sql` cria 83.
+  O import acrescenta 3 por `ALTER TABLE`, na ordem: `data_arquivo_origem`
+  (`SqliteSsaImportWriter.cpp:87`, mesma instrucao do Python), depois `valores_originais` e
+  `campos_rank` na primeira escrita real. Um banco ja importado tem 86 colunas (o banco
+  operacional confere). As 3 sao metadado interno: nao entram no catalogo visual nem no
+  schema que o validador exige.
 - `qtd_derivadas` e derivada e nao faz parte da escrita do snapshot importado.
 - Uma recriacao deve ocorrer em caminho novo ou depois de renomear o banco
   anterior. O banco anterior permanece disponivel para validacao e rollback.
