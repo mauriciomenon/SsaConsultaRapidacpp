@@ -40,6 +40,9 @@ namespace {
     // Since 2026-11-08 at the latest it reaches 1824 MB on Linux and 1577 MB on macOS; owner
     // raised the limit to 2 GiB until the growth is studied (backlog P100).
     constexpr std::uint64_t kMaxAdditionalRssBytes = 2048ULL * 1024ULL * 1024ULL;
+    // The 250k import took 152-184 s on the Linux CI runner (2026-11-08); the old 180 s wait
+    // killed it silently. Speed is tracked by P59/P84, this probe only measures memory.
+    constexpr int kWorkerTimeoutMs = 420'000;
 
     struct FixtureSpec final {
         std::int64_t firstSsaNumber{kFirstSsaNumber};
@@ -359,7 +362,10 @@ int main(int argc, char* argv[]) {
          temporary.path()});
     worker.setProcessChannelMode(QProcess::MergedChannels);
     worker.start();
-    if (!worker.waitForStarted(10'000) || !worker.waitForFinished(180'000)) {
+    if (!worker.waitForStarted(10'000) || !worker.waitForFinished(kWorkerTimeoutMs)) {
+        std::cerr << "SSA_IMPORT_RSS worker did not finish within " << kWorkerTimeoutMs / 1000
+                  << " s\n"
+                  << worker.readAll().toStdString();
         worker.kill();
         worker.waitForFinished();
         return 4;
