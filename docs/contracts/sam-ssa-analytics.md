@@ -1328,6 +1328,10 @@ does not authorize deletion or mix cleanup into SAM correctness work.
 | Delete | scripts/quick-build.sh | Remove an apparently unreferenced build path; no equivalent replacement was proven |
 | Net estimate | Combined static estimate | About 1,200 lines and one optional dependency |
 
+Owner decision (2026-11-09): ThemePaletteLab, ThemeLab.qml, the theme gallery and
+ThemePaletteLabTests STAY. They are the visual verification of the themes; do not delete them.
+The Delete suggestion in the first row above is rejected.
+
 Paths named by the audit:
 
 - tools/theme_lab/ThemePaletteLab.cpp
