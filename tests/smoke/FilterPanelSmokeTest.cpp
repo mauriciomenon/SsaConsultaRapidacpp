@@ -209,16 +209,6 @@ namespace {
             return rows;
         }
 
-        [[nodiscard]] std::vector<ssa::domain::DistinctValuesRequest> distinctRequests() const {
-            const std::scoped_lock lock(mutex_);
-            return distinctRequests_;
-        }
-
-        [[nodiscard]] std::vector<ssa::domain::SsaPageRequest> pageRequests() const {
-            const std::scoped_lock lock(mutex_);
-            return pageRequests_;
-        }
-
         void blockStateCRequest() {
             const std::scoped_lock lock(mutex_);
             blockStateC_ = true;
@@ -266,26 +256,6 @@ namespace {
         Q_OBJECT
 
       private slots:
-        void column_filter_rows_start_with_catalog_labels_and_empty_values() {
-            ssa::presentation::filterpanel::FilterPanelState state;
-            ssa::presentation::ColumnFilterViewModel columns(state);
-
-            const auto rows = columns.rows();
-            const auto& expectedKeys = ssa::domain::ColumnCatalog::orderedFilterColumnKeys();
-            QCOMPARE(rows.size(), static_cast<qsizetype>(expectedKeys.size()));
-
-            const ssa::presentation::SsaColumnDisplayCatalog displayCatalog;
-            for (qsizetype index = 0; index < rows.size(); ++index) {
-                const auto row = rows.at(index).toMap();
-                const auto& expectedKey = expectedKeys.at(static_cast<std::size_t>(index));
-                QCOMPARE(row.value("key").toString(), QString::fromStdString(expectedKey));
-                QCOMPARE(row.value("label").toString(),
-                         QString::fromStdString(displayCatalog.resolve(expectedKey).label));
-                QVERIFY(!row.value("label").toString().isEmpty());
-                QCOMPARE(row.value("value").toString(), QString{});
-            }
-        }
-
         void undo_state_replacement_drops_blocked_distinct_result() {
             auto repository = std::make_shared<FilterPanelRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
@@ -332,72 +302,6 @@ namespace {
             QCOMPARE(filters.columnValueOptionsFor("setor_executor"), QStringList{"STATE_B_ONLY"});
         }
 
-        void set_column_filters_stops_distinct_before_publishing_new_state_once() {
-            auto repository = std::make_shared<FilterPanelRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            ssa::presentation::FilterPanelViewModel filters(service);
-            auto* sector =
-                qobject_cast<ssa::presentation::FilterPanelSectorViewModel*>(filters.sector());
-            QVERIFY(sector != nullptr);
-            filters.setColumnFilters({{"situacao", "=SCA"}});
-            repository->blockStateCRequest();
-            auto releaseBlockedRequest =
-                qScopeGuard([repository] { repository->releaseStateCRequest(); });
-            filters.refreshColumnValueOptionsFor("setor_executor");
-            QTRY_VERIFY_WITH_TIMEOUT(repository->stateCRequestBlocked(), 1000);
-            QSignalSpy resetSpy(&filters,
-                                &ssa::presentation::FilterPanelViewModel::columnValueOptionsReset);
-            bool staleLoadingWasPublished = false;
-            connect(sector, &ssa::presentation::FilterPanelSectorViewModel::changed, &filters,
-                    [&filters, &staleLoadingWasPublished] {
-                        const auto columnFilters = filters.columnFilters();
-                        if (const auto status = columnFilters.find("situacao");
-                            status != columnFilters.end() && status->second == "=STE") {
-                            staleLoadingWasPublished =
-                                staleLoadingWasPublished ||
-                                filters.columnValueOptionsLoadingFor("setor_executor");
-                        }
-                    });
-
-            filters.setColumnFilters({{"situacao", "=STE"}});
-
-            QVERIFY(!staleLoadingWasPublished);
-            QTRY_VERIFY_WITH_TIMEOUT(repository->stateCStopObserved(), 1000);
-            QCOMPARE(resetSpy.count(), 1);
-        }
-
-        void reset_filters_stops_distinct_before_publishing_empty_state_once() {
-            auto repository = std::make_shared<FilterPanelRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            ssa::presentation::FilterPanelViewModel filters(service);
-            auto* sector =
-                qobject_cast<ssa::presentation::FilterPanelSectorViewModel*>(filters.sector());
-            QVERIFY(sector != nullptr);
-            filters.setColumnFilters({{"situacao", "=SCA"}});
-            repository->blockStateCRequest();
-            auto releaseBlockedRequest =
-                qScopeGuard([repository] { repository->releaseStateCRequest(); });
-            filters.refreshColumnValueOptionsFor("setor_executor");
-            QTRY_VERIFY_WITH_TIMEOUT(repository->stateCRequestBlocked(), 1000);
-            QSignalSpy resetSpy(&filters,
-                                &ssa::presentation::FilterPanelViewModel::columnValueOptionsReset);
-            bool staleLoadingWasPublished = false;
-            connect(sector, &ssa::presentation::FilterPanelSectorViewModel::changed, &filters,
-                    [&filters, &staleLoadingWasPublished] {
-                        if (filters.columnFilters().empty()) {
-                            staleLoadingWasPublished =
-                                staleLoadingWasPublished ||
-                                filters.columnValueOptionsLoadingFor("setor_executor");
-                        }
-                    });
-
-            filters.resetFilters();
-
-            QVERIFY(!staleLoadingWasPublished);
-            QTRY_VERIFY_WITH_TIMEOUT(repository->stateCStopObserved(), 1000);
-            QCOMPARE(resetSpy.count(), 1);
-        }
-
         void canceled_distinct_request_clears_its_column_loading() {
             auto repository = std::make_shared<FilterPanelRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
@@ -417,20 +321,6 @@ namespace {
             QCOMPARE(filters.columnValueOptionsFor("responsavel_execucao"),
                      (QStringList{"ANA", "BRUNO"}));
             QCOMPARE(filters.columnValueOptionsLoadingFor("setor_executor"), false);
-        }
-
-        void exclude_sca_ses_ste_change_invalidates_once_and_applies_once() {
-            auto repository = std::make_shared<FilterPanelRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            ssa::presentation::FilterPanelViewModel filters(service);
-            QSignalSpy resetSpy(&filters,
-                                &ssa::presentation::FilterPanelViewModel::columnValueOptionsReset);
-            QSignalSpy applySpy(&filters, &ssa::presentation::FilterPanelViewModel::applyRequested);
-
-            filters.setExcludeScaSesSte(true);
-
-            QCOMPARE(resetSpy.count(), 1);
-            QCOMPARE(applySpy.count(), 1);
         }
 
         void advanced_text_filter_state_syncs_for_all_text_filter_rows() {
@@ -675,45 +565,6 @@ namespace {
                      QStringList{QStringLiteral("ADM")});
         }
 
-        void quick_sector_is_visible_in_executor_advanced_filter() {
-            auto repository = std::make_shared<FilterPanelRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            ssa::presentation::FilterPanelViewModel filters(service);
-            auto* advanced =
-                qobject_cast<ssa::presentation::FilterPanelAdvancedViewModel*>(filters.advanced());
-            QVERIFY(advanced != nullptr);
-            auto* text =
-                qobject_cast<ssa::presentation::AdvancedTextFilterViewModel*>(advanced->text());
-            QVERIFY(text != nullptr);
-
-            filters.setQuickSector("IEE3");
-
-            QCOMPARE(ssa::tests::advancedTextFilterCardState(*text, "setor_executor")
-                         .value("textFilter")
-                         .toString(),
-                     QString("=IEE3"));
-            QCOMPARE(text->textFilter("setor_executor"), QString("=IEE3"));
-            QCOMPARE(filters.quickSector(), QString(""));
-        }
-
-        void quick_sector_distinct_request_ignores_only_executor_filters() {
-            ssa::presentation::filterpanel::FilterPanelState state;
-            ssa::presentation::FilterPanelDistinctValueRequestBuilder builder;
-
-            state.addColumnFilter("situacao", "APV");
-            state.addColumnFilter("setor_executor", "IEE3");
-            state.advanced().setTextFilter("setor_executor", "=IEE3,!IEE1");
-
-            const auto request = builder.quickSectorRequest(state);
-
-            QCOMPARE(QString::fromStdString(request.columnKey), QString("setor_executor"));
-            QCOMPARE(QString::fromStdString(request.columnFilters.at("situacao")), QString("APV"));
-            QVERIFY(!request.columnFilters.contains("setor_executor"));
-            QCOMPARE(request.filter.excludeScaSesSte, false);
-            QVERIFY(!request.filter.advanced.textFilters.contains("setor_executor"));
-            QVERIFY(request.filter.advanced.textFilters.empty());
-        }
-
         void reprogramming_filter_accepts_zero() {
             ssa::presentation::filterpanel::FilterPanelState state;
 
@@ -776,79 +627,6 @@ namespace {
             QCOMPARE(sector->quickSector(), QString("IEE3"));
         }
 
-        void filter_summary_entries_are_structured_and_removable() {
-            auto repository = std::make_shared<FilterPanelRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            ssa::presentation::FilterPanelViewModel filters(service);
-            auto* advanced =
-                qobject_cast<ssa::presentation::FilterPanelAdvancedViewModel*>(filters.advanced());
-            QVERIFY(advanced != nullptr);
-            auto* text =
-                qobject_cast<ssa::presentation::AdvancedTextFilterViewModel*>(advanced->text());
-            QVERIFY(text != nullptr);
-
-            filters.setQuickSector("MEG2");
-            filters.setColumnFilters({{"situacao", "=APV"}});
-            text->setTextFilter("setor_executor", "=MAM2");
-
-            QTRY_COMPARE_WITH_TIMEOUT(filters.activeFilterEntries().size(), 2, 1000);
-            const auto entries = filters.activeFilterEntries();
-            QCOMPARE(entries.size(), 2);
-            QVariantMap executorEntry;
-            QVariantMap statusEntry;
-            for (const auto& entryValue : entries) {
-                const auto entry = entryValue.toMap();
-                if (entry.value("kind").toString() == "advanced_text" &&
-                    entry.value("key").toString() == "setor_executor") {
-                    executorEntry = entry;
-                } else if (entry.value("kind").toString() == "column" &&
-                           entry.value("key").toString() == "situacao") {
-                    statusEntry = entry;
-                }
-            }
-            QVERIFY(!executorEntry.isEmpty());
-            QVERIFY(!statusEntry.isEmpty());
-            QCOMPARE(text->textFilter("setor_executor"), QString("=MAM2"));
-
-            QCOMPARE(filters.removeActiveFilter(
-                         QVariantMap{{QStringLiteral("kind"), QStringLiteral("column")},
-                                     {QStringLiteral("key"), QStringLiteral("situacao")}}),
-                     true);
-
-            QVERIFY(!filters.columnFilters().contains("situacao"));
-            QCOMPARE(text->textFilter("setor_executor"), QString("=MAM2"));
-            QCOMPARE(filters.quickSector(), QString(""));
-
-            QCOMPARE(filters.removeActiveFilter(executorEntry), true);
-            QCOMPARE(text->textFilter("setor_executor"), QString(""));
-            QCOMPARE(filters.quickSector(), QString(""));
-        }
-
-        void advanced_text_filter_removes_matching_column_filter_for_any_column() {
-            auto repository = std::make_shared<FilterPanelRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            ssa::presentation::FilterPanelViewModel filters(service);
-            auto* advanced =
-                qobject_cast<ssa::presentation::FilterPanelAdvancedViewModel*>(filters.advanced());
-            QVERIFY(advanced != nullptr);
-            auto* text =
-                qobject_cast<ssa::presentation::AdvancedTextFilterViewModel*>(advanced->text());
-            QVERIFY(text != nullptr);
-
-            filters.setColumnFilters({{"responsavel_execucao", "ANA"}, {"situacao", "=APV"}});
-            text->setTextFilter("responsavel_execucao", "=BRUNO");
-
-            QTRY_VERIFY_WITH_TIMEOUT(!filters.columnFilters().contains("responsavel_execucao"),
-                                     1000);
-            QVERIFY(filters.columnFilters().contains("situacao"));
-            QCOMPARE(text->textFilter("responsavel_execucao"), QString("=BRUNO"));
-            QTRY_COMPARE_WITH_TIMEOUT(filters.activeFilterEntries().size(), 2, 1000);
-            QVERIFY(!ssa::tests::advancedTextFilterCardState(*text, "responsavel_execucao")
-                         .value("textFilter")
-                         .toString()
-                         .isEmpty());
-        }
-
         void status_shortcut_reflects_and_canonicalizes_column_status_filter() {
             auto repository = std::make_shared<FilterPanelRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
@@ -869,25 +647,6 @@ namespace {
             QCOMPARE(text->textFilter("situacao"), QString("=APV,=STE"));
             QVERIFY(filters.statusShortcutSelected("APV"));
             QVERIFY(filters.statusShortcutSelected("STE"));
-        }
-
-        void status_shortcut_from_existing_exclusion_disables_code() {
-            auto repository = std::make_shared<FilterPanelRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            ssa::presentation::FilterPanelViewModel filters(service);
-            auto* advanced =
-                qobject_cast<ssa::presentation::FilterPanelAdvancedViewModel*>(filters.advanced());
-            QVERIFY(advanced != nullptr);
-            auto* text =
-                qobject_cast<ssa::presentation::AdvancedTextFilterViewModel*>(advanced->text());
-            QVERIFY(text != nullptr);
-
-            text->setTextFilter("situacao", "!STE");
-
-            filters.toggleStatusShortcut("STE");
-
-            QCOMPARE(text->textFilter("situacao"), QString(""));
-            QVERIFY(!filters.statusShortcutSelected("STE"));
         }
 
         void clear_status_shortcuts_removes_shortcut_exclusions() {

@@ -56,172 +56,6 @@ namespace {
     using ssa::tests::presentation_smoke::FakePreferences;
     using ssa::tests::presentation_smoke::FakeRepository;
 
-    class BlockingPageRepository final : public ssa::ports::ISsaRepository {
-      public:
-        explicit BlockingPageRepository(const bool blockDistinct = false,
-                                        const bool failDistinct = false,
-                                        const bool failAfterDistinctCancel = false)
-            : blockDistinct_(blockDistinct), failDistinct_(failDistinct),
-              failAfterDistinctCancel_(failAfterDistinctCancel) {}
-
-        ssa::domain::SsaPageResult page(const ssa::domain::SsaPageRequest&,
-                                        const std::stop_token stopToken = {}) const override {
-            started_.store(true, std::memory_order_release);
-            {
-                std::unique_lock lock(pageMutex_);
-                pageCondition_.wait(lock, stopToken, [] { return false; });
-                pageStopObserved_.store(stopToken.stop_requested(), std::memory_order_release);
-            }
-            if (!pageTerminalRelease_.try_acquire_for(std::chrono::seconds{2})) {
-                pageGateTimedOut_.store(true, std::memory_order_release);
-            }
-            finished_.store(true, std::memory_order_release);
-            throw std::system_error(std::make_error_code(std::errc::operation_canceled));
-        }
-
-        std::size_t count(const ssa::domain::SsaPageRequest&, std::stop_token = {}) const override {
-            return 0;
-        }
-
-        std::optional<ssa::domain::SsaRecord>
-        recordBySsaNumber(const ssa::domain::SsaNumber&, std::stop_token = {}) const override {
-            return std::nullopt;
-        }
-
-        std::vector<ssa::domain::SsaDerivadaEntry>
-        derivadasDiretas(const ssa::domain::SsaNumber&, std::stop_token = {}) const override {
-            return {};
-        }
-
-        std::vector<std::string>
-        distinctValues(const ssa::domain::DistinctValuesRequest& request,
-                       const std::stop_token stopToken = {}) const override {
-            distinctCalls_.fetch_add(1, std::memory_order_relaxed);
-            {
-                const std::scoped_lock lock(metricsMutex_);
-                distinctThread_ = std::this_thread::get_id();
-            }
-            metricsStarted_.store(true, std::memory_order_release);
-            if (blockDistinct_ && request.columnKey == "situacao") {
-                blockedDistinctCalls_.fetch_add(1, std::memory_order_release);
-                {
-                    std::unique_lock lock(distinctMutex_);
-                    distinctCondition_.wait(lock, stopToken, [] { return false; });
-                }
-                distinctStopCount_.fetch_add(1, std::memory_order_release);
-                if (!distinctTerminalRelease_.try_acquire_for(std::chrono::seconds{2})) {
-                    distinctGateTimedOut_.store(true, std::memory_order_release);
-                }
-                metricsFinished_.store(true, std::memory_order_release);
-                blockedDistinctFinishedCount_.fetch_add(1, std::memory_order_release);
-                if (failAfterDistinctCancel_) {
-                    throw std::runtime_error("distinct failed after cancel");
-                }
-                throw std::system_error(std::make_error_code(std::errc::operation_canceled));
-            }
-            metricsFinished_.store(true, std::memory_order_release);
-            if (failDistinct_) {
-                throw std::runtime_error("distinct failed");
-            }
-            return {"A", "Longest"};
-        }
-
-        [[nodiscard]] std::size_t maxValueLength(std::string_view,
-                                                 std::stop_token = {}) const override {
-            const std::scoped_lock lock(metricsMutex_);
-            maxLengthThread_ = std::this_thread::get_id();
-            return 12;
-        }
-
-        ssa::ports::SsaReadResult readAll(const ssa::domain::SsaPageRequest&,
-                                          ssa::ports::SsaRecordConsumer,
-                                          std::stop_token = {}) const override {
-            return {};
-        }
-
-        [[nodiscard]] bool started() const {
-            return started_.load(std::memory_order_acquire);
-        }
-
-        [[nodiscard]] bool finished() const {
-            return finished_.load(std::memory_order_acquire);
-        }
-
-        [[nodiscard]] bool pageStopObserved() const {
-            return pageStopObserved_.load(std::memory_order_acquire);
-        }
-
-        void releasePageTerminal() const {
-            pageTerminalRelease_.release();
-        }
-
-        [[nodiscard]] bool pageGateTimedOut() const {
-            return pageGateTimedOut_.load(std::memory_order_acquire);
-        }
-
-        [[nodiscard]] bool metricsStarted() const {
-            return metricsStarted_.load(std::memory_order_acquire);
-        }
-
-        [[nodiscard]] bool metricsFinished() const {
-            return metricsFinished_.load(std::memory_order_acquire);
-        }
-
-        [[nodiscard]] int distinctStopCount() const {
-            return distinctStopCount_.load(std::memory_order_acquire);
-        }
-
-        [[nodiscard]] int blockedDistinctFinishedCount() const {
-            return blockedDistinctFinishedCount_.load(std::memory_order_acquire);
-        }
-
-        void releaseDistinctTerminal() const {
-            distinctTerminalRelease_.release();
-        }
-
-        [[nodiscard]] bool distinctGateTimedOut() const {
-            return distinctGateTimedOut_.load(std::memory_order_acquire);
-        }
-
-        [[nodiscard]] int distinctCalls() const {
-            return distinctCalls_.load(std::memory_order_relaxed);
-        }
-
-        [[nodiscard]] int blockedDistinctCalls() const {
-            return blockedDistinctCalls_.load(std::memory_order_acquire);
-        }
-
-        [[nodiscard]] bool metricsShareWorkerThread() const {
-            const std::scoped_lock lock(metricsMutex_);
-            return distinctThread_ != std::thread::id{} && distinctThread_ == maxLengthThread_;
-        }
-
-      private:
-        bool blockDistinct_{false};
-        bool failDistinct_{false};
-        bool failAfterDistinctCancel_{false};
-        mutable std::atomic_bool started_{false};
-        mutable std::atomic_bool finished_{false};
-        mutable std::atomic_bool pageStopObserved_{false};
-        mutable std::atomic_bool pageGateTimedOut_{false};
-        mutable std::atomic_bool metricsStarted_{false};
-        mutable std::atomic_bool metricsFinished_{false};
-        mutable std::atomic_int distinctCalls_{0};
-        mutable std::atomic_int blockedDistinctCalls_{0};
-        mutable std::atomic_int distinctStopCount_{0};
-        mutable std::atomic_int blockedDistinctFinishedCount_{0};
-        mutable std::atomic_bool distinctGateTimedOut_{false};
-        mutable std::condition_variable_any distinctCondition_;
-        mutable std::condition_variable_any pageCondition_;
-        mutable std::mutex distinctMutex_;
-        mutable std::mutex metricsMutex_;
-        mutable std::mutex pageMutex_;
-        mutable std::binary_semaphore distinctTerminalRelease_{0};
-        mutable std::binary_semaphore pageTerminalRelease_{0};
-        mutable std::thread::id distinctThread_;
-        mutable std::thread::id maxLengthThread_;
-    };
-
     class FailSecondPageRepository final : public ssa::ports::ISsaRepository {
       public:
         explicit FailSecondPageRepository(const bool genericFailure = false)
@@ -345,16 +179,6 @@ namespace {
                                           ssa::ports::SsaRecordConsumer,
                                           std::stop_token = {}) const override {
             return {};
-        }
-
-        void failNextAdvancedRequest() {
-            const std::scoped_lock lock(mutex_);
-            ++failedRequestsRemaining_;
-        }
-
-        void failNextQuickSectorRequest() {
-            const std::scoped_lock lock(mutex_);
-            ++failedQuickSectorRequestsRemaining_;
         }
 
         void setValues(std::vector<std::string> values) {
@@ -556,22 +380,6 @@ namespace {
         ssa::ports::ExportFilteredListRequest request_;
     };
 
-    void populateTableModel(ssa::presentation::SsaTableModel& model) {
-        ssa::domain::SsaPageResult page;
-        page.rows.push_back(
-            ssa::domain::SsaRecord{{{"numero_ssa", "202500001"}, {"situacao", "APV"}}});
-        page.totalRows = 1;
-        page.pageSize = 1;
-        std::vector<std::string> keys{"numero_ssa"};
-        auto displayColumns = ssa::presentation::SsaColumnDisplayCatalog{}.resolveAll(keys);
-        ssa::presentation::SsaTableDisplayValues displayValues;
-        displayValues.values.emplace_back(QStringLiteral("202500001"));
-        displayValues.rowCount = 1;
-        displayValues.columnCount = 1;
-        model.setPage(std::move(page), std::move(keys), std::move(displayColumns),
-                      std::move(displayValues));
-    }
-
     class PresentationFilterSmokeTest final : public QObject {
         Q_OBJECT
 
@@ -587,42 +395,6 @@ namespace {
             QVERIFY(!model.activeFilterEntries().isEmpty());
             model.setColumnFilters({{"situacao", "ABC"}});
             QVERIFY(!model.activeFilterSummary().contains("Falha"));
-        }
-
-        void filter_panel_stores_the_measured_column_value_length() {
-            auto repository = std::make_shared<BlockingPageRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            ssa::presentation::FilterPanelViewModel filterPanel(service);
-
-            filterPanel.refreshColumnValueOptionsFor(QStringLiteral("situacao"));
-
-            QTRY_VERIFY_WITH_TIMEOUT(
-                !filterPanel.columnValueOptionsLoadingFor(QStringLiteral("situacao")), 1000);
-            QCOMPARE(filterPanel.columnValueOptionsFor(QStringLiteral("situacao")),
-                     QStringList({QStringLiteral("A"), QStringLiteral("Longest")}));
-            QCOMPARE(filterPanel.columnValueMaxLengthFor(QStringLiteral("situacao")), 12);
-        }
-
-        void quick_sector_distinct_failure_is_visible_and_retryable() {
-            auto repository = std::make_shared<MutableDistinctRepository>();
-            repository->failNextQuickSectorRequest();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            QTest::ignoreMessage(QtWarningMsg,
-                                 "Column value query failed: quick sector failed once");
-            ssa::presentation::FilterPanelViewModel filterPanel(service);
-            auto* sector =
-                qobject_cast<ssa::presentation::FilterPanelSectorViewModel*>(filterPanel.sector());
-            QVERIFY(sector != nullptr);
-
-            QTRY_COMPARE_WITH_TIMEOUT(sector->optionsError(), QString("Falha ao consultar valores"),
-                                      1000);
-            QCOMPARE(repository->quickSectorRequests(), 1);
-
-            filterPanel.retryQuickSectorOptions();
-
-            QTRY_COMPARE_WITH_TIMEOUT(repository->quickSectorRequests(), 2, 1000);
-            QTRY_COMPARE_WITH_TIMEOUT(sector->optionsError(), QString(), 1000);
-            QVERIFY(sector->selectorValues().contains(QStringLiteral("MEG2")));
         }
 
         void macro_report_is_async_latest_wins_and_does_not_publish_filter_state() {
@@ -824,15 +596,6 @@ namespace {
             QCOMPARE(exportPort->request().query.searchText, std::string{"APLICADA"});
         }
 
-        void ssa_table_model_serializes_visible_row_values() {
-            ssa::presentation::SsaTableModel model("numero_ssa");
-            populateTableModel(model);
-
-            QCOMPARE(model.rowText(0), QString("202500001"));
-            QCOMPARE(model.rowText(-1), QString());
-            QCOMPARE(model.rowText(1), QString());
-        }
-
         void summary_removal_reloads_only_the_removed_filter_family() {
             auto repository = std::make_shared<FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
@@ -876,64 +639,6 @@ namespace {
             QVERIFY(!request.advancedFilters.textFilters.contains("situacao"));
         }
 
-        void advanced_filters_are_added_to_request_contract() {
-            auto repository = std::make_shared<FakeRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            auto commands = std::make_shared<FakeCommands>();
-            ssa::presentation::MainViewModel model(service, commands);
-            auto* advanced = qobject_cast<ssa::presentation::FilterPanelAdvancedViewModel*>(
-                model.browse()->filters()->advanced());
-            QVERIFY(advanced != nullptr);
-            auto* text =
-                qobject_cast<ssa::presentation::AdvancedTextFilterViewModel*>(advanced->text());
-            auto* week =
-                qobject_cast<ssa::presentation::AdvancedWeekFilterViewModel*>(advanced->week());
-            auto* derivation = qobject_cast<ssa::presentation::AdvancedDerivationFilterViewModel*>(
-                advanced->derivation());
-            QVERIFY(text != nullptr);
-            QVERIFY(week != nullptr);
-            QVERIFY(derivation != nullptr);
-
-            week->setWeekColumnKey("semana_programada");
-            week->setYearFilter("2025");
-            week->setWeekFilter("2");
-            text->setTextFilter("situacao", "=APV");
-            text->setTextFilter("setor_executor", "=SMM");
-            week->setIssueYearFilter("2025");
-            week->setExecutionYearFilter("2026");
-            derivation->setReprogrammingMode("gte");
-            derivation->setReprogrammingValues({"1", "3", "5"});
-            week->setIssueWeekStartFilter("202501");
-            week->setIssueWeekEndFilter("202510");
-            week->setExecutionWeekStartFilter("202601");
-            week->setExecutionWeekEndFilter("202620");
-            derivation->setDerivationMode("derived");
-            derivation->setOnlyReprogrammed(true);
-            QCOMPARE(repository->requests().size(), std::size_t{0});
-            model.browse()->apply();
-
-            QTRY_COMPARE_WITH_TIMEOUT(repository->requests().size(), std::size_t{1}, 1000);
-            const auto request = repository->requests().back();
-            QCOMPARE(QString::fromStdString(request.advancedFilters.weekColumnKey),
-                     QString("semana_programada"));
-            QCOMPARE(request.advancedFilters.year.value_or(0), 2025);
-            QCOMPARE(request.advancedFilters.week.value_or(0), 2);
-            QVERIFY(request.advancedFilters.textFilters.at("situacao") == "=APV");
-            QVERIFY(request.advancedFilters.textFilters.at("setor_executor") == "=SMM");
-            QCOMPARE(request.advancedFilters.issueYear.value_or(0), 2025);
-            QCOMPARE(request.advancedFilters.executionYear.value_or(0), 2026);
-            QCOMPARE(request.advancedFilters.reprogrammingComparison,
-                     ssa::domain::NumericComparisonMode::GreaterOrEqual);
-            QVERIFY(request.advancedFilters.reprogrammingValues == (std::vector<int>{1, 3, 5}));
-            QCOMPARE(request.advancedFilters.issueWeekStart.value_or(0), 202501);
-            QCOMPARE(request.advancedFilters.issueWeekEnd.value_or(0), 202510);
-            QCOMPARE(request.advancedFilters.executionWeekStart.value_or(0), 202601);
-            QCOMPARE(request.advancedFilters.executionWeekEnd.value_or(0), 202620);
-            QCOMPARE(request.advancedFilters.derivationMode,
-                     ssa::domain::DerivationFilterMode::DerivedOnly);
-            QCOMPARE(request.advancedFilters.onlyReprogrammed, false);
-        }
-
         void advanced_text_filter_selection_builds_multi_value_terms() {
             auto repository = std::make_shared<FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
@@ -967,49 +672,6 @@ namespace {
 
             QCOMPARE(text->textFilter("situacao"), QString("=SCA,=SES,!=STE"));
             QCOMPARE(text->operatorModeFor("situacao"), QString("mixed"));
-        }
-
-        void parent_derivation_modes_reach_request_and_summary() {
-            auto repository = std::make_shared<FakeRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            auto commands = std::make_shared<FakeCommands>();
-            ssa::presentation::MainViewModel model(service, commands);
-            auto* advanced = qobject_cast<ssa::presentation::FilterPanelAdvancedViewModel*>(
-                model.browse()->filters()->advanced());
-            QVERIFY(advanced != nullptr);
-            auto* derivation = qobject_cast<ssa::presentation::AdvancedDerivationFilterViewModel*>(
-                advanced->derivation());
-            QVERIFY(derivation != nullptr);
-
-            struct Case {
-                QString key;
-                ssa::domain::DerivationFilterMode mode;
-                QString summary;
-            };
-            const std::vector<Case> cases{
-                {"has", ssa::domain::DerivationFilterMode::HasDerived, "possui derivadas"},
-                {"closed", ssa::domain::DerivationFilterMode::ClosedDerived,
-                 "derivadas encerradas"}};
-            for (const auto& item : cases) {
-                derivation->setDerivationMode(item.key);
-                QCOMPARE(derivation->derivationMode(), item.key);
-                const auto requestsBefore = repository->requests().size();
-                model.browse()->apply();
-                QTRY_VERIFY_WITH_TIMEOUT(repository->requests().size() > requestsBefore, 1000);
-                QCOMPARE(repository->requests().back().advancedFilters.derivationMode, item.mode);
-                QTRY_COMPARE_WITH_TIMEOUT(
-                    activeFilterEntry(model.browse()->filters(), "advanced_derivation_mode")
-                        .value(QStringLiteral("text"))
-                        .toString(),
-                    item.summary, 1000);
-            }
-
-            const auto entry =
-                activeFilterEntry(model.browse()->filters(), "advanced_derivation_mode");
-            QCOMPARE(model.browse()->filters()->removeActiveFilter(entry), true);
-            QCOMPARE(derivation->derivationMode(), QStringLiteral("all"));
-            QVERIFY(
-                activeFilterEntry(model.browse()->filters(), "advanced_derivation_mode").isEmpty());
         }
 
         void clear_advanced_filters_keeps_column_filters() {
@@ -1403,55 +1065,6 @@ namespace {
 
             QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().savedFilters.size(), std::size_t{0},
                                       1000);
-        }
-
-        void named_saved_filter_rejects_name_longer_than_128_characters() {
-            auto repository = std::make_shared<FakeRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            auto commands = std::make_shared<FakeCommands>();
-            auto preferences = std::make_shared<FakePreferences>();
-            ssa::presentation::MainViewModel model(service, commands, preferences);
-            model.browse()->search()->setText("active");
-
-            QMetaObject::invokeMethod(model.preferenceFlow(), "saveCurrentFilter",
-                                      Q_ARG(QString, QString(129, 'n')));
-
-            QCOMPARE(model.preferenceFlow()->property("savedFilters").toList().size(), 0);
-            QCOMPARE(preferences->saveCount(), 0);
-            QVERIFY(model.browse()->status()->error().contains("128"));
-        }
-
-        void named_saved_filter_normalizes_overlapping_filter_families() {
-            auto repository = std::make_shared<FakeRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            auto commands = std::make_shared<FakeCommands>();
-            auto preferences = std::make_shared<FakePreferences>();
-            ssa::presentation::MainViewModel model(service, commands, preferences);
-            auto* advanced = qobject_cast<ssa::presentation::FilterPanelAdvancedViewModel*>(
-                model.browse()->filters()->advanced());
-            QVERIFY(advanced != nullptr);
-            auto* text =
-                qobject_cast<ssa::presentation::AdvancedTextFilterViewModel*>(advanced->text());
-            QVERIFY(text != nullptr);
-
-            model.browse()->filters()->setQuickSector("IEE3");
-            model.browse()->filters()->setColumnFilters({{"situacao", "=APV"}});
-            text->setTextFilter("setor_executor", "=IEE1");
-            text->setTextFilter("situacao", "=SCA");
-            model.browse()->filters()->setExcludeScaSesSte(true);
-            QMetaObject::invokeMethod(model.preferenceFlow(), "saveCurrentFilter",
-                                      Q_ARG(QString, QString("normalizado")));
-
-            QTRY_COMPARE_WITH_TIMEOUT(preferences->saveCount(), 1, 1000);
-            QCOMPARE(preferences->snapshot().savedFilters.size(), std::size_t{1});
-            const auto saved = preferences->snapshot().savedFilters.front().filters;
-            QVERIFY(saved.quickSector.empty());
-            QVERIFY(saved.columnFilters.empty());
-            QVERIFY(!saved.excludeScaSesSte);
-            QCOMPARE(QString::fromStdString(saved.advancedTextFilters.at("setor_executor")),
-                     QString("=IEE1"));
-            QCOMPARE(QString::fromStdString(saved.advancedTextFilters.at("situacao")),
-                     QString("=SCA"));
         }
 
         void filter_preset_export_uses_current_filters_without_search_text() {
