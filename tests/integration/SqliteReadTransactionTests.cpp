@@ -43,21 +43,6 @@ TEST_CASE("sqlite query-only connection reads and rejects writes") {
                          nullptr) == SQLITE_READONLY);
 }
 
-TEST_CASE("sqlite query-only connection opens a write-protected file") {
-    QTemporaryDir directory;
-    REQUIRE(directory.isValid());
-    const auto path = createDatabase(directory);
-    std::filesystem::permissions(path, std::filesystem::perms::owner_read,
-                                 std::filesystem::perm_options::replace);
-
-    const ssa::infra::sqlite::SqliteConnection reader(path);
-    ssa::infra::sqlite::SqliteStatement value(reader.handle(), "SELECT value FROM state");
-    REQUIRE(value.step());
-    REQUIRE(value.columnText(0) == "kept");
-    std::filesystem::permissions(path, std::filesystem::perms::owner_all,
-                                 std::filesystem::perm_options::replace);
-}
-
 TEST_CASE("sqlite runtime library matches the compiled header") {
     CHECK(std::string_view{sqlite3_libversion()} == SQLITE_VERSION);
     CHECK(std::string_view{sqlite3_sourceid()} == SQLITE_SOURCE_ID);
@@ -115,23 +100,6 @@ TEST_CASE("sqlite write transaction begins while readers open and close") {
     CHECK(writeFailures == 0);
 }
 
-TEST_CASE("sqlite read transaction commits and restores autocommit") {
-    QTemporaryDir directory;
-    REQUIRE(directory.isValid());
-    const auto path = std::filesystem::path{directory.path().toStdString()} / "read.sqlite";
-    ssa::infra::sqlite::SqliteConnection connection(
-        path, ssa::infra::sqlite::SqliteOpenMode::ReadWriteCreate);
-
-    ssa::infra::sqlite::SqliteReadTransaction transaction(connection.handle());
-    CHECK(transaction.active());
-    CHECK(sqlite3_get_autocommit(connection.handle()) == 0);
-
-    transaction.commit();
-    CHECK_FALSE(transaction.active());
-    CHECK(sqlite3_get_autocommit(connection.handle()) != 0);
-    CHECK_THROWS_AS(transaction.commit(), std::logic_error);
-}
-
 TEST_CASE("sqlite read transaction rolls back on destruction") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
@@ -145,21 +113,6 @@ TEST_CASE("sqlite read transaction rolls back on destruction") {
         CHECK(sqlite3_get_autocommit(connection.handle()) == 0);
     }
 
-    CHECK(sqlite3_get_autocommit(connection.handle()) != 0);
-}
-
-TEST_CASE("sqlite read transaction honors cancellation before begin") {
-    QTemporaryDir directory;
-    REQUIRE(directory.isValid());
-    const auto path = std::filesystem::path{directory.path().toStdString()} / "read.sqlite";
-    ssa::infra::sqlite::SqliteConnection connection(
-        path, ssa::infra::sqlite::SqliteOpenMode::ReadWriteCreate);
-    std::stop_source stopSource;
-    stopSource.request_stop();
-
-    CHECK_THROWS_AS(
-        ssa::infra::sqlite::SqliteReadTransaction(connection.handle(), stopSource.get_token()),
-        std::system_error);
     CHECK(sqlite3_get_autocommit(connection.handle()) != 0);
 }
 

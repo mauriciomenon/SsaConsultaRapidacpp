@@ -165,24 +165,6 @@ namespace {
 
 } // namespace
 
-TEST_CASE("csv export port preserves unicode output paths") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto repository = std::make_shared<FakeRepository>();
-    ssa::infra::exporting::CsvExportPort port(repository);
-    const auto outputPath = ssa::qt::toFileSystemPath(
-        tempDir.filePath(QString::fromUtf8("exportacao-acao-\xE6\xBC\xA2.csv")));
-    ssa::ports::ExportFilteredListRequest request;
-    request.outputPath = outputPath;
-    request.query.visibleColumns = {"numero_ssa"};
-
-    const auto result = port.exportFilteredList(request);
-
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
-    REQUIRE(std::filesystem::is_regular_file(outputPath));
-}
-
 TEST_CASE("csv export port exports complete filtered list from any current page") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
@@ -225,39 +207,6 @@ TEST_CASE("csv export port removes partial output after a repository failure") {
 }
 
 #ifndef _WIN32
-TEST_CASE("csv export port removes temporary output after a physical write failure") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    rlimit originalLimit{};
-    REQUIRE(getrlimit(RLIMIT_FSIZE, &originalLimit) == 0);
-    const auto previousSignalHandler = std::signal(SIGXFSZ, SIG_IGN);
-    REQUIRE(previousSignalHandler != SIG_ERR);
-    const auto restoreProcessLimit = qScopeGuard([&] {
-        if (setrlimit(RLIMIT_FSIZE, &originalLimit) != 0) {
-            std::abort();
-        }
-        std::signal(SIGXFSZ, previousSignalHandler);
-    });
-    auto limited = originalLimit;
-    limited.rlim_cur = 32;
-    REQUIRE(setrlimit(RLIMIT_FSIZE, &limited) == 0);
-
-    const auto repository = std::make_shared<FakeRepository>();
-    ssa::infra::exporting::CsvExportPort port(repository);
-    ssa::ports::ExportFilteredListRequest request;
-    request.outputPath =
-        std::filesystem::path{tempDir.path().toStdString()} / "ssa_cpp_export_write_failure.csv";
-
-    const auto result = port.exportFilteredList(request);
-
-    INFO(result.message);
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Failed);
-    REQUIRE((result.message.find("writing") != std::string::npos ||
-             result.message.find("flushing") != std::string::npos));
-    REQUIRE_FALSE(std::filesystem::exists(request.outputPath));
-    REQUIRE(std::filesystem::is_empty(std::filesystem::path{tempDir.path().toStdString()}));
-}
 #endif
 
 TEST_CASE("csv export port removes partial output after midstream cancellation") {

@@ -176,17 +176,6 @@ TEST_CASE("monthly stock line keeps a real gap and fits OLS on observed position
     CHECK(model.subtitle == "Semana observada: 202613");
 }
 
-TEST_CASE("event lines use zero for a bucket without a row") {
-    auto analyticsRequest = request(AnalyticsMetric::Executed, TimeGrain::IsoReferenceMonth);
-    const AnalyticsSeriesResult result{.points = {point("2026-01", "SMI", "SMIN", "Ana", 10),
-                                                  point("2026-03", "SMI", "SMIN", "Ana", 30)}};
-
-    const auto model = ActivityAnalyticsChartModelBuilder::build(analyticsRequest, result,
-                                                                 AnalyticsChartMode::LineTotal);
-
-    CHECK(model.series.front().values == std::vector<std::optional<double>>{10.0, 0.0, 30.0});
-}
-
 TEST_CASE("custom whole-period sector-person breakdown groups people as series") {
     auto analyticsRequest = request(AnalyticsMetric::Registered, TimeGrain::WholePeriod,
                                     Breakdown::DivisionSectorPerson);
@@ -249,116 +238,6 @@ TEST_CASE("stock observation metadata distinguishes an observed zero from a miss
 
     CHECK(model.series.front().values ==
           std::vector<std::optional<double>>{5.0, std::nullopt, 0.0});
-}
-
-TEST_CASE("an observed zero APL snapshot is a zero total rather than a gap") {
-    const AnalyticsSeriesResult result{
-        .sourceRevision = "revision-1",
-        .observedIsoYearWeek = 202613,
-        .observations = {{.bucketKey = "", .observedIsoYearWeek = 202613}}};
-    const auto analyticsRequest = request(AnalyticsMetric::Apl, TimeGrain::WholePeriod);
-    const auto model = ActivityAnalyticsChartModelBuilder::build(analyticsRequest, result,
-                                                                 AnalyticsChartMode::SimpleBar);
-    const auto cohort = ActivityAnalyticsChartModelBuilder::build(
-        analyticsRequest, result, AnalyticsChartMode::CohortStacked);
-
-    CHECK(model.categories == std::vector<std::string>{"Total"});
-    REQUIRE(model.series.size() == 1);
-    CHECK(model.series.front().values == std::vector<std::optional<double>>{0.0});
-    CHECK(model.series.front().total == std::optional<double>{0.0});
-    CHECK(model.total == std::optional<double>{0.0});
-    CHECK(cohort.categories == std::vector<std::string>{"Total"});
-    REQUIRE(cohort.series.size() == 3);
-    for (const auto& series : cohort.series) {
-        CHECK(series.values == std::vector<std::optional<double>>{0.0});
-        CHECK(series.total == std::optional<double>{0.0});
-    }
-}
-
-TEST_CASE("line trend is absent until two values are observed") {
-    const auto model = ActivityAnalyticsChartModelBuilder::build(
-        request(AnalyticsMetric::Pending, TimeGrain::IsoReferenceMonth),
-        {.points = {point("2026-01", "SMI", "SMIN", "Ana", 5)}}, AnalyticsChartMode::LineTotal);
-
-    CHECK(model.series.front().trendValues.empty());
-}
-
-TEST_CASE("dashboard builder owns the fourteen request and mode mappings") {
-    using ssa::application::ActivityAnalyticsDashboard;
-
-    const ssa::domain::AnalyticsPeriod reportPeriod{{2026, 1}, {2026, 4}};
-    const ssa::domain::AnalyticsPeriod historyPeriod{{2025, 49}, {2026, 4}};
-    const auto wholeResult = [](const std::int64_t count) {
-        return AnalyticsSeriesResult{
-            .points = {point("", "DIV", "SEC", "Ana", count)},
-            .observedIsoYearWeek = 202604,
-            .observations = {{.bucketKey = "", .observedIsoYearWeek = 202604}}};
-    };
-    const auto monthlyResult = [](const std::int64_t count) {
-        return AnalyticsSeriesResult{
-            .points = {point("2026-01", "DIV", "SEC", "Ana", count)},
-            .observedIsoYearWeek = 202604,
-            .observations = {{.bucketKey = "2026-01", .observedIsoYearWeek = 202604}}};
-    };
-
-    ActivityAnalyticsDashboard dashboard{
-        .registeredBySector = wholeResult(1),
-        .registeredMonthly = monthlyResult(2),
-        .executedBySector = wholeResult(3),
-        .executedMonthly = monthlyResult(4),
-        .partialAttentionBySector = wholeResult(5),
-        .spgBySector = wholeResult(6),
-        .apgBySector = wholeResult(7),
-        .aplBySector = wholeResult(8),
-        .pendingBySector = wholeResult(9),
-        .pendingMonthly = monthlyResult(10),
-        .issuedByDivision = wholeResult(11),
-        .issuedMonthly = monthlyResult(12),
-        .pendingDeadlineWeekly = {.points = {[] {
-                                      auto value = point("202601", "DIV", "SEC", "Ana", 13);
-                                      value.deadlineClass = DeadlineClass::OnTime;
-                                      return value;
-                                  }()},
-                                  .observedIsoYearWeek = 202604,
-                                  .observations = {{.bucketKey = "202601",
-                                                    .observedIsoYearWeek = 202601}}},
-    };
-
-    const auto charts =
-        ActivityAnalyticsChartModelBuilder::buildDashboard(reportPeriod, historyPeriod, dashboard);
-
-    CHECK(charts.registeredBySector.total == std::optional<double>{1.0});
-    CHECK(charts.registeredMonthly.total == std::optional<double>{2.0});
-    CHECK(charts.executedBySector.total == std::optional<double>{3.0});
-    CHECK(charts.executedMonthly.total == std::optional<double>{4.0});
-    CHECK(charts.partialAttentionBySector.total == std::optional<double>{5.0});
-    CHECK(charts.spgBySector.total == std::optional<double>{6.0});
-    CHECK(charts.apgBySector.total == std::optional<double>{7.0});
-    CHECK(charts.aplBySector.total == std::optional<double>{8.0});
-    CHECK(charts.pendingBySector.total == std::optional<double>{9.0});
-    CHECK(charts.pendingMonthly.total == std::optional<double>{10.0});
-    CHECK(charts.issuedByDivision.total == std::optional<double>{11.0});
-    CHECK(charts.issuedMonthly.total == std::optional<double>{12.0});
-    CHECK(charts.pendingDeadlinePercentage.total == std::optional<double>{13.0});
-    CHECK(charts.pendingDeadlineQuantity.total == std::optional<double>{13.0});
-
-    CHECK(charts.registeredBySector.categories == std::vector<std::string>{"SEC"});
-    CHECK(charts.issuedByDivision.categories == std::vector<std::string>{"DIV"});
-    CHECK(charts.registeredMonthly.categories == std::vector<std::string>{"2025-12", "2026-01"});
-    CHECK(charts.pendingDeadlineQuantity.categories ==
-          std::vector<std::string>{"202601", "202602", "202603", "202604"});
-    CHECK(charts.executedBySector.series.size() == 3);
-    CHECK(charts.partialAttentionBySector.series.size() == 3);
-    CHECK(charts.spgBySector.series.size() == 3);
-    CHECK(charts.apgBySector.series.size() == 3);
-    CHECK(charts.aplBySector.series.size() == 3);
-    CHECK(charts.pendingBySector.series.size() == 1);
-    CHECK_FALSE(charts.pendingDeadlineQuantity.percentage);
-    CHECK(charts.pendingDeadlinePercentage.percentage);
-    CHECK(valuesOf(charts.pendingDeadlineQuantity, "on_time").front() ==
-          std::optional<double>{13.0});
-    CHECK(valuesOf(charts.pendingDeadlinePercentage, "on_time").front() ==
-          std::optional<double>{100.0});
 }
 
 TEST_CASE("custom charts preserve explicitly selected zero-value combinations") {

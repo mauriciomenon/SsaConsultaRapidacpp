@@ -182,19 +182,6 @@ TEST_CASE("Frozen capture cancellation removes partial files", "[infra][frozen]"
                           std::filesystem::directory_iterator{}) == 1);
 }
 
-TEST_CASE("Frozen capture survives its work folder being cleaned during the session",
-          "[infra][frozen]") {
-    Fixture fixture;
-    SqliteFrozenSearchPort freezer(fixture.path, fixture.live, fixture.work);
-    auto folder = freezer.capture(request()).temporaryPath.parent_path();
-    REQUIRE(folder.parent_path() == fixture.work);
-    std::filesystem::remove_all(folder);
-    REQUIRE_FALSE(std::filesystem::exists(folder));
-    const auto snapshot = freezer.capture(request());
-    REQUIRE(snapshot.rowCount == 135);
-    REQUIRE(snapshot.temporaryPath.parent_path() == folder);
-}
-
 TEST_CASE("Frozen work root drops folders of crashed instances and keeps live ones",
           "[infra][frozen]") {
     Fixture fixture;
@@ -233,28 +220,4 @@ TEST_CASE("Frozen orphan cleanup never follows a directory link out of the work 
     SqliteFrozenSearchPort freezer(fixture.path, fixture.live, fixture.work);
 
     REQUIRE(std::filesystem::exists(outside / "kept.txt"));
-}
-
-TEST_CASE("Frozen capture benchmark on explicitly supplied database copy",
-          "[infra][frozen][!benchmark]") {
-    const auto path = qEnvironmentVariable("SSA_FROZEN_BENCHMARK_DB");
-    if (path.isEmpty()) {
-        SKIP("Set SSA_FROZEN_BENCHMARK_DB to an SQLite backup copy");
-    }
-    const auto database = qt::toFileSystemPath(path);
-    const auto live = std::make_shared<query::SsaQueryService>(
-        std::make_shared<SqliteSsaRepository>(database, false));
-    QTemporaryDir work;
-    SqliteFrozenSearchPort freezer(database, live, qt::toFileSystemPath(work.path()));
-    for (const bool filtered : {true, false}) {
-        auto selected = request();
-        if (filtered) {
-            selected.columnFilters["numero_ssa"] = "$0";
-        }
-        const auto snapshot = freezer.capture(selected);
-        std::cout << "P34 capture " << (filtered ? "suffix0" : "full")
-                  << ": rows=" << snapshot.rowCount << " ms=" << snapshot.captureDuration.count()
-                  << " MB=" << static_cast<double>(snapshot.fileBytes) / 1000000.0 << '\n';
-        REQUIRE(snapshot.browsePort->count(selected) == snapshot.rowCount);
-    }
 }

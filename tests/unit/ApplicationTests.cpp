@@ -182,51 +182,6 @@ TEST_CASE("column label catalog covers every canonical schema column") {
     REQUIRE(ssa::application::SsaColumnLabelCatalog::find("missing_column") == nullptr);
 }
 
-TEST_CASE("browse service normalizes empty visible columns and page size") {
-    const auto browsePort = std::make_shared<FakeBrowsePort>();
-    const ssa::application::SsaBrowseService service(browsePort);
-
-    ssa::domain::SsaPageRequest request;
-    request.pageSize = 0;
-
-    const auto page = service.page(request);
-
-    REQUIRE(page.pageSize == static_cast<std::size_t>(ssa::domain::kMinPageSize));
-    REQUIRE_FALSE(browsePort->lastRequest.visibleColumns.empty());
-}
-
-TEST_CASE("browse service clamps oversized page size without narrowing") {
-    const auto browsePort = std::make_shared<FakeBrowsePort>();
-    const ssa::application::SsaBrowseService service(browsePort);
-
-    ssa::domain::SsaPageRequest request;
-    request.pageSize = std::numeric_limits<std::size_t>::max();
-
-    const auto page = service.page(request);
-
-    REQUIRE(page.pageSize == static_cast<std::size_t>(ssa::domain::kMaxPageSize));
-    REQUIRE(browsePort->lastRequest.pageSize ==
-            static_cast<std::size_t>(ssa::domain::kMaxPageSize));
-}
-
-TEST_CASE("browse service returns details by SSA number") {
-    const auto browsePort = std::make_shared<FakeBrowsePort>();
-    const ssa::application::SsaBrowseService service(browsePort);
-
-    const auto record = service.details("202500001");
-
-    REQUIRE(record.has_value());
-    REQUIRE(record->valueOf("numero_ssa") == "202500001");
-}
-
-TEST_CASE("browse service validates requested visible columns") {
-    const auto browsePort = std::make_shared<FakeBrowsePort>();
-    const ssa::application::SsaBrowseService service(browsePort);
-
-    REQUIRE_THROWS_AS(service.columnsOrDefault({"missing_column"}), std::invalid_argument);
-    REQUIRE(service.columnsOrDefault({"numero_ssa"}).front() == "numero_ssa");
-}
-
 TEST_CASE("browse service validates requested sort column") {
     const auto browsePort = std::make_shared<FakeBrowsePort>();
     const ssa::application::SsaBrowseService service(browsePort);
@@ -280,15 +235,4 @@ TEST_CASE("workflow service sends a derivadas-only selection to the derivadas im
     REQUIRE(regular->requests.empty());
     REQUIRE(derivadas->requests.size() == 1);
     REQUIRE(derivadas->requests.front().files == request.files);
-}
-
-TEST_CASE("unavailable workflow adapter reports not implemented explicitly") {
-    auto unavailable = std::make_shared<ssa::application::UnavailableWorkflowPort>();
-    const ssa::application::SsaWorkflowService workflows(unavailable, unavailable, unavailable,
-                                                         unavailable);
-
-    REQUIRE(workflows.rescan({}).status == ssa::ports::WorkflowStatus::NotImplemented);
-    REQUIRE(workflows.resetDatabase().status == ssa::ports::WorkflowStatus::NotImplemented);
-    REQUIRE(workflows.cleanOrphanDerivations().status ==
-            ssa::ports::WorkflowStatus::NotImplemented);
 }

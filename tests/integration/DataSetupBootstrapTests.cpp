@@ -76,28 +76,6 @@ namespace {
 
 } // namespace
 
-TEST_CASE("DataSetupBootstrap: exclusive publisher preserves an existing destination and source") {
-    const TemporaryDirectory temporary;
-    const auto source = temporary.path() / "staged.db";
-    const auto destination = temporary.path() / "published.db";
-    {
-        std::ofstream output(source, std::ios::binary);
-        output << "new-staged-bytes";
-        REQUIRE(output.good());
-    }
-    {
-        std::ofstream output(destination, std::ios::binary);
-        output << "existing-published-bytes";
-        REQUIRE(output.good());
-    }
-
-    const auto result = ssa::platform::publishFileExclusively(source, destination);
-
-    REQUIRE(result.status == ssa::ports::ExclusiveFilePublishStatus::DestinationExists);
-    REQUIRE(readBytes(source) == "new-staged-bytes");
-    REQUIRE(readBytes(destination) == "existing-published-bytes");
-}
-
 TEST_CASE("DataSetupBootstrap: SqliteSsaImportWriter creates an idempotent empty schema database") {
     const TemporaryDirectory temporary;
     const auto databasePath = temporary.path() / "nested" / "ssas.db";

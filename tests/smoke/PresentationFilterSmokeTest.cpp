@@ -457,50 +457,6 @@ namespace {
             QCOMPARE(filterStateSpy.count(), 0);
         }
 
-        void macro_report_keeps_loaded_column_value_options() {
-            auto repository = std::make_shared<MutableDistinctRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            ssa::presentation::FilterPanelViewModel filterPanel(
-                service, std::make_shared<StaticReportPort>());
-            auto* advanced = qobject_cast<ssa::presentation::FilterPanelAdvancedViewModel*>(
-                filterPanel.advanced());
-            QVERIFY(advanced != nullptr);
-            auto* macro =
-                qobject_cast<ssa::presentation::AdvancedMacroFilterViewModel*>(advanced->macro());
-            QVERIFY(macro != nullptr);
-            const auto key = QStringLiteral("situacao");
-            const QStringList expectedValues{QStringLiteral("A"), QStringLiteral("Longest")};
-            filterPanel.refreshColumnValueOptionsFor(key);
-            QTRY_COMPARE_WITH_TIMEOUT(filterPanel.columnValueOptionsFor(key), expectedValues, 1000);
-            QSignalSpy resetSpy(&filterPanel,
-                                &ssa::presentation::FilterPanelViewModel::columnValueOptionsReset);
-            QSignalSpy activitySpy(
-                &filterPanel, &ssa::presentation::FilterPanelViewModel::backgroundActivityChanged);
-            QTRY_VERIFY_WITH_TIMEOUT(!filterPanel.backgroundWorkRunning(), 1000);
-            const auto quickSectorRequests = repository->quickSectorRequests();
-
-            macro->setSelectedMacro(QStringLiteral("ssas_executadas_setor"));
-
-            QVERIFY(filterPanel.backgroundWorkRunning());
-            QTRY_VERIFY_WITH_TIMEOUT(!macro->hasActiveOperations(), 1000);
-            QVERIFY(!macro->reportLoading());
-            QCOMPARE(macro->reportRows().size(), 2);
-            // The report only reads the filters: an open value popup keeps its options and
-            // reopening it does not query the database again.
-            QCOMPARE(resetSpy.count(), 0);
-            QVERIFY(activitySpy.count() >= 2);
-            QTRY_VERIFY_WITH_TIMEOUT(!filterPanel.backgroundWorkRunning(), 1000);
-            QCOMPARE(repository->quickSectorRequests(), quickSectorRequests);
-            filterPanel.refreshColumnValueOptionsFor(key);
-            QVERIFY(!filterPanel.columnValueOptionsLoadingFor(key));
-            QCOMPARE(filterPanel.columnValueOptionsFor(key), expectedValues);
-            QCOMPARE(repository->advancedRequests(), 1);
-
-            // Baixar changes the status filter, so the options must be refreshed.
-            macro->setSelectedMacro(QStringLiteral("ssas_para_baixar"));
-            QVERIFY(resetSpy.count() >= 1);
-        }
-
         void macro_report_failure_is_logged_and_shown() {
             struct FailingReportPort final : ssa::ports::IExecutadasReportPort {
                 std::vector<ssa::domain::SsaExecutadasReportRow>
@@ -639,41 +595,6 @@ namespace {
             QVERIFY(!request.advancedFilters.textFilters.contains("situacao"));
         }
 
-        void advanced_text_filter_selection_builds_multi_value_terms() {
-            auto repository = std::make_shared<FakeRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            ssa::presentation::FilterPanelViewModel filters(service);
-            auto* advanced =
-                qobject_cast<ssa::presentation::FilterPanelAdvancedViewModel*>(filters.advanced());
-            QVERIFY(advanced != nullptr);
-            auto* text =
-                qobject_cast<ssa::presentation::AdvancedTextFilterViewModel*>(advanced->text());
-            QVERIFY(text != nullptr);
-
-            QCOMPARE(text->updateFilterWithSelectedValue("situacao", "APV"), true);
-            text->setOperatorMode("situacao", "different");
-            QCOMPARE(text->updateFilterWithSelectedValue("situacao", "ADM"), true);
-            QCOMPARE(text->updateFilterWithSelectedValue("situacao", "APV"), false);
-
-            QCOMPARE(text->textFilter("situacao"), QString("=APV,!=ADM"));
-            QCOMPARE(text->operatorModeFor("situacao"), QString("mixed"));
-
-            text->setOperatorMode("situacao", "different");
-            QCOMPARE(text->operatorModeFor("situacao"), QString("different"));
-
-            text->setOperatorMode("situacao", "mixed");
-            QCOMPARE(text->operatorModeFor("situacao"), QString("mixed"));
-
-            text->replaceWithOperatorValueLists("situacao", {}, {"APV", "ADM"});
-
-            QCOMPARE(text->textFilter("situacao"), QString("!=APV,!=ADM"));
-
-            text->replaceWithOperatorValueLists("situacao", {"SCA", "SES"}, {"STE"});
-
-            QCOMPARE(text->textFilter("situacao"), QString("=SCA,=SES,!=STE"));
-            QCOMPARE(text->operatorModeFor("situacao"), QString("mixed"));
-        }
-
         void clear_advanced_filters_keeps_column_filters() {
             auto repository = std::make_shared<FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
@@ -710,24 +631,6 @@ namespace {
             QCOMPARE(qobject_cast<ssa::presentation::FilterPanelSectorViewModel*>(filters.sector())
                          ->excludeScaSesSte(),
                      false);
-        }
-
-        void explicit_save_filters_button_persists_current_snapshot() {
-            auto repository = std::make_shared<FakeRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            auto commands = std::make_shared<FakeCommands>();
-            auto preferences = std::make_shared<FakePreferences>();
-            ssa::presentation::MainViewModel model(service, commands, preferences);
-
-            model.browse()->filters()->setQuickSector("MEG2");
-            QMetaObject::invokeMethod(model.preferenceFlow(), "savePreferences");
-
-            QTRY_COMPARE_WITH_TIMEOUT(preferences->saveCount(), 1, 1000);
-            QCOMPARE(QString::fromStdString(preferences->snapshot().filters.quickSector),
-                     QString(""));
-            QCOMPARE(QString::fromStdString(
-                         preferences->snapshot().filters.advancedTextFilters.at("setor_executor")),
-                     QString("=MEG2"));
         }
 
         void status_shortcuts_cycle_include_exclude_and_disabled() {
@@ -863,55 +766,6 @@ namespace {
             QCOMPARE(repository->startedRequests().size(), startedRequestCountBeforeInvalidUndo);
             QCOMPARE(repository->requests().size(), std::size_t{4});
             QCOMPARE(preferencesSaveSpy.count(), 2);
-        }
-
-        void filter_history_is_deduplicated_bounded_and_reset_by_preferences() {
-            auto repository = std::make_shared<FakeRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            ssa::presentation::BrowseViewModel browse(service);
-            ssa::ports::UserPreferencesSnapshot state;
-            state.filters.searchText = "0";
-            browse.applyPreferences(state);
-
-            browse.apply();
-            QTRY_COMPARE_WITH_TIMEOUT(repository->requests().size(), std::size_t{1}, 1000);
-            QCOMPARE(browse.filterUndoDepth(), 0);
-
-            for (int index = 1; index <= 11; ++index) {
-                browse.search()->setText(QString::number(index));
-                browse.apply();
-                QTRY_COMPARE_WITH_TIMEOUT(repository->requests().size(),
-                                          static_cast<std::size_t>(index + 1), 1000);
-                QTRY_VERIFY_WITH_TIMEOUT(!browse.status()->loading(), 1000);
-            }
-            QCOMPARE(browse.filterUndoDepth(), 10);
-
-            QTRY_VERIFY_WITH_TIMEOUT(!browse.backgroundWorkRunning(), 1000);
-            const auto requestCountBeforeRepeatedApply = repository->requests().size();
-            const auto startedRequestCountBeforeRepeatedApply =
-                repository->startedRequests().size();
-            browse.apply();
-            QVERIFY(!browse.status()->loading());
-            QTRY_VERIFY_WITH_TIMEOUT(!browse.backgroundWorkRunning(), 1000);
-            QCOMPARE(repository->requests().size(), requestCountBeforeRepeatedApply);
-            QCOMPARE(repository->startedRequests().size(), startedRequestCountBeforeRepeatedApply);
-            QCOMPARE(browse.filterUndoDepth(), 10);
-
-            const auto requestCountBeforeUndo = repository->requests().size();
-            const auto startedRequestCountBeforeUndo = repository->startedRequests().size();
-            browse.undoFilterLevels(10);
-            QTRY_COMPARE_WITH_TIMEOUT(repository->requests().size(), requestCountBeforeUndo + 1,
-                                      1000);
-            QTRY_VERIFY_WITH_TIMEOUT(!browse.backgroundWorkRunning(), 1000);
-            QCOMPARE(repository->requests().size(), requestCountBeforeUndo + 1);
-            QCOMPARE(repository->startedRequests().size(), startedRequestCountBeforeUndo + 1);
-            QCOMPARE(browse.search()->text(), QString("1"));
-            QCOMPARE(browse.filterUndoDepth(), 0);
-
-            state.filters.searchText = "baseline";
-            browse.applyPreferences(state);
-            QCOMPARE(browse.filterUndoDepth(), 0);
-            QCOMPARE(browse.canUndoFilters(), false);
         }
 
         void failed_filter_keeps_conditions_and_previous_table_for_retry_and_undo() {

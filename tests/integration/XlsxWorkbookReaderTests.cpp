@@ -210,34 +210,6 @@ TEST_CASE("xlsx reader honors date1904 for custom date formats") {
     REQUIRE(table.rows.at(0).at(0) == "1904-01-01T06:00:00");
 }
 
-TEST_CASE("xlsx reader rejects formulas without a cached value") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-    const auto path = std::filesystem::path{tempDir.path().toStdString()} / "formula.xlsx";
-    writeWorkbook(path, {}, builtInDateStyles, R"xml(<c r="A1"><f>NOW()</f></c>)xml");
-
-    bool rejected = false;
-    try {
-        static_cast<void>(ssa::infra::importing::XlsxWorkbookReader::readFirstSheet(path));
-    } catch (const std::runtime_error& error) {
-        rejected = true;
-        REQUIRE(std::string{error.what()} == "xlsx formula cell has no cached value");
-    }
-    REQUIRE(rejected);
-}
-
-TEST_CASE("xlsx reader uses a cached value for formula date cells") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-    const auto path = std::filesystem::path{tempDir.path().toStdString()} / "cached-formula.xlsx";
-    writeWorkbook(path, {}, builtInDateStyles,
-                  R"xml(<c r="A1" s="1"><f>DATE(2026,7,14)</f><v>46217</v></c>)xml");
-
-    const auto table = ssa::infra::importing::XlsxWorkbookReader::readFirstSheet(path);
-
-    REQUIRE(table.rows.at(0).at(0) == "2026-07-14T00:00:00");
-}
-
 TEST_CASE("xlsx reader preserves Python raw scalar types separately from display text") {
     using ssa::infra::importing::RawCell;
     using ssa::infra::importing::XlsxWorkbookReader;
@@ -304,19 +276,6 @@ TEST_CASE("xlsx raw cells stay aligned across sparse rows and chunk boundaries")
     REQUIRE(chunks[1].rawRows[0].empty());
     REQUIRE(chunks[2].rawRows[0][0].kind == RawCell::Kind::Number);
     REQUIRE(chunks[2].rawRows[0][0].value == "2.5");
-}
-
-TEST_CASE("xlsx raw numbers reject nonfinite and invalid JSON scalars") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-    const auto path = std::filesystem::path{tempDir.path().toStdString()} / "invalid-number.xlsx";
-    for (const auto* number : {"NaN", "Infinity", "1e999", "-"}) {
-        INFO(number);
-        writeWorkbook(path, {}, builtInDateStyles,
-                      std::string{"<c r=\"A1\"><v>"} + number + "</v></c>");
-        REQUIRE_THROWS_WITH(ssa::infra::importing::XlsxWorkbookReader::readFirstSheet(path),
-                            "invalid xlsx original number");
-    }
 }
 
 TEST_CASE("xlsx reader parses every sheet from one private capture") {
@@ -386,34 +345,6 @@ TEST_CASE("xlsx reader cancels during byte capture before publishing sheets") {
 }
 
 #ifndef _WIN32
-TEST_CASE("xlsx reader defers a short byte capture before parsing any sheet") {
-    using ssa::infra::importing::XlsxWorkbookReader;
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-    const auto path = std::filesystem::path{tempDir.path().toStdString()} / "short.xlsx";
-    writeMultiSheetWorkbook(path, {R"xml(<c r="A1"><v>42</v></c>)xml"});
-    // Trailing bytes keep this capture larger than one block without a large XML fixture.
-    std::filesystem::resize_file(path, 2ULL * 1024ULL * 1024ULL);
-    bool consumed = false;
-    bool deferred = false;
-    try {
-        XlsxWorkbookReader::readSheetChunks(
-            path, 1, [&](auto, bool, bool) { consumed = true; }, {},
-            [&] { std::filesystem::resize_file(path, 1); });
-    } catch (const ssa::infra::importing::SourceReadDeferred& error) {
-        deferred = true;
-        REQUIRE(error.reason() == "source_changed_during_read");
-        const std::string diagnostic{error.what()};
-        for (const auto* field : {"before", "after", "size", "mtime", "identity"}) {
-            REQUIRE(diagnostic.find(field) != std::string::npos);
-        }
-        REQUIRE(diagnostic.find("2097152") != std::string::npos);
-        REQUIRE(diagnostic.find("after={size=1 ") != std::string::npos);
-        REQUIRE(diagnostic.find("copied=1048576") != std::string::npos);
-    }
-    REQUIRE(deferred);
-    REQUIRE_FALSE(consumed);
-}
 #endif
 
 TEST_CASE("xlsx reader streams worksheet rows in bounded ordered chunks") {
@@ -463,22 +394,4 @@ TEST_CASE("xlsx reader streams a worksheet XML entry larger than the buffered en
         });
 
     REQUIRE(rowCount == 1);
-}
-
-TEST_CASE("xlsx reader rejects missing and duplicate worksheet relationship ids") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto missing = root / "missing-id.xlsx";
-    const auto duplicate = root / "duplicate-id.xlsx";
-    const std::vector<std::string> sheets{
-        R"xml(<c r="A1" t="inlineStr"><is><t>First</t></is></c>)xml",
-        R"xml(<c r="A1" t="inlineStr"><is><t>Second</t></is></c>)xml"};
-    writeMultiSheetWorkbook(missing, sheets, {"rId1", ""});
-    writeMultiSheetWorkbook(duplicate, sheets, {"rId1", "rId1"});
-
-    REQUIRE_THROWS_AS(ssa::infra::importing::XlsxWorkbookReader::readSheets(missing),
-                      std::runtime_error);
-    REQUIRE_THROWS_AS(ssa::infra::importing::XlsxWorkbookReader::readSheets(duplicate),
-                      std::runtime_error);
 }

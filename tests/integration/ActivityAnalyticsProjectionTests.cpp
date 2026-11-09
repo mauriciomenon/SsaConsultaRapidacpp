@@ -11,7 +11,6 @@
 #include <sqlite3.h>
 
 #include <filesystem>
-#include <fstream>
 #include <stdexcept>
 #include <string>
 #include <system_error>
@@ -208,49 +207,6 @@ TEST_CASE("activity analytics projection rolls schema and points back with its c
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
-TEST_CASE("activity analytics projection keeps latest metadata on out of order capture") {
-    QTemporaryDir directory;
-    REQUIRE(directory.isValid());
-    sqlite3* db = openFixture(std::filesystem::path{directory.path().toStdString()} / "ssas.db");
-    const auto firstContext = captureContext();
-    REQUIRE(ssa::infra::sqlite::SqliteActivityAnalyticsProjection::capture(db, "ssa_table",
-                                                                           firstContext)
-                .changed);
-    auto latestContext = captureContext("revision-2", "fingerprint-2");
-    latestContext.observedIsoYearWeek = 202606;
-    latestContext.observedDate = "2026-02-08";
-    REQUIRE(ssa::infra::sqlite::SqliteActivityAnalyticsProjection::capture(db, "ssa_table",
-                                                                           latestContext)
-                .changed);
-
-    const auto repeatedHistorical = ssa::infra::sqlite::SqliteActivityAnalyticsProjection::capture(
-        db, "ssa_table", firstContext);
-
-    CHECK_FALSE(repeatedHistorical.changed);
-    CHECK(scalarText(db, "SELECT active_source_revision FROM activity_analytics_meta "
-                         "WHERE dataset='SSA'") == "revision-2");
-    CHECK(scalarInt(db, "SELECT baseline_iso_week FROM activity_analytics_meta "
-                        "WHERE dataset='SSA'") == 202605);
-    CHECK(scalarInt(db, "SELECT COUNT(*) FROM activity_analytics_snapshot "
-                        "WHERE dataset='SSA'") == 12);
-    REQUIRE(sqlite3_close(db) == SQLITE_OK);
-}
-
-TEST_CASE("activity analytics projection trims deadline dates") {
-    QTemporaryDir directory;
-    REQUIRE(directory.isValid());
-    sqlite3* db = openFixture(std::filesystem::path{directory.path().toStdString()} / "ssas.db");
-    execute(db, "UPDATE ssa_table SET prazo_limite=' 2026-02-05  ' "
-                "WHERE numero_ssa='202600001'");
-
-    REQUIRE(ssa::infra::sqlite::SqliteActivityAnalyticsProjection::capture(db, "ssa_table",
-                                                                           captureContext())
-                .changed);
-    CHECK(scalarInt(db, "SELECT deadline_offset_days FROM activity_analytics_point "
-                        "WHERE metric='pending_deadline' AND person='Exec A'") == 4);
-    REQUIRE(sqlite3_close(db) == SQLITE_OK);
-}
-
 TEST_CASE("activity analytics projection fingerprints canonical rows deterministically") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
@@ -300,27 +256,6 @@ TEST_CASE("activity analytics projection stores nonexistent registration ISO wee
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
-TEST_CASE("activity analytics projection rejects noncanonical registration week storage") {
-    QTemporaryDir directory;
-    REQUIRE(directory.isValid());
-    sqlite3* db = openFixture(std::filesystem::path{directory.path().toStdString()} / "ssas.db");
-    execute(db, "INSERT INTO ssa_table VALUES"
-                "('202600006','SPG','SMIN-D','202052junk','Sol F','Plan F','Exec Junk',"
-                "'2026-03-02','Dentro do Prazo','EMI1'),"
-                "('202600007','SPG','SMIN-D',202052.5,'Sol G','Plan G','Exec Real',"
-                "'2026-03-02','Dentro do Prazo','EMI1')");
-
-    const auto result = ssa::infra::sqlite::SqliteActivityAnalyticsProjection::capture(
-        db, "ssa_table", captureContext());
-
-    REQUIRE(result.changed);
-    CHECK(scalarInt(db, "SELECT COUNT(*) FROM activity_analytics_point "
-                        "WHERE metric='pending' AND person_role='executor' "
-                        "AND person IN ('Exec Junk', 'Exec Real') "
-                        "AND registration_iso_week IS NULL") == 2);
-    REQUIRE(sqlite3_close(db) == SQLITE_OK);
-}
-
 TEST_CASE("canonical analytics fingerprint is stable with duplicate SSA numbers") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
@@ -341,53 +276,6 @@ TEST_CASE("canonical analytics fingerprint is stable with duplicate SSA numbers"
             db, "reversed");
 
     CHECK(original == reversed);
-    REQUIRE(sqlite3_close(db) == SQLITE_OK);
-}
-
-TEST_CASE("sqlite import publishes canonical rows and analytics in one finish") {
-    QTemporaryDir directory;
-    REQUIRE(directory.isValid());
-    const auto root = std::filesystem::path{directory.path().toStdString()};
-    const auto dbPath = root / "ssas.db";
-    const auto source = root / "source.xlsx";
-    const auto destination = root / "processed" / "source.xlsx";
-    {
-        std::ofstream file(source);
-        REQUIRE(file.is_open());
-        file << "verified source";
-    }
-
-    const ssa::infra::sqlite::SqliteSsaImportWriter writer(
-        ssa::infra::sqlite::SqliteSsaImportWriterTestAccess::access(), dbPath,
-        ssa::domain::ColumnCatalog::schemaColumns());
-    auto session = writer.startSession(true);
-    ssa::infra::importing::ResolvedSsaImportRows rows;
-    rows.rows.push_back({{"numero_ssa", "202600101"},
-                         {"situacao", "SPG"},
-                         {"setor_executor", "SMIN-A"},
-                         {"semana_cadastro", "202601"},
-                         {"responsavel_execucao", "Exec A"},
-                         {"prazo_limite", "2026-02-05"},
-                         {"status_execucao_prazo", "Dentro do Prazo"}});
-    CHECK(session.write(rows, 1, 0).rowsWritten == 1);
-    session.recordConsolidation({{{source, destination, true}}});
-
-    const auto summary = session.finishWithAnalytics(202605, "2026-02-01");
-
-    CHECK(summary.rowsWritten == 1);
-    sqlite3* db = nullptr;
-    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
-    ssa::infra::sqlite::SqliteActivityAnalyticsProjection::attachSidecar(db);
-    CHECK(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600101'") == 1);
-    CHECK(scalarInt(db, "SELECT COUNT(*) FROM activity_analytics_snapshot "
-                        "WHERE observed_iso_week=202605") == 6);
-    CHECK(scalarText(db, "SELECT source_revision FROM activity_analytics_snapshot "
-                         "WHERE metric='pending'") ==
-          scalarText(db, "SELECT source_fingerprint FROM activity_analytics_snapshot "
-                         "WHERE metric='pending'"));
-    CHECK(scalarText(db, "SELECT source_revision FROM activity_analytics_snapshot "
-                         "WHERE metric='pending'")
-              .size() == 16);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 

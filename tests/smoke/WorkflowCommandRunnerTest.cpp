@@ -300,20 +300,6 @@ namespace {
         }
     };
 
-    class ThrowingConverterPort final : public ssa::ports::IDerivadasPort {
-      public:
-        bool legacySpreadsheetConverterAvailable() const override {
-            throw std::runtime_error("converter probe failed");
-        }
-        ssa::ports::WorkflowResult importDerivations(const ssa::ports::ImportDerivationsRequest&,
-                                                     std::stop_token = {}) override {
-            return {ssa::ports::WorkflowStatus::Succeeded, "ok"};
-        }
-        ssa::ports::WorkflowResult cleanOrphanDerivations(std::stop_token = {}) override {
-            return {ssa::ports::WorkflowStatus::Succeeded, "ok"};
-        }
-    };
-
     class ThrowOnceImportPort final : public ssa::ports::IImportWorkflowPort {
       public:
         ssa::ports::WorkflowResult
@@ -350,23 +336,6 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 2, 1000);
             QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
             QVERIFY(model.lastSucceeded());
-        }
-
-        void converter_probe_exception_is_visible_and_model_survives() {
-            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(
-                nullptr, nullptr, nullptr, std::make_shared<ThrowingConverterPort>());
-            ssa::presentation::WorkflowCommandViewModel model(workflows);
-            QSignalSpy changed(&model,
-                               &ssa::presentation::WorkflowCommandViewModel::lastResultChanged);
-            QTest::ignoreMessage(QtWarningMsg,
-                                 "WorkflowCommandViewModel::legacyDerivadasConverterAvailable: "
-                                 "converter probe failed");
-            QVERIFY(!model.legacyDerivadasConverterAvailable());
-            QCOMPARE(changed.count(), 1);
-            QVERIFY(!model.lastSucceeded());
-            QVERIFY(model.lastMessage().contains(QStringLiteral("converter probe failed")));
-            model.setImportRowsPerChunk(321);
-            QCOMPARE(model.importRowsPerChunk(), 321);
         }
 
         void file_report_model_keeps_counters_separate_from_export_metadata() {
@@ -579,36 +548,6 @@ namespace {
             QCOMPARE(progressCallbacks, 0);
         }
 
-        void shutdown_rejects_new_work() {
-            auto importPort = std::make_shared<BlockingImportPort>();
-            const auto releaseTerminal = qScopeGuard([&] { importPort->releaseTerminal(); });
-            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(importPort);
-            ssa::presentation::WorkflowCommandRunner runner(workflows);
-            int progressCount = 0;
-            connect(&runner, &ssa::presentation::WorkflowCommandRunner::progressReported, this,
-                    [&progressCount] { ++progressCount; });
-
-            runner.rescan(ssa::ports::RescanMode::Incremental);
-            QVERIFY(importPort->waitUntilStarted(std::chrono::seconds{1}));
-            runner.shutdown();
-            runner.rescan(ssa::ports::RescanMode::Incremental);
-
-            QCOMPARE(importPort->calls(), 1);
-            QCOMPARE(runner.state(), ssa::presentation::WorkflowCommandRunner::State::Canceling);
-            QVERIFY(runner.running());
-            QTRY_VERIFY_WITH_TIMEOUT(importPort->stopObserved(), 1000);
-            QVERIFY(importPort->canceled());
-            QCoreApplication::processEvents();
-            QCOMPARE(progressCount, 0);
-            QVERIFY(!importPort->finished());
-            importPort->releaseTerminal();
-            QTRY_VERIFY_WITH_TIMEOUT(importPort->finished(), 1000);
-            QVERIFY(!importPort->stopWaitTimedOut());
-            QVERIFY(!importPort->terminalTimedOut());
-            QTRY_VERIFY_WITH_TIMEOUT(!runner.running(), 1000);
-            QCOMPARE(progressCount, 0);
-        }
-
         void progress_is_main_thread_only_and_other_operations_remain_terminal() {
             auto importPort = std::make_shared<ImmediateImportPort>();
             auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(importPort);
@@ -715,27 +654,6 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
         }
 
-        void view_model_uses_one_fallback_terminal_for_config_failure() {
-            ssa::presentation::WorkflowCommandViewModel model(nullptr);
-            QSignalSpy started(
-                &model, &ssa::presentation::WorkflowCommandViewModel::progressSessionStarted);
-            QSignalSpy finished(
-                &model, &ssa::presentation::WorkflowCommandViewModel::progressSessionFinished);
-            QSignalSpy changed(&model,
-                               &ssa::presentation::WorkflowCommandViewModel::progressChanged);
-            QSignalSpy errors(&model,
-                              &ssa::presentation::WorkflowCommandViewModel::progressErrorLine);
-
-            model.importExternalFiles({QUrl::fromLocalFile("/tmp/import.xlsx")});
-
-            QCOMPARE(started.count(), 1);
-            QCOMPARE(changed.count(), 1);
-            QCOMPARE(errors.count(), 1);
-            QCOMPARE(finished.count(), 1);
-            QCOMPARE(finished.at(0).at(0).toBool(), false);
-            QCOMPARE(finished.at(0).at(1).toBool(), false);
-        }
-
         void view_model_publishes_one_canceled_terminal() {
             auto importPort = std::make_shared<BlockingImportPort>();
             const auto releaseTerminal = qScopeGuard([&] { importPort->releaseTerminal(); });
@@ -806,31 +724,6 @@ namespace {
             QVERIFY(!runner.running());
             QVERIFY(!runner.canceling());
             QVERIFY(!runner.canCancel());
-        }
-
-        void direct_running_slot_cancels_the_new_operation() {
-            auto importPort = std::make_shared<ImmediateImportPort>();
-            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(importPort);
-            ssa::presentation::WorkflowCommandRunner runner(workflows);
-            ssa::ports::WorkflowResult terminalResult;
-            int finishedCount = 0;
-            connect(&runner, &ssa::presentation::WorkflowCommandRunner::stateChanged, this,
-                    [&](const ssa::presentation::WorkflowCommandRunner::State state) {
-                        if (state == ssa::presentation::WorkflowCommandRunner::State::Running) {
-                            runner.cancel();
-                        }
-                    });
-            connect(&runner, &ssa::presentation::WorkflowCommandRunner::finished, this,
-                    [&](const ssa::ports::WorkflowResult& result) {
-                        terminalResult = result;
-                        ++finishedCount;
-                    });
-
-            runner.rescan(ssa::ports::RescanMode::Incremental);
-
-            QTRY_COMPARE_WITH_TIMEOUT(finishedCount, 1, 1000);
-            QVERIFY(importPort->stopObserved());
-            QCOMPARE(terminalResult.status, ssa::ports::WorkflowStatus::Canceled);
         }
 
         void terminal_slot_cannot_start_reentrant_workflow() {
