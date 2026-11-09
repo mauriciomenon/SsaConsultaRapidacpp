@@ -386,6 +386,19 @@ TEST_CASE("analytics sqlite port keeps events available without projection schem
     CHECK_FALSE(result.unavailableReason.empty());
 }
 
+TEST_CASE("P104 analytics reads never create a missing sidecar file") {
+    const AnalyticsFixture fixture;
+    const auto sidecar =
+        ssa::infra::sqlite::SqliteActivityAnalyticsProjection::sidecarPath(fixture.dbPath());
+    const ssa::infra::sqlite::SqliteSsaAnalyticsPort port(fixture.dbPath());
+
+    CHECK(availabilityFor(port.availability(), AnalyticsMetric::Registered).available);
+    CHECK_FALSE(port.series(requestFor(AnalyticsMetric::Pending)).available());
+    CHECK(total(port.series(requestFor(AnalyticsMetric::Registered))) > 0);
+
+    CHECK_FALSE(std::filesystem::exists(sidecar));
+}
+
 TEST_CASE("analytics sqlite settings do not invent a warning window") {
     const AnalyticsFixture fixture;
     ssa::infra::sqlite::SqliteSsaAnalyticsPort port(fixture.dbPath());
