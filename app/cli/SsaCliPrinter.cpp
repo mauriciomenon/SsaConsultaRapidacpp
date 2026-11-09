@@ -1,8 +1,19 @@
 #include "SsaCliPrinter.h"
 
 #include <iostream>
+#include <string_view>
 
 namespace ssa::app::cli {
+
+    namespace {
+        // Control bytes would forge columns or lines in the line-oriented output.
+        void writeOneLine(std::ostream& output, const std::string_view text) {
+            for (const char value : text) {
+                const auto byte = static_cast<unsigned char>(value);
+                output << (byte < 0x20 || byte == 0x7f ? ' ' : value);
+            }
+        }
+    } // namespace
 
     SsaCliPrinter::SsaCliPrinter(std::ostream& output) : output_(output) {}
 
@@ -18,7 +29,9 @@ namespace ssa::app::cli {
 
     void SsaCliPrinter::printDetails(const domain::SsaRecord& record) const {
         for (const auto& [key, value] : record.fields()) {
-            output_ << key << '=' << value << '\n';
+            output_ << key << '=';
+            writeOneLine(output_, value);
+            output_ << '\n';
         }
     }
 
@@ -38,11 +51,7 @@ namespace ssa::app::cli {
             if (index > 0) {
                 output_ << '\t';
             }
-            // Control bytes would forge columns or lines in the tabular output.
-            for (const char value : record.valueOf(columns[index])) {
-                const auto byte = static_cast<unsigned char>(value);
-                output_ << (byte < 0x20 || byte == 0x7f ? ' ' : value);
-            }
+            writeOneLine(output_, record.valueOf(columns[index]));
         }
         output_ << '\n';
     }

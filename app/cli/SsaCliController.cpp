@@ -226,7 +226,7 @@ namespace ssa::app::cli {
             std::cout << QCoreApplication::applicationName().toStdString() << ' '
                       << QCoreApplication::applicationVersion().toStdString() << '\n'
                       << ssa::app::buildInformation().toStdString() << '\n';
-            return std::cout ? 0 : 1;
+            return outputExitCode();
         }
 
         try {
