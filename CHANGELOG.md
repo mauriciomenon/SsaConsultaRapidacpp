@@ -55,6 +55,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Analises numa pasta sem o arquivo de analytics: a leitura mostra "indisponivel" e nao cria
+  mais o arquivo `ssas.analytics.db`.
+- Validacao do banco: erro de disco ou permissao na leitura mostra "Falha de leitura do arquivo
+  do banco (disco ou permissao)", e nao mais "nao e um banco SQLite valido".
 - Pasta do projeto sem permissao de escrita (`--project-root`) nao impede mais abrir o app:
   so as abas congeladas ficam indisponiveis.
 - Copiar e Exportar do dialogo de progresso ja ficam ativos durante a execucao, assim que sai a
