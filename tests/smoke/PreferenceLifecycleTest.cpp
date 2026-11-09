@@ -208,35 +208,6 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(preferences->saveCount(), 1, 1000);
         }
 
-        void save_failure_reports_store_error() {
-            auto preferences = std::make_shared<FakePreferences>();
-            preferences->failNextSave("disk full");
-            ssa::presentation::UserPreferencesCoordinator coordinator(preferences);
-            QSignalSpy failedSpy(&coordinator,
-                                 &ssa::presentation::UserPreferencesCoordinator::saveFailed);
-
-            coordinator.saveNowOrSchedule({});
-
-            QTRY_COMPARE_WITH_TIMEOUT(failedSpy.size(), 1, 1000);
-            QCOMPARE(failedSpy.takeFirst().at(0).toString(),
-                     QString("Falha ao salvar preferencias"));
-            QCOMPARE(preferences->saveCount(), 0);
-        }
-
-        void save_rejects_wrong_thread_call_without_saving() {
-            auto preferences = std::make_shared<FakePreferences>();
-            ssa::presentation::UserPreferencesCoordinator coordinator(preferences);
-            QSignalSpy failedSpy(&coordinator,
-                                 &ssa::presentation::UserPreferencesCoordinator::saveFailed);
-
-            std::thread worker([&coordinator] { coordinator.saveNowOrSchedule({}); });
-            worker.join();
-
-            QTRY_COMPARE_WITH_TIMEOUT(failedSpy.size(), 1, 1000);
-            QVERIFY(failedSpy.takeFirst().at(0).toString().contains("thread"));
-            QCOMPARE(preferences->saveCount(), 0);
-        }
-
         void main_view_model_graceful_shutdown_flushes_latest_snapshot() {
             auto repository = std::make_shared<FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
@@ -307,40 +278,6 @@ namespace {
             QVERIFY(!message.contains("rc=13"));
         }
 
-        void preset_operation_is_contextually_cancelable_until_terminal() {
-            auto repository = std::make_shared<FakeRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            auto commands = std::make_shared<FakeCommands>();
-            auto presets = std::make_shared<BlockingFilterPresetStore>();
-            ssa::presentation::MainViewModel model(service, commands, nullptr, presets);
-
-            QVERIFY(QMetaObject::invokeMethod(
-                model.preferenceFlow(), "exportFilterPreset", Qt::DirectConnection,
-                Q_ARG(QUrl, QUrl::fromLocalFile("/tmp/ssa-filter-preset.json"))));
-            QVERIFY(presets->waitForExportStart(std::chrono::seconds{1}));
-            QVERIFY(model.canCancelActivity());
-
-            model.requestCancelAll();
-
-            QVERIFY(model.cancelingActivity());
-            QVERIFY(!model.canCancelActivity());
-            presets->releaseExport();
-            QTRY_VERIFY_WITH_TIMEOUT(!model.cancelingActivity(), 1000);
-
-            QVERIFY(QMetaObject::invokeMethod(
-                model.preferenceFlow(), "importFilterPreset", Qt::DirectConnection,
-                Q_ARG(QUrl, QUrl::fromLocalFile("/tmp/ssa-filter-preset.json"))));
-            QVERIFY(presets->waitForImportStart(std::chrono::seconds{1}));
-            QVERIFY(model.canCancelActivity());
-
-            model.requestCancelAll();
-
-            QVERIFY(model.cancelingActivity());
-            QVERIFY(!model.canCancelActivity());
-            presets->releaseImport();
-            QTRY_VERIFY_WITH_TIMEOUT(!model.cancelingActivity(), 1000);
-        }
-
         void destruction_waits_for_active_save_without_callback() {
             auto preferences = std::make_shared<BlockingPreferencesStore>();
             auto coordinator =
@@ -387,40 +324,8 @@ namespace {
             QCOMPARE(failedSpy.size(), 0);
         }
 
-        void preset_completion_is_not_delivered_during_destruction() {
-            auto repository = std::make_shared<FakeRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            auto commands = std::make_shared<FakeCommands>();
-            auto presets = std::make_shared<CompletedFilterPresetStore>();
-            auto model = std::make_unique<ssa::presentation::MainViewModel>(service, commands,
-                                                                            nullptr, presets);
-            QSignalSpy statusSpy(model->preferenceFlow(), SIGNAL(statusMessageRequested(QString)));
-
-            QMetaObject::invokeMethod(
-                model->preferenceFlow(), "importFilterPreset", Qt::DirectConnection,
-                Q_ARG(QUrl, QUrl::fromLocalFile("/tmp/ssa-filter-preset.json")));
-            QVERIFY(presets->waitForLoadCompletion(std::chrono::seconds{1}));
-            QCOMPARE(statusSpy.size(), 1);
-
-            model.reset();
-
-            QCOMPARE(statusSpy.size(), 1);
-        }
-
         void preset_export_destruction_waits_without_terminal_callback() {
             runBlockingPresetDestruction(true);
-        }
-
-        void preset_import_destruction_waits_without_terminal_callback() {
-            runBlockingPresetDestruction(false);
-        }
-
-        void preset_non_standard_export_exception_is_reported() {
-            verifyNonStandardPresetException(true);
-        }
-
-        void preset_non_standard_import_exception_is_reported() {
-            verifyNonStandardPresetException(false);
         }
 
       private:

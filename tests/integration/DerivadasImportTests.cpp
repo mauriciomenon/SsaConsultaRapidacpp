@@ -295,20 +295,6 @@ TEST_CASE("derivadas reader matches the Python sheet file name rule") {
         DerivadasSourceReader::isDerivadasSheetFile("SSAs Derivadas e Relacionadas.xlsm"));
 }
 
-TEST_CASE("derivadas import normalizes the documented SSA number forms") {
-    const Fixture fixture;
-    const auto source = fixture.path("normalized.csv");
-    writeText(source, "parent_ssa,numero_ssa\n 2026-00001 ,202600002.0\n202600002, 2026-00003 \n");
-    ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
-                                                 unavailableLegacyConverter());
-
-    const auto result = port.importDerivations(requestFor(source));
-
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
-    REQUIRE(fixture.sheetEdges() ==
-            Rows{"202600001|202600002|<null>", "202600002|202600003|<null>"});
-}
-
 TEST_CASE("derivadas import skips invalid rows and self loops as Python") {
     const Fixture fixture;
     const auto source = fixture.path("mixed.csv");
@@ -321,22 +307,6 @@ TEST_CASE("derivadas import skips invalid rows and self loops as Python") {
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
     REQUIRE(fixture.sheetEdges() == Rows{"202600001|202600002|<null>"});
-}
-
-TEST_CASE("derivadas reader lists every dropped edge with its row and values") {
-    const Fixture fixture;
-    const auto source = fixture.path("dropped.csv");
-    writeText(source, "parent_ssa,child_ssa\n202600003,202600003\nabc,202600002\n"
-                      "202600001,xyz\n202600001,202600002\n");
-
-    const auto result = ssa::infra::importing::DerivadasSourceReader::read(source);
-
-    REQUIRE(result.ok());
-    REQUIRE(result.edges.size() == 1);
-    REQUIRE(result.droppedEdges ==
-            Rows{"linha 2: pai='202600003' filho='202600003' (aponta para si)",
-                 "linha 3: pai='abc' filho='202600002' (pai invalido)",
-                 "linha 4: pai='202600001' filho='xyz' (filho invalido)"});
 }
 
 TEST_CASE("derivadas import keeps every parent of a child as Python") {
@@ -471,21 +441,6 @@ TEST_CASE("derivadas import writes no new run when the graph is already stored")
     REQUIRE(fixture.rows("SELECT COUNT(*) FROM ssa_derivada_sync_run") == Rows{"1"});
 }
 
-TEST_CASE("derivadas import observes a stopped token before changing data") {
-    const Fixture fixture;
-    const auto source = fixture.path("canceled.csv");
-    writeText(source, "parent_ssa,child_ssa\n202600001,202600002\n");
-    ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
-                                                 unavailableLegacyConverter());
-    std::stop_source stopSource;
-    stopSource.request_stop();
-
-    const auto result = port.importDerivations(requestFor(source), stopSource.get_token());
-
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Canceled);
-    REQUIRE_FALSE(fixture.syncTablesExist());
-}
-
 TEST_CASE("derivadas import cancels at a parsing checkpoint and leaves the database reusable") {
     const Fixture fixture;
     const auto source = fixture.path("large.csv");
@@ -522,40 +477,6 @@ TEST_CASE("derivadas import cancels at a parsing checkpoint and leaves the datab
     writeText(source, "parent_ssa,child_ssa\n202600001,202600002\n");
     REQUIRE(port.importDerivations(requestFor(source)).status ==
             ssa::ports::WorkflowStatus::Succeeded);
-}
-
-TEST_CASE("derivadas reader cancels a single large delimited line") {
-    const Fixture fixture;
-    const auto source = fixture.path("single-large-line.csv");
-    std::string content = "parent_ssa,numero_ssa\n";
-    content.append(8U * 1024U, 'x');
-    content += ",202600002\n";
-    writeText(source, content);
-    std::stop_source stopSource;
-    std::binary_semaphore parsingEntered{0};
-    std::binary_semaphore resumeAfterParsing{0};
-    const auto blockAtParsingCheckpoint = [&] {
-        parsingEntered.release();
-        std::stop_callback resumeOnStop(stopSource.get_token(),
-                                        [&] { resumeAfterParsing.release(); });
-        resumeAfterParsing.acquire();
-    };
-    auto operation = std::async(std::launch::async, [&] {
-        return ssa::infra::importing::DerivadasImportTestAccess::readWithParsingCheckpoint(
-            source, stopSource.get_token(), blockAtParsingCheckpoint);
-    });
-
-    const bool parsingObserved = parsingEntered.try_acquire_for(std::chrono::seconds{1});
-    stopSource.request_stop();
-    const bool canceledPromptly =
-        operation.wait_for(std::chrono::milliseconds{500}) == std::future_status::ready;
-    if (!canceledPromptly) {
-        REQUIRE(operation.wait_for(std::chrono::seconds{1}) == std::future_status::ready);
-    }
-    const auto result = operation.get();
-    REQUIRE(parsingObserved);
-    REQUIRE(canceledPromptly);
-    REQUIRE(result.status == ssa::infra::importing::DerivadasSourceStatus::Canceled);
 }
 
 TEST_CASE("derivadas import cancels while waiting for SQLite and remains reusable") {

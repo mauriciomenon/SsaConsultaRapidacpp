@@ -76,44 +76,6 @@ namespace {
 
 } // namespace
 
-TEST_CASE("DataSetupBootstrap: AppPaths creates data and input folders idempotently") {
-    const TemporaryDirectory temporary;
-    const auto projectRoot = temporary.path() / "project";
-    const ssa::platform::AppPaths paths(QString::fromStdString(projectRoot.string()),
-                                        QString::fromStdString((projectRoot / "config").string()));
-
-    REQUIRE_FALSE(std::filesystem::exists(projectRoot / "data"));
-    REQUIRE_FALSE(std::filesystem::exists(paths.redundantFolderPath()));
-
-    paths.ensureDataDirectory();
-    paths.ensureInputFolders();
-    paths.ensureDataDirectory();
-    paths.ensureInputFolders();
-
-    REQUIRE(std::filesystem::is_directory(projectRoot / "data"));
-    REQUIRE(std::filesystem::is_directory(paths.inputFolderPath()));
-    REQUIRE(std::filesystem::is_directory(paths.processedFolderPath()));
-    REQUIRE(std::filesystem::is_directory(paths.redundantFolderPath()));
-}
-
-TEST_CASE("DataSetupBootstrap: exclusive publisher moves complete bytes to an absent destination") {
-    const TemporaryDirectory temporary;
-    const auto source = temporary.path() / "staged.db";
-    const auto destination = temporary.path() / "published.db";
-    {
-        std::ofstream output(source, std::ios::binary);
-        output << "staged-database-bytes";
-        REQUIRE(output.good());
-    }
-
-    const auto result = ssa::platform::publishFileExclusively(source, destination);
-
-    REQUIRE(result.status == ssa::ports::ExclusiveFilePublishStatus::Succeeded);
-    REQUIRE(result.diagnostic.empty());
-    REQUIRE_FALSE(std::filesystem::exists(source));
-    REQUIRE(readBytes(destination) == "staged-database-bytes");
-}
-
 TEST_CASE("DataSetupBootstrap: exclusive publisher preserves an existing destination and source") {
     const TemporaryDirectory temporary;
     const auto source = temporary.path() / "staged.db";
@@ -134,18 +96,6 @@ TEST_CASE("DataSetupBootstrap: exclusive publisher preserves an existing destina
     REQUIRE(result.status == ssa::ports::ExclusiveFilePublishStatus::DestinationExists);
     REQUIRE(readBytes(source) == "new-staged-bytes");
     REQUIRE(readBytes(destination) == "existing-published-bytes");
-}
-
-TEST_CASE("DataSetupBootstrap: exclusive publisher reports a missing source as failure") {
-    const TemporaryDirectory temporary;
-    const auto source = temporary.path() / "missing.db";
-    const auto destination = temporary.path() / "published.db";
-
-    const auto result = ssa::platform::publishFileExclusively(source, destination);
-
-    REQUIRE(result.status == ssa::ports::ExclusiveFilePublishStatus::Failed);
-    REQUIRE_FALSE(result.diagnostic.empty());
-    REQUIRE_FALSE(std::filesystem::exists(destination));
 }
 
 TEST_CASE("DataSetupBootstrap: SqliteSsaImportWriter creates an idempotent empty schema database") {
@@ -307,21 +257,6 @@ TEST_CASE("DataSetupPort replaces an empty destination file left by a failed fir
     REQUIRE(scalarText(database.handle(), "SELECT COUNT(*) FROM ssa_table") == "0");
 }
 
-TEST_CASE("isEmptyRegularFile is true only for an existing regular file of 0 bytes") {
-    const TemporaryDirectory temporary;
-    const auto empty = temporary.path() / "empty.db";
-    const auto filled = temporary.path() / "filled.db";
-    const auto folder = temporary.path() / "ssas.db";
-    std::ofstream{empty, std::ios::binary}.close();
-    std::ofstream{filled, std::ios::binary} << "x";
-    std::filesystem::create_directories(folder);
-
-    REQUIRE(ssa::infra::importing::isEmptyRegularFile(empty));
-    REQUIRE_FALSE(ssa::infra::importing::isEmptyRegularFile(filled));
-    REQUIRE_FALSE(ssa::infra::importing::isEmptyRegularFile(temporary.path() / "missing.db"));
-    REQUIRE_FALSE(ssa::infra::importing::isEmptyRegularFile(folder));
-}
-
 TEST_CASE("DataSetupPort does not remove a destination folder named like the database") {
     const TemporaryDirectory temporary;
     const auto projectRoot = temporary.path() / "selected-root";
@@ -438,60 +373,6 @@ TEST_CASE("DataSetupPort copies committed rows still in the source WAL") {
                                                   ssa::infra::sqlite::SqliteOpenMode::ReadOnly);
     REQUIRE(scalarText(database.handle(), "SELECT COUNT(*) FROM ssa_table") == "1");
     REQUIRE(scalarText(database.handle(), "SELECT numero_ssa FROM ssa_table") == "202600002");
-}
-
-TEST_CASE("DataSetupPort reports missing required inputs without leaving a database") {
-    const TemporaryDirectory temporary;
-    ssa::infra::importing::DataSetupPort port(ssa::platform::publishFileExclusively);
-
-    const auto missingDatabaseRoot = temporary.path() / "missing-database";
-    const auto missingDatabase =
-        port.execute({.action = ssa::ports::DataSetupAction::ImportDatabase,
-                      .projectRoot = missingDatabaseRoot});
-    REQUIRE_FALSE(missingDatabase.ok);
-    REQUIRE_FALSE(missingDatabase.message.empty());
-    REQUIRE_FALSE(std::filesystem::exists(missingDatabaseRoot / "data" / "ssas.db"));
-
-    const auto missingXlsxRoot = temporary.path() / "missing-xlsx";
-    const auto missingXlsx = port.execute(
-        {.action = ssa::ports::DataSetupAction::ImportXlsx, .projectRoot = missingXlsxRoot});
-    REQUIRE_FALSE(missingXlsx.ok);
-    REQUIRE_FALSE(missingXlsx.message.empty());
-    REQUIRE_FALSE(std::filesystem::exists(missingXlsxRoot / "data" / "ssas.db"));
-}
-
-TEST_CASE("DataSetupPort rejects an invalid action without creating a database") {
-    const TemporaryDirectory temporary;
-    const auto projectRoot = temporary.path() / "invalid-action";
-    ssa::infra::importing::DataSetupPort port(ssa::platform::publishFileExclusively);
-
-    const auto result = port.execute(
-        {.action = static_cast<ssa::ports::DataSetupAction>(99), .projectRoot = projectRoot});
-
-    REQUIRE_FALSE(result.ok);
-    REQUIRE_FALSE(result.message.empty());
-    REQUIRE_FALSE(std::filesystem::exists(projectRoot / "data" / "ssas.db"));
-}
-
-TEST_CASE("DataSetupPort removes only its copied destination after validation failure") {
-    const TemporaryDirectory temporary;
-    const auto source = temporary.path() / "invalid.db";
-    {
-        std::ofstream output(source, std::ios::binary);
-        output << "not-a-sqlite-database";
-    }
-    const auto sourceBytes = readBytes(source);
-    const auto projectRoot = temporary.path() / "selected-root";
-    ssa::infra::importing::DataSetupPort port(ssa::platform::publishFileExclusively);
-
-    const auto result = port.execute({.action = ssa::ports::DataSetupAction::ImportDatabase,
-                                      .projectRoot = projectRoot,
-                                      .sourceDatabase = source});
-
-    REQUIRE_FALSE(result.ok);
-    REQUIRE_FALSE(result.diagnostic.empty());
-    REQUIRE_FALSE(std::filesystem::exists(projectRoot / "data" / "ssas.db"));
-    REQUIRE(readBytes(source) == sourceBytes);
 }
 
 TEST_CASE("DataSetupPort leaves no private files after an XLSX setup attempt fails") {

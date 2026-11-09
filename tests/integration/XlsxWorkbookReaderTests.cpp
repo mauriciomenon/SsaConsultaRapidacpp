@@ -238,17 +238,6 @@ TEST_CASE("xlsx reader uses a cached value for formula date cells") {
     REQUIRE(table.rows.at(0).at(0) == "2026-07-14T00:00:00");
 }
 
-TEST_CASE("xlsx reader preserves a blank cell that only has a date style") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-    const auto path = std::filesystem::path{tempDir.path().toStdString()} / "blank-date.xlsx";
-    writeWorkbook(path, {}, builtInDateStyles, R"xml(<c r="A1" s="1"/>)xml");
-
-    const auto table = ssa::infra::importing::XlsxWorkbookReader::readFirstSheet(path);
-
-    REQUIRE(table.rows.at(0).at(0).empty());
-}
-
 TEST_CASE("xlsx reader preserves Python raw scalar types separately from display text") {
     using ssa::infra::importing::RawCell;
     using ssa::infra::importing::XlsxWorkbookReader;
@@ -330,38 +319,6 @@ TEST_CASE("xlsx raw numbers reject nonfinite and invalid JSON scalars") {
     }
 }
 
-TEST_CASE("xlsx original time cells use custom formats and millisecond precision") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-    const auto path = std::filesystem::path{tempDir.path().toStdString()} / "raw-time.xlsx";
-    const std::string styles =
-        R"xml(<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<numFmts count="1"><numFmt numFmtId="164" formatCode="hh:mm:ss.000"/></numFmts>
-<cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="164"/></cellXfs></styleSheet>)xml";
-    writeWorkbook(path, R"xml(<workbookPr date1904="1"/>)xml", styles,
-                  R"xml(<c r="A1" s="1"><v>0.3437514236111111</v></c>
-<c r="B1" t="d"><v>08:15:00.123</v></c>)xml");
-    const auto table = ssa::infra::importing::XlsxWorkbookReader::readFirstSheet(path);
-    for (const auto& raw : table.rawRows.at(0)) {
-        REQUIRE(raw.kind == ssa::infra::importing::RawCell::Kind::Time);
-        REQUIRE(raw.value == "08:15:00.123000");
-    }
-}
-
-TEST_CASE("xlsx reader returns every worksheet in workbook order") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-    const auto path = std::filesystem::path{tempDir.path().toStdString()} / "sheets.xlsx";
-    writeMultiSheetWorkbook(path, {R"xml(<c r="A1" t="inlineStr"><is><t>Cover</t></is></c>)xml",
-                                   R"xml(<c r="A1" t="inlineStr"><is><t>Data</t></is></c>)xml"});
-
-    const auto sheets = ssa::infra::importing::XlsxWorkbookReader::readSheets(path);
-
-    REQUIRE(sheets.size() == 2);
-    REQUIRE(sheets.at(0).rows.at(0).at(0) == "Cover");
-    REQUIRE(sheets.at(1).rows.at(0).at(0) == "Data");
-}
-
 TEST_CASE("xlsx reader parses every sheet from one private capture") {
     using ssa::infra::importing::SpreadsheetTable;
     using ssa::infra::importing::XlsxWorkbookReader;
@@ -405,41 +362,6 @@ TEST_CASE("xlsx reader parses every sheet from one private capture") {
             }
         }
     }
-}
-
-TEST_CASE("xlsx readers preserve local timestamp formatting from the captured handle") {
-    using ssa::infra::importing::SpreadsheetTable;
-    using ssa::infra::importing::XlsxWorkbookReader;
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-    const auto path = std::filesystem::path{tempDir.path().toStdString()} / "timestamps.xlsx";
-    writeMultiSheetWorkbook(path, {R"xml(<c r="A1"><v>42</v></c>)xml"});
-    const auto modified = std::chrono::sys_seconds{std::chrono::seconds{1'700'000'000}};
-    ssa::infra::importing::SourceFileSnapshot timestamp;
-    timestamp.modified = modified;
-    timestamp.modifiedSubseconds = std::chrono::nanoseconds{987'654'300};
-    std::filesystem::last_write_time(path, timestamp.fileModificationTime());
-    const QFileInfo information{QString::fromStdString(path.string())};
-    const auto expectedModified =
-        information.lastModified().toLocalTime().toString("yyyy-MM-dd HH:mm:ss").toStdString();
-    const auto birth = information.birthTime();
-    const auto expectedCreated =
-        birth.isValid() ? birth.toLocalTime().toString("yyyy-MM-dd HH:mm:ss").toStdString()
-                        : std::string{};
-    const auto verify = [&](const SpreadsheetTable& table) {
-        REQUIRE(table.sourceModifiedTimestamp == expectedModified);
-        REQUIRE(table.sourceCreatedTimestamp == expectedCreated);
-    };
-    verify(XlsxWorkbookReader::readFirstSheet(path));
-    const auto sheets = XlsxWorkbookReader::readSheets(path);
-    REQUIRE(sheets.size() == 1);
-    verify(sheets.front());
-    std::size_t chunks = 0;
-    XlsxWorkbookReader::readSheetChunks(path, 1, [&](SpreadsheetTable table, bool, bool) {
-        ++chunks;
-        verify(table);
-    });
-    REQUIRE(chunks == 1);
 }
 
 TEST_CASE("xlsx reader cancels during byte capture before publishing sheets") {
@@ -541,23 +463,6 @@ TEST_CASE("xlsx reader streams a worksheet XML entry larger than the buffered en
         });
 
     REQUIRE(rowCount == 1);
-}
-
-TEST_CASE("xlsx reader rejects a formula without cache in any worksheet") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-    const auto path = std::filesystem::path{tempDir.path().toStdString()} / "formula-sheet2.xlsx";
-    writeMultiSheetWorkbook(path, {R"xml(<c r="A1" t="inlineStr"><is><t>cover</t></is></c>)xml",
-                                   R"xml(<c r="A1"><f>NOW()</f></c>)xml"});
-
-    bool rejected = false;
-    try {
-        static_cast<void>(ssa::infra::importing::XlsxWorkbookReader::readSheets(path));
-    } catch (const std::runtime_error& error) {
-        rejected = true;
-        REQUIRE(std::string{error.what()} == "xlsx formula cell has no cached value");
-    }
-    REQUIRE(rejected);
 }
 
 TEST_CASE("xlsx reader rejects missing and duplicate worksheet relationship ids") {

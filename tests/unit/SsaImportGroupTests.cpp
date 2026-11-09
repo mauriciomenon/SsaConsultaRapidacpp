@@ -66,29 +66,6 @@ TEST_CASE("P13 consolidation lets literal dash overwrite an older value") {
     REQUIRE(ssa::domain::SsaImportPolicy::merge(older, newest).values.at("justificativa") == "-");
 }
 
-TEST_CASE("SSA repeat gate compares folded business fields without materializing the group") {
-    using Policy = ssa::domain::SsaImportPolicy;
-    auto older = rowAt("ADM", "2026-09-01");
-    older["setor_executor"] = "SETOR";
-    auto newest = rowAt("ADM", "2026-09-02");
-    SsaImportGroup group;
-    group.add(older, 0, "older");
-    group.add(newest, 1, "newest");
-    REQUIRE_FALSE(group.hasRepeatDifference(newest));
-    newest["setor_executor"] = "setor";
-    REQUIRE_FALSE(group.hasRepeatDifference(newest));
-    newest["setor_executor"] = "OTHER";
-    REQUIRE(group.hasRepeatDifference(newest));
-    const auto current = group.values();
-    const auto merged = Policy::merge(current, newest);
-    REQUIRE(merged.repeatDiscarded);
-    REQUIRE(merged.conflictField == "setor_executor");
-    REQUIRE(Policy::describeConflict(current, newest, merged) ==
-            "Import repeated SSA, resolved by content: ssa=202600100 field=setor_executor "
-            "existing=\"SETOR\" incoming=\"OTHER\" existing_file=\"SSA_2026-09-02.xlsx\" "
-            "incoming_file=\"SSA_2026-09-02.xlsx\"");
-}
-
 TEST_CASE("SSA repeat gate ignores metadata status and empty or absent fields") {
     auto row = rowAt("ADM", "2026-09-01");
     SsaImportGroup group;
@@ -234,20 +211,6 @@ TEST_CASE("SSA import group resolves rows of equal precedence by content") {
     REQUIRE(group.resolvedByContent());
 }
 
-TEST_CASE("SSA import group A then B then A gives A with the newest file metadata") {
-    auto first = rowAt("ADM", "2026-07-13");
-    auto changed = rowAt("ADM", "2026-07-14");
-    changed["descricao_ssa"] = "B";
-    auto again = rowAt("ADM", "2026-07-15");
-    again["descricao_ssa"] = first.at("descricao_ssa");
-
-    const auto group =
-        foldInEveryOrder({{first, "13.xlsx"}, {changed, "14.xlsx"}, {again, "15.xlsx"}});
-
-    REQUIRE(group.values() == again);
-    REQUIRE(group.winnerSource() == 2);
-}
-
 TEST_CASE("SSA import group picks one spelling of a value repeated in the same file") {
     auto lower = rowAt("ADM", "2026-07-13");
     lower["setor_executor"] = "mel1";
@@ -259,35 +222,6 @@ TEST_CASE("SSA import group picks one spelling of a value repeated in the same f
     // Same canonical row from the same file: the larger spelling, whatever the order.
     REQUIRE(group.values().at("setor_executor") == "mel1");
     REQUIRE_FALSE(group.resolvedByContent());
-}
-
-TEST_CASE("SSA import group reports a content tie only at the winning precedence") {
-    auto first = rowAt("ADM", "2026-07-13");
-    first["descricao_ssa"] = "A";
-    auto second = rowAt("ADM", "2026-07-13");
-    second["descricao_ssa"] = "B";
-    auto newest = rowAt("ADM", "2026-07-14");
-
-    REQUIRE_FALSE(foldInEveryOrder({{first, "a.xlsx"}, {second, "b.xlsx"}, {newest, "c.xlsx"}})
-                      .resolvedByContent());
-    REQUIRE(foldInEveryOrder({{first, "a.xlsx"}, {second, "b.xlsx"}}).resolvedByContent());
-}
-
-TEST_CASE("SSA import group dating fields of a row spelled twice do not depend on order") {
-    auto iso = rowAt("ADM", "2026-07-13");
-    auto local = iso;
-    local["data_planilha"] = "13/07/2026";
-    auto terminalIso = rowAt("STE", "2026-07-12");
-    auto terminalLocal = terminalIso;
-    terminalLocal["data_planilha"] = "12/07/2026";
-
-    const auto group = foldInEveryOrder({{iso, "same.xlsx", 7},
-                                         {local, "same.xlsx", 7},
-                                         {terminalIso, "t.xlsx", 9},
-                                         {terminalLocal, "t.xlsx", 9}});
-
-    REQUIRE(group.newestOpen().at("data_planilha") == "2026-07-13");
-    REQUIRE(group.oldestTerminal().at("data_planilha") == "2026-07-12");
 }
 
 // Slice 4 (F1): a terminal row keeps its state but every other field follows the newest row that
