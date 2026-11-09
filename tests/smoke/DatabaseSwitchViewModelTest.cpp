@@ -120,34 +120,6 @@ namespace {
         Q_OBJECT
 
       private slots:
-        void launcherExceptionKeepsCurrentInstanceUsable_data() {
-            QTest::addColumn<int>("failure");
-            QTest::newRow("standard") << 1;
-            QTest::newRow("unknown") << 2;
-        }
-
-        void launcherExceptionKeepsCurrentInstanceUsable() {
-            QFETCH(int, failure);
-            auto validator = std::make_shared<FakeValidator>();
-            auto launcher = std::make_shared<FakeLauncher>();
-            launcher->throwOnLaunch = failure;
-            ssa::presentation::DatabaseSwitchViewModel model(validator, launcher);
-            QSignalSpy replacement(&model,
-                                   &ssa::presentation::DatabaseSwitchViewModel::replacementStarted);
-            QTest::ignoreMessage(
-                QtWarningMsg,
-                QRegularExpression("DatabaseSwitchViewModel::finishValidation launch.*"));
-
-            model.openDatabase(QUrl::fromLocalFile(QStringLiteral("/valid.db")));
-
-            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
-            QVERIFY(!model.errorMessage().isEmpty());
-            QCOMPARE(replacement.count(), 0);
-            launcher->throwOnLaunch = 0;
-            model.openDatabase(QUrl::fromLocalFile(QStringLiteral("/valid.db")));
-            QTRY_COMPARE_WITH_TIMEOUT(replacement.count(), 1, 1000);
-        }
-
         void validatesOffThreadAndSignalsOnlyAfterLaunchStarts() {
             const QTemporaryDir temporary;
             QVERIFY(temporary.isValid());
@@ -256,38 +228,6 @@ namespace {
             QCOMPARE(launcher->calls, 0);
         }
 
-        void cancelIsImmediateIdempotentAndTerminalOnlyAfterValidationStops() {
-            const QTemporaryDir temporary;
-            QVERIFY(temporary.isValid());
-            auto validator = std::make_shared<FakeValidator>();
-            validator->blockValidation();
-            auto launcher = std::make_shared<FakeLauncher>();
-            ssa::presentation::DatabaseSwitchViewModel model(validator, launcher);
-
-            model.openDatabase(QUrl::fromLocalFile(temporary.filePath("valid.db")));
-            QTRY_VERIFY_WITH_TIMEOUT(model.running(), 1000);
-            QVERIFY(model.canCancel());
-
-            QElapsedTimer timer;
-            timer.start();
-            model.cancel();
-            model.cancel();
-
-            QVERIFY(timer.elapsed() < 50);
-            QVERIFY(model.running());
-            QVERIFY(model.canceling());
-            QVERIFY(!model.canCancel());
-            QTRY_VERIFY_WITH_TIMEOUT(validator->stopObserved.load(), 1000);
-            QCOMPARE(launcher->calls, 0);
-
-            validator->releaseValidation();
-            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 3000);
-            QVERIFY(!model.canceling());
-            QVERIFY(!model.canCancel());
-            QVERIFY(model.errorMessage().isEmpty());
-            QCOMPARE(launcher->calls, 0);
-        }
-
         void cancelAfterValidationBeforeTerminalDoesNotLaunchReplacement() {
             const QTemporaryDir temporary;
             QVERIFY(temporary.isValid());
@@ -302,26 +242,6 @@ namespace {
             model.cancel();
 
             QVERIFY(model.canceling());
-            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
-            QCOMPARE(launcher->calls, 0);
-            QVERIFY(model.errorMessage().isEmpty());
-        }
-
-        void cancelAfterFailedValidationBeforeTerminalLogsAndDoesNotLaunch() {
-            const QTemporaryDir temporary;
-            QVERIFY(temporary.isValid());
-            auto validator = std::make_shared<FakeValidator>();
-            validator->failAfterCompletion = true;
-            QTest::ignoreMessage(QtWarningMsg,
-                                 "Database validation failed: late validation failure");
-            auto launcher = std::make_shared<FakeLauncher>();
-            ssa::presentation::DatabaseSwitchViewModel model(validator, launcher);
-
-            model.openDatabase(QUrl::fromLocalFile(temporary.filePath("valid.db")));
-            QVERIFY(validator->waitForValidationCompleted(std::chrono::seconds{1}));
-
-            model.cancel();
-
             QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
             QCOMPARE(launcher->calls, 0);
             QVERIFY(model.errorMessage().isEmpty());

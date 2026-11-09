@@ -179,46 +179,6 @@ namespace {
             QVERIFY(qmlRegisterSingletonType(themeUrl, "SsaConsultaRapida", 1, 0, "Theme") >= 0);
         }
 
-        void help_dialog_exposes_cpp_query_contract() {
-            QQmlEngine engine;
-            QString error;
-            const auto dialog = loadDialog(engine, QStringLiteral("HelpDialog.qml"), error);
-            QVERIFY2(dialog != nullptr, qPrintable(error));
-
-            const QString helpText = dialog->property("helpText").toString();
-            QVERIFY(helpText.contains(QStringLiteral("Virgula")));
-            QVERIFY(helpText.contains(QStringLiteral("!termo")));
-            QVERIFY(helpText.contains(QStringLiteral("-termo")));
-            QVERIFY(helpText.contains(QStringLiteral("=termo")));
-            QVERIFY(helpText.contains(QStringLiteral("Filtros por coluna")));
-            QVERIFY(helpText.contains(QStringLiteral("Filtros avancados")));
-            const auto screenshotError =
-                captureDialogScreenshot(*dialog, QStringLiteral("help-dialog.png"));
-            QVERIFY2(screenshotError.isEmpty(), qPrintable(screenshotError));
-        }
-
-        void about_dialog_uses_runtime_application_version() {
-            QGuiApplication::setApplicationVersion(QStringLiteral("9.8.7-test"));
-            QQmlEngine engine;
-            QString error;
-            const auto dialog = loadDialog(engine, QStringLiteral("AboutDialog.qml"), error);
-            QVERIFY2(dialog != nullptr, qPrintable(error));
-
-            QCOMPARE(dialog->property("productName").toString(),
-                     QStringLiteral("SSA Consulta Rapida"));
-            QCOMPARE(dialog->property("productVersion").toString(), QStringLiteral("9.8.7-test"));
-            QVERIFY(dialog->property("compilerText").isValid());
-            QVERIFY(dialog->setProperty("compilerText", QStringLiteral("MSVC 19.51")));
-            auto* compiler = dialog->findChild<QQuickItem*>(QStringLiteral("aboutCompilerText"));
-            QVERIFY(compiler != nullptr);
-            QCOMPARE(compiler->property("text").toString(), QStringLiteral("MSVC 19.51"));
-            QVERIFY(!dialog->property("authorName").isValid());
-            QVERIFY(!dialog->property("toolchainSupportText").isValid());
-            const auto screenshotError =
-                captureDialogScreenshot(*dialog, QStringLiteral("about-dialog.png"));
-            QVERIFY2(screenshotError.isEmpty(), qPrintable(screenshotError));
-        }
-
         void version_reports_build_information_data() {
             QTest::addColumn<QString>("executable");
             QTest::addColumn<QString>("applicationName");

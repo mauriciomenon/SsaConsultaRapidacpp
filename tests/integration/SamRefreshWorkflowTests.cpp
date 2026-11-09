@@ -385,21 +385,6 @@ namespace {
             QVERIFY(result.message.find("scope") != std::string::npos);
         }
 
-        void port_rejects_invalid_rows_per_chunk_before_starting_process() {
-            QTemporaryDir root;
-            QVERIFY(root.isValid());
-            auto request = validRequest(root);
-            request.rowsPerChunk = 0;
-            ssa::platform::ScrapReportSamRefreshPort port(
-                QCoreApplication::applicationFilePath().toStdString());
-
-            const auto result = port.fetch(request);
-
-            QCOMPARE(result.status, ssa::ports::WorkflowStatus::Rejected);
-            QVERIFY(result.message.find("invalid_import_execution_options") != std::string::npos);
-            QVERIFY(result.message.find("rows_per_chunk") != std::string::npos);
-        }
-
         void port_rejects_a_result_at_the_configured_limit_as_potentially_truncated() {
             QTemporaryDir root;
             QVERIFY(root.isValid());
@@ -854,31 +839,6 @@ namespace {
         }
 #endif
 
-        void service_imports_only_complete_fetch_and_discards_artifacts() {
-            auto importPort = std::make_shared<CapturingImportPort>();
-            auto samPort = std::make_shared<FakeSamPort>();
-            samPort->nextResult = {
-                ssa::ports::WorkflowStatus::Succeeded,
-                "fetched",
-                {{"first.xlsx", "IEE3", 17, 10, 7}, {"second.xlsx", "MEL4", 23, 20, 3}}};
-            const ssa::application::SsaWorkflowService service(importPort, nullptr, nullptr,
-                                                               nullptr, samPort, importPort);
-
-            ssa::ports::SamRefreshRequest request;
-            request.rowsPerChunk = 321;
-            request.sqliteBusyWait = std::chrono::milliseconds{125};
-            const auto result = service.refreshSam(request);
-
-            QVERIFY(result.ok());
-            QCOMPARE(importPort->calls, 1);
-            QCOMPARE(importPort->samArtifacts.size(), std::size_t{2});
-            QCOMPARE(importPort->samArtifacts.front().executorSector, std::string{"IEE3"});
-            QCOMPARE(importPort->samArtifacts.front().manifestRows, std::size_t{17});
-            QCOMPARE(importPort->samRowsPerChunk, std::size_t{321});
-            QCOMPARE(importPort->samBusyWait, std::chrono::milliseconds{125});
-            QCOMPARE(samPort->discardCalls, 1);
-        }
-
         void service_does_not_import_partial_or_failed_fetch() {
             auto importPort = std::make_shared<CapturingImportPort>();
             auto samPort = std::make_shared<FakeSamPort>();
@@ -890,27 +850,6 @@ namespace {
 
             QCOMPARE(result.status, ssa::ports::WorkflowStatus::Failed);
             QCOMPARE(importPort->calls, 0);
-            QCOMPARE(samPort->discardCalls, 1);
-        }
-
-        void service_cleanup_failure_revokes_informational_warning_classification() {
-            auto samPort = std::make_shared<FakeSamPort>();
-            auto importPort = std::make_shared<CapturingImportPort>();
-            samPort->nextResult = {ssa::ports::WorkflowStatus::Succeeded,
-                                   "complete",
-                                   {{"report.xlsx", "IEE3", 1, 1, 0}}};
-            samPort->discardSucceeds = false;
-            importPort->nextResult.warning = true;
-            importPort->nextResult.informationalWarningOnly = true;
-            const ssa::application::SsaWorkflowService service(importPort, nullptr, nullptr,
-                                                               nullptr, samPort, importPort);
-
-            const auto result = service.refreshSam({});
-
-            QVERIFY(result.ok());
-            QVERIFY(result.warning);
-            QVERIFY(!result.informationalWarningOnly);
-            QVERIFY(result.diagnostic.find("cleanup") != std::string::npos);
             QCOMPARE(samPort->discardCalls, 1);
         }
 

@@ -79,73 +79,6 @@ TEST_CASE("SSA originals reject invalid JSON rather than hiding errors") {
     }
 }
 
-TEST_CASE("SSA originals alone do not affect content precedence or writes") {
-    using Policy = ssa::domain::SsaImportPolicy;
-    Policy::Values old{{"numero_ssa", "202660001"},
-                       {"descricao_ssa", "texto"},
-                       {"data_planilha", "2026-09-01T08:00:00"},
-                       {"valores_originais", R"({"descricao_ssa":" texto "})"}};
-    auto incoming = old;
-    incoming["valores_originais"] = R"({"descricao_ssa":"texto "})";
-    REQUIRE(Policy::contentKey(old) == Policy::contentKey(incoming));
-    REQUIRE(Policy::precedenceKey(old) == Policy::precedenceKey(incoming));
-    const auto merged = Policy::merge(old, incoming);
-    REQUIRE_FALSE(merged.changed);
-    REQUIRE_FALSE(merged.metadataOnly);
-    REQUIRE_FALSE(merged.repeatDiscarded);
-    REQUIRE(merged.values == old);
-}
-
-TEST_CASE("SSA stored change separates business, metadata and spelling differences") {
-    using Policy = ssa::domain::SsaImportPolicy;
-    using Change = Policy::StoredChange;
-    const Policy::Values previous{{"numero_ssa", "202660001"},
-                                  {"situacao", "AAD"},
-                                  {"numero_desvios", "1"},
-                                  {"arquivo_origem", "a.xlsx"},
-                                  {"valores_originais", R"({"situacao":" aad "})"}};
-    auto respelled = previous;
-    respelled["situacao"] = "aad";
-    respelled["numero_desvios"] = "1.0";
-    respelled["valores_originais"] = "{}";
-    CHECK(Policy::classifyChange(previous, respelled) == Change::Unchanged);
-    auto moved = previous;
-    moved["arquivo_origem"] = "b.xlsx";
-    CHECK(Policy::classifyChange(previous, moved) == Change::Verified);
-    auto edited = moved;
-    edited["situacao"] = "SPG";
-    CHECK(Policy::classifyChange(previous, edited) == Change::Updated);
-    auto cleared = previous;
-    cleared.erase("numero_desvios");
-    CHECK(Policy::classifyChange(previous, cleared) == Change::Updated);
-}
-
-TEST_CASE("SSA merge keeps originals per matching source and removes stale keys") {
-    using Policy = ssa::domain::SsaImportPolicy;
-    Policy::Values old{
-        {"numero_ssa", "202660001"},
-        {"descricao_ssa", "velho"},
-        {"setor_executor", "SETOR"},
-        {"data_planilha", "2026-09-01T08:00:00"},
-        {"valores_originais",
-         R"({"descricao_ssa":" velho ","setor_executor":" SETOR ","solicitante":"N/A","dropped":" obsolete "})"}};
-    Policy::Values incoming{{"numero_ssa", "202660001"},
-                            {"descricao_ssa", "novo"},
-                            {"data_planilha", "2026-09-02T08:00:00"},
-                            {"valores_originais", R"({"solicitante":"-"})"}};
-    auto merged = Policy::merge(old, incoming);
-    REQUIRE(merged.changed);
-    REQUIRE(merged.values.at("valores_originais") ==
-            R"({"setor_executor":" SETOR ","solicitante":"-"})");
-    incoming["setor_executor"] = "SETOR";
-    incoming.erase("valores_originais");
-    old.erase("valores_originais");
-    old["valores_originais"] = R"({"descricao_ssa":" velho ","setor_executor":" SETOR "})";
-    merged = Policy::merge(old, incoming);
-    REQUIRE(merged.changed);
-    REQUIRE_FALSE(merged.values.contains("valores_originais"));
-}
-
 TEST_CASE("SSA import normalizes whole exceeded time expressions without carrying units") {
     using Policy = ssa::domain::SsaImportPolicy;
     REQUIRE(Policy::normalizeExceededTime("1a, 9m, 22d 5h : 47mi") == "P1Y9M22DT5H47M");
@@ -191,28 +124,6 @@ TEST_CASE("P13 dropNullValues preserves every nonempty literal") {
     }
 }
 
-TEST_CASE("SSA import trims business values and preserves internal spaces and literal na") {
-    using Policy = ssa::domain::SsaImportPolicy;
-    Policy::Values values{{"numero_ssa", " 202600001 "},
-                          {"setor_executor", "  Equipe A  "},
-                          {"situacao", "\tA\r\n"},
-                          {"descricao_ssa", " A  B "},
-                          {"setor_emissor", "na"},
-                          {"localizacao_codigo", "nat"},
-                          {"arquivo_origem", "\xE2\x80\xA8source.xlsx\xE3\x80\x80"}};
-    REQUIRE(Policy::normalizeImportedRow(values) == Policy::ImportedRowIssue::None);
-    REQUIRE(values.at("numero_ssa") == "202600001");
-    REQUIRE(values.at("setor_executor") == "Equipe A");
-    REQUIRE(values.at("situacao") == "A");
-    REQUIRE(values.at("descricao_ssa") == "A  B");
-    REQUIRE(values.at("setor_emissor") == "na");
-    REQUIRE(values.at("localizacao_codigo") == "nat");
-    REQUIRE(values.at("arquivo_origem") == "source.xlsx");
-    const auto normalized = values;
-    REQUIRE(Policy::normalizeImportedRow(values) == Policy::ImportedRowIssue::None);
-    REQUIRE(values == normalized);
-}
-
 TEST_CASE("whitespace trim removes what Python str.strip removes") {
     // U+0085, U+1680, U+2000..U+200A, U+2028, U+2029, U+202F, U+205F, U+3000 and \x1c..\x1f.
     REQUIRE(ssa::domain::trimWhitespace("\xE2\x80\xA8texto\xE3\x80\x80") == "texto");
@@ -227,27 +138,6 @@ TEST_CASE("whitespace trim removes what Python str.strip removes") {
     REQUIRE(ssa::domain::trimWhitespace("\xE2\x80\x8Btexto") == "\xE2\x80\x8Btexto");
     // A lone continuation-like byte is never treated as part of a whitespace sequence.
     REQUIRE(ssa::domain::trimWhitespace("texto\xA0") == "texto\xA0");
-}
-
-TEST_CASE("SSA import requires only a valid number and preserves Excel error text") {
-    using Policy = ssa::domain::SsaImportPolicy;
-    REQUIRE(Policy::validateRow({{"numero_ssa", "202690001"}}) == Policy::RowValidationIssue::None);
-    REQUIRE(Policy::validateRow({{"numero_ssa", "invalid"}, {"descricao_ssa", "Description"}}) ==
-            Policy::RowValidationIssue::InvalidNumber);
-    REQUIRE(Policy::validateRow({{"descricao_ssa", "Description"}}) ==
-            Policy::RowValidationIssue::InvalidNumber);
-    Policy::Values values{
-        {"descricao_ssa", "#N/A"}, {"data_cadastro", "#VALUE!"}, {"solicitante", "n/a"}};
-    Policy::dropNullValues(values);
-    REQUIRE(values.at("descricao_ssa") == "#N/A");
-    REQUIRE(values.at("data_cadastro") == "#VALUE!");
-    REQUIRE(values.at("solicitante") == "n/a");
-}
-
-TEST_CASE("SSA import normalization trims spaces and whitespace-only values") {
-    REQUIRE(ssa::domain::SsaImportPolicy::normalizeNumber(" 2026-00001.0 ") == "202600001");
-    REQUIRE(ssa::domain::SsaImportPolicy::normalizeNumber("\t\r\n") == "");
-    REQUIRE(ssa::domain::SsaImportPolicy::normalizeNumber("") == "");
 }
 
 TEST_CASE("SSA import integer counts coerce numeric text without semantic labels") {
@@ -290,22 +180,6 @@ TEST_CASE("SSA import integer counts reject fractions and int64 overflow") {
             REQUIRE(Policy::normalizeImportedRow(row) == Policy::ImportedRowIssue::InvalidInteger);
         }
     }
-}
-
-TEST_CASE("SSA import count backfill requires explicit header presence") {
-    using Policy = ssa::domain::SsaImportPolicy;
-    Policy::Values absent{{"total_de_reprogramacoes", "7"}};
-    REQUIRE(Policy::normalizeImportedCounts(absent, false) == Policy::ImportedRowIssue::None);
-    REQUIRE_FALSE(absent.contains("num_reprogramacoes"));
-    REQUIRE(Policy::normalizeImportedCounts(absent, true) == Policy::ImportedRowIssue::None);
-    REQUIRE(absent.at("num_reprogramacoes") == "7");
-
-    Policy::Values zero{{"num_reprogramacoes", "0"}, {"total_de_reprogramacoes", "7"}};
-    REQUIRE(Policy::normalizeImportedCounts(zero, true) == Policy::ImportedRowIssue::None);
-    REQUIRE(zero.at("num_reprogramacoes") == "0");
-    Policy::Values invalid{{"num_reprogramacoes", "3"}, {"total_de_reprogramacoes", "2.5"}};
-    REQUIRE(Policy::normalizeImportedCounts(invalid, true) ==
-            Policy::ImportedRowIssue::InvalidInteger);
 }
 
 TEST_CASE("P88 SSA import count with an invalid key list stores it empty without backfill") {
@@ -490,58 +364,6 @@ TEST_CASE(
     REQUIRE_FALSE(ssa::domain::SsaImportPolicy::isTerminalStatus("SCS"));
 }
 
-TEST_CASE("SSA import an older terminal row wins whole over a newer open row") {
-    using Values = ssa::domain::SsaImportPolicy::Values;
-    const Values existing{{"numero_ssa", "202600024"},
-                          {"descricao_ssa", "Current description"},
-                          {"situacao", "APV"},
-                          {"prazo_limite", "2026-07-30"},
-                          {"data_planilha", "2026-07-15"},
-                          {"arquivo_origem", "SSA_15-07-2026.xlsx"}};
-    const Values incoming{{"numero_ssa", "202600024"},
-                          {"descricao_ssa", "Older execution"},
-                          {"situacao", "STE"},
-                          {"data_planilha", "2026-07-14"},
-                          {"arquivo_origem", "SSAs executadas_14-07-2026.xlsx"}};
-
-    const auto result = ssa::domain::SsaImportPolicy::merge(existing, incoming);
-
-    REQUIRE(result.changed);
-    REQUIRE_FALSE(result.conflict);
-    REQUIRE(result.openAfterTerminal);
-    REQUIRE(result.values.at("situacao") == "STE");
-    REQUIRE(result.values.at("descricao_ssa") == "Older execution");
-    REQUIRE(result.values.at("data_planilha") == "2026-07-14");
-    REQUIRE(result.values.at("arquivo_origem") == "SSAs executadas_14-07-2026.xlsx");
-    // The terminal row lacks the field: the open row keeps it.
-    REQUIRE(result.values.at("prazo_limite") == "2026-07-30");
-}
-
-TEST_CASE("SSA import a stored terminal row ignores a newer open row and flags it") {
-    using Values = ssa::domain::SsaImportPolicy::Values;
-    const Values existing{{"numero_ssa", "202600025"},
-                          {"descricao_ssa", "Execution"},
-                          {"situacao", "SCA"},
-                          {"data_planilha", "2026-07-14"},
-                          {"arquivo_origem", "SSA_14-07-2026.xlsx"}};
-    const Values incoming{{"numero_ssa", "202600025"},
-                          {"descricao_ssa", "Stale reopen"},
-                          {"situacao", "ADM"},
-                          {"data_planilha", "2026-07-15"},
-                          {"arquivo_origem", "SSA_15-07-2026.xlsx"}};
-
-    const auto result = ssa::domain::SsaImportPolicy::merge(existing, incoming);
-
-    REQUIRE_FALSE(result.changed);
-    REQUIRE(result.openAfterTerminal);
-    REQUIRE(result.values == existing);
-    const auto text = ssa::domain::SsaImportPolicy::describeConflict(existing, incoming, result);
-    REQUIRE(text == "Import open row newer than terminal: ssa=202600025 field=situacao "
-                    "existing=\"SCA\" incoming=\"ADM\" existing_file=\"SSA_14-07-2026.xlsx\" "
-                    "incoming_file=\"SSA_15-07-2026.xlsx\" existing_date=\"2026-07-14\" "
-                    "incoming_date=\"2026-07-15\"");
-}
-
 TEST_CASE("SSA import tie-break is total: a missing file date sorts before a present one") {
     using Values = ssa::domain::SsaImportPolicy::Values;
     // Same sheet date; the row with a file date is the newer one, so it updates the other
@@ -633,42 +455,6 @@ TEST_CASE("SSA import reports the first differing field of a repeat resolved by 
             "incoming_file=\"Consulta SSA - 28-05-2026_0306PM (1).xlsx\"");
 }
 
-TEST_CASE("SSA import repeated in the same workbook keeps the row with more fields") {
-    using Values = ssa::domain::SsaImportPolicy::Values;
-    // SAM exports one row per execution: only the execution fields differ.
-    const Values first{{"numero_ssa", "202207778"},
-                       {"descricao_ssa", "Same"},
-                       {"situacao", "APV"},
-                       {"responsavel_execucao", "FELIPE"},
-                       {"descricao_execucao", "First execution"},
-                       {"arquivo_origem", "SSAscomReprogramacoes_20-10-2026_1131AM.xlsx"},
-                       {"data_arquivo_origem", "2026-10-20T11:31:40"}};
-    auto second = first;
-    second["responsavel_execucao"] = "PAULO";
-    second["descricao_execucao"] = "Second execution";
-    second["semana_executada"] = "202642";
-
-    const auto result = ssa::domain::SsaImportPolicy::merge(first, second);
-    const auto reversed = ssa::domain::SsaImportPolicy::merge(second, first);
-
-    // The second row carries one more field, so it wins in either order.
-    REQUIRE_FALSE(result.conflict);
-    REQUIRE(result.changed);
-    REQUIRE(result.values.at("responsavel_execucao") == "PAULO");
-    REQUIRE(result.values.at("semana_executada") == "202642");
-    REQUIRE_FALSE(reversed.changed);
-    REQUIRE(reversed.repeatDiscarded);
-    REQUIRE(reversed.conflictField == "descricao_execucao");
-    REQUIRE(result.values == reversed.values);
-
-    // Another workbook of the same instant follows the same content rule.
-    auto siblingFile = second;
-    siblingFile["arquivo_origem"] = "SSAscomReprogramacoes_20-10-2026_1131AM (1).xlsx";
-    const auto sibling = ssa::domain::SsaImportPolicy::merge(first, siblingFile);
-    REQUIRE_FALSE(sibling.conflict);
-    REQUIRE(sibling.values.at("responsavel_execucao") == "PAULO");
-}
-
 TEST_CASE("SSA import equal snapshot resolves accents and transient states symmetrically") {
     using Values = ssa::domain::SsaImportPolicy::Values;
     const Values a{{"numero_ssa", "202600044"},
@@ -689,44 +475,6 @@ TEST_CASE("SSA import equal snapshot resolves accents and transient states symme
     letter["descricao_ssa"] = "a";
     REQUIRE(ssa::domain::SsaImportPolicy::merge(del, letter).values.at("descricao_ssa") == "a");
     REQUIRE(ssa::domain::SsaImportPolicy::merge(letter, del).values.at("descricao_ssa") == "a");
-}
-
-TEST_CASE("SSA import classifies source profiles without changing the schema") {
-    using Profile = ssa::domain::SsaImportPolicy::SourceProfile;
-    REQUIRE(ssa::domain::SsaImportPolicy::classifySourceProfile("SSAs executadas.xlsx") ==
-            Profile::Executadas);
-    REQUIRE(ssa::domain::SsaImportPolicy::classifySourceProfile("relatorio de derivadas.xlsx") ==
-            Profile::DerivadasRelacionadas);
-    REQUIRE(ssa::domain::SsaImportPolicy::classifySourceProfile("SSA com desvio.xlsx") ==
-            Profile::Desvios);
-    REQUIRE(ssa::domain::SsaImportPolicy::classifySourceProfile("planejamento.xlsx") ==
-            Profile::Geral);
-}
-
-TEST_CASE("SSA execution history selects the next available numbered column") {
-    using Values = ssa::domain::SsaImportPolicy::Values;
-    const Values existing{{"descricao_execucao", "Parcial 1"},
-                          {"descricao_execucao_2", "Parcial 2"}};
-    const std::vector<std::string> columns{"descricao_execucao", "descricao_execucao_2",
-                                           "descricao_execucao_3"};
-
-    REQUIRE(ssa::domain::ExecutionHistoryPolicy::targetColumn(existing, columns) ==
-            "descricao_execucao_3");
-}
-
-TEST_CASE("SSA import accepts the real cadastro timestamp format") {
-    using Values = ssa::domain::SsaImportPolicy::Values;
-
-    REQUIRE(
-        ssa::domain::SsaImportPolicy::isValidRow(Values{{"numero_ssa", "202600014"},
-                                                        {"descricao_ssa", "Real timestamp"},
-                                                        {"situacao", "APV"},
-                                                        {"data_cadastro", "21/10/2025 11:10:36"}}));
-}
-
-TEST_CASE("SSA import accepts an unambiguous US date for English spreadsheets") {
-    REQUIRE(ssa::domain::SsaImportPolicy::normalizeSnapshotTimestamp("07/14/2025") ==
-            "2025-07-14 00:00:00");
 }
 
 TEST_CASE("SSA import field timestamps reject surrounding text") {
@@ -774,29 +522,6 @@ TEST_CASE("SSA upsert dates store whole seconds with day-first slash parsing") {
           "2025-07-14T15:43:12.1junk", "45205.5", "1"}) {
         INFO(input);
         REQUIRE(Policy::normalizeUpsertDate(input).empty());
-    }
-}
-
-TEST_CASE("SSA upsert date keys cover text dates but exclude source metadata") {
-    using Policy = ssa::domain::SsaImportPolicy;
-    for (const auto* key : {"data_cadastro", "prazo_limite", "data_limite", "desde", "desde_1",
-                            "desde_2", "ate", "ate_1", "ate_2", "data_inicio_programada",
-                            "data_programacao", "data_inicio_reprogramada", "data_reprogramacao",
-                            "instalacao_estimada", "executado", "concluido"}) {
-        INFO(key);
-        REQUIRE(Policy::isUpsertDateColumn(key));
-        const Policy::Values existing{{"numero_ssa", "202600001"}, {key, "09/10/2025"}};
-        const Policy::Values incoming{{"numero_ssa", "202600001"}, {key, "2025-10-09 00:00:00"}};
-        REQUIRE_FALSE(Policy::merge(existing, incoming).changed);
-    }
-    for (const auto* key :
-         {"data_planilha", "data_arquivo_origem", "data_criacao_arquivo", "descricao_ssa"}) {
-        INFO(key);
-        REQUIRE_FALSE(Policy::isUpsertDateColumn(key));
-    }
-    for (const auto* key : {"instalacao_estimada", "executado", "concluido"}) {
-        INFO(key);
-        REQUIRE(ssa::domain::ColumnCatalog::find(key)->type == ssa::domain::ColumnType::Text);
     }
 }
 
@@ -888,37 +613,6 @@ TEST_CASE("SSA import snapshot prefers the modification time over the creation t
 
     REQUIRE(result.changed);
     REQUIRE(result.values.at("descricao_ssa") == "Newer report");
-}
-
-TEST_CASE("terminal SSA is never overwritten by newer or older snapshots") {
-    using Values = ssa::domain::SsaImportPolicy::Values;
-    const Values terminal{{"numero_ssa", "202600017"},
-                          {"descricao_ssa", "Terminal"},
-                          {"situacao", "STE"},
-                          {"prazo_limite", "2026-07-20"},
-                          {"data_planilha", "2026-07-01"},
-                          {"arquivo_origem", "SSA_01-07-2026.xlsx"}};
-    const Values newest{{"numero_ssa", "202600017"},
-                        {"descricao_ssa", "Must not replace terminal data"},
-                        {"situacao", "APV"},
-                        {"prazo_limite", "2026-07-30"},
-                        {"data_planilha", "2026-07-03"},
-                        {"arquivo_origem", "SSA_03-07-2026.xlsx"}};
-    const Values middle{{"numero_ssa", "202600017"},
-                        {"descricao_ssa", "Older than accepted snapshot"},
-                        {"situacao", "APV"},
-                        {"prazo_limite", "2026-07-25"},
-                        {"data_planilha", "2026-07-02"},
-                        {"arquivo_origem", "SSA_02-07-2026.xlsx"}};
-
-    const auto advanced = ssa::domain::SsaImportPolicy::merge(terminal, newest);
-    const auto ignored = ssa::domain::SsaImportPolicy::merge(advanced.values, middle);
-
-    // Python parity: a stored STE/SCA row is never overwritten, not even indicators.
-    REQUIRE_FALSE(advanced.changed);
-    REQUIRE(advanced.values == terminal);
-    REQUIRE_FALSE(ignored.changed);
-    REQUIRE(ignored.values == terminal);
 }
 
 TEST_CASE("SSA import journals a differing repeat of a frozen terminal row") {

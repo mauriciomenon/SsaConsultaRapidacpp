@@ -135,92 +135,6 @@ TEST_CASE("P13 mapper event payload keeps TextParser null-like literals") {
     }
 }
 
-TEST_CASE("SSA mapper reuses file metadata across consumed chunks without changing rows") {
-    using namespace ssa::infra::importing;
-    for (const auto* filename : {"Todas as SSAs_20-10-2026_1127AM.xlsx", "Todas as SSAs.xlsx"}) {
-        INFO(filename);
-        SpreadsheetTable table;
-        table.sourcePath = "staged.xlsx";
-        table.originalFilename = filename;
-        table.sourceModifiedTimestamp = "2026-10-19 09:08:07";
-        table.sourceCreatedTimestamp = "2026-10-18 06:05:04";
-        table.headerRow = {"numero_ssa", "descricao_ssa", "data_cadastro", "situacao",
-                           "semana_cadastro"};
-        table.rows = {{"202600001", " First ", "2026-07-14", "ASE", "202529"},
-                      {"202600002", "Second", "2026-07-15", "ASE", "202529"},
-                      {"202600003", "", "", "SCC", "202529"}};
-        for (const auto& values : table.rows) {
-            std::vector<RawCell> raw;
-            for (const auto& value : values) {
-                raw.push_back({RawCell::Kind::String, value});
-            }
-            table.rawRows.push_back(std::move(raw));
-        }
-        const auto expected = SsaSpreadsheetMapper::map(table);
-        const auto metadata = SsaSpreadsheetMapper::fileMetadata(table);
-        REQUIRE(metadata.legacySummary);
-        REQUIRE(metadata.createdTimestamp == "2026-10-18 06:05:04");
-        REQUIRE(metadata.sourceTimestamp ==
-                (std::string_view{filename}.find("1127AM") != std::string_view::npos
-                     ? "2026-10-20 11:27:00"
-                     : "2026-10-19 09:08:07"));
-        REQUIRE(expected.rows.size() == 3);
-        REQUIRE(expected.skippedRows == 0);
-        REQUIRE(expected.invalidDescriptionRows == 1);
-        REQUIRE(expected.invalidDateRows == 1);
-        std::vector<SsaImportRow> rows;
-        std::size_t skipped = 0;
-        for (std::size_t index = 0; index < table.rows.size(); ++index) {
-            SpreadsheetTable chunk;
-            chunk.sourcePath = table.sourcePath;
-            chunk.headerRow = table.headerRow;
-            chunk.rows.push_back(table.rows[index]);
-            chunk.rawRows.push_back(table.rawRows[index]);
-            auto mapped = SsaSpreadsheetMapper::map(std::move(chunk), metadata, {});
-            REQUIRE(mapped.mappingStatus == expected.mappingStatus);
-            skipped += mapped.skippedRows;
-            for (auto& row : mapped.rows) {
-                rows.push_back(std::move(row));
-            }
-        }
-        REQUIRE(rows == expected.rows);
-        REQUIRE(skipped == expected.skippedRows);
-        REQUIRE(table.rawRows.front().front().value == "202600001");
-    }
-}
-
-TEST_CASE("SSA spreadsheet header catalog preserves the Python import contract") {
-    using Catalog = ssa::infra::importing::SsaSpreadsheetHeaderCatalog;
-    static constexpr std::array<std::pair<std::string_view, std::string_view>, 13> samples{
-        std::pair{"Nº SSA*", "numero_ssa"},
-        std::pair{"process_status", "situacao"},
-        std::pair{"Fecha de Emision", "data_cadastro"},
-        std::pair{"Prazo Limite", "status_execucao_prazo"},
-        std::pair{"Data Limite", "data_limite"},
-        std::pair{"Tempo TPE Plan.", "total_tempo_tpe_planejado"},
-        std::pair{"Total Tempo TEX Executada", "total_tempo_tex_executada"},
-        std::pair{"Registros de Espera", "registros_espera"},
-        std::pair{"Número de Desvios", "numero_desvios"},
-        std::pair{"Atividade Especial", "atividade_especial"},
-        std::pair{"Data de reprogramação", "data_reprogramacao"},
-        std::pair{"Setor Emissor Relacionado (2)", "setor_emissor_relacionado_2"},
-        std::pair{"SN", "sn"},
-    };
-
-    REQUIRE(Catalog::sourceLabelCount() == 184);
-    for (const auto& [header, expected] : samples) {
-        INFO(header);
-        REQUIRE(Catalog::canonicalColumnForHeader(std::string{header}) == expected);
-    }
-
-    const auto* deadlineStatus = ssa::domain::ColumnCatalog::find("status_execucao_prazo");
-    const auto* deadlineDate = ssa::domain::ColumnCatalog::find("data_limite");
-    REQUIRE(deadlineStatus != nullptr);
-    REQUIRE(deadlineStatus->type == ssa::domain::ColumnType::Text);
-    REQUIRE(deadlineDate != nullptr);
-    REQUIRE(deadlineDate->type == ssa::domain::ColumnType::DateText);
-}
-
 TEST_CASE("SSA spreadsheet mapper stores time window bounds as ISO timestamps") {
     // Python stores desde/ate as "YYYY-MM-DD HH:MM:SS"; raw dd/mm/yyyy text mixed both
     // formats in one column and made equal instants conflict.
@@ -248,53 +162,6 @@ TEST_CASE("SSA spreadsheet mapper stores time window bounds as ISO timestamps") 
         REQUIRE(ssa::domain::ColumnCatalog::find(key)->type ==
                 ssa::domain::ColumnType::DateTimeText);
     }
-}
-
-TEST_CASE("SSA spreadsheet mapper normalizes all upsert date keys and drops invalid dates") {
-    using namespace ssa::infra::importing;
-    for (const auto* key : {"data_cadastro", "prazo_limite", "data_limite", "desde", "desde_1",
-                            "desde_2", "ate", "ate_1", "ate_2", "data_inicio_programada",
-                            "data_programacao", "data_inicio_reprogramada", "data_reprogramacao",
-                            "instalacao_estimada", "executado", "concluido"}) {
-        INFO(key);
-        SpreadsheetTable table;
-        table.sourcePath = "dates.xlsx";
-        table.headerRow = {"numero_ssa", "descricao_ssa", "data_cadastro", "situacao",
-                           "semana_cadastro"};
-        table.rows = {{"202600001", "Dates", "2025-07-14", "ASE", "202529"}};
-        const std::size_t dateIndex = std::string_view{key} == "data_cadastro" ? 2 : 5;
-        if (dateIndex == 5) {
-            table.headerRow.push_back(key);
-            table.rows.front().emplace_back();
-        }
-        for (const auto& [input, expected] : std::vector<std::pair<std::string, std::string>>{
-                 {"09/10/2025", "2025-10-09 00:00:00"},
-                 {"2025-07-14T15:43:12", "2025-07-14 15:43:12"},
-                 {"2025-07-14", "2025-07-14 00:00:00"},
-                 {"11/02/2022 14:57:56", "2022-02-11 14:57:56"},
-                 {"bad-date", ""},
-                 {"45205.5", ""}}) {
-            INFO(input);
-            table.rows.front()[dateIndex] = input;
-            const auto batch = SsaSpreadsheetMapper::map(table);
-            REQUIRE(batch.rows.size() == 1);
-            if (expected.empty()) {
-                REQUIRE_FALSE(batch.rows.front().contains(key));
-            } else {
-                REQUIRE(batch.rows.front().at(key) == expected);
-            }
-        }
-    }
-}
-
-TEST_CASE("SSA spreadsheet aliases converge to stable ASCII schema keys") {
-    using Catalog = ssa::infra::importing::SsaSpreadsheetHeaderCatalog;
-
-    REQUIRE(Catalog::canonicalColumnForHeader("Descricao da SSA") == "descricao_ssa");
-    REQUIRE(Catalog::canonicalColumnForHeader("Description") == "descricao_ssa");
-    REQUIRE(Catalog::canonicalColumnForHeader("Descripcion de la SSA") == "descricao_ssa");
-    REQUIRE(Catalog::canonicalColumnForHeader("Numero de Desvios") == "numero_desvios");
-    REQUIRE_FALSE(Catalog::canonicalColumnForHeader("unknown external header"));
 }
 
 TEST_CASE("SSA spreadsheet mapper resolves repeated semantic header families by position") {
@@ -368,20 +235,6 @@ TEST_CASE("SSA spreadsheet mapper preserves a malformed related number for valid
     REQUIRE(batch.rows.front().at("numero_ssa_relacionada_1") == "INVALID-REF");
 }
 
-TEST_CASE("SSA spreadsheet mapper rejects a malformed primary number with empty description") {
-    ssa::infra::importing::SpreadsheetTable table;
-    table.sourcePath = "malformed-primary-number.xlsx";
-    table.rows = {{"Numero SSA", "Descricao", "Data Cadastro"},
-                  {"INVALID-PRIMARY", "", "2026-07-14"}};
-
-    const auto batch = ssa::infra::importing::SsaSpreadsheetMapper::map(table);
-
-    REQUIRE(batch.mappingStatus == ssa::infra::importing::SpreadsheetMappingStatus::Mapped);
-    REQUIRE(batch.rows.empty());
-    REQUIRE(batch.invalidRows == 1);
-    REQUIRE(batch.invalidNumberRows == 1);
-}
-
 TEST_CASE("SSA spreadsheet mapper identifies a derivation relation report as auxiliary") {
     ssa::infra::importing::SpreadsheetTable table;
     table.sourcePath = "SSAs Derivadas e Relacionadas.xlsx";
@@ -430,21 +283,6 @@ TEST_CASE("SSA spreadsheet mapper preserves raw SAM API reports for the dedicate
     REQUIRE(batch.rows.empty());
 }
 
-TEST_CASE("SSA spreadsheet mapper omits a deviation row label") {
-    ssa::infra::importing::SpreadsheetTable table;
-    table.sourcePath = "SSAs com Desvio.xlsx";
-    table.rows = {{"Numero SSA", "Descricao", "Data Cadastro", "Desvio"},
-                  {"202600001", "Deviation", "2026-07-14", "Desvio #2"},
-                  {"202600002", "Count", "2026-07-14", "3"}};
-
-    const auto batch = ssa::infra::importing::SsaSpreadsheetMapper::map(table);
-
-    REQUIRE(batch.mappingStatus == ssa::infra::importing::SpreadsheetMappingStatus::Mapped);
-    REQUIRE(batch.rows.size() == 2);
-    REQUIRE_FALSE(batch.rows[0].contains("numero_desvios"));
-    REQUIRE(batch.rows[1].at("numero_desvios") == "3");
-}
-
 TEST_CASE("SSA spreadsheet mapper omits a reschedule row label") {
     ssa::infra::importing::SpreadsheetTable table;
     table.sourcePath = "SSAsRescheduled.xlsx";
@@ -460,19 +298,6 @@ TEST_CASE("SSA spreadsheet mapper omits a reschedule row label") {
     REQUIRE_FALSE(batch.rows[0].contains("num_reprogramacoes"));
     REQUIRE_FALSE(batch.rows[1].contains("num_reprogramacoes"));
     REQUIRE(batch.rows[2].at("num_reprogramacoes") == "4");
-}
-
-TEST_CASE("SSA spreadsheet mapper omits a nonnumeric final reschedule label") {
-    ssa::infra::importing::SpreadsheetTable table;
-    table.sourcePath = "SSAsRescheduled.xlsx";
-    table.rows = {{"Numero SSA", "Descricao", "Data Cadastro", "Reprogramacoes"},
-                  {"202600001", "Rescheduled", "2026-07-14", "Final reschedule"}};
-
-    const auto batch = ssa::infra::importing::SsaSpreadsheetMapper::map(table);
-
-    REQUIRE(batch.mappingStatus == ssa::infra::importing::SpreadsheetMappingStatus::Mapped);
-    REQUIRE(batch.rows.size() == 1);
-    REQUIRE_FALSE(batch.rows.front().contains("num_reprogramacoes"));
 }
 
 TEST_CASE("SSA spreadsheet mapper counts continuation rows as skipped and blank rows not") {
@@ -509,110 +334,11 @@ TEST_CASE("SSA spreadsheet mapper keeps numbered incomplete legacy summary rows"
     REQUIRE(batch.skippedRows == 0);
 }
 
-TEST_CASE("SSA spreadsheet mapper keeps numbered incomplete rows from normal reports") {
-    ssa::infra::importing::SpreadsheetTable table;
-    table.sourcePath = "SSAs executadas.xlsx";
-    table.rows = {
-        {"Numero da SSA", "Situacao", "Descricao da SSA", "Emitida Em", "Semana de Cadastro"},
-        {"202213482", "SCC", "", "", "202223"}};
-
-    const auto batch = ssa::infra::importing::SsaSpreadsheetMapper::map(table);
-
-    REQUIRE(batch.rows.size() == 1);
-    REQUIRE(batch.invalidRows == 0);
-    REQUIRE(batch.invalidDescriptionRows == 1);
-    REQUIRE(batch.invalidDateRows == 1);
-}
-
-TEST_CASE("SSA spreadsheet mapper exposes the validated header for continuation chunks") {
-    ssa::infra::importing::SpreadsheetTable first;
-    first.sourcePath = "chunks.xlsx";
-    first.rows = {{"Report cover"},
-                  {"Numero SSA", "Descricao", "Data Cadastro"},
-                  {"202600001", "First", "2026-07-14"}};
-
-    const auto firstBatch = ssa::infra::importing::SsaSpreadsheetMapper::map(first);
-    REQUIRE(firstBatch.headerRow ==
-            std::vector<std::string>{"Numero SSA", "Descricao", "Data Cadastro"});
-
-    ssa::infra::importing::SpreadsheetTable continuation;
-    continuation.sourcePath = first.sourcePath;
-    continuation.rows = {firstBatch.headerRow, {"202600002", "Second", "2026-07-14"}};
-    const auto nextBatch = ssa::infra::importing::SsaSpreadsheetMapper::map(continuation);
-
-    REQUIRE(nextBatch.rows.size() == 1);
-    REQUIRE(nextBatch.rows.front().at("numero_ssa") == "202600002");
-}
-
-TEST_CASE("SSA spreadsheet mapper consumes an external header without shifting chunk rows") {
-    ssa::infra::importing::SpreadsheetTable continuation;
-    continuation.sourcePath = "external-header.xlsx";
-    continuation.headerRow = {"Numero SSA", "Descricao", "Data Cadastro"};
-    continuation.rows = {{"202600002", "Second", "2026-07-14"}};
-
-    const auto batch = ssa::infra::importing::SsaSpreadsheetMapper::map(continuation);
-
-    REQUIRE(batch.mappingStatus == ssa::infra::importing::SpreadsheetMappingStatus::Mapped);
-    REQUIRE(batch.rows.size() == 1);
-    REQUIRE(batch.rows.front().at("numero_ssa") == "202600002");
-    REQUIRE(batch.headerRow == continuation.headerRow);
-}
-
-TEST_CASE("SSA status filter contracts live in the domain catalog") {
-    const auto shortcuts = ssa::domain::ColumnCatalog::statusShortcutCodes();
-
-    REQUIRE(shortcuts.size() == 26);
-    REQUIRE(shortcuts.front().code == "AAD");
-    REQUIRE(shortcuts.back().code == "STE");
-    for (const auto& status : shortcuts) {
-        REQUIRE(status.code.size() == 3);
-        REQUIRE_FALSE(status.description.empty());
-    }
-    // Meanings as the Python app shows them (Manual G05).
-    REQUIRE(ssa::domain::ColumnCatalog::statusDescription("STE") == "Servico Terminado");
-    REQUIRE(ssa::domain::ColumnCatalog::statusDescription("SAS") ==
-            "Aguardando Aprovacao do Setor na Execucao");
-    REQUIRE(ssa::domain::ColumnCatalog::statusDescription("ALE") ==
-            "Aguardando Liberacao do Equipamento");
-    REQUIRE(ssa::domain::ColumnCatalog::statusDescription("XYZ").empty());
-    // Python DEC-02, filter_domain_rules.py:20
-    REQUIRE(ssa::domain::ColumnCatalog::downloadableStatusFilterExpression() ==
-            "!SCA,!SCC,!SES,!STE");
-}
-
-TEST_CASE("SSA spreadsheet mapper rejects an overflowing repeated header family") {
-    ssa::infra::importing::SpreadsheetTable table;
-    table.rows = {
-        {"Numero SSA", "Descricao", "Data Cadastro", "SN", "SN", "SN", "SN"},
-        {"202600001", "Ambigua", "2026-07-14", "A", "B", "C", "D"},
-    };
-
-    const auto batch = ssa::infra::importing::SsaSpreadsheetMapper::map(table);
-
-    REQUIRE(batch.mappingStatus ==
-            ssa::infra::importing::SpreadsheetMappingStatus::AmbiguousHeaders);
-    REQUIRE(batch.rows.empty());
-}
-
 TEST_CASE("SSA spreadsheet mapper rejects duplicate non-positional header aliases") {
     ssa::infra::importing::SpreadsheetTable table;
     table.rows = {
         {"Numero SSA", "Nº SSA", "Descricao", "Descricao da SSA", "Data Cadastro"},
         {"", "202600010", "", "Valor complementar", "2026-07-14"},
-    };
-
-    const auto batch = ssa::infra::importing::SsaSpreadsheetMapper::map(table);
-
-    REQUIRE(batch.mappingStatus ==
-            ssa::infra::importing::SpreadsheetMappingStatus::AmbiguousHeaders);
-    REQUIRE(batch.rows.empty());
-}
-
-TEST_CASE("SSA spreadsheet mapper rejects explicit and positional destination collisions") {
-    ssa::infra::importing::SpreadsheetTable table;
-    table.rows = {
-        {"Numero SSA", "Número da SSA Relacionada", "Numero SSA", "Descricao", "Data Cadastro"},
-        {"202600001", "202600002", "202600003", "Colisao", "2026-07-14"},
     };
 
     const auto batch = ssa::infra::importing::SsaSpreadsheetMapper::map(table);

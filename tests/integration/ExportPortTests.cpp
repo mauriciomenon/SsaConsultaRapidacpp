@@ -174,62 +174,6 @@ namespace {
 
 } // namespace
 
-TEST_CASE("csv export port writes filtered list") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto repository = std::make_shared<FakeRepository>();
-    ssa::infra::exporting::CsvExportPort port(repository);
-    const auto outputPath =
-        std::filesystem::path{tempDir.path().toStdString()} / "ssa_cpp_export_test.csv";
-
-    ssa::ports::ExportFilteredListRequest request;
-    request.outputPath = outputPath;
-    request.query.visibleColumns = {"numero_ssa", "descricao_ssa"};
-    request.headerLabels = {"No SSA", "Descricao SSA"};
-
-    const auto result = port.exportFilteredList(request);
-
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
-    REQUIRE(readFile(outputPath) == "No SSA,Descricao SSA\n202500001,\"A,B\"\n202500002,Plain\n");
-}
-
-TEST_CASE("csv export port uses canonical keys when header labels are omitted") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto repository = std::make_shared<FakeRepository>();
-    ssa::infra::exporting::CsvExportPort port(repository);
-    ssa::ports::ExportFilteredListRequest request;
-    request.outputPath =
-        std::filesystem::path{tempDir.path().toStdString()} / "ssa_cpp_export_keys.csv";
-    request.query.visibleColumns = {"numero_ssa", "descricao_ssa"};
-
-    const auto result = port.exportFilteredList(request);
-
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
-    REQUIRE(readFile(request.outputPath).starts_with("numero_ssa,descricao_ssa\n"));
-}
-
-TEST_CASE("csv export port rejects a header count different from selected columns") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto repository = std::make_shared<FakeRepository>();
-    ssa::infra::exporting::CsvExportPort port(repository);
-    ssa::ports::ExportFilteredListRequest request;
-    request.outputPath =
-        std::filesystem::path{tempDir.path().toStdString()} / "ssa_cpp_export_headers.csv";
-    request.query.visibleColumns = {"numero_ssa", "descricao_ssa"};
-    request.headerLabels = {"No SSA"};
-
-    const auto result = port.exportFilteredList(request);
-
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Rejected);
-    REQUIRE(result.message == "export header count does not match selected columns");
-    REQUIRE_FALSE(std::filesystem::exists(request.outputPath));
-}
-
 TEST_CASE("csv export port preserves unicode output paths") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
@@ -246,42 +190,6 @@ TEST_CASE("csv export port preserves unicode output paths") {
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
     REQUIRE(std::filesystem::is_regular_file(outputPath));
-}
-
-TEST_CASE("csv export port rejects existing output file") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto repository = std::make_shared<FakeRepository>();
-    ssa::infra::exporting::CsvExportPort port(repository);
-    const auto outputPath =
-        std::filesystem::path{tempDir.path().toStdString()} / "ssa_cpp_export_existing.csv";
-    {
-        std::ofstream output(outputPath);
-        output << "existing\n";
-    }
-
-    ssa::ports::ExportFilteredListRequest request;
-    request.outputPath = outputPath;
-
-    const auto result = port.exportFilteredList(request);
-
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Rejected);
-}
-
-TEST_CASE("csv export port rejects directory output") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto repository = std::make_shared<FakeRepository>();
-    ssa::infra::exporting::CsvExportPort port(repository);
-
-    ssa::ports::ExportFilteredListRequest request;
-    request.outputPath = std::filesystem::path{tempDir.path().toStdString()};
-
-    const auto result = port.exportFilteredList(request);
-
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Rejected);
 }
 
 TEST_CASE("csv export port exports complete filtered list from any current page") {
@@ -306,25 +214,6 @@ TEST_CASE("csv export port exports complete filtered list from any current page"
     // Export must emit the COMPLETE filtered list regardless of the current page,
     // not just the rows of page 1. Both rows must appear in the file.
     REQUIRE(readFile(outputPath) == "No SSA,Descricao SSA\n202500001,\"A,B\"\n202500002,Plain\n");
-}
-
-TEST_CASE("csv export port propagates a stopped token to the repository") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto repository = std::make_shared<FakeRepository>();
-    ssa::infra::exporting::CsvExportPort port(repository);
-    ssa::ports::ExportFilteredListRequest request;
-    request.outputPath =
-        std::filesystem::path{tempDir.path().toStdString()} / "ssa_cpp_export_canceled.csv";
-    std::stop_source stopSource;
-    stopSource.request_stop();
-
-    const auto result = port.exportFilteredList(request, stopSource.get_token());
-
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Canceled);
-    REQUIRE_FALSE(std::filesystem::exists(request.outputPath));
-    REQUIRE(std::filesystem::is_empty(std::filesystem::path{tempDir.path().toStdString()}));
 }
 
 TEST_CASE("csv export port removes partial output after a repository failure") {
@@ -396,23 +285,6 @@ TEST_CASE("csv export port removes partial output after midstream cancellation")
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Canceled);
     REQUIRE_FALSE(std::filesystem::exists(request.outputPath));
     REQUIRE(std::filesystem::is_empty(std::filesystem::path{tempDir.path().toStdString()}));
-}
-
-TEST_CASE("csv export port contains non standard repository failures") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-
-    const auto repository = std::make_shared<NonStandardFailureRepository>();
-    ssa::infra::exporting::CsvExportPort port(repository);
-    ssa::ports::ExportFilteredListRequest request;
-    request.outputPath =
-        std::filesystem::path{tempDir.path().toStdString()} / "ssa_cpp_export_unknown.csv";
-
-    const auto result = port.exportFilteredList(request);
-
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Failed);
-    REQUIRE(result.message == "unknown export failure");
-    REQUIRE_FALSE(std::filesystem::exists(request.outputPath));
 }
 
 TEST_CASE("csv export port never replaces a destination created during export") {

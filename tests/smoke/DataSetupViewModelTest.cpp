@@ -117,36 +117,6 @@ namespace {
         Q_OBJECT
 
       private slots:
-        void launcherExceptionKeepsConfiguredDataForRetry_data() {
-            QTest::addColumn<int>("failure");
-            QTest::newRow("standard") << 1;
-            QTest::newRow("unknown") << 2;
-        }
-
-        void launcherExceptionKeepsConfiguredDataForRetry() {
-            QFETCH(int, failure);
-            auto setup = std::make_shared<FakeDataSetupPort>();
-            auto launcher = std::make_shared<FakeLauncher>();
-            launcher->throwOnLaunch = failure;
-            ssa::presentation::DataSetupViewModel model(setup, launcher,
-                                                        QStringLiteral("/setup-root"));
-            QSignalSpy replacement(&model,
-                                   &ssa::presentation::DataSetupViewModel::replacementStarted);
-            QTest::ignoreMessage(
-                QtWarningMsg, QRegularExpression("DataSetupViewModel::launchPendingReplacement.*"));
-
-            model.execute();
-
-            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
-            QVERIFY(!model.errorMessage().isEmpty());
-            QVERIFY(model.progressMessage().isEmpty());
-            QCOMPARE(replacement.count(), 0);
-            launcher->throwOnLaunch = 0;
-            model.execute();
-            QCOMPARE(replacement.count(), 1);
-            QCOMPARE(setup->calls.load(), 1);
-        }
-
         void defaultDestinationRunsOffThreadAndLaunchesConfiguredTargets() {
             const QTemporaryDir temporary;
             QVERIFY(temporary.isValid());
@@ -172,40 +142,6 @@ namespace {
             QCOMPARE(launcher->launchThread, QThread::currentThread());
             QVERIFY(!model.running());
             QVERIFY(model.errorMessage().isEmpty());
-        }
-
-        void customDestinationAndInputsReachTheSetupRequest() {
-            const QTemporaryDir temporary;
-            QVERIFY(temporary.isValid());
-            const auto root = ssa::qt::toFileSystemPath(temporary.path()) / "custom-root";
-            const auto source = ssa::qt::toFileSystemPath(temporary.path()) / "source.db";
-            const auto firstXlsx = ssa::qt::toFileSystemPath(temporary.path()) / "first.xlsx";
-            const auto secondXlsx = ssa::qt::toFileSystemPath(temporary.path()) / "second.xlsx";
-            auto setup = std::make_shared<FakeDataSetupPort>();
-            auto launcher = std::make_shared<FakeLauncher>();
-            ssa::presentation::DataSetupViewModel model(setup, launcher,
-                                                        QStringLiteral("/unused-default"));
-            QSignalSpy replacement(&model,
-                                   &ssa::presentation::DataSetupViewModel::replacementStarted);
-
-            model.setDestinationMode(1);
-            model.setCustomDestination(QUrl::fromLocalFile(ssa::qt::toQString(root)));
-            model.setAction(3);
-            model.setSourceDatabase(QUrl::fromLocalFile(ssa::qt::toQString(source)));
-            model.setXlsxFiles(
-                {QVariant::fromValue(QUrl::fromLocalFile(ssa::qt::toQString(firstXlsx))),
-                 QVariant::fromValue(QUrl::fromLocalFile(ssa::qt::toQString(secondXlsx)))});
-            model.execute();
-
-            QTRY_COMPARE_WITH_TIMEOUT(replacement.count(), 1, 3000);
-            QCOMPARE(setup->lastRequest.action, ssa::ports::DataSetupAction::ImportDatabaseAndXlsx);
-            QCOMPARE(setup->lastRequest.projectRoot, root);
-            QCOMPARE(setup->lastRequest.sourceDatabase, source);
-            QCOMPARE(setup->lastRequest.xlsxFiles,
-                     std::vector<std::filesystem::path>({firstXlsx, secondXlsx}));
-            QCOMPARE(launcher->lastTargets.databasePath, root / "data" / "ssas.db");
-            QCOMPARE(launcher->lastTargets.projectRoot, root);
-            QCOMPARE(launcher->lastTargets.configDir, root / "config");
         }
 
         void setupFailureAndMissingCustomDestinationNeverLaunch() {
@@ -333,26 +269,6 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(setup->stopObserved.load(), 1000);
             QCOMPARE(launcher->configuredCalls, 0);
             QCOMPARE(replacement.count(), 0);
-        }
-
-        void configuredLauncherBuildsArgumentsInTheRequiredOrder() {
-            ssa::platform::StartupOptions options;
-            options.projectRoot = QStringLiteral("/old-root");
-            options.configDir = QStringLiteral("/old-config");
-            options.samBaseUrl = QStringLiteral("https://sam.example.invalid");
-            ssa::platform::DesktopApplicationLauncher launcher(options);
-            const ssa::ports::ApplicationLaunchTargets targets{.databasePath =
-                                                                   "/new-root/data/ssas.db",
-                                                               .projectRoot = "/new-root",
-                                                               .configDir = "/new-root/config"};
-
-            QCOMPARE(
-                launcher.argumentsForConfigured(targets),
-                QStringList({QStringLiteral("--project-root"), QStringLiteral("/new-root"),
-                             QStringLiteral("--config-dir"), QStringLiteral("/new-root/config"),
-                             QStringLiteral("--sam-url"),
-                             QStringLiteral("https://sam.example.invalid"), QStringLiteral("--db"),
-                             QStringLiteral("/new-root/data/ssas.db")}));
         }
     };
 

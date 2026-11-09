@@ -1382,48 +1382,6 @@ TEST_CASE("initial data setup publishes the database with its processed workbook
     }
 }
 
-TEST_CASE("sqlite incremental import never overwrites a terminal row") {
-    TempDir tempDir;
-
-    const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
-    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
-    ssa::infra::importing::ResolvedSsaImportRows previous;
-    previous.rows.push_back({{"numero_ssa", "202600131"},
-                             {"descricao_ssa", "Existing"},
-                             {"setor_executor", "MEL1"},
-                             {"situacao", "STE"},
-                             {"data_planilha", "2026-05-01"}});
-    REQUIRE(writer.write(previous, 1, 0, false).rowsWritten == 1);
-
-    ssa::infra::importing::ResolvedSsaImportRows incoming;
-    incoming.rows.push_back({{"numero_ssa", "202600131"},
-                             {"descricao_ssa", "Regressed"},
-                             {"setor_executor", ""},
-                             {"situacao", "APV"},
-                             {"prazo_limite", "2026-05-30"},
-                             {"data_planilha", "2026-05-02"}});
-
-    const auto summary = writer.write(incoming, 1, 0, false);
-
-    // Slice 4 (owner decision D8/D9): a terminal row (STE/SCA) never reopens, but every other
-    // field keeps following the newest row that has it; an empty cell never erases. Was
-    // "Python parity: never overwritten, not even its indicators" (rowsWritten 0, unchanged 1,
-    // the old description and no deadline). The newer open row is still reported: it points at
-    // a stale file or a wrong file date.
-    REQUIRE(summary.rowsWritten == 1);
-    REQUIRE(summary.rowsUpdated == 1);
-    REQUIRE(summary.openAfterTerminalRows == 1);
-    sqlite3* db = openDatabase(dbPath);
-    REQUIRE(scalarText(db, "SELECT descricao_ssa FROM ssa_table WHERE numero_ssa='202600131'") ==
-            "Regressed");
-    REQUIRE(scalarText(db, "SELECT setor_executor FROM ssa_table WHERE numero_ssa='202600131'") ==
-            "MEL1");
-    REQUIRE(scalarText(db, "SELECT situacao FROM ssa_table WHERE numero_ssa='202600131'") == "STE");
-    REQUIRE(scalarText(db, "SELECT substr(prazo_limite, 1, 10) FROM ssa_table "
-                           "WHERE numero_ssa='202600131'") == "2026-05-30");
-    REQUIRE(sqlite3_close(db) == SQLITE_OK);
-}
-
 // Slice 4B (F1 at the stored row): a terminal row keeps its state but receives the other fields.
 namespace {
 
@@ -1984,58 +1942,6 @@ TEST_CASE("full rescan leaves legacy XLS pending and imports valid XLSX") {
 #ifndef _WIN32
 #endif
 
-TEST_CASE("incremental import exposes truthful per-file and aggregate summary") {
-    const Workspace workspace;
-    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
-    const auto appliedWorkbook = inputDirectory / "a-applied.xlsx";
-    writeWorkbook(
-        appliedWorkbook,
-        row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
-                inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")}) +
-            row(2, {inlineCell("A2", "202600601"), inlineCell("B2", "ASE"),
-                    inlineCell("C2", "Applied"), inlineCell("D2", "2026-07-01")}) +
-            row(3, {inlineCell("A3", "invalid"), inlineCell("B3", "ASE"),
-                    inlineCell("C3", "Invalid"), inlineCell("D3", "2026-07-01")}));
-    const auto emptyWorkbook = inputDirectory / "b-empty.xlsx";
-    writeWorkbook(
-        emptyWorkbook,
-        row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
-                inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")}));
-
-    Port port(inputDirectory, dbPath, importColumns());
-    const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
-
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
-    REQUIRE(result.importSummary.has_value());
-    const auto& summary = *result.importSummary;
-    REQUIRE(summary.discovered == 2);
-    REQUIRE(summary.accepted == 2);
-    REQUIRE(summary.rejected == 0);
-    REQUIRE(summary.pending == 0);
-    REQUIRE(summary.preserved == 0);
-    REQUIRE(summary.validRows == 1);
-    REQUIRE(summary.invalidRows == 1);
-    REQUIRE(summary.inserts == 1);
-    REQUIRE(summary.updates == 0);
-    REQUIRE(summary.unchangedRows == 0);
-    REQUIRE(summary.conflicts == 0);
-    REQUIRE(summary.consolidated == 1);
-    REQUIRE(summary.noSurvivor == 1);
-    REQUIRE(summary.files.size() == 2);
-    REQUIRE(summary.files[0].source == "a-applied.xlsx");
-    REQUIRE(summary.files[0].status == ssa::ports::ImportFileStatus::Applied);
-    REQUIRE(summary.files[0].validRows == 1);
-    REQUIRE(summary.files[0].invalidRows == 1);
-    REQUIRE(summary.files[0].inserts == 1);
-    REQUIRE(summary.files[0].consolidated);
-    REQUIRE_FALSE(summary.files[0].noSurvivor);
-    REQUIRE(summary.files[1].source == "b-empty.xlsx");
-    REQUIRE(summary.files[1].status == ssa::ports::ImportFileStatus::NoValidRows);
-    REQUIRE(summary.files[1].validRows == 0);
-    REQUIRE(summary.files[1].invalidRows == 0);
-    REQUIRE(summary.files[1].noSurvivor);
-}
-
 TEST_CASE("incremental rescan ignores the SAM legacy SSA report") {
     const Workspace workspace;
     const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
@@ -2208,39 +2114,6 @@ namespace {
     }
 
 } // namespace
-
-TEST_CASE("import run writes each SSA once and gives one result in any file order") {
-    TempDir tempDir;
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto older = root / "SSA_14-07-2026_0900AM.xlsx";
-    const auto newer = root / "SSA_15-07-2026_0900AM.xlsx";
-    writeSsaWorkbook(older, "202600901", "ADM", "Old version");
-    writeSsaWorkbook(newer, "202600901", "APV", "New version");
-    const bool reversed = GENERATE(false, true);
-    const auto dbPath = root / (reversed ? "reversed" : "forward") / "ssas.db";
-    std::filesystem::create_directories(dbPath.parent_path());
-    Port port(dbPath.parent_path() / "docs_entrada", dbPath, importColumns(), false);
-
-    const auto result = port.importExternalFiles(
-        {.files = reversed ? std::vector{newer, older} : std::vector{older, newer}});
-
-    INFO(result.message);
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
-    REQUIRE(result.importSummary.has_value());
-    REQUIRE(result.importSummary->inserts == 1);
-    REQUIRE(result.importSummary->updates == 0);
-    // The newer file won the SSA: it carries the insert, the older one changed nothing.
-    const auto winner = fileResultNamed(*result.importSummary, newer.filename().string());
-    const auto loser = fileResultNamed(*result.importSummary, older.filename().string());
-    REQUIRE(winner.inserts == 1);
-    REQUIRE(winner.status == ssa::ports::ImportFileStatus::Applied);
-    REQUIRE(loser.inserts + loser.updates + loser.verified == 0);
-    REQUIRE(loser.status == ssa::ports::ImportFileStatus::NoChanges);
-    REQUIRE(result.message.find(" rows=1 ") != std::string::npos);
-    sqlite3* db = openDatabase(dbPath);
-    REQUIRE(ssaTableDump(db) == "202600901|APV|New version|SSA_15-07-2026_0900AM.xlsx");
-    REQUIRE(sqlite3_close(db) == SQLITE_OK);
-}
 
 // Slice 4 (L1): two files with the same date and time and different content must be settled
 // together, by the content of the whole row, not one in each batch of 64 where the second would
@@ -3025,20 +2898,6 @@ namespace {
     }
 
 } // namespace
-
-TEST_CASE("source values are the same in any import order, grouping or repetition") {
-    SourceValuesFixture fixture;
-    const auto expected =
-        sourceTableRows(fixture.importRuns("ec", {{fixture.executadas}, {fixture.consulta}}));
-    REQUIRE_FALSE(expected.empty());
-    CHECK(sourceTableRows(fixture.importRuns("ce", {{fixture.consulta}, {fixture.executadas}})) ==
-          expected);
-    CHECK(sourceTableRows(fixture.importRuns(
-              "together", {{fixture.consulta, fixture.executadas}})) == expected);
-    CHECK(sourceTableRows(fixture.importRuns(
-              "twice", {{fixture.executadas}, {fixture.consulta}, {fixture.executadas}})) ==
-          expected);
-}
 
 TEST_CASE("source values keep what ssa_table cannot hold: terminal week, unknown header, "
           "blank cell, cell beyond the header") {

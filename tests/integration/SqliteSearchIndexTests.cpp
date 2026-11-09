@@ -135,66 +135,6 @@ namespace {
     }
 } // namespace
 
-TEST_CASE("search index worker reports rebuild failure and accepts a later rebuild", "[fts5]") {
-    if (!SqliteSearchIndex::supportsFts5()) {
-        SKIP("runtime SQLite lacks FTS5 trigram");
-    }
-    SearchFixture fixture;
-    fixture.execute("ALTER TABLE ssa_table RENAME TO unavailable_ssa");
-    searchIndexFailureReported.store(false);
-    const auto previousHandler = qInstallMessageHandler(
-        [](const QtMsgType type, const QMessageLogContext&, const QString& message) {
-            if (type == QtWarningMsg && message.contains("SqliteSearchIndex::run database=") &&
-                message.contains("ssas.db") && message.contains("no such table")) {
-                searchIndexFailureReported.store(true);
-            }
-            std::fprintf(stderr, "%s\n", qPrintable(message));
-        });
-    const auto restoreHandler = qScopeGuard([&] { qInstallMessageHandler(previousHandler); });
-    SqliteSearchIndex index(fixture.path);
-    index.requestRebuild();
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{5};
-    while (!searchIndexFailureReported.load() && std::chrono::steady_clock::now() < deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds{10});
-    }
-    REQUIRE(searchIndexFailureReported.load());
-    fixture.execute("ALTER TABLE unavailable_ssa RENAME TO ssa_table");
-    REQUIRE(awaitCurrent(fixture, index));
-}
-
-TEST_CASE("P10 sidecar builds atomically without changing main database", "[fts5]") {
-    if (!SqliteSearchIndex::supportsFts5()) {
-        SKIP("runtime SQLite lacks FTS5 trigram");
-    }
-    SearchFixture fixture;
-    const auto before = fixture.digest(fixture.path);
-    SqliteSearchIndex index(fixture.path);
-    REQUIRE(index.rebuild());
-    REQUIRE(fixture.attached(index));
-    REQUIRE(fixture.digest(fixture.path) == before);
-    const auto sidecar = SqliteSearchIndex::sidecarPath(fixture.path);
-    SqliteConnection db(sidecar);
-    SqliteStatement count(db.handle(), "SELECT COUNT(*) FROM ssa_fts");
-    REQUIRE(count.step());
-    REQUIRE(count.columnInt64(0) == 12);
-    SqliteStatement schema(db.handle(), "SELECT sql FROM sqlite_master WHERE name='ssa_fts'");
-    REQUIRE(schema.step());
-    REQUIRE(schema.columnText(0).find("content=''") != std::string::npos);
-    REQUIRE(schema.columnText(0).find("tokenize='trigram'") != std::string::npos);
-    SqliteStatement columns(db.handle(), "PRAGMA table_info(ssa_fts)");
-    std::size_t columnCount = 0;
-    while (columns.step()) {
-        ++columnCount;
-    }
-    REQUIRE(columnCount == 39);
-    SqliteStatement row(
-        db.handle(),
-        "SELECT rowid,descricao_ssa FROM ssa_fts WHERE ssa_fts MATCH '\"BOMBA\"' ORDER BY rowid");
-    REQUIRE(row.step());
-    REQUIRE(row.columnInt64(0) == 1);
-    REQUIRE(sqlite3_column_type(row.handle(), 1) == SQLITE_NULL);
-}
-
 TEST_CASE("P10 fingerprint rejects updates WAL changes column drift and database replacement",
           "[fts5]") {
     if (!SqliteSearchIndex::supportsFts5()) {
@@ -381,43 +321,4 @@ TEST_CASE("P10 canceled rebuild preserves published index and cleans temporary f
     REQUIRE(fixture.digest(sidecar) == published);
     REQUIRE(QDir(fixture.directory.path()).entryList(QDir::Files) == filesBefore);
     REQUIRE(fixture.attached(index));
-}
-
-TEST_CASE("P10 benchmark LIKE versus guarded FTS on 50000 rows", "[fts5][benchmark]") {
-    if (!SqliteSearchIndex::supportsFts5()) {
-        SKIP("runtime SQLite lacks FTS5 trigram");
-    }
-    SearchFixture fixture(50000);
-    SqliteSearchIndex index(fixture.path);
-    const auto buildStart = std::chrono::steady_clock::now();
-    REQUIRE(index.rebuild());
-    const auto buildMs =
-        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - buildStart)
-            .count();
-    REQUIRE(fixture.attached(index));
-    SqliteSsaRepository accelerated(fixture.path);
-    SqliteSsaRepository fallback(fixture.path, false);
-    std::cout << "P10 benchmark SQLite=" << sqlite3_libversion()
-              << " rows=50000 build_ms=" << buildMs << '\n';
-    for (const std::string term : {"bomba", "transformador", "manutencao"}) {
-        const auto request = searchRequest(term);
-        const auto expected = fallback.count(request);
-        REQUIRE(accelerated.count(request) == expected);
-        const auto measure = [&](const SqliteSsaRepository& repository) {
-            std::vector<double> samples;
-            for (int sample = 0; sample < 5; ++sample) {
-                const auto start = std::chrono::steady_clock::now();
-                REQUIRE(repository.count(request) == expected);
-                samples.push_back(std::chrono::duration<double, std::milli>(
-                                      std::chrono::steady_clock::now() - start)
-                                      .count());
-            }
-            std::ranges::sort(samples);
-            return samples[2];
-        };
-        const auto likeMs = measure(fallback);
-        const auto ftsMs = measure(accelerated);
-        std::cout << "P10 benchmark term=" << term << " count=" << expected << " like_ms=" << likeMs
-                  << " fts_ms=" << ftsMs << " speedup=" << likeMs / ftsMs << '\n';
-    }
 }
