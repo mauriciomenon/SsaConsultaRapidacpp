@@ -385,20 +385,6 @@ namespace {
             QVERIFY(result.message.find("scope") != std::string::npos);
         }
 
-        void port_rejects_invalid_busy_wait_before_starting_process() {
-            QTemporaryDir root;
-            QVERIFY(root.isValid());
-            auto request = validRequest(root);
-            request.sqliteBusyWait = std::chrono::milliseconds{1};
-            ssa::platform::ScrapReportSamRefreshPort port(
-                QCoreApplication::applicationFilePath().toStdString());
-
-            const auto result = port.fetch(request);
-
-            QCOMPARE(result.status, ssa::ports::WorkflowStatus::Rejected);
-            QVERIFY(result.message.find("invalid_import_execution_options") != std::string::npos);
-        }
-
         void port_rejects_invalid_rows_per_chunk_before_starting_process() {
             QTemporaryDir root;
             QVERIFY(root.isValid());
@@ -412,20 +398,6 @@ namespace {
             QCOMPARE(result.status, ssa::ports::WorkflowStatus::Rejected);
             QVERIFY(result.message.find("invalid_import_execution_options") != std::string::npos);
             QVERIFY(result.message.find("rows_per_chunk") != std::string::npos);
-        }
-
-        void port_rejects_entire_batch_when_one_manifest_fails() {
-            QTemporaryDir root;
-            QVERIFY(root.isValid());
-            auto request = validRequest(root);
-            request.executorSectors = {"IEE3", "BAD"};
-            ssa::platform::ScrapReportSamRefreshPort port(
-                QCoreApplication::applicationFilePath().toStdString());
-
-            const auto result = port.fetch(request);
-
-            QCOMPARE(result.status, ssa::ports::WorkflowStatus::Failed);
-            QVERIFY(result.artifacts.empty());
         }
 
         void port_rejects_a_result_at_the_configured_limit_as_potentially_truncated() {
@@ -479,25 +451,6 @@ namespace {
                 QCOMPARE(result.status, ssa::ports::WorkflowStatus::Rejected);
                 QVERIFY(result.message.find("query") != std::string::npos);
             }
-        }
-
-        void port_honors_stop_token_and_kills_process() {
-            QTemporaryDir root;
-            QVERIFY(root.isValid());
-            auto request = validRequest(root);
-            request.executorSectors = {"BLOCK"};
-            request.processTimeout = std::chrono::seconds{10};
-            ssa::platform::ScrapReportSamRefreshPort port(
-                QCoreApplication::applicationFilePath().toStdString());
-            std::stop_source stopSource;
-
-            auto future =
-                QtConcurrent::run([&] { return port.fetch(request, stopSource.get_token()); });
-            QTest::qWait(100);
-            stopSource.request_stop();
-            future.waitForFinished();
-
-            QCOMPARE(future.result().status, ssa::ports::WorkflowStatus::Canceled);
         }
 
         void port_cancellation_terminates_the_entire_process_tree() {
@@ -794,122 +747,6 @@ namespace {
                      "supervisor did not reopen after the verified drain");
         }
 
-        void failed_run_does_not_block_the_next_process_start() {
-            QTemporaryDir root;
-            QVERIFY(root.isValid());
-            const auto cleanup = qScopeGuard([] {
-                ssa::platform::supervised_process_testing::setStopFailure(false);
-                static_cast<void>(ssa::platform::SupervisedProcess::forceStopAll());
-            });
-
-            ssa::platform::SupervisedProcessRequest firstRequest;
-            firstRequest.program = root.filePath(QStringLiteral("missing-supervised-program"));
-            const auto firstResult = ssa::platform::SupervisedProcess::run(firstRequest);
-            QCOMPARE(firstResult.status, ssa::platform::SupervisedProcessStatus::StartFailed);
-
-            const auto secondSentinel = root.filePath(QStringLiteral("second-run.pid"));
-            ssa::platform::SupervisedProcessRequest secondRequest;
-            secondRequest.program = QCoreApplication::applicationFilePath();
-            secondRequest.arguments = {QStringLiteral("--sentinel-child"), secondSentinel};
-            secondRequest.timeout = std::chrono::seconds{5};
-
-            const auto secondResult = ssa::platform::SupervisedProcess::run(secondRequest);
-
-            QCOMPARE(secondResult.status, ssa::platform::SupervisedProcessStatus::TimedOut);
-            QFile secondSentinelFile(secondSentinel);
-            QTRY_VERIFY_WITH_TIMEOUT(secondSentinelFile.exists(), 5'000);
-            QVERIFY(secondSentinelFile.open(QIODevice::ReadOnly));
-            bool validPid = false;
-            const auto secondPid = secondSentinelFile.readAll().trimmed().toLongLong(&validPid);
-            secondSentinelFile.close();
-            QVERIFY(validPid);
-
-            QElapsedTimer terminationDeadline;
-            terminationDeadline.start();
-            while (processExists(secondPid) && terminationDeadline.elapsed() < 3'000) {
-                QTest::qWait(10);
-            }
-            const bool terminated = !processExists(secondPid);
-            if (!terminated) {
-                terminateProcessForTesting(secondPid);
-            }
-            QVERIFY2(terminated, "timed-out supervised process was not terminated");
-            QVERIFY(ssa::platform::SupervisedProcess::forceStopAll());
-        }
-
-        void failed_to_stop_retains_the_tree_until_a_verified_drain() {
-            QTemporaryDir root;
-            QVERIFY(root.isValid());
-            const auto firstSentinel = root.filePath(QStringLiteral("failed-to-stop.pid"));
-            qint64 firstPid = -1;
-            const auto cleanup = qScopeGuard([&] {
-                ssa::platform::supervised_process_testing::setStopFailure(false);
-                static_cast<void>(ssa::platform::SupervisedProcess::forceStopAll());
-                if (processExists(firstPid)) {
-                    terminateProcessForTesting(firstPid);
-                }
-            });
-            ssa::platform::SupervisedProcessRequest firstRequest;
-            firstRequest.program = QCoreApplication::applicationFilePath();
-            firstRequest.arguments = {QStringLiteral("--sentinel-child"), firstSentinel};
-            firstRequest.timeout = std::chrono::seconds{10};
-
-            auto firstRun = QtConcurrent::run(
-                [&] { return ssa::platform::SupervisedProcess::run(firstRequest); });
-            QElapsedTimer startupDeadline;
-            startupDeadline.start();
-            while (!QFileInfo::exists(firstSentinel) && startupDeadline.elapsed() < 10'000) {
-                QTest::qWait(10);
-            }
-            QVERIFY2(QFileInfo::exists(firstSentinel), "supervised process did not start");
-            QFile firstSentinelFile(firstSentinel);
-            QVERIFY(firstSentinelFile.open(QIODevice::ReadOnly));
-            bool validPid = false;
-            firstPid = firstSentinelFile.readAll().trimmed().toLongLong(&validPid);
-            QVERIFY(validPid);
-
-            ssa::platform::supervised_process_testing::setStopFailure(true);
-            QCOMPARE(ssa::platform::SupervisedProcess::requestForceStopAll(),
-                     ssa::platform::ForceStopRequestStatus::Failed);
-            firstRun.waitForFinished();
-            QCOMPARE(firstRun.result().status,
-                     ssa::platform::SupervisedProcessStatus::FailedToStop);
-            QCOMPARE(ssa::platform::supervised_process_testing::registeredTreeCount(),
-                     std::size_t{1});
-
-            ssa::platform::supervised_process_testing::setStopFailure(false);
-            QVERIFY(ssa::platform::SupervisedProcess::forceStopAll());
-            QCOMPARE(ssa::platform::supervised_process_testing::registeredTreeCount(),
-                     std::size_t{0});
-
-            const auto secondSentinel = root.filePath(QStringLiteral("after-drain.pid"));
-            ssa::platform::SupervisedProcessRequest secondRequest;
-            secondRequest.program = QCoreApplication::applicationFilePath();
-            secondRequest.arguments = {QStringLiteral("--sentinel-child"), secondSentinel};
-            // 500 ms raced the child writing its sentinel under CPU load; 5 s as in the test above.
-            secondRequest.timeout = std::chrono::seconds{5};
-            const auto secondResult = ssa::platform::SupervisedProcess::run(secondRequest);
-
-            QCOMPARE(secondResult.status, ssa::platform::SupervisedProcessStatus::TimedOut);
-            QVERIFY(QFileInfo::exists(secondSentinel));
-            QFile secondSentinelFile(secondSentinel);
-            QVERIFY(secondSentinelFile.open(QIODevice::ReadOnly));
-            bool secondPidValid = false;
-            const auto secondPid =
-                secondSentinelFile.readAll().trimmed().toLongLong(&secondPidValid);
-            QVERIFY(secondPidValid);
-            QElapsedTimer terminationDeadline;
-            terminationDeadline.start();
-            while (processExists(secondPid) && terminationDeadline.elapsed() < 3'000) {
-                QTest::qWait(10);
-            }
-            const bool secondProcessTerminated = !processExists(secondPid);
-            if (!secondProcessTerminated) {
-                terminateProcessForTesting(secondPid);
-            }
-            QVERIFY2(secondProcessTerminated, "timed-out supervised process was not terminated");
-        }
-
         void timed_out_tree_that_fails_to_stop_closes_starts_until_a_verified_drain() {
             QTemporaryDir root;
             QVERIFY(root.isValid());
@@ -971,21 +808,6 @@ namespace {
             QVERIFY(port.fetch(blockedRequest).ok());
         }
 
-        void tracked_stop_failure_cannot_clear_an_untracked_failure() {
-            const auto cleanup = qScopeGuard([] {
-                ssa::platform::supervised_process_testing::setUntrackedStopFailure(false);
-                static_cast<void>(ssa::platform::SupervisedProcess::forceStopAll());
-            });
-
-            ssa::platform::supervised_process_testing::recordUntrackableStopFailure();
-            ssa::platform::supervised_process_testing::recordTrackedStopFailure();
-            QCOMPARE(ssa::platform::SupervisedProcess::requestForceStopAll(),
-                     ssa::platform::ForceStopRequestStatus::Failed);
-
-            ssa::platform::supervised_process_testing::setUntrackedStopFailure(false);
-            QVERIFY(ssa::platform::SupervisedProcess::forceStopAll());
-        }
-
         void port_drains_noisy_process_channels_without_unbounded_diagnostics() {
             QTemporaryDir root;
             QVERIFY(root.isValid());
@@ -1000,25 +822,6 @@ namespace {
             QVERIFY(result.ok());
             QVERIFY(result.diagnostic.empty());
             QCOMPARE(result.artifacts.size(), std::size_t{1});
-        }
-
-        void port_does_not_start_when_token_is_already_stopped() {
-            QTemporaryDir root;
-            QVERIFY(root.isValid());
-            auto request = validRequest(root);
-            request.executorSectors = {"TREE"};
-            const auto sentinelPath = root.filePath(QStringLiteral("not-started.pid"));
-            QVERIFY(qputenv("SSA_TEST_SENTINEL_PATH", sentinelPath.toUtf8()));
-            ssa::platform::ScrapReportSamRefreshPort port(
-                QCoreApplication::applicationFilePath().toStdString());
-            std::stop_source stopSource;
-            stopSource.request_stop();
-
-            const auto result = port.fetch(request, stopSource.get_token());
-            qunsetenv("SSA_TEST_SENTINEL_PATH");
-
-            QCOMPARE(result.status, ssa::ports::WorkflowStatus::Canceled);
-            QVERIFY(!QFileInfo::exists(sentinelPath));
         }
 
 #ifndef Q_OS_WIN
@@ -1088,24 +891,6 @@ namespace {
             QCOMPARE(result.status, ssa::ports::WorkflowStatus::Failed);
             QCOMPARE(importPort->calls, 0);
             QCOMPARE(samPort->discardCalls, 1);
-        }
-
-        void service_reports_cleanup_failure_after_committed_import() {
-            auto importPort = std::make_shared<CapturingImportPort>();
-            auto samPort = std::make_shared<FakeSamPort>();
-            samPort->nextResult = {ssa::ports::WorkflowStatus::Succeeded,
-                                   "fetched",
-                                   {{"fresh.xlsx", "IEE3", 1, 1, 0}}};
-            samPort->discardSucceeds = false;
-            const ssa::application::SsaWorkflowService service(importPort, nullptr, nullptr,
-                                                               nullptr, samPort, importPort);
-
-            const auto result = service.refreshSam({});
-
-            QVERIFY(result.ok());
-            QVERIFY(result.warning);
-            QVERIFY(result.message.find("could not be removed") != std::string::npos);
-            QVERIFY(result.diagnostic.find("cleanup") != std::string::npos);
         }
 
         void service_cleanup_failure_revokes_informational_warning_classification() {

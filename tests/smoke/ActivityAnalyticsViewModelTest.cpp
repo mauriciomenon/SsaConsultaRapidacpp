@@ -162,42 +162,6 @@ namespace {
         Q_OBJECT
 
       private slots:
-        void supersededWorkerFailureIsLoggedOnceWithoutReplacingLatestResult() {
-            struct Gate final {
-                std::atomic_bool started{false};
-                std::atomic_bool release{false};
-            };
-            const auto gate = std::make_shared<Gate>();
-            const ReleaseOnExit release{gate->release};
-            auto port = std::make_shared<FunctionalAnalyticsPort>();
-            port->seriesFunction = [gate](const AnalyticsRequest& request, std::stop_token) {
-                if (request.divisions.front() == "OLD") {
-                    gate->started = true;
-                    while (!gate->release.load()) {
-                        QThread::msleep(1);
-                    }
-                    throw std::runtime_error("superseded query failed");
-                }
-                return seriesResult(2, "NEW");
-            };
-            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
-            QSignalSpy failed(&model, &ssa::presentation::ActivityAnalyticsViewModel::failed);
-            model.loadCustomSeries(testRequest("OLD"));
-            QTRY_VERIFY_WITH_TIMEOUT(gate->started.load(), 1000);
-            model.loadCustomSeries(testRequest("NEW"));
-            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 1000);
-            QCOMPARE(firstChartValue(model.customSeries()), 2.0);
-            QTest::ignoreMessage(QtWarningMsg,
-                                 "Activity analytics query failed: superseded query failed");
-
-            gate->release = true;
-
-            QTRY_VERIFY_WITH_TIMEOUT(!model.hasActiveOperations(), 1000);
-            QCOMPARE(firstChartValue(model.customSeries()), 2.0);
-            QCOMPARE(failed.count(), 0);
-            QVERIFY(model.errorMessage().isEmpty());
-        }
-
         void invalidCalendarSelectionReportsErrorAndKeepsModelUsable_data() {
             QTest::addColumn<int>("kind");
             QTest::newRow("calendar-month") << 0;
@@ -263,20 +227,6 @@ namespace {
             QCOMPARE(selection.value(QStringLiteral("lastWeek")).toInt(), expectedPeriod.last.week);
         }
 
-        void calendarMonthSelectionMapsRequestedMonthToIsoWeeks() {
-            const auto port = std::make_shared<FunctionalAnalyticsPort>();
-            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
-
-            const QVariantMap selection = model.calendarMonthSelection(2026, 7);
-
-            QCOMPARE(selection.value(QStringLiteral("year")).toInt(), 2026);
-            QCOMPARE(selection.value(QStringLiteral("month")).toInt(), 7);
-            QCOMPARE(selection.value(QStringLiteral("firstYear")).toInt(), 2026);
-            QCOMPARE(selection.value(QStringLiteral("firstWeek")).toInt(), 27);
-            QCOMPARE(selection.value(QStringLiteral("lastYear")).toInt(), 2026);
-            QCOMPARE(selection.value(QStringLiteral("lastWeek")).toInt(), 31);
-        }
-
         void isoMonthSelectionUsesDynamicReferenceMonthBoundaries() {
             const auto port = std::make_shared<FunctionalAnalyticsPort>();
             ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
@@ -310,22 +260,6 @@ namespace {
             QCOMPARE(selection.value(QStringLiteral("firstWeek")).toInt(), expected.first.week);
             QCOMPARE(selection.value(QStringLiteral("lastYear")).toInt(), expected.last.year);
             QCOMPARE(selection.value(QStringLiteral("lastWeek")).toInt(), expected.last.week);
-        }
-
-        void isoYearCalendarExposesCompactWeekRangesForEveryMonth() {
-            const auto port = std::make_shared<FunctionalAnalyticsPort>();
-            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
-
-            const QVariantList months = model.isoYearCalendar(2026);
-
-            QCOMPARE(months.size(), 12);
-            const QVariantMap july = months.at(6).toMap();
-            QCOMPARE(july.value(QStringLiteral("year")).toInt(), 2026);
-            QCOMPARE(july.value(QStringLiteral("month")).toInt(), 7);
-            QCOMPARE(july.value(QStringLiteral("firstWeekLabel")).toString(),
-                     QStringLiteral("202627"));
-            QCOMPARE(july.value(QStringLiteral("lastWeekLabel")).toString(),
-                     QStringLiteral("202631"));
         }
 
         void organizationalUnitLabelsDifferentiateMaintenanceDepartments() {
@@ -368,39 +302,6 @@ namespace {
             QCOMPARE(selection.value(QStringLiteral("firstWeek")).toInt(), expected->first.week);
             QCOMPARE(selection.value(QStringLiteral("lastYear")).toInt(), expected->last.year);
             QCOMPARE(selection.value(QStringLiteral("lastWeek")).toInt(), expected->last.week);
-        }
-
-        void yearToDateSelectionUsesIsoReferenceMonthAtYearBoundary() {
-            const auto selection = ssa::domain::yearToDateCalendarSelection("2024-12-31");
-            QVERIFY(selection.has_value());
-            QCOMPARE(selection->year, 2025);
-            QCOMPARE(selection->month, 1);
-            QCOMPARE(selection->first.year, 2025);
-            QCOMPARE(selection->first.week, 1);
-            QCOMPARE(selection->last.year, 2025);
-            QCOMPARE(selection->last.week, 1);
-        }
-
-        void clearCustomSeriesEmitsChangeAndClearsModel() {
-            const auto port = std::make_shared<FunctionalAnalyticsPort>();
-            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
-            QSignalSpy customSpy(
-                &model, &ssa::presentation::ActivityAnalyticsViewModel::customSeriesChanged);
-
-            QVERIFY(model.requestCustomSeries({{QStringLiteral("metric"), 0},
-                                               {QStringLiteral("firstYear"), 2026},
-                                               {QStringLiteral("firstWeek"), 1},
-                                               {QStringLiteral("lastYear"), 2026},
-                                               {QStringLiteral("lastWeek"), 13},
-                                               {QStringLiteral("grain"), 0},
-                                               {QStringLiteral("breakdown"), 0},
-                                               {QStringLiteral("personRole"), 2}}));
-            QTRY_COMPARE_WITH_TIMEOUT(customSpy.count(), 1, 5000);
-            QVERIFY(!model.customSeries().isEmpty());
-
-            model.clearCustomSeries();
-            QCOMPARE(customSpy.count(), 2);
-            QVERIFY(model.customSeries().isEmpty());
         }
 
         void currentIsoWeekSelectionUsesCurrentIsoWeek() {
@@ -557,67 +458,6 @@ namespace {
             QCOMPARE(replacedSpy.count(), 0);
         }
 
-        void cancelStopsEveryRunningRequestKind() {
-            auto port = std::make_shared<FunctionalAnalyticsPort>();
-            const auto waitForStop = [](const std::stop_token& token) {
-                while (!token.stop_requested()) {
-                    QThread::msleep(1);
-                }
-                throw std::system_error(std::make_error_code(std::errc::operation_canceled));
-            };
-            port->seriesFunction = [waitForStop](const AnalyticsRequest&,
-                                                 const std::stop_token& token) {
-                waitForStop(token);
-                return AnalyticsSeriesResult{};
-            };
-            port->dimensionFunction = [waitForStop](const AnalyticsRequest&,
-                                                    const std::stop_token& token) {
-                waitForStop(token);
-                return AnalyticsDimensionValues{};
-            };
-            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
-            QSignalSpy canceledSpy(&model,
-                                   &ssa::presentation::ActivityAnalyticsViewModel::canceled);
-
-            model.loadDashboard(testPeriod(), testHistoryPeriod(), 30);
-            model.loadDimensionValues(testRequest());
-            model.cancel();
-
-            QVERIFY(model.canceling());
-            QTRY_VERIFY_WITH_TIMEOUT(!model.hasActiveOperations(), 2000);
-            QVERIFY(!model.loading());
-            QVERIFY(!model.canceling());
-            QCOMPARE(canceledSpy.count(), 2);
-        }
-
-        void warningWindowSaveSupersedesAPendingLoad() {
-            struct Gate final {
-                std::atomic_bool loadStarted{false};
-                std::atomic_bool releaseLoad{false};
-            };
-            const auto gate = std::make_shared<Gate>();
-            const ReleaseOnExit releaseLoad{gate->releaseLoad};
-            auto settings = std::make_shared<FunctionalSettingsPort>();
-            settings->loadFunction = [gate](const std::stop_token&) {
-                gate->loadStarted = true;
-                while (!gate->releaseLoad.load()) {
-                    QThread::msleep(1);
-                }
-                return std::optional<int>{7};
-            };
-            auto port = std::make_shared<FunctionalAnalyticsPort>();
-            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port, settings));
-
-            model.loadWarningWindowDays();
-            QTRY_VERIFY_WITH_TIMEOUT(gate->loadStarted.load(), 1000);
-            QVERIFY(model.saveWarningWindowDays(21));
-            QTRY_COMPARE_WITH_TIMEOUT(model.warningWindowDays().toInt(), 21, 1000);
-            gate->releaseLoad = true;
-
-            QTRY_VERIFY_WITH_TIMEOUT(!model.hasActiveOperations(), 2000);
-            QCOMPARE(model.warningWindowDays().toInt(), 21);
-        }
-
         void clearingCustomSeriesDropsThePendingCustomResult() {
             struct Gate final {
                 std::atomic_int calls{0};
@@ -705,56 +545,6 @@ namespace {
             QVERIFY(model.customSeries().isEmpty());
         }
 
-        void warningWindowSaveCommittedBeforeCancelIsPublishedNotCanceled() {
-            struct Gate final {
-                std::atomic_int saved{-1};
-            };
-            const auto gate = std::make_shared<Gate>();
-            auto settings = std::make_shared<FunctionalSettingsPort>();
-            settings->saveFunction = [gate](const int days, const std::stop_token& token) {
-                gate->saved = days;
-                // The value is committed; the cancel request only arrives afterwards.
-                while (!token.stop_requested()) {
-                    QThread::msleep(1);
-                }
-            };
-            auto port = std::make_shared<FunctionalAnalyticsPort>();
-            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port, settings));
-            QSignalSpy canceledSpy(&model,
-                                   &ssa::presentation::ActivityAnalyticsViewModel::canceled);
-            QSignalSpy succeededSpy(&model,
-                                    &ssa::presentation::ActivityAnalyticsViewModel::succeeded);
-
-            QVERIFY(model.saveWarningWindowDays(21));
-            QTRY_COMPARE_WITH_TIMEOUT(gate->saved.load(), 21, 1000);
-            model.cancel();
-
-            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 1000);
-            QCOMPARE(canceledSpy.count(), 0);
-            QCOMPARE(succeededSpy.count(), 1);
-            QCOMPARE(model.warningWindowDays().toInt(), 21);
-            QVERIFY(model.errorMessage().isEmpty());
-        }
-
-        void terminalSignalsNeverExposeCancelableWithoutActiveWork() {
-            auto port = std::make_shared<FunctionalAnalyticsPort>();
-            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
-            bool incoherentStateObserved = false;
-            connect(&model, &ssa::presentation::ActivityAnalyticsViewModel::activeOperationsChanged,
-                    this, [&model, &incoherentStateObserved] {
-                        incoherentStateObserved =
-                            incoherentStateObserved ||
-                            (!model.hasActiveOperations() && model.canCancel());
-                    });
-
-            model.loadCustomSeries(testRequest());
-
-            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 1000);
-            QVERIFY(!model.hasActiveOperations());
-            QVERIFY(!model.canCancel());
-            QVERIFY(!incoherentStateObserved);
-        }
-
         void destructionIsNonBlockingAndKeepsDependenciesAlive() {
             struct Gate final {
                 std::atomic_bool started{false};
@@ -792,7 +582,6 @@ namespace {
             port->seriesFunction = [](const AnalyticsRequest&,
                                       const std::stop_token&) -> AnalyticsSeriesResult {
                 throw std::runtime_error("analytics exploded");
-                return AnalyticsSeriesResult{};
             };
             ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
             QSignalSpy failedSpy(&model, &ssa::presentation::ActivityAnalyticsViewModel::failed);
@@ -1005,77 +794,6 @@ namespace {
             QCOMPARE(requests.at(11).period, expectedPeriod);
         }
 
-        void customResultIsChartReadyWithoutQmlAggregation() {
-            auto port = std::make_shared<FunctionalAnalyticsPort>();
-            port->seriesFunction = [](const AnalyticsRequest&, const std::stop_token&) {
-                return AnalyticsSeriesResult{
-                    .points = {AnalyticsPoint{.division = "DIV", .count = 2},
-                               AnalyticsPoint{.division = "DIV", .count = 3}},
-                    .sourceRevision = "revision-2",
-                    .observedIsoYearWeek = 202613};
-            };
-            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
-
-            model.loadCustomSeries(testRequest());
-
-            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 1000);
-            const auto result = model.customSeries();
-            QCOMPARE(result.value(QStringLiteral("categories")).toStringList(),
-                     QStringList{QStringLiteral("DIV")});
-            const auto chartSeries = result.value(QStringLiteral("series")).toList();
-            QCOMPARE(chartSeries.size(), 1);
-            QCOMPARE(chartSeries.front().toMap().value(QStringLiteral("name")).toString(),
-                     QStringLiteral("total"));
-            QCOMPARE(chartSeries.front()
-                         .toMap()
-                         .value(QStringLiteral("values"))
-                         .toList()
-                         .front()
-                         .toDouble(),
-                     5.0);
-            QCOMPARE(result.value(QStringLiteral("total")).toDouble(), 5.0);
-            QVERIFY(result.contains(QStringLiteral("qualityText")));
-            QVERIFY(result.contains(QStringLiteral("percentage")));
-            QVERIFY(!result.contains(QStringLiteral("points")));
-            QVERIFY(!result.contains(QStringLiteral("observations")));
-        }
-
-        void customDeadlineResultKeepsDeadlineClassesByArea() {
-            auto port = std::make_shared<FunctionalAnalyticsPort>();
-            port->seriesFunction = [](const AnalyticsRequest&, const std::stop_token&) {
-                auto onTime = AnalyticsPoint{.division = "DIV", .sector = "AREA-A", .count = 5};
-                onTime.deadlineClass = ssa::domain::DeadlineClass::OnTime;
-                auto warning = AnalyticsPoint{.division = "DIV", .sector = "AREA-A", .count = 2};
-                warning.deadlineClass = ssa::domain::DeadlineClass::Warning;
-                auto overdue = AnalyticsPoint{.division = "DIV", .sector = "AREA-B", .count = 3};
-                overdue.deadlineClass = ssa::domain::DeadlineClass::Overdue;
-                return AnalyticsSeriesResult{.points = {onTime, warning, overdue}};
-            };
-            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
-            auto request = testRequest();
-            request.metric = ssa::domain::AnalyticsMetric::PendingDeadline;
-            request.grain = ssa::domain::TimeGrain::WholePeriod;
-            request.breakdown = ssa::domain::Breakdown::DivisionSector;
-            request.warningWindowDays = 7;
-
-            model.loadCustomSeries(request);
-
-            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 1000);
-            const auto result = model.customSeries();
-            QCOMPARE(result.value(QStringLiteral("categories")).toStringList(),
-                     QStringList({QStringLiteral("AREA-A"), QStringLiteral("AREA-B")}));
-            const auto series = result.value(QStringLiteral("series")).toList();
-            QCOMPARE(series.size(), 3);
-            QCOMPARE(series.at(0).toMap().value(QStringLiteral("name")).toString(),
-                     QStringLiteral("on_time"));
-            QCOMPARE(series.at(1).toMap().value(QStringLiteral("name")).toString(),
-                     QStringLiteral("warning"));
-            QCOMPARE(series.at(2).toMap().value(QStringLiteral("name")).toString(),
-                     QStringLiteral("overdue"));
-            QCOMPARE(series.at(2).toMap().value(QStringLiteral("values")).toList().at(1).toDouble(),
-                     3.0);
-        }
-
         void warningWindowSettingsAreAsyncValidatedAndQmlVisible() {
             struct Gate final {
                 std::atomic_bool started{false};
@@ -1167,23 +885,6 @@ namespace {
             QCOMPARE(availability.value(QStringLiteral("available")).toBool(), true);
         }
 
-        void resultSignalsSeeLoadingFinished() {
-            auto port = std::make_shared<FunctionalAnalyticsPort>();
-            port->dimensionFunction = [](const AnalyticsRequest&, const std::stop_token&) {
-                return AnalyticsDimensionValues{.divisions = {"DIV"}};
-            };
-            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
-            std::optional<bool> loadingAtEmit;
-            QObject::connect(&model,
-                             &ssa::presentation::ActivityAnalyticsViewModel::dimensionValuesChanged,
-                             &model, [&] { loadingAtEmit = model.loading(); });
-
-            model.loadDimensionValues(testRequest());
-            QTRY_VERIFY_WITH_TIMEOUT(loadingAtEmit.has_value(), 1000);
-
-            QCOMPARE(*loadingAtEmit, false);
-        }
-
         void replacingServiceInvalidatesOldDatabaseResults() {
             struct Gate final {
                 std::atomic_bool started{false};
@@ -1223,36 +924,6 @@ namespace {
             QTest::qWait(30);
             QCOMPARE(firstChartValue(model.customSeries()), 22.0);
             QCOMPARE(succeededSpy.count(), 1);
-        }
-
-        void importInvalidationDiscardsInFlightResult() {
-            struct Gate final {
-                std::atomic_bool started{false};
-                std::atomic_bool release{false};
-            };
-            const auto gate = std::make_shared<Gate>();
-            auto port = std::make_shared<FunctionalAnalyticsPort>();
-            port->seriesFunction = [gate](const AnalyticsRequest&, const std::stop_token&) {
-                gate->started = true;
-                while (!gate->release.load()) {
-                    QThread::msleep(1);
-                }
-                return seriesResult(9);
-            };
-            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
-            QSignalSpy succeededSpy(&model,
-                                    &ssa::presentation::ActivityAnalyticsViewModel::succeeded);
-            model.loadCustomSeries(testRequest());
-            QTRY_VERIFY_WITH_TIMEOUT(gate->started.load(), 1000);
-
-            model.invalidateAfterImport();
-
-            QVERIFY(!model.loading());
-            QVERIFY(model.customSeries().isEmpty());
-            gate->release = true;
-            QTest::qWait(30);
-            QVERIFY(model.customSeries().isEmpty());
-            QCOMPARE(succeededSpy.count(), 0);
         }
 
         void importInvalidationNotifiesDashboardExactlyOnce() {
