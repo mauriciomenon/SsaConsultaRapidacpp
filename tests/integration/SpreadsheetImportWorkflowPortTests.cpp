@@ -1058,6 +1058,42 @@ TEST_CASE("P99 rescan sets a damaged workbook aside and publishes the others") {
     CHECK(scalarInt(verification.handle(), "SELECT COUNT(*) FROM ssa_table") == 1);
 }
 
+TEST_CASE("P99 external import still reports a damaged workbook as failed") {
+    // Only the rescan sets a damaged workbook aside; a file the operator picked fails the run.
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto picked = root / "picked";
+    const auto dbPath = root / "ssas.db";
+    std::filesystem::create_directories(root / "docs_entrada");
+    std::filesystem::create_directories(picked);
+    Writer::createEmpty(dbPath, importColumns());
+    writeWorkbook(picked / "a-valid.xlsx",
+                  row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao"),
+                          inlineCell("C1", "Data de emissao")}) +
+                      row(2, {inlineCell("A2", "202690201"), inlineCell("B2", "Valid"),
+                              inlineCell("C2", "2026-10-01")}));
+    std::ofstream{picked / "z-damaged.xlsx", std::ios::binary} << "not an XLSX package";
+    Port port(root / "docs_entrada", dbPath, importColumns());
+
+    const auto result =
+        port.importExternalFiles({.files = {picked / "a-valid.xlsx", picked / "z-damaged.xlsx"}});
+
+    INFO(result.message);
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Failed);
+    REQUIRE(result.importSummary.has_value());
+    const auto status = [&](const std::string& name) {
+        const auto file = std::ranges::find(result.importSummary->files, name,
+                                            &ssa::ports::ImportFileResult::source);
+        REQUIRE(file != result.importSummary->files.end());
+        return file->status;
+    };
+    CHECK(status("z-damaged.xlsx") == ssa::ports::ImportFileStatus::Failed);
+    // Observed 2026-11-09: the readable file is still applied (not "lote revertido").
+    CHECK(status("a-valid.xlsx") == ssa::ports::ImportFileStatus::Applied);
+    ssa::infra::sqlite::SqliteConnection verification(dbPath);
+    CHECK(scalarInt(verification.handle(), "SELECT COUNT(*) FROM ssa_table") == 1);
+}
+
 TEST_CASE("external import counts metadata-only changes as verified rows") {
     TempDir tempDir;
     const auto pair = writeDailyWorkbooks(tempDir);
@@ -2096,21 +2132,6 @@ namespace {
                     inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")}) +
                 row(2, {inlineCell("A2", number), inlineCell("B2", situacao),
                         inlineCell("C2", description), inlineCell("D2", "2026-07-01")}));
-    }
-
-    std::string ssaTableDump(sqlite3* db) {
-        return scalarText(db, "SELECT group_concat(numero_ssa || '|' || situacao || '|' || "
-                              "descricao_ssa || '|' || arquivo_origem, ';') FROM "
-                              "(SELECT * FROM ssa_table ORDER BY numero_ssa)");
-    }
-
-    const ssa::ports::ImportFileResult& fileResultNamed(const ssa::ports::ImportSummary& summary,
-                                                        const std::string& name) {
-        const auto found = std::ranges::find_if(summary.files, [&](const auto& file) {
-            return std::filesystem::path{file.source}.filename() == name;
-        });
-        REQUIRE(found != summary.files.end());
-        return *found;
     }
 
 } // namespace

@@ -223,6 +223,14 @@ Equal snapshots and repeated rows:
   input folder). The "P99 external import" test was then removed as a repeat of
   "spreadsheet import workflow reports xlsx read failure cause", which pins the
   same external `Failed` result.
+  Noted on 2026-11-09: the tests "P43 failed rescan distinguishes the unreadable
+  file from the rejected batch" and "spreadsheet import workflow reports xlsx read
+  failure cause" named above no longer exist (removed in the lean-tests cuts of
+  2026-11-08), so the external `Failed` result had no test. It is pinned again by
+  "P99 external import still reports a damaged workbook as failed": with one
+  readable and one damaged workbook picked, the run is `Failed`, the damaged file
+  is `Failed`, and the readable file is still `Applied` and written (observed
+  behavior; unlike case 3 of the rescan, the other file is not "lote revertido").
 - Public workflow status includes `NoChanges`. Per-file status is `Applied`,
   `NoChanges`, `NoValidRows`, `Rejected`, `Failed`, or `Canceled`.
 - `ImportSummary` reconciles discovered, accepted, rejected, pending,
