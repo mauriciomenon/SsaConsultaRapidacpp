@@ -130,3 +130,43 @@ TEST_CASE("Stored source values do not depend on file order or repetition",
     }
     REQUIRE(writeInOrder({3, 2, 1, 0, 0, 1, 2, 3}) == expected);
 }
+
+// Real case 202505410: AMP > SEE > AMP across daily reports. ssa_source_values keeps one span
+// per value (AMP from the first to the last day), so only the observations keep the return.
+TEST_CASE("Stored situacao observations keep a return to an earlier state in any file order",
+          "[infra][source-values]") {
+    const std::vector<std::tuple<std::string, std::string>> days{{"2026-06-02 08:58:00", "AMP"},
+                                                                 {"2026-06-03 16:44:00", "SEE"},
+                                                                 {"2026-06-11 12:42:00", "AMP"}};
+    std::vector<std::size_t> order{0, 1, 2};
+    do {
+        const QTemporaryDir directory;
+        REQUIRE(directory.isValid());
+        const SqliteConnection db(std::filesystem::path{directory.path().toStdString()} /
+                                      "s.sqlite",
+                                  SqliteOpenMode::ReadWriteCreate);
+        for (const auto index : order) {
+            const auto& [timestamp, situacao] = days[index];
+            SsaSourceValueSet set;
+            set.add({.numeroSsa = "202505410",
+                     .columnKey = "situacao",
+                     .sourceHeader = "Situacao",
+                     .headerContext = "",
+                     .headerOccurrence = 1,
+                     .value = situacao},
+                    {.timestamp = timestamp,
+                     .file = "f" + std::to_string(index),
+                     .sheet = "S",
+                     .row = 2});
+            ssa::infra::sqlite::persistSsaSourceValues(db.handle(), set, {}, nullptr);
+        }
+        SqliteStatement history(db.handle(),
+                                "SELECT observed_at, situacao FROM ssa_situacao_observations "
+                                "WHERE numero_ssa='202505410' ORDER BY observed_at");
+        std::string path;
+        while (history.step()) {
+            path += history.columnText(0) + " " + history.columnText(1) + "|";
+        }
+        REQUIRE(path == "2026-06-02 08:58:00 AMP|2026-06-03 16:44:00 SEE|2026-06-11 12:42:00 AMP|");
+    } while (std::ranges::next_permutation(order).found);
+}
