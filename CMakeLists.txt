@@ -113,6 +113,19 @@ execute_process(
   OUTPUT_VARIABLE SSA_GIT_COMMIT
   OUTPUT_STRIP_TRAILING_WHITESPACE
   COMMAND_ERROR_IS_FATAL ANY)
+# A new commit writes the HEAD reflog, so the build reconfigures and the commit and build
+# time in BuildInfo stay current. Only when it exists: a missing file would reconfigure always.
+execute_process(
+  COMMAND "${GIT_EXECUTABLE}" rev-parse --git-path logs/HEAD
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  OUTPUT_VARIABLE SSA_GIT_HEAD_LOG
+  OUTPUT_STRIP_TRAILING_WHITESPACE
+  COMMAND_ERROR_IS_FATAL ANY)
+get_filename_component(SSA_GIT_HEAD_LOG "${SSA_GIT_HEAD_LOG}" ABSOLUTE BASE_DIR
+                       "${CMAKE_CURRENT_SOURCE_DIR}")
+if(EXISTS "${SSA_GIT_HEAD_LOG}")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${SSA_GIT_HEAD_LOG}")
+endif()
 get_target_property(SSA_QT_PATHS_EXECUTABLE Qt6::qtpaths LOCATION)
 execute_process(
   COMMAND "${SSA_QT_PATHS_EXECUTABLE}" --query QT_INSTALL_PREFIX

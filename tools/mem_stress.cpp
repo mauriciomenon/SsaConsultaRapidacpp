@@ -177,9 +177,11 @@ int main(int argc, char** argv) {
     const auto startupFootprintKb = currentFootprintKb();
     std::printf("phase\tpages\tfootprint_kb\n");
     std::printf("startup\t0\t%zu\n", startupFootprintKb);
-    std::printf("firstpage\t1\t%zu\n", currentFootprintKb());
+    const auto firstPageFootprintKb = currentFootprintKb();
+    std::printf("firstpage\t1\t%zu\n", firstPageFootprintKb);
 
-    auto baselineFootprintKb = startupFootprintKb;
+    // The loop starts at page 2, so --warmup-pages 1 takes the first page as the baseline.
+    auto baselineFootprintKb = warmupPages == 1 ? firstPageFootprintKb : startupFootprintKb;
     int lastPageNumber = browse.pageNumber();
     for (int i = 2; i <= totalPages; ++i) {
         const int pageCountBefore = browse.pageCount();

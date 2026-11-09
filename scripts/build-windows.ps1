@@ -176,9 +176,13 @@ if ($cacheIsReusable) {
 }
 
 $expectedTargetArch = if ($arch -eq 'arm64') { 'arm64' } else { 'x64' }
+$hostArch = Resolve-WindowsArch
+$expectedHostArch = if ($hostArch -eq 'arm64') { 'arm64' } else { 'x64' }
 # A cl.exe on PATH is not a Developer environment: LIB and INCLUDE come only from
-# VsDevCmd, which records the target it set up in VSCMD_ARG_TGT_ARCH.
-if ($msvcKitSelected -and $env:VSCMD_ARG_TGT_ARCH -ne $expectedTargetArch) {
+# VsDevCmd, which records the host and target it set up in VSCMD_ARG_HOST_ARCH/TGT_ARCH.
+# An emulated x64 shell on an ARM64 host is re-entered so the native compiler runs.
+if ($msvcKitSelected -and ($env:VSCMD_ARG_TGT_ARCH -ne $expectedTargetArch -or
+        $env:VSCMD_ARG_HOST_ARCH -ne $expectedHostArch)) {
     $devShellPattern = Join-Path $env:ProgramFiles 'Microsoft Visual Studio\*\*\Common7\Tools\Microsoft.VisualStudio.DevShell.dll'
     $devShellModule = Get-ChildItem -Path $devShellPattern -File -ErrorAction SilentlyContinue |
         Sort-Object LastWriteTime -Descending |
@@ -190,9 +194,7 @@ if ($msvcKitSelected -and $env:VSCMD_ARG_TGT_ARCH -ne $expectedTargetArch) {
     Import-Module $devShellModule.FullName -ErrorAction Stop
     $vsTargetArch = if ($arch -eq 'arm64') { 'arm64' } else { 'amd64' }
     # Use the native compiler: an ARM64 host would otherwise run the x64 one emulated.
-    $hostArch = Resolve-WindowsArch
     $vsHostArch = if ($hostArch -eq 'arm64') { 'arm64' } else { 'amd64' }
-    $expectedHostArch = if ($hostArch -eq 'arm64') { 'arm64' } else { 'x64' }
     $sdkBinaryArch = if ($arch -eq 'arm64') { 'arm64' } else { 'x64' }
     $windowsKitsBin = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
     $completeSdk = Get-ChildItem -LiteralPath $windowsKitsBin -Directory -ErrorAction SilentlyContinue |

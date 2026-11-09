@@ -23,8 +23,6 @@ namespace ssa::infra::sqlite {
         }
     } // namespace
 
-    // Call sites name source and destination explicitly.
-    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
     void backupSqliteDatabase(const std::filesystem::path& source,
                               const std::filesystem::path& destination,
                               const std::stop_token& stopToken,

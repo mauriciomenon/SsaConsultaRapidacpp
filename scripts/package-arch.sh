@@ -92,6 +92,8 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+# Absolute, so the build_dir used inside "cd repo_root" below still points at the same tree.
+repo_root="$(cd "${repo_root}" && pwd -P)" || exit 1
 
 ssa_native_guard_repo "$repo_root" || exit 1
 ssa_native_guard_tools cmake ctest rm mkdir cp chown || exit 1
