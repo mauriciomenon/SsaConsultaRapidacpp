@@ -328,6 +328,15 @@ TEST_CASE("cli printer keeps one line and fixed columns per record") {
     CHECK(output.str() == "numero_ssa\tdescricao_ssa\n202600001\ta b c [31m\n");
 }
 
+TEST_CASE("cli details keep one key=value line per field when a value has line breaks") {
+    std::ostringstream output;
+    const ssa::app::cli::SsaCliPrinter printer(output);
+
+    printer.printDetails(ssa::domain::SsaRecord{{{"descricao_ssa", "a\nnumero_ssa=forged\r"}}});
+
+    CHECK(output.str() == "descricao_ssa=a numero_ssa=forged \n");
+}
+
 TEST_CASE("cli rejects workflow commands combined with export or details") {
     auto importPort = std::make_shared<CapturingImportPort>();
     auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(importPort);

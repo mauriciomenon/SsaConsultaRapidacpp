@@ -15,8 +15,9 @@ int main(int argc, char* argv[]) {
 
     if (QCoreApplication::arguments().contains("--check-fts5")) {
         const bool supported = ssa::infra::sqlite::SqliteSearchIndex::supportsFts5();
-        std::cout << "SQLite " << sqlite3_libversion() << " FTS5 trigram=" << supported << '\n';
-        return supported ? 0 : 1;
+        std::cout << "SQLite " << sqlite3_libversion() << " FTS5 trigram=" << supported
+                  << std::endl;
+        return supported && std::cout ? 0 : 1;
     }
 
     ssa::app::cli::SsaCliApplicationRuntime runtime;

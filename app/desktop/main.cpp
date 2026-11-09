@@ -87,7 +87,7 @@ int main(int argc, char* argv[]) {
     if (parser.isSet("version")) {
         std::cout << QCoreApplication::applicationName().toStdString() << ' '
                   << QCoreApplication::applicationVersion().toStdString() << '\n'
-                  << ssa::app::buildInformation().toStdString() << '\n';
+                  << ssa::app::buildInformation().toStdString() << std::endl;
         return std::cout ? 0 : 1;
     }
 
