@@ -1,5 +1,32 @@
 # Status Da Rodada
 
+## Correcoes P86/P88/P96-3/P99, CI, warnings e corte de testes (branch `rev`) - 2026-11-08 noite
+
+- Sincronizacao: push liberado pelo dono; `rev` em `7f2b0a8` no GitHub e no GitLab (conferido com `git ls-remote`).
+  Commits de CI do Copilot (`90deb5c`, `1944b5a`, `de55526`) integrados por rebase; `master` do GitLab alinhado ao
+  GitHub por fast-forward (`5ffbe08`, diff zero). GitLab sem cota de CI (`ci_quota_exceeded`): o dono NAO vai comprar;
+  CI lido so no GitHub.
+- Codigo: P86 teto de 1 GiB so no import externo (`74005ab`); P88 opcao B, contagem invalida vira NULL com original e
+  aviso (`fb6a22d`); P96 item 3 opcao A, `ssas.db` que nao e SQLite abre o assistente e e guardado como
+  `ssas.db.corrompido-<data-hora>` (`60655a8`); P99 planilha danificada nao derruba o rescan, fica Ignorada
+  `damaged_workbook` (`8da61d6`); P101 teste de data de criacao no NTFS (`3cd2ef5`). P96 item 5 (arquivo de analytics):
+  dono recusou a correcao.
+- CI: alerta "verified Lob" do TruffleHog 3.95.9 era falso positivo (nome de funcao de teste QML); `secrets.yml` foi
+  para 3.99.7 fixada por digest (`1868bda`), verde. Benchmark de memoria de 250 mil linhas com limite de 2 GiB por
+  ordem do dono, estudo pendente (P100, `94be5e9`); Linux e Windows verdes depois disso.
+- Warnings: `/W4` e `-Wall -Wextra -Wpedantic` ligados para o codigo do projeto (`03d2b35`); MSVC limpo; gcc/clang
+  mostraram 360/251, quase todos `-Wmissing-field-initializers` (desligado, estilo da casa); os reais foram corrigidos
+  (`a3a6946`). Falta ler o CI de gcc/clang do `7f2b0a8` e entao ligar `CMAKE_COMPILE_WARNING_AS_ERROR`.
+- Testes: dono pediu suite enxuta, meta ~20 mil linhas em `tests/`. Foi de 48,5 mil para 30,1 mil; suite local
+  662/662. Onze arquivos cortados (import 14.160 -> 3.215, PresentationSmoke, AdvancedPopup, PresentationFilter,
+  ActivityAnalyticsWindow, FilterPanel, SqliteRepository, HelpAbout, SsaImportPolicy, SamRefresh,
+  ActivityAnalyticsViewModel). Mantidos sempre: testes P/C1/slice 4, checagens unicas de paridade com o Python e
+  protecoes unicas contra bug real (dono aprovou). Coberturas perdidas por decisao de corte: layout da grade avancada
+  (`macro_grid_geometry`), rolagem que segue a linha atual, retry do popup de reprogramacao, latest-wins direto da
+  paginacao; `app/desktop/ChartImageExport.cpp` segue sem teste. Nao ha teste morto (todo arquivo entra no CMake e
+  todo executavel no ctest).
+- NAO verificado: CI do GitHub desde `17542f3` (macOS com os testes de tela cortados), pacote novo, banco real.
+
 ## Erros de importacao e entrada do banco, testes instaveis e pacote de teste (branch `rev`) - 2026-11-08
 
 - Sincronizacao: `HEAD` `a2ef4e2` (mais os commits locais de docs desta rodada) sobre `origin/rev` `a2ef4e2`,
