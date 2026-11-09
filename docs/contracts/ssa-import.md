@@ -331,3 +331,8 @@ Equal snapshots and repeated rows:
 - Derivadas edges reject self-loops and conflicting parents, skip edges whose
   child SSA is absent from the database, deduplicate repeated edges, and
   preserve existing parents absent from a partial batch.
+- Correction (2026-11-09): "conflicting parents" above is not what the code
+  does. As in Python, a child with two parents keeps both edges and the run
+  counts it in `multiparent_count` (test "derivadas import keeps every parent of
+  a child as Python"). Self-loops are still skipped (test "derivadas import
+  skips invalid rows and self loops as Python").
