@@ -1095,9 +1095,24 @@ namespace ssa::infra::importing {
                                                &reportedNewSamSectors}));
         }
 
-        const auto selection = oldestFileFirst(request.files);
+        // P65: derivadas sheets hold no SSA rows (the batch limit guards those in memory), and a
+        // batch sync deactivates the sheet edges it does not bring: all of them go with the last
+        // batch, so one sync sees every sheet of the request after all its SSAs are written.
+        auto selection = oldestFileFirst(request.files);
+        std::vector<std::filesystem::path> derivadasSheets;
+        std::erase_if(selection, [&derivadasSheets](const std::filesystem::path& file) {
+            if (!DerivadasSourceReader::isDerivadasSheetFile(qt::toUtf8(file.filename()))) {
+                return false;
+            }
+            derivadasSheets.push_back(file);
+            return true;
+        });
+        if (selection.empty()) {
+            return complete(runBatch(request, {&request.progress, 0, request.files.size(), 1, false,
+                                               &reportedNewSamSectors}));
+        }
         ports::ImportSummary totalSummary;
-        totalSummary.files.reserve(selection.size());
+        totalSummary.files.reserve(request.files.size());
         std::string diagnostic;
         bool warning = false;
         bool informationalWarningsOnly = true;
@@ -1128,8 +1143,12 @@ namespace ssa::infra::importing {
             batchRequest.execution = request.execution;
             batchRequest.files.assign(selection.begin() + static_cast<std::ptrdiff_t>(batchStart),
                                       selection.begin() + static_cast<std::ptrdiff_t>(batchEnd));
+            if (batchEnd == selection.size()) {
+                batchRequest.files.insert(batchRequest.files.end(), derivadasSheets.begin(),
+                                          derivadasSheets.end());
+            }
             const ProgressContext progress{
-                &request.progress,       batchStart, selection.size(),
+                &request.progress,       batchStart, request.files.size(),
                 completedBatchCount + 1, false,      &reportedNewSamSectors};
             const auto batchResult = runBatch(batchRequest, progress);
             ++completedBatchCount;
@@ -1151,10 +1170,16 @@ namespace ssa::infra::importing {
             hadRejection = hadRejection || batchResult.status == ports::WorkflowStatus::Rejected;
             if (batchResult.status == ports::WorkflowStatus::Canceled ||
                 stopToken.stop_requested()) {
-                for (std::size_t index = batchEnd; index < selection.size(); ++index) {
+                auto remaining = std::vector<std::filesystem::path>(
+                    selection.begin() + static_cast<std::ptrdiff_t>(batchEnd), selection.end());
+                if (batchEnd < selection.size()) {
+                    remaining.insert(remaining.end(), derivadasSheets.begin(),
+                                     derivadasSheets.end());
+                }
+                for (const auto& file : remaining) {
                     ++totalSummary.discovered;
                     ++totalSummary.preserved;
-                    totalSummary.files.push_back({.source = qt::toUtf8(selection[index].filename()),
+                    totalSummary.files.push_back({.source = qt::toUtf8(file.filename()),
                                                   .status = ports::ImportFileStatus::Canceled});
                 }
                 return complete(withSummary(

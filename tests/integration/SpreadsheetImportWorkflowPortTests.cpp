@@ -48,6 +48,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -62,6 +63,7 @@
 #include <string_view>
 #include <system_error>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 #ifdef _WIN32
@@ -824,6 +826,59 @@ TEST_CASE("derivadas reports accepted files and keeps sheets in place on first a
         }
         CHECK(std::filesystem::exists(input / source.filename()));
     }
+}
+
+// P65 (owner 2026-11-09: no Python parity needed here): above 64 files the import runs in
+// batches, and a batch sync used to deactivate the sheet edges an earlier batch had accepted.
+TEST_CASE("P65 an import above 64 files keeps the derivadas edges of every sheet it brought") {
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto input = root / "docs_entrada";
+    const auto external = root / "external";
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(input);
+    std::filesystem::create_directories(external);
+    std::filesystem::create_directories(dbPath.parent_path());
+    Writer::createEmpty(dbPath, importColumns());
+    std::vector<std::filesystem::path> files;
+    for (int index = 0; index < 65; ++index) {
+        char name[64];
+        std::snprintf(name, sizeof name, "Consulta SSA - %02d-%02d-2026_0900AM.xlsx",
+                      1 + index % 28, 1 + index / 28);
+        const auto number = std::to_string(202600001 + index);
+        files.push_back(external / name);
+        writeWorkbook(files.back(),
+                      row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
+                              inlineCell("C1", "Data de emissao")}) +
+                          row(2, {inlineCell("A2", number), inlineCell("B2", "SSA " + number),
+                                  inlineCell("C2", "2026-01-01")}));
+    }
+    // Oldest first: the first sheet sorts into the first batch, the second into the last one.
+    const std::vector<std::tuple<std::string, std::string, std::string>> sheets{
+        {"SSAs Derivadas e Relacionadas_02-01-2026_0901AM.xlsx", "202600001", "202600002"},
+        {"SSAs Derivadas e Relacionadas_28-12-2026_0900AM.xlsx", "202600003", "202600004"}};
+    for (const auto& [name, parent, child] : sheets) {
+        files.push_back(external / name);
+        writeWorkbook(files.back(),
+                      row(1, {inlineCell("A1", "parent_ssa"), inlineCell("B1", "child_ssa")}) +
+                          row(2, {inlineCell("A2", parent), inlineCell("B2", child)}));
+    }
+    Port port(input, dbPath, importColumns());
+
+    const auto result = port.importExternalFiles({files});
+
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(result.ok());
+    ssa::infra::sqlite::SqliteConnection verification(dbPath);
+    ssa::infra::sqlite::SqliteStatement active(
+        verification.handle(), "SELECT parent_ssa || '>' || child_ssa FROM ssa_derivada_matrix "
+                               "WHERE active = 1 ORDER BY 1");
+    std::vector<std::string> edges;
+    while (active.step()) {
+        edges.push_back(active.columnText(0));
+    }
+    REQUIRE(edges == std::vector<std::string>{"202600001>202600002", "202600003>202600004"});
 }
 
 TEST_CASE("P42 import report attributes every SSA to one winning file") {
