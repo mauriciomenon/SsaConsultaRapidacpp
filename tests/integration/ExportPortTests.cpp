@@ -156,15 +156,6 @@ namespace {
         std::stop_source& stopSource_;
     };
 
-    class NonStandardFailureRepository final : public FakeRepository {
-      public:
-        [[nodiscard]] ssa::ports::SsaReadResult readAll(const ssa::domain::SsaPageRequest&,
-                                                        ssa::ports::SsaRecordConsumer,
-                                                        std::stop_token = {}) const override {
-            throw 42;
-        }
-    };
-
     std::string readFile(const std::filesystem::path& path) {
         std::ifstream input(path);
         std::ostringstream buffer;

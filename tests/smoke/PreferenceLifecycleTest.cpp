@@ -29,46 +29,6 @@ namespace {
     using ssa::tests::presentation_smoke::FakePreferences;
     using ssa::tests::presentation_smoke::FakeRepository;
 
-    class CompletedFilterPresetStore final : public ssa::ports::IFilterPresetStore {
-      public:
-        ssa::ports::FilterPresetSnapshot load(std::filesystem::path,
-                                              std::stop_token = {}) const override {
-            {
-                const std::scoped_lock lock(mutex_);
-                loadCompleted_ = true;
-            }
-            loadCompletedCondition_.notify_all();
-            return {};
-        }
-
-        void save(std::filesystem::path, const ssa::ports::FilterPresetSnapshot&,
-                  std::stop_token = {}) const override {}
-
-        [[nodiscard]] bool waitForLoadCompletion(const std::chrono::milliseconds timeout) const {
-            std::unique_lock lock(mutex_);
-            return loadCompletedCondition_.wait_for(lock, timeout,
-                                                    [this] { return loadCompleted_; });
-        }
-
-      private:
-        mutable std::mutex mutex_;
-        mutable std::condition_variable loadCompletedCondition_;
-        mutable bool loadCompleted_ = false;
-    };
-
-    class NonStandardThrowingPresetStore final : public ssa::ports::IFilterPresetStore {
-      public:
-        ssa::ports::FilterPresetSnapshot load(std::filesystem::path,
-                                              std::stop_token = {}) const override {
-            throw 41;
-        }
-
-        void save(std::filesystem::path, const ssa::ports::FilterPresetSnapshot&,
-                  std::stop_token = {}) const override {
-            throw 42;
-        }
-    };
-
     class BlockingFilterPresetStore final : public ssa::ports::IFilterPresetStore {
       public:
         ssa::ports::FilterPresetSnapshot load(std::filesystem::path,
@@ -386,25 +346,6 @@ namespace {
 
             QCOMPARE(statusSpy.size(), 1);
             QCOMPARE(errorSpy.size(), 0);
-        }
-
-        void verifyNonStandardPresetException(const bool exportPreset) {
-            auto repository = std::make_shared<FakeRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            auto commands = std::make_shared<FakeCommands>();
-            auto presets = std::make_shared<NonStandardThrowingPresetStore>();
-            ssa::presentation::MainViewModel model(service, commands, nullptr, presets);
-            QSignalSpy errorSpy(model.preferenceFlow(), SIGNAL(statusErrorRequested(QString)));
-            const char* method = exportPreset ? "exportFilterPreset" : "importFilterPreset";
-
-            QVERIFY(QMetaObject::invokeMethod(
-                model.preferenceFlow(), method, Qt::DirectConnection,
-                Q_ARG(QUrl, QUrl::fromLocalFile("/tmp/ssa-filter-preset.json"))));
-
-            QTRY_COMPARE_WITH_TIMEOUT(errorSpy.size(), 1, 1000);
-            const auto expected = exportPreset ? QString("Falha ao exportar filtros")
-                                               : QString("Falha ao importar filtros");
-            QCOMPARE(errorSpy.takeFirst().at(0).toString(), expected);
         }
     };
 

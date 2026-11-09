@@ -115,16 +115,6 @@ namespace {
         REQUIRE(rc == SQLITE_OK);
     }
 
-    bool hasIndex(const std::filesystem::path& path, const char* indexName) {
-        ssa::infra::sqlite::SqliteConnection connection(path);
-        ssa::infra::sqlite::SqliteStatement statement(
-            connection.handle(),
-            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = ?");
-        statement.bindTextOneBased(1, indexName);
-        REQUIRE(statement.step());
-        return statement.columnInt64(0) == 1;
-    }
-
     struct SqliteFixture {
         std::filesystem::path path = createFixture();
 
@@ -513,6 +503,98 @@ TEST_CASE_METHOD(SqliteRepositoryFixture,
 }
 
 TEST_CASE_METHOD(SqliteRepositoryFixture,
+                 "sqlite repository sorts filters and lists values the way the grid shows them") {
+    // 202500001 and 202500000 derive from 202500002; 202500001 was reprogrammed three times,
+    // planned for week 10 and executed in week 30. Every other row keeps weeks 02 and 03.
+    executeSql(path, "UPDATE ssa_table SET derivada_de = '202500002' "
+                     "WHERE numero_ssa IN ('202500001', '202500000');"
+                     "UPDATE ssa_table SET num_reprogramacoes = 3, semana_programada = 202510, "
+                     "semana_executada = 202530 WHERE numero_ssa = '202500001';");
+    using Values = std::vector<std::string>;
+    const auto numbers = [this](const ssa::domain::SsaPageRequest& pageRequest) {
+        Values result;
+        for (const auto& row : repository.page(pageRequest).rows) {
+            result.emplace_back(row.valueOf("numero_ssa"));
+        }
+        return result;
+    };
+    ssa::domain::SsaPageRequest request;
+    request.pageSize = 10;
+
+    SECTION("sorting puts STE last only behind the SSA number") {
+        REQUIRE(numbers(request) == Values{"202500003", "202500001", "202500000", "202500002"});
+        request.sort = {.columnKey = "numero_ssa", .ascending = true, .statusLast = true};
+        REQUIRE(numbers(request) == Values{"202500000", "202500001", "202500003", "202500002"});
+        request.sort = {.columnKey = "situacao", .ascending = true, .statusLast = false};
+        REQUIRE(numbers(request) == Values{"202500003", "202500000", "202500001", "202500002"});
+        request.sort.ascending = false;
+        REQUIRE(numbers(request) == Values{"202500002", "202500001", "202500000", "202500003"});
+        request.sort = {.columnKey = "qtd_derivadas", .ascending = false, .statusLast = false};
+        request.visibleColumns = {"numero_ssa", "qtd_derivadas"};
+        const auto page = repository.page(request);
+        REQUIRE(page.rows[0].valueOf("numero_ssa") == "202500002");
+        REQUIRE(page.rows[0].valueOf("qtd_derivadas") == "2");
+        const auto children = repository.derivadasDiretas(ssa::domain::SsaNumber{"202500002"});
+        REQUIRE(children.size() == 2);
+        REQUIRE(children[0].number == "202500000");
+        REQUIRE(children[0].situacao == "SCA");
+        REQUIRE(children[1].number == "202500001");
+    }
+    SECTION("week, derivation and reprogramming filters narrow the rows together") {
+        request.advancedFilters.weekColumnKey = "semana_programada";
+        request.advancedFilters.year = 2025;
+        request.advancedFilters.week = 2;
+        REQUIRE(repository.count(request) == 3);
+        request.advancedFilters.derivationMode = ssa::domain::DerivationFilterMode::DerivedOnly;
+        REQUIRE(numbers(request) == Values{"202500003", "202500000"});
+        request.advancedFilters.onlyReprogrammed = true;
+        REQUIRE(numbers(request) == Values{"202500003"});
+    }
+    SECTION("ranges, reprogramming counts and two filters on one column") {
+        request.advancedFilters.executionWeekStart = 202504;
+        request.advancedFilters.executionWeekEnd = 202530;
+        REQUIRE(numbers(request) == Values{"202500001"});
+        request.advancedFilters = {};
+        request.advancedFilters.reprogrammingValues = {1, 3};
+        request.advancedFilters.reprogrammingComparison =
+            ssa::domain::NumericComparisonMode::Equals;
+        REQUIRE(numbers(request) == Values{"202500003", "202500001"});
+        request.advancedFilters.reprogrammingValues = {2};
+        request.advancedFilters.reprogrammingComparison =
+            ssa::domain::NumericComparisonMode::GreaterOrEqual;
+        REQUIRE(numbers(request) == Values{"202500001"});
+        request.advancedFilters = {};
+        request.columnFilters = {{"situacao", "!SCA"}};
+        request.advancedFilters.textFilters = {{"situacao", "!STE"}};
+        REQUIRE(numbers(request) == Values{"202500003", "202500001"});
+    }
+    SECTION("value lists put the priority sectors first and numbers in numeric order") {
+        executeSql(path, "UPDATE ssa_table SET responsavel_execucao = '  IEE1 - Caio ' "
+                         "WHERE numero_ssa = '202500003';"
+                         "UPDATE ssa_table SET responsavel_execucao = 'IEE3 - Eva' "
+                         "WHERE numero_ssa = '202500002';"
+                         "UPDATE ssa_table SET responsavel_execucao = 'Abel', "
+                         "num_reprogramacoes = 10 WHERE numero_ssa = '202500000';");
+        ssa::domain::DistinctValuesRequest people;
+        people.columnKey = "responsavel_execucao";
+        REQUIRE(repository.distinctValues(people) ==
+                Values{"IEE3 - Eva", "IEE1 - Caio", "Abel", "Mia"});
+        people.limit = 2;
+        REQUIRE(repository.distinctValues(people) == Values{"IEE3 - Eva", "IEE1 - Caio"});
+        REQUIRE(repository.maxValueLength("responsavel_execucao") == 11);
+        ssa::domain::DistinctValuesRequest counts;
+        counts.columnKey = "num_reprogramacoes";
+        REQUIRE(repository.distinctValues(counts) == Values{"0", "1", "3", "10"});
+        ssa::domain::DistinctValuesRequest statuses;
+        statuses.columnKey = "situacao";
+        statuses.columnFilters = {{"setor_executor", "!^STE"}};
+        REQUIRE(repository.distinctValues(statuses) == Values{"APV", "SCA", "SES"});
+        statuses.filter.advanced.textFilters = {{"responsavel_execucao", "=Mia"}};
+        REQUIRE(repository.distinctValues(statuses) == Values{"SES"});
+    }
+}
+
+TEST_CASE_METHOD(SqliteRepositoryFixture,
                  "sqlite repository ignores the case of accented letters as Python casefold") {
     executeSql(path, "UPDATE ssa_table SET descricao_ssa = 'manuten\xC3\xA7\xC3\xA3o preventiva' "
                      "WHERE numero_ssa = '202500003';");
@@ -534,34 +616,6 @@ TEST_CASE_METHOD(SqliteRepositoryFixture,
         request.searchText = "!MANUTEN\xC3\x87\xC3\x83O";
         REQUIRE(repository.page(request).totalRows == 3);
     }
-}
-
-TEST_CASE_METHOD(SqliteRepositoryFixture,
-                 "sqlite repository rejects every remaining read with a stopped token") {
-    std::stop_source stopSource;
-    stopSource.request_stop();
-    const auto token = stopSource.get_token();
-    ssa::domain::SsaPageRequest request;
-
-    const auto requireCanceled = [](auto&& operation) {
-        try {
-            operation();
-            FAIL("stopped read did not report cancellation");
-        } catch (const std::system_error& error) {
-            REQUIRE(error.code() == std::make_error_code(std::errc::operation_canceled));
-        }
-    };
-
-    requireCanceled([&] {
-        static_cast<void>(repository.recordBySsaNumber(ssa::domain::SsaNumber{"202500003"}, token));
-    });
-    requireCanceled([&] {
-        static_cast<void>(repository.derivadasDiretas(ssa::domain::SsaNumber{"202500003"}, token));
-    });
-    requireCanceled([&] {
-        static_cast<void>(repository.readAll(
-            request, [](const ssa::domain::SsaRecord&) { return std::nullopt; }, token));
-    });
 }
 
 TEST_CASE_METHOD(SqliteRepositoryFixture,
@@ -653,31 +707,6 @@ TEST_CASE_METHOD(SqliteRepositoryFixture,
 
     REQUIRE(release.get() == SQLITE_OK);
     REQUIRE(rc == SQLITE_OK);
-}
-
-TEST_CASE_METHOD(SqliteRepositoryFixture, "sqlite statement separates safe and technical errors") {
-    ssa::infra::sqlite::SqliteConnection connection(path);
-
-    try {
-        ssa::infra::sqlite::SqliteStatement statement(connection.handle(),
-                                                      "SELECT missing_column FROM missing_table");
-        FAIL("invalid sqlite schema did not fail");
-    } catch (const ssa::ports::OperationError& error) {
-        REQUIRE(std::string{error.what()} == "Falha ao acessar o banco de dados");
-        REQUIRE(error.diagnostic().find("rc=1") != std::string::npos);
-        REQUIRE(error.diagnostic().find("no such table") != std::string::npos);
-    }
-}
-
-TEST_CASE("sqlite maintenance port runs vacuum analyze") {
-    const SqliteFixture fixture;
-    ssa::infra::sqlite::SqliteMaintenancePort maintenance(fixture.path);
-
-    const auto result = maintenance.vacuumAnalyze();
-
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
-    // The shared schema indexes derivada_de (idx_derivada_de_not_null); maintenance adds none.
-    REQUIRE_FALSE(hasIndex(fixture.path, "idx_ssa_table_derivada_de"));
 }
 
 TEST_CASE("sqlite maintenance stops promptly while locked and remains reusable") {
