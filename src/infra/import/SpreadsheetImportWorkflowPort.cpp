@@ -381,13 +381,59 @@ namespace ssa::infra::importing {
             // cannot be published the database stays untouched. A source without one has no
             // analytics to carry.
             const auto sidecar = sqlite::SqliteActivityAnalyticsProjection::sidecarPath(source);
-            if (std::filesystem::exists(sidecar)) {
-                sqlite::backupSqliteDatabase(
-                    sidecar, sqlite::SqliteActivityAnalyticsProjection::sidecarPath(destination),
-                    stopToken, busyWait, messages);
+            const auto destinationSidecar =
+                sqlite::SqliteActivityAnalyticsProjection::sidecarPath(destination);
+            const bool carriesSidecar = std::filesystem::exists(sidecar);
+            // P64: when the database then fails to publish, the new sidecar must not stay beside
+            // the old database. The published sidecar is kept aside and put back.
+            auto previousSidecar = destinationSidecar;
+            previousSidecar += ".before-publication";
+            const bool keepPrevious =
+                publication && carriesSidecar && std::filesystem::exists(destinationSidecar);
+            const auto dropPrevious = [&previousSidecar] {
+                std::error_code error;
+                std::filesystem::remove(previousSidecar, error);
+                if (error) {
+                    qWarning().noquote() << "analytics sidecar backup not removed:"
+                                         << QString::fromStdString(error.message());
+                }
+            };
+            if (keepPrevious) {
+                dropPrevious(); // left by a run that crashed during its publication
+                sqlite::backupSqliteDatabase(destinationSidecar, previousSidecar, stopToken,
+                                             busyWait, messages);
             }
-            sqlite::backupSqliteDatabase(source, destination, stopToken, busyWait, messages,
-                                         publication ? snapshotLocked : nullptr);
+            if (carriesSidecar) {
+                sqlite::backupSqliteDatabase(sidecar, destinationSidecar, stopToken, busyWait,
+                                             messages);
+            }
+            try {
+                sqlite::backupSqliteDatabase(source, destination, stopToken, busyWait, messages,
+                                             publication ? snapshotLocked : nullptr);
+            } catch (...) {
+                if (publication && carriesSidecar) {
+                    try {
+                        if (keepPrevious) {
+                            // Not cancelable: the run is already failing or canceled.
+                            sqlite::backupSqliteDatabase(previousSidecar, destinationSidecar, {},
+                                                         busyWait, messages);
+                        } else {
+                            std::filesystem::remove(destinationSidecar);
+                        }
+                    } catch (const std::exception& error) {
+                        qCritical().noquote()
+                            << "analytics sidecar not restored after a failed publication:"
+                            << error.what();
+                    }
+                }
+                if (keepPrevious) {
+                    dropPrevious();
+                }
+                throw;
+            }
+            if (keepPrevious) {
+                dropPrevious();
+            }
         }
 
         std::unique_ptr<QLockFile> acquireImportLock(const std::filesystem::path& path,

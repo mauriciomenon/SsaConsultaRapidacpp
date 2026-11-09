@@ -881,6 +881,65 @@ TEST_CASE("P65 an import above 64 files keeps the derivadas edges of every sheet
     REQUIRE(edges == std::vector<std::string>{"202600001>202600002", "202600003>202600004"});
 }
 
+// P64: the rescan publishes the analytics sidecar ahead of its database. When the database then
+// fails to publish (here another program holds it locked), the published sidecar is put back.
+TEST_CASE("P64 a rescan whose database fails to publish keeps the previous analytics sidecar") {
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto input = root / "docs_entrada";
+    const auto dbPath = root / "data" / "ssas.db";
+    const auto sidecar = ssa::infra::sqlite::SqliteActivityAnalyticsProjection::sidecarPath(dbPath);
+    std::filesystem::create_directories(input);
+    std::filesystem::create_directories(dbPath.parent_path());
+    Writer::createEmpty(dbPath, importColumns());
+    const auto workbook = [&](const std::string& name, const std::string& number) {
+        writeWorkbook(input / name,
+                      row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
+                              inlineCell("C1", "Data de emissao")}) +
+                          row(2, {inlineCell("A2", number), inlineCell("B2", "SSA " + number),
+                                  inlineCell("C2", "2026-07-01")}));
+    };
+    const auto revision = [&] {
+        ssa::infra::sqlite::SqliteConnection analytics(sidecar);
+        return scalarText(analytics.handle(), "SELECT active_source_revision FROM "
+                                              "activity_analytics_meta WHERE dataset='SSA'");
+    };
+    workbook("Consulta SSA - 01-07-2026_0900AM.xlsx", "202600001");
+    {
+        Port port(input, dbPath, importColumns());
+        const auto first = port.rescan({ssa::ports::RescanMode::Full});
+        INFO(first.message);
+        REQUIRE(first.ok());
+    }
+    REQUIRE(std::filesystem::exists(sidecar));
+    const auto before = revision();
+    REQUIRE_FALSE(before.empty());
+
+    workbook("Consulta SSA - 02-07-2026_0900AM.xlsx", "202600002");
+    std::optional<ssa::infra::sqlite::SqliteConnection> holder;
+    ssa::infra::importing::SpreadsheetImportWorkflowPort::SynchronizationSignals synchronization;
+    synchronization.afterFirstSourceChunkRead = [&] {
+        if (!holder) {
+            holder.emplace(dbPath, ssa::infra::sqlite::SqliteOpenMode::ReadWrite);
+            // Readers still get in (the rescan compares the stored rows); only a writer waits.
+            REQUIRE(sqlite3_exec(holder->handle(), "BEGIN IMMEDIATE", nullptr, nullptr, nullptr) ==
+                    SQLITE_OK);
+        }
+    };
+    Port port(input, dbPath, importColumns(), true, synchronization);
+    ssa::ports::RescanRequest request{ssa::ports::RescanMode::Full};
+    request.execution.sqliteBusyWait = std::chrono::milliseconds{50};
+    const auto second = port.rescan(request);
+    holder.reset();
+
+    INFO(second.message);
+    INFO(second.diagnostic);
+    REQUIRE_FALSE(second.ok());
+    REQUIRE(second.diagnostic.find("sqlite backup publication") != std::string::npos);
+    REQUIRE(revision() == before);
+    REQUIRE_FALSE(std::filesystem::exists(std::filesystem::path{sidecar} += ".before-publication"));
+}
+
 TEST_CASE("P42 import report attributes every SSA to one winning file") {
     const auto mode = GENERATE("external", "full", "incremental");
     INFO(mode);
