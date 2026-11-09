@@ -145,13 +145,21 @@ namespace ssa::app::desktop {
             ssa::diagnostics::traceStartupEvent("analytics_end", "thread=gui outcome=unavailable");
             qWarning() << "Activity analytics unavailable: unknown initialization error";
         }
+        // A work folder that cannot be created (read-only --project-root) only disables frozen
+        // tabs; SearchTabsViewModel treats a null port as "freezing unavailable".
+        std::shared_ptr<ssa::infra::sqlite::SqliteFrozenSearchPort> frozenSearchPort;
+        try {
+            frozenSearchPort = std::make_shared<ssa::infra::sqlite::SqliteFrozenSearchPort>(
+                databasePath(options), browseService, paths.projectRootPath() / "tmp");
+        } catch (const std::exception& exception) {
+            qWarning() << "Frozen search tabs unavailable:" << exception.what();
+        }
 
         return std::make_unique<ssa::presentation::MainViewModel>(
             browseService, commands, preferences, filterPresets, workflows, databaseValidator,
             applicationLauncher, queryService, nullptr, analyticsService, dataSetupPort,
             ssa::platform::StartupOptions::defaultUserDataRoot(), hasDatabase,
-            std::make_shared<ssa::infra::sqlite::SqliteFrozenSearchPort>(
-                databasePath(options), browseService, paths.projectRootPath() / "tmp"));
+            std::move(frozenSearchPort));
     }
 
 } // namespace ssa::app::desktop
