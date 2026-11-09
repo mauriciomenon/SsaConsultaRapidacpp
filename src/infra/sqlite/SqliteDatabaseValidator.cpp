@@ -168,6 +168,13 @@ namespace ssa::infra::sqlite {
                 return {ports::DatabaseValidationStatus::Failed,
                         "O banco esta em uso por outro programa", exception.diagnostic()};
             }
+            // A disk or permission failure says nothing about the file being a database.
+            if (primaryCode == SQLITE_IOERR || primaryCode == SQLITE_CANTOPEN ||
+                primaryCode == SQLITE_PERM) {
+                return {ports::DatabaseValidationStatus::Failed,
+                        "Falha de leitura do arquivo do banco (disco ou permissao)",
+                        exception.diagnostic()};
+            }
             return {ports::DatabaseValidationStatus::Invalid,
                     "O arquivo nao e um banco SQLite valido", exception.diagnostic()};
         } catch (const std::exception& exception) {
