@@ -1,5 +1,7 @@
 #include "domain/ColumnCatalog.h"
 
+#include "domain/AsciiText.h"
+
 #include "domain/TextFilterToken.h"
 
 #include <algorithm>
@@ -324,9 +326,13 @@ namespace ssa::domain {
     bool ColumnCatalog::containsExcludedStatusCode(const std::string_view filterExpression) {
         const auto tokens = parseTextFilterTokens(filterExpression);
         return std::ranges::any_of(tokens.ordered, [](const auto& token) {
+            // The SQL compares status codes with COLLATE NOCASE, so "=ste" names STE too.
             return token.filterOperator == TextFilterOperator::Equals &&
-                   std::ranges::find(kExcludedStatusCodes, std::string_view{token.value}) !=
-                       kExcludedStatusCodes.end();
+                   std::ranges::any_of(kExcludedStatusCodes, [&token](const auto code) {
+                       return std::ranges::equal(token.value, code, [](const char a, const char b) {
+                           return ascii::toUpper(a) == b;
+                       });
+                   });
         });
     }
 

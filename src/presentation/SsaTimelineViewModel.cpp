@@ -75,6 +75,10 @@ namespace ssa::presentation {
         : QObject(parent), port_(std::move(port)) {
         connect(&watcher_, &QFutureWatcher<Loaded>::finished, this, [this] {
             const auto loaded = watcher_.result();
+            // load("") keeps the watcher on the old request; its result belongs to another SSA.
+            if (loaded.ssaNumber != ssaNumber_) {
+                return;
+            }
             loading_ = false;
             error_ = loaded.error;
             entries_ = displayRows(loaded.data);
@@ -119,15 +123,15 @@ namespace ssa::presentation {
         loading_ = true;
         emit changed();
         // setFuture detaches the previous request: only this one publishes (latest wins).
-        watcher_.setFuture(QtConcurrent::run([port = port_, number = trimmed.toStdString(),
-                                              token = stopSource_.get_token()]() -> Loaded {
-            try {
-                return {port->timeline(number, token), {}};
-            } catch (const std::exception& error) {
-                qWarning() << "SsaTimelineViewModel::load" << error.what();
-                return {{}, QStringLiteral("Falha ao carregar a linha do tempo")};
-            }
-        }));
+        watcher_.setFuture(QtConcurrent::run(
+            [port = port_, ssaNumber = trimmed, token = stopSource_.get_token()]() -> Loaded {
+                try {
+                    return {port->timeline(ssaNumber.toStdString(), token), {}, ssaNumber};
+                } catch (const std::exception& error) {
+                    qWarning() << "SsaTimelineViewModel::load" << error.what();
+                    return {{}, QStringLiteral("Falha ao carregar a linha do tempo"), ssaNumber};
+                }
+            }));
     }
 
     QVariantList SsaTimelineViewModel::displayRows(const ports::SsaTimelineData& data) {

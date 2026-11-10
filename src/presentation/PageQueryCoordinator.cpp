@@ -48,7 +48,9 @@ namespace ssa::presentation {
     }
 
     void PageQueryCoordinator::run(domain::SsaPageRequest request) {
-        if (shuttingDown_ || state_ == State::Canceling || finishing_) {
+        // A request made while a cancel is pending supersedes it like a running query (P114);
+        // the canceled one is no longer the latest and ends without a terminal.
+        if (shuttingDown_ || finishing_) {
             return;
         }
         invalidateCacheForQuery(request);
