@@ -1,6 +1,7 @@
 #include "domain/ColumnCatalog.h"
 #include "infra/import/DataSetupPort.h"
 #include "infra/sqlite/SqliteConnection.h"
+#include "infra/sqlite/SqliteDatabaseWriteLock.h"
 #include "infra/sqlite/SqliteSsaImportWriter.h"
 #include "platform/AppPaths.h"
 #include "platform/ExclusiveFilePublisher.h"
@@ -233,6 +234,27 @@ TEST_CASE("DataSetupPort replaces an empty destination file left by a failed fir
                                                   ssa::infra::sqlite::SqliteOpenMode::ReadOnly);
     REQUIRE(scalarText(database.handle(), "PRAGMA integrity_check") == "ok");
     REQUIRE(scalarText(database.handle(), "SELECT COUNT(*) FROM ssa_table") == "0");
+}
+
+TEST_CASE("P108 DataSetupPort leaves an empty database alone while an import holds its lock") {
+    const TemporaryDirectory temporary;
+    const auto projectRoot = temporary.path() / "selected-root";
+    const auto databasePath = projectRoot / "data" / "ssas.db";
+    std::filesystem::create_directories(databasePath.parent_path());
+    std::ofstream{databasePath, std::ios::binary}.close();
+    // A CLI import that just created the file holds the database write lock.
+    const ssa::infra::sqlite::SqliteDatabaseWriteLock importLock(databasePath);
+    REQUIRE(importLock.acquired());
+    ssa::infra::importing::DataSetupPort port(ssa::platform::publishFileExclusively);
+
+    const auto result = port.execute(
+        {.action = ssa::ports::DataSetupAction::CreateEmpty, .projectRoot = projectRoot});
+
+    INFO(result.diagnostic);
+    REQUIRE_FALSE(result.ok);
+    REQUIRE(result.message == "O banco esta em uso por outro programa");
+    REQUIRE(std::filesystem::exists(databasePath));
+    REQUIRE(std::filesystem::file_size(databasePath) == 0);
 }
 
 TEST_CASE("DataSetupPort does not remove a destination folder named like the database") {
