@@ -18,11 +18,24 @@
 #include <memory>
 #include <thread>
 
+#if defined(_MSC_VER) && defined(_DEBUG)
+#include <crtdbg.h>
+#endif
+
 #ifndef SSA_PROJECT_VERSION
 #define SSA_PROJECT_VERSION "0.0.0"
 #endif
 
 int main(int argc, char* argv[]) {
+#if defined(_MSC_VER) && defined(_DEBUG)
+    // A debug CRT failure (heap corruption, assert) goes to stderr and ends the process instead
+    // of a modal dialog that hangs smoke tests and pops up on the desktop (2026-11-09).
+    for (const int report : {_CRT_WARN, _CRT_ERROR, _CRT_ASSERT}) {
+        _CrtSetReportMode(report, _CRTDBG_MODE_FILE | _CRTDBG_MODE_DEBUG);
+        _CrtSetReportFile(report, _CRTDBG_FILE_STDERR);
+    }
+    _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+#endif
     QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationName("SSA Consulta Rapida");
     QGuiApplication::setApplicationVersion(QString::fromUtf8(SSA_PROJECT_VERSION));
