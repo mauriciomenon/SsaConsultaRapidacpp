@@ -8,6 +8,8 @@ import SsaConsultaRapida
 Rectangle {
     id: root
     required property var viewModel
+    // P102: when given, a "Linha do tempo" tab sits beside the fields.
+    property var timelineViewModel: null
     property string density: "normal"
     readonly property int labelTextSize: Theme.densityValue(root.density, 12, 13, 14)
     readonly property int valueTextSize: Theme.densityValue(root.density, 12, 13, 15)
@@ -39,11 +41,42 @@ Rectangle {
             onLoadRelationRequested: relationIndex => root.loadRelationRequested(relationIndex)
         }
 
+        TabBar {
+            id: detailsTabs
+            objectName: "detailsTabs"
+            Layout.fillWidth: true
+            Layout.preferredHeight: Theme.controlHeight
+            visible: root.timelineViewModel !== null
+
+            FilterTabButton {
+                objectName: "detailsFieldsTab"
+                text: "Campos"
+            }
+            FilterTabButton {
+                objectName: "detailsTimelineTab"
+                text: "Linha do tempo"
+            }
+        }
+
+        Loader {
+            objectName: "detailsTimelineLoader"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            active: root.timelineViewModel !== null
+            visible: active && detailsTabs.currentIndex === 1
+            sourceComponent: SsaTimelineView {
+                viewModel: root.timelineViewModel
+                ssaNumber: root.viewModel.selectedSsaNumber
+                shown: detailsTabs.currentIndex === 1
+                textSize: root.valueTextSize
+            }
+        }
+
         ListView {
             id: detailsList
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: root.viewModel.fieldCount > 0
+            visible: root.viewModel.fieldCount > 0 && detailsTabs.currentIndex === 0
             clip: true
             interactive: true
             model: root.viewModel.fields
@@ -165,7 +198,7 @@ Rectangle {
         Label {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: root.viewModel.fieldCount === 0
+            visible: root.viewModel.fieldCount === 0 && detailsTabs.currentIndex === 0
             text: "Selecione uma linha da tabela para ver os detalhes"
             color: Theme.mutedText
             font.pixelSize: root.valueTextSize

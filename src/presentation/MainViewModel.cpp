@@ -21,13 +21,14 @@ namespace ssa::presentation {
         std::shared_ptr<ports::IExecutadasReportPort> reportPort, QObject* parent,
         std::shared_ptr<const application::ActivityAnalyticsService> analyticsService,
         std::shared_ptr<ports::IDataSetupPort> dataSetupPort, QString defaultHomeRoot,
-        const bool hasDatabase, std::shared_ptr<ports::IFrozenSearchPort> frozenSearchPort)
+        const bool hasDatabase, std::shared_ptr<ports::IFrozenSearchPort> frozenSearchPort,
+        std::shared_ptr<const ports::ISsaTimelinePort> timelinePort)
         : QObject(parent), browse_(std::move(browsePort), std::move(reportPort), this),
           columns_(this), ui_(this), preferences_(std::move(preferencesStore), this),
           databaseSwitch_(std::move(databaseValidator), applicationLauncher, this),
           dataSetup_(std::move(dataSetupPort), std::move(applicationLauncher),
                      std::move(defaultHomeRoot), this),
-          logs_(this),
+          logs_(this), timeline_(std::move(timelinePort), this),
           actions_(
               std::move(commandPort), std::move(workflowService),
               [this] { return browse_.displayedRequest(); }, *browse_.status(), preferences_, this),
@@ -216,6 +217,10 @@ namespace ssa::presentation {
 
     RecentLogModel* MainViewModel::logs() {
         return &logs_;
+    }
+
+    SsaTimelineViewModel* MainViewModel::timeline() {
+        return &timeline_;
     }
 
     QObject* MainViewModel::columnFlow() {

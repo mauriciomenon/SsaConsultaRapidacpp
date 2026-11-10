@@ -157,6 +157,7 @@ add_library(
   src/domain/ColumnValuePriorityPolicy.cpp
   src/domain/DerivationGraph.cpp
   src/domain/SsaEventRecords.cpp
+  src/domain/SsaTimeline.cpp
   src/domain/SsaImportGroup.cpp
   src/domain/SsaImportPolicy.cpp
   src/domain/SsaRelationGraph.cpp
@@ -239,6 +240,7 @@ add_library(
   src/infra/sqlite/SqliteMaintenancePort.cpp
   src/infra/sqlite/SqliteRescanChangeClassifier.cpp
   src/infra/sqlite/SqliteSsaEventRecordWriter.cpp
+  src/infra/sqlite/SqliteSsaTimelinePort.cpp
   src/infra/sqlite/SqliteSsaSourceValueWriter.cpp
   src/infra/sqlite/SqliteSsaImportWriter.cpp
   src/infra/sqlite/SqliteSsaRepository.cpp
@@ -353,6 +355,7 @@ add_library(
   src/presentation/FilterPanelStateHelpers.cpp
   src/presentation/FilterPanelState.cpp
   src/presentation/DetailsViewModel.cpp
+  src/presentation/SsaTimelineViewModel.cpp
   src/presentation/DerivadasGraphModel.cpp
   src/presentation/StatusViewModel.cpp
   src/presentation/CommandViewModel.cpp
@@ -446,6 +449,7 @@ qt_add_qml_module(
   app/desktop/qml/components/AdvancedWeekExecutionCard.qml
   app/desktop/qml/components/DetailsPanel.qml
   app/desktop/qml/components/DetailsRelationNavigator.qml
+  app/desktop/qml/components/SsaTimelineView.qml
   app/desktop/qml/components/DerivadasGraph.qml
   app/desktop/qml/components/ColumnFilterPanel.qml
   app/desktop/qml/components/ColumnFilterRow.qml
@@ -661,6 +665,7 @@ if(SSA_BUILD_TESTS)
     tests/unit/DerivationGraphTests.cpp
     tests/unit/DomainTests.cpp
     tests/unit/SsaEventRecordsTests.cpp
+    tests/unit/SsaTimelineTests.cpp
     tests/unit/SsaImportGroupTests.cpp
     tests/unit/SsaImportPolicyTests.cpp
     tests/unit/SsaFieldRanksTests.cpp
@@ -720,6 +725,7 @@ if(SSA_BUILD_TESTS)
     tests/integration/RotatingLogWriterTests.cpp
     tests/integration/SqliteReadTransactionTests.cpp
     tests/integration/SqliteSsaSourceValueWriterTests.cpp
+    tests/integration/SqliteSsaTimelinePortTests.cpp
     tests/integration/SqliteSsaAnalyticsPortTests.cpp
     tests/integration/SpreadsheetImportWorkflowPortTests.cpp
     tests/integration/SsaSpreadsheetHeaderCatalogTests.cpp
@@ -752,6 +758,7 @@ if(SSA_BUILD_TESTS)
           "cli||CliControllerTests"
           "domain||DomainTests"
           "domain||SsaEventRecordsTests"
+          "domain||SsaTimelineTests"
           "domain|analytics|ActivityAnalyticsDomainTests"
           "domain|derivadas|DerivationGraphTests"
           "domain|import|SsaImportGroupTests"
@@ -766,6 +773,7 @@ if(SSA_BUILD_TESTS)
           "infra||RotatingLogWriterTests"
           "infra||SqliteReadTransactionTests"
           "infra|import|SqliteSsaSourceValueWriterTests"
+          "infra||SqliteSsaTimelinePortTests"
           "infra||SqliteDatabaseValidatorTests"
           "infra||SqliteRepositoryTests"
           "infra|search|SqliteFrozenSearchTests"

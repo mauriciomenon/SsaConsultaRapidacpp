@@ -1,0 +1,115 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import SsaConsultaRapida
+
+// P102: situation bands and event states of one SSA, oldest first. Loads only while shown.
+Item {
+    id: root
+    required property var viewModel
+    property string ssaNumber: ""
+    property bool shown: false
+    property int textSize: 13
+
+    function reload() {
+        if (root.shown && root.viewModel !== null)
+            root.viewModel.load(root.ssaNumber);
+    }
+
+    onShownChanged: reload()
+    onSsaNumberChanged: reload()
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 3
+
+        Label {
+            objectName: "timelineStatus"
+            Layout.fillWidth: true
+            visible: text.length > 0
+            text: root.viewModel.loading ? "Carregando a linha do tempo..." : root.viewModel.error.length > 0 ? root.viewModel.error : root.ssaNumber.length === 0 ? "Selecione uma linha da tabela para ver a linha do tempo" : root.viewModel.entries.length === 0 ? "Nenhuma observacao gravada para esta SSA" : ""
+            color: Theme.mutedText
+            font.pixelSize: root.textSize
+            wrapMode: Text.Wrap
+        }
+
+        ListView {
+            id: timelineList
+            objectName: "timelineList"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: root.viewModel.entries.length > 0
+            clip: true
+            model: root.viewModel.entries
+            spacing: 0
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar {
+                id: timelineScrollBar
+            }
+
+            delegate: Column {
+                id: entryDelegate
+                required property var modelData
+                readonly property bool situation: modelData.kind === "situacao"
+                width: Math.max(0, timelineList.width - timelineScrollBar.width - Theme.gap)
+                spacing: 1
+                topPadding: 3
+                bottomPadding: 3
+
+                RowLayout {
+                    width: parent.width
+                    spacing: 5
+
+                    Label {
+                        text: entryDelegate.modelData.when
+                        color: Theme.mutedText
+                        font.pixelSize: root.textSize - 1
+                        Layout.alignment: Qt.AlignTop
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: entryDelegate.modelData.title + (entryDelegate.modelData.version.length > 0 ? " (" + entryDelegate.modelData.version + ")" : "")
+                        color: entryDelegate.situation ? Theme.accent : Theme.text
+                        font.pixelSize: root.textSize
+                        font.bold: entryDelegate.situation
+                        wrapMode: Text.Wrap
+                    }
+                }
+                TextEdit {
+                    width: parent.width
+                    visible: text.length > 0
+                    text: entryDelegate.modelData.detail
+                    textFormat: TextEdit.PlainText
+                    readOnly: true
+                    selectByMouse: true
+                    selectedTextColor: Theme.accentText
+                    selectionColor: Theme.accent
+                    wrapMode: TextEdit.Wrap
+                    color: Theme.text
+                    font.pixelSize: root.textSize - 1
+                }
+                Label {
+                    text: entryDelegate.modelData.seen
+                    color: Theme.mutedText
+                    font.pixelSize: root.textSize - 2
+                }
+                Rectangle {
+                    width: parent.width
+                    height: 1
+                    color: Theme.border
+                    opacity: 0.8
+                }
+            }
+        }
+
+        Label {
+            Layout.fillWidth: true
+            text: "Datas vem das planilhas diarias: um dia sem planilha nao tem observacao."
+            color: Theme.mutedText
+            font.pixelSize: root.textSize - 2
+            wrapMode: Text.Wrap
+        }
+    }
+}

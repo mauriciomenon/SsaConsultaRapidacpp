@@ -17,6 +17,7 @@
 #include "presentation/MainSelectionFlowCoordinator.h"
 #include "presentation/RecentLogModel.h"
 #include "presentation/SearchTabsViewModel.h"
+#include "presentation/SsaTimelineViewModel.h"
 #include "presentation/UiSettingsViewModel.h"
 #include "presentation/UserPreferencesCoordinator.h"
 
@@ -41,6 +42,7 @@ namespace ssa::presentation {
         Q_PROPERTY(bool hasDatabase READ hasDatabase CONSTANT)
         Q_PROPERTY(ActivityAnalyticsViewModel* analytics READ analytics CONSTANT)
         Q_PROPERTY(RecentLogModel* logs READ logs CONSTANT)
+        Q_PROPERTY(SsaTimelineViewModel* timeline READ timeline CONSTANT)
         Q_PROPERTY(QObject* columnFlow READ columnFlow CONSTANT)
         Q_PROPERTY(QObject* selectionFlow READ selectionFlow CONSTANT)
         Q_PROPERTY(QObject* requestFlow READ requestFlow CONSTANT)
@@ -65,7 +67,8 @@ namespace ssa::presentation {
             std::shared_ptr<const application::ActivityAnalyticsService> analyticsService = nullptr,
             std::shared_ptr<ports::IDataSetupPort> dataSetupPort = nullptr,
             QString defaultHomeRoot = {}, bool hasDatabase = true,
-            std::shared_ptr<ports::IFrozenSearchPort> frozenSearchPort = nullptr);
+            std::shared_ptr<ports::IFrozenSearchPort> frozenSearchPort = nullptr,
+            std::shared_ptr<const ports::ISsaTimelinePort> timelinePort = nullptr);
         ~MainViewModel() override;
 
         [[nodiscard]] BrowseViewModel* browse();
@@ -78,6 +81,7 @@ namespace ssa::presentation {
         [[nodiscard]] bool hasDatabase() const;
         [[nodiscard]] ActivityAnalyticsViewModel* analytics();
         [[nodiscard]] RecentLogModel* logs();
+        [[nodiscard]] SsaTimelineViewModel* timeline();
         [[nodiscard]] QObject* columnFlow();
         [[nodiscard]] QObject* selectionFlow();
         [[nodiscard]] QObject* requestFlow();
@@ -112,6 +116,7 @@ namespace ssa::presentation {
         DatabaseSwitchViewModel databaseSwitch_;
         DataSetupViewModel dataSetup_;
         RecentLogModel logs_;
+        SsaTimelineViewModel timeline_;
         DesktopActionsViewModel actions_;
         MainPreferenceFlowCoordinator preferencesFlow_;
         MainColumnFlowCoordinator columnsFlow_;

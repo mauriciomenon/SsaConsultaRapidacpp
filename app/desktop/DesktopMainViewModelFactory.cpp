@@ -18,6 +18,7 @@
 #include "infra/sqlite/SqliteMaintenancePort.h"
 #include "infra/sqlite/SqliteSsaAnalyticsPort.h"
 #include "infra/sqlite/SqliteSsaRepository.h"
+#include "infra/sqlite/SqliteSsaTimelinePort.h"
 #include "platform/DesktopApplicationLauncher.h"
 #include "platform/DesktopExternalCommandPort.h"
 #include "platform/ExclusiveFilePublisher.h"
@@ -159,7 +160,8 @@ namespace ssa::app::desktop {
             browseService, commands, preferences, filterPresets, workflows, databaseValidator,
             applicationLauncher, queryService, nullptr, analyticsService, dataSetupPort,
             ssa::platform::StartupOptions::defaultUserDataRoot(), hasDatabase,
-            std::move(frozenSearchPort));
+            std::move(frozenSearchPort),
+            std::make_shared<ssa::infra::sqlite::SqliteSsaTimelinePort>(databasePath(options)));
     }
 
 } // namespace ssa::app::desktop
