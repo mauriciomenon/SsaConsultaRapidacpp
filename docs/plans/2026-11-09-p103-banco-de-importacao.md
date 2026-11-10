@@ -87,6 +87,33 @@ conversor usado uma vez so. Validacao: comparar SSA por SSA o banco antigo e o n
   (pode ser refeito do acervo). De acordo?
 - D-C: faixas de situacao no lugar das linhas diarias no banco de consulta. De acordo?
 
+## Medicao e correcao do plano (2026-11-09, antes de codigo)
+
+- Taxa de repeticao medida (leitura do banco operacional): de 2.034.108 observacoes diarias de
+  SSA, a linha inteira mudou em 525.867 (26%); sem os tempos que correm, em 307.176 (15%).
+  Logo a impressao digital da linha INTEIRA, sem tolerancia nenhuma, ja repete em ~74% das
+  linhas: nao e preciso excluir `tempo_total`/`tempo_disponivel` do hash.
+- "Pular" a linha repetida (texto antigo deste plano) quebraria tres contratos testados: o
+  "visto por ultimo" de `ssa_table` (`arquivo_origem`, `data_planilha`, `data_arquivo_origem`,
+  `campos_rank`, escrita Verified), as observacoes diarias de situacao e os metadados de evento
+  (teste P7 `SpreadsheetImportWorkflowPortTests.cpp:2608`), alem de tornar o resultado
+  dependente da ordem de chegada dos arquivos. O certo e REAPROVEITAR o mapeamento: linha com
+  as mesmas celulas sob o mesmo cabecalho tem o mesmo resultado mapeado; clona-se o resultado
+  guardado e trocam-se so os campos de metadado (arquivo, datas). O significado de "visto por
+  ultimo" nao muda.
+- Ganho esperado: o mapeamento (384 s) e os valores de origem (146 s) caem na proporcao das
+  linhas repetidas; o agrupamento (59 s) continua ate um passo posterior.
+- Pontos de codigo (mapeamento do import): celulas brutas intactas antes de
+  `SsaSpreadsheetMapper::map` em `readChunkedWorkbook` (`SpreadsheetImportWorkflowPort.cpp`);
+  cabecalho e coluna `numero_ssa` via `headerRowIndex`/`columnMapFromHeader`; transacao da
+  sessao de escrita em `SqliteSsaImportWriter` (o banco de importacao entra por ATTACH na mesma
+  transacao, sem consulta cruzada); a releitura completa e a configuracao de dados precisam levar
+  o banco de importacao junto, como ja fazem com o arquivo de analytics.
+- Planilhas de evento (hierarquicas): sempre passam pela captura de eventos; o reaproveitamento
+  vale primeiro so para o relatorio principal de SSA.
+- Seguranca contra banco trocado: gravar uma "geracao" nos dois bancos; se nao baterem (ex. um
+  `ssas.db` restaurado de backup), o banco de importacao e ignorado e refeito.
+
 ## Ordem de entrega (cada passo com teste e medicao)
 
 1. Banco de importacao + impressao digital por linha + "vista de novo" (sem mudar o banco de
