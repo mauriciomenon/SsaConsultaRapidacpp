@@ -137,6 +137,33 @@ namespace {
             QVERIFY(model.errorMessage().isEmpty());
         }
 
+        void setupWithWarningsOpensTheAppOnlyAfterTheUserReadsThem() {
+            const QTemporaryDir temporary;
+            QVERIFY(temporary.isValid());
+            const auto root = ssa::qt::toFileSystemPath(temporary.path()) / "home-root";
+            auto setup = std::make_shared<FakeDataSetupPort>();
+            setup->result.notice = "planilha.xlsx: contagem invalida gravada vazia";
+            auto launcher = std::make_shared<FakeLauncher>();
+            ssa::presentation::DataSetupViewModel model(setup, launcher, ssa::qt::toQString(root));
+            QSignalSpy replacement(&model,
+                                   &ssa::presentation::DataSetupViewModel::replacementStarted);
+
+            model.setAction(0);
+            model.execute();
+
+            QTRY_COMPARE_WITH_TIMEOUT(
+                model.noticeMessage(),
+                QStringLiteral("planilha.xlsx: contagem invalida gravada vazia"), 3000);
+            QVERIFY(!model.running());
+            QCOMPARE(launcher->configuredCalls, 0);
+            QCOMPARE(replacement.count(), 0);
+
+            model.openConfiguredData();
+            QCOMPARE(replacement.count(), 1);
+            QCOMPARE(launcher->configuredCalls, 1);
+            QVERIFY(model.noticeMessage().isEmpty());
+        }
+
         void setupFailureAndMissingCustomDestinationNeverLaunch() {
             auto setup = std::make_shared<FakeDataSetupPort>();
             auto launcher = std::make_shared<FakeLauncher>();

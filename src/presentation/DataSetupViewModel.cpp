@@ -44,6 +44,19 @@ namespace ssa::presentation {
         return progressMessage_;
     }
 
+    QString DataSetupViewModel::noticeMessage() const {
+        return noticeMessage_;
+    }
+
+    void DataSetupViewModel::openConfiguredData() {
+        if (noticeMessage_.isEmpty()) {
+            return;
+        }
+        noticeMessage_.clear();
+        emit noticeMessageChanged();
+        launchPendingReplacement();
+    }
+
     QString DataSetupViewModel::destinationPath() const {
         const auto root = selectedRoot();
         return root.empty() ? QString{} : qt::toQString(root / "data" / "ssas.db");
@@ -248,6 +261,14 @@ namespace ssa::presentation {
             .projectRoot = projectRoot,
             .configDir = projectRoot / "config",
         };
+        // Warnings the user must read first (P107, P96 item 5): the app opens on confirmation.
+        if (!result->notice.empty()) {
+            setRunning(false);
+            setProgressMessage({});
+            noticeMessage_ = QString::fromStdString(result->notice);
+            emit noticeMessageChanged();
+            return;
+        }
         launchPendingReplacement();
     }
 

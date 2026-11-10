@@ -67,6 +67,8 @@ namespace ssa::ports {
         std::string message;
         std::string diagnostic;
         std::filesystem::path databasePath;
+        // Shown to the user before the app opens (import warnings, a file kept aside).
+        std::string notice;
     };
 
     enum class ExclusiveFilePublishStatus {

@@ -1416,6 +1416,34 @@ TEST_CASE("initial data setup publishes the database with its processed workbook
     }
 }
 
+TEST_CASE("P107 initial data setup hands the import warnings to the user") {
+    TempDir tempDir;
+    const auto root = ssa::qt::toFileSystemPath(tempDir.path());
+    const auto first = root / "external" / "A_SSA_06-07-2026_0922AM.xlsx";
+    const auto second = root / "external" / "A_SSA_07-07-2026_0922AM.xlsx";
+    std::filesystem::create_directories(first.parent_path());
+    const auto header =
+        row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
+                inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")});
+    // The same SSA in two snapshots is folded without loss: a notice, not an error.
+    writeWorkbook(first,
+                  header + row(2, {inlineCell("A2", "202600801"), inlineCell("B2", "APV"),
+                                   inlineCell("C2", "First"), inlineCell("D2", "2026-07-01")}));
+    writeWorkbook(second,
+                  header + row(2, {inlineCell("A2", "202600801"), inlineCell("B2", "SPG"),
+                                   inlineCell("C2", "First"), inlineCell("D2", "2026-07-01")}));
+    ssa::infra::importing::DataSetupPort port(ssa::platform::publishFileExclusively);
+
+    const auto result = port.execute({.action = ssa::ports::DataSetupAction::ImportXlsx,
+                                      .projectRoot = root / "project",
+                                      .xlsxFiles = {first, second}});
+
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(result.ok);
+    REQUIRE_FALSE(result.notice.empty());
+}
+
 // Slice 4B (F1 at the stored row): a terminal row keeps its state but receives the other fields.
 namespace {
 
