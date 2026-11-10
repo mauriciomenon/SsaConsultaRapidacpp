@@ -1,4 +1,5 @@
-# Installs a re-read database (ssas.db + ssas.analytics.db) in place of the operational one.
+# Installs a re-read database (ssas.db + ssas.analytics.db, plus ssas.import.db when the re-read
+# has one) in place of the operational one.
 # Nothing is deleted: the current files are renamed to *.bak-<stamp>; ssas.search.db is renamed
 # too and the app rebuilds it on the next search. Dry run by default; -Apply does it.
 # Usage: pwsh -NoProfile -File scripts/install-new-database.ps1 -NewDir <folder with the new files>
@@ -44,12 +45,16 @@ $newAnalytics = Join-Path $NewDir 'ssas.analytics.db'
 $currentDb = Join-Path $DataDir 'ssas.db'
 $currentAnalytics = Join-Path $DataDir 'ssas.analytics.db'
 $currentSearch = Join-Path $DataDir 'ssas.search.db'
+# P103: the import registry travels with its database; a database without one rebuilds it.
+$newRegistry = Join-Path $NewDir 'ssas.import.db'
+$currentRegistry = Join-Path $DataDir 'ssas.import.db'
+$hasRegistry = Test-Path -LiteralPath $newRegistry
 
 foreach ($file in $newDb, $newAnalytics) {
     if (-not (Test-Path -LiteralPath $file)) { throw "missing $file" }
     Assert-NotInUse $file
 }
-foreach ($file in $currentDb, $currentAnalytics, $currentSearch) { Assert-NotInUse $file }
+foreach ($file in $currentDb, $currentAnalytics, $currentSearch, $currentRegistry, $newRegistry) { Assert-NotInUse $file }
 if (Get-Process -Name 'ssa_consulta_rapida', 'ssa_consulta_rapida_cli' -ErrorAction SilentlyContinue) {
     throw 'The C++ app or its CLI is running: close it first.'
 }
@@ -71,13 +76,27 @@ if ($before.Warning -ne '' -and $after.Warning -ne $before.Warning) {
     throw 'the new analytics file lost the configured warning_window_days'
 }
 
+if ($hasRegistry) {
+    $check = Query $newRegistry 'PRAGMA quick_check;'
+    if ($check -ne 'ok') { throw "quick_check of ${newRegistry}: $check" }
+    $link = Query $newDb 'SELECT generation FROM ssa_import_link;'
+    $meta = Query $newRegistry 'SELECT generation FROM import_meta;'
+    if ("$link" -ne "$meta") { throw "the new ssas.import.db belongs to another database (generation '$meta', ssas.db '$link')" }
+    "import registry: generation $meta matches the new ssas.db"
+} else {
+    "import registry: none in $NewDir; the current one is set aside and the next import rebuilds it"
+}
+
 $hashes = @{}
-foreach ($file in $newDb, $newAnalytics) { $hashes[$file] = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash }
+foreach ($file in @($newDb, $newAnalytics) + @($newRegistry | Where-Object { $hasRegistry })) {
+    $hashes[$file] = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+}
 
 $plan = @(
     @{ Current = $currentDb; New = $newDb },
     @{ Current = $currentAnalytics; New = $newAnalytics },
-    @{ Current = $currentSearch; New = $null }
+    @{ Current = $currentSearch; New = $null },
+    @{ Current = $currentRegistry; New = $(if ($hasRegistry) { $newRegistry } else { $null }) }
 )
 foreach ($step in $plan) {
     "rename $($step.Current) -> $(Split-Path -Leaf $step.Current).bak-$stamp"
@@ -114,4 +133,4 @@ try {
 }
 $final = Query $currentDb 'PRAGMA quick_check; SELECT count(*) FROM ssa_table;'
 "installed. check: $($final -join ' / ')"
-"rollback: delete the new ssas.db and ssas.analytics.db, then rename the *.bak-$stamp files back"
+"rollback: delete the new ssas.db, ssas.analytics.db and ssas.import.db, then rename the *.bak-$stamp files back"

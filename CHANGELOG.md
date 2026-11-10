@@ -10,6 +10,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   impressao digital (versao nova ou "vista de novo"), base para a importacao mais rapida e o
   banco de consulta menor (P103). O app nao le este arquivo; ele se refaz das planilhas e fica
   fora dos backups de distribuicao.
+- Configuracao de dados (copiando um banco) e `scripts/install-new-database.ps1` levam o
+  `ssas.import.db` junto com o banco, para o registro da importacao nao recomecar (P103).
 - Detalhes: aba "Linha do tempo" com as faixas de situacao da SSA (visto de/ate, nas
   planilhas diarias) e cada estado de cada evento (parciais, desvios, reprogramacoes,
   esperas), na ordem do tempo; copias que so mudam nos tempos do relatorio viram uma linha.
