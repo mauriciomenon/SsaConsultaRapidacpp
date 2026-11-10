@@ -251,6 +251,24 @@ Notas:
 8. Quando alterar arquivos de config (`CMakeLists.txt`, `CMakePresets.json`, `.clang-format`, `.clang-tidy`), fazer backup com timestamp.
 9. Nunca inserir regressoes tecnicas nas edicoes.
 
+### Ritmo de sprint: testes, push e CI (dono, 2026-11-10)
+
+Vale por cima do passo 5 acima e de "Um pedido de `commit` inclui `git push`" enquanto o
+dono nao liberar o push. Motivo: cada push na `rev` (PR aberta) dispara ~12 workflows;
+esperar por eles no meio do sprint trava o trabalho e enche o contexto, deixando atividades
+pela metade.
+
+- A. Durante o slice: build incremental + so os testes da area (`ctest -L import`,
+  `ctest -R <tag>`), segundos.
+- B. Fim do slice: suite completa UMA vez, formatacao e scanners so nos arquivos alterados
+  (gitleaks na pasta inteira varre build/dist: ~4 min), commit local SEM push.
+- C. Push so no fim de um bloco (ex. varios passos de um plano) ou da sessao, quando o dono
+  liberar; o CI e lido no push seguinte, nunca esperado.
+- D. Medicao de desempenho com binario Release (`-Preset release -Target
+  ssa_consulta_rapida_cli`) so na fronteira de cada passo do plano; o `dev` e Debug.
+- O handoff registra o slice em andamento, os testes ja rodados e os commits ainda nao
+  publicados.
+
 ## Error-handling e performance
 
 - Tratamento de erro deve sempre existir por bloco funcional relevante.
