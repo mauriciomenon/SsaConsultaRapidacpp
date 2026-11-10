@@ -1,6 +1,8 @@
 # P103 - Banco so de importacao (inclui P59/P84 velocidade e P100 memoria)
 
 Status: PLANO para aprovacao do dono. Nenhum codigo escrito.
+Atualizado 2026-11-09: APROVADO pelo dono ("faca"): D-A, D-B e D-C de acordo. Passo 1 em
+andamento.
 
 ## Direcao do dono (2026-11-09)
 
