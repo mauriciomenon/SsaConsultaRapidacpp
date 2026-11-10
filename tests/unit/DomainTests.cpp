@@ -88,6 +88,16 @@ TEST_CASE("column value priority policy recognizes SMIN and SMME prefixes") {
     CHECK_FALSE(ssa::domain::isPriorityColumnValue("MEG2"));
 }
 
+TEST_CASE("P114 excluded status code match ignores case like the SQL filter") {
+    using ssa::domain::ColumnCatalog;
+    CHECK(ColumnCatalog::containsExcludedStatusCode("=STE"));
+    CHECK(ColumnCatalog::containsExcludedStatusCode("=ste"));
+    CHECK(ColumnCatalog::containsExcludedStatusCode("=Sca"));
+    CHECK(ColumnCatalog::containsExcludedStatusCode("ste"));
+    CHECK_FALSE(ColumnCatalog::containsExcludedStatusCode("=stex"));
+    CHECK_FALSE(ColumnCatalog::containsExcludedStatusCode("=see"));
+}
+
 TEST_CASE("ssa relation graph exposes current and linked SSAs only when links exist") {
     const ssa::domain::SsaRecord root{{{"numero_ssa", "202600001"}}};
     const auto rootRelations = ssa::domain::SsaRelationGraph::fromRecord(root);

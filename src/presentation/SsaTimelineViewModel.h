@@ -43,6 +43,7 @@ namespace ssa::presentation {
         struct Loaded {
             ports::SsaTimelineData data;
             QString error;
+            QString ssaNumber;
         };
 
         std::shared_ptr<const ports::ISsaTimelinePort> port_;

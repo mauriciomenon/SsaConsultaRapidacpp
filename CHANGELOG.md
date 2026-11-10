@@ -65,6 +65,16 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Filtro aplicado logo depois de "Cancelar" uma consulta agora chega a grade; antes a tela
+  mostrava o filtro novo com as linhas antigas (P114).
+- Linha do tempo limpa ao tirar a SSA da selecao nao volta a mostrar a SSA anterior quando a
+  consulta antiga termina depois (P114).
+- Filtro de situacao `=ste` (minusculo) desliga a exclusao SCA/SES/STE como `=STE`; antes a
+  consulta voltava vazia (P114).
+- Abrir no SAM com `--sam-url` que ja traz `SerialNumber`/`language` nao duplica os
+  parametros (P114).
+- `scripts/install-new-database.ps1` apaga uma copia interrompida antes de devolver os
+  arquivos anteriores (P114).
 - Janela de detalhes destacada de uma aba congelada continua carregando quando a aba fecha, e
   segue no "cancelar tudo" e na espera do encerramento.
 - Configuracao de dados: avisos do import das planilhas (contagem invalida, SSA repetida,

@@ -27,6 +27,9 @@ namespace ssa::platform {
         QUrl url = baseUrl;
         url.setPath(publicViewPath(baseUrl.path()));
         QUrlQuery query{url};
+        // A --sam-url copied from the browser may already carry an SSA and a language.
+        query.removeAllQueryItems(QStringLiteral("SerialNumber"));
+        query.removeAllQueryItems(QStringLiteral("language"));
         query.addQueryItem("SerialNumber", QString::fromStdString(ssaNumber));
         query.addQueryItem("language", QStringLiteral("pt"));
         url.setQuery(query);

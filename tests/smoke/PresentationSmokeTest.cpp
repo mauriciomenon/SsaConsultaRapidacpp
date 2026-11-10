@@ -174,6 +174,59 @@ namespace {
         mutable std::atomic_bool secondStarted_{false};
     };
 
+    // P114: the first page query only ends some time after its stop is requested.
+    class SlowCancelPageRepository final : public ssa::ports::ISsaRepository {
+      public:
+        ssa::domain::SsaPageResult page(const ssa::domain::SsaPageRequest& request,
+                                        const std::stop_token stopToken = {}) const override {
+            if (request.pageIndex == 0) {
+                firstStarted_.store(true, std::memory_order_release);
+                while (!stopToken.stop_requested()) {
+                    std::this_thread::yield();
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds{200});
+                throw std::system_error(std::make_error_code(std::errc::operation_canceled));
+            }
+            return {{}, 0, request.pageIndex, request.pageSize};
+        }
+
+        std::size_t count(const ssa::domain::SsaPageRequest&, std::stop_token = {}) const override {
+            return 0;
+        }
+
+        std::optional<ssa::domain::SsaRecord>
+        recordBySsaNumber(const ssa::domain::SsaNumber&, std::stop_token = {}) const override {
+            return std::nullopt;
+        }
+
+        std::vector<ssa::domain::SsaDerivadaEntry>
+        derivadasDiretas(const ssa::domain::SsaNumber&, std::stop_token = {}) const override {
+            return {};
+        }
+
+        std::vector<std::string> distinctValues(const ssa::domain::DistinctValuesRequest&,
+                                                std::stop_token = {}) const override {
+            return {};
+        }
+
+        std::size_t maxValueLength(std::string_view, std::stop_token = {}) const override {
+            return 0;
+        }
+
+        ssa::ports::SsaReadResult readAll(const ssa::domain::SsaPageRequest&,
+                                          ssa::ports::SsaRecordConsumer,
+                                          std::stop_token = {}) const override {
+            return {};
+        }
+
+        [[nodiscard]] bool firstStarted() const {
+            return firstStarted_.load(std::memory_order_acquire);
+        }
+
+      private:
+        mutable std::atomic_bool firstStarted_{false};
+    };
+
     // P102: one SSA with a situation band and the open then closed state of a partial.
     class FakeTimelinePort final : public ssa::ports::ISsaTimelinePort {
       public:
@@ -220,6 +273,20 @@ namespace {
             ssa::presentation::SsaTimelineViewModel unavailable(nullptr);
             unavailable.load(QStringLiteral("202505410"));
             QCOMPARE(unavailable.error(), QStringLiteral("Linha do tempo indisponivel"));
+        }
+
+        void timeline_cleared_before_the_query_ends_stays_empty() {
+            ssa::presentation::SsaTimelineViewModel model(std::make_shared<FakeTimelinePort>());
+
+            // P114: the first query finishes after the clear; its rows must not come back.
+            model.load(QStringLiteral("202505410"));
+            model.load({});
+            QVERIFY(QThreadPool::globalInstance()->waitForDone(3000));
+            QTest::qWait(100);
+
+            QVERIFY(model.ssaNumber().isEmpty());
+            QVERIFY(model.entries().isEmpty());
+            QVERIFY(!model.loading());
         }
 
         void date_text_formatter_keeps_only_day_month_year() {
@@ -476,6 +543,34 @@ namespace {
                                       ssa::presentation::PageQueryCoordinator::State::Idle, 1000);
             QCOMPARE(succeededSpy.size(), 0);
             QCOMPARE(canceledSpy.size(), 1);
+        }
+
+        void page_query_requested_while_canceling_still_runs() {
+            auto repository = std::make_shared<SlowCancelPageRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            ssa::presentation::PageQueryCoordinator coordinator(service);
+            QSignalSpy succeededSpy(&coordinator,
+                                    &ssa::presentation::PageQueryCoordinator::succeeded);
+            ssa::domain::SsaPageRequest first;
+            first.pageSize = 10;
+            auto second = first;
+            second.pageIndex = 1;
+
+            coordinator.run(first);
+            QTRY_VERIFY_WITH_TIMEOUT(repository->firstStarted(), 1000);
+            coordinator.cancel();
+            QCOMPARE(coordinator.state(),
+                     ssa::presentation::PageQueryCoordinator::State::Canceling);
+            // P114: a filter applied right after "Cancelar" must reach the grid.
+            coordinator.run(second);
+
+            // Only the second request can succeed: the first one always ends canceled.
+            QTRY_COMPARE_WITH_TIMEOUT(succeededSpy.size(), 1, 2000);
+            QTRY_COMPARE_WITH_TIMEOUT(coordinator.state(),
+                                      ssa::presentation::PageQueryCoordinator::State::Idle, 2000);
+            QVERIFY(QThreadPool::globalInstance()->waitForDone(2000));
+            QTest::qWait(300);
+            QCOMPARE(succeededSpy.size(), 1);
         }
 
         void page_query_unknown_column_reports_failure_and_allows_retry() {
