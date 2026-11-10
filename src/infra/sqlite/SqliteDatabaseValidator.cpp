@@ -40,10 +40,18 @@ namespace ssa::infra::sqlite {
             return SqliteAffinity::Other;
         }
 
-        bool hasValidHeader(sqlite3* database) {
+        // Empty when the integrity check passes, else the first problem SQLite reports.
+        std::string integrityProblem(sqlite3* database) {
             SqliteStatement check(database, "PRAGMA quick_check(1)");
-            return check.step() && check.columnText(0) == "ok";
+            if (!check.step()) {
+                return "quick_check returned no row";
+            }
+            auto result = check.columnText(0);
+            return result == "ok" ? std::string{} : result;
         }
+
+        constexpr const char* kDamagedDatabase =
+            "O banco esta danificado (a verificacao de integridade falhou)";
 
         bool hasSsaTable(sqlite3* database) {
             SqliteStatement table(database,
@@ -134,10 +142,11 @@ namespace ssa::infra::sqlite {
             SqliteConnection connection(path, SqliteOpenMode::ReadOnly);
             SqliteProgressHandler progress(connection.handle(), stopToken);
             SqliteReadTransaction transaction(connection.handle(), stopToken);
-            if (!hasValidHeader(connection.handle())) {
-                return {ports::DatabaseValidationStatus::Invalid,
-                        "O arquivo nao e um banco SQLite valido",
-                        {}};
+            // P96 item 3, owner option B: the integrity check runs on switch and import only,
+            // never on the normal start.
+            if (auto problem = integrityProblem(connection.handle()); !problem.empty()) {
+                return {ports::DatabaseValidationStatus::Invalid, kDamagedDatabase,
+                        std::move(problem)};
             }
             if (!hasSsaTable(connection.handle())) {
                 return {ports::DatabaseValidationStatus::Invalid,
@@ -167,6 +176,10 @@ namespace ssa::infra::sqlite {
             if (primaryCode == SQLITE_BUSY || primaryCode == SQLITE_LOCKED) {
                 return {ports::DatabaseValidationStatus::Failed,
                         "O banco esta em uso por outro programa", exception.diagnostic()};
+            }
+            if (primaryCode == SQLITE_CORRUPT) {
+                return {ports::DatabaseValidationStatus::Invalid, kDamagedDatabase,
+                        exception.diagnostic()};
             }
             // A disk or permission failure says nothing about the file being a database.
             if (primaryCode == SQLITE_IOERR || primaryCode == SQLITE_CANTOPEN ||
