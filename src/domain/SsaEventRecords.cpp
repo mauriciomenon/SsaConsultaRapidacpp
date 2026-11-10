@@ -105,15 +105,12 @@ namespace ssa::domain {
         if (parent_) {
             texts.erase("descricao_ssa");
             texts.erase("numero_ssa");
-            // ASCII metadata for domain-only callers; the mapper supplies Unicode metadata.
-            for (const auto& [key, text] : texts) {
-                if (!foldedTexts.contains(key)) {
-                    auto folded = text;
-                    std::ranges::transform(folded, folded.begin(), ascii::toLower);
-                    foldedTexts.emplace(key, std::move(folded));
-                }
-                if (std::ranges::any_of(text, ascii::isAlpha)) {
-                    textualKeys.emplace(key);
+            // ASCII letter test for domain-only callers; the mapper supplies Unicode metadata.
+            // Only marker columns read it; the ASCII fold waits for a group with children.
+            for (const auto marker : kSsaEventMarkerColumns) {
+                const auto text = texts.find(marker);
+                if (text != texts.end() && std::ranges::any_of(text->second, ascii::isAlpha)) {
+                    textualKeys.emplace(marker);
                 }
             }
             group_.push_back(
@@ -158,8 +155,21 @@ namespace ssa::domain {
         }
         // Structural markers: a #1 parent and a remaining #2 child with the same
         // casefolded stem. A second owner or a related unnumbered tail is ambiguous.
+        // A group without children has no #2 child, so only marker events can come from it.
+        const bool hasChildren = group_.size() > 1;
+        for (std::size_t index = 0; hasChildren && index < group_.size(); ++index) {
+            auto& row = group_[index];
+            for (const auto& [key, text] : row.texts) {
+                if (!row.foldedTexts.contains(key)) {
+                    auto folded = text;
+                    std::ranges::transform(folded, folded.begin(), ascii::toLower);
+                    row.foldedTexts.emplace(key, std::move(folded));
+                }
+            }
+        }
         std::string owner;
-        for (const auto& [key, label] : group_.front().foldedTexts) {
+        const Texts noChildLabels;
+        for (const auto& [key, label] : hasChildren ? group_.front().foldedTexts : noChildLabels) {
             if (std::ranges::find(kSsaEventMarkerColumns, key) != kSsaEventMarkerColumns.end()) {
                 continue;
             }

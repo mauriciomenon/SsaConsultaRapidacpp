@@ -133,5 +133,10 @@ conversor usado uma vez so. Validacao: comparar SSA por SSA o banco antigo e o n
      linha de identidade), valores de origem 8.732 ms, conversao 5.074 ms, montagem das celulas 2.822 ms.
      O reaproveitamento deste passo so evita a conversao: no maximo ~5 s (3%). Decisao do dono pendente:
      trocar este passo pela otimizacao da captura de eventos (22% do total) ou seguir para o passo 3.
+   - 2026-11-10, opcao A (recomendada) iniciada: grupo de uma linha so (cada linha do relatorio principal)
+     nao tem filho #2, entao a captura deixou de dobrar o texto ASCII e de procurar marcador estrutural
+     nesses grupos; o teste de letra roda so nas 3 colunas marcadoras (as unicas que o leem). Resultado
+     identico por hash (eventos, ssa_table, valores de origem, observacoes, arquivos). Ganho de tempo NAO
+     medido: notebook na bateria (a base sozinha levou 298 s contra 169 s na tomada). Medir na tomada.
 3. Faixas de situacao no banco de consulta; tirar `ssa_source_values` dele.
 4. Releitura completa, comparacao SSA por SSA, instalacao do banco novo.
