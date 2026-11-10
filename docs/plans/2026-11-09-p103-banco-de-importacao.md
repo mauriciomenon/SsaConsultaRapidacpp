@@ -127,5 +127,11 @@ conversor usado uma vez so. Validacao: comparar SSA por SSA o banco antigo e o n
      "Banco de importacao"). A releitura leva o arquivo; configuracao de dados e
      `install-new-database.ps1` ainda nao (geracao diferente: registro recomeca).
 2. Pular o mapeamento das linhas repetidas. Medir.
+   - 2026-11-10, medido ANTES de codar (cronometro temporario por bloco do `SsaSpreadsheetMapper::map`,
+     Release, 297 planilhas, total 168 s, removido depois): captura de eventos 36.781 ms (texto de cada
+     celula, dobra Unicode e agrupamento; roda para TODA linha porque os grupos `#1`/`#2` dependem da
+     linha de identidade), valores de origem 8.732 ms, conversao 5.074 ms, montagem das celulas 2.822 ms.
+     O reaproveitamento deste passo so evita a conversao: no maximo ~5 s (3%). Decisao do dono pendente:
+     trocar este passo pela otimizacao da captura de eventos (22% do total) ou seguir para o passo 3.
 3. Faixas de situacao no banco de consulta; tirar `ssa_source_values` dele.
 4. Releitura completa, comparacao SSA por SSA, instalacao do banco novo.
