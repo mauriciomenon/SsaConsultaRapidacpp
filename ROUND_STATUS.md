@@ -1,5 +1,30 @@
 # Status Da Rodada
 
+## PR 10, P102 linha do tempo, P73e, P96, P104, P107-P109 e build sem cl localizado (branch `rev`) - 2026-11-09
+
+- Sincronizacao: `rev` em `47f26eb` ou depois, GitHub e GitLab iguais (conferido com `git ls-remote origin` e
+  `git ls-remote github` a cada push). Neste clone `origin` busca no GitLab e publica nos dois; `github` e o GitHub.
+- PR 10: 95 threads de review triadas, respondidas e resolvidas (0 abertas); 63 comentarios de topo (rate limit e
+  resumos velhos) recolhidos como OUTDATED. Correcoes `879c9b7`, `2389951`, `38e70d5`, `2399400`, `5e72852`,
+  `57b3265`; itens procedentes sem codigo viraram P105-P113.
+- Codigo do dia: P104 leitura do analytics nao cria o sidecar (`b41000e`); P96 erro de disco/permissao e banco
+  danificado (opcao B do dono) com mensagens proprias (`b41000e`, `8d30fa3`); P108 trava antes de apagar `ssas.db`
+  vazio (`30203a8`); P107 + P96-5 caixa de avisos no assistente e sidecar guardado como `.anterior-` (`85316dd`);
+  P73c tabela reposiciona no resize (`be9fcdc`); P102 aba "Linha do tempo" nos Detalhes (`321fb09`); P73e janela
+  destacada adotada pela aba ao vivo (`c9392a4`).
+- Build: `cl` em PT-BR fazia o ninja perder os headers (estouro de memoria no app de teste); o `CMakeLists.txt`
+  agora forca o ingles em qualquer forma de chamar o build e o app Debug manda falha do CRT para o stderr
+  (`8668d64`, CI verde nas 3 plataformas).
+- Docs: P94, P95 (86 colunas), P109 (`AGENTS.md`), decisoes do dono (P82 gravar tudo, P105 paridade Python, P106
+  mantido, D1 vira P111), planos `docs/plans/2026-11-09-p102-linha-do-tempo.md` e
+  `docs/plans/2026-11-09-p103-banco-de-importacao.md` (aprovado; 74% das linhas diarias chegam identicas; reaproveitar
+  o mapeamento, nao pular a linha).
+- Validado localmente: suite 387/387 (Debug), clang-format, qmlformat, qmllint, semgrep, cppcheck; foto do app real
+  com copia do banco operacional mostrando a aba Linha do tempo.
+- Externo: CI do PR verde em `321fb09`; runs de commits so de docs cancelados para liberar a fila.
+- NAO feito: P103 codigo (passo 1 e o proximo); P112 (bloqueado de fora); P113; P11 (no Mac, depois de tudo
+  redondo); P111 (depois do PR aprovado). No merge, nao perder os docs de controle.
+
 ## Correcoes P86/P88/P96-3/P99, CI, warnings e corte de testes (branch `rev`) - 2026-11-08 noite
 
 - Sincronizacao: push liberado pelo dono; `rev` em `7f2b0a8` no GitHub e no GitLab (conferido com `git ls-remote`).
