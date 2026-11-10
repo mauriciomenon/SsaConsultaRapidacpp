@@ -20,6 +20,7 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -355,6 +356,8 @@ namespace ssa::infra::importing {
                 if (stopToken.stop_requested()) {
                     return complete({false, "Configuracao de dados cancelada", {}, databasePath});
                 }
+                // What the user must read before the app opens (P107, P96 item 5).
+                std::vector<std::string> notices;
                 // Initial setup is all-or-nothing: the import runs in the private area, so a
                 // rejected workbook fails the setup and leaves the project tree untouched.
                 if (importsXlsx) {
@@ -362,6 +365,19 @@ namespace ssa::infra::importing {
                                                            columns);
                     ports::ImportExternalFilesRequest importRequest;
                     importRequest.files = request.xlsxFiles;
+                    // Warnings that do not block the setup (P88 invalid counts, folded repeats,
+                    // new SAM sectors) otherwise reach only the log (P107).
+                    std::mutex noticesMutex;
+                    importRequest.progress = [&notices,
+                                              &noticesMutex](const ports::WorkflowProgress& event) {
+                        if (event.level != ports::WorkflowProgressLevel::Warning) {
+                            return;
+                        }
+                        const std::scoped_lock lock(noticesMutex);
+                        notices.push_back(event.fileName.empty()
+                                              ? event.status
+                                              : event.fileName + ": " + event.status);
+                    };
                     const auto imported = workflow.importExternalFiles(importRequest, stopToken);
                     if (!imported.ok() ||
                         (imported.warning && !imported.informationalWarningOnly)) {
@@ -390,7 +406,20 @@ namespace ssa::infra::importing {
                 // next start of the app builds the analytics again.
                 const auto destinationSidecar =
                     sqlite::SqliteActivityAnalyticsProjection::sidecarPath(databasePath);
-                std::filesystem::remove(destinationSidecar);
+                // It may hold weekly history no rebuild recovers, or belong to a database
+                // created meanwhile (P96 item 5): kept aside and reported, the user decides.
+                if (std::filesystem::exists(destinationSidecar)) {
+                    auto keptSidecar = destinationSidecar;
+                    keptSidecar += ".anterior-" + QDateTime::currentDateTime()
+                                                      .toString(QStringLiteral("yyyyMMdd-HHmmss"))
+                                                      .toStdString();
+                    std::filesystem::rename(destinationSidecar, keptSidecar);
+                    notices.push_back(
+                        "O arquivo de analytics que ja estava na pasta foi guardado como " +
+                        qt::toUtf8(keptSidecar) +
+                        " (historico semanal preservado; apague-o ou "
+                        "restaure-o se for de outro banco).");
+                }
                 if (const auto stagedSidecar =
                         sqlite::SqliteActivityAnalyticsProjection::sidecarPath(stagedDatabasePath);
                     std::filesystem::exists(stagedSidecar)) {
@@ -405,6 +434,9 @@ namespace ssa::infra::importing {
                 std::vector<std::filesystem::path> movedCopies;
                 const auto failWithoutCopies = [&](ports::DataSetupResult result) {
                     removeMovedCopies(movedCopies, result.diagnostic);
+                    for (const auto& notice : notices) {
+                        result.message += "\n" + notice;
+                    }
                     return complete(std::move(result));
                 };
                 if (const auto moveError = moveInputCopies(filePublisher_, stagedInputDirectory,
@@ -438,8 +470,12 @@ namespace ssa::infra::importing {
                          databasePath});
                 }
 
-                return complete(
-                    {true, "Configuracao de dados concluida", keptDiagnostic, databasePath});
+                ports::DataSetupResult done{true, "Configuracao de dados concluida", keptDiagnostic,
+                                            databasePath};
+                for (const auto& notice : notices) {
+                    done.notice += (done.notice.empty() ? "" : "\n") + notice;
+                }
+                return complete(std::move(done));
             } catch (const std::exception& exception) {
                 return complete({false,
                                  stopToken.stop_requested() ? "Configuracao de dados cancelada"

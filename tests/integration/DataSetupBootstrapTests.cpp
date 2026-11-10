@@ -257,6 +257,39 @@ TEST_CASE("P108 DataSetupPort leaves an empty database alone while an import hol
     REQUIRE(std::filesystem::file_size(databasePath) == 0);
 }
 
+TEST_CASE("P96 DataSetupPort keeps an analytics file already in the folder and says where") {
+    const TemporaryDirectory temporary;
+    const auto projectRoot = temporary.path() / "selected-root";
+    const auto sidecar = projectRoot / "data" / "ssas.analytics.db";
+    std::filesystem::create_directories(sidecar.parent_path());
+    {
+        ssa::infra::sqlite::SqliteConnection history(
+            sidecar, ssa::infra::sqlite::SqliteOpenMode::ReadWriteCreate);
+        ssa::infra::sqlite::SqliteStatement create(history.handle(),
+                                                   "CREATE TABLE weekly (week TEXT)");
+        REQUIRE_FALSE(create.step());
+    }
+    ssa::infra::importing::DataSetupPort port(ssa::platform::publishFileExclusively);
+
+    const auto result = port.execute(
+        {.action = ssa::ports::DataSetupAction::CreateEmpty, .projectRoot = projectRoot});
+
+    INFO(result.diagnostic);
+    REQUIRE(result.ok);
+    std::vector<std::filesystem::path> kept;
+    for (const auto& entry : std::filesystem::directory_iterator(projectRoot / "data")) {
+        if (entry.path().filename().string().starts_with("ssas.analytics.db.anterior-")) {
+            kept.push_back(entry.path());
+        }
+    }
+    REQUIRE(kept.size() == 1);
+    REQUIRE(result.notice.find(kept.front().filename().string()) != std::string::npos);
+    ssa::infra::sqlite::SqliteConnection history(kept.front(),
+                                                 ssa::infra::sqlite::SqliteOpenMode::ReadOnly);
+    REQUIRE(scalarText(history.handle(),
+                       "SELECT COUNT(*) FROM sqlite_master WHERE name='weekly'") == "1");
+}
+
 TEST_CASE("DataSetupPort does not remove a destination folder named like the database") {
     const TemporaryDirectory temporary;
     const auto projectRoot = temporary.path() / "selected-root";
