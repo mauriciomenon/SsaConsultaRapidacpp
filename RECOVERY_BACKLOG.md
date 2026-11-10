@@ -2026,6 +2026,18 @@ Matriz completa de acertos, adicoes, erros e ordem de execucao:
   antes de criar/configurar o environment GitHub `release` com revisores
   obrigatorios. O YAML referencia esse environment, mas essa dependencia nao
   bloqueia publicacao ou CI no GitLab e Bitbucket. Ver `ROUND_STATUS.md`.
+- 2026-11-10 (dono aprovou a decisao): `dependency-review.yml` removido. O repositorio GitHub e
+  privado e sem GitHub Advanced Security; o job falhava sempre com "Dependency review is not
+  supported on this repository" (PR 10, run 42871579251) e o projeto nao tem manifesto de
+  pacotes (Catch2 vem pelo CMake). Socket e Snyk seguem no PR.
+- 2026-11-10, CodeQL no CI (decisao do dono pendente, nada mudado): `codeql.yml` roda em `push`
+  E `pull_request` (dois jobs iguais por push na `rev`) e em agenda semanal; os dois do push de
+  `dbea261` foram cancelados no limite de 60 min. A API responde "Code scanning is not enabled
+  for this repository" (HTTP 403): mesmo quando termina, o resultado nao aparece em lugar
+  nenhum. Sugestoes: A) so manual (`workflow_dispatch`) + agenda semanal, SARIF salvo como
+  artifact do run (`upload: never`), e CodeQL local (`AGENTS.md`) na fronteira de cada plano e
+  antes do merge; B) so no PR aberto/reaberto/pronto para revisao, sem `push`, tambem com SARIF
+  como artifact; C) habilitar code scanning (repositorio publico ou GHAS pago).
 
 ## Build e desempenho v0.9.16
 
