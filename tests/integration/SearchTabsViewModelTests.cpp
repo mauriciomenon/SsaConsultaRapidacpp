@@ -88,6 +88,50 @@ namespace {
         std::shared_ptr<QueryGate> gate_;
     };
 
+    // Details of any SSA, held until the gate opens; ignores cancellation like GatedBrowse.
+    class GatedDetails final : public ssa::ports::ISsaBrowsePort {
+      public:
+        explicit GatedDetails(std::shared_ptr<QueryGate> gate)
+            : query_(std::make_shared<FakeRepository>()), gate_(std::move(gate)) {}
+
+        ssa::domain::SsaPageResult page(const ssa::domain::SsaPageRequest& request,
+                                        std::stop_token token) const override {
+            return query_.page(request, token);
+        }
+        std::size_t count(const ssa::domain::SsaPageRequest& request,
+                          std::stop_token token) const override {
+            return query_.count(request, token);
+        }
+        std::optional<ssa::domain::SsaRecord> details(const ssa::domain::SsaNumber& number,
+                                                      std::stop_token) const override {
+            std::unique_lock lock(gate_->mutex);
+            gate_->started.push_back("details");
+            gate_->ready.notify_all();
+            gate_->ready.wait(lock, [this] { return gate_->released; });
+            return ssa::domain::SsaRecord{{{"numero_ssa", number.value()}}};
+        }
+        std::vector<ssa::domain::SsaDerivadaEntry>
+        derivadasDiretas(const ssa::domain::SsaNumber&, std::stop_token) const override {
+            return {};
+        }
+        std::vector<std::string> distinctValues(const ssa::domain::DistinctValuesRequest& request,
+                                                std::stop_token token) const override {
+            return query_.distinctValues(request, token);
+        }
+        std::size_t maxValueLength(std::string_view column, std::stop_token token) const override {
+            return query_.maxValueLength(column, token);
+        }
+        ssa::ports::SsaReadResult readAll(const ssa::domain::SsaPageRequest& request,
+                                          ssa::ports::SsaRecordConsumer consume,
+                                          std::stop_token token) const override {
+            return query_.readAll(request, std::move(consume), token);
+        }
+
+      private:
+        ssa::query::SsaQueryService query_;
+        std::shared_ptr<QueryGate> gate_;
+    };
+
     class CapturingSnapshot final : public ssa::ports::IFrozenSearchPort {
       public:
         ssa::ports::FrozenSearchSnapshot capture(const ssa::domain::SsaPageRequest& request,
@@ -363,6 +407,29 @@ class SearchTabsViewModelTests final : public QObject {
         emit model.dataSetup()->replacementStarted();
         QCOMPARE(model.tabs()->entries().size(), 1);
         QCOMPARE(model.tabs()->activeIndex(), 0);
+    }
+
+    void detached_details_keep_loading_and_stay_tracked_after_their_tab_closes() {
+        auto gate = std::make_shared<QueryGate>();
+        const auto releaseQueries = qScopeGuard([gate] { gate->release(); });
+        Fixture fixture;
+        fixture.snapshots->detailsPort = std::make_shared<GatedDetails>(gate);
+        fixture.live.load();
+        QTRY_VERIFY(fixture.tabs.canFreeze());
+        fixture.tabs.freeze();
+        QTRY_COMPARE(fixture.tabs.entries().size(), 2);
+        QObject window;
+        auto* detached = fixture.tabs.activeBrowse()->createDetailsWindowModel(
+            QStringLiteral("202600001"), &window);
+        QTRY_VERIFY(gate->hasStarted("details"));
+
+        fixture.tabs.close(1);
+
+        // P73(e): the live tab now owns the window's load instead of cancelling it.
+        QVERIFY(fixture.live.backgroundWorkRunning());
+        gate->release();
+        QTRY_COMPARE(detached->selectedSsaNumber(), QStringLiteral("202600001"));
+        QTRY_VERIFY(!fixture.live.backgroundWorkRunning());
     }
 
     void saved_columns_without_the_ssa_number_still_show_it_first() {
