@@ -59,6 +59,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Janela de detalhes destacada de uma aba congelada continua carregando quando a aba fecha, e
+  segue no "cancelar tudo" e na espera do encerramento.
 - Configuracao de dados: avisos do import das planilhas (contagem invalida, SSA repetida,
   setor novo) aparecem na caixa "Dados configurados com avisos" antes de o app abrir.
 - Configuracao de dados: um `ssas.analytics.db` que ja estava na pasta e guardado como
