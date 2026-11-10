@@ -201,6 +201,14 @@ namespace ssa::presentation {
     DetailsViewModel* BrowseViewModel::createDetailsWindowModel(const QString& ssaNumber,
                                                                 QObject* parent) {
         auto* model = new DetailsViewModel(detailsPort_, parent);
+        trackDetachedDetails(model);
+        if (!ssaNumber.trimmed().isEmpty()) {
+            model->requestLoadBySsaNumber(ssaNumber);
+        }
+        return model;
+    }
+
+    void BrowseViewModel::trackDetachedDetails(DetailsViewModel* model) {
         detachedDetails_.emplace_back(model);
         connect(model, &DetailsViewModel::activeOperationsChanged, this,
                 &BrowseViewModel::backgroundActivityChanged);
@@ -210,10 +218,20 @@ namespace ssa::presentation {
             });
             emit backgroundActivityChanged();
         });
-        if (!ssaNumber.trimmed().isEmpty()) {
-            model->requestLoadBySsaNumber(ssaNumber);
+    }
+
+    // P73(e): a detached details window outlives the tab it came from; its owner becomes this
+    // view model, so cancel-all, the activity indicator and shutdown still see its queries.
+    void BrowseViewModel::adoptDetachedDetailsFrom(BrowseViewModel& other) {
+        auto adopted = std::move(other.detachedDetails_);
+        other.detachedDetails_.clear();
+        for (const auto& details : adopted) {
+            if (details) {
+                disconnect(details.data(), nullptr, &other, nullptr);
+                trackDetachedDetails(details.data());
+            }
         }
-        return model;
+        emit backgroundActivityChanged();
     }
 
     void BrowseViewModel::applyPreferences(const ports::UserPreferencesSnapshot& snapshot) {

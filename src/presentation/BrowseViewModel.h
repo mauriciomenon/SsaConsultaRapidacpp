@@ -85,6 +85,8 @@ namespace ssa::presentation {
         void invalidateDataSource();
         [[nodiscard]] bool backgroundWorkRunning() const;
         void cancelBackgroundWork();
+        // Takes over the detached details windows of a tab that is closing (P73e).
+        void adoptDetachedDetailsFrom(BrowseViewModel& other);
 
       signals:
         void pageChanged();
@@ -113,6 +115,7 @@ namespace ssa::presentation {
         void cancelCurrentRequest();
 
       private:
+        void trackDetachedDetails(DetailsViewModel* model);
         void invalidateTableHeaders() const;
         void rebuildTableHeaders() const;
 

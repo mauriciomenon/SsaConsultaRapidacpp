@@ -163,6 +163,8 @@ namespace ssa::presentation {
         tabs_.erase(tabs_.begin() + index - 1);
         emit entriesChanged();
         emit changed();
+        // A detached details window keeps loading: it already reads the live port (P73e).
+        liveBrowse_.adoptDetachedDetailsFrom(closed->browse);
         closed->browse.cancelBackgroundWork();
     }
 
@@ -175,8 +177,10 @@ namespace ssa::presentation {
         tabs_.clear();
         emit entriesChanged();
         emit changed();
+        // Shutdown and a database switch cancel everything; the windows stay tracked (P73e).
         for (const auto& tab : closed) {
             tab->browse.cancelBackgroundWork();
+            liveBrowse_.adoptDetachedDetailsFrom(tab->browse);
         }
     }
 
