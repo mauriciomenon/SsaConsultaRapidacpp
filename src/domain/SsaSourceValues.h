@@ -52,6 +52,15 @@ namespace ssa::domain {
         bool operator==(const SsaSourceFile&) const = default;
     };
 
+    // One accepted row (P103): its SSA and the digest of the header and every cell as they
+    // arrived. Equal rows under the same header have the same fingerprint.
+    struct SsaSourceRow {
+        std::string numeroSsa;
+        std::string fingerprint;
+
+        bool operator==(const SsaSourceRow&) const = default;
+    };
+
     // Values read from accepted spreadsheets, one entry per distinct value with its first and
     // last occurrence. Only minima and maxima of a total order are kept, so the result does not
     // depend on the order, the grouping or the repetition of the inputs.
@@ -61,10 +70,12 @@ namespace ssa::domain {
 
         void add(SsaSourceValueKey key, const SsaSourceOccurrence& at);
         void addFile(SsaSourceFile file);
+        void addRow(const SsaSourceOccurrence& at, SsaSourceRow row);
         void merge(const SsaSourceValueSet& other);
 
         [[nodiscard]] const std::map<SsaSourceValueKey, SsaSourceSpan>& values() const;
         [[nodiscard]] const std::map<FileKey, SsaSourceFile>& files() const;
+        [[nodiscard]] const std::map<SsaSourceOccurrence, SsaSourceRow>& rows() const;
         [[nodiscard]] bool empty() const;
 
       private:
@@ -72,6 +83,7 @@ namespace ssa::domain {
 
         std::map<SsaSourceValueKey, SsaSourceSpan> values_;
         std::map<FileKey, SsaSourceFile> files_;
+        std::map<SsaSourceOccurrence, SsaSourceRow> rows_;
     };
 
 } // namespace ssa::domain

@@ -6,8 +6,10 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <array>
+#include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 TEST_CASE("a sheet with no SSA number column is not recognized instead of rejected as incomplete") {
     using namespace ssa::infra::importing;
@@ -385,4 +387,49 @@ TEST_CASE("P88 SSA spreadsheet mapper stores an invalid integer count empty and 
                                                                  text + "'"));
         }
     }
+}
+
+// P103: the row fingerprint identifies the row content under its header, whatever the file.
+TEST_CASE("P103 row fingerprint depends only on the header and the cells", "[P103]") {
+    using namespace ssa::infra::importing;
+    const auto fingerprints = [](const std::vector<std::string>& header,
+                                 const std::vector<std::vector<std::string>>& rows,
+                                 const std::string& sha, const std::string& timestamp) {
+        SpreadsheetTable table;
+        table.sheetName = "Sheet1";
+        table.headerRow = header;
+        table.rows = rows;
+        SsaSpreadsheetMapper::FileMetadata metadata;
+        metadata.sourceFilename = sha + ".xlsx";
+        metadata.sourceTimestamp = timestamp;
+        metadata.contentSha256 = sha;
+        ssa::domain::SsaSourceValueSet values;
+        static_cast<void>(SsaSpreadsheetMapper::map(table, metadata, {}, {}, nullptr, &values));
+        std::vector<std::pair<std::string, std::string>> result;
+        for (const auto& [at, row] : values.rows()) {
+            result.emplace_back(row.numeroSsa, row.fingerprint);
+        }
+        return result;
+    };
+    const std::vector<std::string> header{"numero_ssa", "descricao_ssa", "data_cadastro", "Obs"};
+    const std::vector<std::vector<std::string>> rows{{"202600001", "A", "2026-07-14", "x"},
+                                                     {"202600002", "B", "2026-07-14", ""},
+                                                     {"invalid", "C", "2026-07-14", ""}};
+    const auto day1 = fingerprints(header, rows, "aa", "2026-07-14 08:00:00");
+    REQUIRE(day1.size() == 2); // the invalid number is not an accepted row
+    REQUIRE(day1[0].first == "202600001");
+    REQUIRE(day1[0].second.size() == 40); // Blake2b-160 in hex
+    REQUIRE(day1[0].second != day1[1].second);
+    REQUIRE(fingerprints(header, rows, "bb", "2026-07-15 08:00:00") == day1);
+
+    auto changed = rows;
+    changed[1][3] = " ";
+    const auto day2 = fingerprints(header, changed, "cc", "2026-07-16 08:00:00");
+    REQUIRE(day2[0] == day1[0]);
+    REQUIRE(day2[1].second != day1[1].second);
+
+    auto renamed = header;
+    renamed[3] = "Observacao";
+    const auto otherHeader = fingerprints(renamed, rows, "dd", "2026-07-17 08:00:00");
+    REQUIRE(otherHeader[0].second != day1[0].second);
 }

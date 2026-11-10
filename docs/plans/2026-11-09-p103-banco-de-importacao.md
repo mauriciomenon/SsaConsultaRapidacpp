@@ -118,6 +118,14 @@ conversor usado uma vez so. Validacao: comparar SSA por SSA o banco antigo e o n
 
 1. Banco de importacao + impressao digital por linha + "vista de novo" (sem mudar o banco de
    consulta). Medir tempo e memoria no subconjunto.
+   - 2026-11-10, implementado no working tree (falta a medicao): a impressao digital nasce em
+     `captureSourceRow` do `SsaSpreadsheetMapper`, que ja recebe as celulas brutas de cada linha
+     aceita; por isso a funcao publica de layout do cabecalho nao foi necessaria nesta etapa (o
+     passo 2 a cria se o reaproveitamento precisar da impressao antes do mapeamento). Tabelas:
+     `import_files`, `import_row_versions`, `import_row_sightings`, `import_meta` e
+     `ssa_import_link` no banco de consulta (contrato em `docs/contracts/sqlite-schema.md`,
+     "Banco de importacao"). A releitura leva o arquivo; configuracao de dados e
+     `install-new-database.ps1` ainda nao (geracao diferente: registro recomeca).
 2. Pular o mapeamento das linhas repetidas. Medir.
 3. Faixas de situacao no banco de consulta; tirar `ssa_source_values` dele.
 4. Releitura completa, comparacao SSA por SSA, instalacao do banco novo.

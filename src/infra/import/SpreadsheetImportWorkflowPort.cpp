@@ -12,6 +12,7 @@
 #include "infra/sqlite/SqliteDatabaseBackup.h"
 #include "infra/sqlite/SqliteDatabaseWriteLock.h"
 #include "infra/sqlite/SqliteDerivadasSync.h"
+#include "infra/sqlite/SqliteImportRegistry.h"
 #include "infra/sqlite/SqliteProgressHandler.h"
 #include "infra/sqlite/SqliteRescanChangeClassifier.h"
 #include "ports/OperationError.h"
@@ -375,62 +376,87 @@ namespace ssa::infra::importing {
             const sqlite::SqliteBackupMessages messages{
                 safeMessage, operation,
                 publication ? "sqlite backup publication init" : "sqlite backup copy init"};
-            // The analytics sidecar travels with its database, ahead of it: when the sidecar
-            // cannot be published the database stays untouched. A source without one has no
-            // analytics to carry.
-            const auto sidecar = sqlite::SqliteActivityAnalyticsProjection::sidecarPath(source);
-            const auto destinationSidecar =
-                sqlite::SqliteActivityAnalyticsProjection::sidecarPath(destination);
-            const bool carriesSidecar = std::filesystem::exists(sidecar);
-            // P64: when the database then fails to publish, the new sidecar must not stay beside
-            // the old database. The published sidecar is kept aside and put back.
-            auto previousSidecar = destinationSidecar;
-            previousSidecar += ".before-publication";
-            const bool keepPrevious =
-                publication && carriesSidecar && std::filesystem::exists(destinationSidecar);
-            const auto dropPrevious = [&previousSidecar] {
+            // The sidecars (analytics, and the import database of P103) travel with their
+            // database, ahead of it: when one cannot be published the database stays untouched.
+            // A source without one has none to carry.
+            struct CarriedSidecar {
+                std::filesystem::path source;
+                std::filesystem::path destination;
+                std::filesystem::path previous;
+                bool keepPrevious = false;
+            };
+            std::vector<CarriedSidecar> sidecars;
+            for (const auto sidecarPath : {&sqlite::SqliteActivityAnalyticsProjection::sidecarPath,
+                                           &sqlite::SqliteImportRegistry::sidecarPath}) {
+                auto sidecar = sidecarPath(source);
+                if (!std::filesystem::exists(sidecar)) {
+                    continue;
+                }
+                auto destinationSidecar = sidecarPath(destination);
+                // P64: when the database then fails to publish, the new sidecar must not stay
+                // beside the old database. The published sidecar is kept aside and put back.
+                auto previousSidecar = destinationSidecar;
+                previousSidecar += ".before-publication";
+                const bool keepPrevious =
+                    publication && std::filesystem::exists(destinationSidecar);
+                sidecars.push_back({std::move(sidecar), std::move(destinationSidecar),
+                                    std::move(previousSidecar), keepPrevious});
+            }
+            const auto dropPrevious = [](const CarriedSidecar& sidecar) {
                 std::error_code error;
-                std::filesystem::remove(previousSidecar, error);
+                std::filesystem::remove(sidecar.previous, error);
                 if (error) {
-                    qWarning().noquote() << "analytics sidecar backup not removed:"
-                                         << QString::fromStdString(error.message());
+                    qWarning().noquote()
+                        << "sidecar backup not removed:" << QString::fromStdString(error.message());
                 }
             };
-            if (keepPrevious) {
-                dropPrevious(); // left by a run that crashed during its publication
-                sqlite::backupSqliteDatabase(destinationSidecar, previousSidecar, stopToken,
-                                             busyWait, messages);
-            }
-            if (carriesSidecar) {
-                sqlite::backupSqliteDatabase(sidecar, destinationSidecar, stopToken, busyWait,
-                                             messages);
-            }
-            try {
-                sqlite::backupSqliteDatabase(source, destination, stopToken, busyWait, messages,
-                                             publication ? snapshotLocked : nullptr);
-            } catch (...) {
-                if (publication && carriesSidecar) {
+            // Undoes the publication of every sidecar carried so far; not cancelable: the run
+            // is already failing or canceled.
+            const auto restorePublished = [&](const std::size_t carried) {
+                for (std::size_t index = 0; index < carried; ++index) {
+                    const auto& sidecar = sidecars[index];
                     try {
-                        if (keepPrevious) {
-                            // Not cancelable: the run is already failing or canceled.
-                            sqlite::backupSqliteDatabase(previousSidecar, destinationSidecar, {},
+                        if (sidecar.keepPrevious) {
+                            sqlite::backupSqliteDatabase(sidecar.previous, sidecar.destination, {},
                                                          busyWait, messages);
                         } else {
-                            std::filesystem::remove(destinationSidecar);
+                            std::filesystem::remove(sidecar.destination);
                         }
                     } catch (const std::exception& error) {
                         qCritical().noquote()
-                            << "analytics sidecar not restored after a failed publication:"
-                            << error.what();
+                            << "sidecar not restored after a failed publication:" << error.what();
                     }
                 }
-                if (keepPrevious) {
-                    dropPrevious();
+            };
+            std::size_t carried = 0;
+            try {
+                for (const auto& sidecar : sidecars) {
+                    if (sidecar.keepPrevious) {
+                        dropPrevious(sidecar); // left by a run that crashed during publication
+                        sqlite::backupSqliteDatabase(sidecar.destination, sidecar.previous,
+                                                     stopToken, busyWait, messages);
+                    }
+                    ++carried; // from here a failed copy leaves this destination to restore
+                    sqlite::backupSqliteDatabase(sidecar.source, sidecar.destination, stopToken,
+                                                 busyWait, messages);
+                }
+                sqlite::backupSqliteDatabase(source, destination, stopToken, busyWait, messages,
+                                             publication ? snapshotLocked : nullptr);
+            } catch (...) {
+                if (publication) {
+                    restorePublished(carried);
+                }
+                for (const auto& sidecar : sidecars) {
+                    if (sidecar.keepPrevious) {
+                        dropPrevious(sidecar);
+                    }
                 }
                 throw;
             }
-            if (keepPrevious) {
-                dropPrevious();
+            for (const auto& sidecar : sidecars) {
+                if (sidecar.keepPrevious) {
+                    dropPrevious(sidecar);
+                }
             }
         }
 

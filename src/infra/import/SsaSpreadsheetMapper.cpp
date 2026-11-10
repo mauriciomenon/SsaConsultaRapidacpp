@@ -10,10 +10,12 @@
 #include "ports/OperationError.h"
 #include "qt/FilesystemPath.h"
 
+#include <QCryptographicHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <QString>
+#include <QtEndian>
 
 #include <algorithm>
 #include <array>
@@ -437,14 +439,34 @@ namespace ssa::infra::importing {
             return keys;
         }
 
+        // Length-prefixed, so ("a","bc") and ("ab","c") never collide.
+        void addDigestField(QCryptographicHash& hash, const std::string_view text) {
+            const auto size = qToLittleEndian(static_cast<quint64>(text.size()));
+            hash.addData(QByteArrayView{reinterpret_cast<const char*>(&size), sizeof size});
+            hash.addData(QByteArrayView{text.data(), static_cast<qsizetype>(text.size())});
+        }
+
+        // Identifies the header of a sheet inside every row fingerprint (P103).
+        std::string headerDigest(const std::vector<std::string>& header) {
+            QCryptographicHash hash(QCryptographicHash::Blake2b_160);
+            for (const auto& text : header) {
+                addDigestField(hash, text);
+            }
+            return hash.result().toStdString();
+        }
+
         // Every header position of one accepted row (an empty cell is kept as ''). A cell
         // beyond the header or under an empty header has no column to be empty in: it is kept
-        // by position only when it holds text (spaces included).
+        // by position only when it holds text (spaces included). The row fingerprint digests
+        // the header and exactly the cells kept here, with their positions.
         void captureSourceRow(domain::SsaSourceValueSet& values,
                               const std::vector<SourceColumn>& columns,
                               const std::vector<std::string>& columnKeys,
+                              const std::string& sheetHeaderDigest,
                               const std::vector<std::string>& cells, const std::string& number,
                               const domain::SsaSourceOccurrence& at) {
+            QCryptographicHash fingerprint(QCryptographicHash::Blake2b_160);
+            addDigestField(fingerprint, sheetHeaderDigest);
             const SourceColumn noHeader;
             const auto width = (std::max)(columns.size(), cells.size());
             for (std::size_t index = 0; index < width; ++index) {
@@ -454,6 +476,8 @@ namespace ssa::infra::importing {
                 if (!labeled && value.empty()) {
                     continue;
                 }
+                addDigestField(fingerprint, std::to_string(index));
+                addDigestField(fingerprint, value);
                 values.add(
                     {.numeroSsa = number,
                      .columnKey = index < columnKeys.size() ? columnKeys[index] : std::string{},
@@ -464,6 +488,8 @@ namespace ssa::infra::importing {
                      .value = value},
                     at);
             }
+            values.addRow(at, {.numeroSsa = number,
+                               .fingerprint = fingerprint.result().toHex().toStdString()});
         }
 
         // The cell as it arrived: the raw scalar spelling when the reader kept it.
@@ -504,13 +530,14 @@ namespace ssa::infra::importing {
         registerSourceSheet(sourceValues, table, header, metadata);
         const auto columns = sourceColumns(header);
         const auto keys = sourceKeys(columns, {});
+        const auto digest = headerDigest(header);
         for (std::size_t row = headerIndex + 1; row < table.rows.size(); ++row) {
             const auto number = domain::SsaImportPolicy::normalizeNumber(
                 numberColumn < table.rows[row].size() ? table.rows[row][numberColumn] : "");
             if (number.empty()) {
                 continue;
             }
-            captureSourceRow(sourceValues, columns, keys, rawRowTexts(table, row), number,
+            captureSourceRow(sourceValues, columns, keys, digest, rawRowTexts(table, row), number,
                              {.timestamp = metadata.sourceTimestamp,
                               .file = metadata.contentSha256,
                               .sheet = table.sheetName,
@@ -621,9 +648,11 @@ namespace ssa::infra::importing {
         const bool capturesEvents = events != nullptr;
         std::vector<SourceColumn> sourceHeaderColumns;
         std::vector<std::string> sourceColumnKeys;
+        std::string sourceHeaderDigest;
         if (sourceValues != nullptr) {
             registerSourceSheet(*sourceValues, table, header, metadata);
             sourceHeaderColumns = sourceColumns(header);
+            sourceHeaderDigest = headerDigest(header);
             sourceColumnKeys.resize(header.size());
             for (const auto& [columnIndex, columnKey] : columnMap.columns) {
                 if (columnIndex < sourceColumnKeys.size()) {
@@ -835,8 +864,8 @@ namespace ssa::infra::importing {
             }
             retainOriginalValues(row, raw);
             if (sourceValues != nullptr) {
-                captureSourceRow(*sourceValues, sourceHeaderColumns, sourceColumnKeys, sourceCells,
-                                 valueFor(row, "numero_ssa"),
+                captureSourceRow(*sourceValues, sourceHeaderColumns, sourceColumnKeys,
+                                 sourceHeaderDigest, sourceCells, valueFor(row, "numero_ssa"),
                                  {.timestamp = metadata.sourceTimestamp,
                                   .file = metadata.contentSha256,
                                   .sheet = table.sheetName,

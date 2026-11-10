@@ -12,6 +12,7 @@
 #include "infra/sqlite/SqliteActivityAnalyticsProjection.h"
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteDerivedCountSummary.h"
+#include "infra/sqlite/SqliteImportRegistry.h"
 #include "infra/sqlite/SqliteProgressHandler.h"
 #include "infra/sqlite/SqliteSsaEventRecordWriter.h"
 #include "infra/sqlite/SqliteSsaSourceValueWriter.h"
@@ -826,6 +827,7 @@ namespace ssa::infra::sqlite {
               columns(configuredColumns), tableName(std::move(tableName)) {
             auto* db = connection.handle();
             SqliteActivityAnalyticsProjection::attachSidecar(db, busy.cancellationObserved());
+            SqliteImportRegistry::attach(db, busy.cancellationObserved());
             transaction = std::make_unique<SqliteWriteTransaction>(db, busy.cancellationObserved());
             try {
                 std::erase_if(columns, [](const domain::ColumnDef& column) {
@@ -852,6 +854,8 @@ namespace ssa::infra::sqlite {
                     }
                 }
                 bootstrapSchema(db, this->tableName, columns, busy.cancellationObserved());
+                importGeneration =
+                    SqliteImportRegistry::prepare(db, replaceAll, busy.cancellationObserved());
                 if (replaceAll || normalizedExistingRows) {
                     if (replaceAll) {
                         dropLegacyDirtyCanonicalIndexes(db, this->tableName,
@@ -1296,6 +1300,7 @@ namespace ssa::infra::sqlite {
         }
 
         std::unordered_map<std::string, RowCategory> seenImportedNumbers;
+        std::string importGeneration; // P103: stamped on main and the import database
         importing::SsaImportWriteSummary summary;
         std::optional<FileScopeState> fileScope;
         State state = State::Active;
@@ -1336,6 +1341,9 @@ namespace ssa::infra::sqlite {
         }
         persistSsaSourceValues(storage_->connection.handle(), values, storage_->stopToken,
                                storage_->busy.cancellationObserved());
+        SqliteImportRegistry::persist(storage_->connection.handle(), values,
+                                      storage_->importGeneration, storage_->stopToken,
+                                      storage_->busy.cancellationObserved());
     }
 
     void SqliteSsaImportWriter::WriteSession::beginFile() {

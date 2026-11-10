@@ -242,6 +242,7 @@ add_library(
   src/infra/sqlite/SqliteSsaEventRecordWriter.cpp
   src/infra/sqlite/SqliteSsaTimelinePort.cpp
   src/infra/sqlite/SqliteSsaSourceValueWriter.cpp
+  src/infra/sqlite/SqliteImportRegistry.cpp
   src/infra/sqlite/SqliteSsaImportWriter.cpp
   src/infra/sqlite/SqliteSsaRepository.cpp
   src/infra/sqlite/SqliteFrozenSearchPort.cpp

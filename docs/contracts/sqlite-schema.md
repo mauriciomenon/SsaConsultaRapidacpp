@@ -120,6 +120,37 @@ a mesma situacao. Cada transicao fica entre o ultimo dia do estado anterior e o 
 novo; a hora exata, o responsavel e o grupo de acesso de cada passo (Historico de Alteracoes do
 SAM) nao vem nas planilhas.
 
+## Banco de importacao
+
+Desde 2026-11-10 (P103 passo 1, `docs/plans/2026-11-09-p103-banco-de-importacao.md`) a
+importacao registra cada linha aceita por impressao digital num arquivo proprio,
+`<pasta>/<nome>.import.db` (ex. `data/ssas.import.db`), anexado como `import_db` so na sessao de
+escrita (`src/infra/sqlite/SqliteImportRegistry.cpp`). O app nunca le este arquivo; o banco de
+consulta nao muda nesta etapa (`ssa_source_values` e `ssa_situacao_observations` continuam).
+
+- Impressao digital: Blake2b-160 em hex do cabecalho da aba e das mesmas celulas que entram em
+  `ssa_source_values` (com a posicao), cada texto com o tamanho na frente. Mesma linha sob o
+  mesmo cabecalho tem a mesma impressao em qualquer arquivo ou data; sem tolerancia a ponto ou
+  espaco. Captura: `SsaSpreadsheetMapper` (relatorio principal e relatorio da API do SAM).
+- `import_files` - uma linha por (conteudo, aba, data do arquivo), `file_id` numerico, menor
+  nome visto (mesma regra de `ssa_source_files`).
+- `import_row_versions` - uma linha por (SSA, impressao digital): conteudo novo vira versao
+  nova; conteudo ja visto (inclusive volta a um anterior) reaproveita a versao.
+- `import_row_sightings` - uma linha por (`file_id`, linha do Excel) com a versao vista nela:
+  linha igual a anterior so acrescenta esta "vista de novo".
+- Geracao: a cada gravacao um identificador novo vai para `import_meta` (no arquivo de
+  importacao) e para `ssa_import_link` (unica tabela nova no banco de consulta, uma linha). Na
+  abertura da sessao de escrita, geracoes diferentes (banco trocado, restaurado de backup ou
+  configurado de outra pasta) ou rescan completo esvaziam o arquivo de importacao: ele se
+  refaz das planilhas.
+- Gravado no mesmo savepoint do arquivo que `ssa_source_values`: planilha rejeitada ou
+  importacao desfeita nao deixam nada. Com rollback journal (o padrao) os dois arquivos
+  confirmam juntos.
+- Rescan: o arquivo viaja com o banco como o de analytics (copia de trabalho e publicacao, com
+  o anterior posto de volta se a publicacao do banco falhar). Configuracao de dados e
+  `scripts/install-new-database.ps1` nao o levam ainda: sem ele a geracao nao bate e a proxima
+  importacao comeca um registro novo.
+
 ## API de referencia
 
 ```cpp
