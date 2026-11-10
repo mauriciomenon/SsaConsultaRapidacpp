@@ -1,9 +1,23 @@
 cmake_minimum_required(VERSION 3.24)
 
+# cl prints its /showIncludes notes in the Visual Studio UI language, and ninja records header
+# dependencies only for the prefix detected at configure time. A localized cl (PT-BR) on any
+# build path skipped every header change (stale objects, heap corruption 2026-11-09, P45), so
+# detection and every compile run in English whatever shell starts the build.
+if(WIN32)
+  set(ENV{VSLANG} 1033)
+endif()
+
 project(
   SSAConsultaRapidaCpp
   VERSION 0.9.98
   LANGUAGES CXX)
+
+if(MSVC
+   AND CMAKE_GENERATOR MATCHES "Ninja"
+   AND NOT CMAKE_CXX_COMPILER_LAUNCHER)
+  set(CMAKE_CXX_COMPILER_LAUNCHER "${CMAKE_COMMAND}" -E env VSLANG=1033)
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
