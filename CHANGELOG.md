@@ -55,6 +55,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Configuracao de dados: avisos do import das planilhas (contagem invalida, SSA repetida,
+  setor novo) aparecem na caixa "Dados configurados com avisos" antes de o app abrir.
+- Configuracao de dados: um `ssas.analytics.db` que ja estava na pasta e guardado como
+  `ssas.analytics.db.anterior-<data-hora>`, e nao apagado; o aviso diz onde ele ficou.
 - Configuracao de dados nao apaga mais um `ssas.db` vazio que um import da CLI esta criando:
   responde "O banco esta em uso por outro programa".
 - Trocar ou importar um banco danificado por dentro mostra "O banco esta danificado (a
