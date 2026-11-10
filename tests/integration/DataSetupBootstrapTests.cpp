@@ -379,6 +379,38 @@ TEST_CASE("DataSetupPort carries the source analytics sidecar with the database"
     REQUIRE(std::filesystem::is_regular_file(destination));
 }
 
+TEST_CASE("P103 DataSetupPort carries the import registry and replaces a leftover one") {
+    const TemporaryDirectory temporary;
+    const auto source = temporary.path() / "source.db";
+    const auto projectRoot = temporary.path() / "selected-root";
+    ssa::infra::sqlite::SqliteSsaImportWriter::createEmpty(
+        source, ssa::domain::ColumnCatalog::schemaColumns());
+    insertSsa(source, "202600001");
+    const auto writeRegistry = [](const std::filesystem::path& path, const std::string_view tag) {
+        ssa::infra::sqlite::SqliteConnection registry(
+            path, ssa::infra::sqlite::SqliteOpenMode::ReadWriteCreate);
+        ssa::infra::sqlite::executeSqlScript(registry.handle(),
+                                             "CREATE TABLE import_meta (generation TEXT); "
+                                             "INSERT INTO import_meta VALUES ('" +
+                                                 std::string{tag} + "');");
+    };
+    writeRegistry(temporary.path() / "source.import.db", "source");
+    std::filesystem::create_directories(projectRoot / "data");
+    writeRegistry(projectRoot / "data" / "ssas.import.db", "leftover");
+    ssa::infra::importing::DataSetupPort port(ssa::platform::publishFileExclusively);
+
+    const auto result = port.execute({.action = ssa::ports::DataSetupAction::ImportDatabase,
+                                      .projectRoot = projectRoot,
+                                      .sourceDatabase = source});
+
+    INFO(result.message << " | " << result.diagnostic);
+    REQUIRE(result.ok);
+    ssa::infra::sqlite::SqliteConnection carried(projectRoot / "data" / "ssas.import.db",
+                                                 ssa::infra::sqlite::SqliteOpenMode::ReadOnly);
+    REQUIRE(scalarText(carried.handle(), "SELECT generation FROM import_meta") == "source");
+    REQUIRE(std::filesystem::is_regular_file(projectRoot / "data" / "ssas.db"));
+}
+
 TEST_CASE("DataSetupPort copies committed rows still in the source WAL") {
     const TemporaryDirectory temporary;
     const auto source = temporary.path() / "source.db";

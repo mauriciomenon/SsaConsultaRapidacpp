@@ -150,6 +150,13 @@ consulta nao muda nesta etapa (`ssa_source_values` e `ssa_situacao_observations`
   o anterior posto de volta se a publicacao do banco falhar). Configuracao de dados e
   `scripts/install-new-database.ps1` nao o levam ainda: sem ele a geracao nao bate e a proxima
   importacao comeca um registro novo.
+- Atualizado 2026-11-10: a configuracao de dados por copia de banco leva o `.import.db` da
+  origem (se houver) e substitui um que tenha sobrado na pasta de destino (ele se refaz das
+  planilhas). A configuracao por planilhas ainda NAO publica o seu: o teste "initial data setup
+  publishes the database with its processed workbooks" fixa a pasta com `ssas.analytics.db` e
+  `ssas.db`; decisao do dono pendente. `scripts/install-new-database.ps1` leva o
+  `ssas.import.db` quando a pasta nova tem um: confere `quick_check` e se a geracao bate com
+  `ssa_import_link` do `ssas.db` novo, e guarda o atual como `.bak-<data>` como os outros.
 
 ## API de referencia
 

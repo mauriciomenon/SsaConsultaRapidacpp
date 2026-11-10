@@ -8,6 +8,7 @@
 #include "infra/sqlite/SqliteDatabaseBackup.h"
 #include "infra/sqlite/SqliteDatabaseValidator.h"
 #include "infra/sqlite/SqliteDatabaseWriteLock.h"
+#include "infra/sqlite/SqliteImportRegistry.h"
 #include "infra/sqlite/SqliteSsaImportWriter.h"
 #include "ports/OperationError.h"
 #include "qt/FilesystemPath.h"
@@ -324,6 +325,19 @@ namespace ssa::infra::importing {
                                  "sqlite backup data setup analytics",
                                  "sqlite backup data setup analytics init"});
                         }
+                        // P103: the import registry follows its database; without it the next
+                        // import starts the registry over (generation mismatch).
+                        const auto sourceRegistry =
+                            sqlite::SqliteImportRegistry::sidecarPath(request.sourceDatabase);
+                        if (std::filesystem::exists(sourceRegistry)) {
+                            sqlite::backupSqliteDatabase(
+                                sourceRegistry,
+                                sqlite::SqliteImportRegistry::sidecarPath(stagedDatabasePath),
+                                stopToken, std::chrono::milliseconds{3000},
+                                {"Falha ao copiar o banco de importacao",
+                                 "sqlite backup data setup import registry",
+                                 "sqlite backup data setup import registry init"});
+                        }
                     } catch (const std::system_error& error) {
                         const bool canceled =
                             error.code() == std::make_error_code(std::errc::operation_canceled);
@@ -429,6 +443,20 @@ namespace ssa::infra::importing {
                                                   "sqlite backup data setup analytics publication",
                                                   "sqlite backup data setup analytics "
                                                   "publication init"});
+                }
+                // P103: the registry can be rebuilt from the spreadsheets, so one left at the
+                // destination is replaced; with none staged, its generation no longer matches.
+                // shortcut: an XLSX setup does not publish its registry yet (the next import
+                // rebuilds it); the owner decides, the XLSX setup test pins the data folder.
+                if (const auto stagedRegistry =
+                        sqlite::SqliteImportRegistry::sidecarPath(stagedDatabasePath);
+                    importsDatabase && std::filesystem::exists(stagedRegistry)) {
+                    sqlite::backupSqliteDatabase(
+                        stagedRegistry, sqlite::SqliteImportRegistry::sidecarPath(databasePath),
+                        stopToken, std::chrono::milliseconds{3000},
+                        {"Falha ao publicar o banco de importacao",
+                         "sqlite backup data setup import registry publication",
+                         "sqlite backup data setup import registry publication init"});
                 }
                 // The processed copies reach the project tree only together with the database.
                 std::vector<std::filesystem::path> movedCopies;
