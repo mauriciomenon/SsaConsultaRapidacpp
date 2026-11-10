@@ -55,6 +55,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Configuracao de dados nao apaga mais um `ssas.db` vazio que um import da CLI esta criando:
+  responde "O banco esta em uso por outro programa".
 - Trocar ou importar um banco danificado por dentro mostra "O banco esta danificado (a
   verificacao de integridade falhou)", e nao mais "nao e um banco SQLite valido".
 - Analises numa pasta sem o arquivo de analytics: a leitura mostra "indisponivel" e nao cria
