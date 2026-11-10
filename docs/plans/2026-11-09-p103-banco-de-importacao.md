@@ -1,0 +1,94 @@
+# P103 - Banco so de importacao (inclui P59/P84 velocidade e P100 memoria)
+
+Status: PLANO para aprovacao do dono. Nenhum codigo escrito.
+
+## Direcao do dono (2026-11-09)
+
+- Um arquivo de trabalho de 1,5 GB esta fora de questao; 400 MB ja e salto grande para um banco
+  que ficava abaixo de 200 MB.
+- Um registro usado SO pela importacao: a leitura e a gravacao das planilhas acontecem nele;
+  depois o processo atual de atualizacao (situacao, parciais etc.) alimenta o banco de consulta.
+- No medio prazo as planilhas entram so como deltas.
+- O app nao faz leituras cruzadas entre dois arquivos SQLite (desempenho ruim).
+
+## O que os dados mostram (banco operacional, leitura, 2026-11-09)
+
+| tabela | MB | observacao |
+| --- | --- | --- |
+| ssa_source_values | 1.353 | 4.066.345 linhas; NADA no app le esta tabela (so a importacao grava) |
+| ssa_table | 144 | 102.017 SSAs, estado atual |
+| ssa_situacao_observations | 84 | 2.034.108 linhas diarias = 137.561 faixas (15x menos) |
+| ssa_event_records + indice unico | 85 | 83.442 linhas = 30.693 eventos (D1, P111) |
+
+Em `ssa_source_values`, cada linha tem em media 254 bytes: 203 sao procedencia (nome de
+arquivo, aba e data repetidos em toda linha), 32 a chave e so 19 o valor. As duas colunas com
+mais linhas sao `tempo_total` (267.806) e `tempo_disponivel` (224.442): tempos que o relatorio
+recalcula todo dia.
+
+## Proposta
+
+Dois arquivos com papeis separados, sem consulta cruzada no app:
+
+1. `data/ssas.db` (consulta, o que o app abre): `ssa_table`, eventos, faixas de situacao,
+   derivadas, analytics (o sidecar continua como hoje). Meta: perto de 200 MB.
+2. `data/ssas.import.db` (so a importacao): registro de planilhas (arquivo, aba, data, hash),
+   versoes de linha por SSA (impressao digital da linha inteira + celulas so quando a versao e
+   nova), e os valores de origem com procedencia por numero (id do arquivo), nao por texto.
+
+Fluxo da importacao (o unico momento em que os dois arquivos sao usados, um depois do outro):
+
+1. Ler a planilha e calcular a impressao digital (hash) de cada linha, ANTES do mapeamento.
+2. No banco de importacao: linha igual a ultima versao vista daquela SSA so registra "vista de
+   novo em tal data"; versao nova grava as celulas como chegaram (sem tolerancia a ponto ou
+   espaco).
+3. So as SSAs com versao nova passam pelo mapeamento e pela atualizacao do banco de consulta
+   (o processo atual: estado atual, eventos, faixas de situacao, analytics).
+
+O que muda no banco de consulta:
+
+- `ssa_source_values` sai dele (vai para o banco de importacao, compactada).
+- `ssa_situacao_observations` vira faixas (situacao, primeira e ultima vez vista; volta a um
+  estado anterior e faixa nova). A aba Linha do tempo (P102) ja agrupa assim, entao nao perde
+  nada visivel.
+- Eventos: continuam como estao ate o estudo do D1 (P111, branch proprio); o agrupamento na
+  leitura (P102) ja resolve a exibicao.
+
+Tamanho estimado do banco de consulta: 144 (ssa_table) + ~6 (faixas) + 85 (eventos) = ~235 MB
+hoje; com o P111 (eventos sem copia diaria) cai para ~180 MB.
+
+## Velocidade (P59/P84) e memoria (P100)
+
+Hoje (2.076 planilhas, 917 s): mapeamento 384 s, leitura 248 s, valores de origem 146 s,
+agrupamento 59 s. Com a impressao digital antes do mapeamento, uma linha que nao mudou desde a
+planilha anterior nao e mapeada, nao gera valores de origem e nao entra no agrupamento. Como a
+maior parte das linhas se repete de um dia para o outro, o ganho esperado e grande nas tres
+fases; a leitura do Excel (248 s) continua. O mesmo vale para a memoria: o pico de 3,1 a 3,7 GB
+da releitura completa vem de manter todas as linhas mapeadas do lote; so as versoes novas
+passam a ocupar memoria. Os numeros so serao afirmados depois de medidos com
+`.clawness/work/speed-ab` (subconjunto de 297 planilhas) e com a releitura completa. Em
+qualquer erro de import ou de CI, lembrar dos limites do P100 (teto provisorio de 2 GiB no
+probe, pico de 3,7 GB na releitura real) antes de concluir a causa.
+
+## Recriar o banco?
+
+Sim, uma vez, quando o P103 entrar: releitura completa do acervo com o codigo novo, comecando
+vazio (cerca de 15 min hoje, deve cair). Motivos: o acervo esta completo; a releitura ja se
+mostrou identica ao banco nas colunas principais; migrar 4 milhoes de linhas exigiria um
+conversor usado uma vez so. Validacao: comparar SSA por SSA o banco antigo e o novo
+(estado atual, eventos, faixas) antes de instalar com `scripts/install-new-database.ps1`.
+
+## Decisoes do dono
+
+- D-A: a importacao le o banco de importacao e grava o de consulta em sequencia (o app nunca
+  le os dois). De acordo?
+- D-B: o banco de importacao fica em `data/ssas.import.db`, fora dos backups de distribuicao
+  (pode ser refeito do acervo). De acordo?
+- D-C: faixas de situacao no lugar das linhas diarias no banco de consulta. De acordo?
+
+## Ordem de entrega (cada passo com teste e medicao)
+
+1. Banco de importacao + impressao digital por linha + "vista de novo" (sem mudar o banco de
+   consulta). Medir tempo e memoria no subconjunto.
+2. Pular o mapeamento das linhas repetidas. Medir.
+3. Faixas de situacao no banco de consulta; tirar `ssa_source_values` dele.
+4. Releitura completa, comparacao SSA por SSA, instalacao do banco novo.
