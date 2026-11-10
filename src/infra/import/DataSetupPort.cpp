@@ -7,6 +7,7 @@
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteDatabaseBackup.h"
 #include "infra/sqlite/SqliteDatabaseValidator.h"
+#include "infra/sqlite/SqliteDatabaseWriteLock.h"
 #include "infra/sqlite/SqliteSsaImportWriter.h"
 #include "ports/OperationError.h"
 #include "qt/FilesystemPath.h"
@@ -215,7 +216,13 @@ namespace ssa::infra::importing {
             if (destinationExists) {
                 if (isEmptyRegularFile(databasePath)) {
                     // A leftover of a failed first write; its sidecar, if any, goes with the
-                    // publication below.
+                    // publication below. An import that is creating it right now holds the
+                    // write lock (P108), so the file is left alone.
+                    const sqlite::SqliteDatabaseWriteLock writeLock(databasePath);
+                    if (!writeLock.acquired()) {
+                        return {false, "O banco esta em uso por outro programa",
+                                std::string{writeLock.diagnostic()}, databasePath};
+                    }
                     std::filesystem::remove(databasePath);
                 } else if (std::filesystem::is_regular_file(databasePath) &&
                            !hasSqliteHeader(databasePath)) {
