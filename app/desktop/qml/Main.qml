@@ -462,6 +462,7 @@ ApplicationWindow {
 
                     sourceComponent: DetailsPanel {
                         viewModel: root.activeBrowse.details
+                        timelineViewModel: root.vm.timeline
                         density: root.vm.ui.density
                         onGraphWindowRequested: root.openDetailsWindow()
                         onLoadRelationRequested: relationIndex => root.activeBrowse.details.requestLoadRelationAt(relationIndex)

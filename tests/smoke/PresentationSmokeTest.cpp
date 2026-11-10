@@ -18,6 +18,7 @@
 #include "presentation/PageQueryCoordinator.h"
 #include "presentation/SsaColumnDisplayCatalog.h"
 #include "presentation/SsaRecordValueFormatter.h"
+#include "presentation/SsaTimelineViewModel.h"
 #include "presentation/StatusViewModel.h"
 #include "query/SsaQueryService.h"
 
@@ -173,10 +174,54 @@ namespace {
         mutable std::atomic_bool secondStarted_{false};
     };
 
+    // P102: one SSA with a situation band and the open then closed state of a partial.
+    class FakeTimelinePort final : public ssa::ports::ISsaTimelinePort {
+      public:
+        [[nodiscard]] ssa::ports::SsaTimelineData timeline(const std::string& numeroSsa,
+                                                           std::stop_token) const override {
+            if (numeroSsa != "202505410") {
+                return {};
+            }
+            const std::map<std::string, std::string> open{{"desde", "09/07/2026 11:07:52"},
+                                                          {"ate", "09/07/2029 11:07:52"},
+                                                          {"situacao_da_parcial", "APP"}};
+            auto closed = open;
+            closed["ate"] = "28/08/2026 09:16:37";
+            return {{{"2026-07-01 08:00:00", "SEE"}},
+                    {{"parciais", 14, "Parcial #14", open, "2026-07-10T14:09:00"},
+                     {"parciais", 14, "Parcial #14", closed, "2026-11-04T09:18:00"}}};
+        }
+    };
+
     class PresentationSmokeTest final : public QObject {
         Q_OBJECT
 
       private slots:
+        void timeline_tab_lists_situations_and_every_state_of_an_event() {
+            ssa::presentation::SsaTimelineViewModel model(std::make_shared<FakeTimelinePort>());
+
+            model.load(QStringLiteral(" 202505410 "));
+
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 3000);
+            QVERIFY(model.error().isEmpty());
+            const auto rows = model.entries();
+            QCOMPARE(rows.size(), 3);
+            QCOMPARE(rows[0].toMap().value("title").toString(), QStringLiteral("Situacao SEE"));
+            QCOMPARE(rows[0].toMap().value("when").toString(), QStringLiteral("01/07/2026 08:00"));
+            const auto open = rows[1].toMap();
+            QCOMPARE(open.value("title").toString(), QStringLiteral("Parcial #14"));
+            QCOMPARE(open.value("version").toString(), QStringLiteral("estado 1 de 2"));
+            QVERIFY(open.value("detail").toString().startsWith(
+                QStringLiteral("de 09/07/2026 11:07:52 ate 09/07/2029 11:07:52")));
+            QVERIFY(open.value("detail").toString().contains(QStringLiteral("situacao: APP")));
+            QCOMPARE(open.value("seen").toString(), QStringLiteral("visto em 10/07/2026"));
+            QCOMPARE(rows[2].toMap().value("version").toString(), QStringLiteral("estado 2 de 2"));
+
+            ssa::presentation::SsaTimelineViewModel unavailable(nullptr);
+            unavailable.load(QStringLiteral("202505410"));
+            QCOMPARE(unavailable.error(), QStringLiteral("Linha do tempo indisponivel"));
+        }
+
         void date_text_formatter_keeps_only_day_month_year() {
             QCOMPARE(ssa::presentation::SsaRecordValueFormatter::valueFor(
                          "2026-04-13 11:21:01", ssa::domain::ColumnType::DateText)
