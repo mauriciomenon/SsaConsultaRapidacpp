@@ -28,12 +28,19 @@ namespace ssa::domain {
         }
     }
 
+    void SsaSourceValueSet::addRow(const SsaSourceOccurrence& at, SsaSourceRow row) {
+        rows_.insert_or_assign(at, std::move(row));
+    }
+
     void SsaSourceValueSet::merge(const SsaSourceValueSet& other) {
         for (const auto& [key, span] : other.values_) {
             addSpan(key, span);
         }
         for (const auto& [fileKey, file] : other.files_) {
             addFile(file);
+        }
+        for (const auto& [at, row] : other.rows_) {
+            addRow(at, row);
         }
     }
 
@@ -43,6 +50,10 @@ namespace ssa::domain {
 
     const std::map<SsaSourceValueSet::FileKey, SsaSourceFile>& SsaSourceValueSet::files() const {
         return files_;
+    }
+
+    const std::map<SsaSourceOccurrence, SsaSourceRow>& SsaSourceValueSet::rows() const {
+        return rows_;
     }
 
     bool SsaSourceValueSet::empty() const {

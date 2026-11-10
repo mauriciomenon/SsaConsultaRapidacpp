@@ -1,5 +1,23 @@
 # Status Da Rodada
 
+## P103 passo 1: banco de importacao `ssas.import.db` (branch `rev`) - 2026-11-10
+
+- Codigo: impressao digital Blake2b-160 de cada linha aceita (cabecalho + celulas como chegaram) no
+  `SsaSpreadsheetMapper`; `SqliteImportRegistry` grava `import_files`, `import_row_versions` e
+  `import_row_sightings` no arquivo anexado `import_db`, com a geracao em `import_meta` e `ssa_import_link`
+  (a unica tabela nova no banco de consulta); geracao diferente ou rescan completo recomeca o registro; a
+  releitura leva o arquivo junto com o banco e o devolve se a publicacao falhar.
+- Medido (subconjunto de 297 planilhas, Release, `.clawness/work/speed-ab`): 169,8 s contra 169,2 s da base na
+  mesma hora; pico 2.134 MB contra 2.127 MB; `ssas.import.db` 30,6 MB com 401.920 vistas e 201.546 versoes (50%
+  das linhas repetem neste subconjunto); banco de consulta identico ao da base (`.sha3sum` de `ssa_table`,
+  `ssa_source_values`, `ssa_situacao_observations`, `ssa_event_records`, `ssa_source_files`; derivadas iguais fora
+  o horario da rodada).
+- Armadilha: o binario `dev` e Debug (`Qt6Cored`) e passa de 10 min no parser de XML; medicao so com Release.
+- Validado localmente: suite 390/390 (Debug, 3 skips de ambiente ja existentes), clang-format, clang-tidy (sem
+  aviso novo), cppcheck, semgrep, gitleaks, detect-secrets, trufflehog.
+- NAO feito: passo 2 (reaproveitar o mapeamento), configuracao de dados e `install-new-database.ps1` levando o
+  arquivo (sem ele o registro recomeca), passos 3 e 4.
+
 ## PR 10, P102 linha do tempo, P73e, P96, P104, P107-P109 e build sem cl localizado (branch `rev`) - 2026-11-09
 
 - Sincronizacao: `rev` em `47f26eb` ou depois, GitHub e GitLab iguais (conferido com `git ls-remote origin` e

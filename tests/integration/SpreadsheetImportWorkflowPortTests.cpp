@@ -18,6 +18,7 @@
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteDatabaseValidator.h"
 #include "infra/sqlite/SqliteDerivadasPort.h"
+#include "infra/sqlite/SqliteImportRegistry.h"
 #include "infra/sqlite/SqliteMaintenancePort.h"
 #include "infra/sqlite/SqliteSsaImportWriter.h"
 #include "infra/sqlite/SqliteSsaRepository.h"
@@ -938,6 +939,77 @@ TEST_CASE("P64 a rescan whose database fails to publish keeps the previous analy
     REQUIRE(second.diagnostic.find("sqlite backup publication") != std::string::npos);
     REQUIRE(revision() == before);
     REQUIRE_FALSE(std::filesystem::exists(std::filesystem::path{sidecar} += ".before-publication"));
+}
+
+// P103: the full rescan rebuilds the import database beside its working copy and publishes it
+// with the database; a failed publication leaves both previous files linked.
+TEST_CASE("P103 a full rescan publishes the import database linked to its database") {
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto input = root / "docs_entrada";
+    const auto dbPath = root / "data" / "ssas.db";
+    const auto registry = ssa::infra::sqlite::SqliteImportRegistry::sidecarPath(dbPath);
+    std::filesystem::create_directories(input);
+    std::filesystem::create_directories(dbPath.parent_path());
+    Writer::createEmpty(dbPath, importColumns());
+    const auto workbook = [&](const std::string& name, const std::string& number) {
+        writeWorkbook(input / name,
+                      row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
+                              inlineCell("C1", "Data de emissao")}) +
+                          row(2, {inlineCell("A2", number), inlineCell("B2", "SSA " + number),
+                                  inlineCell("C2", "2026-07-01")}));
+    };
+    // Generation shared by both files, and the sightings the import database holds.
+    const auto linked = [&] {
+        ssa::infra::sqlite::SqliteConnection main(dbPath);
+        ssa::infra::sqlite::SqliteConnection imports(registry);
+        const auto generation =
+            scalarText(main.handle(), "SELECT generation FROM ssa_import_link WHERE id=1");
+        REQUIRE(scalarText(imports.handle(), "SELECT generation FROM import_meta WHERE id=1") ==
+                generation);
+        return std::pair{generation, scalarText(imports.handle(), "SELECT COUNT(*) FROM "
+                                                                  "import_row_sightings")};
+    };
+    workbook("Consulta SSA - 01-07-2026_0900AM.xlsx", "202600001");
+    {
+        Port port(input, dbPath, importColumns());
+        const auto first = port.rescan({ssa::ports::RescanMode::Full});
+        INFO(first.message);
+        REQUIRE(first.ok());
+    }
+    const auto [firstGeneration, firstSightings] = linked();
+    REQUIRE(firstSightings == "1");
+
+    workbook("Consulta SSA - 02-07-2026_0900AM.xlsx", "202600002");
+    {
+        Port port(input, dbPath, importColumns());
+        const auto second = port.rescan({ssa::ports::RescanMode::Full});
+        INFO(second.message);
+        REQUIRE(second.ok());
+    }
+    const auto [secondGeneration, secondSightings] = linked();
+    REQUIRE(secondGeneration != firstGeneration);
+    REQUIRE(secondSightings == "2");
+
+    workbook("Consulta SSA - 03-07-2026_0900AM.xlsx", "202600003");
+    std::optional<ssa::infra::sqlite::SqliteConnection> holder;
+    ssa::infra::importing::SpreadsheetImportWorkflowPort::SynchronizationSignals synchronization;
+    synchronization.afterFirstSourceChunkRead = [&] {
+        if (!holder) {
+            holder.emplace(dbPath, ssa::infra::sqlite::SqliteOpenMode::ReadWrite);
+            REQUIRE(sqlite3_exec(holder->handle(), "BEGIN IMMEDIATE", nullptr, nullptr, nullptr) ==
+                    SQLITE_OK);
+        }
+    };
+    Port port(input, dbPath, importColumns(), true, synchronization);
+    ssa::ports::RescanRequest request{ssa::ports::RescanMode::Full};
+    request.execution.sqliteBusyWait = std::chrono::milliseconds{50};
+    const auto failed = port.rescan(request);
+    holder.reset();
+    REQUIRE_FALSE(failed.ok());
+    REQUIRE(linked() == std::pair{secondGeneration, secondSightings});
+    REQUIRE_FALSE(
+        std::filesystem::exists(std::filesystem::path{registry} += ".before-publication"));
 }
 
 TEST_CASE("P42 import report attributes every SSA to one winning file") {

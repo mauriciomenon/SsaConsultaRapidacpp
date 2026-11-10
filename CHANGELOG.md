@@ -6,6 +6,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Adicionado
 
+- Importacao cria `ssas.import.db` ao lado do banco: registra cada linha das planilhas por
+  impressao digital (versao nova ou "vista de novo"), base para a importacao mais rapida e o
+  banco de consulta menor (P103). O app nao le este arquivo; ele se refaz das planilhas e fica
+  fora dos backups de distribuicao.
 - Detalhes: aba "Linha do tempo" com as faixas de situacao da SSA (visto de/ate, nas
   planilhas diarias) e cada estado de cada evento (parciais, desvios, reprogramacoes,
   esperas), na ordem do tempo; copias que so mudam nos tempos do relatorio viram uma linha.

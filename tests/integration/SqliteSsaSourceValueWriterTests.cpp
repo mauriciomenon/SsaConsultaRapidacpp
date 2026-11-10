@@ -1,4 +1,5 @@
 #include "infra/sqlite/SqliteConnection.h"
+#include "infra/sqlite/SqliteImportRegistry.h"
 #include "infra/sqlite/SqliteSsaSourceValueWriter.h"
 
 #include <QTemporaryDir>
@@ -169,4 +170,80 @@ TEST_CASE("Stored situacao observations keep a return to an earlier state in any
         }
         REQUIRE(path == "2026-06-02 08:58:00 AMP|2026-06-03 16:44:00 SEE|2026-06-11 12:42:00 AMP|");
     } while (std::ranges::next_permutation(order).found);
+}
+
+// P103: a row equal to an earlier one of the same SSA is only a sighting; a changed row is a
+// new version; a main database whose generation differs (replaced or restored) restarts it.
+TEST_CASE("Import registry keeps row versions and sightings tied to the main database",
+          "[infra][source-values][P103]") {
+    using ssa::infra::sqlite::SqliteImportRegistry;
+    const QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "ssas.db";
+    REQUIRE(SqliteImportRegistry::sidecarPath(path).filename() == "ssas.import.db");
+    const auto scalar = [](sqlite3* db, const char* sql) {
+        SqliteStatement select(db, sql);
+        REQUIRE(select.step());
+        return select.columnText(0);
+    };
+    const auto day = [](const std::string& sha, const std::string& timestamp,
+                        const std::string& fingerprint) {
+        auto set = file(sha, sha + ".xlsx", timestamp, "202623", 2);
+        set.addRow({.timestamp = timestamp, .file = sha, .sheet = "Sheet1", .row = 2},
+                   {.numeroSsa = "202607918", .fingerprint = fingerprint});
+        return set;
+    };
+    {
+        const SqliteConnection db(path, SqliteOpenMode::ReadWriteCreate);
+        SqliteImportRegistry::attach(db.handle(), nullptr);
+        const auto generation = SqliteImportRegistry::prepare(db.handle(), false, nullptr);
+        for (const auto& set :
+             {day("aa", "2026-06-08 10:32:00", "f1"), day("bb", "2026-06-09 10:32:00", "f1"),
+              day("cc", "2026-06-10 10:32:00", "f2")}) {
+            SqliteImportRegistry::persist(db.handle(), set, generation, {}, nullptr);
+        }
+        REQUIRE(scalar(db.handle(), "SELECT COUNT(*) FROM import_db.import_files") == "3");
+        REQUIRE(scalar(db.handle(), "SELECT group_concat(fingerprint, ',') FROM (SELECT "
+                                    "fingerprint FROM import_db.import_row_versions "
+                                    "ORDER BY version_id)") == "f1,f2");
+        REQUIRE(scalar(db.handle(),
+                       "SELECT group_concat(fingerprint, ',') FROM (SELECT v.fingerprint FROM "
+                       "import_db.import_row_sightings AS s JOIN import_db.import_row_versions "
+                       "AS v USING (version_id) JOIN import_db.import_files AS f "
+                       "USING (file_id) ORDER BY f.file_timestamp)") == "f1,f1,f2");
+        REQUIRE(scalar(db.handle(), "SELECT generation FROM main.ssa_import_link") == generation);
+        REQUIRE(scalar(db.handle(), "SELECT generation FROM import_db.import_meta") == generation);
+    }
+    {
+        // Same generation on both files: the next session keeps the registry.
+        const SqliteConnection db(path, SqliteOpenMode::ReadWriteCreate);
+        SqliteImportRegistry::attach(db.handle(), nullptr);
+        static_cast<void>(SqliteImportRegistry::prepare(db.handle(), false, nullptr));
+        REQUIRE(scalar(db.handle(), "SELECT COUNT(*) FROM import_db.import_row_sightings") == "3");
+        // A restored main database carries an older generation.
+        SqliteStatement restored(db.handle(),
+                                 "UPDATE main.ssa_import_link SET generation = 'older'");
+        restored.executeAndReset();
+    }
+    {
+        const SqliteConnection db(path, SqliteOpenMode::ReadWriteCreate);
+        SqliteImportRegistry::attach(db.handle(), nullptr);
+        const auto generation = SqliteImportRegistry::prepare(db.handle(), false, nullptr);
+        for (const auto* table :
+             {"import_files", "import_row_versions", "import_row_sightings", "import_meta"}) {
+            REQUIRE(scalar(db.handle(),
+                           (std::string{"SELECT COUNT(*) FROM import_db."} + table).c_str()) ==
+                    "0");
+        }
+        SqliteImportRegistry::persist(db.handle(), day("dd", "2026-06-11 10:32:00", "f3"),
+                                      generation, {}, nullptr);
+        REQUIRE(scalar(db.handle(), "SELECT COUNT(*) FROM import_db.import_row_versions") == "1");
+    }
+    {
+        // A full rescan starts the registry over even when the generations match.
+        const SqliteConnection db(path, SqliteOpenMode::ReadWriteCreate);
+        SqliteImportRegistry::attach(db.handle(), nullptr);
+        static_cast<void>(SqliteImportRegistry::prepare(db.handle(), true, nullptr));
+        REQUIRE(scalar(db.handle(), "SELECT COUNT(*) FROM import_db.import_row_versions") == "0");
+    }
 }
