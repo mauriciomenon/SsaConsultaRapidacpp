@@ -1,6 +1,12 @@
 # P102 - Linha do tempo por SSA (aba nova em Detalhes)
 
 Status: PLANO, aguardando aprovacao do dono. Nenhum codigo escrito.
+Atualizado 2026-11-09: aprovado e IMPLEMENTADO. Regra final do dono: evento novo so com
+transicao de estado; o agrupamento ignora os tempos que correm E o campo do rotulo (ex.
+"Reprogramacao #1" x "Reschedule #1" com o mesmo estado sao uma linha so), por tipo e ordem do
+evento. Codigo: `src/domain/SsaTimeline.*`, `src/ports/ISsaTimelinePort.h`,
+`src/infra/sqlite/SqliteSsaTimelinePort.*`, `src/presentation/SsaTimelineViewModel.*`,
+`app/desktop/qml/components/SsaTimelineView.qml`, aba em `DetailsPanel.qml`.
 
 ## Decisoes do dono (2026-11-09)
 
