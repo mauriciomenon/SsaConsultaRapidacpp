@@ -705,7 +705,10 @@ namespace ssa::infra::importing {
                         if (!ascii) {
                             const auto unicode = QString::fromStdString(*text);
                             foldedTexts.emplace(key, unicode.toCaseFolded().toStdString());
-                            if (textual.match(unicode).hasMatch()) {
+                            // Only marker columns read the letter test.
+                            if (std::ranges::find(domain::kSsaEventMarkerColumns, key) !=
+                                    domain::kSsaEventMarkerColumns.end() &&
+                                textual.match(unicode).hasMatch()) {
                                 textualKeys.emplace(key);
                             }
                         }
