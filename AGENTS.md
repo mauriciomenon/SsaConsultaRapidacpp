@@ -20,12 +20,20 @@ Sem acentos/cedilha/emojis/emdash em codigo, chat e mensagens tecnicas.
   `origin/<branch>` (GitHub) ou `gitlab/<branch>`.
 - Um pedido de `commit` inclui `git push` e verificacao dos dois provedores
   (`git ls-remote origin` e `git ls-remote gitlab`).
+- Correcao 2026-11-09 (P109): os remotes ficam no `.git/config` de cada clone e
+  variam; conferir com `git remote -v` antes de comparar ou verificar push. No clone
+  Windows (`$env:USERPROFILE\gitlab\ssa_consulta_rapida_cpp`, conferido nesta data):
+  `origin` busca no GitLab e publica no GitLab e no GitHub (duas `pushurl`);
+  `github` busca e publica no GitHub; nao existe remote `gitlab`. Ali, comparar com
+  `github/<branch>` (GitHub) e `origin/<branch>` (GitLab) e verificar o push com
+  `git ls-remote origin` e `git ls-remote github`.
 
 ## Regras para agentes delegados (Codex, Devin e outros) - erros ja cometidos
 
 - Nunca reescrever, renomear ou afrouxar um teste existente para fazer o patch passar. Teste
   existente e contrato: se ele falha, o patch esta errado ou a decisao e do dono. Teste novo
-  vai em TEST_CASE novo.
+  vai em TEST_CASE novo. (P109: vale para o framework da area: `TEST_CASE` novo no Catch2,
+  slot novo no QtTest, funcao `test_` nova no teste QML.)
 - Nunca mudar contadores, avisos (`result.warning`) ou mensagens que testes ja fixam sem dizer
   no relatorio, com o teste e a linha.
 - Nunca alterar dados originais do banco (colunas vindas do SAM). Tratamento de exibicao vai em
