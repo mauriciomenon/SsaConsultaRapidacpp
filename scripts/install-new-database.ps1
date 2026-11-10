@@ -117,15 +117,18 @@ try {
         }
     }
     foreach ($step in $plan | Where-Object { $_.New }) {
-        Copy-Item -LiteralPath $step.New -Destination $step.Current
+        # Listed before the copy: a copy that fails midway leaves a partial file to discard.
         $copied += $step.Current
+        Copy-Item -LiteralPath $step.New -Destination $step.Current
         if ((Get-FileHash -LiteralPath $step.Current -Algorithm SHA256).Hash -ne $hashes[$step.New]) {
             throw "SHA-256 of the copied $($step.Current) differs from the source"
         }
     }
 } catch {
     # Put the previous files back exactly as they were; only our own copies are discarded.
-    foreach ($file in $copied) { Remove-Item -LiteralPath $file -Force }
+    foreach ($file in $copied) {
+        if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force }
+    }
     foreach ($file in $renamed) {
         Rename-Item -LiteralPath "$file.bak-$stamp" -NewName (Split-Path -Leaf $file)
     }
