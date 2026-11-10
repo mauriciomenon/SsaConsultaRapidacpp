@@ -55,6 +55,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Trocar ou importar um banco danificado por dentro mostra "O banco esta danificado (a
+  verificacao de integridade falhou)", e nao mais "nao e um banco SQLite valido".
 - Analises numa pasta sem o arquivo de analytics: a leitura mostra "indisponivel" e nao cria
   mais o arquivo `ssas.analytics.db`.
 - Validacao do banco: erro de disco ou permissao na leitura mostra "Falha de leitura do arquivo
