@@ -6,6 +6,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Adicionado
 
+- Detalhes: aba "Linha do tempo" com as faixas de situacao da SSA (visto de/ate, nas
+  planilhas diarias) e cada estado de cada evento (parciais, desvios, reprogramacoes,
+  esperas), na ordem do tempo; copias que so mudam nos tempos do relatorio viram uma linha.
+
 - Importacao guarda cada dia em que uma planilha mostrou a SSA em uma situacao
   (`ssa_situacao_observations`): a volta a um estado anterior (ex. AMP > SEE > AMP em execucoes
   parciais) deixa de se perder. Para preencher o historico das planilhas ja importadas, rode
