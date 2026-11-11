@@ -8,6 +8,7 @@
 #include "ports/OperationError.h"
 #include "query/ActivityAnalyticsSqlBuilder.h"
 
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -16,7 +17,7 @@ namespace ssa::infra::sqlite {
     namespace {
 
         constexpr std::string_view kDataset = "SSA";
-        constexpr int kSchemaVersion = 1;
+        constexpr int kSchemaVersion = SqliteActivityAnalyticsProjection::kSchemaVersion;
         constexpr int kMetricCount = 6;
 
         enum class BaselineState { Fresh, Ready, RepairCurrent };
@@ -27,7 +28,8 @@ namespace ssa::infra::sqlite {
                 db,
                 "SELECT SUM(name='activity_analytics_meta'), "
                 "SUM(name='activity_analytics_snapshot'), "
-                "SUM(name='activity_analytics_point') FROM sqlite_master WHERE type='table' "
+                "SUM(name='activity_analytics_point') FROM analytics.sqlite_master WHERE "
+                "type='table' "
                 "AND name IN ('activity_analytics_meta', 'activity_analytics_snapshot', "
                 "'activity_analytics_point')",
                 busyCancellationObserved);
@@ -245,8 +247,19 @@ namespace ssa::infra::sqlite {
         SqliteConnection connection(dbPath, SqliteOpenMode::ReadWrite);
         SqliteBusyHandler busy(connection.handle(), stopToken);
         SqliteProgressHandler progress(connection.handle(), stopToken);
+        SqliteActivityAnalyticsProjection::attachSidecar(connection.handle(),
+                                                         busy.cancellationObserved());
         SqliteWriteTransaction transaction(connection.handle(), busy.cancellationObserved());
+        SqliteActivityAnalyticsProjection::moveTablesOutOfMain(connection.handle(),
+                                                               busy.cancellationObserved());
         throwIfCanceled(stopToken);
+        // Dropped before classifying, so an outdated history never reads as Ready.
+        const auto outdated = SqliteActivityAnalyticsProjection::dropOutdatedSchema(
+            connection.handle(), busy.cancellationObserved());
+        if (outdated.dropped) {
+            diagnostics::traceStartupEvent("analytics_schema_reset",
+                                           "thread=gui version=" + std::to_string(kSchemaVersion));
+        }
         diagnostics::traceStartupEvent("analytics_classify_start", "thread=gui");
         const auto baselineState =
             classifyBaseline(connection.handle(), observedIsoYearWeek, busy.cancellationObserved());
@@ -282,6 +295,8 @@ namespace ssa::infra::sqlite {
             connection.handle(), "ssa_table", context, stopToken, busy.cancellationObserved());
         diagnostics::traceStartupEvent("analytics_capture_end", "thread=gui");
         throwIfCanceled(stopToken);
+        SqliteActivityAnalyticsProjection::restoreWarningWindow(connection.handle(), outdated,
+                                                                busy.cancellationObserved());
         transaction.commit();
         return result;
     }

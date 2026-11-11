@@ -1,6 +1,7 @@
 #pragma once
 
 #include "infra/import/CancelableFileCopy.h"
+#include "infra/import/ImportConsolidation.h"
 
 #include <filesystem>
 #include <stop_token>
@@ -19,6 +20,13 @@ namespace ssa::infra::importing {
         std::size_t summaryIndex = 0;
         std::string sourceCreatedTimestamp;
         std::filesystem::path consolidationFilename;
+        // Root files of docs_entrada only: their state when found, checked again by the plan.
+        std::vector<ImportSourceSnapshot> sourceSnapshots;
+        // The file as found (selected file, docs_entrada or processadas), never the staged
+        // copy whose name carries the read order: a stable identity of the source.
+        std::filesystem::path originalPath;
+        std::string deferredReason;
+        std::string deferredDiagnostic;
     };
 
     struct ImportStagingResult {
@@ -36,10 +44,18 @@ namespace ssa::infra::importing {
         std::string diagnostic;
     };
 
+    // True when `staged` is a private staging copy (tagged or untagged) of `original`.
+    [[nodiscard]] bool isStagedCopyOf(const std::filesystem::path& staged,
+                                      const std::filesystem::path& original);
+
     class ImportFileStager final {
       public:
+        // `stagingOwner` tags the private copies with the database whose journal moves them,
+        // so the cleanup of another database sharing this input folder leaves them alone.
+        // Empty keeps untagged names, removed by any cleanup.
         explicit ImportFileStager(std::filesystem::path inputFolder,
-                                  FileCopyFirstChunkWrittenHook afterFirstChunkWritten = {});
+                                  FileCopyFirstChunkWrittenHook afterFirstChunkWritten = {},
+                                  std::string stagingOwner = {});
 
         [[nodiscard]] ImportStagingResult
         stageExternalFiles(const std::vector<std::filesystem::path>& files,
@@ -49,6 +65,8 @@ namespace ssa::infra::importing {
         [[nodiscard]] ImportStagingResult stageInputFiles(const std::stop_token& stopToken = {},
                                                           bool includeProcessed = false) const;
         [[nodiscard]] std::string discardOwnedArtifacts(const ImportStagingResult& staging) const;
+        // Keep a successfully consumed copy as an input source, outside stale staging cleanup.
+        [[nodiscard]] std::string retainOwnedSource(const StagedImportFile& file) const;
 
       private:
         struct StagedDestinationRequest {
@@ -62,6 +80,7 @@ namespace ssa::infra::importing {
 
         std::filesystem::path inputFolder_;
         FileCopyFirstChunkWrittenHook afterFirstChunkWritten_;
+        std::string stagingOwner_;
     };
 
 } // namespace ssa::infra::importing

@@ -1,5 +1,6 @@
 #include "platform/SupervisedProcess.h"
 
+#include <QDebug>
 #include <QObject>
 #include <QProcess>
 #include <QThread>
@@ -11,6 +12,7 @@
 #include <mutex>
 #include <optional>
 #include <set>
+#include <stdexcept>
 #include <utility>
 
 #ifdef Q_OS_WIN
@@ -29,7 +31,8 @@ namespace ssa::platform {
         constexpr qsizetype kDiagnosticLimit = 4'096;
         constexpr auto kPollInterval = 25ms;
         constexpr auto kGracePeriod = 500ms;
-        constexpr auto kForcedStopTimeout = 5s;
+        // Milliseconds: the value is passed to QProcess::waitForFinished(int msecs) via count().
+        constexpr std::chrono::milliseconds kForcedStopTimeout = 5s;
 
         std::mutex processRegistryMutex;
         std::atomic_bool forceStopRequested{false};
@@ -37,6 +40,7 @@ namespace ssa::platform {
         std::atomic_bool untrackedStopFailure{false};
 #ifdef SSA_SUPERVISED_PROCESS_TESTING
         std::atomic_bool stopFailureForTesting{false};
+        std::atomic_bool registrationFailureForTesting{false};
         std::atomic_int postStartPauseMsForTesting{0};
 #endif
         std::size_t processStartsInFlight = 0;
@@ -67,13 +71,14 @@ namespace ssa::platform {
         class RegisteredProcessTree final {
           public:
             explicit RegisteredProcessTree(const HANDLE job) {
+                const auto entry = std::make_shared<RegisteredTreeEntry>();
                 HANDLE duplicate = nullptr;
                 if (job == nullptr ||
                     DuplicateHandle(GetCurrentProcess(), job, GetCurrentProcess(), &duplicate, 0,
                                     FALSE, DUPLICATE_SAME_ACCESS) == 0) {
                     return;
                 }
-                entry_ = std::make_shared<RegisteredTreeEntry>();
+                entry_ = entry;
                 entry_->job = duplicate;
                 const std::scoped_lock lock(processRegistryMutex);
                 processRegistry.push_back(entry_);
@@ -94,8 +99,12 @@ namespace ssa::platform {
                 return entry_ != nullptr;
             }
 
+            // Only a tree that did not stop is kept, so new starts stay closed until
+            // forceStopAll verifies that every kept tree drained.
             void retain() {
                 retained_ = true;
+                const std::scoped_lock lock(processRegistryMutex);
+                forceStopFailed.store(true, std::memory_order_relaxed);
             }
 
           private:
@@ -145,8 +154,12 @@ namespace ssa::platform {
                 return entry_ != nullptr;
             }
 
+            // Only a tree that did not stop is kept, so new starts stay closed until
+            // forceStopAll verifies that every kept tree drained.
             void retain() {
                 retained_ = true;
+                const std::scoped_lock lock(processRegistryMutex);
+                forceStopFailed.store(true, std::memory_order_relaxed);
             }
 
           private:
@@ -229,6 +242,16 @@ namespace ssa::platform {
                 return QString::fromLocal8Bit(standardOutput).trimmed();
             }
             return process.errorString().trimmed();
+        }
+
+        // One poll step while a process tree drains. waitForFinished returns at once when the
+        // leader has already exited, so the step sleeps instead of spinning on the tree probe.
+        void waitOnePollInterval(QProcess& process) {
+            if (process.state() == QProcess::NotRunning) {
+                QThread::msleep(static_cast<unsigned long>(kPollInterval.count()));
+                return;
+            }
+            process.waitForFinished(static_cast<int>(kPollInterval.count()));
         }
 
 #ifdef Q_OS_WIN
@@ -334,7 +357,7 @@ namespace ssa::platform {
             process.terminate();
             const auto gracefulDeadline = std::chrono::steady_clock::now() + kGracePeriod;
             while (job.active() && std::chrono::steady_clock::now() < gracefulDeadline) {
-                process.waitForFinished(static_cast<int>(kPollInterval.count()));
+                waitOnePollInterval(process);
             }
             if (job.active() && !job.terminate()) {
                 return false;
@@ -343,10 +366,12 @@ namespace ssa::platform {
                 process.kill();
             }
             const auto forcedDeadline = std::chrono::steady_clock::now() + kForcedStopTimeout;
-            while (job.active() && std::chrono::steady_clock::now() < forcedDeadline) {
-                process.waitForFinished(static_cast<int>(kPollInterval.count()));
+            // Qt may report the leader finished only after the tree drains; give it the same
+            // budget.
+            while ((job.active() || process.state() != QProcess::NotRunning) &&
+                   std::chrono::steady_clock::now() < forcedDeadline) {
+                waitOnePollInterval(process);
             }
-            process.waitForFinished(static_cast<int>(kPollInterval.count()));
             return !job.active() && process.state() == QProcess::NotRunning;
         }
 #else
@@ -380,7 +405,7 @@ namespace ssa::platform {
             const auto gracefulDeadline = std::chrono::steady_clock::now() + kGracePeriod;
             while (treeActive(processGroup) &&
                    std::chrono::steady_clock::now() < gracefulDeadline) {
-                process.waitForFinished(static_cast<int>(kPollInterval.count()));
+                waitOnePollInterval(process);
             }
             if (treeActive(processGroup)) {
                 ::kill(-static_cast<pid_t>(processGroup), SIGKILL);
@@ -389,10 +414,12 @@ namespace ssa::platform {
                 process.kill();
             }
             const auto forcedDeadline = std::chrono::steady_clock::now() + kForcedStopTimeout;
-            while (treeActive(processGroup) && std::chrono::steady_clock::now() < forcedDeadline) {
-                process.waitForFinished(static_cast<int>(kPollInterval.count()));
+            // Qt may report the leader finished only after the tree drains; give it the same
+            // budget.
+            while ((treeActive(processGroup) || process.state() != QProcess::NotRunning) &&
+                   std::chrono::steady_clock::now() < forcedDeadline) {
+                waitOnePollInterval(process);
             }
-            process.waitForFinished(static_cast<int>(kPollInterval.count()));
             return !treeActive(processGroup) && process.state() == QProcess::NotRunning;
         }
 #endif
@@ -411,7 +438,9 @@ namespace ssa::platform {
 
         ProcessStartRegistration startRegistration;
         if (!startRegistration.allowed()) {
-            return {SupervisedProcessStatus::Canceled, -1, {}};
+            return {SupervisedProcessStatus::Canceled, -1,
+                    QStringLiteral("process starts are closed until every stopped process "
+                                   "tree is verified as drained")};
         }
 
         QProcess process;
@@ -446,6 +475,7 @@ namespace ssa::platform {
         QByteArray standardOutput;
         const auto deadline = std::chrono::steady_clock::now() + request.timeout;
         qint64 processGroup = 0;
+        QString registrationError;
         std::optional<RegisteredProcessTree> registeredTree;
         QObject connectionContext;
         QObject::connect(&process, &QProcess::started, &connectionContext, [&] {
@@ -453,11 +483,26 @@ namespace ssa::platform {
             if (registeredTree.has_value()) {
                 return;
             }
-#ifdef Q_OS_WIN
-            registeredTree.emplace(job.get());
-#else
-            registeredTree.emplace(processGroup);
+            try {
+#ifdef SSA_SUPERVISED_PROCESS_TESTING
+                if (registrationFailureForTesting.load(std::memory_order_relaxed)) {
+                    throw std::runtime_error("injected process registration failure");
+                }
 #endif
+#ifdef Q_OS_WIN
+                registeredTree.emplace(job.get());
+#else
+                registeredTree.emplace(processGroup);
+#endif
+            } catch (const std::exception& error) {
+                registrationError = QString::fromUtf8(error.what());
+                qWarning().noquote() << "SupervisedProcess::started program=" << request.program
+                                     << registrationError;
+            } catch (...) {
+                registrationError = QStringLiteral("unknown process registration exception");
+                qWarning().noquote() << "SupervisedProcess::started program=" << request.program
+                                     << registrationError;
+            }
         });
         process.start();
         while (process.state() == QProcess::Starting) {
@@ -515,12 +560,12 @@ namespace ssa::platform {
             QThread::msleep(static_cast<unsigned long>(postStartPause));
         }
 #endif
-        if (!registeredTree.has_value()) {
+        if (!registeredTree.has_value() && registrationError.isEmpty()) {
             drainProcess(process, standardError, standardOutput);
             return {SupervisedProcessStatus::StartFailed, process.exitCode(),
                     diagnosticText(process, standardError, standardOutput)};
         }
-        if (!registeredTree->valid()) {
+        if (!registeredTree.has_value() || !registeredTree->valid()) {
 #ifdef Q_OS_WIN
             const auto stopped = terminateTree(process, job, processGroup);
 #else
@@ -537,7 +582,9 @@ namespace ssa::platform {
             }
             return {stopped ? SupervisedProcessStatus::StartFailed
                             : SupervisedProcessStatus::FailedToStop,
-                    process.exitCode(), QStringLiteral("cannot register process tree")};
+                    process.exitCode(),
+                    registrationError.isEmpty() ? QStringLiteral("cannot register process tree")
+                                                : registrationError};
         }
         startRegistration.complete();
 
@@ -707,6 +754,10 @@ namespace ssa::platform {
     namespace supervised_process_testing {
         void setStopFailure(const bool enabled) {
             stopFailureForTesting.store(enabled, std::memory_order_relaxed);
+        }
+
+        void setRegistrationFailure(const bool enabled) {
+            registrationFailureForTesting.store(enabled, std::memory_order_relaxed);
         }
 
         void setPostStartPause(const std::chrono::milliseconds duration) {

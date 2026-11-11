@@ -1,18 +1,28 @@
 #include "infra/import/SsaSpreadsheetMapper.h"
 
+#include "domain/AsciiText.h"
+
 #include "domain/ColumnCatalog.h"
+#include "domain/SamOrganizationalUnits.h"
 #include "domain/SsaImportPolicy.h"
 #include "domain/WhitespaceTrim.h"
 #include "infra/import/SsaSpreadsheetHeaderCatalog.h"
+#include "ports/OperationError.h"
 #include "qt/FilesystemPath.h"
 
-#include <QChar>
+#include <QCryptographicHash>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QRegularExpression>
 #include <QString>
+#include <QtEndian>
 
 #include <algorithm>
 #include <array>
-#include <cctype>
+#include <charconv>
+#include <cmath>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <span>
 #include <stop_token>
@@ -20,6 +30,7 @@
 #include <system_error>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace ssa::infra::importing {
@@ -27,38 +38,82 @@ namespace ssa::infra::importing {
     namespace {
 
         std::optional<std::string> canonicalColumn(const std::string& header) {
-            return SsaSpreadsheetHeaderCatalog::canonicalColumnForHeader(header);
+            auto column = SsaSpreadsheetHeaderCatalog::canonicalColumnForHeader(header);
+            return column == "valores_originais" ? std::nullopt : column;
         }
 
-        std::string normalizeReprogrammingNumber(const std::string& value) {
-            const auto decomposed =
-                QString::fromUtf8(value.data(), static_cast<qsizetype>(value.size()))
-                    .normalized(QString::NormalizationForm_KD);
-            QString folded;
-            folded.reserve(decomposed.size());
-            for (const auto character : decomposed) {
-                if (character.category() != QChar::Mark_NonSpacing) {
-                    folded.push_back(character.toLower());
-                }
-            }
-            const auto normalized = folded.trimmed().toStdString();
-            if (normalized == "final reschedule" || normalized == "reprogramacao final") {
-                return {};
-            }
-            static constexpr std::array<std::string_view, 2> prefixes{"reschedule #",
-                                                                      "reprogramacao #"};
-            for (const auto prefix : prefixes) {
-                if (!normalized.starts_with(prefix)) {
+        void retainOriginalValues(SsaImportRow& row,
+                                  const std::unordered_map<std::string, RawCell>& raw) {
+            using Policy = domain::SsaImportPolicy;
+            using Kind = RawCell::Kind;
+            Policy::OriginalValues originals;
+            for (const auto& [key, cell] : raw) {
+                if (key == "id" || key == "arquivo_origem" || key == "data_arquivo_origem" ||
+                    key == "data_planilha" || key == "data_criacao_arquivo" ||
+                    key == "valores_originais" || key == "status_execucao_prazo" ||
+                    domain::ColumnCatalog::isDerivedCountColumn(key)) {
                     continue;
                 }
-                const auto suffix = std::string_view{normalized}.substr(prefix.size());
-                if (!suffix.empty() && std::ranges::all_of(suffix, [](const unsigned char ch) {
-                        return std::isdigit(ch) != 0;
-                    })) {
-                    return std::string{suffix};
+                auto saved = rowValue(row, key);
+                // Compare the SQLite-bound representation, including INTEGER affinity.
+                if (const auto* column = domain::ColumnCatalog::find(key);
+                    column != nullptr && column->type == domain::ColumnType::Integer) {
+                    long long integer = 0;
+                    if (Policy::parseInteger(saved, integer)) {
+                        saved = std::to_string(integer);
+                    }
+                } else if (key == "derivada_de") {
+                    // The stored value: Python keeps derivada_de only under normalize_strict.
+                    saved = Policy::normalizeStrictNumber(saved);
+                }
+                const bool missing = cell.kind == Kind::Missing;
+                if (((missing || cell.value.empty()) && saved.empty()) ||
+                    (!missing && cell.value == saved)) {
+                    continue;
+                }
+                if (cell.kind == Kind::Number && Policy::numericOriginalEquals(cell.value, saved)) {
+                    continue;
+                }
+                if ((cell.kind == Kind::Date && saved == cell.value + " 00:00:00") ||
+                    (cell.kind == Kind::DateTime && saved == cell.value.substr(0, 19))) {
+                    continue;
+                }
+                if (missing) {
+                    originals[key] = "null";
+                } else if (cell.kind == Kind::Number) {
+                    originals[key] = cell.value;
+                } else if (cell.kind == Kind::Boolean) {
+                    originals[key] = cell.value == "True" ? "true" : "false";
+                } else {
+                    const auto json = QJsonDocument(QJsonArray{QString::fromStdString(cell.value)})
+                                          .toJson(QJsonDocument::Compact);
+                    originals[key] = json.mid(1, json.size() - 2).toStdString();
                 }
             }
-            return value;
+            Policy::setOriginalValues(row, originals);
+        }
+
+        // Python TextParser keeps literal text; only empty cells are null. The xlsx reader
+        // keeps an integral float as int, then str().strip().
+        std::optional<std::string> pandasText(const RawCell& cell) {
+            if (cell.kind == RawCell::Kind::Missing ||
+                domain::SsaImportPolicy::stripPythonWhitespace(cell.value).empty()) {
+                return std::nullopt;
+            }
+            if (cell.kind == RawCell::Kind::Number &&
+                cell.value.find_first_of(".eE") != std::string::npos) {
+                // The reader already validated this number.
+                double value = 0;
+                static_cast<void>(std::from_chars(cell.value.data(),
+                                                  cell.value.data() + cell.value.size(), value));
+                if (value == std::trunc(value)) {
+                    std::array<char, 400> buffer{};
+                    const auto written = std::to_chars(buffer.data(), buffer.data() + buffer.size(),
+                                                       value + 0.0, std::chars_format::fixed, 0);
+                    return std::string{buffer.data(), written.ptr};
+                }
+            }
+            return std::string{domain::SsaImportPolicy::stripPythonWhitespace(cell.value)};
         }
 
         void throwIfMappingCanceled(const std::stop_token& stopToken) {
@@ -93,9 +148,7 @@ namespace ssa::infra::importing {
 
         SnapshotHeaderKind snapshotHeaderKind(const std::string& header) {
             auto normalized = domain::trimWhitespace(header);
-            std::ranges::transform(normalized, normalized.begin(), [](const unsigned char ch) {
-                return static_cast<char>(std::tolower(ch));
-            });
+            std::ranges::transform(normalized, normalized.begin(), domain::ascii::toLower);
             std::ranges::replace(normalized, '_', ' ');
             if (normalized.find("emission") != std::string::npos ||
                 normalized.find("emissao") != std::string::npos ||
@@ -140,7 +193,6 @@ namespace ssa::infra::importing {
 
         struct HeaderColumnMap {
             HeaderColumns columns;
-            std::optional<std::size_t> fallbackTimestampColumn;
             bool ambiguous = false;
         };
 
@@ -225,25 +277,11 @@ namespace ssa::infra::importing {
                         mapped.ambiguous = true;
                         return mapped;
                     }
-                    const auto recordFallback = [&](const std::size_t fallbackIndex) {
-                        if (mapped.fallbackTimestampColumn &&
-                            *mapped.fallbackTimestampColumn != fallbackIndex) {
-                            mapped.ambiguous = true;
-                            return false;
-                        }
-                        mapped.fallbackTimestampColumn = fallbackIndex;
-                        return true;
-                    };
                     const auto incomingPreferred = incomingKind == SnapshotHeaderKind::Emission ||
                                                    (incomingKind == SnapshotHeaderKind::Issue &&
                                                     existingKind == SnapshotHeaderKind::Other);
                     if (incomingPreferred) {
-                        if (!recordFallback(existingIndex)) {
-                            return mapped;
-                        }
                         mapped.columns[owner->second] = {index, destination};
-                    } else if (!recordFallback(index)) {
-                        return mapped;
                     }
                     continue;
                 }
@@ -256,45 +294,66 @@ namespace ssa::infra::importing {
             return rowValue(row, key);
         }
 
-        bool isLegacyIncompleteSummaryRow(const SpreadsheetTable& table, const SsaImportRow& row) {
-            const auto filename = table.originalFilename.empty()
-                                      ? qt::toUtf8(table.sourcePath.filename())
-                                      : table.originalFilename;
-            auto normalizedFilename = filename;
-            std::ranges::transform(normalizedFilename, normalizedFilename.begin(),
-                                   [](const unsigned char character) {
-                                       return static_cast<char>(std::tolower(character));
-                                   });
-            if (normalizedFilename.find("todas as ssas") == std::string::npos ||
-                !valueFor(row, "descricao_ssa").empty() ||
-                !valueFor(row, "data_cadastro").empty() ||
-                valueFor(row, "semana_cadastro").empty()) {
-                return false;
-            }
-            const auto status = valueFor(row, "situacao");
-            return status == "SCC" || status == "ADI" || status == "ASE";
-        }
-
-        bool hasRequiredColumns(const HeaderColumns& columnByIndex) {
+        bool hasRequiredColumns(const HeaderColumnMap& mapped) {
             const auto hasColumn = [&](const std::string_view key) {
                 return std::ranges::any_of(
-                    columnByIndex, [key](const auto& column) { return column.second == key; });
+                    mapped.columns, [key](const auto& column) { return column.second == key; });
             };
             return std::ranges::all_of(domain::ColumnCatalog::requiredSchemaColumns(), hasColumn);
         }
 
-        bool isRelationCategoryHeader(const std::string& header) {
-            const auto decomposed =
-                QString::fromUtf8(header.data(), static_cast<qsizetype>(header.size()))
-                    .normalized(QString::NormalizationForm_KD);
-            QString folded;
-            folded.reserve(decomposed.size());
-            for (const auto character : decomposed) {
-                if (character.category() != QChar::Mark_NonSpacing) {
-                    folded.push_back(character.toLower());
+        std::string pythonRepr(const RawCell& cell) {
+            const std::string_view value =
+                cell.kind == RawCell::Kind::Missing ? std::string_view{} : cell.value;
+            constexpr std::size_t kLogValueBytes = 256;
+            auto length = (std::min)(value.size(), kLogValueBytes);
+            // Bound diagnostic work without splitting a UTF-8 code point or changing stored data.
+            while (length > 0 && length < value.size() &&
+                   (static_cast<unsigned char>(value[length]) & 0xC0) == 0x80) {
+                --length;
+            }
+            const auto text = QString::fromUtf8(value.substr(0, length));
+            const auto quote = text.contains('\'') && !text.contains('"') ? '"' : '\'';
+            QString result{QChar{quote}};
+            for (const auto character : text) {
+                if (character == '\\' || character == quote) {
+                    result += '\\';
+                    result += character;
+                } else if (character == '\n') {
+                    result += "\\n";
+                } else if (character == '\r') {
+                    result += "\\r";
+                } else if (character == '\t') {
+                    result += "\\t";
+                } else if (character.unicode() < 32 ||
+                           (character.unicode() >= 127 && character.unicode() < 160)) {
+                    result += QStringLiteral("\\x%1").arg(
+                        static_cast<unsigned int>(character.unicode()), 2, 16, QChar{'0'});
+                } else {
+                    result += character;
                 }
             }
-            return folded.trimmed() == "categoria" || folded.trimmed() == "category";
+            result += quote;
+            if (length < value.size()) {
+                result += " [truncated]";
+            }
+            return result.toStdString();
+        }
+
+        bool isRelationCategoryHeader(const std::string& header) {
+            const auto folded = SsaSpreadsheetHeaderCatalog::normalizedHeader(header);
+            return folded == "categoria" || folded == "category";
+        }
+
+        // SAM "SSAs Legadas" report: its own layout with alphanumeric SSA numbers. It is a
+        // known family that is not imported yet (RECOVERY_BACKLOG SAM-LEGACY-IMPORT).
+        bool isSamLegacyReport(const std::vector<std::string>& header) {
+            const auto hasHeader = [&header](const std::string_view wanted) {
+                return std::ranges::any_of(header, [wanted](const std::string& cell) {
+                    return SsaSpreadsheetHeaderCatalog::normalizedHeader(cell) == wanted;
+                });
+            };
+            return hasHeader("hxh esperado") && hasHeader("descricao na emissao");
         }
 
         bool isSamApiReport(const std::vector<std::string>& header) {
@@ -327,16 +386,210 @@ namespace ssa::infra::importing {
             return multiSsaRelation || compactRelation;
         }
 
+        // How a header position is identified in ssa_source_values. A repeated text ("Desde",
+        // "Ate") carries the nearest preceding unique header as context and counts within it,
+        // so "Desde" after "Tempo Excedido" is the same column in every report family.
+        struct SourceColumn {
+            std::string header;
+            std::string context;
+            long long occurrence = 0;
+            // The app maps a repeated header by position (desde, desde_1...), whose meaning
+            // changes by report family; its source value carries no app column (plan C6/F2).
+            bool repeated = false;
+        };
+
+        std::vector<SourceColumn> sourceColumns(const std::vector<std::string>& header) {
+            std::map<std::string, int, std::less<>> counts;
+            for (const auto& text : header) {
+                if (!domain::trimWhitespace(text).empty()) {
+                    ++counts[text];
+                }
+            }
+            std::vector<SourceColumn> columns(header.size());
+            std::map<std::pair<std::string, std::string>, long long> seen;
+            std::string lastUnique;
+            for (std::size_t index = 0; index < header.size(); ++index) {
+                const auto& text = header[index];
+                if (domain::trimWhitespace(text).empty()) {
+                    columns[index] = {{}, {}, static_cast<long long>(index) + 1};
+                    continue;
+                }
+                const bool repeated = counts[text] > 1;
+                auto context = repeated ? lastUnique : std::string{};
+                const auto occurrence = ++seen[{text, context}];
+                columns[index] = {text, std::move(context), occurrence, repeated};
+                if (!repeated) {
+                    lastUnique = text;
+                }
+            }
+            return columns;
+        }
+
+        // The source key of each header position, resolved once per sheet: it depends only on
+        // the header, and a sheet has millions of cells.
+        std::vector<std::string> sourceKeys(const std::vector<SourceColumn>& columns,
+                                            const std::vector<std::string>& appKeys) {
+            std::vector<std::string> keys(columns.size());
+            for (std::size_t index = 0; index < columns.size(); ++index) {
+                const auto& column = columns[index];
+                keys[index] = SsaSpreadsheetHeaderCatalog::sourceColumnKey(
+                    column.header, column.context,
+                    index < appKeys.size() && !column.repeated ? appKeys[index] : std::string{});
+            }
+            return keys;
+        }
+
+        // Length-prefixed, so ("a","bc") and ("ab","c") never collide.
+        void addDigestField(QCryptographicHash& hash, const std::string_view text) {
+            const auto size = qToLittleEndian(static_cast<quint64>(text.size()));
+            hash.addData(QByteArrayView{reinterpret_cast<const char*>(&size), sizeof size});
+            hash.addData(QByteArrayView{text.data(), static_cast<qsizetype>(text.size())});
+        }
+
+        // Identifies the header of a sheet inside every row fingerprint (P103).
+        std::string headerDigest(const std::vector<std::string>& header) {
+            QCryptographicHash hash(QCryptographicHash::Blake2b_160);
+            for (const auto& text : header) {
+                addDigestField(hash, text);
+            }
+            return hash.result().toStdString();
+        }
+
+        // Every header position of one accepted row (an empty cell is kept as ''). A cell
+        // beyond the header or under an empty header has no column to be empty in: it is kept
+        // by position only when it holds text (spaces included). The row fingerprint digests
+        // the header and exactly the cells kept here, with their positions.
+        void captureSourceRow(domain::SsaSourceValueSet& values,
+                              const std::vector<SourceColumn>& columns,
+                              const std::vector<std::string>& columnKeys,
+                              const std::string& sheetHeaderDigest,
+                              const std::vector<std::string>& cells, const std::string& number,
+                              const domain::SsaSourceOccurrence& at) {
+            QCryptographicHash fingerprint(QCryptographicHash::Blake2b_160);
+            addDigestField(fingerprint, sheetHeaderDigest);
+            const SourceColumn noHeader;
+            const auto width = (std::max)(columns.size(), cells.size());
+            for (std::size_t index = 0; index < width; ++index) {
+                const auto& column = index < columns.size() ? columns[index] : noHeader;
+                const bool labeled = !column.header.empty();
+                const auto& value = index < cells.size() ? cells[index] : noHeader.header;
+                if (!labeled && value.empty()) {
+                    continue;
+                }
+                addDigestField(fingerprint, std::to_string(index));
+                addDigestField(fingerprint, value);
+                values.add(
+                    {.numeroSsa = number,
+                     .columnKey = index < columnKeys.size() ? columnKeys[index] : std::string{},
+                     .sourceHeader = column.header,
+                     .headerContext = column.context,
+                     .headerOccurrence =
+                         labeled ? column.occurrence : static_cast<long long>(index) + 1,
+                     .value = value},
+                    at);
+            }
+            values.addRow(at, {.numeroSsa = number,
+                               .fingerprint = fingerprint.result().toHex().toStdString()});
+        }
+
+        // The cell as it arrived: the raw scalar spelling when the reader kept it.
+        std::vector<std::string> rawRowTexts(const SpreadsheetTable& table, const std::size_t row) {
+            std::vector<std::string> texts = table.rows[row];
+            if (row < table.rawRows.size()) {
+                for (std::size_t index = 0; index < table.rawRows[row].size(); ++index) {
+                    if (index >= texts.size()) {
+                        texts.resize(index + 1);
+                    }
+                    texts[index] = table.rawRows[row][index].value;
+                }
+            }
+            return texts;
+        }
+
+        void registerSourceSheet(domain::SsaSourceValueSet& values, const SpreadsheetTable& table,
+                                 const std::vector<std::string>& header,
+                                 const SsaSpreadsheetMapper::FileMetadata& metadata) {
+            values.addFile({.fileSha256 = metadata.contentSha256,
+                            .sheet = table.sheetName,
+                            .fileName = metadata.sourceFilename,
+                            .fileTimestamp = metadata.sourceTimestamp,
+                            .headers = header});
+        }
+
     } // namespace
 
-    SsaImportBatch SsaSpreadsheetMapper::map(const SpreadsheetTable& table,
-                                             const std::stop_token& stopToken) {
-        return map(table, stopToken, {});
+    void SsaSpreadsheetMapper::captureSourceRows(const SpreadsheetTable& table,
+                                                 const std::size_t headerIndex,
+                                                 const std::size_t numberColumn,
+                                                 const FileMetadata& metadata,
+                                                 domain::SsaSourceValueSet& sourceValues) {
+        if (headerIndex >= table.rows.size()) {
+            return;
+        }
+        const auto& header = table.rows[headerIndex];
+        registerSourceSheet(sourceValues, table, header, metadata);
+        const auto columns = sourceColumns(header);
+        const auto keys = sourceKeys(columns, {});
+        const auto digest = headerDigest(header);
+        for (std::size_t row = headerIndex + 1; row < table.rows.size(); ++row) {
+            const auto number = domain::SsaImportPolicy::normalizeNumber(
+                numberColumn < table.rows[row].size() ? table.rows[row][numberColumn] : "");
+            if (number.empty()) {
+                continue;
+            }
+            captureSourceRow(sourceValues, columns, keys, digest, rawRowTexts(table, row), number,
+                             {.timestamp = metadata.sourceTimestamp,
+                              .file = metadata.contentSha256,
+                              .sheet = table.sheetName,
+                              .row = table.firstRowNumber + static_cast<long long>(row)});
+        }
     }
 
-    SsaImportBatch SsaSpreadsheetMapper::map(const SpreadsheetTable& table,
+    SsaImportBatch SsaSpreadsheetMapper::map(SpreadsheetTable table,
+                                             const std::stop_token& stopToken) {
+        return map(std::move(table), stopToken, {});
+    }
+
+    SsaImportBatch SsaSpreadsheetMapper::map(SpreadsheetTable table,
                                              const std::stop_token& stopToken,
                                              const MappingCheckpoint& afterFirstRowMapped) {
+        const auto metadata = fileMetadata(table);
+        return map(std::move(table), metadata, stopToken, afterFirstRowMapped);
+    }
+
+    SsaSpreadsheetMapper::FileMetadata
+    SsaSpreadsheetMapper::fileMetadata(const SpreadsheetTable& table) {
+        const auto sourceFilename = table.originalFilename.empty()
+                                        ? qt::toUtf8(table.sourcePath.filename())
+                                        : table.originalFilename;
+        auto sourceTimestamp = domain::SsaImportPolicy::normalizeFilenameTimestamp(sourceFilename);
+        for (const auto* fallback :
+             {&table.sourceModifiedTimestamp, &table.sourceCreatedTimestamp}) {
+            if (sourceTimestamp.empty()) {
+                sourceTimestamp =
+                    domain::SsaImportPolicy::normalizeSnapshotTimestamp(fallback->substr(0, 19));
+            }
+        }
+        auto sheetTimestamp = sourceTimestamp;
+        if (!sheetTimestamp.empty()) {
+            sheetTimestamp[10] = 'T';
+        }
+        auto normalizedFilename = sourceFilename;
+        std::ranges::transform(normalizedFilename, normalizedFilename.begin(),
+                               domain::ascii::toLower);
+        return {sourceFilename,
+                sourceTimestamp,
+                sheetTimestamp,
+                domain::SsaImportPolicy::normalizeSnapshotTimestamp(table.sourceCreatedTimestamp),
+                normalizedFilename.find("todas as ssas") != std::string::npos,
+                table.contentSha256};
+    }
+
+    SsaImportBatch SsaSpreadsheetMapper::map(SpreadsheetTable table, const FileMetadata& metadata,
+                                             const std::stop_token& stopToken,
+                                             const MappingCheckpoint& afterFirstRowMapped,
+                                             domain::SsaEventCapture* events,
+                                             domain::SsaSourceValueSet* sourceValues) {
         throwIfMappingCanceled(stopToken);
         SsaImportBatch batch;
         batch.sourcePath = table.sourcePath;
@@ -349,7 +602,7 @@ namespace ssa::infra::importing {
             return batch;
         }
         const auto& header = hasExternalHeader ? table.headerRow : table.rows[*headerIndex];
-        if (isSamApiReport(header)) {
+        if (isSamApiReport(header) || isSamLegacyReport(header)) {
             batch.mappingStatus = SpreadsheetMappingStatus::HeaderNotRecognized;
             batch.skippedRows =
                 hasExternalHeader ? table.rows.size() : table.rows.size() - *headerIndex - 1;
@@ -369,24 +622,112 @@ namespace ssa::infra::importing {
                 hasExternalHeader ? table.rows.size() : table.rows.size() - *headerIndex - 1;
             return batch;
         }
-        if (!hasRequiredColumns(columnMap.columns)) {
-            batch.mappingStatus = SpreadsheetMappingStatus::RequiredColumnsMissing;
+        if (!hasRequiredColumns(columnMap)) {
+            // No SSA number column at all is not an SSA export (generic headers such as
+            // "descricao" matched by chance); a number column with others missing stays rejected.
+            const bool hasSsaNumber =
+                std::ranges::any_of(columnMap.columns, [](const auto& column) {
+                    return column.second.starts_with("numero_ssa");
+                });
+            batch.mappingStatus = hasSsaNumber ? SpreadsheetMappingStatus::RequiredColumnsMissing
+                                               : SpreadsheetMappingStatus::HeaderNotRecognized;
             batch.skippedRows =
                 hasExternalHeader ? table.rows.size() : table.rows.size() - *headerIndex - 1;
             return batch;
         }
         batch.headerRow = header;
         batch.mappingStatus = SpreadsheetMappingStatus::Mapped;
+        for (const auto& [index, key] : columnMap.columns) {
+            batch.invalidFieldWarnings.emplace_back(key, std::vector<std::string>{});
+        }
         const std::size_t firstDataRow = hasExternalHeader ? 0 : *headerIndex + 1;
+        const bool hasReprogrammingColumn =
+            std::ranges::any_of(columnMap.columns, [](const auto& column) {
+                return column.second == "num_reprogramacoes";
+            });
+        const bool capturesEvents = events != nullptr;
+        std::vector<SourceColumn> sourceHeaderColumns;
+        std::vector<std::string> sourceColumnKeys;
+        std::string sourceHeaderDigest;
+        if (sourceValues != nullptr) {
+            registerSourceSheet(*sourceValues, table, header, metadata);
+            sourceHeaderColumns = sourceColumns(header);
+            sourceHeaderDigest = headerDigest(header);
+            sourceColumnKeys.resize(header.size());
+            for (const auto& [columnIndex, columnKey] : columnMap.columns) {
+                if (columnIndex < sourceColumnKeys.size()) {
+                    sourceColumnKeys[columnIndex] = columnKey;
+                }
+            }
+            sourceColumnKeys = sourceKeys(sourceHeaderColumns, sourceColumnKeys);
+        }
         bool checkpointCalled = false;
+        std::unordered_map<std::string, bool> knownSamSectors;
         for (std::size_t rowIndex = firstDataRow; rowIndex < table.rows.size(); ++rowIndex) {
             throwIfMappingCanceled(stopToken);
+            // Copied before the mapped raw cells are moved out below.
+            const auto sourceCells =
+                sourceValues != nullptr ? rawRowTexts(table, rowIndex) : std::vector<std::string>{};
             SsaImportRow row;
+            row.reserve(columnMap.columns.size() + 5);
+            std::unordered_map<std::string, RawCell> raw;
+            raw.reserve(columnMap.columns.size());
             for (const auto& [columnIndex, columnKey] : columnMap.columns) {
+                RawCell cell{RawCell::Kind::String, {}};
+                if (rowIndex < table.rawRows.size()) {
+                    cell = columnIndex < table.rawRows[rowIndex].size()
+                               ? std::move(table.rawRows[rowIndex][columnIndex])
+                               : RawCell{RawCell::Kind::String, {}};
+                } else if (columnIndex < table.rows[rowIndex].size()) {
+                    cell = {RawCell::Kind::String, table.rows[rowIndex][columnIndex]};
+                }
+                raw.insert_or_assign(columnKey == "status_execucao_prazo" ? "prazo_limite"
+                                                                          : columnKey,
+                                     std::move(cell));
                 if (columnIndex >= table.rows[rowIndex].size()) {
                     continue;
                 }
-                auto value = domain::trimWhitespace(table.rows[rowIndex][columnIndex]);
+                row.emplace(columnKey, table.rows[rowIndex][columnIndex]);
+            }
+            if (capturesEvents) {
+                domain::SsaEventCapture::Texts texts;
+                domain::SsaEventCapture::Texts foldedTexts;
+                std::set<std::string, std::less<>> textualKeys;
+                // Python [^\W\d_] accepts letters and non-decimal Unicode numbers.
+                static const QRegularExpression textual{QStringLiteral("[\\p{L}\\p{Nl}\\p{No}]")};
+                for (const auto& [key, cell] : raw) {
+                    if (auto text = pandasText(cell)) {
+                        // P59: ASCII text gets the same fold (A-Z lower case) and the same
+                        // letter test inside SsaEventCapture::addRow; only other text needs Qt.
+                        const bool ascii = std::ranges::all_of(*text, [](const char byte) {
+                            return static_cast<unsigned char>(byte) < 0x80U;
+                        });
+                        if (!ascii) {
+                            const auto unicode = QString::fromStdString(*text);
+                            foldedTexts.emplace(key, unicode.toCaseFolded().toStdString());
+                            // Only marker columns read the letter test.
+                            if (std::ranges::find(domain::kSsaEventMarkerColumns, key) !=
+                                    domain::kSsaEventMarkerColumns.end() &&
+                                textual.match(unicode).hasMatch()) {
+                                textualKeys.emplace(key);
+                            }
+                        }
+                        texts.emplace(key, std::move(*text));
+                    }
+                }
+                events->addRow(table.sheetName,
+                               table.firstRowNumber + static_cast<long long>(rowIndex),
+                               std::move(texts), std::move(foldedTexts), std::move(textualKeys));
+            }
+            // Nulls are dropped before the conversions; row validation comes after them.
+            domain::SsaImportPolicy::dropNullValues(row);
+            // Owner decision P88 B: a malformed count is stored empty, never rejects the file.
+            std::vector<std::string> invalidCountKeys;
+            static_cast<void>(domain::SsaImportPolicy::normalizeImportedCounts(
+                row, hasReprogrammingColumn, &invalidCountKeys));
+            for (auto entry = row.begin(); entry != row.end();) {
+                const auto& columnKey = entry->first;
+                auto& value = entry->second;
                 if (columnKey == "numero_ssa") {
                     const auto normalized = domain::SsaImportPolicy::normalizeNumber(value);
                     if (!normalized.empty() || value.empty()) {
@@ -397,19 +738,23 @@ namespace ssa::infra::importing {
                     if (!normalized.empty() || value.empty()) {
                         value = normalized;
                     }
-                } else if (columnKey == "numero_desvios") {
-                    value = domain::SsaImportPolicy::normalizeDeviationCount(value);
-                } else if (columnKey == "num_reprogramacoes") {
-                    value = normalizeReprogrammingNumber(value);
+                } else if (columnKey == "tempo_excedido") {
+                    value = domain::SsaImportPolicy::normalizeExceededTime(value);
+                } else if (domain::SsaImportPolicy::isUpsertDateColumn(columnKey)) {
+                    // Preserve the existing prepared-date conversion; raw types are compared
+                    // separately after every storage conversion has completed.
+                    value = domain::SsaImportPolicy::normalizeUpsertDate(value);
                 } else if (const auto* column = domain::ColumnCatalog::find(columnKey);
-                           column != nullptr && column->type == domain::ColumnType::DateText) {
-                    const auto normalized = domain::SsaImportPolicy::normalizeDateText(value);
-                    if (!normalized.empty() || value.empty()) {
-                        value = normalized;
-                    }
+                           column != nullptr && domain::storesIsoDate(column->type)) {
+                    value = domain::SsaImportPolicy::normalizeDateValue(column->type, value);
+                } else if (columnKey.find("semana") != std::string::npos ||
+                           (column != nullptr && column->type == domain::ColumnType::Integer)) {
+                    value = domain::SsaImportPolicy::normalizeIntegerCount(value).value_or("");
                 }
-                if (!value.empty()) {
-                    row.emplace(columnKey, value);
+                if (value.empty()) {
+                    entry = row.erase(entry);
+                } else {
+                    ++entry;
                 }
             }
             if (!checkpointCalled && afterFirstRowMapped) {
@@ -417,62 +762,117 @@ namespace ssa::infra::importing {
                 afterFirstRowMapped();
                 throwIfMappingCanceled(stopToken);
             }
-            if (valueFor(row, "data_cadastro").empty() && columnMap.fallbackTimestampColumn) {
-                const auto fallbackColumn = *columnMap.fallbackTimestampColumn;
-                if (fallbackColumn < table.rows[rowIndex].size()) {
-                    const auto fallback = domain::SsaImportPolicy::normalizeSnapshotTimestamp(
-                        domain::trimWhitespace(table.rows[rowIndex][fallbackColumn]));
-                    if (!fallback.empty()) {
-                        row.emplace("data_cadastro", fallback);
+            const auto location =
+                "aba " + table.sheetName + " linha " +
+                std::to_string(table.firstRowNumber + static_cast<long long>(rowIndex));
+            // No SSA number and no description: a blank row counts as nothing; any other one
+            // (a continuation such as Reprogramacao #2..N, even with only its label, which maps
+            // to no value) is skipped.
+            if (valueFor(row, "numero_ssa").empty() && valueFor(row, "descricao_ssa").empty()) {
+                if (!row.empty() ||
+                    std::ranges::any_of(table.rows[rowIndex], [](const std::string& cell) {
+                        return !domain::trimWhitespace(cell).empty();
+                    })) {
+                    ++batch.skippedRows;
+                    // Logged in every sheet, as the Python app does; the row is still skipped
+                    // from ssa_table and an event sheet keeps capturing it (P31).
+                    if (std::ranges::any_of(raw, [](const auto& entry) {
+                            return entry.second.kind != RawCell::Kind::Missing &&
+                                   !domain::SsaImportPolicy::stripPythonWhitespace(
+                                        entry.second.value)
+                                        .empty();
+                        })) {
+                        batch.skippedPayloadWarnings.push_back(
+                            location + ": numero_ssa=" + pythonRepr(raw.at("numero_ssa")) +
+                            " (numero invalido)");
                     }
                 }
-            }
-            if (row.empty() ||
-                (valueFor(row, "numero_ssa").empty() && valueFor(row, "descricao_ssa").empty())) {
                 continue;
             }
-            if (isLegacyIncompleteSummaryRow(table, row)) {
-                ++batch.skippedRows;
-                continue;
+            row["arquivo_origem"] = metadata.sourceFilename;
+            row.erase("data_planilha");
+            row.erase("data_arquivo_origem");
+            if (!metadata.sourceTimestamp.empty()) {
+                row.emplace("data_arquivo_origem", metadata.sourceTimestamp);
+                row.emplace("data_planilha", metadata.sheetTimestamp);
             }
             const auto validation = domain::SsaImportPolicy::validateRow(row);
             if (validation != domain::SsaImportPolicy::RowValidationIssue::None) {
                 ++batch.skippedRows;
                 ++batch.invalidRows;
-                switch (validation) {
-                case domain::SsaImportPolicy::RowValidationIssue::InvalidNumber:
-                    ++batch.invalidNumberRows;
-                    break;
-                case domain::SsaImportPolicy::RowValidationIssue::MissingDescription:
-                    ++batch.invalidDescriptionRows;
-                    break;
-                case domain::SsaImportPolicy::RowValidationIssue::MissingDate:
-                case domain::SsaImportPolicy::RowValidationIssue::MissingWeek:
-                case domain::SsaImportPolicy::RowValidationIssue::InvalidDate:
-                    ++batch.invalidDateRows;
-                    break;
-                case domain::SsaImportPolicy::RowValidationIssue::None:
-                    break;
-                }
+                ++batch.invalidNumberRows;
+                batch.invalidNumberWarnings.push_back(
+                    location + ": numero_ssa=" + pythonRepr(raw.at("numero_ssa")) +
+                    " (numero invalido)");
                 continue;
             }
-            if (valueFor(row, "arquivo_origem").empty()) {
-                row.emplace("arquivo_origem", table.originalFilename.empty()
-                                                  ? qt::toUtf8(table.sourcePath.filename())
-                                                  : table.originalFilename);
-            }
-            if (const auto sourceTimestamp = domain::SsaImportPolicy::normalizeSnapshotTimestamp(
-                    table.sourceModifiedTimestamp);
-                !sourceTimestamp.empty()) {
-                if (valueFor(row, "data_arquivo_origem").empty()) {
-                    row.emplace("data_arquivo_origem", sourceTimestamp);
+            for (const auto* key : {"setor_emissor", "setor_executor"}) {
+                auto sector = valueFor(row, key);
+                std::ranges::transform(sector, sector.begin(), domain::ascii::toUpper);
+                if (sector.size() != 4 || !domain::ascii::isAlpha(sector[0]) ||
+                    !domain::ascii::isAlpha(sector[1]) || !domain::ascii::isAlpha(sector[2]) ||
+                    !domain::ascii::isDigit(sector[3])) {
+                    continue;
+                }
+                const auto [catalog, inserted] = knownSamSectors.try_emplace(sector);
+                if (inserted) {
+                    catalog->second = domain::samOrganizationalUnit(sector) != nullptr;
+                    if (!catalog->second) {
+                        batch.newSamSectors.push_back(sector);
+                    }
                 }
             }
-            if (const auto sourceCreatedTimestamp =
-                    domain::SsaImportPolicy::normalizeSnapshotTimestamp(
-                        table.sourceCreatedTimestamp);
-                !sourceCreatedTimestamp.empty() && valueFor(row, "data_criacao_arquivo").empty()) {
-                row.emplace("data_criacao_arquivo", sourceCreatedTimestamp);
+            if (valueFor(row, "descricao_ssa").empty()) {
+                ++batch.invalidDescriptionRows;
+            }
+            if (valueFor(row, "data_cadastro").empty()) {
+                ++batch.invalidDateRows;
+                if (const auto date = raw.find("data_cadastro"); date != raw.end()) {
+                    batch.missingDateWarnings.push_back(valueFor(row, "numero_ssa") + "=" +
+                                                        pythonRepr(date->second));
+                }
+            }
+            for (const auto& key : invalidCountKeys) {
+                auto message = location;
+                message += ' ';
+                message += key;
+                message += '=';
+                message += pythonRepr(raw.at(key));
+                batch.invalidCountWarnings.push_back(std::move(message));
+            }
+            if (!metadata.createdTimestamp.empty() &&
+                valueFor(row, "data_criacao_arquivo").empty()) {
+                row.emplace("data_criacao_arquivo", metadata.createdTimestamp);
+            }
+            for (auto& [key, warnings] : batch.invalidFieldWarnings) {
+                if (key == "numero_ssa" || key == "data_cadastro" || key == "numero_desvios" ||
+                    (key == "prazo_limite" && row.contains("status_execucao_prazo"))) {
+                    continue;
+                }
+                const auto cell = raw.find(key);
+                if (!row.contains(key) && cell != raw.end() &&
+                    cell->second.kind != RawCell::Kind::Missing &&
+                    !domain::SsaImportPolicy::stripPythonWhitespace(cell->second.value).empty()) {
+                    auto message = location;
+                    message += ' ';
+                    message += key;
+                    message += '=';
+                    message += pythonRepr(cell->second);
+                    warnings.push_back(std::move(message));
+                }
+            }
+            // Values synthesized without a source column have a missing original.
+            for (const auto& [key, value] : row) {
+                raw.try_emplace(key);
+            }
+            retainOriginalValues(row, raw);
+            if (sourceValues != nullptr) {
+                captureSourceRow(*sourceValues, sourceHeaderColumns, sourceColumnKeys,
+                                 sourceHeaderDigest, sourceCells, valueFor(row, "numero_ssa"),
+                                 {.timestamp = metadata.sourceTimestamp,
+                                  .file = metadata.contentSha256,
+                                  .sheet = table.sheetName,
+                                  .row = table.firstRowNumber + static_cast<long long>(rowIndex)});
             }
             batch.rows.push_back(std::move(row));
         }

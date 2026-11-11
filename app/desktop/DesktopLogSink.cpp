@@ -5,11 +5,13 @@
 
 #include <QDateTime>
 #include <QMetaObject>
-#include <QPointer>
 
 #include <condition_variable>
+#include <cstdio>
 #include <exception>
 #include <stdexcept>
+#include <utility>
+#include <vector>
 
 namespace ssa::app::desktop {
 
@@ -31,9 +33,8 @@ namespace ssa::app::desktop {
             std::shared_ptr<HandlerState> state_;
         };
 
-        HandlerState(const std::filesystem::path& configDirectory,
-                     ssa::presentation::RecentLogModel& model)
-            : writer_(configDirectory / "logs" / "ssa.log", 1024ULL * 1024ULL, 3), model_(&model) {}
+        explicit HandlerState(const std::filesystem::path& configDirectory)
+            : writer_(DesktopLogSink::logFilePath(configDirectory), 1024ULL * 1024ULL, 3) {}
 
         void reserveHandler() {
             const std::scoped_lock lock(handlerMutex_);
@@ -65,14 +66,51 @@ namespace ssa::app::desktop {
             try {
                 writer_.append(line.toUtf8().toStdString());
             } catch (const std::exception& exception) {
-                appendFailure(QString::fromUtf8(exception.what()));
+                // Calling qWarning from a Qt message handler would recursively enter it.
+                std::fprintf(stderr, "DesktopLogSink::record: %s\n", exception.what());
+                publish({QStringLiteral("Error"), QStringLiteral("Log"),
+                         QStringLiteral("Failed to write rotating log"),
+                         QString::fromUtf8(exception.what())});
+            } catch (...) {
+                std::fputs("DesktopLogSink::record: unknown rotating log error\n", stderr);
+                publish({QStringLiteral("Error"), QStringLiteral("Log"),
+                         QStringLiteral("Failed to write rotating log"),
+                         QStringLiteral("Unknown rotating log error")});
             }
-            append(severity, message, detail);
+            // Info is the file-only activity journal; the in-app list keeps warnings and errors.
+            if (type != QtInfoMsg) {
+                publish({severity, QStringLiteral("Qt"), message, detail});
+            }
+        }
+
+        // Startup logs before the view model exists; they reach its log list once attached, in
+        // order (the replay holds the lock, so a worker entry cannot jump ahead).
+        void attachModel(ssa::presentation::RecentLogModel& model) {
+            const std::scoped_lock lock(modelMutex_);
+            model_ = &model;
+            attached_ = true;
+            for (auto& entry : pending_) {
+                postLocked(std::move(entry));
+            }
+            pending_.clear();
+        }
+
+        // Called before the model is destroyed; later entries still reach the file only.
+        void detachModel() {
+            const std::scoped_lock lock(modelMutex_);
+            model_ = nullptr;
         }
 
         QtMessageHandler previousHandler{nullptr};
 
       private:
+        struct Entry final {
+            QString severity;
+            QString source;
+            QString message;
+            QString detail;
+        };
+
         void releaseHandler() {
             {
                 const std::scoped_lock lock(handlerMutex_);
@@ -81,39 +119,34 @@ namespace ssa::app::desktop {
             handlerCondition_.notify_all();
         }
 
-        void appendFailure(const QString& diagnostic) const {
-            const QPointer model{model_};
-            if (model == nullptr) {
+        void publish(Entry entry) {
+            const std::scoped_lock lock(modelMutex_);
+            if (!attached_) {
+                pending_.push_back(std::move(entry));
                 return;
             }
-            QMetaObject::invokeMethod(
-                model.data(),
-                [model, diagnostic] {
-                    if (model != nullptr) {
-                        model->append(QStringLiteral("Error"), QStringLiteral("Log"),
-                                      QStringLiteral("Failed to write rotating log"), diagnostic);
-                    }
-                },
-                Qt::QueuedConnection);
+            postLocked(std::move(entry));
         }
 
-        void append(const QString& severity, const QString& message, const QString& detail) const {
-            const QPointer model{model_};
-            if (model == nullptr) {
+        // Posting under modelMutex_ keeps the model alive until the event is queued: detachModel()
+        // waits for it, and Qt drops the queued events of a destroyed receiver.
+        void postLocked(Entry entry) {
+            if (model_ == nullptr) {
                 return;
             }
             QMetaObject::invokeMethod(
-                model.data(),
-                [model, severity, message, detail] {
-                    if (model != nullptr) {
-                        model->append(severity, QStringLiteral("Qt"), message, detail);
-                    }
+                model_,
+                [model = model_, entry = std::move(entry)] {
+                    model->append(entry.severity, entry.source, entry.message, entry.detail);
                 },
                 Qt::QueuedConnection);
         }
 
         ssa::platform::RotatingLogWriter writer_;
-        QPointer<ssa::presentation::RecentLogModel> model_;
+        std::mutex modelMutex_;
+        ssa::presentation::RecentLogModel* model_{nullptr};
+        bool attached_{false};
+        std::vector<Entry> pending_;
         std::mutex handlerMutex_;
         std::condition_variable handlerCondition_;
         std::size_t handlersInFlight_{0};
@@ -122,15 +155,22 @@ namespace ssa::app::desktop {
     std::mutex DesktopLogSink::handlerMutex_;
     std::shared_ptr<DesktopLogSink::HandlerState> DesktopLogSink::active_;
 
-    DesktopLogSink::DesktopLogSink(const std::filesystem::path& configDirectory,
-                                   ssa::presentation::RecentLogModel& model)
-        : state_(std::make_shared<HandlerState>(configDirectory, model)) {
+    DesktopLogSink::DesktopLogSink(const std::filesystem::path& configDirectory)
+        : state_(std::make_shared<HandlerState>(configDirectory)) {
         const std::scoped_lock lock(handlerMutex_);
         if (active_) {
             throw std::logic_error("desktop log sink is already installed");
         }
         state_->previousHandler = qInstallMessageHandler(&DesktopLogSink::messageHandler);
         active_ = state_;
+    }
+
+    void DesktopLogSink::attachModel(ssa::presentation::RecentLogModel& model) {
+        state_->attachModel(model);
+    }
+
+    void DesktopLogSink::detachModel() {
+        state_->detachModel();
     }
 
     DesktopLogSink::~DesktopLogSink() {
@@ -163,7 +203,21 @@ namespace ssa::app::desktop {
         const HandlerState::Reservation reservation{state};
         state->record(type, context, message);
         if (state->previousHandler != nullptr) {
-            state->previousHandler(type, context, message);
+            try {
+                state->previousHandler(type, context, message);
+            } catch (const std::exception& error) {
+                std::fprintf(stderr, "DesktopLogSink::messageHandler previous handler: %s\n",
+                             error.what());
+                state->record(QtWarningMsg, context,
+                              QStringLiteral("DesktopLogSink::messageHandler previous handler: ") +
+                                  QString::fromUtf8(error.what()));
+            } catch (...) {
+                std::fputs("DesktopLogSink::messageHandler: unknown previous handler error\n",
+                           stderr);
+                state->record(QtWarningMsg, context,
+                              QStringLiteral("DesktopLogSink::messageHandler: unknown previous "
+                                             "handler error"));
+            }
         }
     }
 

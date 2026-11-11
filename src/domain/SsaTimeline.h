@@ -1,0 +1,51 @@
+#pragma once
+
+#include <map>
+#include <string>
+#include <vector>
+
+namespace ssa::domain {
+
+    // One daily snapshot that saw the SSA in a state (ssa_situacao_observations).
+    struct SsaSituationObservation {
+        std::string observedAt; // ISO "yyyy-MM-ddTHH:mm:ss" or "yyyy-MM-dd HH:mm:ss"
+        std::string situacao;
+    };
+
+    // One stored row of ssa_event_records, payload already flattened to text.
+    struct SsaEventObservation {
+        std::string recordType;
+        long long recordOrder = 0;
+        std::string label;
+        std::map<std::string, std::string> fields;
+        std::string observedAt; // data_planilha of the snapshot that carried it
+    };
+
+    struct SsaTimelineEntry {
+        enum class Kind { Situation, Event };
+        Kind kind = Kind::Situation;
+        std::string when; // ISO sort key: band start, or the event's own start
+        std::string situacao;
+        std::string recordType;
+        long long recordOrder = 0;
+        std::string label;
+        std::map<std::string, std::string> fields;
+        std::string firstSeen;
+        std::string lastSeen;
+        int version = 1;      // 1-based state of the same event
+        int versionCount = 1; // states the same event went through
+    };
+
+    // P102, owner rule (2026-11-09): an event has a new version only when its state changes;
+    // rows that differ only in the running times of the report day or in the label language
+    // are the same version seen again. Situations become bands of consecutive snapshots; a
+    // return to an earlier state is a new band. Nothing is dropped: every stored row lands in
+    // exactly one entry's seen range. Entries come out in time order.
+    [[nodiscard]] std::vector<SsaTimelineEntry>
+    buildSsaTimeline(std::vector<SsaSituationObservation> situations,
+                     std::vector<SsaEventObservation> events);
+
+    // "dd/MM/yyyy HH:mm:ss" or "yyyy-MM-dd HH:mm:ss" to "yyyy-MM-ddTHH:mm:ss"; empty if neither.
+    [[nodiscard]] std::string timelineSortKey(const std::string& text);
+
+} // namespace ssa::domain

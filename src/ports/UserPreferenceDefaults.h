@@ -9,6 +9,8 @@ namespace ssa::ports {
     inline constexpr int kMinDetailsPanelWidth = 320;
     inline constexpr int kMaxDetailsPanelWidth = 1200;
     inline constexpr int kDefaultDetailsPanelWidth = 560;
+    inline constexpr int kMinColumnWidth = 80;
+    inline constexpr int kMaxColumnWidth = 2400;
     inline constexpr std::array<std::string_view, 41> kThemeValues{"system",
                                                                    "light",
                                                                    "grayscale",

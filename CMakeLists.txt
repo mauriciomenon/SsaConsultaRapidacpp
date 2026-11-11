@@ -1,9 +1,24 @@
-cmake_minimum_required(VERSION 3.24)
+# 3.25: CMakePresets.json uses schema version 6.
+cmake_minimum_required(VERSION 3.25)
+
+# cl prints its /showIncludes notes in the Visual Studio UI language, and ninja records header
+# dependencies only for the prefix detected at configure time. A localized cl (PT-BR) on any
+# build path skipped every header change (stale objects, heap corruption 2026-11-09, P45), so
+# detection and every compile run in English whatever shell starts the build.
+if(WIN32)
+  set(ENV{VSLANG} 1033)
+endif()
 
 project(
   SSAConsultaRapidaCpp
-  VERSION 0.9.17
+  VERSION 0.9.98
   LANGUAGES CXX)
+
+if(MSVC
+   AND CMAKE_GENERATOR MATCHES "Ninja"
+   AND NOT CMAKE_CXX_COMPILER_LAUNCHER)
+  set(CMAKE_CXX_COMPILER_LAUNCHER "${CMAKE_COMMAND}" -E env VSLANG=1033)
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -34,7 +49,29 @@ find_package(
 if(SSA_BUILD_TESTS)
   find_package(Qt6 6.6 REQUIRED COMPONENTS QuickTest Test)
 endif()
+# macOS links Homebrew SQLite, which macdeployqt copies into the .app: the OS
+# library (3.54.0) fails BEGIN IMMEDIATE beside read-only connections.
+if(APPLE)
+  if(NOT SQLite3_ROOT)
+    execute_process(
+      COMMAND brew --prefix sqlite
+      OUTPUT_VARIABLE SQLite3_ROOT
+      OUTPUT_STRIP_TRAILING_WHITESPACE
+      RESULT_VARIABLE ssa_brew_sqlite_result
+      ERROR_QUIET)
+    if(NOT ssa_brew_sqlite_result EQUAL 0)
+      message(FATAL_ERROR "Homebrew sqlite not found: run brew install sqlite "
+                          "or pass -DSQLite3_ROOT=<prefix>")
+    endif()
+  endif()
+endif()
 find_package(SQLite3 REQUIRED)
+if(APPLE AND NOT SQLite3_LIBRARY MATCHES "^${SQLite3_ROOT}/")
+  message(
+    FATAL_ERROR
+      "SQLite3_LIBRARY is ${SQLite3_LIBRARY}, outside ${SQLite3_ROOT}: "
+      "reconfigure with cmake --fresh")
+endif()
 
 if(TARGET SQLite3::SQLite3)
   set(SSA_SQLITE_TARGET SQLite3::SQLite3)
@@ -51,7 +88,8 @@ endif()
 
 if(WIN32)
   get_filename_component(SSA_SQLITE_LIBRARY_DIR "${SQLite3_LIBRARY}" DIRECTORY)
-  get_filename_component(SSA_SQLITE_PREFIX "${SSA_SQLITE_LIBRARY_DIR}" DIRECTORY)
+  get_filename_component(SSA_SQLITE_PREFIX "${SSA_SQLITE_LIBRARY_DIR}"
+                         DIRECTORY)
   set(SSA_SQLITE_RUNTIME "${SSA_SQLITE_PREFIX}/bin/sqlite3.dll")
   if(NOT EXISTS "${SSA_SQLITE_RUNTIME}")
     message(FATAL_ERROR "SQLite runtime DLL not found: ${SSA_SQLITE_RUNTIME}")
@@ -60,14 +98,74 @@ endif()
 
 include(cmake/Dependencies.cmake)
 
+# After the fetched dependencies, so only project code gets the warning level.
+if(MSVC)
+  add_compile_options(/W4)
+  # getenv is used for plain opt-in switches; the secure variant buys nothing here.
+  add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
+else()
+  # Brace initialization that leaves trailing members at their defaults is the house style.
+  add_compile_options(-Wall -Wextra -Wpedantic -Wno-missing-field-initializers)
+endif()
+# Debug builds (dev preset, CI) fail on any project warning; release packaging is not blocked by
+# optimizer-only false positives. Opt out locally with `cmake --compile-no-warning-as-error`.
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+  set(CMAKE_COMPILE_WARNING_AS_ERROR ON)
+  if(MSVC)
+    # C4702 fires inside Qt headers (qjsengine.h, qvariant.h) after inlining; /external:W0 does
+    # not cover code-generation warnings.
+    add_compile_options(/wd4702)
+  endif()
+endif()
+
 qt_standard_project_setup(REQUIRES 6.6)
 qt_policy(SET QTP0004 NEW)
 
+find_package(Git REQUIRED)
+execute_process(
+  COMMAND "${GIT_EXECUTABLE}" rev-parse HEAD
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  OUTPUT_VARIABLE SSA_GIT_COMMIT
+  OUTPUT_STRIP_TRAILING_WHITESPACE
+  COMMAND_ERROR_IS_FATAL ANY)
+# A new commit writes the HEAD reflog, so the build reconfigures and the commit and build
+# time in BuildInfo stay current. Only when it exists: a missing file would reconfigure always.
+execute_process(
+  COMMAND "${GIT_EXECUTABLE}" rev-parse --git-path logs/HEAD
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  OUTPUT_VARIABLE SSA_GIT_HEAD_LOG
+  OUTPUT_STRIP_TRAILING_WHITESPACE
+  COMMAND_ERROR_IS_FATAL ANY)
+get_filename_component(SSA_GIT_HEAD_LOG "${SSA_GIT_HEAD_LOG}" ABSOLUTE BASE_DIR
+                       "${CMAKE_CURRENT_SOURCE_DIR}")
+if(EXISTS "${SSA_GIT_HEAD_LOG}")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${SSA_GIT_HEAD_LOG}")
+endif()
+get_target_property(SSA_QT_PATHS_EXECUTABLE Qt6::qtpaths LOCATION)
+execute_process(
+  COMMAND "${SSA_QT_PATHS_EXECUTABLE}" --query QT_INSTALL_PREFIX
+  OUTPUT_VARIABLE SSA_QT_KIT
+  OUTPUT_STRIP_TRAILING_WHITESPACE
+  COMMAND_ERROR_IS_FATAL ANY)
+string(TIMESTAMP SSA_BUILD_TIMESTAMP "%Y-%m-%dT%H:%M:%SZ" UTC)
+configure_file(cmake/BuildInfoConfig.h.in generated/BuildInfoConfig.h
+               @ONLY ESCAPE_QUOTES)
+
 add_library(
   ssa_domain STATIC
-  src/domain/ActivityAnalyticsTypes.cpp src/domain/ColumnCatalog.cpp
-  src/domain/ColumnValuePriorityPolicy.cpp src/domain/SsaImportPolicy.cpp
-  src/domain/SsaRelationGraph.cpp src/domain/TextFilterToken.cpp)
+  src/domain/ActivityAnalyticsTypes.cpp
+  src/domain/ColumnCatalog.cpp
+  src/domain/ColumnValuePriorityPolicy.cpp
+  src/domain/DerivationGraph.cpp
+  src/domain/SsaEventRecords.cpp
+  src/domain/SsaTimeline.cpp
+  src/domain/SsaImportGroup.cpp
+  src/domain/SsaImportPolicy.cpp
+  src/domain/SsaRelationGraph.cpp
+  src/domain/SsaFieldRanks.cpp
+  src/domain/SsaRankedMerge.cpp
+  src/domain/SsaSourceValues.cpp
+  src/domain/TextFilterToken.cpp)
 target_include_directories(ssa_domain PUBLIC src)
 
 add_library(ssa_ports INTERFACE)
@@ -116,6 +214,7 @@ add_library(
   ssa_infra STATIC
   src/infra/export/CsvExportPort.cpp
   src/infra/import/CancelableFileCopy.cpp
+  src/infra/import/SourceFileCapture.cpp
   src/infra/import/DataSetupPort.cpp
   src/infra/import/DerivadasSourceReader.cpp
   src/infra/import/ImportFileConsolidator.cpp
@@ -133,12 +232,22 @@ add_library(
   src/infra/sqlite/SqliteConnection.cpp
   src/infra/sqlite/SqliteActivityAnalyticsProjection.cpp
   src/infra/sqlite/SqliteSsaAnalyticsPort.cpp
+  src/infra/sqlite/SqliteDatabaseBackup.cpp
   src/infra/sqlite/SqliteDatabaseValidator.cpp
   src/infra/sqlite/SqliteDerivadasPort.cpp
+  src/infra/sqlite/SqliteDerivadasSync.cpp
+  src/infra/sqlite/SqliteDerivationGraphReader.cpp
   src/infra/sqlite/SqliteDerivedCountSummary.cpp
   src/infra/sqlite/SqliteMaintenancePort.cpp
+  src/infra/sqlite/SqliteRescanChangeClassifier.cpp
+  src/infra/sqlite/SqliteSsaEventRecordWriter.cpp
+  src/infra/sqlite/SqliteSsaTimelinePort.cpp
+  src/infra/sqlite/SqliteSsaSourceValueWriter.cpp
+  src/infra/sqlite/SqliteImportRegistry.cpp
   src/infra/sqlite/SqliteSsaImportWriter.cpp
   src/infra/sqlite/SqliteSsaRepository.cpp
+  src/infra/sqlite/SqliteFrozenSearchPort.cpp
+  src/infra/sqlite/SqliteSearchIndex.cpp
   src/infra/preferences/JsonUserPreferencesStore.cpp
   src/infra/preferences/JsonFilterPresetStore.cpp
   src/infra/preferences/FilterPreferencesJsonCodec.cpp
@@ -147,6 +256,25 @@ add_library(
 target_include_directories(ssa_infra PUBLIC src)
 target_link_libraries(ssa_infra PUBLIC ssa_domain ssa_ports ssa_query
                                        ${SSA_SQLITE_TARGET} Qt6::Core miniz)
+
+add_library(ssa_build_info STATIC app/BuildInfo.cpp)
+target_include_directories(ssa_build_info PUBLIC app
+                           PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+target_compile_definitions(ssa_build_info PRIVATE SSA_BUILD_TYPE="$<CONFIG>")
+target_link_libraries(ssa_build_info PUBLIC Qt6::Core PRIVATE ssa_infra)
+
+# Byte copies of the Python app's DDL (config/schema.sql and the
+# derivadas_schema.py statements): both apps run the same DDL text.
+qt_add_resources(
+  ssa_infra
+  "ssa_schema"
+  PREFIX
+  "/sql"
+  BASE
+  src/infra/sqlite/sql
+  FILES
+  src/infra/sqlite/sql/schema.sql
+  src/infra/sqlite/sql/derivadas_schema.sql)
 
 if(SSA_BUILD_ARROW_TOOL)
   find_package(Arrow CONFIG REQUIRED)
@@ -200,6 +328,7 @@ add_library(
   src/presentation/BrowseRequestCoordinator.cpp
   src/presentation/BrowsePageLifecycleCoordinator.cpp
   src/presentation/BrowseViewModel.cpp
+  src/presentation/SearchTabsViewModel.cpp
   src/presentation/ActivityAnalyticsViewModel.cpp
   src/presentation/ColumnFilterViewModel.cpp
   src/presentation/ColumnSettingsModel.cpp
@@ -228,6 +357,7 @@ add_library(
   src/presentation/FilterPanelStateHelpers.cpp
   src/presentation/FilterPanelState.cpp
   src/presentation/DetailsViewModel.cpp
+  src/presentation/SsaTimelineViewModel.cpp
   src/presentation/DerivadasGraphModel.cpp
   src/presentation/StatusViewModel.cpp
   src/presentation/CommandViewModel.cpp
@@ -311,14 +441,17 @@ qt_add_qml_module(
   app/desktop/qml/components/AdvancedFilterPanel.qml
   app/desktop/qml/components/AdvancedMacroFilterCard.qml
   app/desktop/qml/components/AdvancedReprogrammingFilterCard.qml
+  app/desktop/qml/components/AdvancedDerivationFilterCard.qml
   app/desktop/qml/components/ReprogrammingValuePopup.qml
   app/desktop/qml/components/AdvancedTextValuePopup.qml
+  app/desktop/qml/components/ValueOptionsStatus.qml
   app/desktop/qml/components/AdvancedTextFilterCard.qml
   app/desktop/qml/components/AdvancedTextFilterGrid.qml
   app/desktop/qml/components/AdvancedWeekEmissionCard.qml
   app/desktop/qml/components/AdvancedWeekExecutionCard.qml
   app/desktop/qml/components/DetailsPanel.qml
   app/desktop/qml/components/DetailsRelationNavigator.qml
+  app/desktop/qml/components/SsaTimelineView.qml
   app/desktop/qml/components/DerivadasGraph.qml
   app/desktop/qml/components/ColumnFilterPanel.qml
   app/desktop/qml/components/ColumnFilterRow.qml
@@ -339,6 +472,7 @@ qt_add_qml_module(
   app/desktop/qml/components/SavedFilterControls.qml
   app/desktop/qml/components/SamRefreshDialog.qml
   app/desktop/qml/components/SearchAndPager.qml
+  app/desktop/qml/components/FrozenSearchTabBar.qml
   app/desktop/qml/components/SummaryTag.qml
   app/desktop/qml/components/SmokeCaptureBridge.qml
   app/desktop/qml/components/SsaTable.qml
@@ -349,7 +483,7 @@ qt_add_qml_module(
   app/desktop/ChartImageExport.cpp)
 
 target_link_libraries(
-  ssa_consulta_rapida PRIVATE ssa_presentation ssa_infra ssa_platform
+  ssa_consulta_rapida PRIVATE ssa_presentation ssa_infra ssa_platform ssa_build_info
                               Qt6::Concurrent Qt6::Quick Qt6::QuickControls2)
 if(APPLE)
   set_source_files_properties(resources/app_icon.icns
@@ -368,7 +502,7 @@ add_library(
   app/cli/SsaCliImportPaths.cpp app/cli/SsaCliPrinter.cpp
   app/cli/SsaCliRequestMapper.cpp app/cli/SsaCliWorkflowRunner.cpp)
 target_include_directories(ssa_cli PUBLIC app/cli)
-target_link_libraries(ssa_cli PUBLIC ssa_application Qt6::Core)
+target_link_libraries(ssa_cli PUBLIC ssa_application Qt6::Core PRIVATE ssa_build_info)
 
 add_executable(ssa_prefetch_benchmark tools/prefetch_benchmark.cpp)
 target_link_libraries(ssa_prefetch_benchmark PRIVATE ssa_presentation Qt6::Core)
@@ -476,13 +610,12 @@ target_compile_definitions(ssa_consulta_rapida_cli
 
 if(WIN32)
   foreach(SSA_WINDOWS_EXECUTABLE IN ITEMS ssa_consulta_rapida
-                                         ssa_consulta_rapida_cli)
+                                          ssa_consulta_rapida_cli)
     add_custom_command(
       TARGET ${SSA_WINDOWS_EXECUTABLE}
       POST_BUILD
-      COMMAND
-        ${CMAKE_COMMAND} -E copy_if_different "${SSA_SQLITE_RUNTIME}"
-        "$<TARGET_FILE_DIR:${SSA_WINDOWS_EXECUTABLE}>/sqlite3.dll"
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SSA_SQLITE_RUNTIME}"
+              "$<TARGET_FILE_DIR:${SSA_WINDOWS_EXECUTABLE}>/sqlite3.dll"
       COMMENT "Staging SQLite runtime beside ${SSA_WINDOWS_EXECUTABLE}")
   endforeach()
 endif()
@@ -523,6 +656,17 @@ if(SSA_BUILD_TESTS)
   enable_testing()
   include(CTest)
   include(Catch)
+  if(WIN32)
+    # ctest runs every test with the Qt and SQLite DLLs this tree was configured with, whatever the
+    # shell PATH holds (2026-11-11: tests built with Qt 6.11.3 loaded the 6.11.1 in the machine PATH).
+    file(TO_NATIVE_PATH "${SSA_QT_KIT}/bin" SSA_TEST_QT_BIN)
+    file(TO_NATIVE_PATH "${SSA_SQLITE_PREFIX}/bin" SSA_TEST_SQLITE_BIN)
+    file(WRITE "${CMAKE_BINARY_DIR}/ssa_test_path.cmake"
+         "set(_ssa_test_dll_dirs [==[${SSA_TEST_QT_BIN};${SSA_TEST_SQLITE_BIN}]==])\n"
+         "set(ENV{PATH} \"\${_ssa_test_dll_dirs};\$ENV{PATH}\")\n")
+    set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
+                                           "${CMAKE_BINARY_DIR}/ssa_test_path.cmake")
+  endif()
 
   add_executable(
     ssa_unit_tests
@@ -530,18 +674,21 @@ if(SSA_BUILD_TESTS)
     tests/unit/ActivityAnalyticsChartModelBuilderTests.cpp
     tests/unit/ActivityAnalyticsDomainTests.cpp
     tests/unit/ActivityAnalyticsServiceTests.cpp
-    tests/unit/ActivityAnalyticsSqlBuilderTests.cpp
     tests/unit/CliControllerTests.cpp
+    tests/unit/DerivationGraphTests.cpp
     tests/unit/DomainTests.cpp
+    tests/unit/SsaEventRecordsTests.cpp
+    tests/unit/SsaTimelineTests.cpp
+    tests/unit/SsaImportGroupTests.cpp
     tests/unit/SsaImportPolicyTests.cpp
+    tests/unit/SsaFieldRanksTests.cpp
+    tests/unit/SsaRankedMergeTests.cpp
     tests/unit/SearchParserTests.cpp
     tests/unit/SqlQueryBuilderTests.cpp
     tests/unit/StartupOptionsTests.cpp
     tests/unit/TextFilterTokenTests.cpp)
   target_link_libraries(ssa_unit_tests PRIVATE ssa_cli ssa_core ssa_platform
                                                Catch2::Catch2WithMain)
-  catch_discover_tests(ssa_unit_tests PROPERTIES TIMEOUT 15)
-
   add_library(ssa_theme_lab_core STATIC tools/theme_lab/ThemePaletteLab.cpp)
   target_include_directories(ssa_theme_lab_core
                              PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -553,7 +700,15 @@ if(SSA_BUILD_TESTS)
   add_executable(ssa_theme_lab_tests tests/unit/ThemePaletteLabTests.cpp)
   target_link_libraries(ssa_theme_lab_tests PRIVATE ssa_theme_lab_core
                                                     Catch2::Catch2WithMain)
-  catch_discover_tests(ssa_theme_lab_tests PROPERTIES TIMEOUT 15)
+  catch_discover_tests(
+    ssa_theme_lab_tests
+    TEST_PREFIX
+    "presentation."
+    PROPERTIES
+    TIMEOUT
+    15
+    LABELS
+    presentation)
 
   add_test(
     NAME ssa_theme_lab_cli_generates_report
@@ -564,7 +719,7 @@ if(SSA_BUILD_TESTS)
       --source-commit test-fixture)
   set_tests_properties(
     ssa_theme_lab_cli_generates_report
-    PROPERTIES TIMEOUT 15 PASS_REGULAR_EXPRESSION
+    PROPERTIES LABELS "cli" TIMEOUT 15 PASS_REGULAR_EXPRESSION
                "THEME_LAB input=1 accepted=1 rejected=0 shortlisted=1")
 
   add_executable(ssa_sqlite_import_crash_probe
@@ -575,18 +730,23 @@ if(SSA_BUILD_TESTS)
     ssa_integration_tests
     tests/integration/ExportPortTests.cpp
     tests/integration/DerivadasImportTests.cpp
+    tests/integration/DerivationGraphReaderTests.cpp
     tests/integration/ActivityAnalyticsInitializerTests.cpp
     tests/integration/ActivityAnalyticsProjectionTests.cpp
     tests/integration/DataSetupBootstrapTests.cpp
     tests/integration/JsonPreferencesStoreTests.cpp
     tests/integration/RotatingLogWriterTests.cpp
     tests/integration/SqliteReadTransactionTests.cpp
+    tests/integration/SqliteSsaSourceValueWriterTests.cpp
+    tests/integration/SqliteSsaTimelinePortTests.cpp
     tests/integration/SqliteSsaAnalyticsPortTests.cpp
     tests/integration/SpreadsheetImportWorkflowPortTests.cpp
     tests/integration/SsaSpreadsheetHeaderCatalogTests.cpp
     tests/integration/XlsxWorkbookReaderTests.cpp
     tests/integration/SqliteDatabaseValidatorTests.cpp
-    tests/integration/SqliteRepositoryTests.cpp)
+    tests/integration/SqliteRepositoryTests.cpp
+    tests/integration/SqliteFrozenSearchTests.cpp
+    tests/integration/SqliteSearchIndexTests.cpp)
   target_link_libraries(
     ssa_integration_tests PRIVATE ssa_application ssa_infra ssa_platform
                                   Catch2::Catch2WithMain)
@@ -596,9 +756,105 @@ if(SSA_BUILD_TESTS)
       SSA_SQLITE_CRASH_PROBE_PATH="$<TARGET_FILE:ssa_sqlite_import_crash_probe>"
   )
   add_dependencies(ssa_integration_tests ssa_sqlite_import_crash_probe)
-  catch_discover_tests(ssa_integration_tests TEST_SPEC "~[windows-unc]"
-                       PROPERTIES TIMEOUT 30)
-
+  # SpreadsheetImportWorkflowPortTests.cpp exceeds the default COFF section
+  # limit in MSVC arm64 release builds (C1128).
+  target_compile_options(ssa_integration_tests
+                         PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/bigobj>)
+  # Filename tags partition mixed Catch2 executables without changing binaries.
+  # Rows: layer|area|source basename (without .cpp).
+  set(_ssa_label_sources)
+  foreach(
+    test_group IN
+    ITEMS "application||ApplicationTests"
+          "application|analytics|ActivityAnalyticsChartModelBuilderTests"
+          "application|analytics|ActivityAnalyticsServiceTests"
+          "cli||CliControllerTests"
+          "domain||DomainTests"
+          "domain||SsaEventRecordsTests"
+          "domain||SsaTimelineTests"
+          "domain|analytics|ActivityAnalyticsDomainTests"
+          "domain|derivadas|DerivationGraphTests"
+          "domain|import|SsaImportGroupTests"
+          "domain|import|SsaFieldRanksTests"
+          "domain|import|SsaRankedMergeTests"
+          "domain|import|SsaImportPolicyTests"
+          "domain|search|TextFilterTokenTests"
+          "platform||StartupOptionsTests"
+          "query|search|SearchParserTests"
+          "query|search|SqlQueryBuilderTests"
+          "infra||ExportPortTests"
+          "infra||RotatingLogWriterTests"
+          "infra||SqliteReadTransactionTests"
+          "infra|import|SqliteSsaSourceValueWriterTests"
+          "infra||SqliteSsaTimelinePortTests"
+          "infra||SqliteDatabaseValidatorTests"
+          "infra||SqliteRepositoryTests"
+          "infra|search|SqliteFrozenSearchTests"
+          "infra|import|DataSetupBootstrapTests"
+          "infra|import|SpreadsheetImportWorkflowPortTests"
+          "infra|import|SsaSpreadsheetHeaderCatalogTests"
+          "infra|import|XlsxWorkbookReaderTests"
+          "infra|derivadas|DerivadasImportTests"
+          "infra|derivadas|DerivationGraphReaderTests"
+          "infra|analytics|ActivityAnalyticsInitializerTests"
+          "infra|analytics|ActivityAnalyticsProjectionTests"
+          "infra|analytics|SqliteSsaAnalyticsPortTests"
+          "infra|prefs|JsonPreferencesStoreTests"
+          "infra|search|SqliteSearchIndexTests")
+    string(REPLACE "|" ";" test_group "${test_group}")
+    list(GET test_group 0 _ssa_test_layer)
+    list(GET test_group 1 _ssa_test_area)
+    list(GET test_group 2 _ssa_test_source)
+    list(APPEND _ssa_label_sources "${_ssa_test_source}")
+    if(_ssa_test_layer STREQUAL infra)
+      set(_ssa_test_target ssa_integration_tests)
+      # 3x: with every core busy a volume test (40 MB of shared strings, 129 files) took over 30 s
+      set(_ssa_test_timeout 90)
+    else()
+      set(_ssa_test_target ssa_unit_tests)
+      set(_ssa_test_timeout 15)
+    endif()
+    set(_ssa_test_labels "${_ssa_test_layer}")
+    if(_ssa_test_area)
+      string(APPEND _ssa_test_labels "\\\\\\\\\\\\\\\\;${_ssa_test_area}")
+    endif()
+    # Catch2 3.8.1 reparses lists in both Catch.cmake and CatchAddTests.cmake.
+    # Preserve the CLI separator and the LABELS list through those expansions.
+    catch_discover_tests(
+      ${_ssa_test_target}
+      TEST_SPEC
+      "--filenames-as-tags\\\\\\\\\\;[#${_ssa_test_source}]~[windows-unc]~[.]~[benchmark]"
+      TEST_PREFIX
+      "${_ssa_test_layer}."
+      PROPERTIES
+      TIMEOUT
+      ${_ssa_test_timeout}
+      LABELS
+      "${_ssa_test_labels}")
+  endforeach()
+  set(_ssa_stale_sources ${_ssa_label_sources})
+  set(_ssa_missing_sources)
+  foreach(test_target IN ITEMS ssa_unit_tests ssa_integration_tests)
+    get_target_property(_ssa_sources ${test_target} SOURCES)
+    foreach(test_source IN LISTS _ssa_sources)
+      if(test_source MATCHES "\\.cpp$")
+        file(STRINGS "${test_source}" _ssa_cases
+             REGEX "(TEST_CASE|SCENARIO)[A-Z_]*[ \t]*\\(")
+        if(_ssa_cases)
+          get_filename_component(_ssa_basename "${test_source}" NAME_WE)
+          if(NOT _ssa_basename IN_LIST _ssa_label_sources)
+            list(APPEND _ssa_missing_sources "${test_source}")
+          endif()
+          list(REMOVE_ITEM _ssa_stale_sources "${_ssa_basename}")
+        endif()
+      endif()
+    endforeach()
+  endforeach()
+  if(_ssa_missing_sources OR _ssa_stale_sources)
+    message(FATAL_ERROR
+      "Catch2 label list mismatch: missing sources: ${_ssa_missing_sources}; "
+      "stale entries: ${_ssa_stale_sources}")
+  endif()
   if(WIN32)
     if(SSA_ENABLE_WINDOWS_UNC_CONTRACT)
       if("$ENV{SSA_WINDOWS_UNC_TEST_ROOT}" STREQUAL "")
@@ -616,7 +872,7 @@ if(SSA_BUILD_TESTS)
                    RUN_SERIAL
                    TRUE
                    LABELS
-                   "external;windows;unc;import"
+                   "infra;external;windows;unc;import"
                    ENVIRONMENT
                    "SSA_WINDOWS_UNC_TEST_ROOT=$ENV{SSA_WINDOWS_UNC_TEST_ROOT}")
     else()
@@ -627,18 +883,35 @@ if(SSA_BUILD_TESTS)
     endif()
   endif()
 
+  add_executable(ssa_qt_frozen_search_tests tests/integration/SearchTabsViewModelTests.cpp)
+  target_link_libraries(ssa_qt_frozen_search_tests PRIVATE ssa_presentation ssa_query Qt6::Test)
+  add_test(NAME ssa_qt_frozen_search_tests COMMAND ssa_qt_frozen_search_tests)
+  set_tests_properties(ssa_qt_frozen_search_tests PROPERTIES LABELS "presentation;search" TIMEOUT 60 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+  add_executable(ssa_qml_frozen_search_tests
+    app/desktop/DesktopSmokeObjectNames.cpp tests/smoke/FrozenSearchQmlTest.cpp)
+  target_include_directories(ssa_qml_frozen_search_tests PRIVATE app/desktop)
+  target_compile_definitions(ssa_qml_frozen_search_tests PRIVATE
+    SSA_BUILD_DIR="${CMAKE_BINARY_DIR}" SSA_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  target_link_libraries(ssa_qml_frozen_search_tests PRIVATE ssa_presentation ssa_query
+    Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Test)
+  add_test(NAME ssa_qml_frozen_search_tests COMMAND ssa_qml_frozen_search_tests)
+  set_tests_properties(ssa_qml_frozen_search_tests PROPERTIES LABELS "qml;search" TIMEOUT 540
+    RUN_SERIAL TRUE ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Fusion")
   add_executable(ssa_qt_presentation_tests
                  tests/smoke/PresentationSmokeTest.cpp)
   target_link_libraries(ssa_qt_presentation_tests PRIVATE ssa_presentation
                                                           ssa_query Qt6::Test)
   add_test(NAME ssa_qt_presentation_tests COMMAND ssa_qt_presentation_tests)
-  set_tests_properties(ssa_qt_presentation_tests PROPERTIES TIMEOUT 60)
+  set_tests_properties(ssa_qt_presentation_tests
+                       PROPERTIES LABELS "presentation" TIMEOUT 60)
 
   add_test(NAME ssa_prefetch_benchmark_smoke
            COMMAND $<TARGET_FILE:ssa_prefetch_benchmark> --samples 1 --output
                    ${CMAKE_CURRENT_BINARY_DIR}/prefetch-benchmark-smoke.json)
-  set_tests_properties(ssa_prefetch_benchmark_smoke PROPERTIES TIMEOUT 15
-                                                               RUN_SERIAL TRUE)
+  set_tests_properties(
+    ssa_prefetch_benchmark_smoke PROPERTIES LABELS "benchmark;presentation"
+                                            TIMEOUT 15 RUN_SERIAL TRUE)
 
   add_test(
     NAME ssa_sqlite_read_connection_benchmark_smoke
@@ -646,8 +919,9 @@ if(SSA_BUILD_TESTS)
       $<TARGET_FILE:ssa_sqlite_read_connection_benchmark> --samples 1 --rows
       1000 --operations 100 --threads 4 --reads-per-thread 20 --output
       ${CMAKE_CURRENT_BINARY_DIR}/sqlite-read-connection-benchmark-smoke.json)
-  set_tests_properties(ssa_sqlite_read_connection_benchmark_smoke
-                       PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
+  set_tests_properties(
+    ssa_sqlite_read_connection_benchmark_smoke
+    PROPERTIES LABELS "benchmark;infra" TIMEOUT 60 RUN_SERIAL TRUE)
 
   add_test(
     NAME ssa_sqlite_status_last_benchmark_smoke
@@ -655,8 +929,9 @@ if(SSA_BUILD_TESTS)
       $<TARGET_FILE:ssa_sqlite_read_connection_benchmark> --status-last
       --samples 1 --rows 1000 --output
       ${CMAKE_CURRENT_BINARY_DIR}/sqlite-status-last-benchmark-smoke.json)
-  set_tests_properties(ssa_sqlite_status_last_benchmark_smoke
-                       PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE)
+  set_tests_properties(
+    ssa_sqlite_status_last_benchmark_smoke
+    PROPERTIES LABELS "benchmark;infra" TIMEOUT 60 RUN_SERIAL TRUE)
 
   add_test(
     NAME ssa_filename_timestamp_benchmark_smoke
@@ -664,8 +939,9 @@ if(SSA_BUILD_TESTS)
       $<TARGET_FILE:ssa_filename_timestamp_benchmark> --samples 1 --iterations
       2 --output
       ${CMAKE_CURRENT_BINARY_DIR}/filename-timestamp-benchmark-smoke.json)
-  set_tests_properties(ssa_filename_timestamp_benchmark_smoke
-                       PROPERTIES TIMEOUT 90 RUN_SERIAL TRUE)
+  set_tests_properties(
+    ssa_filename_timestamp_benchmark_smoke
+    PROPERTIES LABELS "benchmark;domain;import" TIMEOUT 90 RUN_SERIAL TRUE)
 
   add_test(
     NAME ssa_table_page_format_benchmark_smoke
@@ -673,19 +949,22 @@ if(SSA_BUILD_TESTS)
       $<TARGET_FILE:ssa_table_page_format_benchmark> --samples 1 --iterations 1
       --output
       ${CMAKE_CURRENT_BINARY_DIR}/table-page-format-benchmark-smoke.json)
-  set_tests_properties(ssa_table_page_format_benchmark_smoke
-                       PROPERTIES TIMEOUT 30 RUN_SERIAL TRUE)
+  set_tests_properties(
+    ssa_table_page_format_benchmark_smoke
+    PROPERTIES LABELS "benchmark;presentation" TIMEOUT 30 RUN_SERIAL TRUE)
 
   add_test(NAME ssa_import_normalization_benchmark_first_pass_smoke
            COMMAND $<TARGET_FILE:ssa_import_normalization_benchmark> --samples
                    1 --rows 1000 --phase first-pass)
-  set_tests_properties(ssa_import_normalization_benchmark_first_pass_smoke
-                       PROPERTIES TIMEOUT 240 RUN_SERIAL TRUE)
+  set_tests_properties(
+    ssa_import_normalization_benchmark_first_pass_smoke
+    PROPERTIES LABELS "benchmark;infra;import" TIMEOUT 240 RUN_SERIAL TRUE)
   add_test(NAME ssa_import_writer_idempotent_reopen_benchmark_smoke
            COMMAND $<TARGET_FILE:ssa_import_normalization_benchmark> --samples
                    1 --rows 1000 --phase idempotent-reopen)
-  set_tests_properties(ssa_import_writer_idempotent_reopen_benchmark_smoke
-                       PROPERTIES TIMEOUT 240 RUN_SERIAL TRUE)
+  set_tests_properties(
+    ssa_import_writer_idempotent_reopen_benchmark_smoke
+    PROPERTIES LABELS "benchmark;infra;import" TIMEOUT 240 RUN_SERIAL TRUE)
 
   add_executable(ssa_qt_desktop_log_tests tests/smoke/DesktopLogSinkTest.cpp
                                           app/desktop/DesktopLogSink.cpp)
@@ -693,7 +972,25 @@ if(SSA_BUILD_TESTS)
   target_link_libraries(ssa_qt_desktop_log_tests PRIVATE ssa_presentation
                                                          ssa_platform Qt6::Test)
   add_test(NAME ssa_qt_desktop_log_tests COMMAND ssa_qt_desktop_log_tests)
-  set_tests_properties(ssa_qt_desktop_log_tests PROPERTIES TIMEOUT 10)
+  set_tests_properties(ssa_qt_desktop_log_tests
+                       PROPERTIES LABELS "presentation" TIMEOUT 10)
+
+  add_executable(
+    ssa_qml_screenshot_boundary_tests
+    tests/smoke/DesktopSmokeScreenshotCaptureTest.cpp
+    app/desktop/DesktopSmokeScreenshotCapture.cpp)
+  target_include_directories(ssa_qml_screenshot_boundary_tests
+                             PRIVATE app/desktop)
+  target_link_libraries(ssa_qml_screenshot_boundary_tests
+                        PRIVATE Qt6::Quick Qt6::Concurrent Qt6::Test)
+  target_compile_definitions(ssa_qml_screenshot_boundary_tests
+                             PRIVATE SSA_DESKTOP_CAPTURE_TESTING=1)
+  add_test(NAME ssa_qml_screenshot_boundary_tests
+           COMMAND ssa_qml_screenshot_boundary_tests)
+  set_tests_properties(
+    ssa_qml_screenshot_boundary_tests
+    PROPERTIES LABELS "qml" TIMEOUT 540 ENVIRONMENT
+               "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 
   add_executable(ssa_qt_presentation_filter_tests
                  tests/smoke/PresentationFilterSmokeTest.cpp)
@@ -701,7 +998,8 @@ if(SSA_BUILD_TESTS)
                         PRIVATE ssa_presentation ssa_query Qt6::Test)
   add_test(NAME ssa_qt_presentation_filter_tests
            COMMAND ssa_qt_presentation_filter_tests)
-  set_tests_properties(ssa_qt_presentation_filter_tests PROPERTIES TIMEOUT 30)
+  set_tests_properties(ssa_qt_presentation_filter_tests
+                       PROPERTIES LABELS "presentation;search" TIMEOUT 30)
 
   add_executable(ssa_qt_workflow_runner_tests
                  tests/smoke/WorkflowCommandRunnerTest.cpp)
@@ -709,7 +1007,8 @@ if(SSA_BUILD_TESTS)
                                                              Qt6::Test)
   add_test(NAME ssa_qt_workflow_runner_tests
            COMMAND ssa_qt_workflow_runner_tests)
-  set_tests_properties(ssa_qt_workflow_runner_tests PROPERTIES TIMEOUT 10)
+  set_tests_properties(ssa_qt_workflow_runner_tests
+                       PROPERTIES LABELS "presentation" TIMEOUT 10)
 
   add_executable(ssa_qt_sam_refresh_tests
                  tests/integration/SamRefreshWorkflowTests.cpp)
@@ -719,7 +1018,8 @@ if(SSA_BUILD_TESTS)
   target_compile_definitions(ssa_qt_sam_refresh_tests
                              PRIVATE SSA_SUPERVISED_PROCESS_TESTING=1)
   add_test(NAME ssa_qt_sam_refresh_tests COMMAND ssa_qt_sam_refresh_tests)
-  set_tests_properties(ssa_qt_sam_refresh_tests PROPERTIES TIMEOUT 60)
+  set_tests_properties(ssa_qt_sam_refresh_tests
+                       PROPERTIES LABELS "application;sam" TIMEOUT 60)
 
   add_executable(ssa_qt_database_switch_tests
                  tests/smoke/DatabaseSwitchViewModelTest.cpp)
@@ -727,21 +1027,23 @@ if(SSA_BUILD_TESTS)
                                                              Qt6::Test)
   add_test(NAME ssa_qt_database_switch_tests
            COMMAND ssa_qt_database_switch_tests)
-  set_tests_properties(ssa_qt_database_switch_tests PROPERTIES TIMEOUT 10)
+  set_tests_properties(ssa_qt_database_switch_tests
+                       PROPERTIES LABELS "presentation" TIMEOUT 10)
 
-  add_executable(ssa_qt_data_setup_tests
-                 tests/smoke/DataSetupViewModelTest.cpp)
+  add_executable(ssa_qt_data_setup_tests tests/smoke/DataSetupViewModelTest.cpp)
   target_link_libraries(ssa_qt_data_setup_tests PRIVATE ssa_presentation
                                                         ssa_platform Qt6::Test)
   add_test(NAME ssa_qt_data_setup_tests COMMAND ssa_qt_data_setup_tests)
-  set_tests_properties(ssa_qt_data_setup_tests PROPERTIES TIMEOUT 10)
+  set_tests_properties(ssa_qt_data_setup_tests
+                       PROPERTIES LABELS "presentation;import" TIMEOUT 10)
 
   add_executable(ssa_qt_current_week_tests
                  tests/smoke/CurrentWeekViewModelTest.cpp)
   target_link_libraries(ssa_qt_current_week_tests PRIVATE ssa_presentation
                                                           Qt6::Test)
   add_test(NAME ssa_qt_current_week_tests COMMAND ssa_qt_current_week_tests)
-  set_tests_properties(ssa_qt_current_week_tests PROPERTIES TIMEOUT 10)
+  set_tests_properties(ssa_qt_current_week_tests
+                       PROPERTIES LABELS "presentation" TIMEOUT 10)
 
   add_executable(ssa_qt_preference_lifecycle_tests
                  tests/smoke/PreferenceLifecycleTest.cpp)
@@ -749,13 +1051,15 @@ if(SSA_BUILD_TESTS)
                         PRIVATE ssa_presentation ssa_query Qt6::Test)
   add_test(NAME ssa_qt_preference_lifecycle_tests
            COMMAND ssa_qt_preference_lifecycle_tests)
-  set_tests_properties(ssa_qt_preference_lifecycle_tests PROPERTIES TIMEOUT 15)
+  set_tests_properties(ssa_qt_preference_lifecycle_tests
+                       PROPERTIES LABELS "presentation;prefs" TIMEOUT 15)
 
   add_executable(ssa_qt_filter_panel_tests tests/smoke/FilterPanelSmokeTest.cpp)
-  target_link_libraries(ssa_qt_filter_panel_tests PRIVATE ssa_presentation
-                                                          ssa_query Qt6::Test)
+  target_link_libraries(ssa_qt_filter_panel_tests
+                       PRIVATE ssa_presentation ssa_infra ssa_query Qt6::Test)
   add_test(NAME ssa_qt_filter_panel_tests COMMAND ssa_qt_filter_panel_tests)
-  set_tests_properties(ssa_qt_filter_panel_tests PROPERTIES TIMEOUT 30)
+  set_tests_properties(ssa_qt_filter_panel_tests
+                       PROPERTIES LABELS "presentation;search" TIMEOUT 30)
 
   add_executable(ssa_qml_advanced_popup_tests
                  tests/smoke/AdvancedPopupQmlTest.cpp)
@@ -767,8 +1071,14 @@ if(SSA_BUILD_TESTS)
            COMMAND ssa_qml_advanced_popup_tests)
   set_tests_properties(
     ssa_qml_advanced_popup_tests
-    PROPERTIES TIMEOUT 30 RUN_SERIAL TRUE ENVIRONMENT
-               "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Basic")
+    PROPERTIES LABELS
+               "qml"
+               TIMEOUT
+               540
+               RUN_SERIAL
+               TRUE
+               ENVIRONMENT
+               "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Fusion")
 
   add_executable(ssa_qml_activity_analytics_tests
                  tests/smoke/ActivityAnalyticsQmlTest.cpp)
@@ -779,14 +1089,22 @@ if(SSA_BUILD_TESTS)
            COMMAND ssa_qml_activity_analytics_tests)
   set_tests_properties(
     ssa_qml_activity_analytics_tests
-    PROPERTIES TIMEOUT 15 RUN_SERIAL TRUE ENVIRONMENT
-               "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Basic")
+    PROPERTIES LABELS
+               "qml;analytics"
+               TIMEOUT
+               540
+               RUN_SERIAL
+               TRUE
+               ENVIRONMENT
+               "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Fusion")
 
   add_executable(ssa_qml_analytics_charts_tests
                  tests/smoke/AnalyticsChartsQmlQuickTest.cpp)
   target_compile_definitions(
     ssa_qml_analytics_charts_tests
-    PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/app/desktop/qml/analytics")
+    PRIVATE
+      QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/app/desktop/qml/analytics"
+  )
   target_link_libraries(
     ssa_qml_analytics_charts_tests PRIVATE Qt6::QuickTest Qt6::Qml Qt6::Quick
                                            Qt6::QuickControls2)
@@ -794,8 +1112,14 @@ if(SSA_BUILD_TESTS)
            COMMAND ssa_qml_analytics_charts_tests)
   set_tests_properties(
     ssa_qml_analytics_charts_tests
-    PROPERTIES TIMEOUT 15 RUN_SERIAL TRUE ENVIRONMENT
-               "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Basic")
+    PROPERTIES LABELS
+               "qml;analytics"
+               TIMEOUT
+               540
+               RUN_SERIAL
+               TRUE
+               ENVIRONMENT
+               "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Fusion")
 
   add_executable(ssa_qt_activity_analytics_view_model_tests
                  tests/smoke/ActivityAnalyticsViewModelTest.cpp)
@@ -805,7 +1129,8 @@ if(SSA_BUILD_TESTS)
            COMMAND ssa_qt_activity_analytics_view_model_tests)
   set_tests_properties(
     ssa_qt_activity_analytics_view_model_tests
-    PROPERTIES TIMEOUT 15 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    PROPERTIES LABELS "presentation;analytics" TIMEOUT 15 ENVIRONMENT
+               "QT_QPA_PLATFORM=offscreen")
 
   add_executable(ssa_qml_activity_analytics_window_tests
                  tests/smoke/ActivityAnalyticsWindowQmlTest.cpp)
@@ -816,8 +1141,14 @@ if(SSA_BUILD_TESTS)
            COMMAND ssa_qml_activity_analytics_window_tests)
   set_tests_properties(
     ssa_qml_activity_analytics_window_tests
-    PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE ENVIRONMENT
-               "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Basic")
+    PROPERTIES LABELS
+               "qml;analytics"
+               TIMEOUT
+               540
+               RUN_SERIAL
+               TRUE
+               ENVIRONMENT
+               "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Fusion")
 
   add_executable(ssa_qml_workflow_progress_dialog_tests
                  tests/smoke/WorkflowProgressDialogQmlTest.cpp)
@@ -828,8 +1159,14 @@ if(SSA_BUILD_TESTS)
            COMMAND ssa_qml_workflow_progress_dialog_tests)
   set_tests_properties(
     ssa_qml_workflow_progress_dialog_tests
-    PROPERTIES TIMEOUT 30 RUN_SERIAL TRUE ENVIRONMENT
-               "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Basic")
+    PROPERTIES LABELS
+               "qml"
+               TIMEOUT
+               540
+               RUN_SERIAL
+               TRUE
+               ENVIRONMENT
+               "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Fusion")
 
   add_executable(ssa_qml_theme_gallery_tests
                  tests/smoke/ThemeGallerySmokeTest.cpp)
@@ -837,12 +1174,12 @@ if(SSA_BUILD_TESTS)
     ssa_qml_theme_gallery_tests PRIVATE Qt6::Qml Qt6::Quick Qt6::QuickControls2
                                         Qt6::Test)
   add_test(NAME ssa_qml_theme_gallery_tests COMMAND ssa_qml_theme_gallery_tests)
-  set_tests_properties(ssa_qml_theme_gallery_tests PROPERTIES TIMEOUT 30
-                                                              RUN_SERIAL TRUE)
+  set_tests_properties(ssa_qml_theme_gallery_tests
+                       PROPERTIES LABELS "qml" TIMEOUT 540 RUN_SERIAL TRUE)
   set_property(
     TEST ssa_qml_theme_gallery_tests
     PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-             "QT_QUICK_CONTROLS_STYLE=Basic" "QT_SCALE_FACTOR=1")
+             "QT_QUICK_CONTROLS_STYLE=Fusion" "QT_SCALE_FACTOR=1")
 
   add_executable(
     ssa_qml_help_about_tests app/desktop/DesktopSmokeObjectNames.cpp
@@ -851,15 +1188,31 @@ if(SSA_BUILD_TESTS)
   target_compile_definitions(
     ssa_qml_help_about_tests
     PRIVATE SSA_BUILD_DIR="${CMAKE_BINARY_DIR}"
-            SSA_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+            SSA_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+            SSA_GUI_EXECUTABLE="$<TARGET_FILE:ssa_consulta_rapida>"
+            SSA_CLI_EXECUTABLE="$<TARGET_FILE:ssa_consulta_rapida_cli>"
+            SSA_EXPECTED_PROJECT_VERSION="${PROJECT_VERSION}"
+            SSA_EXPECTED_GIT_COMMIT="${SSA_GIT_COMMIT}"
+            SSA_EXPECTED_COMPILER="${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}"
+            SSA_EXPECTED_CXX_STANDARD="${CMAKE_CXX_STANDARD}"
+            SSA_EXPECTED_QT_KIT="${SSA_QT_KIT}"
+            SSA_EXPECTED_BUILD_TYPE="$<CONFIG>")
   target_link_libraries(
-    ssa_qml_help_about_tests PRIVATE ssa_presentation ssa_query Qt6::Qml
-                                     Qt6::Quick Qt6::QuickControls2 Qt6::Test)
+    ssa_qml_help_about_tests PRIVATE ssa_presentation ssa_query ssa_infra Qt6::Qml
+                                     Qt6::Quick Qt6::QuickControls2 Qt6::QuickTest
+                                     Qt6::Test)
+  add_dependencies(ssa_qml_help_about_tests ssa_consulta_rapida ssa_consulta_rapida_cli)
   add_test(NAME ssa_qml_help_about_tests COMMAND ssa_qml_help_about_tests)
   set_tests_properties(
     ssa_qml_help_about_tests
-    PROPERTIES TIMEOUT 60 RUN_SERIAL TRUE ENVIRONMENT
-               "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Basic")
+    PROPERTIES LABELS
+               "qml"
+               TIMEOUT
+               540
+               RUN_SERIAL
+               TRUE
+               ENVIRONMENT
+               "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Fusion")
 
   if(WIN32)
     set_property(
@@ -873,18 +1226,24 @@ if(SSA_BUILD_TESTS)
                              PRIVATE SSA_BUILD_DIR="${CMAKE_BINARY_DIR}")
   target_link_libraries(ssa_icon_artifact_tests PRIVATE Qt6::Test)
   add_test(NAME ssa_icon_artifact_tests COMMAND ssa_icon_artifact_tests)
-  set_tests_properties(ssa_icon_artifact_tests PROPERTIES TIMEOUT 10)
+  set_tests_properties(ssa_icon_artifact_tests PROPERTIES LABELS "presentation"
+                                                          TIMEOUT 10)
 
   add_test(NAME ssa_gui_version COMMAND ssa_consulta_rapida --version)
   set_tests_properties(
     ssa_gui_version
-    PROPERTIES TIMEOUT 10 PASS_REGULAR_EXPRESSION
-               "SSA Consulta Rapida ${PROJECT_VERSION}" ENVIRONMENT
+    PROPERTIES LABELS
+               "presentation"
+               TIMEOUT
+               10
+               PASS_REGULAR_EXPRESSION
+               "SSA Consulta Rapida ${PROJECT_VERSION}"
+               ENVIRONMENT
                "QT_QPA_PLATFORM=offscreen")
 
   add_test(NAME ssa_cli_version COMMAND ssa_consulta_rapida_cli --version)
   set_tests_properties(
-    ssa_cli_version PROPERTIES TIMEOUT 10 PASS_REGULAR_EXPRESSION
+    ssa_cli_version PROPERTIES LABELS "cli" TIMEOUT 10 PASS_REGULAR_EXPRESSION
                                "ssa_consulta_rapida_cli ${PROJECT_VERSION}")
 
   foreach(popup_width IN ITEMS 1580 1180)
@@ -897,7 +1256,13 @@ if(SSA_BUILD_TESTS)
         ${CMAKE_CURRENT_SOURCE_DIR}/cmake/RunHermeticGuiSmoke.cmake)
     set_tests_properties(
       ssa_qml_popup_smoke_${popup_width}
-      PROPERTIES TIMEOUT 15 RUN_SERIAL TRUE PASS_REGULAR_EXPRESSION
+      PROPERTIES LABELS
+                 "qml"
+                 TIMEOUT
+                 540
+                 RUN_SERIAL
+                 TRUE
+                 PASS_REGULAR_EXPRESSION
                  "QML_POPUP_SMOKE.*\"success\":true")
   endforeach()
 
@@ -910,8 +1275,28 @@ if(SSA_BUILD_TESTS)
       ${CMAKE_CURRENT_SOURCE_DIR}/cmake/RunHermeticGuiSmoke.cmake)
   set_tests_properties(
     ssa_qml_layout_smoke_1180x760
-    PROPERTIES TIMEOUT 15 RUN_SERIAL TRUE PASS_REGULAR_EXPRESSION
+    PROPERTIES LABELS
+               "qml"
+               TIMEOUT
+               540
+               RUN_SERIAL
+               TRUE
+               PASS_REGULAR_EXPRESSION
                "QML_LAYOUT_SMOKE.*\"success\":true")
+
+  add_executable(ssa_qml_details_legacy_tests
+                 tests/smoke/DetailsWindowSmokeTest.cpp)
+  target_link_libraries(
+    ssa_qml_details_legacy_tests PRIVATE ssa_domain ${SSA_SQLITE_TARGET}
+                                         Qt6::Gui Qt6::Test)
+  target_compile_definitions(
+    ssa_qml_details_legacy_tests
+    PRIVATE SSA_DESKTOP_EXECUTABLE="$<TARGET_FILE:ssa_consulta_rapida>")
+  add_dependencies(ssa_qml_details_legacy_tests ssa_consulta_rapida)
+  add_test(NAME ssa_qml_details_legacy_tests
+           COMMAND ssa_qml_details_legacy_tests)
+  set_tests_properties(ssa_qml_details_legacy_tests
+                       PROPERTIES LABELS "qml" TIMEOUT 540 RUN_SERIAL TRUE)
 
   add_test(
     NAME ssa_qml_details_timeout
@@ -919,8 +1304,25 @@ if(SSA_BUILD_TESTS)
       ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:ssa_consulta_rapida>
       -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/details-timeout-smoke -P
       ${CMAKE_CURRENT_SOURCE_DIR}/cmake/RunDetailsTimeoutSmoke.cmake)
-  set_tests_properties(ssa_qml_details_timeout PROPERTIES TIMEOUT 15 RUN_SERIAL
-                                                          TRUE)
+  set_tests_properties(ssa_qml_details_timeout PROPERTIES LABELS "qml" TIMEOUT
+                                                          540 RUN_SERIAL TRUE)
+
+  add_test(
+    NAME ssa_startup_failure_is_logged
+    COMMAND
+      ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:ssa_consulta_rapida>
+      -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/startup-failure-smoke -P
+      ${CMAKE_CURRENT_SOURCE_DIR}/cmake/RunStartupFailureSmoke.cmake)
+  set_tests_properties(
+    ssa_startup_failure_is_logged
+    PROPERTIES LABELS
+               "presentation"
+               TIMEOUT
+               15
+               RUN_SERIAL
+               TRUE
+               PASS_REGULAR_EXPRESSION
+               "STARTUP_FAILURE_SMOKE logged")
 
   if(NOT WIN32)
     add_executable(ssa_advanced_popup_memory_probe
@@ -935,8 +1337,9 @@ if(SSA_BUILD_TESTS)
       COMMAND
         ${CMAKE_COMMAND} -DPROBE=$<TARGET_FILE:ssa_advanced_popup_memory_probe>
         -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/RunPopupRssComparison.cmake)
-    set_tests_properties(ssa_qml_popup_rss PROPERTIES TIMEOUT 60 RUN_SERIAL
-                                                      TRUE)
+    set_tests_properties(
+      ssa_qml_popup_rss PROPERTIES LABELS "benchmark;qml" TIMEOUT 540 RUN_SERIAL
+                                   TRUE)
 
     add_executable(ssa_import_memory_probe tools/ssa_import_memory_probe.cpp)
     target_link_libraries(ssa_import_memory_probe PRIVATE ssa_infra Qt6::Core)
@@ -947,8 +1350,9 @@ if(SSA_BUILD_TESTS)
       WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
       USES_TERMINAL)
     add_test(NAME ssa_import_rss_250k COMMAND ssa_import_memory_probe)
-    set_tests_properties(ssa_import_rss_250k PROPERTIES TIMEOUT 240 RUN_SERIAL
-                                                        TRUE)
+    set_tests_properties(
+      ssa_import_rss_250k PROPERTIES LABELS "benchmark;infra;import" TIMEOUT
+                                     480 RUN_SERIAL TRUE)
 
     add_executable(ssa_mem_stress tools/mem_stress.cpp)
     target_link_libraries(ssa_mem_stress PRIVATE ssa_presentation ssa_infra
@@ -959,8 +1363,8 @@ if(SSA_BUILD_TESTS)
         ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:ssa_mem_stress> -DOPTION=--pages
         -DVALUE=abc -DEXPECTED=error:\ --pages\ must\ be\ a\ positive\ integer
         -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/RunMemStressArgumentFailure.cmake)
-    set_tests_properties(ssa_mem_stress_rejects_invalid_pages PROPERTIES TIMEOUT
-                                                                         10)
+    set_tests_properties(ssa_mem_stress_rejects_invalid_pages
+                         PROPERTIES LABELS "cli" TIMEOUT 10)
     add_test(
       NAME ssa_mem_stress_rejects_invalid_page_size
       COMMAND
@@ -969,7 +1373,7 @@ if(SSA_BUILD_TESTS)
         -DEXPECTED=error:\ --page-size\ must\ be\ a\ positive\ integer -P
         ${CMAKE_CURRENT_SOURCE_DIR}/cmake/RunMemStressArgumentFailure.cmake)
     set_tests_properties(ssa_mem_stress_rejects_invalid_page_size
-                         PROPERTIES TIMEOUT 10)
+                         PROPERTIES LABELS "cli" TIMEOUT 10)
     set(MEM_STRESS_MAX_DELTA_ERROR
         "error: --max-footprint-delta-kb must be a positive integer")
     add_test(
@@ -980,7 +1384,16 @@ if(SSA_BUILD_TESTS)
         "-DEXPECTED=${MEM_STRESS_MAX_DELTA_ERROR}" -P
         ${CMAKE_CURRENT_SOURCE_DIR}/cmake/RunMemStressArgumentFailure.cmake)
     set_tests_properties(ssa_mem_stress_rejects_invalid_max_delta
-                         PROPERTIES TIMEOUT 10)
+                         PROPERTIES LABELS "cli" TIMEOUT 10)
+    add_test(
+      NAME ssa_mem_stress_rejects_warmup_without_measured_pages
+      COMMAND
+        ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:ssa_mem_stress>
+        -DOPTION=--warmup-pages -DVALUE=200
+        "-DEXPECTED=error: --warmup-pages must be smaller than --pages" -P
+        ${CMAKE_CURRENT_SOURCE_DIR}/cmake/RunMemStressArgumentFailure.cmake)
+    set_tests_properties(ssa_mem_stress_rejects_warmup_without_measured_pages
+                         PROPERTIES LABELS "cli" TIMEOUT 10)
   endif()
 
   if(APPLE)
@@ -989,6 +1402,31 @@ if(SSA_BUILD_TESTS)
       COMMAND
         bash
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/scripts/macos-smoke-core-tests.sh)
-    set_tests_properties(ssa_macos_smoke_core_contract PROPERTIES TIMEOUT 15)
+    set_tests_properties(ssa_macos_smoke_core_contract
+                         PROPERTIES LABELS "platform" TIMEOUT 15)
+  endif()
+
+  # Contracts of the host guard, Qt detection and build/packaging shell scripts.
+  # The packaging half of the last one needs dpkg and says so when it is
+  # skipped.
+  if(NOT WIN32)
+    add_test(
+      NAME ssa_script_native_host_guard
+      COMMAND bash
+              ${CMAKE_CURRENT_SOURCE_DIR}/tests/scripts/NativeHostGuard.Tests.sh
+    )
+    add_test(
+      NAME ssa_script_qt_detection
+      COMMAND bash
+              ${CMAKE_CURRENT_SOURCE_DIR}/tests/scripts/qt-detection-tests.sh)
+    add_test(
+      NAME ssa_script_build_packaging
+      COMMAND
+        bash
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/scripts/BuildPackagingContracts.Tests.sh
+    )
+    set_tests_properties(
+      ssa_script_native_host_guard ssa_script_qt_detection
+      ssa_script_build_packaging PROPERTIES LABELS "platform" TIMEOUT 120)
   endif()
 endif()

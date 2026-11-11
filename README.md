@@ -8,42 +8,36 @@ Esta base nao e um port linha-a-linha da GUI Python. Ela preserva contratos de u
 
 Consulte [`ROUND_STATUS.md`](ROUND_STATUS.md) antes de avaliar sincronizacao,
 publicacao ou CI. `git pull` sem parametros usa GitHub. `git push` sem
-parametros publica no GitHub, GitLab e Bitbucket.
+parametros publica no GitHub e no GitLab.
 
-Configuracao Windows 11, em PowerShell nativo:
+| Remote | Busca em | Publica em |
+|---|---|---|
+| `origin` | GitHub `mauriciomenon/SsaConsultaRapidacpp` | GitHub e GitLab (duas `pushurl`) |
+| `gitlab` | GitLab `mauricio.menon/ssa_consulta_rapida_cpp` | GitLab |
+| `schottge` | GitHub `schottge-menon` (conta suspensa) | nada: a `pushurl` dele no `origin` fica comentada em `.git/config` |
 
-```powershell
-git remote remove gh 2>$null
-git remote add gh git@github.com:schottge-menon/ssa_consulta_rapida_cpp.git
-git config --unset-all remote.origin.pushurl 2>$null
-git config --add remote.origin.pushurl https://gitlab.com/mauricio.menon/ssa_consulta_rapida_cpp.git
-git config --add remote.origin.pushurl git@github.com:schottge-menon/ssa_consulta_rapida_cpp.git
-git config --add remote.origin.pushurl https://bitbucket.org/mauriciomenon81/ssa_consulta_rapida_cpp.git
-git config branch.master.remote gh
-git config branch.master.merge refs/heads/master
-git config branch.master.pushRemote origin
-git config push.default simple
-git fetch gh master --tags
-```
+Bitbucket esta fora do fluxo atual (`master` parado em `5b4ce2b`).
 
-Configuracao Debian/WSL, no clone ext4
-`$HOME/gitlab_repo/ssa_consulta_rapida_cpp`:
+Configuracao igual em macOS, Linux e Windows (no PowerShell, omitir
+`|| true`):
 
 ```bash
-git remote remove gh 2>/dev/null || true
-git remote add gh git@github.com:schottge-menon/ssa_consulta_rapida_cpp.git
+git remote set-url origin git@github.com:mauriciomenon/SsaConsultaRapidacpp.git
 git config --unset-all remote.origin.pushurl || true
-git config --add remote.origin.pushurl https://gitlab.com/mauricio.menon/ssa_consulta_rapida_cpp.git
-git config --add remote.origin.pushurl git@github.com:schottge-menon/ssa_consulta_rapida_cpp.git
-git config --add remote.origin.pushurl https://bitbucket.org/mauriciomenon81/ssa_consulta_rapida_cpp.git
-git config branch.master.remote gh
-git config branch.master.merge refs/heads/master
-git config branch.master.pushRemote origin
+git config --add remote.origin.pushurl git@github.com:mauriciomenon/SsaConsultaRapidacpp.git
+git config --add remote.origin.pushurl git@gitlab.com:mauricio.menon/ssa_consulta_rapida_cpp.git
+git remote add gitlab git@gitlab.com:mauricio.menon/ssa_consulta_rapida_cpp.git || true
+git remote add schottge git@github-schottge:schottge-menon/ssa_consulta_rapida_cpp.git || true
+git config remote.pushDefault origin
 git config push.default simple
-git fetch gh master --tags
 ```
 
-Versao corrente do projeto: **0.9.17** (`PROJECT_VERSION` em
+Para manter o schottge registrado mas desativado, adicionar em
+`[remote "origin"]` do `.git/config` a linha comentada
+`# pushurl = git@github-schottge:schottge-menon/ssa_consulta_rapida_cpp.git`.
+Tirar o `# ` reativa a publicacao.
+
+Versao corrente do projeto: **0.9.98** (`PROJECT_VERSION` em
 `CMakeLists.txt`).
 
 Para transferencia de contexto da v0.9.16 (diagnostico e plano do Wizard
@@ -180,9 +174,10 @@ QT_DIR=/meu/qt ./tools/configure-dev.sh
 ### Verificacao de toolchain
 
 - No Windows, `.\scripts\build-windows.ps1` localiza o modulo do Visual Studio
-  e inicializa target x64 ou ARM64 conforme `-Arch`. Nao e necessario abrir
-  Developer PowerShell manualmente.
-- Em caso de erro de SQLite, valide `vcpkg install sqlite3:<triplet>` e rode:
+  e inicializa target x64 ou ARM64 conforme `-Arch`, com o compilador nativo do
+  host. Nao e necessario abrir Developer PowerShell manualmente, mesmo com um
+  `cl.exe` ja no PATH.
+- Em caso de erro de SQLite, valide `vcpkg install "sqlite3[fts5]:<triplet>"` e rode:
 
 ```powershell
 .\tools\configure-dev.ps1 -SQLiteRoot "C:\vcpkg\installed\<triplet>"
@@ -221,9 +216,12 @@ Se o SQLite estiver em outro prefixo:
 
 ## Requisitos
 
-- CMake 3.24+
+- CMake 3.24+ (ate 2026-11-10); CMake 3.25+ desde 2026-11-11, porque `CMakePresets.json` usa o
+  schema 6
 - Ninja
 - Qt 6.6+ com Core, Gui, Qml, Quick, QuickControls2, Sql e Test
+  (correcao 2026-11-11: o piso real e Qt 6.8, porque `CMakeLists.txt` usa a politica `QTP0004`,
+  que so existe a partir do 6.8; os scripts usam a familia 6.11 de `tools/qt-detect.conf`)
 - SQLite3
 - Compilador C++20
 
@@ -296,6 +294,10 @@ Com Homebrew:
 brew install qt cmake ninja sqlite
 ```
 
+O build usa o SQLite do Homebrew (`brew --prefix sqlite`, ou `-DSQLite3_ROOT=<prefixo>`)
+e o pacote leva esse SQLite dentro do `.app`; o SQLite do macOS nao e usado. Um build
+configurado antes desta regra para com uma mensagem pedindo `cmake --preset dev --fresh`.
+
 Se o Homebrew estiver em caminho padrao, o script usa:
 
 ```bash
@@ -346,7 +348,7 @@ O comando `pacman` e a politica Qt 6.11.x de Arch/Artix estao em
 
 - Instale [Visual Studio 2026 ou Build Tools](https://visualstudio.microsoft.com/downloads/)
   com C++ desktop, Qt 6.11.x `msvc2022_64`, CMake, Ninja e vcpkg standalone.
-- Instale SQLite com `vcpkg install sqlite3:x64-windows` ou o triplet do alvo.
+- Instale SQLite com FTS5: `vcpkg install "sqlite3[fts5]:x64-windows"` ou o triplet do alvo.
 - Instale [NSIS](https://nsis.sourceforge.io/Download); `makensis.exe` e
   obrigatorio para o EXE portatil unico e para o instalador.
 - Consulte [packaging/windows/README.md](packaging/windows/README.md) para os

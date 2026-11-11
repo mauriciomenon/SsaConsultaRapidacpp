@@ -79,7 +79,7 @@ wrapper, PATH de Qt ou extracao temporaria.
 
 Na primeira abertura normal, a aplicacao cria
 `~/.ssaconsultarapida` (Windows: `%USERPROFILE%\.ssaconsultarapida`). A falta
-de `data/ssas.db` e valida: a GUI abre para permitir a primeira carga.
+de `data/ssas.db` abre o assistente "Configurar dados" (criar banco vazio, importar banco, importar XLSX ou banco mais XLSX). Texto anterior, mantido: "A falta de `data/ssas.db` e valida: a GUI abre para permitir a primeira carga."
 Preferencias e logs ficam em `config/` abaixo da mesma raiz. Os smoke tests e
 os scripts de pacote passam `--project-root` e `--config-dir` para usar um
 runtime controlado.
@@ -183,6 +183,9 @@ binario e nao mistura patches diferentes da familia 6.11.x.
 
 ## Matriz de compiladores
 
+Nota de 2026-11-07: as contagens de testes da tabela sao de julho de 2026. A suite
+atual no Windows MSVC tem 957 testes (5 ignorados), medida no pacote `6d757e8`.
+
 | Plataforma | Compilador | Estado atual |
 | --- | --- | --- |
 | Windows amd64 | MinGW GCC 13.1 | Build real, 610 testes e smoke sem DB validados |
@@ -241,6 +244,10 @@ pwsh -NoLogo -NoProfile -Command \
   "Invoke-Pester -Path 'tests/scripts/QtDetection.Tests.ps1' -CI"
 ```
 
+`tests/scripts/PackageWindows.Tests.ps1` compila ferramentas falsas com
+`Add-Type -OutputType ConsoleApplication`, que so existe no Windows PowerShell
+5.1. Rode esse arquivo com `powershell.exe` e Pester 5, nao com `pwsh`.
+
 ## Quality Toolchain
 
 The project ships a layered toolchain. Tools are grouped by status so it is clear
@@ -287,7 +294,8 @@ Default commit hooks follow these conditions:
   detects the diff and blocks until the formatted files are reviewed and staged.
 - shellcheck blocks on findings in changed shell scripts.
 - qmllint runs only when QML is staged, blocks on findings, and requires an
-  existing `build/dev/build.ninja` configuration.
+  existing build tree of the host (`scripts/dev-build-dir.sh`; on Windows run the
+  hook from Git Bash, which builds through `scripts/lazy_scripts/build-windows.ps1 -Target`). Previous text, kept: "requires an existing `build/dev/build.ninja` configuration."
 - the local Semgrep QML policy runs only when QML is staged, blocks on findings,
   and requires Semgrep 1.169.0 or newer.
 - gitleaks, detect-secrets, and the changed-file TruffleHog hook block on secret
@@ -451,4 +459,24 @@ QT_QPA_PLATFORM=offscreen \
   --db "$HOME/path/to/ssa-consulta-rapida/data/ssas.db" \
   --screenshot /tmp/ssa-cpp-smoke.png \
   --smoke-exit-ms 1500
+```
+
+## CTest layers and areas
+
+Every test has a layer label: `domain`, `query`, `infra`, `application`,
+`presentation`, `qml`, `cli`, `platform`, or `benchmark`. Tests may have more
+than one label. Obvious area labels are `import`, `search`, `analytics`,
+`derivadas`, `sam`, and `prefs`.
+
+Catch2 cases use a `<layer>.` name prefix; existing `ssa_qt_*`, `ssa_qml_*`
+and other manually registered names stay unchanged. Benchmark smoke names
+still match `-E bench`; use `-LE benchmark` to exclude all benchmark tests.
+New Catch2 test files in the mixed executables must be added to the CMakeLists.txt layer list (configure fails otherwise).
+Run these commands from the configured build directory (or add `--test-dir`):
+
+```sh
+ctest -L infra --output-on-failure
+ctest -L presentation --output-on-failure
+ctest -LE benchmark --output-on-failure
+ctest -R "^infra\." --output-on-failure
 ```

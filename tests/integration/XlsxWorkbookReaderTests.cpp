@@ -1,13 +1,21 @@
+#include "infra/import/SourceFileCapture.h"
 #include "infra/import/XlsxWorkbookReader.h"
 
+#include <QDateTime>
+#include <QFileInfo>
 #include <QTemporaryDir>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 #include <miniz.h>
 
 #include <filesystem>
+#include <fstream>
 #include <stdexcept>
+#include <stop_token>
 #include <string>
+#include <system_error>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -111,6 +119,80 @@ TEST_CASE("xlsx reader converts Excel 1900 date cells and corrects the leap-day 
     REQUIRE(table.rows.at(0).at(1) == "1900-03-01T12:00:00");
 }
 
+TEST_CASE("xlsx reader stores elapsed time as total hours in display and raw cells") {
+    using ssa::infra::importing::RawCell;
+    using ssa::infra::importing::XlsxWorkbookReader;
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto path = std::filesystem::path{tempDir.path().toStdString()} / "durations.xlsx";
+    for (const auto* format : {"[h]:mm:ss", "[hh]:mm:ss", "[m]:ss", "[mm]:ss", "[s]", "[ss]",
+                               "[h]:mm", "[Red][HH]:mm:ss"}) {
+        INFO(format);
+        const std::string styles =
+            std::string{
+                R"xml(<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="1"><numFmt numFmtId="164" formatCode=")xml"} +
+            format + R"xml("/></numFmts>
+<cellXfs count="4"><xf numFmtId="0"/><xf numFmtId="164"/><xf numFmtId="14"/><xf numFmtId="46"/></cellXfs>
+</styleSheet>)xml";
+        writeWorkbook(path, {}, styles,
+                      R"xml(<c r="A1" s="1"><v>1.0430902777777778</v></c>
+<c r="B1" s="1" t="n"><v>0.003472222222222222</v></c>
+<c r="C1" s="1"><v>-0.0625</v></c>
+<c r="D1" s="1"><v>0.000009259259259259259</v></c>
+<c r="E1" s="1"><v>0.000005787037037037037</v></c>
+<c r="F1" s="2"><v>46217</v></c>
+<c r="G1" s="3"><v>1.0430902777777778</v></c>
+<c r="H1" s="1"><v>-0.000005787037037037037</v></c>
+<c r="I1" s="1"><v>0.0000046296296296296296</v></c>
+<c r="J1" s="1"/>)xml");
+        const std::vector<std::string> expected{
+            "25:02:03", "0:05:00",  "-1:30:00", "0:00:01", "0:00:01", "2026-07-14T00:00:00",
+            "25:02:03", "-0:00:01", "0:00:00",  ""};
+        const auto table = XlsxWorkbookReader::readFirstSheet(path);
+        REQUIRE(table.rows.at(0) == expected);
+        for (std::size_t column = 0; column < expected.size(); ++column) {
+            const auto& raw = table.rawRows.at(0).at(column);
+            if (column == 5) {
+                REQUIRE(raw.kind == RawCell::Kind::DateTime);
+                REQUIRE(raw.value == "2026-07-14 00:00:00");
+            } else {
+                REQUIRE(raw.kind == RawCell::Kind::String);
+                REQUIRE(raw.value == expected[column]);
+            }
+        }
+        REQUIRE(XlsxWorkbookReader::readSheets(path).at(0).rows == table.rows);
+        XlsxWorkbookReader::readSheetChunks(path, 1, [&](auto chunk, bool, bool) {
+            REQUIRE(chunk.rows == table.rows);
+            for (std::size_t column = 0; column < expected.size(); ++column) {
+                REQUIRE(chunk.rawRows.at(0).at(column).kind == table.rawRows.at(0).at(column).kind);
+                REQUIRE(chunk.rawRows.at(0).at(column).value ==
+                        table.rawRows.at(0).at(column).value);
+            }
+        });
+    }
+}
+
+TEST_CASE("xlsx reader bounds date serials to the Excel calendar") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto lastDay = root / "last-day.xlsx";
+    writeWorkbook(lastDay, {}, builtInDateStyles, R"xml(<c r="A1" s="1"><v>2958465</v></c>)xml");
+    REQUIRE(ssa::infra::importing::XlsxWorkbookReader::readFirstSheet(lastDay).rows.at(0).at(0) ==
+            "9999-12-31T00:00:00");
+
+    // Past 9999-12-31, and far past it (formerly an out-of-range cast to qint64).
+    for (const auto* serial : {"2958466", "1e20"}) {
+        INFO(serial);
+        const auto path = root / (std::string{"serial-"} + serial + ".xlsx");
+        writeWorkbook(path, {}, builtInDateStyles,
+                      std::string{R"xml(<c r="A1" s="1"><v>)xml"} + serial + "</v></c>");
+        REQUIRE_THROWS_WITH(ssa::infra::importing::XlsxWorkbookReader::readFirstSheet(path),
+                            Catch::Matchers::ContainsSubstring("out of supported range"));
+    }
+}
+
 TEST_CASE("xlsx reader honors date1904 for custom date formats") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
@@ -128,58 +210,142 @@ TEST_CASE("xlsx reader honors date1904 for custom date formats") {
     REQUIRE(table.rows.at(0).at(0) == "1904-01-01T06:00:00");
 }
 
-TEST_CASE("xlsx reader rejects formulas without a cached value") {
+TEST_CASE("xlsx reader preserves Python raw scalar types separately from display text") {
+    using ssa::infra::importing::RawCell;
+    using ssa::infra::importing::XlsxWorkbookReader;
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
-    const auto path = std::filesystem::path{tempDir.path().toStdString()} / "formula.xlsx";
-    writeWorkbook(path, {}, builtInDateStyles, R"xml(<c r="A1"><f>NOW()</f></c>)xml");
-
-    bool rejected = false;
-    try {
-        static_cast<void>(ssa::infra::importing::XlsxWorkbookReader::readFirstSheet(path));
-    } catch (const std::runtime_error& error) {
-        rejected = true;
-        REQUIRE(std::string{error.what()} == "xlsx formula cell has no cached value");
-    }
-    REQUIRE(rejected);
-}
-
-TEST_CASE("xlsx reader uses a cached value for formula date cells") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-    const auto path = std::filesystem::path{tempDir.path().toStdString()} / "cached-formula.xlsx";
+    const auto path = std::filesystem::path{tempDir.path().toStdString()} / "raw-types.xlsx";
     writeWorkbook(path, {}, builtInDateStyles,
-                  R"xml(<c r="A1" s="1"><f>DATE(2026,7,14)</f><v>46217</v></c>)xml");
-
-    const auto table = ssa::infra::importing::XlsxWorkbookReader::readFirstSheet(path);
-
-    REQUIRE(table.rows.at(0).at(0) == "2026-07-14T00:00:00");
+                  R"xml(<c r="A1" t="inlineStr"><is><t xml:space="preserve"> text </t></is></c>
+<c r="B1"><v>002</v></c><c r="C1"><v>2.50</v></c>
+<c r="D1" t="b"><v>1</v></c><c r="E1" t="b"><v>0</v></c>
+<c r="F1" s="1"><v>46217</v></c><c r="G1" t="d"><v>2026-07-13</v></c>
+<c r="H1" t="d"><v>2026-07-13T08:15:00.123</v></c>
+<c r="I1" s="1"><v>0.34375</v></c><c r="K1" s="1"/>
+<c r="L1"><v>1e6</v></c><c r="M1"><v>1e-5</v></c>)xml");
+    const auto table = XlsxWorkbookReader::readFirstSheet(path);
+    const auto& raw = table.rawRows.at(0);
+    const std::vector<RawCell> expected{{RawCell::Kind::String, " text "},
+                                        {RawCell::Kind::Number, "2"},
+                                        {RawCell::Kind::Number, "2.5"},
+                                        {RawCell::Kind::Boolean, "True"},
+                                        {RawCell::Kind::Boolean, "False"},
+                                        {RawCell::Kind::DateTime, "2026-07-14 00:00:00"},
+                                        {RawCell::Kind::Date, "2026-07-13"},
+                                        {RawCell::Kind::DateTime, "2026-07-13 08:15:00.123000"},
+                                        {RawCell::Kind::Time, "08:15:00"},
+                                        // Omitted J1 and empty K1 sit inside the sheet: "" as
+                                        // pandas reads them with na_filter=False.
+                                        {RawCell::Kind::String, ""},
+                                        {RawCell::Kind::String, ""},
+                                        {RawCell::Kind::Number, "1000000.0"},
+                                        {RawCell::Kind::Number, "1e-05"}};
+    REQUIRE(raw.size() == expected.size());
+    for (std::size_t index = 0; index < raw.size(); ++index) {
+        INFO(index);
+        REQUIRE(raw[index].kind == expected[index].kind);
+        REQUIRE(raw[index].value == expected[index].value);
+    }
+    REQUIRE(table.rows.at(0).at(1) == "002");
+    REQUIRE(table.rows.at(0).at(3) == "1");
+    REQUIRE(table.rows.at(0).at(5) == "2026-07-14T00:00:00");
 }
 
-TEST_CASE("xlsx reader preserves a blank cell that only has a date style") {
+TEST_CASE("xlsx raw cells stay aligned across sparse rows and chunk boundaries") {
+    using ssa::infra::importing::RawCell;
+    using ssa::infra::importing::SpreadsheetTable;
+    using ssa::infra::importing::XlsxWorkbookReader;
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
-    const auto path = std::filesystem::path{tempDir.path().toStdString()} / "blank-date.xlsx";
-    writeWorkbook(path, {}, builtInDateStyles, R"xml(<c r="A1" s="1"/>)xml");
-
-    const auto table = ssa::infra::importing::XlsxWorkbookReader::readFirstSheet(path);
-
-    REQUIRE(table.rows.at(0).at(0).empty());
+    const auto path = std::filesystem::path{tempDir.path().toStdString()} / "raw-chunks.xlsx";
+    writeWorkbook(path, {}, builtInDateStyles,
+                  R"xml(<row r="1"><c r="B1" t="b"><v>1</v></c></row>
+<row r="3"><c r="A3"><v>2.5</v></c></row>)xml",
+                  true);
+    std::vector<SpreadsheetTable> chunks;
+    XlsxWorkbookReader::readSheetChunks(path, 1,
+                                        [&](SpreadsheetTable chunk, const bool, const bool) {
+                                            REQUIRE(chunk.rows.size() == chunk.rawRows.size());
+                                            chunks.push_back(std::move(chunk));
+                                        });
+    REQUIRE(chunks.size() == 3);
+    REQUIRE(chunks[0].rawRows[0][0].kind == RawCell::Kind::String);
+    REQUIRE(chunks[0].rawRows[0][0].value.empty());
+    REQUIRE(chunks[0].rawRows[0][1].value == "True");
+    REQUIRE(chunks[1].rawRows[0].empty());
+    REQUIRE(chunks[2].rawRows[0][0].kind == RawCell::Kind::Number);
+    REQUIRE(chunks[2].rawRows[0][0].value == "2.5");
 }
 
-TEST_CASE("xlsx reader returns every worksheet in workbook order") {
+TEST_CASE("xlsx reader parses every sheet from one private capture") {
+    using ssa::infra::importing::SpreadsheetTable;
+    using ssa::infra::importing::XlsxWorkbookReader;
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
-    const auto path = std::filesystem::path{tempDir.path().toStdString()} / "sheets.xlsx";
+    const auto path = std::filesystem::path{tempDir.path().toStdString()} / "captured.xlsx";
     writeMultiSheetWorkbook(path, {R"xml(<c r="A1" t="inlineStr"><is><t>Cover</t></is></c>)xml",
                                    R"xml(<c r="A1" t="inlineStr"><is><t>Data</t></is></c>)xml"});
+    const auto expected = XlsxWorkbookReader::readSheets(path);
+    std::vector<SpreadsheetTable> captured;
+    std::size_t captures = 0;
 
-    const auto sheets = ssa::infra::importing::XlsxWorkbookReader::readSheets(path);
+    XlsxWorkbookReader::readSheetChunks(
+        path, 1,
+        [&](SpreadsheetTable table, const bool first, const bool last) {
+            REQUIRE(first);
+            REQUIRE(last);
+            if (captured.empty()) {
+                std::ofstream overwritten(path, std::ios::binary | std::ios::trunc);
+                overwritten << "The live workbook is no longer a ZIP archive";
+                overwritten.close();
+                REQUIRE(overwritten.good());
+            }
+            captured.push_back(std::move(table));
+        },
+        {}, [&] { ++captures; });
 
-    REQUIRE(sheets.size() == 2);
-    REQUIRE(sheets.at(0).rows.at(0).at(0) == "Cover");
-    REQUIRE(sheets.at(1).rows.at(0).at(0) == "Data");
+    REQUIRE(captures == 1);
+    REQUIRE(captured.size() == expected.size());
+    for (std::size_t sheet = 0; sheet < expected.size(); ++sheet) {
+        REQUIRE(captured[sheet].rows == expected[sheet].rows);
+        REQUIRE(captured[sheet].sourcePath == expected[sheet].sourcePath);
+        REQUIRE(captured[sheet].rawRows.size() == expected[sheet].rawRows.size());
+        for (std::size_t row = 0; row < expected[sheet].rawRows.size(); ++row) {
+            REQUIRE(captured[sheet].rawRows[row].size() == expected[sheet].rawRows[row].size());
+            for (std::size_t column = 0; column < expected[sheet].rawRows[row].size(); ++column) {
+                REQUIRE(captured[sheet].rawRows[row][column].kind ==
+                        expected[sheet].rawRows[row][column].kind);
+                REQUIRE(captured[sheet].rawRows[row][column].value ==
+                        expected[sheet].rawRows[row][column].value);
+            }
+        }
+    }
 }
+
+TEST_CASE("xlsx reader cancels during byte capture before publishing sheets") {
+    using ssa::infra::importing::XlsxWorkbookReader;
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto path = std::filesystem::path{tempDir.path().toStdString()} / "canceled.xlsx";
+    writeMultiSheetWorkbook(path, {R"xml(<c r="A1"><v>42</v></c>)xml"});
+    std::stop_source stop;
+    bool consumed = false;
+    bool canceled = false;
+    try {
+        XlsxWorkbookReader::readSheetChunks(
+            path, 1, [&](auto, bool, bool) { consumed = true; }, stop.get_token(),
+            [&] { stop.request_stop(); });
+    } catch (const std::system_error& error) {
+        canceled = error.code() == std::errc::operation_canceled;
+    }
+    REQUIRE(canceled);
+    REQUIRE_FALSE(consumed);
+    REQUIRE(XlsxWorkbookReader::readFirstSheet(path).rows.at(0).at(0) == "42");
+}
+
+#ifndef _WIN32
+#endif
 
 TEST_CASE("xlsx reader streams worksheet rows in bounded ordered chunks") {
     QTemporaryDir tempDir;
@@ -230,37 +396,24 @@ TEST_CASE("xlsx reader streams a worksheet XML entry larger than the buffered en
     REQUIRE(rowCount == 1);
 }
 
-TEST_CASE("xlsx reader rejects a formula without cache in any worksheet") {
+TEST_CASE("source snapshot gives back the exact file mtime for the staged copy") {
+    // Devin review on GitLab MR !1 (2026-11-04): the MSVC clock_cast could already be in native
+    // ticks and be scaled again, so every staged copy would be rejected.
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
-    const auto path = std::filesystem::path{tempDir.path().toStdString()} / "formula-sheet2.xlsx";
-    writeMultiSheetWorkbook(
-        path, {R"xml(<c r="A1"><v>cover</v></c>)xml", R"xml(<c r="A1"><f>NOW()</f></c>)xml"});
-
-    bool rejected = false;
-    try {
-        static_cast<void>(ssa::infra::importing::XlsxWorkbookReader::readSheets(path));
-    } catch (const std::runtime_error& error) {
-        rejected = true;
-        REQUIRE(std::string{error.what()} == "xlsx formula cell has no cached value");
+    const auto path = std::filesystem::path{tempDir.path().toStdString()} / "mtime.xlsx";
+    {
+        std::ofstream out(path, std::ios::binary);
+        out << "x";
+        REQUIRE(out.good());
     }
-    REQUIRE(rejected);
-}
+    const auto expected = std::filesystem::last_write_time(path);
 
-TEST_CASE("xlsx reader rejects missing and duplicate worksheet relationship ids") {
-    QTemporaryDir tempDir;
-    REQUIRE(tempDir.isValid());
-    const auto root = std::filesystem::path{tempDir.path().toStdString()};
-    const auto missing = root / "missing-id.xlsx";
-    const auto duplicate = root / "duplicate-id.xlsx";
-    const std::vector<std::string> sheets{
-        R"xml(<c r="A1" t="inlineStr"><is><t>First</t></is></c>)xml",
-        R"xml(<c r="A1" t="inlineStr"><is><t>Second</t></is></c>)xml"};
-    writeMultiSheetWorkbook(missing, sheets, {"rId1", ""});
-    writeMultiSheetWorkbook(duplicate, sheets, {"rId1", "rId1"});
+    std::error_code error;
+    const auto snapshot = ssa::infra::importing::inspectSourceFileIdentity(path, error);
 
-    REQUIRE_THROWS_AS(ssa::infra::importing::XlsxWorkbookReader::readSheets(missing),
-                      std::runtime_error);
-    REQUIRE_THROWS_AS(ssa::infra::importing::XlsxWorkbookReader::readSheets(duplicate),
-                      std::runtime_error);
+    REQUIRE_FALSE(error);
+    REQUIRE(snapshot.has_value());
+    // Parenthesized: libc++ file times count in __int128, which Catch2 cannot print (macOS CI).
+    REQUIRE((snapshot->fileModificationTime() == expected));
 }

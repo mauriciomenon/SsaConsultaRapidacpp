@@ -21,16 +21,17 @@ namespace ssa::presentation {
         std::shared_ptr<ports::IExecutadasReportPort> reportPort, QObject* parent,
         std::shared_ptr<const application::ActivityAnalyticsService> analyticsService,
         std::shared_ptr<ports::IDataSetupPort> dataSetupPort, QString defaultHomeRoot,
-        const bool hasDatabase)
+        const bool hasDatabase, std::shared_ptr<ports::IFrozenSearchPort> frozenSearchPort,
+        std::shared_ptr<const ports::ISsaTimelinePort> timelinePort)
         : QObject(parent), browse_(std::move(browsePort), std::move(reportPort), this),
           columns_(this), ui_(this), preferences_(std::move(preferencesStore), this),
           databaseSwitch_(std::move(databaseValidator), applicationLauncher, this),
           dataSetup_(std::move(dataSetupPort), std::move(applicationLauncher),
                      std::move(defaultHomeRoot), this),
-          logs_(this),
+          logs_(this), timeline_(std::move(timelinePort), this),
           actions_(
               std::move(commandPort), std::move(workflowService),
-              [this] { return browse_.currentRequest(); }, *browse_.status(), preferences_, this),
+              [this] { return browse_.displayedRequest(); }, *browse_.status(), preferences_, this),
           preferencesFlow_(browse_, ui_, columns_, *actions_.workflows(), preferences_,
                            std::move(filterPresetStore), filterPresetService_),
           columnsFlow_(
@@ -42,7 +43,21 @@ namespace ssa::presentation {
                                                                 std::move(columnWidths));
               }),
           selectionFlow_(browse_, *actions_.commands()), requestFlow_(browse_),
+          tabs_(browse_, columns_, columnsFlow_, std::move(frozenSearchPort), this),
           hasDatabase_(hasDatabase) {
+        connect(&databaseSwitch_, &DatabaseSwitchViewModel::replacementStarted, &tabs_,
+                &SearchTabsViewModel::clear);
+        connect(&dataSetup_, &DataSetupViewModel::replacementStarted, &tabs_,
+                &SearchTabsViewModel::clear);
+        // The replacement instance is running: this one ends through the normal shutdown drain,
+        // which Main.qml finishes with an exit that no window can refuse (P49).
+        connect(&databaseSwitch_, &DatabaseSwitchViewModel::replacementStarted, this,
+                &MainViewModel::requestShutdown);
+        connect(&dataSetup_, &DataSetupViewModel::replacementStarted, this,
+                &MainViewModel::requestShutdown);
+        connect(&tabs_, &SearchTabsViewModel::changed, this, &MainViewModel::activityStateChanged);
+        connect(&timeline_, &SsaTimelineViewModel::runningChanged, this,
+                &MainViewModel::handleActivityStateChanged);
         if (analyticsService) {
             analytics_ =
                 std::make_unique<ActivityAnalyticsViewModel>(std::move(analyticsService), this);
@@ -93,6 +108,7 @@ namespace ssa::presentation {
     }
 
     MainViewModel::~MainViewModel() {
+        tabs_.clear();
         shutdownPoll_.stop();
         forceCloseTimer_.stop();
         requestCancelAll();
@@ -120,30 +136,57 @@ namespace ssa::presentation {
     void MainViewModel::connectWorkflowRefresh() {
         connect(
             actions_.workflows(), &WorkflowCommandViewModel::lastResultChanged, &browse_, [this] {
-                if (actions_.workflows()->lastSucceeded()) {
-                    if (analytics_) {
-                        analytics_->invalidateAfterImport();
-                    }
-                    pendingWorkflowRefreshMessage_ = actions_.workflows()->lastWarning()
-                                                         ? actions_.workflows()->lastMessage()
-                                                         : actions_.workflows()->successMessage();
-                    browse_.invalidateTotalRowsAll();
-                    browse_.filters()->invalidateDataSourceOptions();
-                    browse_.apply();
+                // Shutdown only drains work; it never starts a reload.
+                if (shutdownInProgress_) {
+                    pendingWorkflowRefresh_.reset();
+                    return;
                 }
+                const auto* workflows = actions_.workflows();
+                // Analytics snapshots can change without SSA rows changing.
+                if (analytics_ && (workflows->lastSucceeded() || workflows->lastDataChanged())) {
+                    analytics_->invalidateAfterImport();
+                }
+                if (!workflows->lastDataChanged()) {
+                    // A newer result owns the status bar now: a reload still running for an
+                    // earlier workflow must not bring that one back.
+                    pendingWorkflowRefresh_.reset();
+                    return;
+                }
+                if (workflows->lastSucceeded()) {
+                    pendingWorkflowRefresh_ = WorkflowRefreshStatus{
+                        {},
+                        workflows->lastWarning() ? workflows->lastMessage()
+                                                 : workflows->successMessage()};
+                } else {
+                    // A failed/canceled import that committed rows: keep the failure that
+                    // ActionStatusCoordinator just published.
+                    pendingWorkflowRefresh_ = WorkflowRefreshStatus{browse_.status()->error(),
+                                                                    browse_.status()->message()};
+                }
+                browse_.invalidateDataSource();
+                browse_.apply();
             });
         connect(&browse_, &BrowseViewModel::pageChanged, this, [this] {
-            if (pendingWorkflowRefreshMessage_.isEmpty()) {
+            if (!pendingWorkflowRefresh_) {
                 return;
             }
-            browse_.status()->setMessage(pendingWorkflowRefreshMessage_);
-            browse_.status()->setError({});
-            pendingWorkflowRefreshMessage_.clear();
+            const auto pending = *std::exchange(pendingWorkflowRefresh_, std::nullopt);
+            // The reload started with a clear error, so an error now means the reload itself
+            // failed (or was canceled): keep it visible.
+            if (!browse_.status()->error().isEmpty()) {
+                return;
+            }
+            browse_.status()->setError(pending.error);
+            browse_.status()->setMessage(pending.message);
         });
     }
 
     BrowseViewModel* MainViewModel::browse() {
         return &browse_;
+    }
+
+    SearchTabsViewModel* MainViewModel::tabs() {
+        return &tabs_;
     }
 
     DesktopActionsViewModel* MainViewModel::actions() {
@@ -170,12 +213,20 @@ namespace ssa::presentation {
         return hasDatabase_;
     }
 
+    QString MainViewModel::startupNotice() const {
+        return preferences_.loadNotice();
+    }
+
     ActivityAnalyticsViewModel* MainViewModel::analytics() {
         return analytics_.get();
     }
 
     RecentLogModel* MainViewModel::logs() {
         return &logs_;
+    }
+
+    SsaTimelineViewModel* MainViewModel::timeline() {
+        return &timeline_;
     }
 
     QObject* MainViewModel::columnFlow() {
@@ -223,6 +274,9 @@ namespace ssa::presentation {
         if (shutdownInProgress_) {
             return false;
         }
+        if (tabs_.frozenActive()) {
+            return tabs_.activeBrowse()->backgroundWorkRunning();
+        }
         const bool queryCancelable = browse_.status()->loading() &&
                                      browse_.status()->message() != QStringLiteral("Cancelando...");
         return queryCancelable || (browse_.backgroundWorkRunning() && !backgroundCanceling_) ||
@@ -232,6 +286,11 @@ namespace ssa::presentation {
     }
 
     bool MainViewModel::cancelingActivity() {
+        if (tabs_.frozenActive()) {
+            return tabs_.activeBrowse()->status()->loading() &&
+                   tabs_.activeBrowse()->status()->message() ==
+                       QStringLiteral("Cancelando consulta...");
+        }
         return backgroundCanceling_ || actions_.workflows()->canceling() ||
                actions_.exports()->canceling() || databaseSwitch_.canceling() ||
                dataSetup_.canceling() || preferences_.canceling() || preferencesFlow_.canceling() ||
@@ -241,6 +300,11 @@ namespace ssa::presentation {
     }
 
     void MainViewModel::requestCancelAll() {
+        if (tabs_.frozenActive() && !shutdownInProgress_) {
+            tabs_.activeBrowse()->cancelBackgroundWork();
+            emit activityStateChanged();
+            return;
+        }
         const bool hadActivity = hasActiveOperations();
         backgroundCanceling_ = backgroundCanceling_ || browse_.backgroundWorkRunning();
         browse_.cancelBackgroundWork();
@@ -253,6 +317,7 @@ namespace ssa::presentation {
         }
         preferencesFlow_.cancel();
         preferences_.cancel();
+        timeline_.cancel();
         if (hadActivity) {
             browse_.status()->setMessage(QStringLiteral("Cancelando..."));
         }
@@ -264,6 +329,7 @@ namespace ssa::presentation {
             return;
         }
         shutdownInProgress_ = true;
+        tabs_.closeAll();
         emit shutdownStateChanged();
         std::optional<ports::UserPreferencesSnapshot> finalSnapshot;
         try {
@@ -292,11 +358,12 @@ namespace ssa::presentation {
     }
 
     bool MainViewModel::hasActiveOperations() {
-        return browse_.status()->loading() || actions_.workflows()->running() ||
+        // Real work owners only: the status loading flag is presentation state (P49).
+        return tabs_.capturing() || actions_.workflows()->running() ||
                actions_.exports()->running() || databaseSwitch_.running() || dataSetup_.running() ||
                actions_.commands()->running() || preferences_.running() ||
                preferencesFlow_.running() || browse_.backgroundWorkRunning() ||
-               (analytics_ && analytics_->hasActiveOperations());
+               timeline_.running() || (analytics_ && analytics_->hasActiveOperations());
     }
 
     void MainViewModel::handleActivityStateChanged() {

@@ -1,0 +1,3 @@
+# The repository stores LF; every clone checks out LF on every OS, so Windows clones
+# stop mixing CRLF and LF working copies (core.autocrlf no longer applies).
+* text=auto eol=lf

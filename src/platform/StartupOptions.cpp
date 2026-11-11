@@ -3,6 +3,7 @@
 #include "qt/FilesystemPath.h"
 
 #include <QCoreApplication>
+#include <QDebug>
 #include <QDir>
 #include <QUrl>
 
@@ -36,7 +37,14 @@ namespace ssa::platform {
         bool containsDefaultDatabase(const std::filesystem::path& root) {
             const auto database = root / "data" / "ssas.db";
             std::error_code error;
-            return std::filesystem::is_regular_file(database, error);
+            const bool found = std::filesystem::is_regular_file(database, error);
+            // P114: a database the app cannot inspect is reported; the search goes on, since
+            // aborting would block startup on any unreadable parent folder.
+            if (error && error != std::errc::no_such_file_or_directory) {
+                qWarning().noquote() << "Cannot inspect" << qt::toQString(database) << ":"
+                                     << QString::fromStdString(error.message());
+            }
+            return found;
         }
 
         std::optional<std::filesystem::path> findProjectRootWithDatabase() {

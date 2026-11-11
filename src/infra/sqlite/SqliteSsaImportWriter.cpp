@@ -1,21 +1,31 @@
 #include "infra/sqlite/SqliteSsaImportWriter.h"
 
+#include "domain/AsciiText.h"
+
+#include "domain/SsaFieldRanks.h"
 #include "domain/SsaImportPolicy.h"
+#include "domain/SsaRankedMerge.h"
 #include "domain/SsaTypes.h"
 #include "domain/WhitespaceTrim.h"
 #include "infra/import/CancelableFileCopy.h"
+#include "infra/import/SsaImportConflictResolver.h"
 #include "infra/sqlite/SqliteActivityAnalyticsProjection.h"
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteDerivedCountSummary.h"
+#include "infra/sqlite/SqliteImportRegistry.h"
 #include "infra/sqlite/SqliteProgressHandler.h"
+#include "infra/sqlite/SqliteSsaEventRecordWriter.h"
+#include "infra/sqlite/SqliteSsaSourceValueWriter.h"
 #include "ports/OperationError.h"
 #include "qt/FilesystemPath.h"
 #include "query/SqlQueryText.h"
 
+#include <QDebug>
+#include <QFile>
+#include <QString>
 #include <sqlite3.h>
 
 #include <algorithm>
-#include <array>
 #include <charconv>
 #include <memory>
 #include <optional>
@@ -23,7 +33,7 @@
 #include <stdexcept>
 #include <string_view>
 #include <system_error>
-#include <unordered_set>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -34,29 +44,7 @@ namespace ssa::infra::sqlite {
         constexpr std::string_view kConsolidationJournalTable = "ssa_import_consolidation_journal";
         constexpr std::string_view kFileSavepoint = "ssa_import_file";
 
-        void executeSql(sqlite3* db, const std::string& sql,
-                        const std::atomic_bool* busyCancellationObserved = nullptr) {
-            char* error = nullptr;
-            const int rc = sqlite3_exec(db, sql.c_str(), nullptr, nullptr, &error);
-            const bool busyCanceled = (rc == SQLITE_BUSY || rc == SQLITE_LOCKED) &&
-                                      busyCancellationObserved != nullptr &&
-                                      busyCancellationObserved->load(std::memory_order_relaxed);
-            if (rc == SQLITE_INTERRUPT || busyCanceled) {
-                sqlite3_free(error);
-                throw std::system_error(std::make_error_code(std::errc::operation_canceled),
-                                        "sqlite import canceled");
-            }
-            if (rc != SQLITE_OK) {
-                const std::string message = error == nullptr ? sqlite3_errmsg(db) : error;
-                sqlite3_free(error);
-                throw ports::OperationError(
-                    "Falha ao atualizar o banco de dados",
-                    "sqlite import command failed: rc=" + std::to_string(rc) + " extended_rc=" +
-                        std::to_string(sqlite3_extended_errcode(db)) + " message=" + message);
-            }
-            sqlite3_free(error);
-        }
-
+        // True when the database still carries the stamp older C++ builds wrote.
         bool usesLegacySchemaVersion(sqlite3* db,
                                      const std::atomic_bool* busyCancellationObserved = nullptr) {
             SqliteStatement version(db, "PRAGMA user_version", busyCancellationObserved);
@@ -65,14 +53,59 @@ namespace ssa::infra::sqlite {
                                             "sqlite user_version query returned no row");
             }
             const auto actualVersion = version.columnInt64(0);
-            const auto currentVersion = domain::ColumnCatalog::schemaVersion();
-            if (actualVersion != 0 && actualVersion != currentVersion) {
+            const auto legacyVersion = domain::ColumnCatalog::legacySchemaVersion();
+            if (actualVersion != 0 && actualVersion != legacyVersion) {
                 throw ports::OperationError(
                     "Falha ao validar versao do schema SQLite",
                     "unsupported sqlite user_version=" + std::to_string(actualVersion) +
-                        " current=" + std::to_string(currentVersion));
+                        " supported=0," + std::to_string(legacyVersion));
             }
-            return actualVersion == 0;
+            return actualVersion == legacyVersion;
+        }
+
+        bool hasTable(sqlite3* db, const std::string& name,
+                      const std::atomic_bool* busyCancellationObserved) {
+            SqliteStatement statement(db,
+                                      "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?",
+                                      busyCancellationObserved);
+            statement.bindTextOneBased(1, name);
+            return statement.step();
+        }
+
+        // The Python app's config/schema.sql, run verbatim: sqlite_master keeps each
+        // statement's text, so both apps create the same schema.
+        void createCanonicalSchema(sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
+            QFile file(QStringLiteral(":/sql/schema.sql"));
+            if (!file.open(QIODevice::ReadOnly)) {
+                throw std::runtime_error("cannot read the canonical schema resource: " +
+                                         file.errorString().toStdString());
+            }
+            // A CRLF checkout must not change the stored DDL text.
+            const auto script = file.readAll().replace("\r", "");
+            executeSqlScript(db, script.toStdString(), busyCancellationObserved);
+            // Same statement as the Python import. valores_originais follows on the first real
+            // write (here and in Python), so its ALTER comes after this one in both apps.
+            executeSqlScript(db, "ALTER TABLE ssa_table ADD COLUMN \"data_arquivo_origem\" TEXT",
+                             busyCancellationObserved);
+        }
+
+        // A full rescan starts from the canonical schema as the Python app starts from a new
+        // file: ids and sequences restart and this run rebuilds every derived table.
+        void recreateCanonicalSchema(sqlite3* db,
+                                     const std::atomic_bool* busyCancellationObserved) {
+            executeSqlScript(
+                db,
+                "DROP VIEW IF EXISTS ssas; DROP VIEW IF EXISTS ssa_chamados; "
+                "DROP TABLE IF EXISTS ssa_table; DROP TABLE IF EXISTS ssa_event_records; "
+                "DROP TABLE IF EXISTS ssa_table_derived_counts; "
+                "DROP TABLE IF EXISTS ssa_table_derived_counts_meta; "
+                "DROP TABLE IF EXISTS ssa_derivada_matrix; "
+                "DROP TABLE IF EXISTS ssa_derivada_source; "
+                "DROP TABLE IF EXISTS ssa_derivada_closure; "
+                "DROP TABLE IF EXISTS ssa_derivada_summary; "
+                "DROP TABLE IF EXISTS ssa_derivada_sync_run",
+                busyCancellationObserved);
+            createCanonicalSchema(db, busyCancellationObserved);
         }
 
         std::string createConsolidationJournalSql() {
@@ -97,19 +130,38 @@ namespace ssa::infra::sqlite {
 
         void ensureConsolidationJournalSchema(
             sqlite3* db, const std::atomic_bool* busyCancellationObserved = nullptr) {
-            executeSql(db, createConsolidationJournalSql(), busyCancellationObserved);
+            executeSqlScript(db, createConsolidationJournalSql(), busyCancellationObserved);
             if (!consolidationJournalHasColumn(db, "source_identity", busyCancellationObserved)) {
-                executeSql(db,
-                           "ALTER TABLE ssa_import_consolidation_journal "
-                           "ADD COLUMN source_identity TEXT",
-                           busyCancellationObserved);
+                executeSqlScript(db,
+                                 "ALTER TABLE ssa_import_consolidation_journal "
+                                 "ADD COLUMN source_identity TEXT",
+                                 busyCancellationObserved);
             }
             if (!consolidationJournalHasColumn(db, "source_size", busyCancellationObserved)) {
-                executeSql(db,
-                           "ALTER TABLE ssa_import_consolidation_journal "
-                           "ADD COLUMN source_size INTEGER",
-                           busyCancellationObserved);
+                executeSqlScript(db,
+                                 "ALTER TABLE ssa_import_consolidation_journal "
+                                 "ADD COLUMN source_size INTEGER",
+                                 busyCancellationObserved);
             }
+        }
+
+        // The journal exists only while a move is pending, so a settled database has the
+        // same tables as one written by the Python app.
+        void dropEmptyConsolidationJournal(sqlite3* db,
+                                           const std::atomic_bool* busyCancellationObserved) {
+            if (!hasTable(db, std::string{kConsolidationJournalTable}, busyCancellationObserved)) {
+                return;
+            }
+            {
+                SqliteStatement pending(
+                    db, "SELECT 1 FROM " + std::string{kConsolidationJournalTable} + " LIMIT 1",
+                    busyCancellationObserved);
+                if (pending.step()) {
+                    return;
+                }
+            }
+            executeSqlScript(db, "DROP TABLE " + std::string{kConsolidationJournalTable},
+                             busyCancellationObserved);
         }
 
         std::filesystem::path journalPath(const std::string& value) {
@@ -123,19 +175,16 @@ namespace ssa::infra::sqlite {
             if (value.empty()) {
                 return false;
             }
-            const auto first = static_cast<unsigned char>(value.front());
-            if (std::isalpha(first) == 0 && value.front() != '_') {
+            if (!domain::ascii::isAlpha(value.front()) && value.front() != '_') {
                 return false;
             }
-            return std::ranges::all_of(value, [](const char ch) {
-                const auto byte = static_cast<unsigned char>(ch);
-                return std::isalnum(byte) != 0 || ch == '_';
-            });
+            return std::ranges::all_of(
+                value, [](const char ch) { return domain::ascii::isAlnum(ch) || ch == '_'; });
         }
 
         bool isIdColumnKey(const std::string& key) {
-            return key.size() == 2 && std::tolower(static_cast<unsigned char>(key[0])) == 'i' &&
-                   std::tolower(static_cast<unsigned char>(key[1])) == 'd';
+            return key.size() == 2 && domain::ascii::toLower(key[0]) == 'i' &&
+                   domain::ascii::toLower(key[1]) == 'd';
         }
 
         std::string createTableSql(const std::string& tableName,
@@ -198,7 +247,11 @@ namespace ssa::infra::sqlite {
             return "idx_" + tableName + "_import_dirty_canonical";
         }
 
-        std::string dirtyCanonicalTerm(const std::string_view columnName, const bool isIdentity) {
+        // referenceTextMustBeCanonical=false drops the 9-digit shape from a reference term: a
+        // related SSA that cannot be normalized is kept as text (Python parity), so after the
+        // normalization pass only a non-text value or an embedded NUL is still dirty there.
+        std::string dirtyCanonicalTerm(const std::string_view columnName, const bool isIdentity,
+                                       const bool referenceTextMustBeCanonical = true) {
             const auto column = query::quoteColumnIdentifier(std::string{columnName});
             const auto embeddedNul = "INSTR(" + column + ", CHAR(0)) <> 0";
             const auto notExactNumber =
@@ -206,6 +259,10 @@ namespace ssa::infra::sqlite {
             if (isIdentity) {
                 return "(" + column + " IS NULL OR TYPEOF(" + column + ") <> 'text' OR " +
                        embeddedNul + " OR " + notExactNumber + ")";
+            }
+            if (!referenceTextMustBeCanonical) {
+                return "(" + column + " IS NOT NULL AND (TYPEOF(" + column + ") <> 'text' OR " +
+                       embeddedNul + "))";
             }
             return "(" + column + " IS NOT NULL AND (TYPEOF(" + column + ") <> 'text' OR " +
                    embeddedNul + " OR (" + column + " <> '' AND " + notExactNumber + ")))";
@@ -223,10 +280,12 @@ namespace ssa::infra::sqlite {
             return references;
         }
 
-        std::string dirtyCanonicalPredicate(const std::vector<domain::ColumnDef>& columns) {
+        std::string dirtyCanonicalPredicate(const std::vector<domain::ColumnDef>& columns,
+                                            const bool referenceTextMustBeCanonical = true) {
             std::string predicate = dirtyCanonicalTerm(domain::kSsaNumberColumnKey, true);
             for (const auto& reference : ssaReferenceColumns(columns)) {
-                predicate += " OR " + dirtyCanonicalTerm(reference, false);
+                predicate +=
+                    " OR " + dirtyCanonicalTerm(reference, false, referenceTextMustBeCanonical);
             }
             return predicate;
         }
@@ -268,10 +327,10 @@ namespace ssa::infra::sqlite {
                 return;
             }
             if (hasNamedIndex(db, tableName, indexName, busyCancellationObserved)) {
-                executeSql(db, "DROP INDEX " + query::quoteTableIdentifier(indexName),
-                           busyCancellationObserved);
+                executeSqlScript(db, "DROP INDEX " + query::quoteTableIdentifier(indexName),
+                                 busyCancellationObserved);
             }
-            executeSql(db, createSql, busyCancellationObserved);
+            executeSqlScript(db, createSql, busyCancellationObserved);
         }
 
         void ensureStatusLastIndex(sqlite3* db, const std::string& tableName,
@@ -326,8 +385,8 @@ namespace ssa::infra::sqlite {
                                              const std::atomic_bool* busyCancellationObserved) {
             for (const auto& indexName : legacyDirtyCanonicalIndexNames(tableName)) {
                 if (hasNamedIndex(db, tableName, indexName, busyCancellationObserved)) {
-                    executeSql(db, "DROP INDEX " + query::quoteTableIdentifier(indexName),
-                               busyCancellationObserved);
+                    executeSqlScript(db, "DROP INDEX " + query::quoteTableIdentifier(indexName),
+                                     busyCancellationObserved);
                 }
             }
         }
@@ -336,8 +395,8 @@ namespace ssa::infra::sqlite {
                                       const std::atomic_bool* busyCancellationObserved) {
             const auto indexName = legacySsaNumberIndexName(tableName);
             if (hasNamedIndex(db, tableName, indexName, busyCancellationObserved)) {
-                executeSql(db, "DROP INDEX " + query::quoteTableIdentifier(indexName),
-                           busyCancellationObserved);
+                executeSqlScript(db, "DROP INDEX " + query::quoteTableIdentifier(indexName),
+                                 busyCancellationObserved);
             }
         }
 
@@ -361,15 +420,16 @@ namespace ssa::infra::sqlite {
                 db, tableName, uniqueIndexName, uniqueIndexSql, busyCancellationObserved);
             if (!hasTrustedUniqueIndex &&
                 hasNamedIndex(db, tableName, uniqueIndexName, busyCancellationObserved)) {
-                executeSql(db, "DROP INDEX " + query::quoteTableIdentifier(uniqueIndexName),
-                           busyCancellationObserved);
+                executeSqlScript(db, "DROP INDEX " + query::quoteTableIdentifier(uniqueIndexName),
+                                 busyCancellationObserved);
             }
             if (!hasTrustedUniqueIndex) {
                 dropLegacySsaNumberIndex(db, tableName, busyCancellationObserved);
                 const auto ledgerIndexName = dirtyCanonicalLedgerIndexName(tableName);
                 if (hasNamedIndex(db, tableName, ledgerIndexName, busyCancellationObserved)) {
-                    executeSql(db, "DROP INDEX " + query::quoteTableIdentifier(ledgerIndexName),
-                               busyCancellationObserved);
+                    executeSqlScript(db,
+                                     "DROP INDEX " + query::quoteTableIdentifier(ledgerIndexName),
+                                     busyCancellationObserved);
                 }
                 dropLegacyDirtyCanonicalIndexes(db, tableName, busyCancellationObserved);
                 return true;
@@ -385,37 +445,6 @@ namespace ssa::infra::sqlite {
                                  busyCancellationObserved);
             }
             return dirtyCanonicalLedgerHasRows(db, tableName, predicate, busyCancellationObserved);
-        }
-
-        // Columns used by interactive filters/sorts/distinct lookups. Indexing them
-        // turns the common browse/filter/distinct queries from full table scans into
-        // index lookups on large datasets. IF NOT EXISTS keeps this idempotent and
-        // safe to re-run on existing databases. Only columns actually present in the
-        // configured schema are indexed, so custom imports without these columns do
-        // not raise "no such column".
-        std::vector<std::string>
-        createFilterIndexesSql(const std::string& tableName,
-                               const std::vector<domain::ColumnDef>& columns) {
-            static constexpr std::array filterColumns = {
-                std::string_view{"situacao"}, std::string_view{"setor_executor"},
-                std::string_view{"derivada_de"}, std::string_view{"semana_programada"},
-                std::string_view{"semana_executada"}};
-            std::unordered_set<std::string_view> present;
-            for (const auto& column : columns) {
-                present.insert(column.key);
-            }
-            std::vector<std::string> statements;
-            for (const auto column : filterColumns) {
-                if (present.find(column) == present.end()) {
-                    continue;
-                }
-                const auto name = "idx_" + tableName + "_" + std::string{column};
-                statements.push_back("CREATE INDEX IF NOT EXISTS " +
-                                     query::quoteTableIdentifier(name) + " ON " +
-                                     query::quoteTableIdentifier(tableName) + " (" +
-                                     query::quoteColumnIdentifier(std::string{column}) + ")");
-            }
-            return statements;
         }
 
         std::string insertSql(const std::string& tableName,
@@ -481,6 +510,11 @@ namespace ssa::infra::sqlite {
             });
         }
 
+        // Internal metadata like valores_originais: added to the table by the first real write,
+        // never part of the visual catalog or of the schema a database is validated against.
+        // Who owns each field of the stored row (slice 4); only this writer writes it.
+        const domain::ColumnDef kFieldRanksColumn{"campos_rank", domain::ColumnType::Text, false};
+
         bool isSsaReferenceColumn(const std::string_view key) {
             return key == "derivada_de" || key.starts_with("numero_ssa_relacionada_");
         }
@@ -535,15 +569,20 @@ namespace ssa::infra::sqlite {
         void ensureSchemaTables(sqlite3* db, const std::string& tableName,
                                 const std::vector<domain::ColumnDef>& columns,
                                 const std::atomic_bool* busyCancellationObserved) {
-            ensureConsolidationJournalSchema(db, busyCancellationObserved);
-            executeSql(db, createTableSql(tableName, columns), busyCancellationObserved);
+            dropEmptyConsolidationJournal(db, busyCancellationObserved);
+            SqliteActivityAnalyticsProjection::moveTablesOutOfMain(db, busyCancellationObserved);
+            if (tableName == domain::ColumnCatalog::schemaTableName() &&
+                !hasTable(db, tableName, busyCancellationObserved)) {
+                createCanonicalSchema(db, busyCancellationObserved);
+            }
+            executeSqlScript(db, createTableSql(tableName, columns), busyCancellationObserved);
             ensureDerivedCountSummary(db, tableName, columns, busyCancellationObserved);
         }
 
         void bootstrapSchema(sqlite3* db, const std::string& tableName,
                              const std::vector<domain::ColumnDef>& columns,
                              const std::atomic_bool* busyCancellationObserved) {
-            const bool stampLegacySchemaVersion =
+            const bool resetLegacySchemaVersion =
                 usesLegacySchemaVersion(db, busyCancellationObserved);
             const auto uniqueIndexName =
                 "ux_" + tableName + "_" + std::string{domain::kSsaNumberColumnKey};
@@ -551,22 +590,17 @@ namespace ssa::infra::sqlite {
                              createUniqueSsaNumberIndexSql(tableName), busyCancellationObserved);
             ensureDirtyCanonicalLedger(db, tableName, columns, busyCancellationObserved);
             ensureStatusLastIndex(db, tableName, columns, busyCancellationObserved);
-            for (const auto& indexSql : createFilterIndexesSql(tableName, columns)) {
-                executeSql(db, indexSql, busyCancellationObserved);
+            // Older C++ builds added these; the shared schema indexes the same columns.
+            for (const auto column : {"situacao", "setor_executor", "derivada_de",
+                                      "semana_programada", "semana_executada"}) {
+                executeSqlScript(db,
+                                 "DROP INDEX IF EXISTS " +
+                                     query::quoteTableIdentifier("idx_" + tableName + "_" + column),
+                                 busyCancellationObserved);
             }
-            if (stampLegacySchemaVersion) {
-                executeSql(db,
-                           "PRAGMA user_version = " +
-                               std::to_string(domain::ColumnCatalog::schemaVersion()),
-                           busyCancellationObserved);
+            if (resetLegacySchemaVersion) {
+                executeSqlScript(db, "PRAGMA user_version = 0", busyCancellationObserved);
             }
-        }
-
-        bool parseInteger(const std::string& value, long long& parsed) {
-            const auto* begin = value.data();
-            const auto* end = value.data() + value.size();
-            const auto [ptr, ec] = std::from_chars(begin, end, parsed);
-            return ec == std::errc{} && ptr == end;
         }
 
         void bindValue(SqliteStatement& statement, const int index, const domain::ColumnDef& column,
@@ -581,7 +615,7 @@ namespace ssa::infra::sqlite {
             }
             if (column.type == domain::ColumnType::Integer) {
                 long long parsed = 0;
-                if (parseInteger(*value, parsed)) {
+                if (domain::SsaImportPolicy::parseInteger(*value, parsed)) {
                     statement.bindInt64OneBased(index, parsed);
                     return;
                 }
@@ -592,18 +626,26 @@ namespace ssa::infra::sqlite {
         }
 
         bool normalizeDateValues(importing::SsaImportRow& row,
-                                 const std::vector<domain::ColumnDef>& columns) {
+                                 const std::vector<domain::ColumnDef>& columns,
+                                 const bool includeMetadata = true) {
             bool changed = false;
             for (const auto& column : columns) {
-                if (column.type != domain::ColumnType::DateText) {
+                const bool upsertDate = domain::SsaImportPolicy::isUpsertDateColumn(column.key);
+                if (!upsertDate && (!includeMetadata || !domain::storesIsoDate(column.type))) {
                     continue;
                 }
                 const auto value = row.find(column.key);
                 if (value == row.end() || value->second.empty()) {
                     continue;
                 }
-                const auto normalized = domain::SsaImportPolicy::normalizeDateText(value->second);
-                if (!normalized.empty() && normalized != value->second) {
+                const auto normalized =
+                    upsertDate
+                        ? domain::SsaImportPolicy::normalizeUpsertDate(value->second)
+                        : domain::SsaImportPolicy::normalizeDateValue(column.type, value->second);
+                if (upsertDate && normalized.empty()) {
+                    row.erase(value);
+                    changed = true;
+                } else if (!normalized.empty() && normalized != value->second) {
                     value->second = normalized;
                     changed = true;
                 }
@@ -617,15 +659,18 @@ namespace ssa::infra::sqlite {
             if (value == row.end() || value->second.empty()) {
                 return false;
             }
-            const auto canonical = domain::SsaImportPolicy::normalizeDeviationCount(value->second);
-            if (canonical.empty()) {
+            const auto canonical = domain::SsaImportPolicy::normalizeIntegerCount(value->second);
+            if (!canonical) {
+                return false; // a stored value is never revalidated: an invalid one stays as is
+            }
+            if (canonical->empty()) {
                 row.erase(value);
                 return true;
             }
-            if (value->second == canonical) {
+            if (value->second == *canonical) {
                 return false;
             }
-            value->second = canonical;
+            value->second = *canonical;
             return true;
         }
 
@@ -644,12 +689,14 @@ namespace ssa::infra::sqlite {
                 referenceColumns.push_back(column.key);
                 selectSql += ", " + query::quoteColumnIdentifier(column.key);
             }
+            // ORDER BY rowid: the cursor never revisits a row whose SSA number the update moves
+            // inside the ledger index (a row kept in it by an invalid related SSA).
             selectSql += " FROM " + query::quoteTableIdentifier(tableName) + " WHERE " +
-                         dirtyCanonicalPredicate(columns);
-            executeSql(db,
-                       "CREATE TEMP TABLE ssa_import_normalized_numbers (normalized TEXT "
-                       "PRIMARY KEY NOT NULL)",
-                       busyCancellationObserved);
+                         dirtyCanonicalPredicate(columns) + " ORDER BY rowid";
+            executeSqlScript(db,
+                             "CREATE TEMP TABLE ssa_import_normalized_numbers (normalized TEXT "
+                             "PRIMARY KEY NOT NULL)",
+                             busyCancellationObserved);
             SqliteStatement seen(
                 db, "INSERT OR IGNORE INTO ssa_import_normalized_numbers(normalized) VALUES(?)",
                 busyCancellationObserved);
@@ -699,8 +746,8 @@ namespace ssa::infra::sqlite {
                                           ? std::string{}
                                           : domain::SsaImportPolicy::normalizeNumber(raw);
                     if (!trimmed.empty() && normalized.empty()) {
-                        throw ports::OperationError("Falha ao validar referencias SSA existentes",
-                                                    "invalid SSA reference in existing database");
+                        // Python stores an invalid related SSA as text: keep it.
+                        normalized = raw;
                     }
                     requiresStorageNormalization =
                         requiresStorageNormalization ||
@@ -734,6 +781,11 @@ namespace ssa::infra::sqlite {
         : databasePath_(std::move(databasePath)), columns_(std::move(columns)),
           tableName_(std::move(tableName)), synchronization_(std::move(synchronization)) {
         validateWriterConfiguration(tableName_, columns_);
+        if (std::ranges::none_of(columns_, [](const domain::ColumnDef& column) {
+                return column.key == "valores_originais";
+            })) {
+            columns_.push_back(*domain::ColumnCatalog::find("valores_originais"));
+        }
     }
 
     void SqliteSsaImportWriter::createEmpty(const std::filesystem::path& databasePath,
@@ -751,6 +803,7 @@ namespace ssa::infra::sqlite {
             }
         }
         SqliteConnection connection(databasePath, SqliteOpenMode::ReadWriteCreate, sqliteBusyWait);
+        SqliteActivityAnalyticsProjection::attachSidecar(connection.handle());
         SqliteWriteTransaction transaction(connection.handle());
         ensureSchemaTables(connection.handle(), tableName, columns, nullptr);
         bootstrapSchema(connection.handle(), tableName, columns, nullptr);
@@ -766,9 +819,12 @@ namespace ssa::infra::sqlite {
 
         // Session counters and cross-file duplicate ledger observed when the current
         // file savepoint opened. Restored verbatim when that file is rolled back.
+        enum class RowCategory : std::uint8_t { Unchanged, Verified, Updated, Inserted };
+
         struct FileScopeState {
             importing::SsaImportWriteSummary summary;
-            std::vector<std::string> importedNumbers;
+            // Category of each number before this file touched it; nullopt = first touch.
+            std::vector<std::pair<std::string, std::optional<RowCategory>>> touched;
         };
 
         Storage(const std::filesystem::path& databasePath,
@@ -782,14 +838,22 @@ namespace ssa::infra::sqlite {
               progress(connection.handle(), stopToken), stopToken(std::move(stopToken)),
               columns(configuredColumns), tableName(std::move(tableName)) {
             auto* db = connection.handle();
+            SqliteActivityAnalyticsProjection::attachSidecar(db, busy.cancellationObserved());
+            SqliteImportRegistry::attach(db, busy.cancellationObserved());
             transaction = std::make_unique<SqliteWriteTransaction>(db, busy.cancellationObserved());
             try {
+                std::erase_if(columns, [](const domain::ColumnDef& column) {
+                    return column.key == "valores_originais" || column.key == kFieldRanksColumn.key;
+                });
                 ensureSchemaTables(db, this->tableName, columns, busy.cancellationObserved());
                 bool normalizedExistingRows = false;
-                if (replaceAll) {
+                if (replaceAll && this->tableName == domain::ColumnCatalog::schemaTableName()) {
+                    recreateCanonicalSchema(db, busy.cancellationObserved());
+                } else if (replaceAll) {
                     dropLegacySsaNumberIndex(db, this->tableName, busy.cancellationObserved());
-                    executeSql(db, "DELETE FROM " + query::quoteTableIdentifier(this->tableName),
-                               busy.cancellationObserved());
+                    executeSqlScript(db,
+                                     "DELETE FROM " + query::quoteTableIdentifier(this->tableName),
+                                     busy.cancellationObserved());
                 } else {
                     if (normalizeExistingSsaNumbersIfNeeded(db, this->tableName, columns,
                                                             busy.cancellationObserved())) {
@@ -802,25 +866,25 @@ namespace ssa::infra::sqlite {
                     }
                 }
                 bootstrapSchema(db, this->tableName, columns, busy.cancellationObserved());
+                importGeneration =
+                    SqliteImportRegistry::prepare(db, replaceAll, busy.cancellationObserved());
                 if (replaceAll || normalizedExistingRows) {
                     if (replaceAll) {
                         dropLegacyDirtyCanonicalIndexes(db, this->tableName,
                                                         busy.cancellationObserved());
                     }
                 }
-                const auto dirtyPredicate = dirtyCanonicalPredicate(columns);
+                // A related SSA kept as invalid text legitimately stays in the ledger index; the
+                // full predicate stays in the query so INDEXED BY still matches that index.
+                const auto dirtyPredicate = "(" + dirtyCanonicalPredicate(columns) + ") AND (" +
+                                            dirtyCanonicalPredicate(columns, false) + ")";
                 if (dirtyCanonicalLedgerHasRows(db, this->tableName, dirtyPredicate,
                                                 busy.cancellationObserved())) {
                     throw ports::OperationError(
                         "Falha ao validar identificadores SSA existentes",
                         "dirty canonical ledger still contains rows after normalization");
                 }
-                insert = std::make_unique<SqliteStatement>(db, insertSql(this->tableName, columns),
-                                                           busy.cancellationObserved());
-                selectExisting = std::make_unique<SqliteStatement>(
-                    db, selectExistingSql(this->tableName, columns), busy.cancellationObserved());
-                update = std::make_unique<SqliteStatement>(db, updateSql(this->tableName, columns),
-                                                           busy.cancellationObserved());
+                prepareStatements();
             } catch (...) {
                 rollback();
                 throw;
@@ -843,6 +907,34 @@ namespace ssa::infra::sqlite {
             }
         }
 
+        void prepareStatements() {
+            auto* db = connection.handle();
+            SqliteStatement info(
+                db, "PRAGMA table_info(" + query::quoteTableIdentifier(tableName) + ")",
+                busy.cancellationObserved());
+            hasOriginals = false;
+            hasFieldRanks = false;
+            while (info.step()) {
+                hasOriginals = hasOriginals || info.columnText(1) == "valores_originais";
+                hasFieldRanks = hasFieldRanks || info.columnText(1) == kFieldRanksColumn.key;
+            }
+            std::erase_if(columns, [](const domain::ColumnDef& column) {
+                return column.key == "valores_originais" || column.key == kFieldRanksColumn.key;
+            });
+            if (hasOriginals) {
+                columns.push_back(*domain::ColumnCatalog::find("valores_originais"));
+            }
+            if (hasFieldRanks) {
+                columns.push_back(kFieldRanksColumn);
+            }
+            insert = std::make_unique<SqliteStatement>(db, insertSql(tableName, columns),
+                                                       busy.cancellationObserved());
+            selectExisting = std::make_unique<SqliteStatement>(
+                db, selectExistingSql(tableName, columns), busy.cancellationObserved());
+            update = std::make_unique<SqliteStatement>(db, updateSql(tableName, columns),
+                                                       busy.cancellationObserved());
+        }
+
         void beginFileScope() {
             if (state != State::Active) {
                 throw std::logic_error("sqlite import session is closed");
@@ -851,8 +943,8 @@ namespace ssa::infra::sqlite {
                 throw std::logic_error("sqlite import file scope is already open");
             }
             throwIfCanceled(stopToken);
-            executeSql(connection.handle(), "SAVEPOINT " + std::string{kFileSavepoint},
-                       busy.cancellationObserved());
+            executeSqlScript(connection.handle(), "SAVEPOINT " + std::string{kFileSavepoint},
+                             busy.cancellationObserved());
             fileScope = FileScopeState{summary, {}};
         }
 
@@ -864,8 +956,8 @@ namespace ssa::infra::sqlite {
             if (state != State::Active) {
                 return;
             }
-            executeSql(connection.handle(), "RELEASE " + std::string{kFileSavepoint},
-                       busy.cancellationObserved());
+            executeSqlScript(connection.handle(), "RELEASE " + std::string{kFileSavepoint},
+                             busy.cancellationObserved());
         }
 
         void rollbackFileScope() {
@@ -874,17 +966,25 @@ namespace ssa::infra::sqlite {
             }
             const auto scope = std::move(*fileScope);
             fileScope.reset();
-            for (const auto& number : scope.importedNumbers) {
-                seenImportedNumbers.erase(number);
+            // Reverse order: a number touched twice in the file ends at its pre-file category.
+            for (auto touched = scope.touched.rbegin(); touched != scope.touched.rend();
+                 ++touched) {
+                if (touched->second) {
+                    seenImportedNumbers[touched->first] = *touched->second;
+                } else {
+                    seenImportedNumbers.erase(touched->first);
+                }
             }
             summary = scope.summary;
             if (state != State::Active) {
                 return;
             }
-            executeSql(connection.handle(), "ROLLBACK TO " + std::string{kFileSavepoint},
-                       busy.cancellationObserved());
-            executeSql(connection.handle(), "RELEASE " + std::string{kFileSavepoint},
-                       busy.cancellationObserved());
+            executeSqlScript(connection.handle(), "ROLLBACK TO " + std::string{kFileSavepoint},
+                             busy.cancellationObserved());
+            executeSqlScript(connection.handle(), "RELEASE " + std::string{kFileSavepoint},
+                             busy.cancellationObserved());
+            // Rolling back the file may also have removed its lazily added column.
+            prepareStatements();
         }
 
         [[nodiscard]] importing::SsaImportBatchWriteSummary
@@ -898,79 +998,162 @@ namespace ssa::infra::sqlite {
             summary.skippedRows += batchSummary.skippedRows;
             summary.duplicateRows += rows.duplicateRows;
             summary.conflictRows += rows.conflictRows;
+            summary.openAfterTerminalRows += rows.openAfterTerminalRows;
+            summary.discardedRepeatRows += rows.discardedRepeatRows;
             importing::SsaImportBatchWriteSummary result;
             result.duplicateRows = rows.duplicateRows;
             result.conflictRows = rows.conflictRows;
             const auto ssaNumberKey = std::string{domain::kSsaNumberColumnKey};
 
-            for (const auto& row : rows.rows) {
+            static const importing::SsaImportRow kNoOpenRow; // also "no terminal row"
+            for (std::size_t index = 0; index < rows.rows.size(); ++index) {
                 throwIfCanceled(stopToken);
+                const auto& row = rows.rows[index];
+                // Rows built without a resolver carry no source or newest open row.
+                const auto source = index < rows.sources.size() ? rows.sources[index] : 0;
+                const auto& newestOpen =
+                    index < rows.newestOpen.size() ? rows.newestOpen[index] : kNoOpenRow;
                 auto normalizedRow = row;
-                const auto number = domain::SsaImportPolicy::normalizeNumber(
-                    importing::rowValue(row, ssaNumberKey));
-                if (number.empty()) {
-                    throw ports::OperationError("Falha ao validar identificador SSA importado",
-                                                "invalid SSA number in import batch");
-                }
-                if (!seenImportedNumbers.insert(number).second) {
+                // Normalize direct writer inputs too, without changing C4 metadata spelling.
+                normalizeDateValues(normalizedRow, columns, false);
+                importing::requireValidImportedRow(normalizedRow);
+                const auto& number = normalizedRow.at(ssaNumberKey);
+                const auto [seen, firstTouch] =
+                    seenImportedNumbers.try_emplace(number, RowCategory::Unchanged);
+                if (!firstTouch) {
+                    // Rows the resolver already folded are unique, so a repeat here was not
+                    // folded: the later row overwrites the earlier one.
                     ++summary.duplicateRows;
+                    ++summary.discardedRepeatRows;
                     ++result.duplicateRows;
                 } else if (fileScope) {
-                    fileScope->importedNumbers.push_back(number);
-                }
-                normalizedRow[ssaNumberKey] = number;
-                const auto deviation = normalizedRow.find("numero_desvios");
-                if (deviation != normalizedRow.end()) {
-                    const auto canonical =
-                        domain::SsaImportPolicy::normalizeDeviationCount(deviation->second);
-                    if (canonical.empty()) {
-                        normalizedRow.erase(deviation);
-                    } else {
-                        deviation->second = canonical;
-                    }
-                }
-                for (const auto& column : columns) {
-                    if (!isSsaReferenceColumn(column.key)) {
-                        continue;
-                    }
-                    const auto reference = normalizedRow.find(column.key);
-                    if (reference == normalizedRow.end() || reference->second.empty()) {
-                        continue;
-                    }
-                    const auto normalizedReference =
-                        domain::SsaImportPolicy::normalizeNumber(reference->second);
-                    if (normalizedReference.empty()) {
-                        throw ports::OperationError("Falha ao validar referencia SSA importada",
-                                                    "invalid SSA reference in import batch");
-                    }
-                    reference->second = normalizedReference;
+                    fileScope->touched.emplace_back(number, std::nullopt);
                 }
                 selectExisting->bindTextOneBased(1, number);
                 domain::SsaImportPolicy::Values existing;
                 if (selectExisting->step()) {
-                    for (int index = 0; index < selectExisting->columnCount(); ++index) {
-                        if (sqlite3_column_type(selectExisting->handle(), index) != SQLITE_NULL) {
-                            existing.emplace(selectExisting->columnName(index),
-                                             selectExisting->columnText(index));
+                    for (int column = 0; column < selectExisting->columnCount(); ++column) {
+                        if (sqlite3_column_type(selectExisting->handle(), column) != SQLITE_NULL) {
+                            existing.emplace(selectExisting->columnName(column),
+                                             selectExisting->columnText(column));
                         }
                     }
                 }
                 selectExisting->resetAndClearBindings();
+                // A stored row that never had a rank (written before slice 4) or whose rank no
+                // longer describes its content (another program changed it) is one observation:
+                // every field owned by the row's own precedence, as it was merged until now;
+                // only a full rescan rebuilds the per-field ranks. A damaged rank text is not
+                // trusted at all: the import is refused and the whole run rolls back.
+                domain::FieldOwners existingOwners;
+                if (!existing.empty()) {
+                    const auto ranks = existing.find(std::string{kFieldRanksColumn.key});
+                    bool stale = false;
+                    if (ranks != existing.end()) {
+                        if (const auto decoded =
+                                domain::SsaFieldRanks::decode(ranks->second, existing, &stale)) {
+                            existingOwners = *decoded;
+                        } else if (!stale) {
+                            throw ports::OperationError(
+                                "Importacao incremental recusada: a ordem dos campos de uma SSA "
+                                "guardada esta danificada; faca o rescan completo",
+                                "stored campos_rank of SSA " + number +
+                                    " is malformed; run a full rescan");
+                        }
+                    }
+                    if (ranks == existing.end() || stale) {
+                        existingOwners = domain::SsaFieldRanks::ownersOfRow(existing);
+                    }
+                }
+                existing.erase(std::string{kFieldRanksColumn.key});
+                // Empty or padded text must be normalized before comparing merge content.
+                domain::SsaImportPolicy::dropNullValues(existing);
                 const bool normalizedExistingDates = normalizeDateValues(existing, columns);
                 const bool normalizedExistingDeviation = normalizeExistingDeviationCount(existing);
 
-                const auto merged = domain::SsaImportPolicy::merge(existing, normalizedRow);
-                if (merged.conflict) {
-                    ++summary.conflictRows;
-                    ++result.conflictRows;
-                    return result;
+                // Rows built without a resolver carry no owners: the row is one observation. A
+                // field the resolver did not name (never expected) is owned by the row itself.
+                auto incomingOwners = index < rows.fieldOwners.size() ? rows.fieldOwners[index]
+                                                                      : domain::FieldOwners{};
+                incomingOwners.merge(domain::SsaFieldRanks::ownersOfRow(normalizedRow));
+                auto ranked = existing.empty()
+                                  ? domain::SsaRankedMerge::Result{domain::SsaImportPolicy::merge(
+                                                                       existing, normalizedRow),
+                                                                   incomingOwners, true}
+                                  : domain::SsaRankedMerge::merge(existing, existingOwners,
+                                                                  normalizedRow, incomingOwners);
+                auto& merged = ranked.merge;
+                // Only an owner moved (the same value from a newer file): written, counted as
+                // verified, never as an update of the business data.
+                merged.metadataOnly =
+                    merged.metadataOnly || (!merged.changed && ranked.rankChanged);
+                if (merged.conflict || merged.repeatDiscarded) {
+                    qWarning().noquote() << QString::fromStdString(
+                        domain::SsaImportPolicy::describeConflict(existing, normalizedRow, merged));
                 }
-                if (!existing.empty() && !merged.changed && !normalizedExistingDates &&
-                    !normalizedExistingDeviation) {
-                    ++summary.rowsUnchanged;
-                    ++result.rowsUnchanged;
+                // One warning per scope: the newest open row of the run against a stored
+                // terminal row, and a stored open row against the terminal row of the run.
+                const auto& oldestTerminal =
+                    index < rows.oldestTerminal.size() ? rows.oldestTerminal[index] : kNoOpenRow;
+                const auto warnOpenAfterTerminal = [&](const importing::SsaImportRow& open,
+                                                       const importing::SsaImportRow& terminal) {
+                    if (domain::SsaImportPolicy::isOpenAfterTerminal(open, terminal)) {
+                        ++summary.openAfterTerminalRows;
+                        qWarning().noquote()
+                            << QString::fromStdString(domain::SsaImportPolicy::describeConflict(
+                                   terminal, open, {.openAfterTerminal = true}));
+                    }
+                };
+                warnOpenAfterTerminal(newestOpen.empty() ? normalizedRow : newestOpen, existing);
+                warnOpenAfterTerminal(existing,
+                                      oldestTerminal.empty() ? normalizedRow : oldestTerminal);
+                // P85: no early return here. merge() never sets `conflict` (equal precedence is
+                // resolved by content), and a return inside this loop would let the workflow
+                // commit the SSAs written so far and silently skip the rest of the run.
+                if (!existing.empty() && !merged.changed && !ranked.rankChanged &&
+                    !normalizedExistingDates && !normalizedExistingDeviation) {
+                    countRow(number, seen->second, firstTouch, RowCategory::Unchanged, result);
+                    ++categoryCounter(result.bySource[source], RowCategory::Unchanged);
                     continue;
                 }
+                // Stored values carried over from the database are trimmed too, never revalidated.
+                domain::SsaImportPolicy::dropNullValues(merged.values);
+                auto originals = domain::SsaImportPolicy::originalValues(merged.values);
+                std::erase_if(originals, [&](const auto& entry) {
+                    return std::ranges::none_of(columns, [&](const domain::ColumnDef& column) {
+                        return column.key == entry.first;
+                    });
+                });
+                domain::SsaImportPolicy::setOriginalValues(merged.values, originals);
+                bool addedColumn = false;
+                if (!hasOriginals && !originals.empty()) {
+                    executeSqlScript(connection.handle(),
+                                     "ALTER TABLE " + query::quoteTableIdentifier(tableName) +
+                                         " ADD COLUMN valores_originais TEXT",
+                                     busy.cancellationObserved());
+                    addedColumn = true;
+                }
+                if (!hasFieldRanks) {
+                    executeSqlScript(connection.handle(),
+                                     "ALTER TABLE " + query::quoteTableIdentifier(tableName) +
+                                         " ADD COLUMN " + std::string{kFieldRanksColumn.key} +
+                                         " TEXT",
+                                     busy.cancellationObserved());
+                    addedColumn = true;
+                }
+                if (addedColumn) {
+                    prepareStatements();
+                }
+                // The rank covers what is stored: the configured columns and their originals.
+                domain::SsaImportPolicy::Values stored;
+                for (const auto& column : columns) {
+                    if (const auto value = merged.values.find(column.key);
+                        value != merged.values.end()) {
+                        stored.emplace(*value);
+                    }
+                }
+                merged.values[std::string{kFieldRanksColumn.key}] =
+                    domain::SsaFieldRanks::encode(ranked.owners, stored);
                 auto& statement = existing.empty() ? *insert : *update;
                 int bindIndex = 1;
                 for (const auto& column : columns) {
@@ -983,13 +1166,13 @@ namespace ssa::infra::sqlite {
                 statement.executeAndReset();
                 ++summary.rowsWritten;
                 ++result.rowsWritten;
-                if (existing.empty()) {
-                    ++summary.rowsInserted;
-                    ++result.rowsInserted;
-                } else {
-                    ++summary.rowsUpdated;
-                    ++result.rowsUpdated;
-                }
+                const auto category = existing.empty() ? RowCategory::Inserted
+                                      : merged.metadataOnly && !normalizedExistingDates &&
+                                              !normalizedExistingDeviation
+                                          ? RowCategory::Verified
+                                          : RowCategory::Updated;
+                countRow(number, seen->second, firstTouch, category, result);
+                ++categoryCounter(result.bySource[source], category);
             }
             return result;
         }
@@ -1032,6 +1215,10 @@ namespace ssa::infra::sqlite {
                 throw std::logic_error("sqlite import session is closed");
             }
             throwIfCanceled(stopToken);
+            if (moves.empty()) {
+                return;
+            }
+            ensureConsolidationJournalSchema(connection.handle(), busy.cancellationObserved());
             SqliteStatement insertJournal(
                 connection.handle(),
                 "INSERT INTO " + std::string{kConsolidationJournalTable} +
@@ -1086,11 +1273,49 @@ namespace ssa::infra::sqlite {
         std::stop_token stopToken;
         std::unique_ptr<SqliteWriteTransaction> transaction;
         std::vector<domain::ColumnDef> columns;
+        bool hasOriginals = false;
+        bool hasFieldRanks = false;
         std::string tableName;
         std::unique_ptr<SqliteStatement> insert;
         std::unique_ptr<SqliteStatement> selectExisting;
         std::unique_ptr<SqliteStatement> update;
-        std::unordered_set<std::string> seenImportedNumbers;
+        // Python parity: one final category per distinct SSA per run, against the database
+        // before the run. A repeated SSA only upgrades its category; writes stay raw.
+        template <typename Summary>
+        static std::size_t& categoryCounter(Summary& summary, const RowCategory category) {
+            switch (category) {
+            case RowCategory::Unchanged:
+                return summary.rowsUnchanged;
+            case RowCategory::Verified:
+                return summary.rowsVerified;
+            case RowCategory::Updated:
+                return summary.rowsUpdated;
+            case RowCategory::Inserted:
+                return summary.rowsInserted;
+            }
+            return summary.rowsUnchanged;
+        }
+
+        void countRow(const std::string& number, RowCategory& sessionCategory,
+                      const bool firstTouch, const RowCategory category,
+                      importing::SsaImportBatchWriteSummary& result) {
+            if (firstTouch) {
+                sessionCategory = category;
+            } else if (category <= sessionCategory) {
+                return; // a repeat that adds nothing: already counted as a duplicate row
+            } else {
+                if (fileScope) {
+                    fileScope->touched.emplace_back(number, sessionCategory);
+                }
+                --categoryCounter(summary, sessionCategory);
+                sessionCategory = category;
+            }
+            ++categoryCounter(summary, category);
+            ++categoryCounter(result, category);
+        }
+
+        std::unordered_map<std::string, RowCategory> seenImportedNumbers;
+        std::string importGeneration; // P103: stamped on main and the import database
         importing::SsaImportWriteSummary summary;
         std::optional<FileScopeState> fileScope;
         State state = State::Active;
@@ -1113,6 +1338,27 @@ namespace ssa::infra::sqlite {
         const importing::SsaImportWriteSummary batchSummary{.files = fileCount,
                                                             .skippedRows = skippedRows};
         return storage_->write(rows, batchSummary);
+    }
+
+    void SqliteSsaImportWriter::WriteSession::writeEventRecords(
+        const domain::SsaEventRecordSet& events) {
+        if (storage_->state != Storage::State::Active) {
+            throw std::logic_error("sqlite import session is closed");
+        }
+        persistSsaEventRecords(storage_->connection.handle(), events, storage_->stopToken,
+                               storage_->busy.cancellationObserved());
+    }
+
+    void SqliteSsaImportWriter::WriteSession::writeSourceValues(
+        const domain::SsaSourceValueSet& values) {
+        if (storage_->state != Storage::State::Active) {
+            throw std::logic_error("sqlite import session is closed");
+        }
+        persistSsaSourceValues(storage_->connection.handle(), values, storage_->stopToken,
+                               storage_->busy.cancellationObserved());
+        SqliteImportRegistry::persist(storage_->connection.handle(), values,
+                                      storage_->importGeneration, storage_->stopToken,
+                                      storage_->busy.cancellationObserved());
     }
 
     void SqliteSsaImportWriter::WriteSession::beginFile() {
@@ -1178,7 +1424,10 @@ namespace ssa::infra::sqlite {
         if (!databaseExists) {
             return {};
         }
-        SqliteConnection connection(databasePath_, SqliteOpenMode::ReadOnly, sqliteBusyWait);
+        // Read-write although it only reads: this is the first access of a rescan or import,
+        // and after a writer died before COMMIT only a read-write connection can roll the hot
+        // journal back (a read-only one fails with SQLITE_READONLY_ROLLBACK every time).
+        SqliteConnection connection(databasePath_, SqliteOpenMode::ReadWrite, sqliteBusyWait);
         SqliteBusyHandler busy(connection.handle(), stopToken, sqliteBusyWait,
                                synchronization_.busyEntered.get());
         SqliteProgressHandler progress(connection.handle(), stopToken);
@@ -1268,6 +1517,7 @@ namespace ssa::infra::sqlite {
                                             "consolidation journal entry was not removed");
             }
         }
+        dropEmptyConsolidationJournal(connection.handle(), busy.cancellationObserved());
         transaction.commit();
     }
 

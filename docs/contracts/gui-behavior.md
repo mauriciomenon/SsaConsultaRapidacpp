@@ -8,8 +8,8 @@
 - General search row with apply, clear, page navigation, and page size.
 - A simple undo action before the search input, plus a Filters menu for undoing
   multiple levels and copying the textual history.
-- Filter panel with `SCA/SES/STE` exclusion, quick executor, column filter, week/year
-  filters, derivation mode, and reprogrammed-only filter.
+- Filter panel with `SCA/SES/STE` exclusion, quick executor, column filter, emission and
+  execution week ranges, derivation mode, and reprogramming filter.
 - Table with the current SQL page only.
 - Table header labels and widths come from `ColumnCatalog`.
 - Header width edits are applied through `ColumnSettingsModel`, persisted by column key, and do not
@@ -24,6 +24,8 @@
 - Preferences dialog with theme selection, visual density, visible column selection, column width
   editing, select all, defaults reset, detail panel visibility, detail panel width, local column
   filtering, apply, and close actions.
+- The round theme button beside Preferences opens the theme dialog (apply or cancel),
+  like the Python "Tema" button. A click never switches or persists the theme by itself.
 - Status bar with loading, error, and row/page information.
 - Help and About dialogs loaded only while open. About displays the runtime
   application version derived from `PROJECT_VERSION`.
@@ -57,9 +59,16 @@
 - Resetting filters restores the default, which shows `SCA`, `SES`, and `STE` (the
   `SCA/SES/STE` exclusion checkbox starts unchecked).
 - Advanced filters are query parameters, not QML logic:
-  week/year use one of `semana_cadastro`, `semana_programada`, or `semana_executada`;
-  derivation mode is `all`, `root`, or `derived`; reprogrammed-only checks reprogramming
-  counters.
+  the emission card is a `YYYYWW` range on `semana_cadastro` and the execution card a
+  `YYYYWW` range on `semana_executada`, as the two week ranges of the Python GUI; the
+  derivation card picks one mode: `all` (Todas), `root` (So raiz), `derived` (So derivadas),
+  `has` (Possui derivadas: the SSA is the `derivada_de` of at least one SSA) or `closed`
+  (Derivadas encerradas: the SSA has derived SSAs and all of them are in `SCA`, `SCC`, `SES`
+  or `STE`, case-insensitive). This closed set follows the Python GUI and includes `SCC`; it is
+  separate from the `SCA/SES/STE` exclusion. The Python multi-select combination of these
+  options is not preserved;
+  the reprogramming card filters by reprogramming count or any reprogramming. The
+  generic week/year query parameters stay in the query layer without a GUI control.
 - Details are read from the selected row and can open the selected SSA externally.
 - External actions return explicit command results: success, not implemented, rejected, or failed.
 - The GUI reports errors visibly instead of silently self-healing.
@@ -141,6 +150,9 @@
 
 - Orphan cleanup and source import are separate commands and report separate
   outcomes.
+- 2026-11-11 (owner decision A1): the orphan menu item reads "Contar referencias
+  orfas" and only reports the count. The database is unchanged. The `derivada_de`
+  link still opens the parent SSA in SAM.
 - Explicit import accepts CSV, TXT, TSV, XLSX, and XLSM. Legacy XLS requires an
   explicit selection and visible LibreOffice availability preflight.
 - The workflow rejects self-loops, conflicting multiple parents, and missing

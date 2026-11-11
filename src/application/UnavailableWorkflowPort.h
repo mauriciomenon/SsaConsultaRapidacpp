@@ -18,6 +18,8 @@ namespace ssa::application {
         exportFilteredList(const ports::ExportFilteredListRequest& request,
                            std::stop_token stopToken = {}) override;
         [[nodiscard]] ports::WorkflowResult resetDatabase(std::stop_token stopToken = {}) override;
+        [[nodiscard]] ports::WorkflowResult
+        resetDatabaseKeepingHistory(std::stop_token stopToken = {}) override;
         [[nodiscard]] ports::WorkflowResult cleanData(std::stop_token stopToken = {}) override;
         [[nodiscard]] ports::WorkflowResult vacuumAnalyze(std::stop_token stopToken = {}) override;
         [[nodiscard]] ports::WorkflowResult

@@ -45,9 +45,8 @@ repos:
       - id: cppcheck
         name: cppcheck
         description: Static analysis for changed production C/C++; findings block.
-        entry: bash -c 'test -f build/dev/compile_commands.json || { echo
-          "build/dev/compile_commands.json is missing; run cmake --preset dev" >&2;
-          exit 1; }; filters=(); for file in "$@"; do case "$file" in
+        entry: bash -c 'builddir=$(bash scripts/dev-build-dir.sh) || exit 1;
+          filters=(); for file in "$@"; do case "$file" in
           *.h|*.hpp) source="${file%.*}.cpp"; test ! -f "$source" ||
           filters+=(--file-filter="$source");;
           *) filters+=(--file-filter="$file");; esac; done;
@@ -58,8 +57,8 @@ repos:
           MINGW*|MSYS*|CYGWIN*) platform=(-D_WIN32);;
           *) echo "cppcheck platform is unsupported for $(uname -s)" >&2; exit 1;;
           esac;
-          cppcheck --project=build/dev/compile_commands.json
-          "${filters[@]}" "${platform[@]}" --enable=warning,style --inconclusive
+          cppcheck --project="$builddir/compile_commands.json"
+          "${filters[@]}" "${platform[@]}" -Demit= --enable=warning,style --inconclusive
           --error-exitcode=1
           --suppress=missingIncludeSystem --suppress=useStlAlgorithm
           --suppress=functionStatic --suppress=constParameterReference
@@ -73,7 +72,10 @@ repos:
       - id: qmllint
         name: qmllint
         description: Type-aware QML lint; blocks commits on findings.
-        entry: bash -c 'test -f build/dev/build.ninja || { echo "build/dev is not configured; run cmake --preset dev" >&2; exit 1; }; cmake --build --preset dev --target all_qmllint' --
+        entry: bash -c 'case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*)
+          pwsh -NoProfile -File scripts/lazy_scripts/build-windows.ps1 -Preset dev -Target all_qmllint;;
+          *) builddir=$(bash scripts/dev-build-dir.sh) || exit 1;
+          cmake --build "$builddir" --target all_qmllint;; esac' --
         language: system
         files: \.qml$
         exclude: ^build/

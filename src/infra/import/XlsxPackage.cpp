@@ -1,36 +1,42 @@
 #include "infra/import/XlsxPackage.h"
 
-#include "qt/FilesystemPath.h"
+#include "infra/import/SourceFileCapture.h"
 
-#include <QFile>
-#include <QString>
+#include <QByteArrayView>
+#include <QCryptographicHash>
 
 #include <miniz.h>
 
-#include <cstring>
 #include <exception>
 #include <stdexcept>
 #include <system_error>
+#include <vector>
 
 namespace ssa::infra::importing {
 
     class XlsxPackage::Storage final {
       public:
-        explicit Storage(const std::filesystem::path& path) : file_(qt::toQString(path)) {
-            if (!file_.open(QIODevice::ReadOnly)) {
-                throw std::runtime_error("cannot open xlsx file");
+        explicit Storage(const std::filesystem::path& path, const std::stop_token& stopToken,
+                         const std::function<void()>& afterFirstChunkRead) {
+            // Capture once before parsing any sheet; miniz never observes the live source.
+            snapshot_ = captureSourceFile(
+                path,
+                [this](const std::span<const char> chunk) {
+                    bytes_.insert(bytes_.end(), chunk.begin(), chunk.end());
+                },
+                stopToken, 128ULL * 1024ULL * 1024ULL, afterFirstChunkRead);
+            if (snapshot_.size == 0) {
+                throw XlsxFormatError("xlsx file is empty");
             }
-            const auto size = file_.size();
-            if (size <= 0) {
-                throw std::runtime_error("xlsx file is empty");
-            }
-            mapped_ = file_.map(0, static_cast<qint64>(size));
-            if (mapped_ == nullptr) {
-                throw std::runtime_error("cannot map xlsx file");
-            }
-            std::memset(&archive_, 0, sizeof(archive_));
-            if (mz_zip_reader_init_mem(&archive_, mapped_, static_cast<size_t>(size), 0) == 0) {
-                throw std::runtime_error("cannot read xlsx zip package");
+            // Identity of exactly the bytes that will be parsed, not of the live path.
+            contentSha256_ =
+                QCryptographicHash::hash(
+                    QByteArrayView(bytes_.data(), static_cast<qsizetype>(bytes_.size())),
+                    QCryptographicHash::Sha256)
+                    .toHex()
+                    .toStdString();
+            if (mz_zip_reader_init_mem(&archive_, bytes_.data(), bytes_.size(), 0) == 0) {
+                throw XlsxFormatError("cannot read xlsx zip package");
             }
             open_ = true;
         }
@@ -39,17 +45,24 @@ namespace ssa::infra::importing {
             if (open_) {
                 mz_zip_reader_end(&archive_);
             }
-            if (mapped_ != nullptr) {
-                file_.unmap(mapped_);
-            }
         }
 
         Storage(const Storage&) = delete;
         Storage& operator=(const Storage&) = delete;
 
+        [[nodiscard]] const std::string& contentSha256() const {
+            return contentSha256_;
+        }
+
+        [[nodiscard]] const SourceFileSnapshot& sourceSnapshot() const {
+            return snapshot_;
+        }
+
         [[nodiscard]] std::string textEntry(const std::string& entryName, const bool required,
                                             const std::stop_token& stopToken) {
-            constexpr mz_uint64 kMaxXmlEntryBytes = 32ULL * 1024ULL * 1024ULL;
+            // Held whole in memory (workbook, styles, shared strings). A real report has a
+            // 40 MB sharedStrings.xml, so 64 MB.
+            constexpr mz_uint64 kMaxXmlEntryBytes = 64ULL * 1024ULL * 1024ULL;
             std::string text;
             extractEntry(
                 entryName, required, kMaxXmlEntryBytes,
@@ -60,7 +73,9 @@ namespace ssa::infra::importing {
         void streamTextEntry(const std::string& entryName, const bool required,
                              const XlsxPackage::EntryChunkConsumer& consume,
                              const std::stop_token& stopToken) {
-            constexpr mz_uint64 kMaxStreamedXmlEntryBytes = 96ULL * 1024ULL * 1024ULL;
+            // Read as a stream, never held whole. The owner's choice (a protection against
+            // absurdly large files, not a measured limit); a real report sheet is 80 MB.
+            constexpr mz_uint64 kMaxStreamedXmlEntryBytes = 200ULL * 1024ULL * 1024ULL;
             extractEntry(entryName, required, kMaxStreamedXmlEntryBytes, consume, stopToken);
         }
 
@@ -69,24 +84,24 @@ namespace ssa::infra::importing {
                           const mz_uint64 maxEntryBytes,
                           const XlsxPackage::EntryChunkConsumer& consume,
                           const std::stop_token& stopToken) {
-            constexpr mz_uint64 kMaxTotalXmlBytes = 96ULL * 1024ULL * 1024ULL;
+            constexpr mz_uint64 kMaxTotalXmlBytes = 200ULL * 1024ULL * 1024ULL;
             const int fileIndex =
                 mz_zip_reader_locate_file(&archive_, entryName.c_str(), nullptr, 0);
             if (fileIndex < 0) {
                 if (required) {
-                    throw std::runtime_error("missing xlsx entry: " + entryName);
+                    throw XlsxFormatError("missing xlsx entry: " + entryName);
                 }
                 return;
             }
             mz_zip_archive_file_stat stat{};
             if (mz_zip_reader_file_stat(&archive_, static_cast<mz_uint>(fileIndex), &stat) == 0) {
-                throw std::runtime_error("cannot stat xlsx entry: " + entryName);
+                throw XlsxFormatError("cannot stat xlsx entry: " + entryName);
             }
             if (stat.m_uncomp_size > maxEntryBytes) {
-                throw std::runtime_error("xlsx entry too large: " + entryName);
+                throw XlsxFormatError("xlsx entry too large: " + entryName);
             }
             if (extractedBytes_ + stat.m_uncomp_size > kMaxTotalXmlBytes) {
-                throw std::runtime_error("xlsx package XML payload too large");
+                throw XlsxFormatError("xlsx package XML payload too large");
             }
             struct ExtractionContext {
                 const XlsxPackage::EntryChunkConsumer* consume = nullptr;
@@ -129,21 +144,31 @@ namespace ssa::infra::importing {
                 std::rethrow_exception(context.exception);
             }
             if (extracted == 0 || context.failed) {
-                throw std::runtime_error("cannot extract xlsx entry: " + entryName);
+                throw XlsxFormatError("cannot extract xlsx entry: " + entryName);
             }
             extractedBytes_ += context.extractedBytes;
         }
-        QFile file_;
-        uchar* mapped_{nullptr};
+        std::vector<char> bytes_;
+        SourceFileSnapshot snapshot_;
+        std::string contentSha256_;
         mz_zip_archive archive_{};
         mz_uint64 extractedBytes_{0};
         bool open_{false};
     };
 
-    XlsxPackage::XlsxPackage(const std::filesystem::path& path)
-        : storage_(std::make_unique<Storage>(path)) {}
+    XlsxPackage::XlsxPackage(const std::filesystem::path& path, const std::stop_token& stopToken,
+                             const std::function<void()>& afterFirstChunkRead)
+        : storage_(std::make_unique<Storage>(path, stopToken, afterFirstChunkRead)) {}
 
     XlsxPackage::~XlsxPackage() = default;
+
+    const std::string& XlsxPackage::contentSha256() const {
+        return storage_->contentSha256();
+    }
+
+    const SourceFileSnapshot& XlsxPackage::sourceSnapshot() const {
+        return storage_->sourceSnapshot();
+    }
 
     std::string XlsxPackage::textEntry(const std::string& entryName, const bool required,
                                        const std::stop_token& stopToken) {

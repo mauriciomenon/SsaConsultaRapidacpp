@@ -30,6 +30,8 @@ namespace {
                                "SsaConsultaRapida", 1, 0, "AppTextField") >= 0 &&
                qmlRegisterType(QUrl::fromLocalFile(components.filePath("AppCheckBox.qml")),
                                "SsaConsultaRapida", 1, 0, "AppCheckBox") >= 0 &&
+               qmlRegisterType(QUrl::fromLocalFile(components.filePath("ValueOptionsStatus.qml")),
+                               "SsaConsultaRapida", 1, 0, "ValueOptionsStatus") >= 0 &&
                qmlRegisterType(
                    QUrl::fromLocalFile(components.filePath("AdvancedTextValuePopup.qml")),
                    "SsaConsultaRapida", 1, 0, "AdvancedTextValuePopup") >= 0;
@@ -70,7 +72,7 @@ namespace {
 
 int main(int argc, char* argv[]) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
-    qputenv("QT_QUICK_CONTROLS_STYLE", "Basic");
+    qputenv("QT_QUICK_CONTROLS_STYLE", "Fusion");
     QGuiApplication application(argc, argv);
     QCommandLineParser parser;
     parser.addHelpOption();
@@ -126,7 +128,8 @@ int main(int argc, char* argv[]) {
                 allValues: probeValues
                 valuesLoading: false
                 maxValueLength: 10
-                textFilter: ""
+                filterIncludeValues: []
+                filterExcludeValues: []
             }
 
             Column {

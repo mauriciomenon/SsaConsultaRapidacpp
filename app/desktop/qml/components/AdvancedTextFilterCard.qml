@@ -15,6 +15,9 @@ FilterCard {
     required property bool valuesLoading
     required property int maxValueLength
     required property string textFilter
+    // The filter values as the query reads them (model roles parsed in C++).
+    required property var includeValues
+    required property var excludeValues
     required property int operatorIndex
     required property string operatorLabel
     property string valuesError: ""
@@ -25,6 +28,8 @@ FilterCard {
     signal selectedValueRequested(string value)
     signal mixedValuesReplacementRequested(var includeValues, var excludeValues)
     signal textFilterClearRequested
+    // True while the value combo or the multi-select popup shows the value list.
+    readonly property bool valueListOpen: valuePopup.visible || advancedValueSelector.popup.visible
 
     function currentOperatorText() {
         if (root.operatorIndex >= 0 && root.operatorIndex < root.operatorModes.length) {
@@ -134,7 +139,6 @@ FilterCard {
                 padding: 0
                 font.pixelSize: Theme.fontSizeMicro
                 font.bold: false
-                enabled: root.operatorIndex >= 0
                 ToolTip.visible: hovered
                 ToolTip.text: "Selecionar valores para incluir ou excluir"
                 Accessible.name: "Selecionar valores de " + root.label
@@ -166,7 +170,8 @@ FilterCard {
         allValues: root.allValues
         valuesLoading: root.valuesLoading
         maxValueLength: root.maxValueLength
-        textFilter: root.textFilter
+        filterIncludeValues: root.includeValues
+        filterExcludeValues: root.excludeValues
         valuesError: root.valuesError
         onOptionsRequested: root.optionsRequested()
         onOptionsRetryRequested: root.optionsRequested()

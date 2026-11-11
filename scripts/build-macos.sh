@@ -40,6 +40,12 @@ case "${preset}" in
     ;;
 esac
 
-rm -rf "${repo_root}/build/${preset}"
+build_dir="${repo_root}/build/${preset}"
+# P114: refuse another host before the build folder is removed.
+if [[ "$(uname -s)" != "Darwin" ]]; then
+  echo "build-macos.sh runs only on macOS (this host: $(uname -s))." >&2
+  exit 1
+fi
+rm -rf "${build_dir}"
 "${repo_root}/tools/configure-dev.sh" "${preset}"
-(cd "${repo_root}" && cmake --build --preset "${preset}")
+(cd "${repo_root}" && cmake --build "${build_dir}")

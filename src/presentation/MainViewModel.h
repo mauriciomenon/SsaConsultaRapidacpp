@@ -16,6 +16,8 @@
 #include "presentation/MainRequestFlowCoordinator.h"
 #include "presentation/MainSelectionFlowCoordinator.h"
 #include "presentation/RecentLogModel.h"
+#include "presentation/SearchTabsViewModel.h"
+#include "presentation/SsaTimelineViewModel.h"
 #include "presentation/UiSettingsViewModel.h"
 #include "presentation/UserPreferencesCoordinator.h"
 
@@ -24,20 +26,24 @@
 #include <QTimer>
 
 #include <memory>
+#include <optional>
 
 namespace ssa::presentation {
 
     class MainViewModel final : public QObject {
         Q_OBJECT
         Q_PROPERTY(BrowseViewModel* browse READ browse CONSTANT)
+        Q_PROPERTY(SearchTabsViewModel* tabs READ tabs CONSTANT)
         Q_PROPERTY(DesktopActionsViewModel* actions READ actions CONSTANT)
         Q_PROPERTY(ColumnSettingsModel* columns READ columns CONSTANT)
         Q_PROPERTY(UiSettingsViewModel* ui READ ui CONSTANT)
         Q_PROPERTY(DatabaseSwitchViewModel* databaseSwitch READ databaseSwitch CONSTANT)
         Q_PROPERTY(DataSetupViewModel* dataSetup READ dataSetup CONSTANT)
         Q_PROPERTY(bool hasDatabase READ hasDatabase CONSTANT)
+        Q_PROPERTY(QString startupNotice READ startupNotice CONSTANT)
         Q_PROPERTY(ActivityAnalyticsViewModel* analytics READ analytics CONSTANT)
         Q_PROPERTY(RecentLogModel* logs READ logs CONSTANT)
+        Q_PROPERTY(SsaTimelineViewModel* timeline READ timeline CONSTANT)
         Q_PROPERTY(QObject* columnFlow READ columnFlow CONSTANT)
         Q_PROPERTY(QObject* selectionFlow READ selectionFlow CONSTANT)
         Q_PROPERTY(QObject* requestFlow READ requestFlow CONSTANT)
@@ -61,18 +67,24 @@ namespace ssa::presentation {
             QObject* parent = nullptr,
             std::shared_ptr<const application::ActivityAnalyticsService> analyticsService = nullptr,
             std::shared_ptr<ports::IDataSetupPort> dataSetupPort = nullptr,
-            QString defaultHomeRoot = {}, bool hasDatabase = true);
+            QString defaultHomeRoot = {}, bool hasDatabase = true,
+            std::shared_ptr<ports::IFrozenSearchPort> frozenSearchPort = nullptr,
+            std::shared_ptr<const ports::ISsaTimelinePort> timelinePort = nullptr);
         ~MainViewModel() override;
 
         [[nodiscard]] BrowseViewModel* browse();
+        [[nodiscard]] SearchTabsViewModel* tabs();
         [[nodiscard]] DesktopActionsViewModel* actions();
         [[nodiscard]] ColumnSettingsModel* columns();
         [[nodiscard]] UiSettingsViewModel* ui();
         [[nodiscard]] DatabaseSwitchViewModel* databaseSwitch();
         [[nodiscard]] DataSetupViewModel* dataSetup();
         [[nodiscard]] bool hasDatabase() const;
+        // Shown once at startup when the preferences fell back to the defaults (P114).
+        [[nodiscard]] QString startupNotice() const;
         [[nodiscard]] ActivityAnalyticsViewModel* analytics();
         [[nodiscard]] RecentLogModel* logs();
+        [[nodiscard]] SsaTimelineViewModel* timeline();
         [[nodiscard]] QObject* columnFlow();
         [[nodiscard]] QObject* selectionFlow();
         [[nodiscard]] QObject* requestFlow();
@@ -107,12 +119,20 @@ namespace ssa::presentation {
         DatabaseSwitchViewModel databaseSwitch_;
         DataSetupViewModel dataSetup_;
         RecentLogModel logs_;
+        SsaTimelineViewModel timeline_;
         DesktopActionsViewModel actions_;
         MainPreferenceFlowCoordinator preferencesFlow_;
         MainColumnFlowCoordinator columnsFlow_;
         MainSelectionFlowCoordinator selectionFlow_;
         MainRequestFlowCoordinator requestFlow_;
-        QString pendingWorkflowRefreshMessage_;
+        SearchTabsViewModel tabs_;
+        // Status bar text of a workflow whose data reload is still running; the reload clears
+        // the status when it starts, so this is restored once its page arrives.
+        struct WorkflowRefreshStatus final {
+            QString error;
+            QString message;
+        };
+        std::optional<WorkflowRefreshStatus> pendingWorkflowRefresh_;
         QTimer shutdownPoll_;
         QTimer forceCloseTimer_;
         bool shutdownInProgress_{false};

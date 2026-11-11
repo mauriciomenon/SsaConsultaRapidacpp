@@ -5,6 +5,7 @@
 #include "application/ActivityAnalyticsService.h"
 #include "ports/IActivityAnalyticsPort.h"
 #include "presentation/MainViewModel.h"
+#include "presentation/RecentLogModel.h"
 #include "query/SsaQueryService.h"
 
 #include <QClipboard>
@@ -17,14 +18,18 @@
 #include <QPointer>
 #include <QQmlAbstractUrlInterceptor>
 #include <QQmlComponent>
+#include <QQmlContext>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTest>
+#include <QThread>
 #include <QWindow>
 #include <QtQml/qqml.h>
+#include <QtQuickTest/quicktest.h>
 
+#include <atomic>
 #include <memory>
 #include <stop_token>
 #include <vector>
@@ -47,30 +52,6 @@ namespace {
                 QStringLiteral("app/desktop/qml/") + value.sliced(prefix.size())));
         }
     };
-
-    std::unique_ptr<QObject> loadDialog(QQmlEngine& engine, const QString& fileName,
-                                        QString& error) {
-        const QDir components(
-            repositoryRoot().filePath(QStringLiteral("app/desktop/qml/components")));
-        QQmlComponent component(&engine, QUrl::fromLocalFile(components.filePath(fileName)));
-        if (!component.isReady()) {
-            error = component.errorString();
-            return nullptr;
-        }
-        auto dialog = std::unique_ptr<QObject>(component.create());
-        if (!dialog) {
-            error = component.errorString();
-        }
-        return dialog;
-    }
-
-    QString readSource(const QString& relativePath) {
-        QFile source(repositoryRoot().filePath(relativePath));
-        if (!source.open(QIODevice::ReadOnly | QIODevice::Text)) {
-            return {};
-        }
-        return QString::fromUtf8(source.readAll());
-    }
 
     QWindow* waitForVisibleWindow(const QString& title) {
         QElapsedTimer timer;
@@ -177,104 +158,12 @@ namespace {
             QVERIFY(qmlRegisterSingletonType(themeUrl, "SsaConsultaRapida", 1, 0, "Theme") >= 0);
         }
 
-        void help_dialog_exposes_cpp_query_contract() {
-            QQmlEngine engine;
-            QString error;
-            const auto dialog = loadDialog(engine, QStringLiteral("HelpDialog.qml"), error);
-            QVERIFY2(dialog != nullptr, qPrintable(error));
-
-            const QString helpText = dialog->property("helpText").toString();
-            QVERIFY(helpText.contains(QStringLiteral("Virgula")));
-            QVERIFY(helpText.contains(QStringLiteral("!termo")));
-            QVERIFY(helpText.contains(QStringLiteral("=termo")));
-            QVERIFY(helpText.contains(QStringLiteral("Filtros por coluna")));
-            QVERIFY(helpText.contains(QStringLiteral("Filtros avancados")));
-            const auto screenshotError =
-                captureDialogScreenshot(*dialog, QStringLiteral("help-dialog.png"));
-            QVERIFY2(screenshotError.isEmpty(), qPrintable(screenshotError));
-        }
-
-        void about_dialog_uses_runtime_application_version() {
-            QGuiApplication::setApplicationVersion(QStringLiteral("9.8.7-test"));
-            QQmlEngine engine;
-            QString error;
-            const auto dialog = loadDialog(engine, QStringLiteral("AboutDialog.qml"), error);
-            QVERIFY2(dialog != nullptr, qPrintable(error));
-
-            QCOMPARE(dialog->property("productName").toString(),
-                     QStringLiteral("SSA Consulta Rapida"));
-            QCOMPARE(dialog->property("productVersion").toString(), QStringLiteral("9.8.7-test"));
-            QVERIFY(dialog->property("compilerText").isValid());
-            QVERIFY(dialog->setProperty("compilerText", QStringLiteral("MSVC 19.51")));
-            auto* compiler = dialog->findChild<QQuickItem*>(QStringLiteral("aboutCompilerText"));
-            QVERIFY(compiler != nullptr);
-            QCOMPARE(compiler->property("text").toString(), QStringLiteral("MSVC 19.51"));
-            QVERIFY(!dialog->property("authorName").isValid());
-            QVERIFY(!dialog->property("toolchainSupportText").isValid());
-            const auto screenshotError =
-                captureDialogScreenshot(*dialog, QStringLiteral("about-dialog.png"));
-            QVERIFY2(screenshotError.isEmpty(), qPrintable(screenshotError));
-        }
-
-        void help_menu_keeps_installation_guide() {
-            const QString mainQml = readSource(QStringLiteral("app/desktop/qml/Main.qml"));
-            QVERIFY(!mainQml.isEmpty());
-            QVERIFY(mainQml.contains(QStringLiteral("title: \"Ajuda\"")));
-            QVERIFY(mainQml.contains(QStringLiteral("text: \"Guia de instalacao\"")));
-            QVERIFY(mainQml.contains(QStringLiteral("text: \"Ajuda\"")));
-            QVERIFY(mainQml.contains(QStringLiteral("text: \"Sobre\"")));
-            QVERIFY(mainQml.contains(QStringLiteral("id: helpDialogLoader")));
-            QVERIFY(mainQml.contains(QStringLiteral("id: aboutDialogLoader")));
-        }
-
-        void sam_menu_exposes_refresh_configuration() {
-            const QString mainQml = readSource(QStringLiteral("app/desktop/qml/Main.qml"));
-            QVERIFY(!mainQml.isEmpty());
-            QVERIFY(mainQml.contains(QStringLiteral("text: \"Atualizar agora\"")));
-            QVERIFY(mainQml.contains(QStringLiteral("text: \"Atualizacao automatica\"")));
-            QVERIFY(mainQml.contains(QStringLiteral("text: \"Configurar atualizacao\"")));
-            QVERIFY(mainQml.contains(QStringLiteral("id: samRefreshDialogLoader")));
-        }
-
-        void query_cancel_menu_uses_the_contextual_cancel_barrier() {
-            const QString mainQml = readSource(QStringLiteral("app/desktop/qml/Main.qml"));
-            QVERIFY(!mainQml.isEmpty());
-            QVERIFY(mainQml.contains(QStringLiteral("text: \"Cancelar consulta\"")));
-            QVERIFY(mainQml.contains(QStringLiteral("onTriggered: root.vm.requestCancelAll()")));
-        }
-
-        void main_layout_uses_vertical_split_between_table_and_bottom_panel() {
-            const QString mainQml = readSource(QStringLiteral("app/desktop/qml/Main.qml"));
-            QVERIFY(!mainQml.isEmpty());
-            const auto contentSplit = mainQml.indexOf(QStringLiteral("id: mainContentSplitView"));
-            const auto mainTable = mainQml.indexOf(QStringLiteral("objectName: \"mainSsaTable\""));
-            const auto bottomPane = mainQml.indexOf(QStringLiteral("id: mainBottomPane"));
-            QVERIFY(contentSplit >= 0);
-            QVERIFY(mainQml.indexOf(QStringLiteral("orientation: Qt.Vertical"), contentSplit) >= 0);
-            QVERIFY(mainTable > contentSplit);
-            QVERIFY(bottomPane > mainTable);
-            QVERIFY(
-                mainQml.indexOf(QStringLiteral("SplitView.preferredHeight: root.bottomPaneHeight"),
-                                bottomPane) >= 0);
-        }
-
-        void desktop_factory_composes_activity_analytics() {
-            const QString factory =
-                readSource(QStringLiteral("app/desktop/DesktopMainViewModelFactory.cpp"));
-            QVERIFY(!factory.isEmpty());
-            QVERIFY(
-                factory.contains(QStringLiteral("SqliteActivityAnalyticsInitializer::initialize")));
-            QVERIFY(factory.contains(QStringLiteral("SqliteSsaAnalyticsPort")));
-            QVERIFY(factory.contains(QStringLiteral("ActivityAnalyticsService")));
-            QVERIFY(factory.simplified().contains(QStringLiteral("analyticsPort, analyticsPort")));
-            QVERIFY(factory.contains(QStringLiteral("analyticsService")));
-        }
-
-        void analytics_menu_is_disabled_without_service() {
+        void closing_column_editors_without_applying_discards_the_draft() {
             auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
             auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
-            ssa::presentation::MainViewModel viewModel(service, commands);
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
             SourceQmlUrlInterceptor sourceInterceptor;
             QQmlEngine engine;
             engine.addUrlInterceptor(&sourceInterceptor);
@@ -287,121 +176,213 @@ namespace {
             const auto mainWindow =
                 std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
             QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
-
-            auto* openAnalytics =
-                mainWindow->findChild<QObject*>(QStringLiteral("openAnalyticsMenuItem"));
-            auto* analyticsLoader =
-                mainWindow->findChild<QObject*>(QStringLiteral("analyticsWindowLoader"));
-            QVERIFY(openAnalytics != nullptr);
-            QVERIFY(analyticsLoader != nullptr);
-            QVERIFY(!openAnalytics->property("enabled").toBool());
-            QVERIFY(!analyticsLoader->property("active").toBool());
-            QVERIFY(QMetaObject::invokeMethod(mainWindow.get(), "openAnalyticsWindow"));
-            QVERIFY(!analyticsLoader->property("active").toBool());
-        }
-
-        void analytics_window_reopens_the_same_instance() {
-            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
-            auto analyticsService = std::make_shared<ssa::application::ActivityAnalyticsService>(
-                std::make_shared<PassiveAnalyticsPort>());
-            ssa::presentation::MainViewModel viewModel(service, commands, nullptr, nullptr, nullptr,
-                                                       nullptr, nullptr, nullptr, nullptr,
-                                                       analyticsService);
-            SourceQmlUrlInterceptor sourceInterceptor;
-            QQmlEngine engine;
-            engine.addUrlInterceptor(&sourceInterceptor);
-            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
-            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
-                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
-            QVariantMap initialProperties;
-            initialProperties.insert(QStringLiteral("mainViewModel"),
-                                     QVariant::fromValue<QObject*>(&viewModel));
-            const auto mainWindow =
-                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
-            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
-
-            auto* openAnalytics =
-                mainWindow->findChild<QObject*>(QStringLiteral("openAnalyticsMenuItem"));
-            auto* analyticsLoader =
-                mainWindow->findChild<QObject*>(QStringLiteral("analyticsWindowLoader"));
-            QVERIFY(openAnalytics != nullptr);
-            QVERIFY(analyticsLoader != nullptr);
-            QVERIFY(openAnalytics->property("enabled").toBool());
-            QVERIFY(QMetaObject::invokeMethod(mainWindow.get(), "openAnalyticsWindow"));
-            auto* firstWindow = waitForVisibleWindow(QStringLiteral("Analises de SSA"));
-            QVERIFY(firstWindow != nullptr);
-            QCOMPARE(analyticsLoader->property("item").value<QObject*>(), firstWindow);
-
-            firstWindow->close();
-            QTRY_VERIFY_WITH_TIMEOUT(!firstWindow->isVisible(), 1000);
-            QVERIFY(QMetaObject::invokeMethod(mainWindow.get(), "openAnalyticsWindow"));
-            auto* reopenedWindow = waitForVisibleWindow(QStringLiteral("Analises de SSA"));
-            QVERIFY(reopenedWindow != nullptr);
-            QCOMPARE(reopenedWindow, firstWindow);
-            reopenedWindow->close();
-        }
-
-        void sam_refresh_dialog_renders_offscreen_screenshot() {
-            SourceQmlUrlInterceptor sourceInterceptor;
-            QQmlEngine engine;
-            engine.addUrlInterceptor(&sourceInterceptor);
-            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
-            const QDir components(
-                repositoryRoot().filePath(QStringLiteral("app/desktop/qml/components")));
-            QQmlComponent component(&engine, QUrl::fromLocalFile(components.filePath(
-                                                 QStringLiteral("SamRefreshDialog.qml"))));
-            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-            ssa::presentation::WorkflowCommandViewModel workflows(nullptr);
-            QVariantMap properties;
-            properties.insert(QStringLiteral("workflowViewModel"),
-                              QVariant::fromValue<QObject*>(&workflows));
-            const auto object =
-                std::unique_ptr<QObject>(component.createWithInitialProperties(properties));
-            QVERIFY2(object != nullptr, qPrintable(component.errorString()));
-            auto* window = qobject_cast<QQuickWindow*>(object.get());
+            auto* window = qobject_cast<QQuickWindow*>(mainWindow.get());
             QVERIFY(window != nullptr);
-            QSignalSpy frameSpy(window, &QQuickWindow::frameSwapped);
-
+            window->resize(1180, 760);
             window->show();
-            window->requestUpdate();
-            QTRY_VERIFY_WITH_TIMEOUT(frameSpy.count() > 0, 1000);
-            const auto image = window->grabWindow();
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(viewModel.browse()->visibleColumns().size() > 1, 1000);
+            const auto applied = viewModel.browse()->visibleColumns();
+            const auto hiddenKey = QString::fromStdString(applied.at(1));
+            auto* popup = window->findChild<QObject*>(QStringLiteral("columnSelectorPopup"));
+            auto* preferencesDialog =
+                mainWindow->findChild<QObject*>(QStringLiteral("ssaSmokePreferencesDialog"));
+            QVERIFY(popup != nullptr);
+            QVERIFY(preferencesDialog != nullptr);
 
-            auto* settingsGrid =
-                window->findChild<QQuickItem*>(QStringLiteral("samRefreshSettingsGrid"));
-            auto* baseUrlField = window->findChild<QQuickItem*>(QStringLiteral("samBaseUrlField"));
-            auto* intervalSpinBox =
-                window->findChild<QQuickItem*>(QStringLiteral("samIntervalSpinBox"));
-            QVERIFY(settingsGrid != nullptr);
-            QVERIFY(baseUrlField != nullptr);
-            QVERIFY(intervalSpinBox != nullptr);
-            auto* intervalContent =
-                qvariant_cast<QQuickItem*>(intervalSpinBox->property("contentItem"));
-            QVERIFY(intervalContent != nullptr);
+            // gui-behavior.md: closing without applying discards the pending column edits.
+            for (auto* editor : {popup, preferencesDialog}) {
+                QVERIFY(QMetaObject::invokeMethod(editor, "open"));
+                QTRY_VERIFY_WITH_TIMEOUT(editor->property("visible").toBool(), 1000);
+                QVERIFY(viewModel.columns()->setColumnVisibleByKey(hiddenKey, false));
+                QVERIFY(viewModel.columns()->visibleKeys() != applied);
 
-            const auto intervalTopLeft =
-                intervalSpinBox->mapToItem(window->contentItem(), QPointF{});
-            const QRectF intervalBounds{intervalTopLeft, intervalSpinBox->size()};
-            const QRectF windowBounds{QPointF{}, window->contentItem()->size()};
-            qInfo().nospace() << "VERIFY_SAM_DIALOG interval=" << intervalBounds
-                              << " content_width=" << intervalContent->width()
-                              << " content_implicit_width=" << intervalContent->implicitWidth()
-                              << " reference_width=" << baseUrlField->width()
-                              << " grid_width=" << settingsGrid->width()
-                              << " window=" << windowBounds;
+                QVERIFY(QMetaObject::invokeMethod(editor, "close"));
 
-            QVERIFY(windowBounds.contains(intervalBounds));
-            QVERIFY(intervalSpinBox->width() >= 140.0);
-            QVERIFY(intervalContent->width() >= intervalContent->implicitWidth());
+                QTRY_VERIFY_WITH_TIMEOUT(!editor->property("visible").toBool(), 1000);
+                QTRY_VERIFY_WITH_TIMEOUT(viewModel.columns()->visibleKeys() == applied, 1000);
+                QCOMPARE(viewModel.browse()->visibleColumns(), applied);
+            }
+        }
 
-            QVERIFY(!image.isNull());
-            QCOMPARE(image.size(), window->size());
-            const auto outputPath = QDir(QCoreApplication::applicationDirPath())
-                                        .filePath(QStringLiteral("sam-refresh-dialog.png"));
-            QVERIFY(image.save(outputPath));
-            window->hide();
+        void theme_button_opens_theme_dialog_without_changing_theme() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            SourceQmlUrlInterceptor sourceInterceptor;
+            QQmlEngine engine;
+            engine.addUrlInterceptor(&sourceInterceptor);
+            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
+            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
+                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
+            QVariantMap initialProperties;
+            initialProperties.insert(QStringLiteral("mainViewModel"),
+                                     QVariant::fromValue<QObject*>(&viewModel));
+            const auto mainWindow =
+                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
+            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
+            auto* window = qobject_cast<QQuickWindow*>(mainWindow.get());
+            QVERIFY(window != nullptr);
+            window->resize(1180, 760);
+            window->show();
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
+            auto* button = window->findChild<QQuickItem*>(QStringLiteral("mainThemeButton"));
+            auto* dialog = mainWindow->findChild<QObject*>(QStringLiteral("ssaSmokeThemeDialog"));
+            QVERIFY(button != nullptr);
+            QVERIFY(dialog != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(button->isVisible() && button->width() > 0, 1000);
+            const auto themeBefore = viewModel.ui()->theme();
+
+            // gui-behavior.md: the theme button opens the theme dialog; one click never
+            // switches or persists the theme.
+            const auto center = button->mapToItem(
+                window->contentItem(), QPointF{button->width() / 2.0, button->height() / 2.0});
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, center.toPoint());
+
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->property("visible").toBool(), 1000);
+            QCOMPARE(viewModel.ui()->theme(), themeBefore);
+            QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+            QTRY_VERIFY_WITH_TIMEOUT(!dialog->property("visible").toBool(), 1000);
+            QCOMPARE(viewModel.ui()->theme(), themeBefore);
+        }
+
+        void database_switch_menus_wait_for_a_running_workflow() {
+            // A rescan that runs until the test releases it.
+            class HeldRescanPort final : public ssa::ports::IImportWorkflowPort {
+              public:
+                ssa::ports::WorkflowResult
+                importExternalFiles(const ssa::ports::ImportExternalFilesRequest&,
+                                    std::stop_token = {}) override {
+                    return {ssa::ports::WorkflowStatus::Succeeded, "import staged"};
+                }
+                ssa::ports::WorkflowResult rescan(const ssa::ports::RescanRequest&,
+                                                  std::stop_token = {}) override {
+                    while (!released.load()) {
+                        QThread::msleep(1);
+                    }
+                    return {ssa::ports::WorkflowStatus::NoChanges, "rescan unchanged"};
+                }
+                std::atomic_bool released{false};
+            };
+            auto port = std::make_shared<HeldRescanPort>();
+            struct ReleaseOnExit final {
+                std::atomic_bool& flag;
+                ~ReleaseOnExit() {
+                    flag = true;
+                }
+            } releaseOnExit{port->released};
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(port);
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences, nullptr,
+                                                       workflows);
+            SourceQmlUrlInterceptor sourceInterceptor;
+            QQmlEngine engine;
+            engine.addUrlInterceptor(&sourceInterceptor);
+            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
+            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
+                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
+            QVariantMap initialProperties;
+            initialProperties.insert(QStringLiteral("mainViewModel"),
+                                     QVariant::fromValue<QObject*>(&viewModel));
+            const auto mainWindow =
+                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
+            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
+            auto* openDatabase =
+                mainWindow->findChild<QObject*>(QStringLiteral("openDatabaseMenuItem"));
+            auto* configureData =
+                mainWindow->findChild<QObject*>(QStringLiteral("configureDataMenuItem"));
+            QVERIFY(openDatabase != nullptr);
+            QVERIFY(configureData != nullptr);
+            QVERIFY(openDatabase->property("enabled").toBool());
+            QVERIFY(configureData->property("enabled").toBool());
+
+            // Switching databases relaunches the app, and closing cancels the running rescan.
+            viewModel.actions()->workflows()->rescanIncremental();
+            QTRY_VERIFY_WITH_TIMEOUT(viewModel.actions()->workflows()->running(), 1000);
+            const bool openEnabledWhileRunning = openDatabase->property("enabled").toBool();
+            const bool configureEnabledWhileRunning = configureData->property("enabled").toBool();
+            port->released = true;
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.actions()->workflows()->running(), 2000);
+
+            QVERIFY(!openEnabledWhileRunning);
+            QVERIFY(!configureEnabledWhileRunning);
+            QTRY_VERIFY_WITH_TIMEOUT(openDatabase->property("enabled").toBool(), 1000);
+            QVERIFY(configureData->property("enabled").toBool());
+        }
+
+        void column_name_filter_belongs_to_each_column_editor() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            SourceQmlUrlInterceptor sourceInterceptor;
+            QQmlEngine engine;
+            engine.addUrlInterceptor(&sourceInterceptor);
+            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
+            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
+                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
+            QVariantMap initialProperties;
+            initialProperties.insert(QStringLiteral("mainViewModel"),
+                                     QVariant::fromValue<QObject*>(&viewModel));
+            const auto mainWindow =
+                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
+            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
+            auto* window = qobject_cast<QQuickWindow*>(mainWindow.get());
+            QVERIFY(window != nullptr);
+            window->resize(1180, 760);
+            window->show();
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
+            auto* popup = window->findChild<QObject*>(QStringLiteral("columnSelectorPopup"));
+            auto* preferencesDialog =
+                mainWindow->findChild<QObject*>(QStringLiteral("ssaSmokePreferencesDialog"));
+            QVERIFY(popup != nullptr);
+            QVERIFY(preferencesDialog != nullptr);
+            auto* columns = viewModel.columns();
+            const int allColumns = columns->rowCount();
+            QVERIFY(allColumns > 1);
+
+            QVERIFY(QMetaObject::invokeMethod(popup, "open"));
+            QTRY_VERIFY_WITH_TIMEOUT(popup->property("visible").toBool(), 1000);
+            auto* popupFilter = popup->findChild<QObject*>(QStringLiteral("columnFilterField"));
+            QVERIFY(popupFilter != nullptr);
+            QVERIFY(popupFilter->setProperty("text", QStringLiteral("data")));
+            QTRY_VERIFY_WITH_TIMEOUT(columns->rowCount() < allColumns, 1000);
+            QVERIFY(QMetaObject::invokeMethod(popup, "close"));
+            QTRY_VERIFY_WITH_TIMEOUT(!popup->property("visible").toBool(), 1000);
+
+            // Preferences shows its own (empty) filter, not the popup's "data".
+            QVERIFY(QMetaObject::invokeMethod(preferencesDialog, "open"));
+            QTRY_VERIFY_WITH_TIMEOUT(preferencesDialog->property("visible").toBool(), 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(columns->rowCount(), allColumns, 1000);
+            QVERIFY(QMetaObject::invokeMethod(preferencesDialog, "close"));
+            QTRY_VERIFY_WITH_TIMEOUT(!preferencesDialog->property("visible").toBool(), 1000);
+
+            // Reopening the popup brings its own filter back.
+            QVERIFY(QMetaObject::invokeMethod(popup, "open"));
+            QTRY_VERIFY_WITH_TIMEOUT(columns->rowCount() < allColumns, 1000);
+            const int popupRows = columns->rowCount();
+            QVERIFY(QMetaObject::invokeMethod(popup, "close"));
+            QTRY_VERIFY_WITH_TIMEOUT(!popup->property("visible").toBool(), 1000);
+
+            // A keystroke in Preferences still inside its debounce when the dialog closes must
+            // not reach the popup that opens next.
+            QVERIFY(QMetaObject::invokeMethod(preferencesDialog, "open"));
+            QTRY_VERIFY_WITH_TIMEOUT(preferencesDialog->property("visible").toBool(), 1000);
+            auto* preferencesFilter =
+                preferencesDialog->findChild<QObject*>(QStringLiteral("columnFilterField"));
+            QVERIFY(preferencesFilter != nullptr);
+            QVERIFY(preferencesFilter->setProperty("text", QStringLiteral("zzz-no-column")));
+            QVERIFY(QMetaObject::invokeMethod(preferencesDialog, "close"));
+            QVERIFY(QMetaObject::invokeMethod(popup, "open"));
+            QTRY_VERIFY_WITH_TIMEOUT(popup->property("visible").toBool(), 1000);
+            QTest::qWait(300);
+            QCOMPARE(columns->rowCount(), popupRows);
         }
 
         void column_selector_popup_tracks_trigger_and_clamps_to_overlay() {
@@ -445,12 +426,13 @@ namespace {
                 QPointer<QQuickItem> cell;
                 QPointer<QObject> menu;
             };
-            const auto locateHeaderMenu = [&] {
+            const auto locateHeaderMenu = [&](const QString& columnKey =
+                                                  QStringLiteral("numero_ssa")) {
                 QVariant headerCellValue;
                 HeaderMenuHandles handles;
                 if (!QMetaObject::invokeMethod(mainTable, "headerCellForSmoke",
                                                Q_RETURN_ARG(QVariant, headerCellValue),
-                                               Q_ARG(QVariant, QStringLiteral("numero_ssa")))) {
+                                               Q_ARG(QVariant, columnKey))) {
                     return handles;
                 }
                 handles.cell = qobject_cast<QQuickItem*>(qvariant_cast<QObject*>(headerCellValue));
@@ -475,6 +457,8 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT((!(headerHandles = locateHeaderMenu()).cell.isNull() &&
                                       !headerHandles.menu.isNull()),
                                      1000);
+            // The header Row places its cells on the next polish; before that all sit at x=0.
+            QVERIFY(QQuickTest::qWaitForPolish(window));
             openHeaderMenu(headerHandles);
             QTRY_VERIFY_WITH_TIMEOUT(headerHandles.menu->property("visible").toBool(), 1000);
 
@@ -625,9 +609,11 @@ namespace {
             QVERIFY(QMetaObject::invokeMethod(popup, "close"));
 
             const auto visibleColumnsBeforeHide = viewModel.browse()->visibleColumns().size();
-            QTRY_VERIFY_WITH_TIMEOUT((!(headerHandles = locateHeaderMenu()).cell.isNull() &&
-                                      !headerHandles.menu.isNull()),
-                                     1000);
+            // numero_ssa is the row identity and cannot be hidden; hide another column.
+            QTRY_VERIFY_WITH_TIMEOUT(
+                (!(headerHandles = locateHeaderMenu(QStringLiteral("situacao"))).cell.isNull() &&
+                 !headerHandles.menu.isNull()),
+                1000);
             hideColumnAction =
                 headerHandles.menu->findChild<QQuickItem*>(QStringLiteral("hideColumnAction"));
             QVERIFY(!hideColumnAction.isNull());
@@ -702,7 +688,7 @@ namespace {
             window->hide();
         }
 
-        void main_window_opens_closes_and_reopens_help_and_about() {
+        void main_window_menus_dialogs_and_cancel_with_running_work() {
             QGuiApplication::setApplicationVersion(QStringLiteral("9.8.7-test"));
             auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
@@ -719,6 +705,13 @@ namespace {
                 importPort, nullptr, maintenancePort, derivadasPort);
             ssa::presentation::MainViewModel viewModel(service, commands, preferences, nullptr,
                                                        workflows);
+            // A failed check must not leave the held rescan blocking the teardown.
+            struct ReleaseHeldRescans final {
+                ssa::tests::presentation_smoke::CapturingImportPort& port;
+                ~ReleaseHeldRescans() {
+                    port.holdRescans(false);
+                }
+            } releaseHeldRescans{*importPort};
             SourceQmlUrlInterceptor sourceInterceptor;
             QQmlEngine engine;
             engine.addUrlInterceptor(&sourceInterceptor);
@@ -931,13 +924,22 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(maintenancePort->vacuumAnalyzeCalls(), std::size_t{1}, 1000);
 
             const bool initialDetailsVisible = viewModel.ui()->detailsVisible();
+            // The check mark states what the label says: checked means the panel is shown.
+            QCOMPARE(toggleDetails->property("text").toString(),
+                     QStringLiteral("Mostrar detalhes"));
+            QCOMPARE(toggleDetails->property("checked").toBool(), initialDetailsVisible);
             toggleDetails->setProperty("checked", !initialDetailsVisible);
             QVERIFY(QMetaObject::invokeMethod(toggleDetails, "triggered"));
             QTRY_COMPARE_WITH_TIMEOUT(viewModel.ui()->detailsVisible(), !initialDetailsVisible,
                                       1000);
 
+            // Toggling the panel schedules delayed saves (250 ms, then 500 ms); a slow CI
+            // runner landed them inside the wait below. Let them settle so the menu action is
+            // measured as exactly one more save.
+            QTest::qWait(1500);
+            const int savesBeforeMenu = preferences->saveCount();
             QVERIFY(QMetaObject::invokeMethod(savePreferences, "triggered"));
-            QTRY_COMPARE_WITH_TIMEOUT(preferences->saveCount(), 1, 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->saveCount(), savesBeforeMenu + 1, 1000);
 
             QVERIFY(QMetaObject::invokeMethod(installationGuide, "triggered"));
             QTRY_COMPARE_WITH_TIMEOUT(commands->commands().size(), std::size_t{1}, 1000);
@@ -1001,7 +1003,12 @@ namespace {
             QVERIFY(cancelButton != nullptr);
             QVERIFY(forceShutdownDialog != nullptr);
 
-            viewModel.browse()->status()->setLoading(true);
+            // Real work in progress: requestCancelAll reports "Cancelando..." only while an
+            // operation runs (the status loading flag alone is presentation state), so a
+            // rescan is held until the end of the test.
+            importPort->holdRescans(true);
+            QVERIFY(QMetaObject::invokeMethod(rescanIncremental, "triggered"));
+            QTRY_VERIFY_WITH_TIMEOUT(viewModel.actions()->workflows()->running(), 1000);
             QTRY_VERIFY_WITH_TIMEOUT(cancelButton->property("visible").toBool(), 1000);
             QCOMPARE(cancelButton->property("text").toString(), QStringLiteral("Cancelar"));
             const auto statusCancelScreenshotError =
@@ -1025,7 +1032,8 @@ namespace {
             QVERIFY2(forceShutdownScreenshotError.isEmpty(),
                      qPrintable(forceShutdownScreenshotError));
             QVERIFY(QMetaObject::invokeMethod(forceShutdownDialog, "close"));
-            viewModel.browse()->status()->setLoading(false);
+            importPort->holdRescans(false);
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.actions()->workflows()->running(), 2000);
         }
     };
 

@@ -2,10 +2,12 @@
 
 #include <QDate>
 #include <QDateTime>
-#include <QMetaProperty>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTest>
 #include <QTime>
+
+#include <stdexcept>
 
 namespace {
 
@@ -13,15 +15,39 @@ namespace {
         Q_OBJECT
 
       private slots:
-        void value_property_has_notify_signal() {
-            const QMetaProperty property =
-                ssa::presentation::CurrentWeekViewModel::staticMetaObject.property(
-                    ssa::presentation::CurrentWeekViewModel::staticMetaObject.indexOfProperty(
-                        "value"));
+        void refresh_reports_clock_failure_and_recovers_data() {
+            QTest::addColumn<bool>("standard");
+            QTest::newRow("standard") << true;
+            QTest::newRow("unknown") << false;
+        }
 
-            QVERIFY(property.isValid());
-            QVERIFY(property.hasNotifySignal());
-            QCOMPARE(property.notifySignal().name(), QByteArray("valueChanged"));
+        void refresh_reports_clock_failure_and_recovers() {
+            QFETCH(bool, standard);
+            bool fail = false;
+            ssa::presentation::CurrentWeekViewModel model([&]() -> QDateTime {
+                if (fail && standard) {
+                    throw std::runtime_error("clock failed");
+                }
+                if (fail) {
+                    throw 42;
+                }
+                return QDateTime(QDate(2026, 7, 1), QTime(12, 0));
+            });
+            const auto previousWeek = model.value();
+            QSignalSpy changed(&model,
+                               &ssa::presentation::CurrentWeekViewModel::dateTimeLabelChanged);
+            QTest::ignoreMessage(QtWarningMsg,
+                                 QRegularExpression("CurrentWeekViewModel::refresh clock.*"));
+            fail = true;
+
+            QVERIFY(QMetaObject::invokeMethod(&model, "refresh", Qt::DirectConnection));
+
+            QCOMPARE(changed.count(), 1);
+            QVERIFY(model.dateTimeLabel().contains("Falha"));
+            QCOMPARE(model.value(), previousWeek);
+            fail = false;
+            QVERIFY(QMetaObject::invokeMethod(&model, "refresh", Qt::DirectConnection));
+            QCOMPARE(model.dateTimeLabel(), QString("01/07/2026 12:00"));
         }
 
         void refresh_updates_value_only_when_iso_week_changes() {

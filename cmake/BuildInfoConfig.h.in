@@ -1,0 +1,12 @@
+#pragma once
+
+namespace ssa::app::build_config {
+
+    inline constexpr char version[] = "@PROJECT_VERSION@";
+    inline constexpr char commit[] = "@SSA_GIT_COMMIT@";
+    inline constexpr char timestamp[] = "@SSA_BUILD_TIMESTAMP@";
+    inline constexpr char compiler[] = "@CMAKE_CXX_COMPILER_ID@ @CMAKE_CXX_COMPILER_VERSION@";
+    inline constexpr int cppStandard = @CMAKE_CXX_STANDARD@;
+    inline constexpr char qtKit[] = "@SSA_QT_KIT@";
+
+} // namespace ssa::app::build_config

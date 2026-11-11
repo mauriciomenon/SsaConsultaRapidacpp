@@ -1,3 +1,4 @@
+#include "BuildInfo.h"
 #include "DesktopApplicationRuntime.h"
 
 #include <QCommandLineOption>
@@ -10,15 +11,31 @@
 #include <QTimer>
 #include <QtGlobal>
 
+#include <chrono>
+#include <cstdlib>
 #include <exception>
 #include <iostream>
 #include <memory>
+#include <thread>
+
+#if defined(_MSC_VER) && defined(_DEBUG)
+#include <crtdbg.h>
+#endif
 
 #ifndef SSA_PROJECT_VERSION
 #define SSA_PROJECT_VERSION "0.0.0"
 #endif
 
 int main(int argc, char* argv[]) {
+#if defined(_MSC_VER) && defined(_DEBUG)
+    // A debug CRT failure (heap corruption, assert) goes to stderr and ends the process instead
+    // of a modal dialog that hangs smoke tests and pops up on the desktop (2026-11-09).
+    for (const int report : {_CRT_WARN, _CRT_ERROR, _CRT_ASSERT}) {
+        _CrtSetReportMode(report, _CRTDBG_MODE_FILE | _CRTDBG_MODE_DEBUG);
+        _CrtSetReportFile(report, _CRTDBG_FILE_STDERR);
+    }
+    _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+#endif
     QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationName("SSA Consulta Rapida");
     QGuiApplication::setApplicationVersion(QString::fromUtf8(SSA_PROJECT_VERSION));
@@ -32,12 +49,22 @@ int main(int argc, char* argv[]) {
     uiFont.setFamilies({"DejaVu Sans", "Noto Sans", "Liberation Sans", "Arial"});
 #endif
     QGuiApplication::setFont(uiFont);
+    // P49: teardown after the event loop gets a bounded time. Connected first, so it starts
+    // before any aboutToQuit slot that waits for a worker thread.
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, [] {
+        std::thread([] {
+            std::this_thread::sleep_for(std::chrono::seconds{20});
+            std::cerr << "shutdown watchdog: teardown exceeded 20 s, terminating\n";
+            std::_Exit(3);
+        }).detach();
+    });
     QQuickStyle::setStyle("Fusion");
 
     QCommandLineParser parser;
     parser.setApplicationDescription("SSA Consulta Rapida C++/QML");
     parser.addHelpOption();
-    parser.addVersionOption();
+    parser.addOption(
+        QCommandLineOption(QStringList{"v", "version"}, "Display version and build information."));
     parser.addOption(QCommandLineOption(QStringList{"project-root"},
                                         "Project root used for default paths.", "path"));
     parser.addOption(QCommandLineOption(QStringList{"db", "database", "database-path"},
@@ -70,6 +97,13 @@ int main(int argc, char* argv[]) {
                            "Open details graph window before screenshot smoke capture."));
     parser.process(app);
 
+    if (parser.isSet("version")) {
+        std::cout << QCoreApplication::applicationName().toStdString() << ' '
+                  << QCoreApplication::applicationVersion().toStdString() << '\n'
+                  << ssa::app::buildInformation().toStdString() << std::endl;
+        return std::cout ? 0 : 1;
+    }
+
     if (!parser.isSet("project-root")) {
         const auto userDataRoot = ssa::platform::StartupOptions::defaultUserDataRoot();
         if (!QDir{}.mkpath(userDataRoot)) {
@@ -97,6 +131,9 @@ int main(int argc, char* argv[]) {
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
         [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
+    // Main.qml ends the process with Qt.exit() after the shutdown drain (P49).
+    QObject::connect(&engine, &QQmlEngine::exit, &app, &QCoreApplication::exit,
+                     Qt::QueuedConnection);
     try {
         runtime->loadMainWindow(engine);
         runtime->installSmokeCapture(parser, engine);

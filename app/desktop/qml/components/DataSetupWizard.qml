@@ -553,12 +553,28 @@ Dialog {
         buttons: MessageDialog.Ok
     }
 
+    // The setup worked with warnings (P107, P96 item 5): the app opens once they are read.
+    MessageDialog {
+        id: noticeDialog
+        objectName: "noticeDialog"
+        title: "Dados configurados com avisos"
+        text: root.viewModel.noticeMessage
+        buttons: MessageDialog.Ok
+        onAccepted: root.viewModel.openConfiguredData()
+        onRejected: root.viewModel.openConfiguredData()
+    }
+
     Connections {
         target: root.viewModel
 
         function onErrorMessageChanged() {
             if (root.viewModel.errorMessage.length > 0)
                 errorDialog.open();
+        }
+
+        function onNoticeMessageChanged() {
+            if (root.viewModel.noticeMessage.length > 0)
+                noticeDialog.open();
         }
     }
 }

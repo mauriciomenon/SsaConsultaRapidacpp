@@ -13,11 +13,13 @@ namespace ssa::query {
     }
 
     SsaQueryService::SsaQueryService(std::shared_ptr<ports::ISsaRepository> repository,
-                                     std::shared_ptr<ports::IExecutadasReportPort> reportPort)
+                                     std::shared_ptr<ports::IExecutadasReportPort> reportPort,
+                                     std::shared_ptr<ports::ISsaBrowsePort> detailsPort)
         : repository_(std::move(repository)),
           reportPort_(reportPort != nullptr
                           ? std::move(reportPort)
-                          : std::dynamic_pointer_cast<ports::IExecutadasReportPort>(repository_)) {
+                          : std::dynamic_pointer_cast<ports::IExecutadasReportPort>(repository_)),
+          detailsPort_(std::move(detailsPort)) {
         if (!repository_) {
             throw std::invalid_argument("repository is required");
         }
@@ -30,13 +32,15 @@ namespace ssa::query {
 
     std::optional<domain::SsaRecord> SsaQueryService::details(const domain::SsaNumber& number,
                                                               std::stop_token stopToken) const {
-        return repository_->recordBySsaNumber(number, std::move(stopToken));
+        return detailsPort_ ? detailsPort_->details(number, stopToken)
+                            : repository_->recordBySsaNumber(number, stopToken);
     }
 
     std::vector<domain::SsaDerivadaEntry>
     SsaQueryService::derivadasDiretas(const domain::SsaNumber& number,
                                       std::stop_token stopToken) const {
-        return repository_->derivadasDiretas(number, std::move(stopToken));
+        return detailsPort_ ? detailsPort_->derivadasDiretas(number, stopToken)
+                            : repository_->derivadasDiretas(number, stopToken);
     }
 
     std::vector<std::string>

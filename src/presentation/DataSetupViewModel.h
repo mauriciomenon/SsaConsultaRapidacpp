@@ -24,6 +24,8 @@ namespace ssa::presentation {
         Q_PROPERTY(bool canCancel READ canCancel NOTIFY stateChanged)
         Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorMessageChanged)
         Q_PROPERTY(QString progressMessage READ progressMessage NOTIFY progressMessageChanged)
+        // Non-empty after a setup that worked with warnings; the app opens on openConfiguredData.
+        Q_PROPERTY(QString noticeMessage READ noticeMessage NOTIFY noticeMessageChanged)
         Q_PROPERTY(QString destinationPath READ destinationPath NOTIFY selectionChanged)
         Q_PROPERTY(int action READ action NOTIFY selectionChanged)
         Q_PROPERTY(int destinationMode READ destinationMode NOTIFY selectionChanged)
@@ -39,6 +41,7 @@ namespace ssa::presentation {
         [[nodiscard]] bool canceling() const;
         [[nodiscard]] QString errorMessage() const;
         [[nodiscard]] QString progressMessage() const;
+        [[nodiscard]] QString noticeMessage() const;
         [[nodiscard]] QString destinationPath() const;
         [[nodiscard]] int action() const;
         [[nodiscard]] int destinationMode() const;
@@ -51,12 +54,14 @@ namespace ssa::presentation {
         Q_INVOKABLE void execute();
         Q_INVOKABLE void cancel();
         Q_INVOKABLE void shutdown();
+        Q_INVOKABLE void openConfiguredData();
 
       signals:
         void runningChanged();
         void stateChanged();
         void errorMessageChanged();
         void progressMessageChanged();
+        void noticeMessageChanged();
         void selectionChanged();
         void replacementStarted();
 
@@ -86,6 +91,7 @@ namespace ssa::presentation {
         std::stop_source stopSource_;
         QString errorMessage_;
         QString progressMessage_;
+        QString noticeMessage_;
         int action_ = 0;
         int destinationMode_ = 0;
         bool running_ = false;

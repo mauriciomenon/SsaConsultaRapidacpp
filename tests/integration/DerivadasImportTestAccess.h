@@ -21,12 +21,9 @@ namespace ssa::infra::importing {
 
         [[nodiscard]] static ports::WorkflowResult importWithCheckpoints(
             sqlite::SqliteDerivadasPort& port, const ports::ImportDerivationsRequest& request,
-            const std::stop_token& stopToken, std::function<void()> afterFirstParsingChunk = {},
-            std::function<void()> afterFirstEdgeMerged = {}) {
+            const std::stop_token& stopToken, std::function<void()> afterFirstParsingChunk = {}) {
             return port.importDerivations(
-                request, stopToken,
-                {.afterFirstParsingChunk = std::move(afterFirstParsingChunk),
-                 .afterFirstEdgeMerged = std::move(afterFirstEdgeMerged)});
+                request, stopToken, {.afterFirstParsingChunk = std::move(afterFirstParsingChunk)});
         }
     };
 

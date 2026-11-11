@@ -4,6 +4,7 @@
 #include "domain/SsaTypes.h"
 #include "infra/preferences/FilterPreferencesJsonCodec.h"
 #include "infra/preferences/JsonPersistenceSupport.h"
+#include "ports/UserPreferenceDefaults.h"
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -120,7 +121,11 @@ namespace ssa::infra::preferences {
         }
 
         std::vector<std::string> readVisibleColumns(const QJsonObject& root,
-                                                    std::vector<std::string> defaults) {
+                                                    std::vector<std::string> defaults,
+                                                    const int schemaVersion) {
+            // Fixed bound, not the current version: documents up to schema 12 get the
+            // legacy pruning; newer documents hold columns the user picked on purpose.
+            const bool dropLegacyColumns = schemaVersion <= 12;
             const QJsonArray visibleColumns = root.value("visible_columns").toArray();
             if (visibleColumns.isEmpty()) {
                 return defaults;
@@ -129,11 +134,12 @@ namespace ssa::infra::preferences {
             for (const auto& value : visibleColumns) {
                 if (value.isString()) {
                     const auto key = value.toString().toStdString();
-                    if (domain::ColumnCatalog::contains(key) &&
-                        std::ranges::find(kLegacyHiddenVisibleColumns, key) ==
-                            kLegacyHiddenVisibleColumns.end() &&
-                        std::ranges::find(kLegacyVisibleColumnsToDrop, key) ==
-                            kLegacyVisibleColumnsToDrop.end()) {
+                    if (key != "valores_originais" && domain::ColumnCatalog::contains(key) &&
+                        (!dropLegacyColumns ||
+                         (std::ranges::find(kLegacyHiddenVisibleColumns, key) ==
+                              kLegacyHiddenVisibleColumns.end() &&
+                          std::ranges::find(kLegacyVisibleColumnsToDrop, key) ==
+                              kLegacyVisibleColumnsToDrop.end()))) {
                         if (std::ranges::find(parsedColumns, key) != parsedColumns.end()) {
                             throw std::runtime_error("duplicate visible column: " + key);
                         }
@@ -145,7 +151,7 @@ namespace ssa::infra::preferences {
         }
 
         void migrateDerivedCountColumn(ports::UserPreferencesSnapshot& snapshot) {
-            if (snapshot.schemaVersion >= ports::kCurrentUserPreferencesSchemaVersion) {
+            if (snapshot.schemaVersion >= 2) {
                 return;
             }
             auto& columns = snapshot.visibleColumns;
@@ -218,7 +224,7 @@ namespace ssa::infra::preferences {
         }
 
         void migrateSchema8DerivationWidth(ports::UserPreferencesSnapshot& snapshot) {
-            if (snapshot.schemaVersion >= ports::kCurrentUserPreferencesSchemaVersion) {
+            if (snapshot.schemaVersion >= 8) {
                 return;
             }
             const auto width = snapshot.columnWidths.find(std::string{kDerivationColumnKey});
@@ -258,7 +264,7 @@ namespace ssa::infra::preferences {
         }
 
         void migrateSchema11DerivationWidth(ports::UserPreferencesSnapshot& snapshot) {
-            if (snapshot.schemaVersion >= ports::kCurrentUserPreferencesSchemaVersion) {
+            if (snapshot.schemaVersion >= 11) {
                 return;
             }
             for (const auto& migration : kSchema11WidthMigrations) {
@@ -289,7 +295,7 @@ namespace ssa::infra::preferences {
         }
 
         void migrateSchema12VisibleColumns(ports::UserPreferencesSnapshot& snapshot) {
-            if (snapshot.schemaVersion >= ports::kCurrentUserPreferencesSchemaVersion) {
+            if (snapshot.schemaVersion >= 12) {
                 return;
             }
             removeVisibleColumn(snapshot.visibleColumns, "data_cadastro");
@@ -303,14 +309,18 @@ namespace ssa::infra::preferences {
             const QJsonObject columnWidths = root.value("column_widths").toObject();
             for (auto iterator = columnWidths.begin(); iterator != columnWidths.end(); ++iterator) {
                 const auto key = iterator.key().toStdString();
-                if (!domain::ColumnCatalog::contains(key)) {
+                if (key == "valores_originais" || !domain::ColumnCatalog::contains(key)) {
                     continue;
                 }
                 // QJsonValue has no toInt(bool* ok); skip non-numeric widths instead of
                 // silently coercing them to 0.
                 const auto value = iterator.value();
-                if (value.isDouble()) {
-                    widths[key] = value.toInt(0);
+                // P114: a hand-edited -1 or 99999 would hide the column or break scrolling;
+                // it is dropped and the column keeps its default width. Saved widths below
+                // the settings minimum (the defaults use 60) stay as they are.
+                if (const int width = value.toInt(0);
+                    value.isDouble() && width > 0 && width <= ports::kMaxColumnWidth) {
+                    widths[key] = width;
                 }
             }
             return widths;
@@ -322,7 +332,8 @@ namespace ssa::infra::preferences {
             snapshot.sortColumnKey = root.value("sort_column_key")
                                          .toString(QString::fromStdString(defaultSortColumnKey))
                                          .toStdString();
-            if (!domain::ColumnCatalog::contains(snapshot.sortColumnKey)) {
+            if (snapshot.sortColumnKey == "valores_originais" ||
+                !domain::ColumnCatalog::contains(snapshot.sortColumnKey)) {
                 snapshot.sortColumnKey = defaultSortColumnKey;
             }
             snapshot.sortAscending = root.value("sort_ascending").toBool(snapshot.sortAscending);
@@ -511,8 +522,8 @@ namespace ssa::infra::preferences {
             root.value("details_panel_width").toInt(snapshot.detailsPanelWidth));
         populateSortPreferences(root, snapshot);
         snapshot.filters = FilterPreferencesJsonCodec{}.filtersFromObject(root, snapshot.filters);
-        snapshot.visibleColumns =
-            readVisibleColumns(root, domain::ColumnCatalog::defaultVisibleKeys());
+        snapshot.visibleColumns = readVisibleColumns(
+            root, domain::ColumnCatalog::defaultVisibleKeys(), snapshot.schemaVersion);
         migrateDerivedCountColumn(snapshot);
         migrateDefaultQuickSector(snapshot);
         snapshot.columnWidths = readColumnWidths(root);

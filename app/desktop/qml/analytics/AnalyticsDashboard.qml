@@ -23,7 +23,7 @@ Item {
     readonly property var monthNames: [qsTr("Janeiro"), qsTr("Fevereiro"), qsTr("Marco"), qsTr("Abril"), qsTr("Maio"), qsTr("Junho"), qsTr("Julho"), qsTr("Agosto"), qsTr("Setembro"), qsTr("Outubro"), qsTr("Novembro"), qsTr("Dezembro")]
     readonly property var monthModel: root.periodScope === 1 ? [qsTr("Todos")] : root.monthNames
     readonly property int monthComboIndex: root.periodScope === 1 ? 0 : root.periodMonth - 1
-    readonly property var lastCompletePeriod: analyticsViewModel.currentMonthSelection()
+    property var lastCompletePeriod: analyticsViewModel.currentMonthSelection()
     readonly property bool canNavigateNextMonth: root.periodScope === 0 && periodYear * 12 + periodMonth < lastCompletePeriod.year * 12 + lastCompletePeriod.month
 
     readonly property var chartDefinitions: [
@@ -106,6 +106,7 @@ Item {
     readonly property real scrollPosition: dashboardFlick.contentY
     property bool waitingForWarningLoad: false
     property bool dashboardRefreshQueued: false
+    property bool reloadPending: false
 
     function warningValue() {
         if (warningField.text.trim().length === 0)
@@ -204,7 +205,9 @@ Item {
         dashboardFlick.contentY = Math.max(0, dashboardFlick.contentHeight - dashboardFlick.height);
     }
 
-    Component.onCompleted: {
+    // Loads the warning window first when it is unknown (startup, database switch).
+    function reload() {
+        root.reloadPending = false;
         const value = root.analyticsViewModel.warningWindowDays;
         if (value === undefined || value === null) {
             root.waitingForWarningLoad = true;
@@ -215,8 +218,27 @@ Item {
         }
     }
 
+    Component.onCompleted: root.reload()
+
     Connections {
         target: root.analyticsViewModel
+
+        // A cancel during the first warning-window load never finishes it: stop waiting so a
+        // later save refreshes the charts, and reload them on the next open.
+        function onCanceled() {
+            if (!root.waitingForWarningLoad)
+                return;
+            root.waitingForWarningLoad = false;
+            root.reloadPending = true;
+        }
+
+        // An import cleared the charts; a closed window reloads them when it opens again.
+        function onInvalidated() {
+            if (root.Window.window !== null && root.Window.window.visible)
+                root.reload();
+            else
+                root.reloadPending = true;
+        }
 
         function onWarningWindowDaysChanged() {
             const value = root.analyticsViewModel.warningWindowDays;
@@ -311,7 +333,7 @@ Item {
                                 Layout.preferredWidth: 88 * root.compactControlScale
                                 from: 2000
                                 to: 2200
-                                value: root.periodYear
+                                modelValue: root.periodYear
                                 editable: true
                                 onValueModified: root.applyCalendarMonth(value, root.periodMonth)
                             }
@@ -360,7 +382,7 @@ Item {
                             from: 2000
                             to: 2200
                             locale: Qt.locale("C")
-                            value: root.reportFirstYear
+                            modelValue: root.reportFirstYear
                             editable: true
                             onValueModified: {
                                 root.reportFirstYear = value;
@@ -376,7 +398,7 @@ Item {
                             objectName: "analyticsDashboardFirstWeek"
                             from: 1
                             to: 53
-                            value: root.reportFirstWeek
+                            modelValue: root.reportFirstWeek
                             editable: true
                             onValueModified: {
                                 root.reportFirstWeek = value;
@@ -393,7 +415,7 @@ Item {
                             from: 2000
                             to: 2200
                             locale: Qt.locale("C")
-                            value: root.reportLastYear
+                            modelValue: root.reportLastYear
                             editable: true
                             onValueModified: {
                                 root.reportLastYear = value;
@@ -409,7 +431,7 @@ Item {
                             objectName: "analyticsDashboardLastWeek"
                             from: 1
                             to: 53
-                            value: root.reportLastWeek
+                            modelValue: root.reportLastWeek
                             editable: true
                             onValueModified: {
                                 root.reportLastWeek = value;

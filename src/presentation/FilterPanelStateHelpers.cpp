@@ -2,6 +2,7 @@
 
 #include "domain/ColumnCatalog.h"
 #include "domain/TextFilterToken.h"
+#include "domain/WhitespaceTrim.h"
 #include "presentation/SsaColumnDisplayCatalog.h"
 
 #include <algorithm>
@@ -115,37 +116,17 @@ namespace ssa::presentation::filterpanel {
 
     } // namespace
 
-    std::optional<int> parsePositiveInt(const QString& value) {
+    std::optional<int> parseNonNegativeInt(const QString& value) {
         const auto text = value.trimmed();
         if (text.isEmpty()) {
             return std::nullopt;
         }
         bool conversionOk = false;
         const int parsed = text.toInt(&conversionOk);
-        if (!conversionOk || parsed <= 0) {
+        if (!conversionOk || parsed < 0) {
             return std::nullopt;
         }
         return parsed;
-    }
-
-    domain::DerivationFilterMode derivationModeFromString(const QString& value) {
-        if (value == "root") {
-            return domain::DerivationFilterMode::RootOnly;
-        }
-        if (value == "derived") {
-            return domain::DerivationFilterMode::DerivedOnly;
-        }
-        return domain::DerivationFilterMode::All;
-    }
-
-    std::string derivationModeToString(domain::DerivationFilterMode mode) {
-        if (mode == domain::DerivationFilterMode::RootOnly) {
-            return "root";
-        }
-        if (mode == domain::DerivationFilterMode::DerivedOnly) {
-            return "derived";
-        }
-        return "all";
     }
 
     std::vector<std::string>
@@ -244,12 +225,16 @@ namespace ssa::presentation::filterpanel {
                                      .kind = "advanced_execution_week_range",
                                      .start = advanced.executionWeekStart,
                                      .end = advanced.executionWeekEnd});
-        if (advanced.derivationMode == domain::DerivationFilterMode::RootOnly) {
+        static const std::map<domain::DerivationFilterMode, std::string> derivationSummary{
+            {domain::DerivationFilterMode::RootOnly, "somente originais"},
+            {domain::DerivationFilterMode::DerivedOnly, "somente derivadas"},
+            {domain::DerivationFilterMode::HasDerived, "possui derivadas"},
+            {domain::DerivationFilterMode::ClosedDerived, "derivadas encerradas"},
+        };
+        if (const auto found = derivationSummary.find(advanced.derivationMode);
+            found != derivationSummary.end()) {
             entries.push_back(
-                {.text = "somente originais", .kind = "advanced_derivation_mode", .key = {}});
-        } else if (advanced.derivationMode == domain::DerivationFilterMode::DerivedOnly) {
-            entries.push_back(
-                {.text = "somente derivadas", .kind = "advanced_derivation_mode", .key = {}});
+                {.text = found->second, .kind = "advanced_derivation_mode", .key = {}});
         }
         if (advanced.onlyReprogrammed) {
             entries.push_back(
@@ -300,6 +285,38 @@ namespace ssa::presentation::filterpanel {
             summary += parts[i];
         }
         return summary;
+    }
+
+    StatusFilterTerms splitColumnStatusFilter(const std::string_view text) {
+        StatusFilterTerms terms;
+        // Typed terms keep their escapes: they are joined again and parsed by SearchParser.
+        for (const auto part : domain::splitTextFilterList(text)) {
+            const auto term = domain::trimWhitespace(part);
+            if (term.empty()) {
+                continue;
+            }
+            const bool negated = term.front() == '!';
+            const auto unprefixed =
+                domain::trimWhitespace(std::string_view{term}.substr(negated ? 1 : 0));
+            if (unprefixed.starts_with('=')) {
+                domain::addTextFilterValue(
+                    terms.exact,
+                    domain::unescapeTextFilterValue(std::string_view{unprefixed}.substr(1)),
+                    negated ? domain::TextFilterOperator::Different
+                            : domain::TextFilterOperator::Equals);
+            } else {
+                terms.typed.push_back(term);
+            }
+        }
+        return terms;
+    }
+
+    std::string joinColumnStatusFilter(const StatusFilterTerms& terms) {
+        auto parts = terms.typed;
+        if (const auto exact = domain::joinTextFilterTokens(terms.exact); !exact.empty()) {
+            parts.push_back(exact);
+        }
+        return joinFilterSummary(parts, ",");
     }
 
 } // namespace ssa::presentation::filterpanel

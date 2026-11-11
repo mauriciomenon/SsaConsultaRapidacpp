@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -52,6 +53,25 @@ namespace ssa::domain {
         Requester,
         Planner,
         Executor,
+    };
+
+    // Division of a sector, by its three-letter prefix: every sector number belongs to it
+    // (IEE0 pre-programming, IEE1..IEE4, any future IEE5). Names are the "Area" column of the
+    // SAM report "Relatorio de Membros de Setores" (2026-11-03) without the ".DT" suffix.
+    // Department and superintendence sectors (IDE0 SMI, MAS0/MDE0 SMM, SMA0 SM) are not
+    // divisions and stay out: a prefix outside this table is shown as itself.
+    struct DivisionPrefix final {
+        std::string_view prefix;
+        std::string_view division;
+    };
+    inline constexpr std::array kDivisionPrefixes{
+        DivisionPrefix{"IEE", "SMIN"}, DivisionPrefix{"MEL", "SMME"}, DivisionPrefix{"IEQ", "SMIE"},
+        DivisionPrefix{"ILA", "SMIL"}, DivisionPrefix{"MEG", "SMMG"}, DivisionPrefix{"IMA", "SMIT"},
+        DivisionPrefix{"IME", "SMIM"}, DivisionPrefix{"ISI", "SMIS"}, DivisionPrefix{"MAM", "SMMA"},
+        DivisionPrefix{"MCI", "SMMC"}, DivisionPrefix{"MET", "SMMT"}, DivisionPrefix{"MMU", "SMMU"},
+        DivisionPrefix{"OPS", "OPSP"}, DivisionPrefix{"OSA", "OPS"},  DivisionPrefix{"OSE", "OPSE"},
+        DivisionPrefix{"OSH", "OPSH"}, DivisionPrefix{"OSO", "OPSO"}, DivisionPrefix{"OUE", "OPUE"},
+        DivisionPrefix{"OUO", "OPUO"}, DivisionPrefix{"SOA", "OP"},
     };
 
     enum class RegistrationCohort : std::uint8_t {

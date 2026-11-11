@@ -15,8 +15,16 @@ namespace ssa::query {
 
     class SqlPredicateBuilder final {
       public:
+        explicit SqlPredicateBuilder(std::string tableName, bool searchIndexAvailable = false,
+                                     std::string relationTableName = {});
+
         [[nodiscard]] SqlWhereClause build(const SearchExpression& expression,
                                            const domain::SsaFilterExpression& filter) const;
+
+      private:
+        std::string tableName_;
+        std::string relationTableName_;
+        bool searchIndexAvailable_;
     };
 
 } // namespace ssa::query

@@ -1,5 +1,368 @@
 # Status Da Rodada
 
+## P103 pendencias, escaneamento profundo P114 e preparo para fechar o PR 10 (branch `rev`) - 2026-11-10 noite
+
+- Sincronizacao: `rev` em `d43ec52` no GitHub e no GitLab (conferido com `git ls-remote origin` e `git ls-remote
+  github`). Push liberado pelo dono no fim da rodada.
+- P103: captura de eventos mais leve (`03ac8b9`, medido na tomada: mapeamento 60,0 -> 57,3 s, total 174,8 -> 172,5 s,
+  banco identico por hash); configuracao de dados por copia de banco e `install-new-database.ps1` levam
+  `ssas.import.db` (`8a2bb33`, `d2ce8f2`); a configuracao por planilhas ainda nao publica o dela (teste existente fixa a
+  pasta; decisao do dono). Passos 3 e 4 seguem para depois.
+- CI: `dependency-review.yml` removido (repositorio privado sem GHAS, `eae4a0c`); CodeQL do CI sem code scanning
+  habilitado (sugestoes A/B/C no `RECOVERY_BACKLOG.md`, decisao do dono depois).
+- Escaneamento P114 (Codex read-only + revisor Claude independente, duas fatias fora do P103): corrigidos com teste
+  novo que falha sem a correcao: filtro aplicado durante "Cancelar", linha do tempo antiga apos limpar a selecao,
+  `=ste` minusculo, URL SAM duplicada, setor `smin`, larguras impossiveis, combo com janela redimensionada, indice de
+  busca velho preso aberto, `payload_json` corrompido, exportacao em consulta unica (2,5 s -> 0,5 s, CSV identico),
+  preferencias ilegiveis com fallback para o padrao e janela (decisao do dono; versao mais nova segue recusada),
+  scripts de pacote (troca com volta, `ldd`, guards, aspas). Commits `04b736a`, `481f39c`, `4249ba1`, `d43ec52`.
+- Validado localmente: suite 397/397 (Debug, 3 skips de ambiente), clang-format, qmllint, qmlformat, shellcheck,
+  semgrep, cppcheck, detect-secrets, trufflehog; app real aberto com preferencias corrompidas (arquivo guardado,
+  padrao salvo, motivo no log). NAO visto em tela: a janela do fallback (offscreen nao mostra MessageDialog nativo).
+- Para fechar o PR 10 amanha (dono, 2026-11-10): lista de pendencias do relatorio desta noite e ajustes pontuais;
+  pedidos novos do dono foram para `docs/plans/2026-11-04-control-list.md` secao D2 (branch de desenvolvimento).
+
+## P103 passo 1: banco de importacao `ssas.import.db` (branch `rev`) - 2026-11-10
+
+- Codigo: impressao digital Blake2b-160 de cada linha aceita (cabecalho + celulas como chegaram) no
+  `SsaSpreadsheetMapper`; `SqliteImportRegistry` grava `import_files`, `import_row_versions` e
+  `import_row_sightings` no arquivo anexado `import_db`, com a geracao em `import_meta` e `ssa_import_link`
+  (a unica tabela nova no banco de consulta); geracao diferente ou rescan completo recomeca o registro; a
+  releitura leva o arquivo junto com o banco e o devolve se a publicacao falhar.
+- Medido (subconjunto de 297 planilhas, Release, `.clawness/work/speed-ab`): 169,8 s contra 169,2 s da base na
+  mesma hora; pico 2.134 MB contra 2.127 MB; `ssas.import.db` 30,6 MB com 401.920 vistas e 201.546 versoes (50%
+  das linhas repetem neste subconjunto); banco de consulta identico ao da base (`.sha3sum` de `ssa_table`,
+  `ssa_source_values`, `ssa_situacao_observations`, `ssa_event_records`, `ssa_source_files`; derivadas iguais fora
+  o horario da rodada).
+- Armadilha: o binario `dev` e Debug (`Qt6Cored`) e passa de 10 min no parser de XML; medicao so com Release.
+- Validado localmente: suite 390/390 (Debug, 3 skips de ambiente ja existentes), clang-format, clang-tidy (sem
+  aviso novo), cppcheck, semgrep, gitleaks, detect-secrets, trufflehog.
+- NAO feito: passo 2 (reaproveitar o mapeamento), configuracao de dados e `install-new-database.ps1` levando o
+  arquivo (sem ele o registro recomeca), passos 3 e 4.
+
+## PR 10, P102 linha do tempo, P73e, P96, P104, P107-P109 e build sem cl localizado (branch `rev`) - 2026-11-09
+
+- Sincronizacao: `rev` em `47f26eb` ou depois, GitHub e GitLab iguais (conferido com `git ls-remote origin` e
+  `git ls-remote github` a cada push). Neste clone `origin` busca no GitLab e publica nos dois; `github` e o GitHub.
+- PR 10: 95 threads de review triadas, respondidas e resolvidas (0 abertas); 63 comentarios de topo (rate limit e
+  resumos velhos) recolhidos como OUTDATED. Correcoes `879c9b7`, `2389951`, `38e70d5`, `2399400`, `5e72852`,
+  `57b3265`; itens procedentes sem codigo viraram P105-P113.
+- Codigo do dia: P104 leitura do analytics nao cria o sidecar (`b41000e`); P96 erro de disco/permissao e banco
+  danificado (opcao B do dono) com mensagens proprias (`b41000e`, `8d30fa3`); P108 trava antes de apagar `ssas.db`
+  vazio (`30203a8`); P107 + P96-5 caixa de avisos no assistente e sidecar guardado como `.anterior-` (`85316dd`);
+  P73c tabela reposiciona no resize (`be9fcdc`); P102 aba "Linha do tempo" nos Detalhes (`321fb09`); P73e janela
+  destacada adotada pela aba ao vivo (`c9392a4`).
+- Build: `cl` em PT-BR fazia o ninja perder os headers (estouro de memoria no app de teste); o `CMakeLists.txt`
+  agora forca o ingles em qualquer forma de chamar o build e o app Debug manda falha do CRT para o stderr
+  (`8668d64`, CI verde nas 3 plataformas).
+- Docs: P94, P95 (86 colunas), P109 (`AGENTS.md`), decisoes do dono (P82 gravar tudo, P105 paridade Python, P106
+  mantido, D1 vira P111), planos `docs/plans/2026-11-09-p102-linha-do-tempo.md` e
+  `docs/plans/2026-11-09-p103-banco-de-importacao.md` (aprovado; 74% das linhas diarias chegam identicas; reaproveitar
+  o mapeamento, nao pular a linha).
+- Validado localmente: suite 387/387 (Debug), clang-format, qmlformat, qmllint, semgrep, cppcheck; foto do app real
+  com copia do banco operacional mostrando a aba Linha do tempo.
+- Externo: CI do PR verde em `321fb09`; runs de commits so de docs cancelados para liberar a fila.
+- NAO feito: P103 codigo (passo 1 e o proximo); P112 (bloqueado de fora); P113; P11 (no Mac, depois de tudo
+  redondo); P111 (depois do PR aprovado). No merge, nao perder os docs de controle.
+
+## Correcoes P86/P88/P96-3/P99, CI, warnings e corte de testes (branch `rev`) - 2026-11-08 noite
+
+- Sincronizacao: push liberado pelo dono; `rev` em `7f2b0a8` no GitHub e no GitLab (conferido com `git ls-remote`).
+  Commits de CI do Copilot (`90deb5c`, `1944b5a`, `de55526`) integrados por rebase; `master` do GitLab alinhado ao
+  GitHub por fast-forward (`5ffbe08`, diff zero). GitLab sem cota de CI (`ci_quota_exceeded`): o dono NAO vai comprar;
+  CI lido so no GitHub.
+- Codigo: P86 teto de 1 GiB so no import externo (`74005ab`); P88 opcao B, contagem invalida vira NULL com original e
+  aviso (`fb6a22d`); P96 item 3 opcao A, `ssas.db` que nao e SQLite abre o assistente e e guardado como
+  `ssas.db.corrompido-<data-hora>` (`60655a8`); P99 planilha danificada nao derruba o rescan, fica Ignorada
+  `damaged_workbook` (`8da61d6`); P101 teste de data de criacao no NTFS (`3cd2ef5`). P96 item 5 (arquivo de analytics):
+  dono recusou a correcao.
+- CI: alerta "verified Lob" do TruffleHog 3.95.9 era falso positivo (nome de funcao de teste QML); `secrets.yml` foi
+  para 3.99.7 fixada por digest (`1868bda`), verde. Benchmark de memoria de 250 mil linhas com limite de 2 GiB por
+  ordem do dono, estudo pendente (P100, `94be5e9`); Linux e Windows verdes depois disso.
+- Warnings: `/W4` e `-Wall -Wextra -Wpedantic` ligados para o codigo do projeto (`03d2b35`); MSVC limpo; gcc/clang
+  mostraram 360/251, quase todos `-Wmissing-field-initializers` (desligado, estilo da casa); os reais foram corrigidos
+  (`a3a6946`). Falta ler o CI de gcc/clang do `7f2b0a8` e entao ligar `CMAKE_COMPILE_WARNING_AS_ERROR`.
+- Testes: dono pediu suite enxuta, meta ~20 mil linhas em `tests/`. Foi de 48,5 mil para 30,1 mil; suite local
+  662/662. Onze arquivos cortados (import 14.160 -> 3.215, PresentationSmoke, AdvancedPopup, PresentationFilter,
+  ActivityAnalyticsWindow, FilterPanel, SqliteRepository, HelpAbout, SsaImportPolicy, SamRefresh,
+  ActivityAnalyticsViewModel). Mantidos sempre: testes P/C1/slice 4, checagens unicas de paridade com o Python e
+  protecoes unicas contra bug real (dono aprovou). Coberturas perdidas por decisao de corte: layout da grade avancada
+  (`macro_grid_geometry`), rolagem que segue a linha atual, retry do popup de reprogramacao, latest-wins direto da
+  paginacao; `app/desktop/ChartImageExport.cpp` segue sem teste. Nao ha teste morto (todo arquivo entra no CMake e
+  todo executavel no ctest).
+- NAO verificado: CI do GitHub desde `17542f3` (macOS com os testes de tela cortados), pacote novo, banco real.
+
+## Erros de importacao e entrada do banco, testes instaveis e pacote de teste (branch `rev`) - 2026-11-08
+
+- Sincronizacao: `HEAD` `a2ef4e2` (mais os commits locais de docs desta rodada) sobre `origin/rev` `a2ef4e2`,
+  publicado em GitLab e GitHub com o mesmo hash (`git ls-remote`). A partir daqui o dono mandou SEGURAR pushes
+  durante o trabalho urgente; commits locais seguem livres. PR #10 / MR !1 e CI NAO lidos (token do `gh` invalido).
+- Feito e validado localmente (P96, P97, P98 em `RECOVERY_BACKLOG.md`): Configurar dados aceita a mesma SSA em varias
+  planilhas (`dbea51a`; so repeticao com conteudo descartado, `discardedRepeatRows`, ainda recusa); `ssas.db` de 0
+  byte e tratado como sem banco (`5091b8b`); "banco em uso por outro programa" (`OperationError.nativeCode()`) e
+  "arquivo selecionado nao e um banco SQLite valido" (`2ba61d7`); limpeza da area privada com retry de 10 x 100 ms
+  quando outro processo segura um arquivo (`78f37c9`); `mtime` unico por planilha nos testes de lote (`87c5db0`);
+  timeouts maiores (`a2ef4e2`: infra 30->90 s, `ssa_qml_*` 180->540 s, smoke GUI 12->60 s, detalhes 40->120 s).
+- Medido: suite 965/965 em 6 de 6 rodadas com a maquina livre; com 8 nucleos a 100% e ANTES dos timeouts novos, 4
+  rodadas falharam 1, 1, 8 e 10 testes (volume do P55 e GUI/QML). Retest so dos 13 que falharam: 13/13 livre; sob
+  carga 13/13, 13/13 e 12/13 (falhou `ssa_qml_details_legacy_tests` em 34 s, SEM explicacao; isolado 15/15).
+- Pacote de teste Windows do commit `a2ef4e2` em `dist\windows\amd64\msvc\final\` (instalador, `.exe` portatil, `.zip`,
+  standalone, `SHA256SUMS`): suite Release 965/965 (5 pulados por plataforma), hashes conferidos, `--version` 0.9.98 e
+  commit certo, standalone abre e sai com codigo 0 em ~6 s. NAO testado: instalar/desinstalar, extrair o zip, arm64,
+  uso com banco real. Nao publicado. O de `6d757e8` esta em `previous\`.
+- Rescan completo e atualizacao das SSAs, estado: funciona de ponta a ponta (2.119 planilhas, banco identico apos a
+  otimizacao de memoria; fusao por SSA com `campos_rank`; terminal nao reabre). GRAVE e aberto: P86 (teto de 1 GiB
+  somado recusa o rescan; acervo em 82-88%, ~127 MiB de folga; precisa de ordem do dono), P88 (contagem invalida
+  rejeita o arquivo e derruba o rescan; decisao do dono), P56/P83 (banco novo com `campos_rank` NAO instalado; o
+  operacional segue o antigo; script com furos), P59/P84 (velocidade: 26 min para 2.076 planilhas; so memoria tratada).
+  Medios/latentes: P63, P64, P65, P66-P68.
+- NAO feito: codigo do P86; P88; instalar o banco novo; itens 3 (banco corrompido com conteudo) e 5 (sidecar) do P96;
+  explicar a falha unica do `details_legacy` e as falhas sem nome de rodadas feitas com builds ao lado; semgrep,
+  gitleaks, cppcheck e clang-tidy (so `clang-format` e os hooks).
+
+## Memoria da importacao, testes instaveis e reverificacao das pendencias (branch `rev`) - 2026-11-07
+
+- Sincronizacao: 22 commits LOCAIS sem push, de `3bffb9a` a `bc71d7f` sobre `b82904f`; PR #10 e MR !1 ainda em
+  `b82904f`. Nada confirmado em GitHub, GitLab ou CI nesta rodada.
+- Feito e validado localmente: pacote Windows com testes verdes a partir de `6d757e8` (ctest 957/957, 5 skipped) em
+  `dist\windows\amd64\msvc\final\` (NAO inclui `6a7e398` nem `bc71d7f`); teste instavel do menu de cabecalho corrigido
+  (`6a7e398`, 0 de 24 falhas sob carga); R2 parte 1 (`bc71d7f`): releitura Release das 2.119 planilhas, pico 4.433 ->
+  3.712 MB e patamar 3,3 -> 2,6 GB, banco identico, `ctest -L import|domain` 547/547.
+- Reverificacao das listas antigas (so leitura): `RECOVERY_BACKLOG.md` ganhou P63-P82 e correcoes de P49, P52, P54,
+  P55, P59, P60, P61; `docs/plans/2026-11-04-control-list.md` marca R9, R4 e D5 como feitos. Nao lido: PR #10 (token do
+  `gh` invalido).
+- NAO feito: R2 parte 2 (plano no handoff, adiada pelo dono); push; banco novo instalado; contratos
+  `ssa-import.md` e `sam-ssa-analytics.md` defasados (P77).
+
+## Correcao da importacao (branch `rev`) - 2026-11-06
+
+- Sincronizacao: 18 commits LOCAIS sem push, de `3bffb9a` a `4a7be50` sobre `b82904f` (o dono manda: commits
+  locais livres, push so com ordem). Nada confirmado em GitHub, GitLab ou CI.
+- Feito e validado localmente (suite completa 954/954, `clang-format`, cppcheck do hook, gitleaks): tabelas de
+  valores de origem (fatia 1), chaves de significado (2A), regra por campo no lote e na gravacao com a coluna
+  interna `campos_rank` (4A-4C), execucao so por `semana_executada` na macro (5), corte de 64 arquivos sem separar
+  arquivos de mesma data (L1), hook cppcheck por host, timeouts QML 180 s.
+- Dado real: as 2 planilhas de 01-07-2026 em 3 ordens dao o mesmo banco (21.252 SSAs; antes 5.809 diferentes).
+  Releitura Release das 2.076 planilhas: 26 min; STE com semana executada 25% -> 98%.
+- NAO feito: banco operacional NAO substituido (banco novo em `data/novo-banco-2026-11-06/`); relatorio de 12-06
+  (limite de XML, teste vermelho no working tree); fatia 6 (auditoria completa); R1 e R2. Pendencias P55-P62 em
+  `RECOVERY_BACKLOG.md`; detalhe em `docs/plans/2026-11-04-control-list.md` e no handoff.
+
+## Analises por setor e P45 (branch `rev`) - 2026-11-03
+
+- `991245b` P45: `VSLANG=1033` em `build-windows.ps1` e `configure-dev.ps1`; o build do pacote
+  nao imprimiu nenhuma linha "Observacao: incluindo arquivo".
+- `10fe95b` analises: solicitante no setor emissor (antes ficava em todo setor executor);
+  divisoes oficiais do Python (SMIN=IEE1-4, SMME=MEL1-4, SMIL=ILA1-4, SMMG=MEG1-4), demais pelo
+  prefixo; consultas de estoque derivam a divisao do setor gravado (historico igual).
+- Validado: 111/111 testes de analises; pacote 0.9.98-10fe95bdf639 888/888 Release; copia do
+  banco real importada pelo exe do pacote: SMIN pendentes, solicitantes 81 -> 20, programador
+  21 e executor 20 (cada um num setor), divisao gravada "SMIN".
+- Nao feito: tela da janela de Analises nao foi fotografada nesta rodada (conferencia pelos
+  dados gravados e pelos testes QML/QtTest existentes).
+- `62e0163` divisao pelo prefixo com qualquer numero (IEEx=SMIN, MELx=SMME, IEQx=SMIE,
+  ILAx=SMIL, MEGx=SMMG; demais pelo prefixo), sem rotulo emprestado do IEE0 (era suposicao).
+- `8b0b231` faixa de filtros reserva a altura da barra de rolagem abaixo das etiquetas; testes
+  de geometria comparam com a area das etiquetas. Tela real: reserva e alinhamento conferidos;
+  o caso com barra visivel (3 etiquetas sem caber) nao foi reproduzido pela automacao.
+- **Build de teste 0.9.98-8b0b2314a28c** (nao publicado): 888/888 Release, em `final\`.
+- Backlog novo: P46 aviso de setor novo na importacao, P47 significado das siglas de situacao
+  no mouse over, P48 colunas da arvore de derivadas (so leitura feita).
+- Documentos do dono (03/11): Relatorio de Membros de Setores do SAM (671 pessoas, 61 setores,
+  login/nome/setor/area) e calendarios SOM 2026/2027. Tabela de divisoes completa pelo relatorio
+  (20 prefixos; IDE0/MAS0/MDE0/SMA0 sao departamento/superintendencia e seguem pelo prefixo).
+  Validado no build oficial deste clone (`scripts/build-windows.ps1`): 110/110 testes de analises.
+  Nomes das SSAs batem letra por letra com o relatorio (615/738 solicitantes; os demais nao
+  constam nele), base para a etiqueta por login SOM nas analises (proximo slice, decisao pendente
+  sobre onde a tabela mora). Sessao anterior trabalhou no clone `~\git`; handoff dela fica la.
+- Regressao 0b (preset gerava o grafico sozinho desde `b12bf57`, 02/08): os botoes de analise
+  rapida voltam a so preencher a selecao; `applyQuickPreset` sem a maquina de espera
+  (`quickPresetRunPending`). Teste da janela 53/53 rodado direto (190 s nesta maquina, 41,6 s em
+  02/11 no mesmo teste: lentidao de ambiente P44, acima do limite de 180 s do ctest).
+- Regressao 0a (grafico da SMIN com todo mundo em todo setor): no `ssas.analytics.db` do dono as
+  3 semanas gravadas (202631, 202644, 202645) sao da versao 1 da projecao (solicitante pelo
+  setor executor) e nunca seriam recapturadas. Versao do esquema da projecao agora e 2
+  (`SqliteActivityAnalyticsProjection::kSchemaVersion`, unica para projecao, inicializador e
+  port); um esquema mais antigo e descartado na abertura e o historico de estoque recomeca na
+  semana atual. Teste de inicializador cobre historico de 2 semanas na versao 1. Suite de
+  analises 110/110. Copia do banco real aberta pelo exe dev: versao 2, so a semana 202645,
+  SMIN com 20 solicitantes (eram 79-82), divisoes nomeadas; segunda abertura nao muda nada.
+- Regressao 0c (etiquetas de valor sobrepostas): reproduzida com harness QtQuickTest
+  (`ssa_qml_analytics_charts_tests.exe -input`, plataforma `windows` porque o offscreen nao tem
+  fontes): 20 categorias x 3 series e empilhado de 27 sobrepoem valor e login. Regra medida:
+  `barLabelFit` (TextMetrics com a fonte do canvas) so desenha a etiqueta que cabe na barra.
+  Suite dos graficos QML passa com o teste novo; PNGs antes/depois no scratchpad da sessao.
+- P49 (PID preso apos fechar): nao reproduzido em 3 cenarios com copia do banco real (exe dev com
+  indice, exe dev sem indice, pacote portatil `fcdc53e`): janela fechada pelo sistema, processo
+  e wrapper NSIS encerram em 1-2 s. Falta o cenario do dono (o que estava aberto antes de fechar).
+- P47: 26 descricoes de situacao do Python em `ColumnCatalog::statusDescription`;
+  `FilterPanelViewModel::statusDescription` para o QML; tooltip nos botoes rapidos
+  (`PagerQuickFilters`) e na celula `situacao` da tabela (`SsaTable`, hover so nessa coluna).
+- Commits da tarde (GitHub = GitLab): `6ebb192` divisoes, `6011c3a` presets, `431d2fa` esquema
+  v2, `43bfec9` etiquetas, `6bec831` P47 (ate aqui Fable 5.1); depois, ja no Opus 5.5 por troca
+  de modelo da sessao: `997ae12` janela de alerta preservada na migracao (achado do Codex),
+  `79925ad` P46, `5c462b7` P31, `76d978e` etiqueta na largura desenhada e tooltip por teclado.
+- Codex implementou P46/P31 e revisou o diff; 3 correcoes minhas no trabalho dele (setor em
+  maiusculas, teste existente reescrito, protecao do P31 revisada). Devin nao entregou resultado.
+- **PR GitHub #10** e **MR GitLab !1** abertos (`rev` -> `master`, 276 commits); revisao IA no
+  GitHub pendente. Sem merge, sem tag (P5). Sem pacote de teste para `6ebb192`..`76d978e`.
+
+## Pesquisas em abas P34 e Resumo da importacao (branch `rev`) - 2026-11-03
+
+- Commits em GitHub e GitLab (mesmo hash, `~\gitlab` atualizado): `8a36ff1` P34; `aabc7ad`
+  nomes "Pesquisa N"; `8ad3f54` Resumo com bloco principal (Total de SSAs, atualizadas, novas,
+  SSAs no banco antes/depois, Tempo total) e botao Ajuda; `10f6d94` getters do
+  `WorkflowCommandViewModel` por referencia (cppcheck returnByReference) e docs.
+- CI: `8a36ff1` Windows e Linux verdes, macOS falhou so no clazy (`<QtConcurrent>`), corrigido
+  em `8ad3f54`; `aabc7ad`, `8ad3f54`, `10f6d94` e `64d5714` com `ci` e `codeql` verdes.
+- **Build de teste Windows 0.9.98-64d57144530e** (nao publicado): 885/885 testes Release; conferido
+  no executavel do pacote na tela real (abas "Pesquisa N", importacao nao muda a aba, Resumo
+  101.283 -> 101.439, Ajuda). Pasta `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\`;
+  o 9596d24 foi para `previous\`. Antes disso o script parou ao mover `final\` com o app antigo
+  aberto; o dono autorizou encerrar o app.
+- Arquivo > Abrir pesquisa em nova aba ("Pesquisa N"): SQLite temporario por aba com todas as
+  linhas do resultado aplicado; filtros so reduzem; "Fechar aba"/X voltam a "Pesquisa atual".
+  Os rotulos "Congelar/Congelada/Descongelar" do 8a36ff1 foram trocados a pedido. Contrato e desenho em
+  `docs/contracts/frozen-search.md`.
+- Validado: suite completa Debug 883/883; testes P34 (Catch2 infra, QtTest, smoke QML) e tela real por UI Automation numa
+  copia do banco real (importacao e escritor externo nao mudam a congelada; banco inteiro
+  congela em 5,7 s).
+- P44: testes QML ~3x mais lentos nesta maquina tambem no HEAD sem P34 (A/B por stash);
+  help_about e advanced_popup passam do timeout. Nao e regressao do P34.
+- `scripts/build-windows.ps1` (P41) deixou de aparecer modificado apos o stash/pop do A/B: o
+  diff era so fim de linha e o conteudo e igual ao HEAD.
+- Resumo: suite Debug 883/884 (timeout de ambiente P44); testes novos cobrem contagem
+  antes/depois (importacao, reescaneamento completo e incremental), banco travado sem espera,
+  omissao da contagem desconhecida e Ajuda cobrindo todo rotulo do Resumo e da tabela.
+- P45: com o MSVC em portugues o ninja nao registra dependencias de header (objetos velhos,
+  SegFault falso). Build local passou a usar `VSLANG=1033`; scripts oficiais aguardam o dono.
+
+## Fronteira Qt, janela de importacao e derivadas (branch `rev`) - 2026-11-02
+
+- Entregas em GitHub e GitLab (mesmo hash, `~\gitlab` atualizado): `4bee66c` detalhes com
+  `valores_originais` nao fecham o app; `38ba8a3` derivadas sem `[IGNORADO]`; `b27e355` erros na
+  fronteira Qt nao fecham o app e janela de importacao nao modal com relatorio em tabela.
+- Validado: banco real copiado, derivadas `ignored=0` (antes 3); suite Release do pacote 875/875.
+- **Build de teste Windows** 0.9.98-b27e35560052 REPROVADO pelo dono (janela de importacao em texto com pipes). Janela refeita e conferida na tela real (UI Automation, 2 importacoes); pacote novo a seguir. Pacote reprovado em
+  `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\`:
+  `...-installer.exe`, `...-msvc.exe`, `...-msvc.zip`, `...-standalone\`.
+- P35 ctest por camada entregue em `117ca8e` (`ctest -L infra`). P34 (pesquisa congelada em aba) aberto,
+  contrato em `docs/contracts/frozen-search.md`.
+- Janela de importacao: cores do tema, log no painel da direita, Copiar e selecao (`a7e8a8e`, `7152714`);
+  contadores por arquivo = Resumo, lote revertido como Rejeitado, derivadas visiveis [P40][P42][P43] (`5893b59`).
+  Os pacotes 5e540a2 e anteriores ficam substituidos.
+- **Build de teste Windows 0.9.98-9596d2411ecd** (nao publicado): 877/877 testes Release; conferido no executavel
+  do pacote na tela real (UI Automation): rescan julho+agosto com somas por arquivo = Resumo, rodada com
+  .xlsx ilegivel (Rejeitados 2, Falharam 1). Pasta:
+  `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\`.
+- Nao rodaram nesta rodada: semgrep e cppcheck (P38).
+
+## Fidelidade do banco, FTS5 e versao 0.9.98 (branch `rev`) - 2026-11-01/02
+
+- **Versao 0.9.98** (`PROJECT_VERSION`); sem tag, sem release publicado (P5 so com pedido
+  explicito). Notas: `docs/release-notes-v0.9.98.md`.
+- Entregas, todas em GitHub e GitLab, mesmo hash nos dois clones locais:
+  P8 `8048999`, P6 `bb773e3`, U1 `9075d36`, R8/U3 `369ba37`, P13 `0e56b15`, P16 `80c4bdb`,
+  P7 `9c79f8a`, P10 (FTS5) `16aff16`, teste `547c7c5`.
+- Banco identico ao Python (cmp feito nas duas sessoes) em docs_bordas, docs_bordas_deriv,
+  40 e 437 planilhas. Suite Debug 862/862.
+- **Build de teste Windows** (nao publicado), gerado por `scripts/package-windows.ps1` no clone
+  `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp` em `547c7c5`, 870/870 testes Release,
+  SQLite 3.53.3 com FTS5. Identifica-se como 0.9.20 (gerado antes da troca de versao):
+  - `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\ssa_consulta_rapida_cpp-0.9.20-547c7c5025fe-windows-amd64-msvc-installer.exe`
+  - `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\ssa_consulta_rapida_cpp-0.9.20-547c7c5025fe-windows-amd64-msvc.exe`
+  - `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\ssa_consulta_rapida_cpp-0.9.20-547c7c5025fe-windows-amd64-msvc.zip`
+  - `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\ssa_consulta_rapida_cpp-0.9.20-547c7c5025fe-windows-amd64-msvc-standalone\`
+- Dependencia: Windows passa a usar `vcpkg install sqlite3[fts5]:<triplet>` (local, CI e
+  release); Debian e macOS conferem `--check-fts5` no empacotamento.
+- Pendencias: tabela "Plano ativo" do `RECOVERY_BACKLOG.md` (consolidada nesta rodada).
+
+## Release v0.9.20 e sincronizacao de derivadas S1-S2 (branch `rev`) - 2026-10-26
+
+- **Release publicado**: https://github.com/mauriciomenon/SsaConsultaRapidacpp/releases/tag/v0.9.20
+  com 10 pacotes e `SHA256SUMS`: macOS arm64 e x86_64 (.dmg/.zip), Windows amd64 e
+  arm64 (instalador e .zip), Debian amd64 e arm64 (.deb). Run `40326311126`, todos os
+  jobs verdes. Primeiro release publicado pelo GitHub desde v0.9.9.
+- Conferido: SHA-256 do zip Windows arm64 e do zip macOS arm64; o pacote Windows arm64
+  na VM w11 responde `--version` = "SSA Consulta Rapida 0.9.20" (exit 0) e
+  `--smoke-exit-ms 3000` (exit 0).
+- As tags `v0.9.18` e `v0.9.19` ficaram sem pacotes (o `release.yml` estava defasado);
+  0.9.20 tem as mesmas mudancas para o usuario. Arch fora do release: `[RELEASE-ARCH]`.
+- Sincronizacao de derivadas (plano S1-S6 aprovado): S1 motor de grafo (`e57e6e3`) e S2
+  leitura e impressao digital (`e1e059e`) entregues e ainda nao ligados ao app. Contra
+  uma copia do banco real o C++ reproduz o fechamento (22.038 linhas), o resumo
+  (31.459) e a impressao digital gravados pelo Python. Proxima etapa: S3 (gravacao).
+- Arquivos `docs/plans/2026-10-26-*.md` nao versionados sao de outra sessao.
+
+## Fechamento antes da viagem (branch `rev`) - 2026-10-24/25
+
+- **ENTREGUE** no branch `rev` (macOS, Qt 6.11.2, `build/dev`), suite local
+  768/768. Commits: `a66835b`/`85067c1` (Derivacao: possui derivadas e derivadas
+  encerradas; build MSVC), `a5e6904` (leituras `QueryOnly`, erro de banco no
+  macOS), `5a4fc21` (botao de tema abre `ThemeDialog`), `43eb86b` (macOS linka e
+  embute o SQLite do Homebrew), `68d99bd` (cppcheck `-Demit=`), `a23d7ee`
+  (`-termo` exclui, como no Python), `9d19274` (backlog), `f717e5b`
+  (macdeployqt da Qt do build), `07cff95` (esperas de 1 s para 30 s nos testes
+  de importacao; o Windows CI de `f717e5b` falhou por isso).
+- CI GitHub: `5a4fc21` verde nos tres jobs (Windows apos 1 rerun por lock de
+  link no runner); `9d19274` verde nos tres jobs (run 40257762210, macOS com o
+  SQLite do Homebrew); `07cff95` verde nos tres jobs (run 40269562116).
+- Windows 11 ARM64 nativo (VM w11, MSVC, Qt `msvc2022_arm64`, preset `dev`) em
+  `61bafab`: build incremental e ctest 729/729, com 2 testes pulados por
+  plataforma (flush do log rotativo e copia com mesmo tamanho e mtime).
+- Proxima acao no laptop Windows: `git pull` no clone de
+  `$env:USERPROFILE\gitlab\ssa_consulta_rapida_cpp`, depois
+  `./scripts/build-windows.ps1` e `ctest --preset dev --output-on-failure`.
+- Pacote macOS: o script passou a usar o macdeployqt da propria Qt do build
+  (antes pegava o do Homebrew, Qt 6.12, e o app nao abria). Os itens restantes
+  da fila dependem de decisao de produto ou de entrada externa
+  (`RECOVERY_BACKLOG.md`, "Produto").
+- VM w11 do Mac: antes do proximo pull nela, `git checkout --
+  src/domain/SsaDerivationMode.h` (copia por scp).
+
+## Correcoes da revisao profunda e dos revisores externos (branch `rev`) - 2026-10-22/23
+
+- **ENTREGUE** no branch `rev` (macOS, Qt 6.11.2, `build/dev`): suite local
+  756/756 (as 4 falhas de layout macOS foram resolvidas em `4cac136`); testes
+  QML rodam no estilo Fusion de producao. Itens por area no `CHANGELOG.md`;
+  contratos em `docs/contracts/`.
+- Decisoes aplicadas com a opcao recomendada: P9, P3/Q3, D4/Q4, D21, QRY-3,
+  QRY-6; D17a, D22, D25 e RUL-4A registradas nos contratos.
+- Revisores externos sobre `f0638f1..HEAD`: Codex (9 achados, todos
+  corrigidos), Cursor (6: 5 corrigidos, 1 rejeitado por medicao) e Devin (4:
+  3 corrigidos, 1 registrado como limite no contrato de importacao).
+- Testes de script (`tests/scripts`): passam em macOS (bash 5 e 3.2), Arch e
+  Devuan; rodam no ctest/CI POSIX como `ssa_script_*` desde `2ab65b8`.
+- CI GitHub verde nos tres jobs em `f57e034`, `297bde0` e `a50e4e1`. O
+  Windows teve falhas intermitentes nas imagens `20261002` e `20261021` (teste
+  QML morre sem saida sob ctest, rerun direto passa); nao reproduz na VM
+  Windows 11 ARM64 e o job agora registra o exit code visto pelo ctest.
+- Publicado em GitHub `mauriciomenon` e GitLab; `schottge-menon` suspenso e
+  com a `pushurl` comentada no `origin`, de modo que `git push` nao falha mais
+  por ele. Bitbucket fora do fluxo (`master` em `5b4ce2b`).
+
+## Estabilizacao da importacao e GUI (branch `rev`) - 2026-10-20/21
+
+- **ENTREGUE** no branch `rev` (macOS, Qt 6.11.2, `build/dev`): correcoes de
+  importacao com dado real (D2, D3, D5, D6, D10-D13, D16, D17b, D18, D19, D20,
+  SAM-L), CLI (K1-K6), filtros (F1-F9), GUI (G1-G7, G10-G14, G16, G17),
+  plataforma (P1, P2, P4) e testes (S1, S2). Detalhe por item no `CHANGELOG.md`
+  e no contrato `docs/contracts/ssa-import.md`.
+- Validacao por commit: teste vermelho antes do fix; suite inteira em
+  `build/dev` com apenas as 4 falhas de layout macOS conhecidas
+  (`ssa_qml_advanced_popup_tests`, `ssa_qml_popup_smoke_1580`,
+  `ssa_qml_popup_smoke_1180`, `ssa_qml_layout_smoke_1180x760`); clang-format,
+  clang-tidy (so avisos antigos), cppcheck, semgrep, gitleaks, trufflehog.
+- Dado real: replay do acervo (1.588 planilhas) e de 183 exportacoes SAM em
+  copias descartaveis: 0 SSAs perdidas; rejeicoes por conflito 133 -> 2.
+- Supera: "`Desvio #N` vira N" (2026-07-19) e "`Reschedule #N` vira N"
+  (`24fbbe3`): os dois rotulos agora nao geram valor (D18, D19).
+- Externo: GitHub `schottge-menon` recusa push ("account is suspended");
+  publicado em GitHub `mauriciomenon` e GitLab. Pipelines nao verificados.
+- Pendentes de decisao: D25, D4/Q4, P3/Q3, D17a, D22, D21. Plano e repasse ao
+  Python ficam fora do repo (`~/ssa_review/plano/05_EXECUCAO.md`,
+  `06_PARA_PYTHON.md`).
+
 ## GitHub e publicacao tripla - 2026-08-15
 
 - **ENTREGUE**: repositorio privado

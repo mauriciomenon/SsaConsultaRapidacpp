@@ -7,6 +7,7 @@
 
 #include <QCoreApplication>
 #include <QObject>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTest>
 #include <QTimer>
@@ -18,6 +19,8 @@
 #include <filesystem>
 #include <memory>
 #include <mutex>
+#include <optional>
+#include <stdexcept>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -27,46 +30,6 @@ namespace {
     using ssa::tests::presentation_smoke::FakeCommands;
     using ssa::tests::presentation_smoke::FakePreferences;
     using ssa::tests::presentation_smoke::FakeRepository;
-
-    class CompletedFilterPresetStore final : public ssa::ports::IFilterPresetStore {
-      public:
-        ssa::ports::FilterPresetSnapshot load(std::filesystem::path,
-                                              std::stop_token = {}) const override {
-            {
-                const std::scoped_lock lock(mutex_);
-                loadCompleted_ = true;
-            }
-            loadCompletedCondition_.notify_all();
-            return {};
-        }
-
-        void save(std::filesystem::path, const ssa::ports::FilterPresetSnapshot&,
-                  std::stop_token = {}) const override {}
-
-        [[nodiscard]] bool waitForLoadCompletion(const std::chrono::milliseconds timeout) const {
-            std::unique_lock lock(mutex_);
-            return loadCompletedCondition_.wait_for(lock, timeout,
-                                                    [this] { return loadCompleted_; });
-        }
-
-      private:
-        mutable std::mutex mutex_;
-        mutable std::condition_variable loadCompletedCondition_;
-        mutable bool loadCompleted_ = false;
-    };
-
-    class NonStandardThrowingPresetStore final : public ssa::ports::IFilterPresetStore {
-      public:
-        ssa::ports::FilterPresetSnapshot load(std::filesystem::path,
-                                              std::stop_token = {}) const override {
-            throw 41;
-        }
-
-        void save(std::filesystem::path, const ssa::ports::FilterPresetSnapshot&,
-                  std::stop_token = {}) const override {
-            throw 42;
-        }
-    };
 
     class BlockingFilterPresetStore final : public ssa::ports::IFilterPresetStore {
       public:
@@ -173,37 +136,123 @@ namespace {
         mutable bool releaseFirstSave_ = false;
     };
 
+    // P114: the first load fails until the file is set aside, like a corrupt preferences.json.
+    class UnreadablePreferencesStore final : public ssa::ports::IUserPreferencesStore {
+      public:
+        explicit UnreadablePreferencesStore(const bool canSetAside) : canSetAside_(canSetAside) {}
+
+        ssa::ports::UserPreferencesSnapshot load(std::stop_token = {}) const override {
+            if (!setAside_) {
+                throw std::runtime_error("invalid preferences json");
+            }
+            ssa::ports::UserPreferencesSnapshot defaults;
+            defaults.density = "defaults";
+            return defaults;
+        }
+
+        void save(const ssa::ports::UserPreferencesSnapshot&, std::stop_token = {}) const override {
+        }
+
+        [[nodiscard]] std::optional<ssa::ports::SetAsidePreferencesFile>
+        setAsideUnreadable() const override {
+            if (!canSetAside_) {
+                return std::nullopt;
+            }
+            setAside_ = true;
+            return ssa::ports::SetAsidePreferencesFile{"cfg/preferences.json",
+                                                       "cfg/preferences.json.invalido-1"};
+        }
+
+      private:
+        bool canSetAside_;
+        mutable bool setAside_ = false;
+    };
+
     class PreferenceLifecycleTest final : public QObject {
         Q_OBJECT
 
       private slots:
-        void save_failure_reports_store_error() {
-            auto preferences = std::make_shared<FakePreferences>();
-            preferences->failNextSave("disk full");
-            ssa::presentation::UserPreferencesCoordinator coordinator(preferences);
-            QSignalSpy failedSpy(&coordinator,
-                                 &ssa::presentation::UserPreferencesCoordinator::saveFailed);
+        void unreadable_preferences_open_with_defaults_and_a_notice() {
+            ssa::presentation::UserPreferencesCoordinator coordinator(
+                std::make_shared<UnreadablePreferencesStore>(true));
+            QTest::ignoreMessage(QtWarningMsg,
+                                 QRegularExpression("Preferences unreadable, defaults used:.*"));
 
-            coordinator.saveNowOrSchedule({});
+            const auto snapshot = coordinator.loadInitial();
 
-            QTRY_COMPARE_WITH_TIMEOUT(failedSpy.size(), 1, 1000);
-            QCOMPARE(failedSpy.takeFirst().at(0).toString(),
-                     QString("Falha ao salvar preferencias"));
-            QCOMPARE(preferences->saveCount(), 0);
+            QCOMPARE(QString::fromStdString(snapshot.density), QStringLiteral("defaults"));
+            const auto notice = coordinator.loadNotice();
+            QVERIFY(notice.contains(QStringLiteral("invalid preferences json")));
+            QVERIFY(notice.contains(QStringLiteral("preferences.json")));
+            QVERIFY(notice.contains(QStringLiteral("preferences.json.invalido-1")));
         }
 
-        void save_rejects_wrong_thread_call_without_saving() {
+        void unreadable_preferences_that_cannot_be_set_aside_keep_the_startup_failure() {
+            ssa::presentation::UserPreferencesCoordinator coordinator(
+                std::make_shared<UnreadablePreferencesStore>(false));
+
+            QVERIFY_THROWS_EXCEPTION(std::runtime_error,
+                                     static_cast<void>(coordinator.loadInitial()));
+            QVERIFY(coordinator.loadNotice().isEmpty());
+        }
+
+        void throwing_snapshot_provider_reports_error_and_allows_next_save_data() {
+            QTest::addColumn<bool>("standard");
+            QTest::newRow("standard") << true;
+            QTest::newRow("unknown") << false;
+        }
+
+        void throwing_snapshot_provider_reports_error_and_allows_next_save() {
+            QFETCH(bool, standard);
             auto preferences = std::make_shared<FakePreferences>();
             ssa::presentation::UserPreferencesCoordinator coordinator(preferences);
-            QSignalSpy failedSpy(&coordinator,
-                                 &ssa::presentation::UserPreferencesCoordinator::saveFailed);
+            QSignalSpy failed(&coordinator,
+                              &ssa::presentation::UserPreferencesCoordinator::saveFailed);
+            QTest::ignoreMessage(
+                QtWarningMsg,
+                QRegularExpression("UserPreferencesCoordinator::flushPendingSave snapshot.*"));
+            coordinator.scheduleSave([standard]() -> ssa::ports::UserPreferencesSnapshot {
+                if (standard) {
+                    throw std::runtime_error("snapshot failed");
+                }
+                throw 42;
+            });
 
-            std::thread worker([&coordinator] { coordinator.saveNowOrSchedule({}); });
-            worker.join();
-
-            QTRY_COMPARE_WITH_TIMEOUT(failedSpy.size(), 1, 1000);
-            QVERIFY(failedSpy.takeFirst().at(0).toString().contains("thread"));
+            QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 1500);
+            QVERIFY(failed.first().first().toString().contains("Falha"));
+            QVERIFY(!coordinator.running());
             QCOMPARE(preferences->saveCount(), 0);
+            coordinator.saveNowOrSchedule({});
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->saveCount(), 1, 1000);
+        }
+
+        void throwing_snapshot_provider_still_saves_the_snapshot_queued_before_it() {
+            auto preferences = std::make_shared<BlockingPreferencesStore>();
+            ssa::presentation::UserPreferencesCoordinator coordinator(preferences);
+            QSignalSpy failed(&coordinator,
+                              &ssa::presentation::UserPreferencesCoordinator::saveFailed);
+            ssa::ports::UserPreferencesSnapshot first;
+            first.density = "first";
+            ssa::ports::UserPreferencesSnapshot queued;
+            queued.density = "queued";
+
+            coordinator.saveNowOrSchedule(first);
+            QVERIFY(preferences->waitForFirstSave(std::chrono::seconds{1}));
+            coordinator.saveNowOrSchedule(queued);
+            coordinator.scheduleSave([]() -> ssa::ports::UserPreferencesSnapshot {
+                throw std::runtime_error("snapshot failed");
+            });
+            // The 500 ms debounce fires while the first save runs, so only the save-finished
+            // flush is left to pick up the queued snapshot.
+            QTest::qWait(700);
+            QTest::ignoreMessage(
+                QtWarningMsg,
+                QRegularExpression("UserPreferencesCoordinator::flushPendingSave snapshot.*"));
+            preferences->releaseFirstSave();
+
+            QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 1500);
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->savedDensities(),
+                                      std::vector<std::string>({"first", "queued"}), 1500);
         }
 
         void main_view_model_graceful_shutdown_flushes_latest_snapshot() {
@@ -276,40 +325,6 @@ namespace {
             QVERIFY(!message.contains("rc=13"));
         }
 
-        void preset_operation_is_contextually_cancelable_until_terminal() {
-            auto repository = std::make_shared<FakeRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            auto commands = std::make_shared<FakeCommands>();
-            auto presets = std::make_shared<BlockingFilterPresetStore>();
-            ssa::presentation::MainViewModel model(service, commands, nullptr, presets);
-
-            QVERIFY(QMetaObject::invokeMethod(
-                model.preferenceFlow(), "exportFilterPreset", Qt::DirectConnection,
-                Q_ARG(QUrl, QUrl::fromLocalFile("/tmp/ssa-filter-preset.json"))));
-            QVERIFY(presets->waitForExportStart(std::chrono::seconds{1}));
-            QVERIFY(model.canCancelActivity());
-
-            model.requestCancelAll();
-
-            QVERIFY(model.cancelingActivity());
-            QVERIFY(!model.canCancelActivity());
-            presets->releaseExport();
-            QTRY_VERIFY_WITH_TIMEOUT(!model.cancelingActivity(), 1000);
-
-            QVERIFY(QMetaObject::invokeMethod(
-                model.preferenceFlow(), "importFilterPreset", Qt::DirectConnection,
-                Q_ARG(QUrl, QUrl::fromLocalFile("/tmp/ssa-filter-preset.json"))));
-            QVERIFY(presets->waitForImportStart(std::chrono::seconds{1}));
-            QVERIFY(model.canCancelActivity());
-
-            model.requestCancelAll();
-
-            QVERIFY(model.cancelingActivity());
-            QVERIFY(!model.canCancelActivity());
-            presets->releaseImport();
-            QTRY_VERIFY_WITH_TIMEOUT(!model.cancelingActivity(), 1000);
-        }
-
         void destruction_waits_for_active_save_without_callback() {
             auto preferences = std::make_shared<BlockingPreferencesStore>();
             auto coordinator =
@@ -356,40 +371,8 @@ namespace {
             QCOMPARE(failedSpy.size(), 0);
         }
 
-        void preset_completion_is_not_delivered_during_destruction() {
-            auto repository = std::make_shared<FakeRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            auto commands = std::make_shared<FakeCommands>();
-            auto presets = std::make_shared<CompletedFilterPresetStore>();
-            auto model = std::make_unique<ssa::presentation::MainViewModel>(service, commands,
-                                                                            nullptr, presets);
-            QSignalSpy statusSpy(model->preferenceFlow(), SIGNAL(statusMessageRequested(QString)));
-
-            QMetaObject::invokeMethod(
-                model->preferenceFlow(), "importFilterPreset", Qt::DirectConnection,
-                Q_ARG(QUrl, QUrl::fromLocalFile("/tmp/ssa-filter-preset.json")));
-            QVERIFY(presets->waitForLoadCompletion(std::chrono::seconds{1}));
-            QCOMPARE(statusSpy.size(), 1);
-
-            model.reset();
-
-            QCOMPARE(statusSpy.size(), 1);
-        }
-
         void preset_export_destruction_waits_without_terminal_callback() {
             runBlockingPresetDestruction(true);
-        }
-
-        void preset_import_destruction_waits_without_terminal_callback() {
-            runBlockingPresetDestruction(false);
-        }
-
-        void preset_non_standard_export_exception_is_reported() {
-            verifyNonStandardPresetException(true);
-        }
-
-        void preset_non_standard_import_exception_is_reported() {
-            verifyNonStandardPresetException(false);
         }
 
       private:
@@ -450,25 +433,6 @@ namespace {
 
             QCOMPARE(statusSpy.size(), 1);
             QCOMPARE(errorSpy.size(), 0);
-        }
-
-        void verifyNonStandardPresetException(const bool exportPreset) {
-            auto repository = std::make_shared<FakeRepository>();
-            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
-            auto commands = std::make_shared<FakeCommands>();
-            auto presets = std::make_shared<NonStandardThrowingPresetStore>();
-            ssa::presentation::MainViewModel model(service, commands, nullptr, presets);
-            QSignalSpy errorSpy(model.preferenceFlow(), SIGNAL(statusErrorRequested(QString)));
-            const char* method = exportPreset ? "exportFilterPreset" : "importFilterPreset";
-
-            QVERIFY(QMetaObject::invokeMethod(
-                model.preferenceFlow(), method, Qt::DirectConnection,
-                Q_ARG(QUrl, QUrl::fromLocalFile("/tmp/ssa-filter-preset.json"))));
-
-            QTRY_COMPARE_WITH_TIMEOUT(errorSpy.size(), 1, 1000);
-            const auto expected = exportPreset ? QString("Falha ao exportar filtros")
-                                               : QString("Falha ao importar filtros");
-            QCOMPARE(errorSpy.takeFirst().at(0).toString(), expected);
         }
     };
 

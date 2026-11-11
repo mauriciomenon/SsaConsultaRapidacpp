@@ -14,9 +14,11 @@
 #include "infra/sqlite/SqliteActivityAnalyticsInitializer.h"
 #include "infra/sqlite/SqliteDatabaseValidator.h"
 #include "infra/sqlite/SqliteDerivadasPort.h"
+#include "infra/sqlite/SqliteFrozenSearchPort.h"
 #include "infra/sqlite/SqliteMaintenancePort.h"
 #include "infra/sqlite/SqliteSsaAnalyticsPort.h"
 #include "infra/sqlite/SqliteSsaRepository.h"
+#include "infra/sqlite/SqliteSsaTimelinePort.h"
 #include "platform/DesktopApplicationLauncher.h"
 #include "platform/DesktopExternalCommandPort.h"
 #include "platform/ExclusiveFilePublisher.h"
@@ -25,6 +27,7 @@
 #include "qt/FilesystemPath.h"
 #include "query/SsaQueryService.h"
 
+#include <QCoreApplication>
 #include <QDate>
 #include <QDebug>
 #include <QUrl>
@@ -96,10 +99,13 @@ namespace ssa::app::desktop {
             commandPaths.inputFolder = paths.inputFolderPath();
             commandPaths.processedFolder = paths.processedFolderPath();
             commandPaths.redundantFolder = paths.redundantFolderPath();
-            commandPaths.installationGuide = paths.installationGuidePath();
+            commandPaths.installationGuide = paths.installationGuidePath(
+                ssa::qt::toFileSystemPath(QCoreApplication::applicationDirPath()));
+            // The guide folder holds documents only, so opening it never reaches an executable.
             return std::make_shared<ssa::platform::DesktopExternalCommandPort>(
                 QUrl{options.samBaseUrl}, commandPaths,
-                std::vector<std::filesystem::path>{paths.projectRootPath()});
+                std::vector<std::filesystem::path>{paths.projectRootPath(),
+                                                   commandPaths.installationGuide.parent_path()});
         }
 
     } // namespace
@@ -124,7 +130,10 @@ namespace ssa::app::desktop {
             std::make_shared<ssa::platform::DesktopApplicationLauncher>(options);
         const auto dataSetupPort = std::make_shared<ssa::infra::importing::DataSetupPort>(
             ssa::platform::publishFileExclusively);
-        const bool hasDatabase = std::filesystem::is_regular_file(databasePath(options));
+        // An empty file (a failed first write) or one that is not SQLite is no database, so the
+        // setup opens instead of a window that fails on every query (P96 item 3).
+        const bool hasDatabase = std::filesystem::is_regular_file(databasePath(options)) &&
+                                 ssa::infra::importing::hasSqliteHeader(databasePath(options));
         std::shared_ptr<const ssa::application::ActivityAnalyticsService> analyticsService;
         ssa::diagnostics::traceStartupEvent("analytics_start", "thread=gui");
         try {
@@ -137,11 +146,22 @@ namespace ssa::app::desktop {
             ssa::diagnostics::traceStartupEvent("analytics_end", "thread=gui outcome=unavailable");
             qWarning() << "Activity analytics unavailable: unknown initialization error";
         }
+        // A work folder that cannot be created (read-only --project-root) only disables frozen
+        // tabs; SearchTabsViewModel treats a null port as "freezing unavailable".
+        std::shared_ptr<ssa::infra::sqlite::SqliteFrozenSearchPort> frozenSearchPort;
+        try {
+            frozenSearchPort = std::make_shared<ssa::infra::sqlite::SqliteFrozenSearchPort>(
+                databasePath(options), browseService, paths.projectRootPath() / "tmp");
+        } catch (const std::exception& exception) {
+            qWarning() << "Frozen search tabs unavailable:" << exception.what();
+        }
 
         return std::make_unique<ssa::presentation::MainViewModel>(
             browseService, commands, preferences, filterPresets, workflows, databaseValidator,
             applicationLauncher, queryService, nullptr, analyticsService, dataSetupPort,
-            ssa::platform::StartupOptions::defaultUserDataRoot(), hasDatabase);
+            ssa::platform::StartupOptions::defaultUserDataRoot(), hasDatabase,
+            std::move(frozenSearchPort),
+            std::make_shared<ssa::infra::sqlite::SqliteSsaTimelinePort>(databasePath(options)));
     }
 
 } // namespace ssa::app::desktop

@@ -104,8 +104,10 @@ if ($qtBinPath -and (Test-Path $qtBinPath)) {
 }
 
 try {
+    # P114: Windows argv rules: backslashes before a quote, or before the closing quote, are
+    # doubled; otherwise 'C:\dir\' would escape the closing quote and swallow the next argument.
     $quotedArgs = $argsList | ForEach-Object {
-        '"' + $_.Replace('"', '\"') + '"'
+        '"' + (($_ -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"'
     }
     $process = Start-Process -FilePath $executable -ArgumentList $quotedArgs `
         -NoNewWindow -PassThru -Wait

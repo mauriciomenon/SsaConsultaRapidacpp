@@ -4,16 +4,25 @@
 #include "infra/import/ImportFileStager.h"
 #include "infra/import/SamSpreadsheetAdapter.h"
 #include "infra/import/SsaImportConflictResolver.h"
+#include "infra/sqlite/SqliteSearchIndex.h"
 #include "infra/sqlite/SqliteSsaImportWriter.h"
 #include "ports/IWorkflowPorts.h"
 
 #include <cstddef>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace ssa::infra::importing {
+
+    // Stable per database file, whatever path spelling opens it (a symlinked folder included):
+    // tags its staging copies so the cleanup of another database sharing the input folder
+    // keeps the copies this database's journal still has to move.
+    [[nodiscard]] std::string stagingOwnerFor(const std::filesystem::path& databasePath);
 
     class SpreadsheetImportWorkflowPort final : public ports::IImportWorkflowPort,
                                                 public ports::ISamImportPort {
@@ -24,6 +33,7 @@ namespace ssa::infra::importing {
             std::shared_ptr<SynchronizationSemaphore> writerBusyEntered;
             std::shared_ptr<SynchronizationSemaphore> snapshotLocked;
             FileCopyFirstChunkWrittenHook afterFirstChunkWritten;
+            std::function<void()> afterFirstSourceChunkRead;
         };
 
         SpreadsheetImportWorkflowPort(std::filesystem::path inputFolder,
@@ -48,14 +58,15 @@ namespace ssa::infra::importing {
             std::size_t totalFiles = 0;
             std::size_t batchIndex = 0;
             bool rescan = false;
+            std::unordered_set<std::string>* reportedNewSamSectors = nullptr;
         };
 
-        [[nodiscard]] ports::WorkflowResult
-        importDiscoveredFiles(const ImportStagingResult& files, bool replaceAll,
-                              const std::stop_token& stopToken,
-                              const ports::ImportExecutionOptions& execution,
-                              const std::vector<ports::SamArtifact>* samArtifacts = nullptr,
-                              const ProgressContext* progress = nullptr) const;
+        [[nodiscard]] ports::WorkflowResult importDiscoveredFiles(
+            const ImportStagingResult& files, bool replaceAll, const std::stop_token& stopToken,
+            const ports::ImportExecutionOptions& execution,
+            const std::vector<ports::SamArtifact>* samArtifacts = nullptr,
+            const ProgressContext* progress = nullptr,
+            std::unordered_map<std::string, std::size_t>* winningSources = nullptr) const;
         [[nodiscard]] ports::WorkflowResult
         importExternalFilesBatch(const ports::ImportExternalFilesRequest& request,
                                  const std::stop_token& stopToken,
@@ -81,9 +92,9 @@ namespace ssa::infra::importing {
         std::string importLockPathDiagnostic_;
         ImportFileStager stager_;
         ImportFileConsolidator consolidator_;
-        SsaImportConflictResolver conflictResolver_;
         SynchronizationSignals synchronization_;
         sqlite::SqliteSsaImportWriter writer_;
+        mutable sqlite::SqliteSearchIndex searchIndex_;
     };
 
 } // namespace ssa::infra::importing

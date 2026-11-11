@@ -35,7 +35,7 @@ else()
   message(FATAL_ERROR "unsupported smoke MODE '${MODE}'")
 endif()
 
-set(QT_ENVIRONMENT QT_QPA_PLATFORM=offscreen QT_QUICK_CONTROLS_STYLE=Basic)
+set(QT_ENVIRONMENT QT_QPA_PLATFORM=offscreen QT_QUICK_CONTROLS_STYLE=Fusion)
 if(WIN32)
   list(APPEND QT_ENVIRONMENT "QT_QPA_FONTDIR=$ENV{WINDIR}/Fonts")
 endif()
@@ -45,7 +45,8 @@ execute_process(
   RESULT_VARIABLE result
   OUTPUT_VARIABLE output
   ERROR_VARIABLE error
-  TIMEOUT 12)
+  # Only bounds a hang: with every core busy the window needs more than the former 12 s.
+  TIMEOUT 60)
 
 set(COMBINED "${output}${error}")
 set(LOG_FILE "${WORK_DIR}/root/config/logs/ssa.log")

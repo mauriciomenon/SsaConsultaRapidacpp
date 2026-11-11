@@ -1,0 +1,317 @@
+# Lista de controle - PR #10 / MR !1 e proximo branch (2026-11-04)
+
+Fonte unica do que foi verificado, do que ficou de fora e do que o dono pediu. Status:
+FEITO (commit + evidencia) | PARCIAL | ABERTO | DONO (decisao) | PROXIMO-BRANCH.
+Plano de execucao detalhado da correcao do PR: `docs/plans/2026-11-04-pr10-correction-plan.md`.
+
+## A. Entregue no branch `rev` (verificado)
+
+| Item | Commit | Evidencia |
+|---|---|---|
+| Divisoes pelo Relatorio de Membros de Setores (20 prefixos) | 6ebb192 | analises 110/110 |
+| Presets da analise customizada so preenchem | 6011c3a | janela de analises 53/53 direto |
+| Projecao de analises v2 (solicitante no setor emissor) | 431d2fa, 997ae12 | copia do banco real 79-82 -> 20; janela de alerta preservada |
+| Etiquetas de grafico so quando cabem | 43bfec9, 76d978e | PNGs antes/depois; teste de limite |
+| P47 significado das siglas de situacao | 6bec831, 76d978e, fbf6a8e | QtTest; teclado e leitor de tela nos botoes e na celula |
+| P46 aviso de setor fora do cadastro SAM | 79925ad | import 424/424 |
+| P31 log de linha descartada em toda aba | 5c462b7 | import 424/424 |
+| C1 Configurar dados aceita aviso informativo (IEE5) | fbf6a8e | Catch2 setup IEE5 e setup com perda real |
+| Q10 valor de log truncado | fbf6a8e | Catch2 1 MiB |
+| CI1 comparacao signed/unsigned em SourceFileCapture | fbf6a8e | clang exit 1 -> 0 |
+| SearchTabs: starvation do pool global | fbf6a8e | 50 execucoes 15/15 |
+| Macro "SSAs para baixar" = Python DEC-02 (mae aberta, SAD incluida, todas as filhas encerradas, filhas avaliadas na tabela inteira) | fbf6a8e | 8 cenarios novos; 3 assercoes antigas atualizadas com aprovacao do dono |
+| Layout do card de macro (altura da linha, combo dentro do card) | fbf6a8e | QML 1180/1330/1580 px |
+| T1/T2 celula acessivel; largura da etiqueta medida pelo canvas | fbf6a8e | QML 31/31 |
+| P49 processo ficava sem janela apos fechar | fbf6a8e | dump real: thread principal em `exec` sem janela; `Qt.quit` no close aceito |
+| Timeout do teste help/about 60 -> 180 s (objetivo: pegar travamento) | este commit | teste leva ~70 s nesta maquina |
+| AGENTS.md: regras para agentes delegados; CodeQL/Semgrep sob demanda | bcd8903, 580388e | - |
+| Suite completa no commit fbf6a8e | - | 895/896 (help/about por tempo, agora 180 s) |
+
+## B. Verificado e NAO corrigido ainda (corrigir neste PR ou registrar motivo)
+
+Origem: R = `.clawness/work/codex_deep_review.md`; F = `docs/local/architecture/codebase-deep-dive.md`;
+PR = comentarios do GitHub PR #10. Linhas exatas no plano de correcao.
+
+REVERIFICACAO 2026-11-07 (HEAD `bc71d7f`, tres leituras de codigo independentes; nada executado): todos os itens
+abaixo marcados ABERTO continuam PRESENTES, exceto os tres marcados FEITO. Os itens agora tem linha propria na
+fila de `RECOVERY_BACKLOG.md`: R12 = P63; R2/qodo 1 = P64; R10 = P65; R3 = P66; R1 = P67; R13/R14 = P68; R18 = P69;
+R6/R17 = P70; R11/R15/R16/qodo 7/qodo 9 = P71; F3/F4/F5-F8/cubic SqliteDerivadasSync/DerivationGraph = P72; R7/R8/D4,
+AppSpinBox, SsaTable, Limpar filtros, R5, cubic DetailsViewModel = P73; rollback do pacote = P76; testes faltando = P81;
+itens DONO = P82. Refutados: qodo 2-6 qmllint (todo QML de producao esta em `QML_FILES`); cubic AppComboBox.qml:148
+(corrigido em `d646dcd`, antes da revisao). `qmlformat --check`: nenhuma chamada no repositorio (vem de ferramenta
+externa). Nao lido: estado do PR #10 e dos comentarios (token do `gh` invalido).
+
+| ID | Sev. | Resumo | Status |
+|---|---|---|---|
+| R9 / F1 | alta | cancelar + invalidar + reload deixa `loading=true`; pedido durante Canceling e descartado | FEITO `b82904f` (terminal publicado; teste `page_query_cancel_then_invalidate_still_publishes_one_terminal`). O pedido durante Canceling continua descartado por contrato (P73 g); estado anterior, mantido: ABERTO |
+| R12 | alta | duplicata removida por caminho apos troca do arquivo pode apagar planilha nova | ABERTO |
+| R2 / qodo 1 / greptile | alta | rescan publica sidecar de analises antes do banco; cancelamento diverge | ABERTO |
+| R10 | alta | importacao > 64 arquivos pode desativar derivadas aceitas | ABERTO |
+| R3 | alta | migracao v2 depende de CLI ou GUI abrir primeiro | ABERTO |
+| R1 | alta | referencia aceita torna o banco nao importavel | ABERTO |
+| R13 / R14 | alta | closure do grafo explode; verificacao no-op sem stop token | ABERTO |
+| R18 | alta | shared strings XLSX sem limite de memoria expandida | ABERTO |
+| R4 / R5 | media | encerramento e tempo de vida das pesquisas em aba | R4 FEITO `b82904f` (`closeAll` nao espera; teste `close_all_returns_while_a_capture_is_still_running`); R5 ABERTO (P73 e); estado anterior de R4/R5, mantido: ABERTO |
+| R6 | media | veto de workbook diverge do Python | ABERTO |
+| R11 | media | igualdade Unicode (casefold) difere entre caminhos | ABERTO |
+| R15 | media | `.db` e `.sqlite` de mesmo nome compartilham sidecar | ABERTO |
+| R16 | media | avisos ligados ao arquivo pelo nome e nao pelo caminho | ABERTO |
+| R17 | media | fallback de data troca prioridade entre fontes | ABERTO |
+| R7 / R8 / D4 | baixa | Copiar/Exportar desabilitados durante a importacao; log | ABERTO |
+| F2 | media | fallback de `qtd_derivadas` 61-66 ms por consulta | DONO |
+| F3 | media | tabela sem `derivada_de` gera SQL invalido | ABERTO |
+| F4 | media | commit unico da importacao vs busy_timeout 3 s | ABERTO (medir) |
+| F5-F8 | baixa | erro em ingles no SqliteConnection; NULL vs vazio; diagnostico de bind; coluna duplicada | ABERTO |
+| qodo 7 | media | pasta compartilhada pode redirecionar escrita do sidecar | ABERTO |
+| qodo 9 | media | abrir analises exige escrita na pasta do banco | ABERTO |
+| qodo 2-6 | media | qmllint de QML novos; build macOS; release.yml caminho Windows; token de status em relatorio | ABERTO (conferir) |
+| qodo 8 / cubic release.yml:318 | media | job Arch removido do release | DONO |
+| cubic DetailsViewModel.cpp:456 | media | reselecionar SSA deixa `currentRelationIndex_` incoerente | ABERTO |
+| cubic SqliteDerivadasSync.h:38/43 | media | checagem so por contagem perde troca de aresta; progresso 0 | ABERTO |
+| cubic DerivationGraph.h:93 | media | prioridade por par e nao por campo | ABERTO |
+| cubic DesktopMainViewModelFactory.cpp:150 | media | porta de pesquisa em aba sem guarda de pasta temporaria | FEITO `826cbe4` (pasta em `<raiz>/tmp`, recriada antes de cada captura, trava por instancia); estado anterior, mantido: ABERTO |
+| Copilot AppSpinBox.qml:19 | media | binding de value nao reinstalado | ABERTO |
+| cubic SsaTable.qml:409 | baixa | resize esconde a linha atual sem rolar | ABERTO |
+| cubic AppComboBox.qml:148 / SearchAndPager.qml:186 | baixa | popup abaixo em espaco minimo; "Limpar filtros" bloqueado com preferencias | ABERTO |
+| cubic tools/mem_stress.cpp:219, app/cli/main.cpp:19 | baixa | warmup 1 ignorado; --check-fts5 ignora erro de escrita | ABERTO |
+| cubic "dados sensiveis em log" (8 arquivos) | - | caminhos completos e valores de celula no log | DONO (politica de log) |
+| cubic testes faltando (BrowseQueryState, BrowseRequestCoordinator, SqliteMaintenancePort, SqlPredicateBuilder, SqliteDatabaseBackup, SqliteDatabaseValidator, AnalyticsWindow, tooltips) | - | so testes | ABERTO |
+| Catalogo AIP/ASI (SamSpreadsheetAdapter) vs ALE/ASL (ColumnCatalog) | - | contrato C-06 | DONO |
+| CodeQL local: 75 observacoes de qualidade, 0 high/critical real; extrator falhou em 57/462 | - | `.clawness/work/codex_round2_report.md` secao 7 | ABERTO (triagem por arquivo) |
+| CI: Analysis, CodeQL remoto, Codacy, DeepSource, Devin Review, Flawfinder vermelhos | - | servicos externos / configuracao | ABERTO (conferir) |
+| Corte no topo dos rotulos da 1a linha dos filtros avancados (captura 2026-11-04 112358) | - | nao reproduzido | ABERTO |
+| Rollback do pacote apaga `final\` sem promover o novo (`scripts/lib/package_common.ps1:250`) | alta | autorizado; Pester | ABERTO |
+| Acelerar `ssa_qml_help_about_tests` (~70 s) e advanced_popup (P44) | - | - | ABERTO |
+
+## P49 - prioridade 1 para 2026-11-05 (cedo)
+
+- 839a832: app sai quando a janela principal deixa de ser visivel + watchdog de 20 s apos
+  aboutToQuit. Validado so o fechamento normal (1 s, exit 0).
+- Falta: reproduzir o caminho do dono (que janelas estavam abertas); teste automatico que abre
+  janela secundaria (importacao, analises, detalhes), fecha a principal e exige saida do processo;
+  repetir com importacao/consulta em andamento; teste do watchdog; conferir CloseMainWindow do
+  pacote instalado (wrapper NSIS). Dumps: `%TEMP%\ssa_p49.dmp`.
+- Revisao de qualidade: por que dois fixes foram necessarios e nenhum teste pegou (lacuna de
+  teste de ciclo de vida do processo).
+- 2026-11-05 CAUSA RAIZ (reproduzida no app dev com copia do banco real: importar, fechar ->
+  processo vivo sem janela por 40 s): `QEvent::Quit` do Qt 6.11.2 chama close() em toda
+  janela com handle e aborta se uma recusar; o relatorio da importacao
+  (`WorkflowProgressDialog.qml:203`, desde b27e355 em 2026-11-02) sempre recusa. O `Qt.quit()`
+  do Main.qml era cancelado. Corrigido: `Qt.exit(0)` apos o shutdown, `QQmlEngine::exit` ligado
+  no main.cpp, remendo visibleChanged de 839a832 removido, watchdog armado antes de tudo,
+  substituicao de banco passa pelo shutdown (antes `quit`). Achados Codex 1-3 corrigidos
+  (cancel+invalidate emite terminal; hasActiveOperations sem `loading`; `closeAll()` sem
+  espera no shutdown, `clear()` mantem a espera na troca de banco). Testes novos provados
+  vermelhos sem o fix; app real sai com codigo 0 no mesmo roteiro. Falta: dono confirmar no
+  pacote.
+- Revisao Codex em e9cfa7e (leitura, sem reproducao ainda):
+  1. ALTA `PageQueryCoordinator.cpp:318/382`: cancel + `invalidateTotalRowsAll` + reload durante
+     Canceling -> worker antigo termina com geracao obsoleta -> so volta a Idle, sem sinal
+     terminal -> `loading=true` para sempre -> `hasActiveOperations` impede o fechamento.
+     Caller real: fim da importacao (`MainViewModel.cpp:151`). Manter o contrato do teste
+     `page_query_cancel_is_terminal_and_blocks_new_work` (recusar trabalho durante Canceling).
+  2. ALTA `main.cpp:148`: o watchdog e conectado depois de `loadMainWindow`; o
+     `aboutToQuit -> thread->wait()` de `PageQueryCoordinator.cpp:253` (DirectConnection,
+     registrado antes) pode bloquear a thread principal e o watchdog nunca nasce. Armar o
+     watchdog antes de carregar o QML e cobrir a emissao de aboutToQuit.
+  3. MEDIA `MainViewModel.cpp:309` + `SearchTabsViewModel.cpp:169`: `tabs_.clear()` espera a
+     captura (`waitForFinished`) na thread da GUI antes de ligar os timers de fechamento/forcar
+     saida; captura lenta congela a janela. Cancelar e acompanhar de forma assincrona.
+  - Lacuna: teste de geometria do "+" so verifica a soma 44 px; provar 8 / 32 / 4 separados.
+
+## Novos itens 2026-11-04 noite
+
+- REGRESSAO (pacote e9cfa7e): "Abrir pesquisa atual em nova aba" nao faz nada (relato do dono),
+  nem pelo botao "+" nem pelo menu Arquivo (confirmado pelo dono: os dois falham, logo a causa e comum aos dois e nao o botao). O QtTest do botao passou com dados de teste: reproduzir
+  no exe do pacote com o banco real, ver o log, comparar com 8a36ff1 (funcionava) e com os
+  commits fbf6a8e (SearchTabs pool) e e372a3a (botao "+"); teste que falha antes do fix.
+  - 2026-11-05 evidencia real no log (`%USERPROFILE%\.ssaconsultarapida\config\logs\ssa.log`
+    linhas 2136-2140, 23:31-23:32): `Frozen search capture failed: cannot open sqlite database:
+    unable to open database file` (5 tentativas). O erro vem de `SqliteFrozenSearchPort::capture`;
+    nao e o botao, nem o menu, nem fbf6a8e/e372a3a (SearchTabsViewModel e o port nao mudaram
+    desde aabc7ad). O banco de origem e o mesmo das consultas que funcionavam; suspeito: a pasta
+    `%TEMP%\ssa-frozen-<pid>-*`, criada uma vez na partida, sumiu durante a sessao longa.
+    A instancia atual (pacote 7343ba1, 09:14) capturou com sucesso as 09:18 (arquivo de 100 MB).
+    A mensagem de erro nao traz o caminho nem o errno: impossivel saber qual arquivo falhou.
+  - Causa confirmada (dono limpou `%TEMP%` com o app aberto) e reproduzida por teste novo com a
+    mesma mensagem. Corrigido: pasta de trabalho em `<raiz do projeto>/tmp` (gitignored),
+    recriada antes de cada captura, trava QLockFile por instancia (so dono morto libera; nunca
+    por idade), orfas de crash removidas na partida sem seguir symlink; erro de abertura do
+    SQLite traz o caminho. Testes 398-400 (400 provado por mutacao). Codex aprovou na rodada 3.
+    Falta: o dono confirmar no pacote. Orfas antigas em `%TEMP%\ssa-frozen-*` apagar a mao.
+
+- AUDITORIA DA IMPORTACAO 2026-11-05 (sem go para codigo). Extrator independente (C#, nao o
+  leitor do app) sobre 1.854 planilhas processadas x copia do banco real:
+  - Perda 1 (congelamento terminal, `SsaImportPolicy.cpp:1313/1382`, Python
+    `database_upsert_logic.py:1412` "decisao 2026-10-30"): STE/SCA no banco nao recebe nem
+    campo vazio. Perdidos (SSAs com valor em planilha e vazio no banco): semana_executada 66.348,
+    execucao_parcial 66.255, prazo 66.157, tempos executados ~59-66 mil, desvio 11.656,
+    atividade especial (executado/concluido) 734 de 1.558, tempos/prazos planejados 1-5 mil.
+  - Perda 2 (planilha mais antiga descartada inteira, `SsaImportPolicy.cpp:1317`): 926 SES
+    sem semana executada; resultado depende da ordem de importacao.
+  - Vazio nunca apaga (`SsaImportPolicy.cpp:1340/1373`); eventos nunca sao apagados
+    (`SqliteSsaEventRecordWriter.cpp:122-181`).
+  - Colisoes de conceito no mapeamento: justificativa (APR x desvio), num_reprogramacoes
+    (Executadas x Reprogramacoes), numero_desvios (contagem x registro), Desde/Ate por ordem
+    (significado muda por familia), "Prazo Limite" -> status_execucao_prazo.
+  - `SqliteDerivadasPort.cpp:329` grava derivada_de = NULL (altera dado original).
+  - Nao verificado: valor que a planilha mais nova esvazia de proposito (fica velho no banco);
+    500 diferencas de semana_programada (planilha vencedora fora de processadas).
+  - Rodada 2 (mesmo dia): ordem PROVADA pela CLI real (5.809 SSAs diferentes com 2 planilhas;
+    3 resultados distintos), valores velhos medidos, eventos completos por rotulo, colisoes
+    medidas, Codex 5 criticos/14 altos. Detalhe e numeros: `.clawness/work/import-audit-2026-11-05/RESULTS.md`
+    e `codex-audit.md` (fora do Git, no clone Windows).
+- GRAVIDADE (2026-11-05, CRITICA, C++ e Python): a importacao PERDE dado real e o banco DEPENDE
+  DA ORDEM de importacao. Medido no banco real: ~66 mil SSAs sem semana executada, execucao
+  parcial, prazo e tempos executados que existem nas planilhas; 11.656 sem desvio; 734 de 1.558
+  datas exatas de execucao (atividade especial) perdidas; 926 SES perdidas por planilha antiga
+  descartada. As mesmas 2 planilhas reais em ordens diferentes dao 5.809 SSAs diferentes (C++ e
+  Python medidos, numeros iguais). Colunas com dois significados (justificativa, numero_desvios,
+  num_reprogramacoes, Desde/Ate). Os relatorios/graficos que usam esses campos estao errados.
+  Plano: `docs/plans/2026-11-05-import-correction-plan.md` (fatias 1-6). Evidencia:
+  `.clawness/work/import-audit-2026-11-05/RESULTS.md` (clone Windows, fora do Git).
+- FATIA 1 (2026-11-05): implementada no working tree, SEM COMMIT (dono). Tabelas
+  `ssa_source_values`/`ssa_source_files` guardam cada valor de cada planilha aceita como chegou,
+  com origem (SHA-256 do conteudo, aba, linha), primeira e ultima ocorrencia; resultado identico em
+  qualquer ordem/lote/repeticao/rescan (provado com as 2 planilhas reais: 534.920 linhas iguais
+  byte a byte nas 3 ordens). `ssa_table` ainda NAO muda (fatia 4). Suite 913/913, 14 testes novos.
+  Corrigido durante a fatia (revisao Codex e suite):
+  - o SHA-256 era lido do disco depois do parse (podia nao ser o arquivo analisado e quebrava o
+    adiamento de arquivo travado): agora vem dos bytes que o leitor analisou (XlsxPackage);
+  - celula fora do cabecalho com so espacos era descartada: agora so a vazia e ignorada;
+  - `std::max` sem parenteses (macro do Windows);
+  - copia desnecessaria de texto por celula (72 milhoes de celulas na releitura);
+  - montador de SQL com concatenacoes trocado por SQL literal (clang-tidy);
+  - testes fortalecidos: ocorrencia cruzada (MIN/MAX por campo seria pego), mesmo nome com
+    conteudo diferente, rollback que exige o conteudo anterior intacto, planilha em pedacos, o
+    mesmo "Desde" em familias diferentes (cabecalho repetido fica sem coluna do app: o app o
+    mapeia pela posicao, com significado errado).
+  - H13 (manter chaves de valores_originais fora do catalogo C++) DESFEITO: o teste existente
+    "SSA merge keeps originals ... removes stale keys" exige apagar. DECISAO DO DONO.
+- RECRIACAO DO BANCO (2026-11-06, ainda NAO instalada): releitura das 2.076 planilhas de
+  `~/.ssaconsultarapida/docs_entrada` com o build Release: 26 min, pico 3,5 GB, banco de 1,7 GB,
+  `quick_check ok`, mesmas 102.017 SSAs; guardada em `~/.ssaconsultarapida/data/novo-banco-2026-11-06/`. STE com
+  semana executada: 22.298/90.173 (25%) -> 88.644/90.166 (98%); SES 1.194/2.128 -> 2.120/2.128. Medicoes
+  anteriores de tempo (100 min ou mais) eram do build Debug do preset `dev` (R2). O dono disse que 26 min e
+  inaceitavel perto da velocidade antiga, mas que os defeitos graves vem primeiro. 32 SSAs mudam de situacao
+  por dependerem de arquivos que nao existem nas pastas; o dono mandou ignorar isso (so teste) e reler com
+  todas as planilhas das 3 pastas (copiadas para `.clawness/work/sheets/`, no gitignore). Limite de XML do
+  leitor: 96 MB -> 200 MB (decisao do dono) em andamento. L1 medido: 914 SSAs (0,9%) com empate de
+  arquivos; corrigido para importacao em lotes (f37de10, 084efd1).
+- FATIA 5 (2026-11-06, COMMITADA daead4e): a macro/relatorio Executadas contam execucao so por
+  `semana_executada` (sem COALESCE com programada/cadastro); 4 testes que fixavam o fallback foram trocados.
+  Falta a contagem visivel de STE/SES sem semana executada (decisao de tela).
+- DATA DO ARQUIVO (2026-11-06, medido nos 2.076 xlsx reais; decisao: manter a ordem do codigo, nome >
+  data de modificacao > data de criacao): o nome tem data e hora em 2.076/2.076. Contra o nome, a
+  modificacao bate em ate 2 min em 84% (os outros 14-16% sao sempre POSTERIORES: abertura e gravacao
+  acidental) e a criacao em 0% (todos os arquivos sao copias; criacao posterior a modificacao em
+  2.076/2.076; mediana 154 dias). `docProps/core.xml` interno traz sempre 05/02/2020 e 27/03/2023
+  (data fixa do modelo do SAM): inutil. Ideia nao adotada: usar a mais antiga entre criacao e
+  modificacao quando o nome nao tiver data; so mexe em arquivos sem data no nome (nenhum hoje) e
+  exigiria trocar testes que fixam a ordem; reavaliar se aparecerem arquivos sem data no nome.
+- FATIA 4 (2026-11-06, COMMITADA LOCALMENTE, sem push: 0735020 4A, bad9064 4B, 3491b2e correcoes da
+  revisao do Codex, cd54f17 4C). Regra por campo no lote (`SsaImportGroup`) e na gravacao
+  (`SsaRankedMerge`, coluna `campos_rank` de metadata interna): STE/SCA nunca reabre (situacao) mas todos
+  os outros campos seguem a observacao mais nova que os tem; vazio nunca apaga; grafia original de celula
+  vazia segue o dono mais novo. Spec: `2026-11-06-slice4-patch.md` (rev. 3 + 6.1; 3 revisoes do Codex
+  rejeitaram a spec, a implementacao foi revisada e corrigida). Decisoes do dono: D8 (trocar testes que
+  fixavam o congelamento), D9, D10, D12, D13 (REVISADA: rank ausente ou desatualizado = uma observacao;
+  so rank danificado recusa), D14. Prova com dado real: as 2 planilhas de 01-07-2026 em tres ordens, 21.252
+  SSAs, ZERO diferencas em colunas de negocio, `campos_rank` e `valores_originais` (antes: 5.809).
+  Testes trocados com autorizacao (D8): SsaImportGroupTests 152 e 186; SpreadsheetImportWorkflowPortTests
+  "never overwrites a terminal row", "warns about an open row newer than a stored terminal row",
+  "selection above 64 files is imported oldest file first". LIMITES: L1 (empate total de precedencia entre
+  arquivos distintos com conteudo diferente em lotes diferentes); o Python conta `campos_rank` no desempate
+  (D14); fatia 5 (macro) e 6 (auditoria completa) nao feitas; banco operacional so muda com rescan completo.
+- FATIA 2A (2026-11-06, COMMITADA 3bffb9a junto com a fatia 1):
+  `ssa_source_values.column_key` ganha `justificativa_sem_apr` e `tempo_{disponivel,excedido,total}
+  _{desde,ate}` (`SsaSpreadsheetHeaderCatalog::sourceColumnKey`, chamada em `captureSourceRow`);
+  contrato `sqlite-schema.md` atualizado. 4 testes novos (2 vermelhos antes: 2/36 e 5/51
+  verificacoes; 2 de caracterizacao). Validado: `ctest -L import` 447/447; suite completa 916/917 +
+  5 skipped, a falha e 901 `ssa_qml_advanced_popup_tests` por TIMEOUT 30 s (o exe direto sai com
+  codigo 0 em ~30 s; cronico na arvore dev; nao liga `ssa_infra`); clang-format, clang-tidy,
+  cppcheck nativo, semgrep, gitleaks, detect-secrets, trufflehog limpos. O hook cppcheck do
+  pre-commit NAO rodou (caminho WSL misturado). Proposta nao feita: subir TIMEOUT dos QML 901/904.
+- FATIA 2 (2026-11-05, so ESPECIFICADA, nenhum codigo): `docs/plans/2026-11-05-slice2-patch.md`
+  revisao 3; Codex read-only: r1 REVISE (12), r2 REVISE (3), r3 REVISE (1: plano mestre
+  atualizado em seguida, aguarda nova conferencia). Achados: H6/Q2 so parciais; H7/H8 e linhas
+  filhas NAO estao em `ssa_source_values`; planilhas de derivadas nao passam pela fatia 1;
+  `SsaEventRecordsTests.cpp:126` nao fixa H7 (92-102 fixa H8); 2B nao funciona com bloco menor
+  que 16 linhas sem mexer em `SpreadsheetImportWorkflowPort.cpp:244-277`. Implementavel: 2A.
+  Pendente do dono: D7, D1, D2, D3, D4, H13, o banco da auditoria (para C7, eventos duplicados)
+  e o criterio de contagem x rotulo (parte adiada de F2, fatia 4: `N de Reprogramacoes`/`Numero
+  de Desvios` x `Reprogramacoes`/`Desvio`; aceite no plano mestre, fatia 4). Codex r4: so esta
+  omissao, agora corrigida; spec liberada para a 2A.
+- Pacote de teste da fatia 1: `package-windows.ps1` completo falhou so no teste 904
+  `ssa_qml_help_about_tests` (1 de 913; 4 skipped); isolado na arvore dev passa (97 s, TIMEOUT 180).
+  Causa NAO provada. Gerado com `-SkipTests` (resultado em `dist\windows\amd64\msvc\final\`,
+  conferir). Nao tratar como suite verde.
+- Macro de executadas da area mostra SSA finalizada na semana 48 com a semana atual 45
+  (encerrada "no futuro"?). Verificar a origem do valor (`semana_executada` vinda do SAM ou
+  calculada), comparar com o Python e com a planilha; nao corrigir dado de origem.
+- Popup "qmlformat: Unknown option 'check'": vem de uma ferramenta externa (linter/hook ou
+  extensao do editor) chamando `qmlformat --check`, opcao que o qmlformat 6.11 nao tem. Nao e do
+  app. Localizar quem chama (hooks do Codex, pre-commit, VS Code) e trocar pela comparacao
+  `qmlformat <arquivo> | diff` usada no AGENTS.md.
+- Pacote de teste gerado: 0.9.98-e9cfa7eddb28, 896/896 testes Release, em
+  `dist\windows\amd64\msvc\final\` (instalador, portatil, zip, standalone).
+
+## C. Rapido, entra antes do merge (pedido do dono 2026-11-04) - FEITO em e372a3a (896/896)
+
+1. Botao "+" entre o contador de SSAs e "Importar XLSX": mesma acao de Arquivo > Abrir
+   pesquisa em nova aba; tooltip explicando que abre uma nova aba com a pesquisa atual.
+2. Informacao de build visivel (Ajuda > Sobre e `--version`): versao, commit, data/hora do
+   build, compilador e versao (MSVC 19.51...), padrao C++ (C++20), Qt (6.11.2, kit), SQLite
+   (versao e FTS5 sim/nao), arquitetura, tipo de build. Teste QtTest que confere os campos.
+
+## D. Proximo branch (so depois do PR aceito) - pedidos do dono
+
+1. Icones dos botoes de aplicar filtro maiores e mais claros (o Enter esta curto).
+2. Area de SSAs para comparar no lugar dos filtros (por coluna/avancados): separador no mesmo
+   tema; numero da SSA como botao de acao; area da esquerda dividida meio a meio entre filtro e
+   lista de SSAs, sem alterar a SSA da esquerda e seus comportamentos; ate 3 SSAs lado a lado;
+   chave para alternar entre lista e filtro.
+3. Painel de status no mesmo espaco: atrasadas, baixaveis, quantidade por estado, proximas de
+   atrasar, em listas ordenaveis, com os prazos e o calendario SOM (P53).
+4. Settings: ordem dos campos da SSA na janela de duplo clique e no painel inferior esquerdo.
+5. Temas: tirar o sufixo "py" dos nomes consolidados; avisar se algum nome ficar repetido.
+6. Ajuda: arquivos em .txt (nao .md), escrita para o usuario: funcoes, onde salva, pasta criada,
+   como importar, significado de cada situacao, areas e setores por divisao. O README do repo e
+   documento do dono (comandos git) e nao pode ser a ajuda do app; nao apagar o README.
+7. "Abrir logs" vai para o menu Manutencao, nao Ajuda.
+8. Analises: numero de SSAs por divisao num estado, escolhendo uma ou mais areas.
+9. Pendencias de produto: P50 etiqueta por login SOM, P51 series zeradas, P52 regressoes de
+   analises (janela externa, rotulos, exportar todas as imagens, pedidos da analise customizada).
+
+### D2. Acrescimo do dono 2026-11-10 (para o branch de desenvolvimento aberto depois do PR #10)
+
+O item 4 acima segue NAO implementado (verificado pelo dono em 2026-11-10). Novos pedidos, na
+ordem em que o dono escreveu:
+
+10. Diagrama de mudancas de estado (aba Linha do tempo / diagrama): nao ficou como os arquivos de
+    referencia que o dono mandou; nao quebra nem impede o uso, mas deve ser refeito conforme
+    esses arquivos (pedir os arquivos de novo se nao estiverem no repo).
+11. Settings: ordem das informacoes da caixa de SSA do canto inferior esquerdo e da janela que
+    abre (repete o item 4, ainda pendente).
+12. Janela de detalhes da SSA: limiar de autosize do diagrama de SSAs (derivadas) que aparece
+    nessa janela.
+13. Opcao de abrir as SSAs na mesma area de multijanelas (ver item 2 desta lista), ainda nao
+    feita.
+14. Filtros avancados: opcao de escolher quais campos sao exibidos.
+15. Opcao da proporcao entre a area de exibicao da SSA e a dos filtros na parte inferior.
+16. Tamanho de fonte por conjunto (hoje so ha uma chave geral); alguns campos especificos ficam
+    pequenos. O dono vai dar uma descricao melhor antes da implementacao, para evitar erro:
+    perguntar antes de codar.
+17. Botao direito numa celula: aplicar filtro "igual a" ou "diferente de" esse valor no filtro
+    geral, como no Access.
+18. Avaliar (sem decidir ainda) a virgula automatica depois de um tempo ao digitar um filtro:
+    pode ser bom ou ruim; trazer pros e contras.
+19. Avaliar inconsistencias dos filtros nas macros.
+20. Relatorio customizado com divisao, setor e pessoas: a selecao de pessoas e tratada como se
+    todas pertencessem a todas as divisoes/setores, enchendo de zeros. Regra pedida: cada pessoa
+    entra so na area onde ela aparece; so quando a pessoa muda de divisao ou setor ela entra
+    automaticamente na nova area. Respeitar a ordem de esconder valores zerados e aplicar de fato
+    as legendas (ainda nao aparecem em varios casos). Relacionado a P51 e P52.
+
+Tudo isto, mais as secoes B e D e o RECOVERY_BACKLOG.md, deve sobreviver ao merge do `rev`
+(docs de controle, regra do handoff).

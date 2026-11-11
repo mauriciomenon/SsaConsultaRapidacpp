@@ -5,7 +5,10 @@
 #include "presentation/AsyncOperationErrorLog.h"
 #include "presentation/SsaTablePageFormatter.h"
 
+#include <QCoreApplication>
 #include <QDebug>
+#include <QPromise>
+#include <QThread>
 #include <QtConcurrent>
 
 #include <algorithm>
@@ -14,7 +17,6 @@
 #include <utility>
 
 namespace ssa::presentation {
-
     namespace {
         std::atomic_bool startupQueryClaimed{false};
     }
@@ -46,7 +48,9 @@ namespace ssa::presentation {
     }
 
     void PageQueryCoordinator::run(domain::SsaPageRequest request) {
-        if (shuttingDown_ || state_ == State::Canceling || finishing_) {
+        // A request made while a cancel is pending supersedes it like a running query (P114);
+        // the canceled one is no longer the latest and ends without a terminal.
+        if (shuttingDown_ || finishing_) {
             return;
         }
         invalidateCacheForQuery(request);
@@ -156,19 +160,16 @@ namespace ssa::presentation {
             setState(State::Running);
         }
 
-        auto displayColumns = columnCatalog_.resolveAll(request.visibleColumns);
         const bool needTotalRowsAll = !prefetch && !totalRowsAllKnown_;
         const auto cachedTotalRowsAll = totalRowsAll_;
         if (startupTrace) {
             diagnostics::traceStartupEvent("query_start",
                                            "thread=gui request_id=" + std::to_string(operationId));
         }
-        watcher->setFuture(QtConcurrent::run([browsePort, request = std::move(request),
-                                              displayColumns = std::move(displayColumns), stopToken,
-                                              cancelToken, resultState, needTotalRowsAll,
-                                              cachedTotalRowsAll, startupTrace,
-                                              operationId]() mutable {
+        auto work = [browsePort, request = std::move(request), stopToken, cancelToken, resultState,
+                     needTotalRowsAll, cachedTotalRowsAll, startupTrace, operationId]() mutable {
             try {
+                auto displayColumns = SsaColumnDisplayCatalog{}.resolveAll(request.visibleColumns);
                 if (!browsePort) {
                     throw std::runtime_error("browse port no longer available");
                 }
@@ -236,8 +237,28 @@ namespace ssa::presentation {
             } catch (...) {
                 std::scoped_lock lock(resultState->mutex);
                 resultState->error = std::current_exception();
+                logAsyncOperationError("Page query failed:", std::current_exception());
             }
-        }));
+        };
+        if (prefetch) {
+            watcher->setFuture(QtConcurrent::run(std::move(work)));
+        } else {
+            // A superseding query must start even when older queries occupy the global pool.
+            QPromise<void> completion;
+            completion.start();
+            watcher->setFuture(completion.future());
+            auto* thread = QThread::create(
+                [work = std::move(work), completion = std::move(completion)]() mutable {
+                    work();
+                    completion.finish();
+                });
+            connect(
+                QCoreApplication::instance(), &QCoreApplication::aboutToQuit, thread,
+                [thread] { thread->wait(); }, Qt::DirectConnection);
+            connect(thread, &QThread::finished, thread, &QObject::deleteLater,
+                    Qt::DirectConnection);
+            thread->start();
+        }
         if (!prefetch) {
             emit started();
         }
@@ -296,12 +317,13 @@ namespace ssa::presentation {
             totalRowsAll_ = result->totalRowsAll;
             totalRowsAllKnown_ = true;
         }
-        if (!shuttingDown_ && isLatest && isCurrentGeneration &&
+        // A generation change only suppresses stale data: an explicitly canceled latest query
+        // still publishes its terminal, or the browse status stays loading forever (P49).
+        if (!shuttingDown_ && isLatest && (isCurrentGeneration || operation.explicitlyCanceled) &&
             (operation.explicitlyCanceled || !operation.watcher.isCanceled())) {
             finishing_ = true;
             try {
                 if (operation.explicitlyCanceled || operation.stopSource.stop_requested()) {
-                    logAsyncOperationError("Page query failed after cancellation:", error);
                     emit canceled();
                     traceTerminal("canceled");
                 } else {
@@ -328,8 +350,10 @@ namespace ssa::presentation {
                     }
                 }
             } catch (const ports::OperationError& exc) {
-                qWarning().noquote()
-                    << "Page query failed:" << QString::fromStdString(exc.diagnostic());
+                if (!error) {
+                    qWarning().noquote()
+                        << "Page query failed:" << QString::fromStdString(exc.diagnostic());
+                }
                 emit failed(QString::fromUtf8(exc.what()));
                 traceTerminal("failed");
             } catch (const std::system_error& exc) {
@@ -338,16 +362,22 @@ namespace ssa::presentation {
                     emit canceled();
                     traceTerminal("canceled");
                 } else {
-                    qWarning().noquote() << "Page query failed:" << exc.what();
+                    if (!error) {
+                        qWarning().noquote() << "Page query failed:" << exc.what();
+                    }
                     emit failed("Falha ao consultar dados");
                     traceTerminal("failed");
                 }
             } catch (const std::exception& exc) {
-                qWarning().noquote() << "Page query failed:" << exc.what();
+                if (!error) {
+                    qWarning().noquote() << "Page query failed:" << exc.what();
+                }
                 emit failed("Falha ao consultar dados");
                 traceTerminal("failed");
             } catch (...) {
-                qWarning() << "Page query failed: unknown exception";
+                if (!error) {
+                    qWarning() << "Page query failed: unknown exception";
+                }
                 emit failed("Falha ao consultar dados");
                 traceTerminal("failed");
             }

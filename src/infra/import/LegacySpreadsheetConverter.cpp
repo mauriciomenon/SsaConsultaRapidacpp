@@ -47,9 +47,10 @@ namespace ssa::infra::importing {
 
         std::filesystem::path generatedXlsxPath(const std::filesystem::path& source,
                                                 const std::filesystem::path& directory) {
-            auto generated = directory / source.stem();
-            generated.replace_extension(".xlsx");
-            return generated;
+            // soffice replaces only the last extension: a.v1.xls -> a.v1.xlsx.
+            auto name = source.stem();
+            name += ".xlsx";
+            return directory / name;
         }
 
     } // namespace
@@ -105,7 +106,7 @@ namespace ssa::infra::importing {
             std::error_code error;
             const bool remains = std::filesystem::exists(conversionDirectoryPath, error);
             std::string diagnostic = "cannot remove xls conversion temporary directory path=" +
-                                     conversionDirectoryPath.string();
+                                     qt::toUtf8(conversionDirectoryPath);
             if (error) {
                 diagnostic += " error=" + error.message();
             } else if (remains) {

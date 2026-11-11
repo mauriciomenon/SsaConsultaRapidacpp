@@ -1,6 +1,7 @@
 #include "DesktopSmokeScreenshotCapture.h"
 
 #include <QCoreApplication>
+#include <QDebug>
 #include <QFutureWatcher>
 #include <QImage>
 #include <QPointer>
@@ -11,24 +12,56 @@
 #include <QTimer>
 #include <QtConcurrent>
 
+#include <exception>
 #include <memory>
 #include <utility>
+
+#ifdef SSA_DESKTOP_CAPTURE_TESTING
+#include <atomic>
+#include <stdexcept>
+#endif
 
 namespace ssa::app::desktop {
 
     namespace {
 
+#ifdef SSA_DESKTOP_CAPTURE_TESTING
+        std::atomic<desktop_capture_testing::SaveFailure> saveFailureForTesting{
+            desktop_capture_testing::SaveFailure::None};
+#endif
+
         void saveScreenshot(QImage image, const QString& screenshotPath,
                             DesktopSmokeCaptureCompletion completion) {
             auto* watcher = new QFutureWatcher<bool>{QCoreApplication::instance()};
             QObject::connect(watcher, &QFutureWatcher<bool>::finished, watcher,
-                             [watcher, completion = std::move(completion)] {
-                                 const bool saved = watcher->result();
+                             [watcher, screenshotPath, completion = std::move(completion)] {
                                  watcher->deleteLater();
+                                 bool saved = false;
+                                 try {
+                                     saved = watcher->result();
+                                 } catch (const std::exception& error) {
+                                     qWarning().noquote()
+                                         << "saveScreenshot failed:" << screenshotPath
+                                         << error.what();
+                                 } catch (...) {
+                                     qWarning().noquote()
+                                         << "saveScreenshot failed:" << screenshotPath
+                                         << "unknown image writer error";
+                                 }
                                  completion(saved ? 0 : 2);
                              });
             watcher->setFuture(
                 QtConcurrent::run([image = std::move(image), screenshotPath]() mutable {
+#ifdef SSA_DESKTOP_CAPTURE_TESTING
+                    switch (saveFailureForTesting.load(std::memory_order_relaxed)) {
+                    case desktop_capture_testing::SaveFailure::Standard:
+                        throw std::runtime_error("injected image writer failure");
+                    case desktop_capture_testing::SaveFailure::Unknown:
+                        throw 7;
+                    case desktop_capture_testing::SaveFailure::None:
+                        break;
+                    }
+#endif
                     return !image.isNull() && image.save(screenshotPath);
                 }));
         }
@@ -68,6 +101,12 @@ namespace ssa::app::desktop {
         }
 
     } // namespace
+
+#ifdef SSA_DESKTOP_CAPTURE_TESTING
+    void desktop_capture_testing::setSaveFailure(const SaveFailure failure) {
+        saveFailureForTesting.store(failure, std::memory_order_relaxed);
+    }
+#endif
 
     void DesktopSmokeScreenshotCapture::capture(QQuickWindow& window, const QString& outputPath,
                                                 const int screenshotDelayMs,

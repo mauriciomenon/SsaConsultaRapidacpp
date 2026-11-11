@@ -12,12 +12,15 @@ Rectangle {
     property string density: "normal"
     property string currentWeekText: ""
     property string ssaCountText: ""
+    property bool newSearchEnabled: false
     property bool importEnabled: true
+    property bool preferencesEnabled: true
     readonly property var filterViewModel: viewModel.filters
     readonly property int compactControlHeight: Theme.densityValue(root.density, 24, 28, 32)
+    signal newSearchRequested
     signal importRequested
     signal preferencesRequested
-    signal themeCycleRequested
+    signal themeDialogRequested
     signal exportRequested
     signal saveFiltersRequested
     signal exportFiltersRequested
@@ -98,7 +101,7 @@ Rectangle {
                             color: "transparent"
                             border.width: 0
                         }
-                        onTextEdited: root.viewModel.search.text = text
+                        onTextEdited: root.viewModel.search.edit(text)
                         onAccepted: root.viewModel.search.apply()
                     }
                     ActionButton {
@@ -118,7 +121,8 @@ Rectangle {
                     ActionButton {
                         objectName: "mainApplyButton"
                         text: "⏎"
-                        implicitWidth: 32
+                        // The glyph comes from a fallback font whose width varies by platform.
+                        implicitWidth: Math.max(32, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
                         Layout.minimumWidth: implicitWidth
                         implicitHeight: root.compactControlHeight - 2
                         Accessible.name: "Aplicar"
@@ -131,7 +135,7 @@ Rectangle {
             }
             Label {
                 objectName: "mainWeekLabel"
-                Layout.leftMargin: 40
+                Layout.leftMargin: 38
                 Layout.preferredHeight: root.compactControlHeight
                 text: root.currentWeekText
                 color: Theme.accent
@@ -141,12 +145,15 @@ Rectangle {
                 verticalAlignment: Text.AlignVCenter
             }
             Row {
-                Layout.leftMargin: 40
+                Layout.leftMargin: 38
                 Layout.preferredHeight: root.compactControlHeight
                 spacing: 4
 
+                // Whole-pixel widths: the layout rounds the Row up, so a fractional glyph width
+                // would shift the next control by a pixel on macOS.
                 Label {
                     objectName: "mainSsaCountLabel"
+                    width: Math.ceil(implicitWidth)
                     height: parent.height
                     text: root.ssaCountText
                     color: Theme.accent
@@ -156,6 +163,7 @@ Rectangle {
                 }
                 Label {
                     objectName: "mainSsaCountSuffixLabel"
+                    width: Math.ceil(implicitWidth)
                     height: parent.height
                     text: "SSAs"
                     color: Theme.accent
@@ -165,8 +173,26 @@ Rectangle {
                 }
             }
             ActionButton {
+                objectName: "mainNewSearchTabButton"
+                // Owner 2026-11-04: 8 px after "SSAs" (week and count gaps 40 -> 38 pay for it),
+                // so "Importar XLSX" and everything to its right keep their original position.
+                Layout.leftMargin: 8
+                Layout.minimumWidth: implicitWidth
+                text: "+"
+                enabled: root.newSearchEnabled
+                padding: 8
+                font.pixelSize: Theme.fontSizeLabel
+                implicitWidth: 32
+                implicitHeight: root.compactControlHeight
+                Accessible.name: "Abrir pesquisa em nova aba"
+                ToolTip.visible: hovered
+                ToolTip.text: "Abrir a pesquisa atual em uma nova aba."
+                ToolTip.delay: 400
+                onClicked: root.newSearchRequested()
+            }
+            ActionButton {
                 objectName: "mainImportXlsxButton"
-                Layout.leftMargin: 40
+                Layout.leftMargin: 4
                 text: "Importar XLSX"
                 enabled: root.importEnabled
                 padding: 8
@@ -177,6 +203,7 @@ Rectangle {
             }
             ActionButton {
                 objectName: "mainPreferencesButton"
+                enabled: root.preferencesEnabled
                 Layout.leftMargin: Theme.gap
                 text: "Preferencias"
                 padding: 8
@@ -187,6 +214,7 @@ Rectangle {
             }
             Button {
                 objectName: "mainThemeButton"
+                enabled: root.preferencesEnabled
                 Layout.leftMargin: Theme.gap
                 Layout.preferredWidth: 28
                 Layout.preferredHeight: 28
@@ -198,7 +226,7 @@ Rectangle {
                 leftInset: 0
                 rightInset: 0
                 text: ""
-                Accessible.name: "Alternar tema"
+                Accessible.name: "Selecionar tema"
                 ToolTip.text: qsTr("Tema")
                 ToolTip.visible: hovered
                 ToolTip.delay: 400
@@ -208,7 +236,7 @@ Rectangle {
                     border.color: Theme.border
                     border.width: 1
                 }
-                onClicked: root.themeCycleRequested()
+                onClicked: root.themeDialogRequested()
             }
         }
 
@@ -216,7 +244,7 @@ Rectangle {
             id: appliedFilterBar
             objectName: "mainAppliedFilterBar"
             Layout.fillWidth: true
-            Layout.preferredHeight: Theme.densityValue(root.density, 30, 34, 38)
+            Layout.preferredHeight: Theme.densityValue(root.density, 30, 34, 38) + filterSummary.scrollBarReserve
             color: "transparent"
             border.width: filterSummary.frameBorderWidth
             border.color: filterSummary.frameBorderColor
@@ -229,6 +257,7 @@ Rectangle {
 
                 FilterSummaryBar {
                     id: filterSummary
+                    objectName: "mainFilterSummary"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     framed: false
@@ -243,7 +272,10 @@ Rectangle {
 
                 SavedFilterControls {
                     id: savedFilterControls
-                    Layout.fillHeight: true
+                    enabled: root.preferencesEnabled
+                    // Same height as before the scroll-bar reserve, aligned with the tags.
+                    Layout.preferredHeight: filterSummary.tagAreaHeight
+                    Layout.alignment: Qt.AlignTop
                     Layout.preferredWidth: 96
                     Layout.maximumWidth: 96
                     viewModel: root.viewModel

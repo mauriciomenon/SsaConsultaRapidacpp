@@ -9,6 +9,8 @@ Popup {
     id: root
     objectName: "columnSelectorPopup"
     required property var viewModel
+    property var columns: viewModel.columns
+    property var columnFlow: viewModel.columnFlow
     property var trigger: null
     readonly property int minPopupWidth: 320
     readonly property int maxPopupWidth: 760
@@ -62,8 +64,16 @@ Popup {
         root.open();
     }
 
-    onAboutToShow: updateGeometry()
-    onClosed: trigger = null
+    onAboutToShow: {
+        updateGeometry();
+        popupColumnList.applyOwnFilter();
+    }
+    onClosed: {
+        trigger = null;
+        popupColumnList.dropPendingFilter();
+        // Only "Aplicar" keeps the staged columns; closing discards them (a no-op after apply).
+        root.columnFlow.discardColumnSettings();
+    }
 
     Connections {
         target: root.parent
@@ -112,9 +122,11 @@ Popup {
         }
 
         ColumnConfigList {
+            id: popupColumnList
+
             Layout.fillWidth: true
             Layout.fillHeight: true
-            viewModel: root.viewModel.columns
+            viewModel: root.columns
         }
 
         RowLayout {
@@ -123,11 +135,11 @@ Popup {
 
             ActionButton {
                 text: "Selecionar tudo"
-                onClicked: root.viewModel.columns.selectAll()
+                onClicked: root.columns.selectAll()
             }
             ActionButton {
                 text: "Restaurar padrao"
-                onClicked: root.viewModel.columnFlow.resetColumnSettings()
+                onClicked: root.columnFlow.resetColumnSettings()
             }
 
             Item {
@@ -136,11 +148,11 @@ Popup {
 
             ActionButton {
                 text: "Aplicar"
-                onClicked: root.viewModel.columnFlow.applyColumnSettings()
+                onClicked: root.columnFlow.applyColumnSettings()
             }
             ActionButton {
                 text: "Reverter"
-                onClicked: root.viewModel.columnFlow.discardColumnSettings()
+                onClicked: root.columnFlow.discardColumnSettings()
             }
         }
     }

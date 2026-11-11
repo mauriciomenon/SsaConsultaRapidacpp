@@ -29,13 +29,16 @@ Instalacao canonica do SQLite amd64:
 ```powershell
 git clone https://github.com/microsoft/vcpkg.git C:\vcpkg
 C:\vcpkg\bootstrap-vcpkg.bat
-C:\vcpkg\vcpkg.exe install sqlite3:x64-windows
+C:\vcpkg\vcpkg.exe install "sqlite3[fts5]:x64-windows"
 $env:VCPKG_ROOT = "C:\vcpkg"
 ```
 
-Para arm64, use `sqlite3:arm64-windows`. O header e a biblioteca sao usados no
+Para arm64, use `"sqlite3[fts5]:arm64-windows"` (a busca geral exige FTS5). O header e a biblioteca sao usados no
 build; `sqlite3.dll` e copiada automaticamente ao lado dos executaveis e entra
 no pacote. O usuario final nao instala SQLite.
+
+Correcao (2026-11-09): o FTS5 acelera a busca geral (prefiltro MATCH quando o indice existe);
+sem ele a busca continua correta pelo LIKE, apenas mais lenta.
 
 ## Dependencias de pacote
 
@@ -146,5 +149,7 @@ Cada conjunto completo tagueado e preservado em
 Uma nova publicacao do mesmo identificador so e aceita quando todos os hashes
 coincidem; `final\` e `current.json` sao atualizados juntos.
 
-O pacote oficial inclui `data\ssas.db` do workspace para iniciar com os dados
-entregues. Nao inclua configuracoes locais, logs, screenshots ou segredos.
+O pacote nao leva banco, como no macOS e no Debian. Na primeira execucao o app
+usa `%USERPROFILE%\.ssaconsultarapida` e o assistente "Configurar Dados" cria o
+banco; um banco existente e aberto com `--db <caminho>`. Nao inclua banco,
+configuracoes locais, logs, screenshots ou segredos.

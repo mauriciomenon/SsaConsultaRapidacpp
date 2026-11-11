@@ -1,0 +1,53 @@
+#pragma once
+
+// Python sync_derivadas (armazenamento/derivadas_sync.py) as the importer runs it: the
+// derivada_de field of ssa_table plus the derivadas sheets of the run, materialized into the
+// ssa_derivada_* tables with the same rows, sync_run and DDL text as the Python app.
+
+#include "domain/DerivationGraph.h"
+
+#include <sqlite3.h>
+
+#include <atomic>
+#include <cstddef>
+#include <stop_token>
+#include <string>
+#include <vector>
+
+namespace ssa::infra::importing {
+    struct DerivadasSourceResult;
+}
+
+namespace ssa::infra::sqlite {
+
+    struct DerivadasSyncInput final {
+        // sheet_derivadas edges of every file, in file order (a pair repeats across files).
+        std::vector<domain::derivation::SourceEdge> sheetEdges;
+        // Files without parent/child columns nor parse evidence: the sync refuses to write.
+        std::vector<std::string> unrecognizedFiles;
+        bool sheetFilesPassed{false};
+
+        void add(const importing::DerivadasSourceResult& source, const std::string& fileName);
+    };
+
+    struct DerivadasSyncReport final {
+        // The stored graph already matched the inputs: nothing was written.
+        bool unchanged{false};
+        std::size_t dbEdges{0};
+        std::size_t sheetEdges{0};
+        std::size_t activeEdges{0};
+    };
+
+    // Python _needs_db_only_derivadas_sync: with no file in the round, the derivada_de edges
+    // still need a sync when the last run failed or the stored graph is missing or stale.
+    [[nodiscard]] bool derivadasNeedDbOnlySync(sqlite3* db,
+                                               const std::atomic_bool* busyCancellationObserved);
+
+    // Runs on a connection without an open transaction; the caller holds the database write
+    // lock. A failure after the run row was written leaves it with status 'error', as Python.
+    [[nodiscard]] DerivadasSyncReport
+    synchronizeDerivadas(sqlite3* db, const DerivadasSyncInput& input,
+                         const std::atomic_bool* busyCancellationObserved,
+                         const std::stop_token& stopToken);
+
+} // namespace ssa::infra::sqlite

@@ -1,8 +1,12 @@
 #pragma once
 
+#include "domain/SsaFieldRanks.h"
+
 #include <filesystem>
+#include <map>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace ssa::infra::importing {
@@ -30,6 +34,14 @@ namespace ssa::infra::importing {
         std::filesystem::path sourcePath;
         std::vector<std::string> headerRow;
         std::vector<SsaImportRow> rows;
+        std::vector<std::string> skippedPayloadWarnings;
+        std::vector<std::string> invalidNumberWarnings;
+        std::vector<std::string> missingDateWarnings;
+        std::vector<std::string> newSamSectors;
+        // Counts that were numbers but not 64-bit integers, stored empty (P88 B).
+        std::vector<std::string> invalidCountWarnings;
+        // Column order first, then worksheet/row order, including continuation chunks.
+        std::vector<std::pair<std::string, std::vector<std::string>>> invalidFieldWarnings;
         std::size_t skippedRows{0};
         std::size_t invalidRows{0};
         std::size_t invalidNumberRows{0};
@@ -44,6 +56,7 @@ namespace ssa::infra::importing {
         std::size_t rowsWritten{0};
         std::size_t rowsInserted{0};
         std::size_t rowsUpdated{0};
+        std::size_t rowsVerified{0};
         std::size_t rowsUnchanged{0};
         std::size_t skippedRows{0};
         std::size_t duplicateRows{0};
@@ -52,12 +65,26 @@ namespace ssa::infra::importing {
         std::size_t invalidNumberRows{0};
         std::size_t invalidDescriptionRows{0};
         std::size_t invalidDateRows{0};
+        std::size_t openAfterTerminalRows{0};
+        // Repeats of an SSA whose differing content was dropped (same precedence): data loss,
+        // unlike a repeat folded into its group.
+        std::size_t discardedRepeatRows{0};
+    };
+
+    struct SsaImportRowCounts {
+        std::size_t rowsInserted{0};
+        std::size_t rowsUpdated{0};
+        std::size_t rowsVerified{0};
+        std::size_t rowsUnchanged{0};
     };
 
     struct SsaImportBatchWriteSummary {
+        // Row categories by the source that won each SSA (ResolvedSsaImportRows::sources).
+        std::map<std::size_t, SsaImportRowCounts> bySource;
         std::size_t rowsWritten{0};
         std::size_t rowsInserted{0};
         std::size_t rowsUpdated{0};
+        std::size_t rowsVerified{0};
         std::size_t rowsUnchanged{0};
         std::size_t duplicateRows{0};
         std::size_t conflictRows{0};
@@ -65,8 +92,20 @@ namespace ssa::infra::importing {
 
     struct ResolvedSsaImportRows {
         std::vector<SsaImportRow> rows;
+        // Aligned with rows: the source that won the SSA and the dating fields of its newest
+        // open row (empty when none), compared with a terminal row stored in the database.
+        std::vector<std::size_t> sources;
+        std::vector<SsaImportRow> newestOpen;
+        // Aligned with rows: dating fields of the oldest terminal row of each SSA in the run
+        // (empty when none), compared with an open row stored in the database.
+        std::vector<SsaImportRow> oldestTerminal;
+        // Aligned with rows: the observation that owns each field of the row. Empty for a row
+        // built without a resolver; the writer then takes the row as one observation.
+        std::vector<domain::FieldOwners> fieldOwners;
         std::size_t duplicateRows{0};
         std::size_t conflictRows{0};
+        std::size_t openAfterTerminalRows{0};
+        std::size_t discardedRepeatRows{0};
     };
 
 } // namespace ssa::infra::importing

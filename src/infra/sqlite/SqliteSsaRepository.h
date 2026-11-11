@@ -3,6 +3,7 @@
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteDerivedCountSummary.h"
 #include "infra/sqlite/SqliteProgressHandler.h"
+#include "infra/sqlite/SqliteSearchIndex.h"
 #include "ports/IExecutadasReportPort.h"
 #include "ports/ISsaRepository.h"
 #include "query/SqlQueryBuilder.h"
@@ -22,6 +23,7 @@ namespace ssa::infra::sqlite {
     class SqliteSsaRepository final : public ports::ISsaRepository,
                                       public ports::IExecutadasReportPort {
       public:
+        enum class Mode { Live, Frozen };
         using DerivedCountCooldownNow = std::function<std::chrono::steady_clock::time_point()>;
         using SynchronizationSemaphore = SqliteSynchronizationSemaphore;
 
@@ -32,12 +34,16 @@ namespace ssa::infra::sqlite {
         };
 
         explicit SqliteSsaRepository(std::filesystem::path dbPath);
+        SqliteSsaRepository(std::filesystem::path dbPath, Mode mode,
+                            std::shared_ptr<const void> storageOwner = nullptr);
+        SqliteSsaRepository(std::filesystem::path dbPath, bool enableSearchIndex);
         SqliteSsaRepository(std::filesystem::path dbPath, query::SqlQueryBuilder queryBuilder);
         SqliteSsaRepository(std::filesystem::path dbPath, query::SqlQueryBuilder queryBuilder,
                             DerivedCountCooldownNow now);
         SqliteSsaRepository(std::filesystem::path dbPath, query::SqlQueryBuilder queryBuilder,
                             DerivedCountCooldownNow now,
-                            const SynchronizationSignals& synchronization);
+                            const SynchronizationSignals& synchronization,
+                            bool enableSearchIndex = true);
 
         [[nodiscard]] domain::SsaPageResult page(const domain::SsaPageRequest& request,
                                                  std::stop_token stopToken = {}) const override;
@@ -85,9 +91,12 @@ namespace ssa::infra::sqlite {
                     const std::atomic_bool* busyCanceled);
 
         std::filesystem::path dbPath_;
+        SqliteOpenMode openMode_{SqliteOpenMode::QueryOnly};
+        std::shared_ptr<const void> storageOwner_;
         query::SqlQueryBuilder queryBuilder_;
         DerivedCountCooldownNow now_;
         SynchronizationSignals synchronization_;
+        mutable SqliteSearchIndex searchIndex_;
         mutable std::mutex derivedCountSummaryMutex_;
         mutable bool derivedCountSummaryInitializing_{false};
         mutable bool derivedCountSummaryAvailable_{false};

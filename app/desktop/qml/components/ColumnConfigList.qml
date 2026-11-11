@@ -10,6 +10,18 @@ Item {
     required property var viewModel
     property int dragSourceRow: -1
 
+    // The column selector and Preferences share one model filter; each editor calls this when
+    // it opens so the list matches its own filter field.
+    function applyOwnFilter() {
+        root.viewModel.setFilterText(columnFilter.text);
+    }
+
+    // Each editor calls this when it closes: a keystroke still waiting for its debounce must
+    // not filter the list of the editor that opens next.
+    function dropPendingFilter() {
+        columnFilterTimer.stop();
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: Theme.cardGap
@@ -17,6 +29,7 @@ Item {
 
         AppTextField {
             id: columnFilter
+            objectName: "columnFilterField"
             Layout.fillWidth: true
             placeholderText: "Filtrar colunas por nome ou chave"
             selectByMouse: true
@@ -64,24 +77,6 @@ Item {
                     color: columnDelegate.index % 2 === 0 ? Theme.panel : Theme.rowAlt
                     border.color: Theme.border
 
-                    Drag.active: dragMouseArea.pressed
-                    Drag.source: columnDelegate
-                    Drag.keys: ["column"]
-                    Drag.hotSpot.x: dragHandle.width / 2
-                    Drag.hotSpot.y: dragHandle.height / 2
-
-                    DropArea {
-                        anchors.fill: parent
-                        keys: ["column"]
-                        onDropped: function (drop) {
-                            if (root.dragSourceRow < 0 || root.dragSourceRow === columnDelegate.index)
-                                return;
-                            const moved = root.viewModel.moveColumn(root.dragSourceRow, columnDelegate.index);
-                            if (moved)
-                                root.dragSourceRow = -1;
-                        }
-                    }
-
                     RowLayout {
                         anchors.fill: parent
                         anchors.leftMargin: Theme.gap
@@ -121,11 +116,17 @@ Item {
                                     root.dragSourceRow = columnDelegate.index;
                                     columnDelegate.dragStartY = columnDelegate.y;
                                 }
-                                onReleased: {
-                                    if (root.dragSourceRow === columnDelegate.index)
-                                        columnDelegate.y = columnDelegate.dragStartY;
+                                // Drag.active going false sends only a leave event, never a drop:
+                                // the release point picks the target row instead.
+                                onReleased: function (mouse) {
+                                    const from = root.dragSourceRow;
+                                    const point = dragMouseArea.mapToItem(columnList.contentItem, mouse.x, mouse.y);
                                     root.dragSourceRow = -1;
                                     columnDelegate.x = 0;
+                                    columnDelegate.y = columnDelegate.dragStartY;
+                                    const target = columnList.indexAt(point.x, point.y);
+                                    if (from === columnDelegate.index && target >= 0 && target !== from)
+                                        root.viewModel.moveColumn(from, target);
                                 }
                                 ToolTip.visible: containsMouse
                                 ToolTip.text: "Arraste para reordenar"
@@ -148,7 +149,7 @@ Item {
                             from: root.viewModel.minColumnWidth
                             to: root.viewModel.maxColumnWidth
                             stepSize: 5
-                            value: columnDelegate.columnWidth
+                            modelValue: columnDelegate.columnWidth
                             onValueModified: root.viewModel.setColumnWidth(columnDelegate.columnKey, value)
                         }
                         ActionButton {

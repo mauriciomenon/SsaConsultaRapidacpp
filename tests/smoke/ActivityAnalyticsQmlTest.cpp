@@ -56,84 +56,6 @@ namespace {
                 values: [5, null]
             }]
 
-            function mutateFirstValue() {
-                series[0].values[0] = 9;
-                refresh();
-            }
-        }
-    )QML";
-
-    constexpr auto kStackedBarHarness = R"QML(
-        import QtQuick
-        import SsaConsultaRapida
-
-        Item {
-            width: 640
-            height: 420
-
-            StackedBarChart {
-                objectName: "stackedChart"
-                anchors.fill: parent
-                categories: ["SEE", "MEL"]
-                series: [{
-                    name: "Periodo",
-                    values: [3, 1]
-                }, {
-                    name: "Anteriores",
-                    values: [4, 2]
-                }]
-            }
-
-            PercentStackedBarChart {
-                objectName: "percentChart"
-                anchors.fill: parent
-                visible: false
-                categories: ["202601"]
-                series: [{
-                    name: "No prazo",
-                    values: [25]
-                }, {
-                    name: "Alerta",
-                    values: [75]
-                }]
-            }
-        }
-    )QML";
-
-    constexpr auto kTrendLineHarness = R"QML(
-        import QtQuick
-        import SsaConsultaRapida
-
-        TrendLineChart {
-            objectName: "trendChart"
-            width: 640
-            height: 420
-            categories: ["Jan", "Fev", "Mar"]
-            series: [{
-                name: "Executadas",
-                values: [10, null, 30],
-                trendValues: [12, 20, 28]
-            }]
-        }
-    )QML";
-
-    constexpr auto kLongCategoryHarness = R"QML(
-        import QtQuick
-        import SsaConsultaRapida
-
-        AnalyticsChartCanvas {
-            width: 640
-            height: 420
-            chartType: "bar"
-            categories: [
-                "IEE / IEE2 / ACOSTA FERNANDEZ RAMON ARIEL",
-                "IEE / IEE2 / LUCAS COSTA CICARELLI",
-                "IEE / IEE2 / MARCOS ALOE YAMAMOTO",
-                "IEE / IEE3 / MAURICIO MENON",
-                "IEE / IEE3 / SANCHEZ ALVARENGA BLAS CIRILO",
-                "IEE / IEE4 / COSTA FERNANDEZ RAMON ARIEL"
-            ]
-            series: [{name: "Total", values: [1, 2, 3, 4, 5, 6]}]
         }
     )QML";
 
@@ -162,7 +84,7 @@ namespace {
             QTimer timeout;
             timeout.setSingleShot(true);
             QObject::connect(&component, &QQmlComponent::statusChanged, &loop,
-                             [&component, &loop](QQmlComponent::Status status) {
+                             [&loop](QQmlComponent::Status status) {
                                  if (status != QQmlComponent::Loading) {
                                      loop.quit();
                                  }
@@ -193,17 +115,6 @@ namespace {
             return value.value<QJSValue>().toVariant().toList();
         }
         return value.toList();
-    }
-
-    [[nodiscard]] bool isNullValue(const QVariant& value) {
-        if (!value.isValid() || value.isNull()) {
-            return true;
-        }
-        if (value.metaType() == QMetaType::fromType<QJSValue>()) {
-            const auto result = value.value<QJSValue>();
-            return result.isNull() || result.isUndefined();
-        }
-        return false;
     }
 
     [[nodiscard]] QAccessibleInterface* accessibleByName(QQuickItem& root, const QString& name) {
@@ -287,119 +198,6 @@ namespace {
             QVERIFY(accessibleByName(*chartItem, QStringLiteral("SEE: 5")) != nullptr);
             QVERIFY(accessibleByName(*chartItem, QStringLiteral("Nao atribuido: Sem dado")) !=
                     nullptr);
-        }
-
-        void stacked_and_percent_bars_reconcile_totals() {
-            QQmlEngine engine;
-            QString error;
-            auto harness = loadQml(engine, kStackedBarHarness, error);
-            QVERIFY2(harness != nullptr, qPrintable(error));
-            auto* stacked = harness->findChild<QObject*>(QStringLiteral("stackedChart"));
-            auto* percent = harness->findChild<QObject*>(QStringLiteral("percentChart"));
-            QVERIFY(stacked != nullptr);
-            QVERIFY(percent != nullptr);
-
-            QCOMPARE(stacked->property("chartType").toString(), QStringLiteral("stackedBar"));
-            QCOMPARE(stacked->property("axisMinimum").toDouble(), 0.0);
-            QCOMPARE(stacked->property("axisMaximum").toDouble(), 7.0);
-            QVariant firstTotal;
-            QVERIFY(QMetaObject::invokeMethod(stacked, "categoryTotal",
-                                              Q_RETURN_ARG(QVariant, firstTotal),
-                                              Q_ARG(QVariant, QVariant{0})));
-            QCOMPARE(firstTotal.toDouble(), 7.0);
-
-            QCOMPARE(percent->property("chartType").toString(),
-                     QStringLiteral("percentStackedBar"));
-            QCOMPARE(percent->property("axisMinimum").toDouble(), 0.0);
-            QCOMPARE(percent->property("axisMaximum").toDouble(), 100.0);
-            QVariant firstPercentage;
-            QVariant secondPercentage;
-            QVERIFY(QMetaObject::invokeMethod(
-                percent, "normalizedValue", Q_RETURN_ARG(QVariant, firstPercentage),
-                Q_ARG(QVariant, QVariant{0}), Q_ARG(QVariant, QVariant{0})));
-            QVERIFY(QMetaObject::invokeMethod(
-                percent, "normalizedValue", Q_RETURN_ARG(QVariant, secondPercentage),
-                Q_ARG(QVariant, QVariant{0}), Q_ARG(QVariant, QVariant{1})));
-            QCOMPARE(firstPercentage.toDouble(), 25.0);
-            QCOMPARE(secondPercentage.toDouble(), 75.0);
-        }
-
-        void trend_line_preserves_gap_and_uses_automatic_scale() {
-            QQmlEngine engine;
-            QString error;
-            auto chart = loadQml(engine, kTrendLineHarness, error);
-            QVERIFY2(chart != nullptr, qPrintable(error));
-            QCOMPARE(chart->property("chartType").toString(), QStringLiteral("trendLine"));
-            QCOMPARE(chart->property("axisMinimum").toDouble(), 10.0);
-            QCOMPARE(chart->property("axisMaximum").toDouble(), 30.0);
-
-            QVariant gap;
-            QVariant lastValue;
-            QVariant trend;
-            QVERIFY(QMetaObject::invokeMethod(chart.get(), "valueAt", Q_RETURN_ARG(QVariant, gap),
-                                              Q_ARG(QVariant, QVariant{0}),
-                                              Q_ARG(QVariant, QVariant{1})));
-            QVERIFY(QMetaObject::invokeMethod(
-                chart.get(), "valueAt", Q_RETURN_ARG(QVariant, lastValue),
-                Q_ARG(QVariant, QVariant{0}), Q_ARG(QVariant, QVariant{2})));
-            QVERIFY(QMetaObject::invokeMethod(
-                chart.get(), "trendValueAt", Q_RETURN_ARG(QVariant, trend),
-                Q_ARG(QVariant, QVariant{0}), Q_ARG(QVariant, QVariant{1})));
-            QVERIFY(isNullValue(gap));
-            QCOMPARE(lastValue.toDouble(), 30.0);
-            QCOMPARE(trend.toDouble(), 20.0);
-        }
-
-        void long_category_labels_use_measured_spacing() {
-            QQmlEngine engine;
-            QString error;
-            auto chart = loadQml(engine, kLongCategoryHarness, error);
-            QVERIFY2(chart != nullptr, qPrintable(error));
-
-            QVariant stride;
-            QVERIFY(QMetaObject::invokeMethod(chart.get(), "categoryLabelStride",
-                                              Q_RETURN_ARG(QVariant, stride),
-                                              Q_ARG(QVariant, QVariant{300.0})));
-            QVERIFY(stride.toInt() > 1);
-
-            QVariant indices;
-            QVERIFY(QMetaObject::invokeMethod(chart.get(), "categoryLabelIndices",
-                                              Q_RETURN_ARG(QVariant, indices),
-                                              Q_ARG(QVariant, stride)));
-            const auto labelIndices = variantList(indices);
-            QVERIFY(labelIndices.size() < 6);
-            QCOMPARE(labelIndices.front().toInt(), 1);
-            QCOMPARE(labelIndices.back().toInt(), 4);
-
-            QVariant lines;
-            QVERIFY(QMetaObject::invokeMethod(chart.get(), "categoryLabelLines",
-                                              Q_RETURN_ARG(QVariant, lines),
-                                              Q_ARG(QVariant, QVariant{"IEE\nIEE2"})));
-            const auto labelLines = variantList(lines);
-            QCOMPARE(labelLines.size(), 2);
-            QCOMPARE(labelLines[0].toString(), QStringLiteral("IEE"));
-            QCOMPARE(labelLines[1].toString(), QStringLiteral("IEE2"));
-        }
-
-        void resize_and_refresh_update_derived_models() {
-            QQmlEngine engine;
-            QString error;
-            auto chart = loadQml(engine, kSimpleBarHarness, error);
-            QVERIFY2(chart != nullptr, qPrintable(error));
-            auto* chartItem = qobject_cast<QQuickItem*>(chart.get());
-            QVERIFY(chartItem != nullptr);
-            const double originalPlotWidth = chart->property("plotWidth").toDouble();
-
-            chartItem->setWidth(420);
-            QCoreApplication::processEvents();
-            QVERIFY(chart->property("plotWidth").toDouble() < originalPlotWidth);
-
-            QVERIFY(QMetaObject::invokeMethod(chart.get(), "mutateFirstValue"));
-            QTRY_COMPARE_WITH_TIMEOUT(chart->property("axisMaximum").toDouble(), 9.0, 1000);
-            const QVariantList rows = variantList(chart->property("tableRows"));
-            QCOMPARE(
-                variantList(rows.at(0).toMap().value(QStringLiteral("values"))).at(0).toString(),
-                QStringLiteral("9"));
         }
     };
 

@@ -4,15 +4,20 @@
 
 #include <QByteArray>
 #include <QDate>
+#include <QDateTime>
 #include <QDir>
 #include <QString>
+#include <QTime>
 #include <QXmlStreamReader>
 
 #include <algorithm>
+#include <array>
+#include <charconv>
 #include <cmath>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <unordered_set>
 #include <utility>
@@ -73,22 +78,6 @@ namespace ssa::infra::importing {
             return columnIndex ? static_cast<std::size_t>(*columnIndex + 1) : 0;
         }
 
-        std::size_t absoluteRowSlotsFromDimensionRef(const QStringView ref) {
-            const auto separator = ref.indexOf(':');
-            const auto lastCell =
-                separator >= 0 && separator + 1 < ref.size() ? ref.sliced(separator + 1) : ref;
-            qsizetype digitStart = 0;
-            while (digitStart < lastCell.size() && !lastCell[digitStart].isDigit()) {
-                ++digitStart;
-            }
-            if (digitStart >= lastCell.size()) {
-                return 0;
-            }
-            bool parsed = false;
-            const auto rows = lastCell.sliced(digitStart).toULongLong(&parsed);
-            return parsed ? static_cast<std::size_t>(rows) : 0;
-        }
-
         std::optional<std::size_t> rowIndexFromRowRef(const QStringView ref) {
             if (ref.empty()) {
                 return std::nullopt;
@@ -96,7 +85,7 @@ namespace ssa::infra::importing {
             bool parsed = false;
             const auto row = ref.toULongLong(&parsed);
             if (!parsed || row == 0 || row > kMaxWorksheetRows) {
-                throw std::runtime_error("xlsx row index out of supported range");
+                throw XlsxFormatError("xlsx row index out of supported range");
             }
             return static_cast<std::size_t>(row - 1);
         }
@@ -116,7 +105,7 @@ namespace ssa::infra::importing {
                     --depth_;
                 }
                 if (tokenCount_ > kMaxXmlTokens || depth_ > kMaxXmlDepth) {
-                    throw std::runtime_error("xlsx XML payload too complex");
+                    throw XlsxFormatError("xlsx XML payload too complex");
                 }
             }
 
@@ -132,7 +121,7 @@ namespace ssa::infra::importing {
                 constexpr qsizetype kMaxXmlTextCharacters = 134'217'728;
                 totalCharacters_ += characterCount;
                 if (totalCharacters_ > kMaxXmlTextCharacters) {
-                    throw std::runtime_error("xlsx text payload too large");
+                    throw XlsxFormatError("xlsx text payload too large");
                 }
             }
 
@@ -147,7 +136,7 @@ namespace ssa::infra::importing {
         void appendCharacters(QString& output, const QStringView text, XmlTextBudget& textBudget) {
             constexpr qsizetype kMaxCellTextLength = 32768;
             if (output.size() + text.size() > kMaxCellTextLength) {
-                throw std::runtime_error("xlsx cell text too large");
+                throw XlsxFormatError("xlsx cell text too large");
             }
             textBudget.record(text.size());
             output += text;
@@ -174,8 +163,11 @@ namespace ssa::infra::importing {
                    (formatId >= 45 && formatId <= 47) || (formatId >= 50 && formatId <= 58);
         }
 
-        bool isCustomDateFormat(const QStringView formatCode) {
+        enum class NumberFormat { Number, Date, Duration };
+
+        NumberFormat customNumberFormat(const QStringView formatCode) {
             bool quoted = false;
+            auto format = NumberFormat::Number;
             for (qsizetype index = 0; index < formatCode.size(); ++index) {
                 const auto character = formatCode[index];
                 if (character == '\\') {
@@ -194,23 +186,31 @@ namespace ssa::infra::importing {
                     continue;
                 }
                 if (character == '[') {
+                    const auto start = index + 1;
                     while (index < formatCode.size() && formatCode[index] != ']') {
                         ++index;
+                    }
+                    const auto token = formatCode.sliced(start, index - start).toString().toLower();
+                    if (index < formatCode.size() &&
+                        (token == "h" || token == "hh" || token == "m" || token == "mm" ||
+                         token == "s" || token == "ss")) {
+                        return NumberFormat::Duration;
                     }
                     continue;
                 }
                 const auto lower = character.toLower();
-                if (lower == 'y' || lower == 'd') {
-                    return true;
+                if (lower == 'y' || lower == 'd' || lower == 'h' || lower == 'm' || lower == 's') {
+                    format = NumberFormat::Date;
                 }
             }
-            return false;
+            return format;
         }
 
-        std::vector<bool> parseDateStyles(const std::string& xml,
-                                          const std::stop_token& stopToken) {
+        std::vector<bool> parseDateStyles(const std::string& xml, const std::stop_token& stopToken,
+                                          std::vector<bool>& durationStyles) {
             std::vector<unsigned> formatIds;
             std::unordered_set<unsigned> customDateFormats;
+            std::unordered_set<unsigned> durationFormats{46}; // Built-in [h]:mm:ss.
             if (xml.empty()) {
                 return {};
             }
@@ -223,8 +223,14 @@ namespace ssa::infra::importing {
                 if (reader.isStartElement() && reader.name() == "numFmt") {
                     bool parsed = false;
                     const auto formatId = reader.attributes().value("numFmtId").toUInt(&parsed);
-                    if (parsed && isCustomDateFormat(reader.attributes().value("formatCode"))) {
-                        customDateFormats.insert(formatId);
+                    if (parsed) {
+                        const auto format =
+                            customNumberFormat(reader.attributes().value("formatCode"));
+                        if (format == NumberFormat::Duration) {
+                            durationFormats.insert(formatId);
+                        } else if (format == NumberFormat::Date) {
+                            customDateFormats.insert(formatId);
+                        }
                     }
                 } else if (reader.isStartElement() && reader.name() == "cellXfs") {
                     inCellFormats = true;
@@ -237,13 +243,16 @@ namespace ssa::infra::importing {
                 }
             }
             if (reader.hasError()) {
-                throw std::runtime_error("cannot parse xlsx styles");
+                throw XlsxFormatError("cannot parse xlsx styles");
             }
             std::vector<bool> dateStyles;
             dateStyles.reserve(formatIds.size());
+            durationStyles.reserve(formatIds.size());
             for (const auto formatId : formatIds) {
-                dateStyles.push_back(isBuiltInDateFormat(formatId) ||
-                                     customDateFormats.contains(formatId));
+                const bool duration = durationFormats.contains(formatId);
+                durationStyles.push_back(duration);
+                dateStyles.push_back(!duration && (isBuiltInDateFormat(formatId) ||
+                                                   customDateFormats.contains(formatId)));
             }
             return dateStyles;
         }
@@ -260,7 +269,7 @@ namespace ssa::infra::importing {
                 }
             }
             if (reader.hasError()) {
-                throw std::runtime_error("cannot parse xlsx workbook properties");
+                throw XlsxFormatError("cannot parse xlsx workbook properties");
             }
             return false;
         }
@@ -269,7 +278,11 @@ namespace ssa::infra::importing {
             bool parsed = false;
             const double serial = rawValue.toDouble(&parsed);
             if (!parsed || !std::isfinite(serial) || serial < 0.0) {
-                throw std::runtime_error("invalid xlsx date serial");
+                throw XlsxFormatError("invalid xlsx date serial");
+            }
+            // 2958465 is 9999-12-31, the last Excel day; larger values must not reach the cast.
+            if (serial >= 2'958'466.0) {
+                throw XlsxFormatError("xlsx date serial out of supported range");
             }
             auto wholeDays = static_cast<qint64>(std::floor(serial));
             auto seconds = static_cast<qint64>(
@@ -283,8 +296,8 @@ namespace ssa::infra::importing {
                 --wholeDays;
             }
             const auto date = baseDate.addDays(wholeDays);
-            if (!date.isValid()) {
-                throw std::runtime_error("xlsx date serial out of supported range");
+            if (!date.isValid() || date.year() > 9999) {
+                throw XlsxFormatError("xlsx date serial out of supported range");
             }
             const auto hours = seconds / 3'600;
             const auto minutes = (seconds % 3'600) / 60;
@@ -294,6 +307,23 @@ namespace ssa::infra::importing {
                 .arg(hours, 2, 10, QChar{'0'})
                 .arg(minutes, 2, 10, QChar{'0'})
                 .arg(remainingSeconds, 2, 10, QChar{'0'})
+                .toStdString();
+        }
+
+        std::string excelDurationValue(const QString& rawValue) {
+            bool parsed = false;
+            const double serial = rawValue.toDouble(&parsed);
+            const double roundedSeconds = std::round(std::abs(serial) * 86'400.0);
+            // The exclusive bound prevents an out-of-range integer conversion.
+            if (!parsed || !std::isfinite(roundedSeconds) || roundedSeconds >= 0x1p63) {
+                throw XlsxFormatError("invalid or out-of-range xlsx duration serial");
+            }
+            const auto seconds = static_cast<qint64>(roundedSeconds);
+            return QStringLiteral("%1%2:%3:%4")
+                .arg(serial < 0.0 && seconds != 0 ? "-" : "")
+                .arg(seconds / 3'600)
+                .arg((seconds % 3'600) / 60, 2, 10, QChar{'0'})
+                .arg(seconds % 60, 2, 10, QChar{'0'})
                 .toStdString();
         }
 
@@ -310,12 +340,130 @@ namespace ssa::infra::importing {
                     static_cast<std::size_t>(index) < sharedStrings.size()) {
                     return sharedStrings[static_cast<std::size_t>(index)];
                 }
-                return {};
+                throw XlsxFormatError("invalid xlsx shared string index");
             }
             if (dateStyle && (type.empty() || type == "n")) {
                 return excelDateValue(rawValue, date1904);
             }
             return rawValue.toStdString();
+        }
+
+        RawCell originalCellValue(const QString& rawValue, const QStringView type,
+                                  const std::string& decoded, const bool dateStyle,
+                                  const bool date1904) {
+            using Kind = RawCell::Kind;
+            if (rawValue.isEmpty()) {
+                return {Kind::String, {}};
+            }
+            if (type == "b") {
+                return {Kind::Boolean, rawValue == "0" ? "False" : "True"};
+            }
+            if (type == "d" || (dateStyle && (type.empty() || type == "n"))) {
+                QDate date;
+                QTime time;
+                Kind kind = Kind::DateTime;
+                if (type == "d") {
+                    if (rawValue.size() == 10) {
+                        date = QDate::fromString(rawValue, Qt::ISODate);
+                        kind = Kind::Date;
+                    } else if (!rawValue.contains('T')) {
+                        time = QTime::fromString(rawValue, Qt::ISODateWithMs);
+                        kind = Kind::Time;
+                    } else {
+                        const auto datetime = QDateTime::fromString(rawValue, Qt::ISODateWithMs);
+                        date = datetime.date();
+                        time = datetime.time();
+                    }
+                } else {
+                    // openpyxl rounds serial fractions to milliseconds, including midnight.
+                    const double serial = rawValue.toDouble(); // validated by decodeCellValue
+                    auto days = static_cast<qint64>(std::floor(serial));
+                    const auto millis = static_cast<qint64>(
+                        std::nearbyint((serial - static_cast<double>(days)) * 86'400'000.0));
+                    if (serial < 1.0 && millis < 86'400'000) {
+                        kind = Kind::Time;
+                    }
+                    if (!date1904 && serial > 0.0 && serial < 60.0) {
+                        ++days;
+                    }
+                    date = (date1904 ? QDate{1904, 1, 1} : QDate{1899, 12, 30})
+                               .addDays(days + millis / 86'400'000);
+                    time = QTime::fromMSecsSinceStartOfDay(static_cast<int>(millis % 86'400'000));
+                }
+                if ((kind != Kind::Time && !date.isValid()) ||
+                    (kind != Kind::Date && !time.isValid())) {
+                    throw XlsxFormatError("invalid xlsx original date or time");
+                }
+                auto value = kind == Kind::Time ? QString{} : date.toString(Qt::ISODate);
+                if (kind != Kind::Date) {
+                    if (kind == Kind::DateTime) {
+                        value += ' ';
+                    }
+                    value += time.toString(QStringLiteral("HH:mm:ss"));
+                    if (time.msec() != 0) {
+                        value += QStringLiteral(".%1").arg(time.msec() * 1000, 6, 10, QChar{'0'});
+                    }
+                }
+                return {kind, value.toStdString()};
+            }
+            if (type.empty() || type == "n") {
+                auto value = rawValue.toStdString();
+                if (value.find_first_of(".eE") == std::string::npos) {
+                    const auto digits = std::string_view{value}.substr(
+                        value.front() == '+' || value.front() == '-' ? 1 : 0);
+                    if (digits.empty() || !std::ranges::all_of(digits, [](const char character) {
+                            return character >= '0' && character <= '9';
+                        })) {
+                        throw XlsxFormatError("invalid xlsx original number");
+                    }
+                    const auto first = value.find_first_not_of("+-0");
+                    value = first == std::string::npos
+                                ? "0"
+                                : (value.front() == '-' ? "-" : "") + value.substr(first);
+                } else {
+                    bool parsed = false;
+                    const double number = rawValue.toDouble(&parsed);
+                    if (!parsed || !std::isfinite(number)) {
+                        throw XlsxFormatError("invalid xlsx original number");
+                    }
+                    std::array<char, 64> buffer{};
+                    const auto [end, error] =
+                        std::to_chars(buffer.data(), buffer.data() + buffer.size(), number,
+                                      std::chars_format::scientific);
+                    if (error != std::errc{}) {
+                        throw XlsxFormatError("cannot format xlsx original number");
+                    }
+                    value.assign(buffer.data(), end);
+                    const auto exponentAt = value.find('e');
+                    const auto exponent =
+                        QString::fromStdString(value.substr(exponentAt + 1)).toInt();
+                    // Python repr uses fixed notation for exponents -4 through 15.
+                    if (exponent >= -4 && exponent < 16) {
+                        const bool negative = value.front() == '-';
+                        auto digits =
+                            value.substr(negative ? 1 : 0, exponentAt - (negative ? 1 : 0));
+                        std::erase(digits, '.');
+                        const int point = exponent + 1;
+                        if (point <= 0) {
+                            value =
+                                "0." + std::string(static_cast<std::size_t>(-point), '0') + digits;
+                        } else if (static_cast<std::size_t>(point) >= digits.size()) {
+                            value =
+                                digits +
+                                std::string(static_cast<std::size_t>(point) - digits.size(), '0') +
+                                ".0";
+                        } else {
+                            digits.insert(static_cast<std::size_t>(point), 1, '.');
+                            value = std::move(digits);
+                        }
+                        if (negative) {
+                            value.insert(value.begin(), '-');
+                        }
+                    }
+                }
+                return {Kind::Number, std::move(value)};
+            }
+            return {Kind::String, decoded};
         }
 
         struct CellRawValue {
@@ -333,10 +481,10 @@ namespace ssa::infra::importing {
             }
             path = QDir::cleanPath(path);
             if (path == "." || path.startsWith("../") || path.contains("/../")) {
-                throw std::runtime_error("unsafe xlsx worksheet target");
+                throw XlsxFormatError("unsafe xlsx worksheet target");
             }
             if (!path.startsWith("xl/worksheets/") || !path.endsWith(".xml")) {
-                throw std::runtime_error("unexpected xlsx worksheet target");
+                throw XlsxFormatError("unexpected xlsx worksheet target");
             }
             return path.toStdString();
         }
@@ -352,12 +500,14 @@ namespace ssa::infra::importing {
         class SheetRowsParser final {
           public:
             SheetRowsParser(const std::vector<std::string>& sharedStrings,
-                            const std::vector<bool>& dateStyles, const bool date1904,
+                            const std::vector<bool>& dateStyles,
+                            const std::vector<bool>& durationStyles, const bool date1904,
                             const std::size_t rowsPerChunk,
                             const XlsxWorkbookReader::SheetChunkConsumer& consume,
                             SpreadsheetTable metadata, std::stop_token stopToken)
-                : sharedStrings_(sharedStrings), dateStyles_(dateStyles), date1904_(date1904),
-                  rowsPerChunk_(rowsPerChunk), consume_(consume), metadata_(std::move(metadata)),
+                : sharedStrings_(sharedStrings), dateStyles_(dateStyles),
+                  durationStyles_(durationStyles), date1904_(date1904), rowsPerChunk_(rowsPerChunk),
+                  consume_(consume), metadata_(std::move(metadata)),
                   readBudget_(std::move(stopToken)) {
                 if (rowsPerChunk_ == 0 || rowsPerChunk_ > kMaxWorksheetRows) {
                     throw std::invalid_argument("xlsx chunk row count is out of range");
@@ -373,7 +523,7 @@ namespace ssa::infra::importing {
             void finish() {
                 parseAvailable();
                 if (!documentComplete_ || reader_.hasError()) {
-                    throw std::runtime_error("cannot parse xlsx worksheet");
+                    throw XlsxFormatError("cannot parse xlsx worksheet");
                 }
                 flush(true);
             }
@@ -403,7 +553,7 @@ namespace ssa::infra::importing {
                 }
                 if (reader_.hasError() &&
                     reader_.error() != QXmlStreamReader::PrematureEndOfDocumentError) {
-                    throw std::runtime_error("cannot parse xlsx worksheet");
+                    throw XlsxFormatError("cannot parse xlsx worksheet");
                 }
             }
 
@@ -417,6 +567,7 @@ namespace ssa::infra::importing {
 
             void startRow() {
                 currentRow_.clear();
+                currentRawRow_.clear();
                 if (expectedColumns_ > 0) {
                     currentRow_.reserve(expectedColumns_);
                 }
@@ -454,7 +605,7 @@ namespace ssa::infra::importing {
 
             void finishCell() {
                 if (cellValue_.hasFormula && !cellValue_.hasCachedValue) {
-                    throw std::runtime_error("xlsx formula cell has no cached value");
+                    throw XlsxFormatError("xlsx formula cell has no cached value");
                 }
                 const auto columnIndex = columnIndexFromCellRef(cellRef_);
                 if (!columnIndex && !cellRef_.isEmpty()) {
@@ -466,12 +617,24 @@ namespace ssa::infra::importing {
                 currentRow_.resize(std::max<std::size_t>(currentRow_.size(), resolvedColumn + 1));
                 const bool dateStyle = cellStyleParsed_ && cellStyleIndex_ < dateStyles_.size() &&
                                        dateStyles_[cellStyleIndex_];
-                currentRow_[resolvedColumn] = decodeCellValue(cellValue_.text, cellType_,
-                                                              sharedStrings_, dateStyle, date1904_);
+                const bool durationStyle =
+                    cellStyleParsed_ && cellStyleIndex_ < durationStyles_.size() &&
+                    durationStyles_[cellStyleIndex_] && (cellType_.isEmpty() || cellType_ == "n") &&
+                    !cellValue_.text.isEmpty();
+                currentRow_[resolvedColumn] =
+                    durationStyle ? excelDurationValue(cellValue_.text)
+                                  : decodeCellValue(cellValue_.text, cellType_, sharedStrings_,
+                                                    dateStyle, date1904_);
+                currentRawRow_.resize(currentRow_.size(), RawCell{RawCell::Kind::String, {}});
+                currentRawRow_[resolvedColumn] =
+                    durationStyle
+                        ? RawCell{RawCell::Kind::String, currentRow_[resolvedColumn]}
+                        : originalCellValue(cellValue_.text, cellType_, currentRow_[resolvedColumn],
+                                            dateStyle, date1904_);
                 nextColumnIndex_ = resolvedColumn + 1;
                 ++totalCells_;
                 if (totalCells_ > kMaxWorksheetCells) {
-                    throw std::runtime_error("xlsx worksheet has too many cells");
+                    throw XlsxFormatError("xlsx worksheet has too many cells");
                 }
                 inCell_ = false;
             }
@@ -479,25 +642,27 @@ namespace ssa::infra::importing {
             void finishRow() {
                 const auto rowIndex = currentRowIndex_.value_or(nextRowIndex_);
                 if (rowIndex < nextRowIndex_) {
-                    throw std::runtime_error("xlsx rows are not ordered");
+                    throw XlsxFormatError("xlsx rows are not ordered");
                 }
                 while (nextRowIndex_ < rowIndex) {
                     appendRow({});
                 }
-                appendRow(std::move(currentRow_));
+                appendRow(std::move(currentRow_), std::move(currentRawRow_));
                 currentRow_ = {};
+                currentRawRow_ = {};
                 inRow_ = false;
                 currentRowIndex_.reset();
             }
 
-            void appendRow(std::vector<std::string> row) {
+            void appendRow(std::vector<std::string> row, std::vector<RawCell> rawRow = {}) {
                 if (pendingRows_.size() == rowsPerChunk_) {
                     flush(false);
                 }
                 pendingRows_.push_back(std::move(row));
+                pendingRawRows_.push_back(std::move(rawRow));
                 ++nextRowIndex_;
                 if (nextRowIndex_ > kMaxWorksheetRows) {
-                    throw std::runtime_error("xlsx worksheet has too many rows");
+                    throw XlsxFormatError("xlsx worksheet has too many rows");
                 }
             }
 
@@ -506,7 +671,10 @@ namespace ssa::infra::importing {
                     return;
                 }
                 auto chunk = metadata_;
+                chunk.firstRowNumber =
+                    static_cast<long long>(nextRowIndex_ - pendingRows_.size()) + 1;
                 chunk.rows.swap(pendingRows_);
+                chunk.rawRows.swap(pendingRawRows_);
                 pendingRows_.reserve(rowsPerChunk_);
                 consume_(std::move(chunk), !emittedChunk_, lastInSheet);
                 emittedChunk_ = true;
@@ -515,12 +683,15 @@ namespace ssa::infra::importing {
             QXmlStreamReader reader_;
             const std::vector<std::string>& sharedStrings_;
             const std::vector<bool>& dateStyles_;
+            const std::vector<bool>& durationStyles_;
             bool date1904_ = false;
             std::size_t rowsPerChunk_;
             const XlsxWorkbookReader::SheetChunkConsumer& consume_;
             SpreadsheetTable metadata_;
             std::vector<std::vector<std::string>> pendingRows_;
             std::vector<std::string> currentRow_;
+            std::vector<std::vector<RawCell>> pendingRawRows_;
+            std::vector<RawCell> currentRawRow_;
             QString cellRef_;
             QString cellType_;
             CellRawValue cellValue_;
@@ -542,27 +713,34 @@ namespace ssa::infra::importing {
 
     } // namespace
 
-    SpreadsheetTable XlsxWorkbookReader::readFirstSheet(const std::filesystem::path& filePath,
-                                                        const std::stop_token& stopToken) {
+    SpreadsheetTable
+    XlsxWorkbookReader::readFirstSheet(const std::filesystem::path& filePath,
+                                       const std::stop_token& stopToken,
+                                       const std::function<void()>& afterFirstChunkRead) {
         throwIfImportCanceled(stopToken);
-        XlsxPackage package(filePath);
+        XlsxPackage package(filePath, stopToken, afterFirstChunkRead);
         const auto workbook = package.textEntry("xl/workbook.xml", true, stopToken);
-        const auto relationshipIds = relationshipIdsForWorkbookSheets(workbook, stopToken);
+        const auto sheets = workbookSheets(workbook, stopToken);
         throwIfImportCanceled(stopToken);
         const auto relationships = package.textEntry("xl/_rels/workbook.xml.rels", true, stopToken);
-        const auto worksheetEntry =
-            worksheetEntryForRelationship({relationships, relationshipIds.front()}, stopToken);
+        const auto worksheetEntry = worksheetEntryForRelationship(
+            {relationships, sheets.front().relationshipId}, stopToken);
         const auto sharedStrings = parseSharedStrings(
             package.textEntry("xl/sharedStrings.xml", false, stopToken), stopToken);
-        const auto dateStyles =
-            parseDateStyles(package.textEntry("xl/styles.xml", false, stopToken), stopToken);
+        std::vector<bool> durationStyles;
+        const auto dateStyles = parseDateStyles(
+            package.textEntry("xl/styles.xml", false, stopToken), stopToken, durationStyles);
         const bool date1904 = usesDate1904(workbook, stopToken);
         throwIfImportCanceled(stopToken);
         const auto sheetXml = package.textEntry(worksheetEntry, true, stopToken);
         SpreadsheetTable table;
         table.sourcePath = filePath;
+        table.sourceModifiedTimestamp = package.sourceSnapshot().modifiedTimestamp();
+        table.sourceCreatedTimestamp = package.sourceSnapshot().createdTimestamp();
+        table.sheetName = sheets.front().name;
+        table.contentSha256 = package.contentSha256();
         parseSheetRowChunks(
-            sheetXml, sharedStrings, dateStyles, date1904, kMaxWorksheetRows,
+            sheetXml, sharedStrings, dateStyles, durationStyles, date1904, kMaxWorksheetRows,
             [&](SpreadsheetTable chunk, const bool, const bool) { table = std::move(chunk); },
             table, stopToken);
         return table;
@@ -570,29 +748,35 @@ namespace ssa::infra::importing {
 
     std::vector<SpreadsheetTable>
     XlsxWorkbookReader::readSheets(const std::filesystem::path& filePath,
-                                   const std::stop_token& stopToken) {
+                                   const std::stop_token& stopToken,
+                                   const std::function<void()>& afterFirstChunkRead) {
         throwIfImportCanceled(stopToken);
-        XlsxPackage package(filePath);
+        XlsxPackage package(filePath, stopToken, afterFirstChunkRead);
         const auto workbook = package.textEntry("xl/workbook.xml", true, stopToken);
-        const auto relationshipIds = relationshipIdsForWorkbookSheets(workbook, stopToken);
+        const auto sheets = workbookSheets(workbook, stopToken);
         const auto relationships = package.textEntry("xl/_rels/workbook.xml.rels", true, stopToken);
         const auto sharedStrings = parseSharedStrings(
             package.textEntry("xl/sharedStrings.xml", false, stopToken), stopToken);
-        const auto dateStyles =
-            parseDateStyles(package.textEntry("xl/styles.xml", false, stopToken), stopToken);
+        std::vector<bool> durationStyles;
+        const auto dateStyles = parseDateStyles(
+            package.textEntry("xl/styles.xml", false, stopToken), stopToken, durationStyles);
         const bool date1904 = usesDate1904(workbook, stopToken);
 
         std::vector<SpreadsheetTable> tables;
-        tables.reserve(relationshipIds.size());
-        for (const auto& relationshipId : relationshipIds) {
+        tables.reserve(sheets.size());
+        for (const auto& sheet : sheets) {
             throwIfImportCanceled(stopToken);
             const auto worksheetEntry =
-                worksheetEntryForRelationship({relationships, relationshipId}, stopToken);
+                worksheetEntryForRelationship({relationships, sheet.relationshipId}, stopToken);
             const auto sheetXml = package.textEntry(worksheetEntry, true, stopToken);
             SpreadsheetTable table;
             table.sourcePath = filePath;
+            table.sourceModifiedTimestamp = package.sourceSnapshot().modifiedTimestamp();
+            table.sourceCreatedTimestamp = package.sourceSnapshot().createdTimestamp();
+            table.sheetName = sheet.name;
+            table.contentSha256 = package.contentSha256();
             parseSheetRowChunks(
-                sheetXml, sharedStrings, dateStyles, date1904, kMaxWorksheetRows,
+                sheetXml, sharedStrings, dateStyles, durationStyles, date1904, kMaxWorksheetRows,
                 [&](SpreadsheetTable chunk, const bool, const bool) { table = std::move(chunk); },
                 table, stopToken);
             tables.push_back(std::move(table));
@@ -603,25 +787,31 @@ namespace ssa::infra::importing {
     void XlsxWorkbookReader::readSheetChunks(const std::filesystem::path& filePath,
                                              const std::size_t rowsPerChunk,
                                              const SheetChunkConsumer& consume,
-                                             const std::stop_token& stopToken) {
+                                             const std::stop_token& stopToken,
+                                             const std::function<void()>& afterFirstChunkRead) {
         throwIfImportCanceled(stopToken);
-        XlsxPackage package(filePath);
+        XlsxPackage package(filePath, stopToken, afterFirstChunkRead);
         const auto workbook = package.textEntry("xl/workbook.xml", true, stopToken);
-        const auto relationshipIds = relationshipIdsForWorkbookSheets(workbook, stopToken);
+        const auto sheets = workbookSheets(workbook, stopToken);
         const auto relationships = package.textEntry("xl/_rels/workbook.xml.rels", true, stopToken);
         const auto sharedStrings = parseSharedStrings(
             package.textEntry("xl/sharedStrings.xml", false, stopToken), stopToken);
-        const auto dateStyles =
-            parseDateStyles(package.textEntry("xl/styles.xml", false, stopToken), stopToken);
+        std::vector<bool> durationStyles;
+        const auto dateStyles = parseDateStyles(
+            package.textEntry("xl/styles.xml", false, stopToken), stopToken, durationStyles);
         const bool date1904 = usesDate1904(workbook, stopToken);
-        for (const auto& relationshipId : relationshipIds) {
+        for (const auto& sheet : sheets) {
             throwIfImportCanceled(stopToken);
             const auto worksheetEntry =
-                worksheetEntryForRelationship({relationships, relationshipId}, stopToken);
+                worksheetEntryForRelationship({relationships, sheet.relationshipId}, stopToken);
             SpreadsheetTable metadata;
             metadata.sourcePath = filePath;
-            SheetRowsParser parser{sharedStrings, dateStyles, date1904, rowsPerChunk,
-                                   consume,       metadata,   stopToken};
+            metadata.sourceModifiedTimestamp = package.sourceSnapshot().modifiedTimestamp();
+            metadata.sourceCreatedTimestamp = package.sourceSnapshot().createdTimestamp();
+            metadata.sheetName = sheet.name;
+            metadata.contentSha256 = package.contentSha256();
+            SheetRowsParser parser{sharedStrings, dateStyles, durationStyles, date1904,
+                                   rowsPerChunk,  consume,    metadata,       stopToken};
             package.streamTextEntry(
                 worksheetEntry, true, [&](const std::string_view chunk) { parser.addData(chunk); },
                 stopToken);
@@ -650,7 +840,7 @@ namespace ssa::infra::importing {
                 bool parsed = false;
                 const auto count = reader.attributes().value("uniqueCount").toInt(&parsed);
                 if (parsed && count > static_cast<int>(kMaxSharedStrings)) {
-                    throw std::runtime_error("xlsx shared strings exceed supported limit");
+                    throw XlsxFormatError("xlsx shared strings exceed supported limit");
                 }
                 if (parsed && count > 0) {
                     values.reserve(static_cast<std::size_t>(count));
@@ -671,22 +861,21 @@ namespace ssa::infra::importing {
                 readTextElementInto(reader, budget, textBudget, current);
             } else if (reader.isEndElement() && reader.name() == "si") {
                 if (values.size() >= kMaxSharedStrings) {
-                    throw std::runtime_error("xlsx shared strings exceed supported limit");
+                    throw XlsxFormatError("xlsx shared strings exceed supported limit");
                 }
                 values.push_back(current.toStdString());
                 inString = false;
             }
         }
         if (reader.hasError()) {
-            throw std::runtime_error("cannot parse xlsx shared strings");
+            throw XlsxFormatError("cannot parse xlsx shared strings");
         }
         return values;
     }
 
-    std::vector<std::string>
-    XlsxWorkbookReader::relationshipIdsForWorkbookSheets(const std::string& xml,
-                                                         const std::stop_token& stopToken) {
-        std::vector<std::string> relationships;
+    std::vector<XlsxWorkbookReader::WorkbookSheet>
+    XlsxWorkbookReader::workbookSheets(const std::string& xml, const std::stop_token& stopToken) {
+        std::vector<WorkbookSheet> relationships;
         std::unordered_set<std::string> seenRelationships;
         QXmlStreamReader reader(xmlBytes(xml));
         while (!reader.atEnd()) {
@@ -698,22 +887,22 @@ namespace ssa::infra::importing {
             const auto attributes = reader.attributes();
             const auto relationship = std::ranges::find_if(attributes, isRelationshipIdAttribute);
             if (relationship == attributes.end()) {
-                throw std::runtime_error("xlsx worksheet has no relationship id");
+                throw XlsxFormatError("xlsx worksheet has no relationship id");
             }
             auto identifier = toStdString(relationship->value());
             if (identifier.empty() || !seenRelationships.insert(identifier).second) {
-                throw std::runtime_error("xlsx worksheet relationship id is invalid or duplicated");
+                throw XlsxFormatError("xlsx worksheet relationship id is invalid or duplicated");
             }
-            relationships.push_back(std::move(identifier));
+            relationships.push_back({std::move(identifier), toStdString(attributes.value("name"))});
             if (relationships.size() > kMaxWorksheets) {
-                throw std::runtime_error("xlsx workbook has too many worksheets");
+                throw XlsxFormatError("xlsx workbook has too many worksheets");
             }
         }
         if (reader.hasError()) {
-            throw std::runtime_error("cannot parse xlsx workbook sheets");
+            throw XlsxFormatError("cannot parse xlsx workbook sheets");
         }
         if (relationships.empty()) {
-            throw std::runtime_error("xlsx workbook has no sheet relationship");
+            throw XlsxFormatError("xlsx workbook has no sheet relationship");
         }
         return relationships;
     }
@@ -741,16 +930,16 @@ namespace ssa::infra::importing {
                 return normalizeWorksheetTarget(target);
             }
         }
-        throw std::runtime_error("xlsx worksheet relationship not found");
+        throw XlsxFormatError("xlsx worksheet relationship not found");
     }
 
     void XlsxWorkbookReader::parseSheetRowChunks(
         const std::string& xml, const std::vector<std::string>& sharedStrings,
-        const std::vector<bool>& dateStyles, const bool date1904, const std::size_t rowsPerChunk,
-        const SheetChunkConsumer& consume, const SpreadsheetTable& metadata,
-        const std::stop_token& stopToken) {
-        SheetRowsParser parser{sharedStrings, dateStyles, date1904, rowsPerChunk,
-                               consume,       metadata,   stopToken};
+        const std::vector<bool>& dateStyles, const std::vector<bool>& durationStyles,
+        const bool date1904, const std::size_t rowsPerChunk, const SheetChunkConsumer& consume,
+        const SpreadsheetTable& metadata, const std::stop_token& stopToken) {
+        SheetRowsParser parser{sharedStrings, dateStyles, durationStyles, date1904,
+                               rowsPerChunk,  consume,    metadata,       stopToken};
         parser.addData(xml);
         parser.finish();
     }

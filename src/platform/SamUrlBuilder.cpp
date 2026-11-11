@@ -11,7 +11,8 @@ namespace ssa::platform {
             if (path.isEmpty()) {
                 path = "/";
             }
-            if (path.endsWith("/SSAPublicView.aspx")) {
+            // IIS paths are case-insensitive; a URL copied from the browser may be lowercase.
+            if (path.endsWith("/SSAPublicView.aspx", Qt::CaseInsensitive)) {
                 return path;
             }
             if (!path.endsWith('/')) {
@@ -27,6 +28,9 @@ namespace ssa::platform {
         QUrl url = baseUrl;
         url.setPath(publicViewPath(baseUrl.path()));
         QUrlQuery query{url};
+        // A --sam-url copied from the browser may already carry an SSA and a language.
+        query.removeAllQueryItems(QStringLiteral("SerialNumber"));
+        query.removeAllQueryItems(QStringLiteral("language"));
         query.addQueryItem("SerialNumber", QString::fromStdString(ssaNumber));
         query.addQueryItem("language", QStringLiteral("pt"));
         url.setQuery(query);

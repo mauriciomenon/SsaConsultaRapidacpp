@@ -15,16 +15,20 @@
 # Please note this workflow do not integrate your GitHub Org with Microsoft Defender For DevOps. You have to create an integration
 # and provide permission before this can report data back to azure.
 # Read the official documentation here : https://learn.microsoft.com/en-us/azure/defender-for-cloud/quickstart-onboard-github
+#
+# Owner decision 2026-11-11: a Windows runner bills 2x minutes and code scanning is off for this
+# private repository, so the scan runs manually or weekly and keeps its SARIF as a run artifact.
 
 name: "Microsoft Defender For Devops"
 
 on:
-  push:
-    branches: [ "master" ]
-  pull_request:
-    branches: [ "master" ]
+  workflow_dispatch:
   schedule:
     - cron: '36 10 * * 5'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -34,10 +38,6 @@ jobs:
     # currently only windows latest is supported
     runs-on: windows-latest
     timeout-minutes: 30
-    permissions:
-      actions: read
-      contents: read
-      security-events: write
 
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
@@ -51,15 +51,10 @@ jobs:
       - name: Run Microsoft Security DevOps
         uses: microsoft/security-devops-action@e94440350ed10e2806d47cd0d7504a2c51abdbe9
         id: msdo
-      - name: Upload results to Security tab
-        if: >-
-          always() && steps.msdo.outputs.sarifFile != '' &&
-          (github.event_name != 'pull_request' ||
-          github.event.pull_request.head.repo.full_name == github.repository)
-        uses: github/codeql-action/upload-sarif@b0c4fd77f6c559021d78430ec4d0d169ae74a4eb
+      - name: Upload SARIF artifact
+        if: always() && steps.msdo.outputs.sarifFile != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          sarif_file: ${{ steps.msdo.outputs.sarifFile }}
-          category: microsoft-defender-devops
-      - name: Report skipped SARIF upload
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
-        run: Write-Output "SARIF upload is disabled for pull requests from forks."
+          name: msdo-sarif
+          path: ${{ steps.msdo.outputs.sarifFile }}
+          retention-days: 30

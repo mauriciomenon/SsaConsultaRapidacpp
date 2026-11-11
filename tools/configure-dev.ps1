@@ -171,9 +171,16 @@ function Get-QtSelectionForPrefix {
         throw "Qt path is not valid: $normalized"
     }
     $version = Get-QtVersionForPrefix $normalized
-    if (-not (Test-QtVersionFamily $version)) {
+    # Owner decision 2026-11-11: automatic discovery stays on QT_VERSION_FAMILY; an explicit Qt may be
+    # a newer Qt 6 minor (never older than QT_VERSION), with a warning, so a minor change is a choice.
+    $explicitAccepted = $Source -eq "explicit" -and $version -and $version.Major -eq 6 -and
+        $version -ge [version]$DetectConfig.QT_VERSION
+    if (-not (Test-QtVersionFamily $version) -and -not $explicitAccepted) {
         $detectedVersion = if ($version) { $version.ToString() } else { "unknown" }
         throw "Qt $($DetectConfig.QT_VERSION_FAMILY).x is required; detected $detectedVersion at $normalized"
+    }
+    if (-not (Test-QtVersionFamily $version)) {
+        Write-Warning "Using Qt $version from an explicit choice; the preferred family is $($DetectConfig.QT_VERSION_FAMILY). A new Qt minor can change the interface: test it on screen."
     }
     $subdir = Split-Path $normalized -Leaf
     if ($ExpectedSubdir -and $subdir -ne $ExpectedSubdir) {
@@ -458,7 +465,7 @@ function Write-WindowsHint {
         "compiler" { Write-Output "HINT compiler https://visualstudio.microsoft.com/downloads/" }
         "cmake" { Write-Output "HINT cmake https://cmake.org/download/" }
         "ninja" { Write-Output "HINT ninja https://github.com/ninja-build/ninja/releases" }
-        "sqlite" { Write-Output "HINT sqlite vcpkg install sqlite3:$(Get-DefaultVcpkgTriplet)" }
+        "sqlite" { Write-Output "HINT sqlite vcpkg install sqlite3[fts5]:$(Get-DefaultVcpkgTriplet)" }
         "nsis" { Write-Output "HINT nsis https://nsis.sourceforge.io/Download" }
     }
 }
@@ -764,7 +771,7 @@ if ($detectedSQLiteRoot) {
 } else {
     Write-Output "SQLite development files were not detected automatically."
     Write-Output "If CMake fails with 'Could NOT find SQLite3', install with:"
-    Write-Output "  vcpkg install sqlite3:$(Get-DefaultVcpkgTriplet)"
+    Write-Output "  vcpkg install sqlite3[fts5]:$(Get-DefaultVcpkgTriplet)"
     Write-Output "Then rerun this script with VCPKG_ROOT set, or pass:"
     Write-Output "  .\tools\configure-dev.ps1 -SQLiteRoot `"C:\vcpkg\installed\$(Get-DefaultVcpkgTriplet)`""
 }
@@ -774,6 +781,8 @@ if ($CmakeExtraArgs -and $CmakeExtraArgs.Count -gt 0) {
     $cmakeArgs += $CmakeExtraArgs
 }
 
+# Configure and build must see cl.exe in the same language, or ninja loses header deps (P45).
+$env:VSLANG = '1033'
 cmake @cmakeArgs
 if ($LASTEXITCODE -ne 0) {
     throw "CMake configuration failed with exit code $LASTEXITCODE."

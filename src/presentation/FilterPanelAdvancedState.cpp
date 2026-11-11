@@ -37,11 +37,11 @@ namespace ssa::presentation::filterpanel {
             return value.isEmpty() || parser(value.toStdString()).has_value() ? value : QString{};
         }
 
-        std::vector<int> parsePositiveIntList(const QString& value) {
+        std::vector<int> parseNonNegativeIntList(const QString& value) {
             std::vector<int> result;
             const auto parts = value.split(QStringLiteral(","), Qt::SkipEmptyParts);
             for (const auto& part : parts) {
-                const auto parsed = parsePositiveInt(part);
+                const auto parsed = parseNonNegativeInt(part);
                 if (parsed.has_value() && std::ranges::find(result, *parsed) == result.end()) {
                     result.push_back(*parsed);
                 }
@@ -54,7 +54,7 @@ namespace ssa::presentation::filterpanel {
 
     FilterPanelAdvancedState::FilterPanelAdvancedState() {
         input_.derivationMode =
-            QString::fromStdString(derivationModeToString(domain::DerivationFilterMode::All));
+            QString::fromUtf8(domain::derivationModeKey(domain::DerivationFilterMode::All));
     }
 
     QString FilterPanelAdvancedState::textFilter(const QString& key) const {
@@ -313,7 +313,7 @@ namespace ssa::presentation::filterpanel {
         filters.week = domain::parseIsoWeek(input_.genericWeek.week.toStdString());
         filters.issueYear = domain::parseFilterYear(input_.years.issue.toStdString());
         filters.executionYear = domain::parseFilterYear(input_.years.execution.toStdString());
-        filters.reprogrammingValues = parsePositiveIntList(input_.reprogramming.values);
+        filters.reprogrammingValues = parseNonNegativeIntList(input_.reprogramming.values);
         filters.reprogrammingComparison =
             domain::numericComparisonModeFromString(input_.reprogramming.mode.toStdString());
         filters.issueWeekStart =
@@ -323,7 +323,7 @@ namespace ssa::presentation::filterpanel {
             domain::parseIsoYearWeek(input_.weekRanges.executionStart.toStdString());
         filters.executionWeekEnd =
             domain::parseIsoYearWeek(input_.weekRanges.executionEnd.toStdString());
-        filters.derivationMode = derivationModeFromString(input_.derivationMode);
+        filters.derivationMode = domain::derivationModeFromKey(input_.derivationMode.toStdString());
         filters.onlyReprogrammed = input_.reprogramming.only;
         return filters;
     }
@@ -353,12 +353,12 @@ namespace ssa::presentation::filterpanel {
         }
         if (normalizedKey == domain::ColumnCatalog::derivationColumnKey() &&
             input_.derivationMode !=
-                QString::fromStdString(derivationModeToString(domain::DerivationFilterMode::All))) {
+                QString::fromUtf8(domain::derivationModeKey(domain::DerivationFilterMode::All))) {
             return true;
         }
         return domain::ColumnCatalog::isReprogrammingColumn(normalizedKey) &&
                (input_.reprogramming.only ||
-                !parsePositiveIntList(input_.reprogramming.values).empty());
+                !parseNonNegativeIntList(input_.reprogramming.values).empty());
     }
 
     void FilterPanelAdvancedState::clear() {
@@ -376,7 +376,7 @@ namespace ssa::presentation::filterpanel {
         input_.weekRanges.executionStart.clear();
         input_.weekRanges.executionEnd.clear();
         input_.derivationMode =
-            QString::fromStdString(derivationModeToString(domain::DerivationFilterMode::All));
+            QString::fromUtf8(domain::derivationModeKey(domain::DerivationFilterMode::All));
         input_.reprogramming.only = false;
     }
 

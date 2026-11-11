@@ -1,13 +1,16 @@
 #include "presentation/ActivityAnalyticsViewModel.h"
 
+#include "presentation/AsyncOperationErrorLog.h"
+
 #include "application/ActivityAnalyticsChartModelBuilder.h"
+#include "domain/ActivityAnalyticsTypes.h"
 #include "domain/SamOrganizationalUnits.h"
+#include "presentation/TextFileWriter.h"
 
 #include <QDate>
 #include <QDebug>
 #include <QMetaObject>
 #include <QMetaType>
-#include <QSaveFile>
 #include <QStringList>
 #include <QThreadPool>
 #include <QtConcurrentRun>
@@ -25,6 +28,13 @@
 namespace ssa::presentation {
 
     namespace {
+
+        // A save supersedes a pending load: the loaded value would overwrite the saved one.
+        constexpr std::size_t slotOf(const ActivityAnalyticsViewModel::RequestKind kind) noexcept {
+            using Kind = ActivityAnalyticsViewModel::RequestKind;
+            return static_cast<std::size_t>(
+                kind == Kind::WarningWindowSave ? Kind::WarningWindowLoad : kind);
+        }
 
         QVariant optionalInt(const std::optional<int>& value) {
             return value ? QVariant{*value} : QVariant{};
@@ -682,13 +692,22 @@ namespace ssa::presentation {
     }
 
     QVariantMap ActivityAnalyticsViewModel::calendarMonthSelection(const int year,
-                                                                   const int month) const {
+                                                                   const int month) try {
         return calendarMonthMap(year, month);
+    } catch (const std::exception& error) {
+        qWarning() << "ActivityAnalyticsViewModel::calendarMonthSelection" << year << month
+                   << error.what();
+        rejectSelection(error);
+        return {};
     }
 
-    QVariantMap ActivityAnalyticsViewModel::isoMonthSelection(const int year,
-                                                              const int month) const {
+    QVariantMap ActivityAnalyticsViewModel::isoMonthSelection(const int year, const int month) try {
         return isoReferenceMonthMap(year, month);
+    } catch (const std::exception& error) {
+        qWarning() << "ActivityAnalyticsViewModel::isoMonthSelection" << year << month
+                   << error.what();
+        rejectSelection(error);
+        return {};
     }
 
     QVariantMap ActivityAnalyticsViewModel::yearToDateSelection() const {
@@ -750,7 +769,7 @@ namespace ssa::presentation {
                 {QStringLiteral("lastWeek"), period.last.week}};
     }
 
-    QVariantList ActivityAnalyticsViewModel::isoYearCalendar(const int year) const {
+    QVariantList ActivityAnalyticsViewModel::isoYearCalendar(const int year) try {
         QVariantList months;
         months.reserve(12);
         for (int month = 1; month <= 12; ++month) {
@@ -769,6 +788,10 @@ namespace ssa::presentation {
                                               period.last.year, period.last.week))}});
         }
         return months;
+    } catch (const std::exception& error) {
+        qWarning() << "ActivityAnalyticsViewModel::isoYearCalendar" << year << error.what();
+        rejectSelection(error);
+        return {};
     }
 
     QString ActivityAnalyticsViewModel::organizationalUnitLabel(const QString& rawCode) const {
@@ -790,6 +813,14 @@ namespace ssa::presentation {
             std::string_view{bytes.constData(), static_cast<std::size_t>(bytes.size())};
         const auto* unit = domain::samOrganizationalUnit(view);
         QByteArray divisionCode;
+        // A division name keeps the description its prefix always had (SMIN shows what IEE showed).
+        const auto named =
+            std::ranges::find(domain::kDivisionPrefixes, view, &domain::DivisionPrefix::division);
+        if (unit == nullptr && named != domain::kDivisionPrefixes.end()) {
+            divisionCode = QByteArray(named->prefix.data(), 3) + '0';
+            unit = domain::samOrganizationalUnit(std::string_view{
+                divisionCode.constData(), static_cast<std::size_t>(divisionCode.size())});
+        }
         if (unit == nullptr && code.size() == 3) {
             divisionCode = bytes + '0';
             unit = domain::samOrganizationalUnit(std::string_view{
@@ -803,6 +834,18 @@ namespace ssa::presentation {
     }
 
     void ActivityAnalyticsViewModel::clearCustomSeries() {
+        // The selection changed: a custom query still running belongs to the previous
+        // selection and must not publish over the cleared chart.
+        auto& latestCustom = latestOperationIds_[slotOf(RequestKind::CustomSeries)];
+        const auto pending =
+            std::ranges::find_if(operations_, [latestCustom](const auto& operation) {
+                return operation->id == latestCustom && !operation->completed;
+            });
+        if (pending != operations_.end()) {
+            stop(**pending);
+            latestCustom = 0;
+            settleState();
+        }
         if (customSeries_.isEmpty()) {
             return;
         }
@@ -813,27 +856,20 @@ namespace ssa::presentation {
     QString ActivityAnalyticsViewModel::customChartTitle(const QVariantMap& selection) const {
         try {
             return customChartTitleFromSelection(selection);
-        } catch (const std::exception&) {
+        } catch (const std::exception& error) {
+            qWarning() << "ActivityAnalyticsViewModel::customChartTitle" << selection
+                       << error.what();
             return QStringLiteral("Resultado da analise customizada");
         }
     }
 
     bool ActivityAnalyticsViewModel::writeExportFile(const QString& path,
                                                      const QString& content) const {
-        if (path.trimmed().isEmpty()) {
-            return false;
-        }
-        QSaveFile file(path);
-        file.setDirectWriteFallback(false);
-        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-            return false;
-        }
-        const QByteArray payload = content.toUtf8();
-        if (file.write(payload) != payload.size()) {
-            file.cancelWriting();
-            return false;
-        }
-        return file.commit();
+        return writeTextFileAtomically(path, content);
+    }
+
+    void ActivityAnalyticsViewModel::reportExportFailure() {
+        setErrorMessage(QStringLiteral("Falha ao exportar: o arquivo nao foi gravado."));
     }
 
     bool ActivityAnalyticsViewModel::requestDashboard(const QVariantMap& selection) {
@@ -842,6 +878,8 @@ namespace ssa::presentation {
             loadDashboard(reportPeriod, reportPeriod, warningWindow(selection));
             return true;
         } catch (const std::exception& error) {
+            qWarning() << "ActivityAnalyticsViewModel::requestDashboard" << selection
+                       << error.what();
             rejectSelection(error);
             return false;
         }
@@ -852,6 +890,8 @@ namespace ssa::presentation {
             loadCustomSeries(analyticsRequest(selection), selectionCategorySort(selection));
             return true;
         } catch (const std::exception& error) {
+            qWarning() << "ActivityAnalyticsViewModel::requestCustomSeries" << selection
+                       << error.what();
             rejectSelection(error);
             return false;
         }
@@ -862,6 +902,8 @@ namespace ssa::presentation {
             loadDimensionValues(analyticsRequest(selection));
             return true;
         } catch (const std::exception& error) {
+            qWarning() << "ActivityAnalyticsViewModel::requestDimensionValues" << selection
+                       << error.what();
             rejectSelection(error);
             return false;
         }
@@ -871,15 +913,18 @@ namespace ssa::presentation {
         if (!canCancel()) {
             return;
         }
-        const auto found = std::ranges::find_if(operations_, [this](const auto& operation) {
-            return operation->id == latestOperationId_ && !operation->completed;
-        });
-        if (found == operations_.end()) {
-            return;
+        bool stopped = false;
+        for (const auto& operation : operations_) {
+            if (!operation->completed &&
+                operation->id == latestOperationIds_[slotOf(operation->kind)]) {
+                operation->explicitlyCanceled = true;
+                stop(*operation);
+                stopped = true;
+            }
         }
-        (*found)->explicitlyCanceled = true;
-        setState(true, true);
-        stop(**found);
+        if (stopped) {
+            setState(true, true);
+        }
     }
 
     void ActivityAnalyticsViewModel::replaceService(
@@ -899,8 +944,15 @@ namespace ssa::presentation {
         if (shuttingDown_) {
             return;
         }
-        const bool replacing = hasActiveOperations();
-        stopAll();
+        // Only the same kind is replaced: opening the custom tab must not drop the dashboard.
+        const auto slot = slotOf(kind);
+        bool replacing = false;
+        for (const auto& running : operations_) {
+            if (!running->completed && slotOf(running->kind) == slot) {
+                stop(*running);
+                replacing = true;
+            }
+        }
 
         auto operation = std::make_unique<Operation>();
         operation->id = ++nextOperationId_;
@@ -913,7 +965,7 @@ namespace ssa::presentation {
         connect(&operation->watcher, &QFutureWatcher<void>::finished, this,
                 [this, operationId] { finish(operationId); });
         auto* watcher = &operation->watcher;
-        latestOperationId_ = operationId;
+        latestOperationIds_[slot] = operationId;
         operations_.push_back(std::move(operation));
         emit activeOperationsChanged();
         if (replacing) {
@@ -935,10 +987,14 @@ namespace ssa::presentation {
                         state->canceled = true;
                     } else {
                         state->error = std::current_exception();
+                        logAsyncOperationError("Activity analytics query failed:",
+                                               std::current_exception());
                     }
                 } catch (...) {
                     const std::scoped_lock lock(state->mutex);
                     state->error = std::current_exception();
+                    logAsyncOperationError("Activity analytics query failed:",
+                                           std::current_exception());
                 }
             }));
     }
@@ -964,21 +1020,26 @@ namespace ssa::presentation {
             taskCanceled = operation.state->canceled;
         }
 
-        const bool mayPublish = !shuttingDown_ && operation.id == latestOperationId_ &&
+        const bool mayPublish = !shuttingDown_ &&
+                                operation.id == latestOperationIds_[slotOf(operation.kind)] &&
                                 operation.generation == generation_;
         std::optional<bool> warningWindowLoadSucceeded;
         if (mayPublish) {
-            const bool canceledOperation = operation.explicitlyCanceled || taskCanceled ||
-                                           operation.stopSource.stop_requested();
+            // A save that returned a result committed its value; a cancel arriving
+            // after the commit must publish the saved value, not report canceled.
+            const bool committedSave =
+                operation.kind == RequestKind::WarningWindowSave && result.has_value();
+            const bool canceledOperation =
+                !committedSave && (operation.explicitlyCanceled || taskCanceled ||
+                                   operation.stopSource.stop_requested());
             if (canceledOperation) {
                 setErrorMessage({});
-                setState(false, false);
+                settleState();
                 emit canceled();
             } else if (error) {
                 const auto message = exceptionMessage(error);
-                qWarning().noquote() << "Activity analytics query failed:" << message;
                 setErrorMessage(message);
-                setState(false, false);
+                settleState();
                 emit failed(message);
                 if (operation.kind == RequestKind::WarningWindowLoad) {
                     warningWindowLoadSucceeded = false;
@@ -987,14 +1048,16 @@ namespace ssa::presentation {
                 const auto message = QStringLiteral("A consulta analitica nao retornou resultado");
                 qWarning().noquote() << message;
                 setErrorMessage(message);
-                setState(false, false);
+                settleState();
                 emit failed(message);
                 if (operation.kind == RequestKind::WarningWindowLoad) {
                     warningWindowLoadSucceeded = false;
                 }
             } else {
+                // Result signals must see loading == false when nothing else runs: QML
+                // quick reports start the follow-up analysis from dimensionValuesChanged.
+                settleState();
                 publish(operation, std::move(*result));
-                setState(false, false);
                 emit succeeded(operation.kind);
                 if (operation.kind == RequestKind::WarningWindowLoad) {
                     warningWindowLoadSucceeded = true;
@@ -1018,6 +1081,36 @@ namespace ssa::presentation {
                 stop(*operation);
             }
         }
+    }
+
+    bool ActivityAnalyticsViewModel::hasPendingResult(const RequestKind kind) const noexcept {
+        const auto latest = latestOperationIds_[slotOf(kind)];
+        return std::ranges::any_of(operations_, [latest](const auto& operation) {
+            return !operation->completed && operation->id == latest;
+        });
+    }
+
+    // The dashboard waits for the warning window on its first load.
+    bool ActivityAnalyticsViewModel::dashboardLoading() const noexcept {
+        return hasPendingResult(RequestKind::Dashboard) ||
+               hasPendingResult(RequestKind::WarningWindowLoad);
+    }
+
+    bool ActivityAnalyticsViewModel::dimensionValuesLoading() const noexcept {
+        return hasPendingResult(RequestKind::DimensionValues);
+    }
+
+    bool ActivityAnalyticsViewModel::hasPendingResults() const noexcept {
+        return std::ranges::any_of(operations_, [this](const auto& operation) {
+            return !operation->completed &&
+                   operation->id == latestOperationIds_[slotOf(operation->kind)];
+        });
+    }
+
+    // Requests of other kinds may still run; the view stays busy until each current one ends.
+    void ActivityAnalyticsViewModel::settleState() {
+        const bool pending = hasPendingResults();
+        setState(pending, pending && canceling_);
     }
 
     void ActivityAnalyticsViewModel::pruneCompleted() {
@@ -1098,7 +1191,7 @@ namespace ssa::presentation {
 
     void ActivityAnalyticsViewModel::invalidate(const bool clearSettings) {
         ++generation_;
-        latestOperationId_ = 0;
+        latestOperationIds_.fill(0);
         stopAll();
         setErrorMessage({});
         setState(false, false);

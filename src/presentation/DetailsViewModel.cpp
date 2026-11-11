@@ -12,9 +12,7 @@
 #include <utility>
 
 namespace ssa::presentation {
-
     namespace {
-
         QString relationKindLabel(const domain::SsaRelationKind kind) {
             switch (kind) {
             case domain::SsaRelationKind::Current:
@@ -264,10 +262,12 @@ namespace ssa::presentation {
                     state->canceled = true;
                 } else {
                     state->error = std::current_exception();
+                    logAsyncOperationError("Relation query failed:", std::current_exception());
                 }
             } catch (...) {
                 std::scoped_lock lock(state->mutex);
                 state->error = std::current_exception();
+                logAsyncOperationError("Relation query failed:", std::current_exception());
             }
         }));
     }
@@ -299,7 +299,6 @@ namespace ssa::presentation {
                 canceled = operation.state->canceled || operation.stopSource.stop_requested();
             }
             if (canceled) {
-                logAsyncOperationError("Relation query failed after cancellation:", error);
                 relationLoading_ = currentRelationQueryPending();
                 operationError.clear();
                 emit relationStatusChanged();
@@ -371,6 +370,12 @@ namespace ssa::presentation {
         if (trimmed.isEmpty()) {
             return;
         }
+        if (trimmed == selectedSsa_) {
+            // A relation click may have moved the index before this reload; point it back.
+            setCurrentRelationIndex(currentRelationIndexFor(relations_, selectedSsa_));
+            discardPendingRecordLoad();
+            return;
+        }
         startRelationQuery(trimmed, RelationQueryKind::Record);
     }
 
@@ -439,7 +444,18 @@ namespace ssa::presentation {
         setCurrentRelationIndex(index);
         if (!ssa.isEmpty() && ssa != selectedSsa_) {
             startRelationQuery(ssa, RelationQueryKind::Record, true);
+            return;
         }
+        discardPendingRecordLoad();
+    }
+
+    // Back on the SSA already shown: a pending load of another SSA must not publish over it.
+    void DetailsViewModel::discardPendingRecordLoad() {
+        stopRelationRecordQueries();
+        latestRecordQueryId_ = 0;
+        recordRelationError_.clear();
+        relationLoading_ = currentRelationQueryPending();
+        emit relationStatusChanged();
     }
 
     bool DetailsViewModel::isCurrentRelationQuery(const RelationQueryOperation& operation) const {

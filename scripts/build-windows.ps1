@@ -71,6 +71,9 @@ Defaults:
 Explicit options can be used through:
   .\scripts\build-windows.ps1 -Toolchain <auto|msvc|llvm|mingw|llvm-mingw> [-Arch <amd64|arm64>] [-Preset <preset>] [-QtDir <qt-dir>] [-QtRoot <root>] [-QtSubdir <kit>] [-SQLiteRoot <path>] [-Target <target>] [-CmakeExtraArgs <args>]
 
+SQLite prerequisite (vcpkg classic mode):
+  vcpkg install sqlite3[fts5]:<x64-windows|arm64-windows>
+
 Toolchain examples:
   .\build-windows.ps1 -Toolchain mingw
   .\build-windows.ps1 -Toolchain llvm
@@ -85,9 +88,32 @@ Compiler and linker drivers:
     return
 }
 
-if (-not $ReuseBuild -and (Test-Path -LiteralPath $buildDir -PathType Container)) {
-    Write-Output "Removing previous Windows build: $buildDir"
-    Remove-Item -LiteralPath $buildDir -Recurse -Force
+# One build per folder: a second build of the same folder (another console) stops here instead
+# of linking against libraries the first one is rewriting (LNK1120 on 2026-11-11). The OS drops
+# the lock with the process; a run stopped by Ctrl+C in this console is released by the next run
+# in the same console, which cannot be concurrent with it.
+$buildLockPath = [System.IO.Path]::GetFullPath("$buildDir.lock")
+# package-windows.ps1 holds this folder's lock for its whole run and calls this script in the same
+# process: reuse it instead of fighting for it.
+$lockHeldByPackage = $global:SsaPackageBuildLock -and $global:SsaPackageBuildLock.Name -eq $buildLockPath
+if (-not $lockHeldByPackage) {
+    if ($global:SsaBuildLock -and $global:SsaBuildLock.Name -eq $buildLockPath) {
+        $global:SsaBuildLock.Dispose()
+        $global:SsaBuildLock = $null
+    }
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $buildLockPath) | Out-Null
+    try {
+        $global:SsaBuildLock = [System.IO.File]::Open($buildLockPath, 'OpenOrCreate', 'ReadWrite', 'None')
+    } catch {
+        throw "Another build is running in $buildDir (lock $buildLockPath). Wait for it to finish."
+    }
+}
+trap {
+    if ($global:SsaBuildLock) {
+        $global:SsaBuildLock.Dispose()
+        $global:SsaBuildLock = $null
+    }
+    break
 }
 
 $processPathExt = $env:PATHEXT -split ';'
@@ -116,7 +142,28 @@ if (-not $cmakeExecutable) {
     throw 'CMake was not found in PATH.'
 }
 
+if (-not $ReuseBuild) {
+    # Nothing is deleted until CMake and the Qt this build would use are known to be usable: a failed
+    # check keeps the previous build (build review 2026-11-11).
+    # cmake.exe carries its version in the file resource; reading it runs nothing.
+    $cmakeVersionText = "$((Get-Item -LiteralPath $cmakeExecutable).VersionInfo.FileVersion)"
+    if ($cmakeVersionText -match '^(\d+\.\d+(\.\d+)?)' -and [version]$Matches[1] -lt [version]'3.25') {
+        throw "CMake $($Matches[1]) is too old: 3.25 or newer is required (CMakePresets.json schema 6). Nothing was deleted."
+    }
+    $qtCheck = @{ QtSubdir = $qtKit }
+    if ($QtDir) { $qtCheck.QtDir = $QtDir }
+    if ($QtRoot) { $qtCheck.QtRoot = $QtRoot }
+    & $configureScript @qtCheck -PrintQtSelection | Out-Null
+    if (Test-Path -LiteralPath $buildDir -PathType Container) {
+        Write-Output "Removing previous Windows build: $buildDir"
+        Remove-Item -LiteralPath $buildDir -Recurse -Force
+    }
+}
+
 $msvcKitSelected = $qtKit -like 'msvc*'
+# cl.exe prints its /showIncludes notes in the Visual Studio UI language, while ninja only
+# records header dependencies for the English prefix CMake detected (P45).
+$env:VSLANG = '1033'
 
 $cacheIsReusable = $false
 if (Test-Path -LiteralPath $cacheFile -PathType Leaf) {
@@ -155,6 +202,17 @@ if ($cacheIsReusable) {
     if ($requestedQtMismatch) {
         $cacheIsReusable = $false
     }
+    # An uninstalled Qt (e.g. an old patch removed) cannot be reused: configure again instead of
+    # failing later with missing Qt files.
+    $cachedQtPrefix = if ($cachedQtDirectory) {
+        Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $cachedQtDirectory))
+    } else {
+        ''
+    }
+    if ($cachedQtPrefix -and -not (Test-Path -LiteralPath $cachedQtPrefix -PathType Container)) {
+        Write-Output "Cached Qt no longer exists, configuring again: $cachedQtPrefix"
+        $cacheIsReusable = $false
+    }
 }
 if ($cacheIsReusable) {
     $cachedTripletLine = Select-String -LiteralPath $cacheFile -Pattern '^VCPKG_TARGET_TRIPLET:[^=]+=(.+)$' |
@@ -169,7 +227,14 @@ if ($cacheIsReusable) {
     }
 }
 
-if ($msvcKitSelected -and -not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
+$expectedTargetArch = if ($arch -eq 'arm64') { 'arm64' } else { 'x64' }
+$hostArch = Resolve-WindowsArch
+$expectedHostArch = if ($hostArch -eq 'arm64') { 'arm64' } else { 'x64' }
+# A cl.exe on PATH is not a Developer environment: LIB and INCLUDE come only from
+# VsDevCmd, which records the host and target it set up in VSCMD_ARG_HOST_ARCH/TGT_ARCH.
+# An emulated x64 shell on an ARM64 host is re-entered so the native compiler runs.
+if ($msvcKitSelected -and ($env:VSCMD_ARG_TGT_ARCH -ne $expectedTargetArch -or
+        $env:VSCMD_ARG_HOST_ARCH -ne $expectedHostArch)) {
     $devShellPattern = Join-Path $env:ProgramFiles 'Microsoft Visual Studio\*\*\Common7\Tools\Microsoft.VisualStudio.DevShell.dll'
     $devShellModule = Get-ChildItem -Path $devShellPattern -File -ErrorAction SilentlyContinue |
         Sort-Object LastWriteTime -Descending |
@@ -180,7 +245,8 @@ if ($msvcKitSelected -and -not (Get-Command cl.exe -ErrorAction SilentlyContinue
     $vsInstallPath = $devShellModule.Directory.Parent.Parent.FullName
     Import-Module $devShellModule.FullName -ErrorAction Stop
     $vsTargetArch = if ($arch -eq 'arm64') { 'arm64' } else { 'amd64' }
-    $expectedTargetArch = if ($arch -eq 'arm64') { 'arm64' } else { 'x64' }
+    # Use the native compiler: an ARM64 host would otherwise run the x64 one emulated.
+    $vsHostArch = if ($hostArch -eq 'arm64') { 'arm64' } else { 'amd64' }
     $sdkBinaryArch = if ($arch -eq 'arm64') { 'arm64' } else { 'x64' }
     $windowsKitsBin = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
     $completeSdk = Get-ChildItem -LiteralPath $windowsKitsBin -Directory -ErrorAction SilentlyContinue |
@@ -196,8 +262,8 @@ if ($msvcKitSelected -and -not (Get-Command cl.exe -ErrorAction SilentlyContinue
     }
     Write-Output "Using Windows SDK: $($completeSdk.Name)"
     Enter-VsDevShell -VsInstallPath $vsInstallPath -SkipAutomaticLocation -Arch $vsTargetArch `
-        -HostArch amd64 -DevCmdArguments "-winsdk=$($completeSdk.Name)"
-    if ($env:VSCMD_ARG_HOST_ARCH -ne 'x64' -or $env:VSCMD_ARG_TGT_ARCH -ne $expectedTargetArch -or
+        -HostArch $vsHostArch -DevCmdArguments "-winsdk=$($completeSdk.Name)"
+    if ($env:VSCMD_ARG_HOST_ARCH -ne $expectedHostArch -or $env:VSCMD_ARG_TGT_ARCH -ne $expectedTargetArch -or
         -not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
         throw "MSVC Developer environment initialization failed: host=$env:VSCMD_ARG_HOST_ARCH target=$env:VSCMD_ARG_TGT_ARCH"
     }
@@ -327,9 +393,15 @@ if ((-not $Target -or $Target -eq "ssa_consulta_rapida") -and
         "Architecture=$arch"
         "QtKit=$qtKit"
         "Preset=$preset"
+        "Qt6Dir=$((Select-String -LiteralPath $cacheFile -Pattern '^Qt6_DIR:[^=]+=(.+)$' | Select-Object -First 1).Matches.Groups[1].Value)"
+        "CMakeVersion=$(((& $cmakeExecutable --version | Select-Object -First 1) -replace '^cmake version\s+', '').Trim())"
     )
     $buildInfoPath = Join-Path $buildDir "BUILD_INFO.txt"
     $buildInfo | Set-Content -LiteralPath $buildInfoPath -Encoding utf8
     Write-Output "Windows build evidence: $buildInfoPath"
     $buildInfo | ForEach-Object { Write-Output "  $_" }
+}
+if ($global:SsaBuildLock) {
+    $global:SsaBuildLock.Dispose()
+    $global:SsaBuildLock = $null
 }

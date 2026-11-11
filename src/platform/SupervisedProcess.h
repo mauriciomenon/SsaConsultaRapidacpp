@@ -52,6 +52,7 @@ namespace ssa::platform {
 #ifdef SSA_SUPERVISED_PROCESS_TESTING
     namespace supervised_process_testing {
         void setStopFailure(bool enabled);
+        void setRegistrationFailure(bool enabled);
         void setPostStartPause(std::chrono::milliseconds duration);
         [[nodiscard]] std::size_t registeredTreeCount();
         void setUntrackedStopFailure(bool enabled);

@@ -2,6 +2,801 @@
 
 Mudancas relevantes deste projeto sao registradas neste arquivo.
 
+## Nao publicado
+
+### Adicionado
+
+- Filtros: um valor com virgula escolhido na lista (ex. "LEIVA CASCO, SEVERIANO", "79 - RISCO
+  IMINENTE, ...") vira um valor so; antes a virgula partia o filtro em dois. Para digitar uma
+  virgula dentro do valor use `\,`; `\\` e uma barra invertida (escrito tambem na Ajuda).
+- Colunas: arrastar pela alca "..." em Configurar colunas e pela borda esquerda do cabecalho da
+  tabela agora muda a ordem; antes o arrasto voltava sem mover nada.
+- CLI `--reset-db` agora apaga tudo o que veio das planilhas: SSAs, historico (eventos, valores
+  de origem, situacoes), derivadas, contagens e o registro da importacao, alem das analises.
+  `--reset-db --keep-history` mantem o reset anterior (so a tabela de SSAs e as analises).
+  Substitui a decisao P105 (2026-11-09), que mantinha as derivadas no reset.
+- Importacao: uma consolidacao pendente cuja planilha foi apagada, salva de novo ou ficou fora
+  da pasta de entrada deixa de travar todas as importacoes seguintes; a linha sai do diario
+  com aviso no log (`discarded=N`).
+- Importacao: falha no sync de uma planilha de derivadas agora termina a importacao como falha
+  (antes saia como sucesso com aviso) e nao deixa a copia oculta `.ssa-staged...` na entrada.
+- App portatil (Windows): trocar de banco ou terminar a configuracao de dados reabre o app
+  pelo proprio portatil (`SSA_PORTABLE_LAUNCHER`); cada instancia tem sua pasta temporaria e a
+  antiga apaga so a sua ao sair. Antes, a instancia nova rodava da pasta que a antiga apagava.
+- Linha do tempo: "Cancelar tudo" para a consulta da aba Linha do tempo, e fechar o app espera
+  ela terminar em vez de travar a saida depois de anunciar que estava pronto.
+- Busca geral: o texto digitado se aplica sozinho 2 s depois da ultima tecla; Enter e o botao
+  continuam aplicando na hora. Antes, mudar de pagina ou ordenar com texto digitado e nao
+  aplicado buscava algo que a tabela nao mostrava.
+- Build Windows: o build limpo confere o CMake (3.25+) e o Qt que vai usar antes de apagar a pasta
+  anterior; se faltar algo, a pasta fica intacta. O pacote grava CMake e Ninja que geraram a pasta
+  de build (antes vinham do PATH; esta maquina tem tres CMakes e dois Ninjas) e falha se qualquer
+  versao do `release.json` sair vazia. Os testes do pacote (`PackageWindows.Tests.ps1`) voltaram a
+  passar e rodam no CI em Windows PowerShell 5.1.
+- Build Windows: `-QtDir` aceita um Qt 6 mais novo que a familia preferida (ex. 6.12) como escolha
+  explicita, com aviso; a descoberta automatica continua so na familia de `tools/qt-detect.conf`
+  (6.11) e um Qt mais antigo continua recusado. Decisao do dono 2026-11-11.
+- Pacote Windows: se `final\` nao pode ser trocado (app aberto a partir dele, antivirus), a entrega
+  anterior fica inteira (P76: o rollback apagava `final\` e `current.json`); uma copia anterior que
+  nao pode ser restaurada fica guardada para recuperacao manual, e um stage travado depois da
+  publicacao vira aviso. O pacote segura a trava da pasta Release do build ate a limpeza, e o
+  `make_clean.ps1` recusa limpar enquanto um build segura uma trava.
+- Testes Windows: o ctest roda cada teste com o Qt e o SQLite com que a pasta foi configurada, na
+  frente do PATH; antes os testes compilados com Qt 6.11.3 carregavam o 6.11.1 do PATH da maquina.
+  O pacote nao muda: ele ja leva o proprio Qt ao lado do executavel.
+- Build: miniz e Catch2 compilam dentro de cada pasta de build (antes Debug e Release, amd64 e
+  arm64 gravavam os mesmos .obj e .lib em `.deps-cache`); fontes fixados por commit, nao por tag.
+- Pacote Windows: o `windeployqt` vem do Qt que compilou o build (antes vinha do primeiro do PATH,
+  que nesta maquina e o 6.11.1) e o pacote falha se o `Qt6Core.dll` copiado for de outra versao.
+  `release.json` passa a gravar `qtVersion`, `cmakeVersion`, `ninjaVersion` e o `compilerVersion`,
+  que antes saia vazio. Build Windows reconfigura quando o Qt guardado no cache foi desinstalado, e o
+  `BUILD_INFO.txt` mostra o Qt e o CMake usados.
+- Build: uma suite de testes vazia agora falha (presets com `noTestsAction: error`, pacote e smoke
+  Windows com `--no-tests=error`); antes `ctest --preset dev` no Windows olhava uma pasta antiga sem
+  testes e saia como sucesso. CMake minimo 3.25 (schema 6 dos presets). `-Preset .`/`..` recusado
+  antes de apagar qualquer pasta.
+- Build Windows: `scripts/build-windows.ps1` (e o incremental em `lazy_scripts`) recusa um
+  segundo build na mesma pasta enquanto o primeiro roda ("Another build is running in ...");
+  dois builds juntos na mesma pasta causaram o LNK1120 de 2026-11-11.
+- Repositorio: `.gitattributes` fixa LF em todo clone; o clone Windows deixa de misturar CRLF e
+  LF e os avisos "LF will be replaced by CRLF" somem.
+
+- Importacao cria `ssas.import.db` ao lado do banco: registra cada linha das planilhas por
+  impressao digital (versao nova ou "vista de novo"), base para a importacao mais rapida e o
+  banco de consulta menor (P103). O app nao le este arquivo; ele se refaz das planilhas e fica
+  fora dos backups de distribuicao.
+- Configuracao de dados (copiando um banco) e `scripts/install-new-database.ps1` levam o
+  `ssas.import.db` junto com o banco, para o registro da importacao nao recomecar (P103).
+- Detalhes: aba "Linha do tempo" com as faixas de situacao da SSA (visto de/ate, nas
+  planilhas diarias) e cada estado de cada evento (parciais, desvios, reprogramacoes,
+  esperas), na ordem do tempo; copias que so mudam nos tempos do relatorio viram uma linha.
+
+- Importacao guarda cada dia em que uma planilha mostrou a SSA em uma situacao
+  (`ssa_situacao_observations`): a volta a um estado anterior (ex. AMP > SEE > AMP em execucoes
+  parciais) deixa de se perder. Para preencher o historico das planilhas ja importadas, rode
+  uma releitura completa.
+- Importacao registra no log toda linha descartada sem numero e sem descricao, tambem em abas
+  de eventos, como o Python; o banco nao muda.
+- Siglas de situacao: o significado aparece tambem com foco do teclado e e lido pelo leitor
+  de tela.
+- Importacao avisa, sem erro, quando aparece um setor fora do cadastro SAM (ex. IEE5): um aviso
+  por setor no relatorio da importacao; a SSA e importada com o setor como veio.
+- Significado das siglas de situacao no mouse over: os botoes rapidos de situacao e a coluna
+  Situacao da tabela mostram "STE - Servico Terminado" (as 26 siglas do Manual G05, como no
+  Python).
+- Pesquisas em abas: Arquivo > Abrir pesquisa em nova aba guarda todas as linhas e valores
+  do resultado aplicado numa aba "Pesquisa N", que nao muda com importacoes ou atualizacoes
+  posteriores. Cada aba permite filtrar, ordenar e mudar colunas sem alterar o banco ou as
+  preferencias; "Fechar aba" e o X voltam a "Pesquisa atual".
+
+### Alterado
+
+- CLI: um comando de manutencao ou reescaneamento junto com opcao de busca (`--search`,
+  `--page`, `--sort`, `--columns` e afins) ou com um argumento solto (ex. um caminho sem opcao)
+  agora e recusado; antes a opcao era ignorada em silencio (`--clean-data --search STE` limpava
+  tudo).
+- Menu "Limpar referencias orfas" virou "Contar referencias orfas" (GUI e
+  `--clean-orphan-derivations` da CLI): informa quantas SSAs apontam em "Derivada de" para uma
+  SSA fora do banco e nao altera mais o banco (a coluna vem do SAM). O link da tabela continua
+  abrindo a SSA mae no SAM.
+- Importacao registra no log (nivel info) o tempo de cada fase da importacao (leitura,
+  mapeamento, valores de origem, agrupamento, gravacao) e fica 3 a 5% mais rapida: o texto
+  sem acento dos eventos deixa de passar pela conversao Unicode; o banco gerado e o mesmo.
+- Importacao: uma contagem com numero que nao e inteiro (ex. "2.5") em Reprogramacoes, Total de
+  Reprogramacoes ou Numero de Desvios nao recusa mais a planilha nem trava a releitura completa:
+  fica vazia, o texto da planilha e guardado nos valores originais e a importacao mostra um aviso
+  com aba, linha e valor. Antes a planilha inteira era recusada, como no Python.
+- Importacao completa usa menos memoria: na releitura das 2.119 planilhas o pico caiu de
+  4,4 para 3,7 GB e o patamar de 3,3 para 2,6 GB; o banco resultante tem as mesmas linhas.
+- Janela de importacao: agora e uma janela propria, nao modal, que pode ser movida, maximizada
+  e fechada pelo X a qualquer momento sem cancelar a operacao. Abre maior (ate 1120x700,
+  limitada a tela) e pode ser reaberta em Importacao > Relatorio da importacao. O relatorio
+  por arquivo usa tabela visual com contadores alinhados, resumo legivel e motivos por planilha.
+  Exportar salva o relatorio completo com tamanho, data de modificacao e log; listas virtualizadas
+  mantem o redimensionamento rapido mesmo em importacoes grandes.
+- Resumo da importacao: os numeros principais ficam no fim do painel, abaixo de uma linha:
+  Total de SSAs, SSAs atualizadas, SSAs novas, SSAs no banco antes e depois, e Tempo total.
+  O botao Ajuda, ao lado de Exportar, explica cada campo do relatorio.
+- Analises e relatorio de executadas: a divisao vem do prefixo do setor, com qualquer
+  numero, pelas areas do Relatorio de Membros de Setores do SAM (IEEx = SMIN, MELx = SMME,
+  IEQx = SMIE, ILAx = SMIL, MEGx = SMMG, IMAx = SMIT, IMEx = SMIM, ISIx = SMIS, MAMx = SMMA,
+  MCIx = SMMC, METx = SMMT, MMUx = SMMU, OPSx = OPSP, OSAx = OPS, OSEx = OPSE, OSHx = OPSH,
+  OSOx = OPSO, OUEx = OPUE, OUOx = OPUO, SOAx = OP). Setores de departamento e
+  superintendencia (IDE0, MAS0, MDE0, SMA0) continuam pelo proprio prefixo.
+- Faixa de filtros aplicados: reserva espaco abaixo das etiquetas para a barra de rolagem,
+  que nao cobre mais o texto no mouse over.
+
+### Corrigido
+
+- Filtros avancados: as semanas de emissao e execucao digitadas e ainda nao aplicadas numa aba
+  nao passam mais para outra aba (antes, Enter na outra aba aplicava a faixa errada).
+- Linha do tempo: uma situacao que o SAM manda ora em minusculas, ora em maiusculas ("ste" e
+  "STE") fica numa faixa so, sem uma falsa troca de estado.
+- Abrir no SAM: uma `--sam-url` com a pagina em minusculas (`ssapublicview.aspx`) nao ganha mais
+  um segundo `SSAPublicView.aspx` no fim.
+- Importacao: uma "SSA relacionada" invalida guardada como texto (como no Python) fazia todas as
+  importacoes seguintes falharem com "Falha ao validar identificadores SSA existentes"; agora o
+  valor fica como esta e a importacao segue.
+- Analises: uma importacao pela CLI sobre um historico da versao 1 (solicitantes no setor
+  errado) mantinha as semanas antigas para sempre; agora o historico recomeca na semana atual,
+  como na abertura do app, e a janela de aviso do usuario e preservada.
+- Filtro aplicado logo depois de "Cancelar" uma consulta agora chega a grade; antes a tela
+  mostrava o filtro novo com as linhas antigas (P114).
+- Linha do tempo limpa ao tirar a SSA da selecao nao volta a mostrar a SSA anterior quando a
+  consulta antiga termina depois (P114).
+- Filtro de situacao `=ste` (minusculo) desliga a exclusao SCA/SES/STE como `=STE`; antes a
+  consulta voltava vazia (P114).
+- Abrir no SAM com `--sam-url` que ja traz `SerialNumber`/`language` nao duplica os
+  parametros (P114).
+- `scripts/install-new-database.ps1` apaga uma copia interrompida antes de devolver os
+  arquivos anteriores (P114).
+- Seletor rapido de setor nao mostra o mesmo setor duas vezes quando o banco o traz em
+  minusculas (P114).
+- Largura de coluna impossivel nas preferencias (zero, negativa ou acima de 2400) e ignorada e
+  a coluna volta a largura padrao (P114).
+- Lista aberta de um combo acompanha a janela redimensionada (P114).
+- Banco que o app nao consegue inspecionar na busca da pasta do projeto agora aparece no log
+  (P114).
+- Preferencias ilegiveis (arquivo corrompido ou com valor invalido) nao impedem mais o app de
+  abrir: o arquivo e guardado como `<nome>.invalido-<data>`, o app abre com as configuracoes
+  padrao e uma janela diz o motivo, o arquivo e onde ficou a copia. Preferencias de uma versao
+  mais nova continuam recusadas, sem tocar no arquivo (P114, decisao do dono 2026-11-10).
+- Exportacao CSV em uma unica consulta: 5x mais rapida no banco de teste (92 mil SSAs, 2,5 s
+  para 0,5 s, arquivo identico) e sem risco de repetir ou pular linhas empatadas na ordenacao
+  (P114).
+- Evento com `payload_json` corrompido aparece como falha na linha do tempo, nao como evento
+  vazio (P114).
+- Busca geral: indice desatualizado nao fica mais preso aberto pela consulta, o que no Windows
+  fazia a reconstrucao falhar e recomecar (P114).
+- Exportacao que falha ao mover o arquivo final informa o erro real; `--help` da CLI retorna erro
+  quando a saida nao pode ser escrita (P114).
+- Janela de detalhes destacada de uma aba congelada continua carregando quando a aba fecha, e
+  segue no "cancelar tudo" e na espera do encerramento.
+- Configuracao de dados: avisos do import das planilhas (contagem invalida, SSA repetida,
+  setor novo) aparecem na caixa "Dados configurados com avisos" antes de o app abrir.
+- Configuracao de dados: um `ssas.analytics.db` que ja estava na pasta e guardado como
+  `ssas.analytics.db.anterior-<data-hora>`, e nao apagado; o aviso diz onde ele ficou.
+- Configuracao de dados nao apaga mais um `ssas.db` vazio que um import da CLI esta criando:
+  responde "O banco esta em uso por outro programa".
+- Trocar ou importar um banco danificado por dentro mostra "O banco esta danificado (a
+  verificacao de integridade falhou)", e nao mais "nao e um banco SQLite valido".
+- Analises numa pasta sem o arquivo de analytics: a leitura mostra "indisponivel" e nao cria
+  mais o arquivo `ssas.analytics.db`.
+- Validacao do banco: erro de disco ou permissao na leitura mostra "Falha de leitura do arquivo
+  do banco (disco ou permissao)", e nao mais "nao e um banco SQLite valido".
+- Pasta do projeto sem permissao de escrita (`--project-root`) nao impede mais abrir o app:
+  so as abas congeladas ficam indisponiveis.
+- Copiar e Exportar do dialogo de progresso ja ficam ativos durante a execucao, assim que sai a
+  primeira linha do log.
+- Colunas salvas sem o numero da SSA mostram o numero da SSA primeiro, como a tabela.
+- Detalhes: recarregar a SSA que ja esta na tela devolve a navegacao de relacoes para ela.
+- Preferencias: falha ao montar um snapshot nao perde mais o snapshot anterior que estava na fila.
+- Derivadas sem alteracao nao mostram mais "0 derivacoes ativas".
+- Configuracao de dados: banco escolhido sem permissao de leitura mostra "Sem permissao para ler
+  o banco selecionado", e nao mais "nao e um banco SQLite valido".
+- CLI: `--details` mantem um campo por linha mesmo com quebra de linha no valor; `--version` e
+  `--check-fts5` devolvem erro quando a saida nao pode ser escrita.
+- Build: um commit novo reconfigura o CMake, e o commit e a data no "Sobre" ficam atuais.
+
+- Releitura que nao consegue publicar o banco (outro programa com o banco aberto para
+  escrita, cancelamento) devolve tambem o arquivo de analytics anterior: os graficos nao ficam
+  com numeros de uma releitura que nao entrou no banco.
+- Importacao nao apaga uma planilha nova colocada no lugar de uma duplicata ja arquivada no
+  instante da limpeza (Windows: conferido no proprio arquivo que seria apagado).
+- Importacao de mais de 64 arquivos com varias planilhas "SSAs Derivadas e Relacionadas" nao
+  desativa mais as ligacoes trazidas pelas planilhas de um lote anterior: todas sao lidas
+  juntas, depois de gravadas todas as SSAs da importacao.
+- Importacao completa e reimportacao incremental nao falham mais por causa de uma planilha
+  danificada (nao abre, cortada, XML quebrado): ela e ignorada e mantida onde esta, o relatorio
+  mostra "planilha danificada (nao abre); ignorada e preservada" e as demais sao importadas.
+  Antes uma unica planilha assim em `processadas` travava toda reimportacao completa.
+- Um `ssas.db` com conteudo que nao e banco SQLite (arquivo danificado ou trocado) nao abre mais
+  a janela que falha em toda consulta: o app abre Configurar dados, que cria o banco novo e
+  guarda o arquivo antigo como `ssas.db.corrompido-<data-hora>`, sem apagar nada.
+- Importacao completa e importacao da pasta de entrada nao recusam mais o acervo quando a soma
+  dos arquivos passa de 1 GiB (`batch_too_large`); o limite de 1 GiB vale so para arquivos
+  escolhidos de fora, e cada planilha segue limitada a 128 MiB.
+- Em Configurar dados, uma falha no meio nao deixa mais pastas temporarias para tras quando um
+  antivirus ou indexador esta com um arquivo aberto: a limpeza tenta de novo por ate 1 s; se ainda
+  assim nao der, o aviso fica no diagnostico e a proxima execucao apaga as pastas.
+- Em Configurar dados, escolher como banco um arquivo que nao e SQLite (ex. uma planilha) agora
+  diz "O arquivo selecionado nao e um banco SQLite valido" em vez de "Falha ao copiar o banco
+  de dados", e nada e criado no disco.
+- Ao escolher outro banco que esta aberto por outro programa (ex. o Python importando), a
+  mensagem agora diz "O banco esta em uso por outro programa" em vez de "O arquivo nao e um
+  banco SQLite valido".
+- Um `ssas.db` de 0 bytes (o que sobra quando a primeira escrita falha) nao deixa mais o app
+  abrir sem assistente nem o assistente recusar com "O banco de destino ja existe": e tratado
+  como sem banco e substituido. Arquivo com conteudo nunca e apagado.
+- Configurar dados com planilhas XLSX nao falha mais so porque a mesma SSA aparece em duas
+  planilhas (exportacoes semanais): vale a mais nova. O assistente continua recusando quando uma
+  repeticao teria conteudo descartado.
+- Uma planilha que nao e de SSA (sem nenhuma coluna de numero de SSA, ex. lista de pontos de UTR) na
+  pasta de entrada nao derruba mais a releitura completa: ela e ignorada e preservada, e as
+  planilhas de SSA sao importadas. Antes o lote inteiro era recusado e nada era gravado. Uma
+  planilha que tem a coluna de numero mas falta outra obrigatoria continua recusando o lote.
+- Relatorios grandes (ex. 40 MB de textos compartilhados e planilha de 80 MB descompactados)
+  deixam de ser recusados como "xlsx entry too large". O limite de XML passou de 96 MB para
+  200 MB por arquivo e no total, e de 32 MB para 64 MB para as partes lidas inteiras.
+- O programa nao fica mais rodando sem janela depois de fechado. Acontecia quando a janela do
+  relatorio da importacao ja tinha sido aberta: ela recusava o fechamento e cancelava a saida.
+  Vale tambem para a troca de banco e a configuracao de dados. Fechar durante uma consulta
+  cancelada ou uma copia de pesquisa em andamento tambem nao trava mais a janela.
+- "Abrir pesquisa em nova aba" deixava de funcionar quando a pasta temporaria do sistema era
+  limpa com o programa aberto. As copias das abas agora ficam em `tmp\` na pasta de dados do
+  programa, a pasta e recriada se for apagada, e copias deixadas por um programa fechado a
+  forca sao removidas na proxima abertura (as de outra instancia aberta sao mantidas).
+- Analise customizada: os botoes de analise rapida (Atrasadas por area, Executadas por pessoa,
+  setor/semana, setor/mes, setor/pessoa) voltam a so preencher a selecao; o grafico e gerado
+  quando o usuario clica em gerar, como antes, pois a consulta pode demorar.
+- Graficos de analises: a etiqueta de valor e a etiqueta de pessoa de cada barra so sao
+  desenhadas quando cabem na largura da barra; com muitas categorias ou series as etiquetas
+  nao se sobrepoem mais (o valor continua na tabela e no mouse over).
+- Analises por setor com papel Solicitante: cada solicitante aparece no setor que emitiu a
+  SSA, e nao mais em todo setor executor para onde pediu servico. As semanas de estoque
+  gravadas pela versao anterior nao podiam ser corrigidas e continuavam mostrando todos os
+  solicitantes em todos os setores: na primeira abertura, o historico de estoque das analises
+  e descartado e recomeca na semana atual, ja com a regra nova.
+
+- Erros inesperados em consultas, relatorios, exportacao, preferencias e troca de banco nao
+  fecham mais o programa: o erro vai para o log e a tela mostra uma mensagem de falha.
+
+- Importacao: as planilhas "SSAs Derivadas e Relacionadas" deixam de aparecer como
+  "[IGNORADO] cabecalho SSA nao reconhecido". Elas ja eram gravadas; agora o relatorio mostra
+  "derivadas sincronizadas" com as ligacoes aceitas e descartadas, e elas nao contam como
+  ignoradas. Continuam em `docs_entrada`, como no app Python.
+- Detalhes da SSA: o duplo clique numa SSA fechava o programa quando a SSA tinha valores
+  originais guardados (quase todas apos a importacao nova). A coluna interna
+  `valores_originais` e colunas antigas desconhecidas nao aparecem mais nos detalhes.
+
+## 0.9.98 - 2026-11-02 (sem tag; build de teste Windows gerado, publicacao com o P5)
+
+### Adicionado
+
+- Busca geral mais rapida: um indice de texto (`<banco>.search.db`, ao lado do banco) e
+  montado em segundo plano depois de cada importacao. Os resultados sao os mesmos de antes;
+  enquanto o indice nao esta pronto, a busca usa o caminho antigo. O arquivo pode ser
+  apagado a qualquer momento e ocupa cerca de 130 MB para 46 mil SSAs.
+- Banco: coluna interna `valores_originais` (JSON) guarda o valor original das celulas
+  cujo valor gravado foi transformado (espacos, datas, numeros, marcadores de vazio),
+  no mesmo formato do Python. Nao aparece na tela; mudanca so no original nao grava.
+- Janela de progresso da importacao: botao "..." no canto do titulo com "Copiar
+  relatorio", "Salvar relatorio (.txt)" e "Abrir arquivo de log".
+- Banco: tabela `ssa_event_records` com os eventos das planilhas hierarquicas (desvios,
+  reprogramacoes, parciais), com as mesmas linhas e ids do Python.
+
+### Alterado
+
+- Derivadas: as planilhas "SSAs Derivadas e Relacionadas" deixam de gravar `derivada_de`
+  na tabela de SSAs (`derivada_de` vem so das planilhas de SSAs, como no Python). Depois de
+  cada importacao, e na importacao manual de derivadas, o grafo e gravado nas tabelas
+  `ssa_derivada_*` com as mesmas linhas do Python: todas as relacoes (nao so "Derivada da")
+  com o rotulo, varios pais por SSA, linhas invalidas ignoradas sem recusar a planilha.
+  Planilha sem colunas pai/filho reconhecidas ainda e recusada sem alterar nada.
+- Importacao: selecao com planilhas de SSAs e de derivadas e importada numa rodada so; uma
+  rodada so com planilhas de derivadas, ou sem arquivo novo apos uma falha, atualiza o grafo
+  de derivadas como no Python.
+- Banco: o schema passa a ser o mesmo do app Python (config/schema.sql executado igual):
+  mesma ordem de colunas, ids com AUTOINCREMENT, views `ssas`/`ssa_chamados`, indices do
+  Python e `user_version` 0. A reimportacao completa recria as tabelas e os ids voltam a 1.
+- Importacao: cada planilha e lida uma unica vez para a memoria e conferida antes e depois
+  (tamanho, data e identidade). Arquivo alterado durante a leitura, ou aberto com bloqueio
+  exclusivo (`source_in_use`), fica na pasta e e importado na proxima rodada; arquivo
+  aberto no Excel e lido e aceito so se duas leituras forem identicas.
+- Banco: os dados dos graficos de atividade saem de `ssas.db` e vao para `ssas.analytics.db`, ao
+  lado do banco; `ssas.db` passa a ter so as tabelas do Python. Um banco antigo e migrado sozinho
+  (o historico semanal e mantido). Ao copiar o banco, leve os dois arquivos para manter o
+  historico; sem o segundo, a semana atual e recalculada na abertura.
+- Reimportacao completa: se a atualizacao das derivadas falhar, o banco novo nao e publicado e o
+  banco atual fica como estava (erro critico, como no Python).
+- Importacao: uma aba sem cabecalho de SSA com dados abaixo do titulo recusa a planilha, antes ou
+  depois da aba de SSAs; uma aba so com titulo e ignorada (antes a ordem das abas mudava o
+  resultado). Mais de 64 arquivos sem nada novo terminam como "sem alteracoes".
+- Importacao: `derivada_de` invalido (inclusive ano fora de 1980-2050) fica vazio e so essa
+  derivacao e descartada; numero de SSA relacionada invalido fica como texto. O arquivo nao e
+  mais recusado por isso, como no Python.
+- Importacao: celula de duracao do Excel (formato `[h]:mm:ss`) e gravada como o Excel
+  mostra, em horas totais ("25:02:03"), como no Python.
+- Importacao: as 16 colunas de data do Python (`data_cadastro`, `prazo_limite`, `desde`,
+  `ate`, `executado`, `concluido`, `data_programacao` e as demais) sao gravadas como
+  "AAAA-MM-DD HH:MM:SS"; data invalida fica vazia em vez de rejeitar a linha.
+- Importacao: `num_reprogramacoes`, `total_de_reprogramacoes` e `numero_desvios` seguem a
+  conversao do Python: numero inteiro ("3.0" vira 3), texto nao numerico fica vazio e numero
+  fracionario rejeita o arquivo; `num_reprogramacoes` vazio recebe o total quando a planilha
+  tem as duas colunas.
+- Importacao: `tempo_excedido` reconhecido inteiro vira duracao ISO 8601
+  ("25d 1h : 9mi" -> "P25DT1H9M"), como no Python; texto nao reconhecido fica como veio.
+- Importacao: `data_planilha` e `data_arquivo_origem` passam a ser a data do arquivo (a
+  data do nome, senao a hora de modificacao, senao a de criacao), sempre sobrescrevendo o
+  que vier na planilha; `data_planilha` usa o formato com T, como no Python. Nome com data
+  sem hora nao conta como data do arquivo.
+- Importacao: todo texto gravado tem os espacos das pontas removidos, e os marcadores
+  de vazio do Python ("", "NULL", "None", "nan", "N/A", "-", "<NA>") viram campo vazio
+  no banco, como no importador Python.
+- Importacao: a rodada inteira e consolidada por SSA antes de gravar. A ordem dos
+  arquivos nao muda o banco nem as contagens; cada SSA e gravada uma vez e conta
+  para o arquivo que venceu. Um arquivo com linha invalida e rejeitado sozinho, sem
+  afetar os outros. Versoes A, B e de novo A na mesma rodada gravam so a troca de
+  arquivo de origem.
+- Importacao de mais de 64 arquivos selecionados: os lotes seguem a data dos
+  arquivos (do mais antigo ao mais novo), nao a ordem da selecao.
+- Importacao: uma SSA STE/SCA nunca reabre; a linha terminal vence qualquer linha
+  aberta, mesmo mais nova ou sem data. Uma linha aberta com data posterior a uma
+  terminal indica arquivo velho ou data errada: a importacao termina "com avisos",
+  o resumo mostra "SSAs abertas mais novas que STE/SCA" e o log registra SSA,
+  arquivos e datas.
+- Importacao e reescaneamento: o relatorio lista cada arquivo com status (`[OK]`,
+  `[SEM ALTERACAO]`, `[IGNORADO]`, `[REJEITADO]`, `[FALHOU]`, `[CANCELADO]`,
+  `[SEM LINHAS VALIDAS]`), data de modificacao, tamanho, duracao, linhas invalidas e
+  conflitos, e termina com um resumo de todos os contadores e a duracao total.
+- O log `logs/ssa.log` (pasta de configuracao) passa a ser um diario: inicio, cada
+  arquivo, resumo e fim de cada operacao ficam registrados em nivel Info. A lista de
+  log da Ajuda continua so com avisos e erros.
+- Repeticoes de SSA descartadas (primeira linha mantida) e o diagnostico de uma
+  operacao concluida sem avisos deixam de aparecer como aviso; ficam no diario.
+
+### Corrigido
+
+- Historico de eventos (reprogramacoes, desvios): marcadores com letras acentuadas e marcadores
+  estruturais (`Etapa #1`, `Etapa #2`) passam a ser capturados como no app Python, e um evento
+  gravado por versao antiga com payload numerico nao interrompe mais a importacao.
+- Derivadas: um rotulo de relacao digitado como `nan`, `None`, `NULL` ou `N/A` fica gravado como
+  texto; so o rotulo vazio fica vazio.
+- Importacao: so a celula vazia vira vazio no banco. Textos digitados como `-`, `N/A`,
+  `NULL`, `None` ou `nan` ficam gravados como estao; numa coluna de data ou numero continuam
+  invalidos (vazio no campo, texto em `valores_originais`).
+- Importacao: uma linha invalida nao recusa mais a planilha inteira. So a linha sem numero de
+  SSA valido e descartada; um campo invalido (data, semana, numero) fica vazio, com o texto
+  original guardado em `valores_originais`. A planilha so e recusada quando nao tem nenhuma
+  linha valida. O log diz, por planilha, a aba e a linha de cada descarte e campo invalido.
+- Importacao: a data de cadastro vazia ou invalida fica vazia; nao e mais copiada das colunas
+  Desde, Inicio Programado ou Data de Programacao (44 SSAs reais tinham uma data emprestada).
+- Resumo da importacao: "linhas descartadas sem numero valido", "SSAs sem descricao" e "SSAs
+  sem data de cadastro" aparecem separados.
+- Importacao: uma planilha identica (mesmo tamanho e SHA-256) a que ja esta arquivada com o
+  mesmo nome em `processadas` sai de `docs_entrada` em vez de virar uma copia `nome__1`;
+  planilhas diferentes continuam recebendo `nome__N`.
+- Reescaneamento completo: o resumo conta como novas so as SSAs que nao existiam no banco
+  anterior; as que nao mudaram aparecem como iguais, e as que so mudaram de planilha de
+  origem, como verificadas (antes todas apareciam como novas).
+- Configuracao inicial: "Importar banco" leva junto o historico de analytics do banco
+  de origem (arquivo `.analytics.db`), em vez de comecar o historico do zero.
+- Atualizacao SAM: o encerramento de um processo nao e mais dado como falho quando o
+  sistema esta lento e o processo termina logo depois da arvore de filhos.
+- Importacao: uma planilha regravada no lugar (mesmo arquivo e tamanho, conteudo novo)
+  depois de lida nao e mais movida para `processadas`; fica pendente para a proxima rodada.
+- Importacao (Windows): o arquivo processado nao pode mais sair da pasta de entrada se
+  `processadas` for trocada por um atalho de pasta (junction) durante a consolidacao.
+- Importacao: a precedencia entre snapshots usa a data de modificacao do arquivo antes
+  da data de criacao, como no Python. A copia de staging tem data de criacao nova e
+  fazia um relatorio antigo vencer um mais recente.
+- Importacao, paridade com o Python na mesclagem de linhas: a data da planilha decide
+  antes da data do nome do arquivo (o nome so desempata); uma linha sem data nao vence
+  uma linha datada e nao e mais rejeitada como conflito; uma SSA terminal (STE/SCA) nunca
+  e sobrescrita por um relatorio mais novo; diferenca so de maiusculas em campos
+  codificados (situacao, setores, localizacao, prioridades, execucao simples) nao conta
+  como alteracao nem como conflito.
+- Importacao: as contagens de SSAs novas, atualizadas, verificadas e sem alteracao sao
+  por SSA distinta na rodada, contra o banco anterior a ela. Uma SSA nova que reaparece
+  em outro bloco ou arquivo continua contando uma vez como nova; uma repeticao so sobe
+  a categoria (sem alteracao para atualizada), nunca soma de novo. As linhas gravadas
+  continuam sendo o numero bruto de escritas.
+- Importacao: a mesma data em formatos diferentes (`dd/mm/aaaa`, `aaaa-mm-dd`,
+  `aaaa-mm-dd 00:00:00`) e o mesmo numero escrito de outro jeito (`1.0` e `1`, comparados
+  de forma exata) nao contam mais como alteracao nem regravam a linha; o valor ja gravado
+  e mantido, como no Python.
+- Importacao: duas linhas da mesma SSA com a mesma precedencia (mesmo arquivo, abas ou
+  arquivos do mesmo instante) nao rejeitam mais o arquivo como conflito. Vence a linha com
+  mais campos preenchidos e, empatando, a de maior serializacao canonica, igual ao Python;
+  o resultado nao depende da ordem de leitura e a escolha fica registrada no diario.
+  O desempate por mtime em segundos foi removido para igualar a chave do Python.
+- Importacao: a copia da planilha para `docs_entrada` preserva a data de modificacao
+  original, como no Python. Antes o reescaneamento via a data da copia, no relatorio e
+  como data de reserva do snapshot.
+- Lote revertido: os arquivos que nao causaram o erro aparecem como "lote revertido por
+  erro em outro arquivo", e nao mais como falha operacional.
+
+## 0.9.20 - 2026-10-26
+
+### Corrigido
+
+- Pacote Windows arm64: o build de release compila de novo os testes de importacao
+  (MSVC arm64 pedia `/bigobj`).
+- As tags 0.9.18 e 0.9.19 ficaram sem pacotes publicados; use 0.9.20, que tem as mesmas
+  mudancas para quem usa o app.
+
+## 0.9.19 - 2026-10-26
+
+### Corrigido
+
+- Pacotes: o release no GitHub volta a gerar macOS (arm64 e Intel), Windows (amd64 e
+  arm64) e Debian (amd64 e arm64), com SHA256SUMS. O pacote Debian deixou de usar uma
+  opcao do `dpkg-shlibdeps` que o dpkg do Ubuntu 24.04 nao tem.
+- A tag 0.9.18 ficou sem pacotes publicados; use 0.9.19, que tem as mesmas mudancas.
+
+## 0.9.18 - 2026-10-26
+
+### Adicionado
+
+- Filtros avancados: card "Derivacao" para ver todas as SSAs, so as raiz ou so
+  as derivadas. O filtro ja existia na consulta, mas nao tinha controle na tela.
+- Card "Derivacao": opcoes "Possui derivadas" (SSAs que tem ao menos uma derivada)
+  e "Derivadas encerradas" (SSAs cujas derivadas estao todas em SCA, SCC, SES ou
+  STE), como na GUI Python.
+
+### Corrigido
+
+- Pacote macOS: o script usa o macdeployqt da mesma Qt do build. Antes podia
+  pegar o do Homebrew, de outra versao, e o app empacotado nao abria; agora o
+  script falha se o pacote sair sem `qt.conf`.
+- Busca: `-termo` exclui, como `!termo` e como na GUI Python. Um `-` sozinho
+  continua buscando o proprio hifen.
+- macOS: o app passa a levar o proprio SQLite (o do Homebrew, dentro do `.app`) em
+  vez de usar o do sistema, que falhava ao comecar uma escrita enquanto outra parte
+  do app lia o banco, inclusive na validacao de um banco escolhido e no backup.
+- O botao redondo de tema, ao lado de "Preferencias", abre a janela "Personalizar
+  tema", como o botao "Tema" da GUI Python. Antes um clique trocava o tema e o
+  salvava na hora, sem confirmacao.
+- macOS: a tabela podia abrir vazia com "Falha ao iniciar a operacao no banco de
+  dados" logo apos iniciar o app, quando os filtros avancados carregavam ao mesmo
+  tempo. O SQLite do sistema falhava ao comecar uma escrita enquanto outras
+  leituras abriam o banco; as leituras agora abrem o banco sem permitir escrita
+  por SQL, de um jeito que o SQLite do sistema aceita.
+- Pacote Windows: deixou de levar `data\ssas.db`. Com o banco ao lado do
+  executavel, o portable gravava importacoes, rescans e preferencias numa pasta
+  temporaria apagada ao fechar, e o instalador gravava em `Program Files`. Agora
+  o app usa `%USERPROFILE%\.ssaconsultarapida`, como no macOS e no Debian.
+- Build Windows: `scripts/build-windows.ps1` abre o ambiente do Visual Studio
+  mesmo quando ja ha um `cl.exe` no PATH (antes o link falhava com
+  `LNK1104 kernel32.lib`) e, em Windows ARM64, usa o compilador ARM64 nativo em
+  vez do x64 emulado.
+- Pacote Windows ARM64: `scripts/package-windows.ps1 -Arch arm64` gera o
+  pacote; antes ele sempre parava exigindo `VCRUNTIME140_1.dll`, uma DLL que
+  so o executavel x64 usa.
+- Rescan: a copia completa do banco usada durante o rescan fica ao lado do
+  banco e, se um rescan for interrompido, o seguinte a remove; antes ela ficava
+  para sempre na pasta temporaria do sistema.
+- Configuracao inicial: pastas temporarias deixadas por uma configuracao
+  interrompida sao removidas na proxima tentativa. Importar ate 64 planilhas
+  com o banco interrompendo a gravacao mostra o resumo e a causa, como em lotes
+  maiores. Uma pasta comum com nome de copia temporaria em `docs_entrada` nao
+  bloqueia mais os rescans.
+- Listas suspensas perto do rodape da janela (por exemplo nos cards de
+  filtros avancados da ultima linha) abrem para cima, ancoradas no campo; antes
+  abriam uma faixa de uma linha abaixo dele.
+- Configuracao inicial de dados com planilhas: refazer a configuracao com as
+  planilhas ja em `docs_entrada/processadas` (banco apagado) funciona; a copia
+  nova recebe o proximo nome livre (`nome__1.xlsx`), como na importacao. Uma
+  `docs_entrada` em outro disco ou unidade de rede tambem funciona.
+- Busca e filtros de texto ignoram maiusculas e minusculas tambem em letras
+  acentuadas, como a GUI Python: `MANUTENCAO`, `manutencao` e `Manutencao`
+  escritos com cedilha e til encontram as mesmas SSAs (no banco de teste, 529
+  nas tres; antes 67 ou 462 conforme a caixa digitada).
+- Rescan: uma planilha de `docs_entrada` substituida durante o rescan (por
+  exemplo pelo OneDrive ou por uma exportacao com nome fixo) faz o rescan
+  falhar sem publicar nada e continua em `docs_entrada`; antes a versao nova
+  ia para `processadas` sem ter sido importada.
+- Configuracao inicial: uma pasta `docs_entrada/processadas` que seja atalho
+  (symlink) e recusada com mensagem clara; antes as planilhas eram copiadas
+  para fora do projeto.
+- Grade: cancelar ou falhar a troca do tamanho de pagina volta tambem o
+  tamanho exibido; antes o paginador mostrava, por exemplo, "pagina 10 de 1".
+- Barra de status: uma importacao que terminou sem mudancas nao e mais
+  substituida pela falha de uma importacao anterior cujo recarregamento ainda
+  estava em curso.
+- Seletor de colunas e Preferencias: o filtro digitado num deles e fechado em
+  seguida nao filtra mais a lista do outro.
+- Rescan e importacao depois de uma queda no meio de uma gravacao: o banco com
+  journal pendente e recuperado na primeira operacao (volta ao ultimo estado
+  gravado); antes `--rescan` falhava sempre com `import_consolidation_resume_failed`
+  ate a GUI abrir o banco.
+- Importar arquivos (mais de 64 planilhas): quando o banco interrompe um lote
+  (por exemplo disco cheio), o resultado mostra as SSAs dos lotes ja gravados,
+  a grade recarrega e o diagnostico traz a causa; antes vinha uma falha
+  generica sem resumo e com "no such savepoint" no lugar da causa.
+- Rescan: a copia temporaria `.part` deixada por uma importacao interrompida
+  (queda ou encerramento forcado) e removida no rescan seguinte e nao conta mais
+  como arquivo pendente; a de outro banco que use a mesma pasta fica intacta.
+- Importar arquivos: uma planilha ignorada (cabecalho nao reconhecido) nao
+  deixa mais a copia temporaria `.ssa-staged-...` em `docs_entrada`.
+- Filtros: clicar num atalho de situacao, remover um filtro ou trocar o setor
+  rapido descarta as listas de valores ja carregadas uma vez so (antes 3 a 4
+  vezes, cada uma com nova consulta de setores); digitar no editor de coluna,
+  focar uma coluna ou trocar o operador de um card nao descarta mais nada.
+- Janela de detalhes destacada: clicar no grafo numa SSA e voltar para a SSA ja
+  exibida antes de a outra carregar mantem a SSA exibida; antes a carga
+  pendente terminava e a substituia.
+- Atalhos de situacao: com um filtro digitado na coluna Situacao (por exemplo
+  `AP`, que busca "contem", ou `^A`), clicar num atalho ou em "Limpar atalhos"
+  nao troca mais esse termo por igualdade exata; o atalho so acrescenta ou
+  remove o proprio codigo. Antes `AP` virava `=AP` e as SSAs sumiam do
+  resultado.
+- Importacao: o resumo conta como ignoradas (`skipped`) as linhas de
+  continuacao dos relatorios por evento (`Reprogramacao #2`, `Desvio #2` e
+  seguintes, sem numero de SSA); antes elas sumiam da contagem.
+- Configuracao inicial de dados com planilhas: se alguma planilha for
+  rejeitada, a configuracao falha e informa qual, sem criar banco nem copiar
+  arquivos para `docs_entrada`. Antes ela terminava como "concluida" com parte
+  das SSAs e a planilha rejeitada sumia do resultado.
+- Atualizacao pelo SAM: quando um processo cancelado ou expirado nao termina,
+  nenhum novo processo e iniciado ate a aplicacao ser reiniciada, e a recusa
+  informa o motivo. Antes um novo processo podia comecar ao lado do que ficou
+  preso.
+- Ajuda > Guia de instalacao abre o guia tambem na aplicacao instalada: os
+  pacotes macOS, Windows, Debian, Arch e Linux passam a levar o `README.md`, e
+  a aplicacao o procura na pasta do projeto e depois na do pacote. Antes so
+  funcionava num clone de desenvolvimento.
+- Importacao: planilha com aba valida seguida de aba nao reconhecida e
+  rejeitada inteira; antes suas linhas entravam no banco quando outro arquivo
+  valido estava no mesmo lote. Conflito de duplicata no rescan completo agora
+  informa o nome do arquivo.
+- Busca: negacao (`!MOTOR` e exclusao por coluna) nao some mais com SSAs que
+  tem campo vazio; filtro de semana sem ano volta a encontrar resultados.
+- Analytics: SSAs cadastradas dentro do periodo deixam de aparecer como
+  cadastradas antes do periodo nas series de eventos.
+- CLI: comandos de manutencao (`--reset-db`, `--rescan` e outros) combinados
+  com `--export` ou `--details` sao recusados antes de qualquer efeito; antes o
+  reset rodava e a exportacao era ignorada. `--export` com `--details`,
+  `--asc`/`--desc` sem `--sort` e `--page-size` menor que 1 tambem sao
+  recusados. A exportacao CSV segue a mesma ordem da listagem, e valores com
+  tabulacao ou quebra de linha nao quebram mais a saida tabular.
+- Filtros avancados: reabrir valores com exclusao (`!=APV`) e aplicar nao
+  corrompe mais o filtro; confirmar "Ate" nas semanas de emissao e execucao
+  nao apaga mais o "De"; a semana atual usada como "Ate" automatico segue a
+  semana ISO correta (a formula antiga errava a partir de 2027-01-04);
+  reprogramacao "0" passa a filtrar; o botao "..." continua disponivel com
+  inclusao e exclusao juntas; o atalho "SSAs para baixar" pode ser reaplicado
+  depois de limpar os filtros.
+- Analytics: os relatorios rapidos voltam a iniciar a analise depois de
+  carregar as dimensoes.
+- Importacao: conversao de `.xls` com ponto no nome (ex.: `relatorio.v1.xls`)
+  passa a encontrar o arquivo convertido; planilha com referencia de texto
+  compartilhado invalida e rejeitada em vez de importar a celula vazia.
+- Encerramento de processos externos aguarda 5 s apos o kill forcado; antes
+  aguardava 5 ms e podia acusar falha de parada sem motivo.
+- Preferencias: colunas `equipamento`, `descricao_localizacao` e
+  `grau_prioridade_*` escolhidas pelo usuario nao somem mais ao reiniciar; a
+  atualizacao de preferencias salvas nas versoes 12 e 13 nao reaplica mais
+  migracoes antigas sobre colunas e larguras personalizadas.
+- Importacao: exportacoes do SAM no mesmo minuto passam a ser ordenadas pelo
+  horario do arquivo (segundos), em vez de rejeitadas como conflito; no acervo
+  real as planilhas rejeitadas cairam de 133 para 30. Cada conflito restante e
+  registrado no log com SSA, campo, os dois valores e os dois arquivos.
+  Textos que diferem apenas por acento (ex.: `AQUISICAO` com e sem cedilha e til) deixam
+  de ser conflito e a grafia acentuada e mantida (30 -> 26 no acervo real).
+- Importacao: SSA repetida dentro da mesma planilha (o SAM exporta uma linha
+  por execucao) mantem a primeira linha e registra a descartada no log; antes
+  a planilha inteira era rejeitada, e "SSAs com Reprogramacoes" nunca
+  atualizava o banco. Conflito entre planilhas diferentes do mesmo instante
+  continua rejeitado.
+- Importacao: o relatorio SAM "SSAs Legadas" (`SAAs_*.xlsx`) passa a ser
+  ignorado como familia conhecida, como no Python; antes aparecia como
+  planilha rejeitada por falta de colunas. A importacao dessas SSAs fica para
+  uma versao futura.
+- Importacao: o rotulo "Reprogramacao #N" do relatorio "SSAs com
+  Reprogramacoes" (uma linha por reprogramacao) nao e mais gravado como numero
+  de reprogramacoes; antes a contagem real vinda de outras planilhas era
+  trocada por 1 (641 SSAs no acervo real). A contagem continua em "No de
+  Reprogramacoes" e o total em "Total de Reprogramacoes", como no Python.
+- Importacao: um rescan incremental que falha (por exemplo, com uma planilha
+  corrompida no lote) nao lista mais as outras planilhas como aplicadas; nada
+  e gravado nesse caso, e o resumo agora mostra todas como nao aplicadas.
+- Importacao: as colunas "Desde" e "Ate" (`desde`, `desde_1`, `desde_2`, `ate`,
+  `ate_1`, `ate_2`) passam a ser gravadas como data e hora ISO
+  (`2026-02-06 14:55:07`), como no Python, e sao exibidas com a hora. Antes o
+  texto `dd/mm/aaaa` era gravado como veio, misturando formatos na mesma coluna
+  (ordenacao e filtro errados) e gerando conflito falso entre planilhas do
+  mesmo instante. Valores antigos sao normalizados quando a SSA e reimportada.
+- Importacao: nomes de arquivo com data ISO e hora (ex.: `SSA_2026-07-15T10.00`)
+  passam a considerar a hora; antes duas exportacoes do mesmo dia valiam como
+  o mesmo instante e podiam gerar conflito falso.
+- Importacao: celula de data com numero serial alem de 31/12/9999 rejeita a
+  planilha com "xlsx date serial out of supported range"; antes um valor muito
+  grande tinha conversao indefinida.
+- Tabela: navegar com as setas mantem a linha selecionada visivel; antes a
+  selecao descia para fora da area visivel.
+- Analytics: falha ao exportar grafico ou CSV (PNG, SVG, CSV, zeros em CSV)
+  aparece no aviso de erro da janela; antes nada era mostrado.
+- Historico de logs: mensagens longas no painel de detalhe passam a rolar; antes
+  o final era cortado.
+- Atualizacao SAM: cancelar ou encerrar um processo cujos filhos ainda estao
+  ativos nao ocupa mais um nucleo inteiro da CPU durante a espera (ate 5 s).
+- Detalhes: navegar para outra SSA relacionada e voltar antes de ela carregar
+  nao troca mais a SSA exibida pela que estava carregando.
+- Importacao: o rotulo "Desvio #N" do relatorio "SSAs com Desvio na
+  Programacao" (uma linha por desvio) nao e mais gravado como numero de
+  desvios; antes a contagem real ("Numero de Desvios") era trocada por 1 (180
+  SSAs no acervo real). Texto legado "Desvio #N" no banco vira vazio quando a
+  SSA e reimportada.
+- CLI: falha ao escrever a listagem ou os detalhes na saida (disco cheio, erro
+  de escrita) sai com codigo 1 e "error: cannot write output"; antes saia com 0.
+- Analytics: trocar pessoas ou a ordenacao com uma analise customizada em
+  andamento descarta o resultado antigo; antes o grafico da selecao anterior
+  aparecia como se fosse o novo e o botao Analisar ficava bloqueado ate ele chegar.
+- Importacao: selecionar de novo uma planilha depois de um fechamento inesperado
+  no meio da consolidacao nao falha mais com "cannot inspect pending recovery
+  source"; a recuperacao conclui a movimentacao pendente e a planilha e importada.
+- Analytics: cancelar logo depois de salvar a janela de alerta (dias) nao mostra
+  mais "cancelado" com o valor antigo; o valor ja gravado aparece como salvo.
+- Importacao: quando a mesma selecao traz planilhas comuns e de derivadas e a de
+  derivadas falha, o resumo passa a mostrar "Importacao parcial" com a falha;
+  antes dizia "concluida com avisos ... nenhuma falha".
+- "Arquivo > Carregar dados" le o banco de novo (pagina, total e opcoes de
+  filtro) e volta para a primeira pagina; antes repetia a pagina guardada em
+  memoria e nao mostrava alteracoes feitas no banco por outro programa.
+- Filtros avancados: gerar um relatorio de SSAs executadas nao esvazia mais a
+  lista de valores ja carregada nos filtros nem refaz a consulta de setores;
+  antes cada relatorio descartava essas listas como se o filtro tivesse mudado.
+- Filtros avancados: uma lista de valores aberta durante "Carregar dados" ou ao
+  fim de uma importacao busca os valores de novo; antes ficava vazia ate ser
+  fechada e reaberta.
+- Log: falha ao pre-carregar as proximas paginas da tabela e falha do relatorio
+  de SSAs executadas passam a ser registradas no log com o detalhe tecnico;
+  antes a primeira sumia em silencio e a segunda so aparecia na tela.
+- CLI: um rescan que falha e nao grava nada termina a linha de contadores com
+  `committed=0`; antes os contadores da tentativa (`inserted=306`) pareciam
+  linhas gravadas.
+- Janela de progresso: as areas de saida e de avisos guardam as 4000 linhas mais
+  recentes, como a versao Python, e mostram o texto sem interpretar marcacao;
+  antes cresciam sem limite em importacoes grandes.
+- Busca geral: deixa de procurar em 10 colunas tecnicas (parciais, situacao da
+  parcial, execucao parcial, desvios, equipamentos retirado/instalado,
+  desativacao, instalacao estimada, executado, concluido) e passa a procurar no
+  nome da planilha de origem, como a versao Python; antes "APV" trazia SSAs cuja
+  parcial estava APV.
+- Campos numericos (intervalo do SAM, linhas por bloco, espera do SQLite,
+  tamanho da pagina, largura de coluna) aceitam digitar o valor; antes so
+  mudavam pelas setas, um passo por clique.
+- Exportar resultados: o CSV segue exatamente a consulta mostrada na tabela; antes
+  usava o texto digitado na busca geral mesmo sem aplicar, e o arquivo divergia
+  da tela.
+- Colunas: fechar Preferencias ou o seletor de colunas sem "Aplicar" descarta as
+  mudancas de colunas pendentes; antes elas apareciam no outro editor e eram
+  aplicadas no proximo "Aplicar".
+- Importacao: quando uma consolidacao interrompida antes nao consegue terminar
+  (arquivo pendente sumiu) ou e cancelada, o rescan e a importacao informam
+  falha ou cancelamento; antes diziam "concluido com avisos" (CLI saia com 0)
+  sem ter importado as planilhas novas. No SAM, uma falha parcial nessa etapa
+  nao aparece mais como "cancelada".
+- Importacao: numa selecao com planilhas SSA e de derivadas, se a parte SSA
+  falha ou e cancelada, a planilha de derivadas aparece no resumo como nao
+  importada; antes sumia da lista sem explicacao.
+- Tabela: uma importacao, rescan ou atualizacao SAM que termina sem gravar nada
+  nao recarrega mais a tabela; antes voltava para a pagina 1, perdia a selecao e
+  limpava as listas de valores dos filtros sem nenhum dado ter mudado.
+- Filtros avancados: o relatorio "SSA Executadas" deixa de sair vazio depois do
+  atalho "SSAs para baixar" ou com "Excluir SCA, SES, STE"; os filtros de
+  situacao e o ano de execucao salvo nao restringem mais o relatorio, que define
+  sozinho as SSAs executadas (STE/SES), como na versao Python.
+- Importacao: uma importacao que leva mais que o tempo de espera do SQLite
+  (padrao 3 s) volta a esperar a tabela ser liberada ao gravar; antes falhava na
+  hora e desfazia o lote inteiro se a grade estivesse lendo o banco naquele
+  instante. Vale tambem para rescan, manutencao e derivadas.
+- macOS: a busca com letras acentuadas (ex.: "inspecoes" com c cedilha e o til)
+  volta a encontrar resultados, e a importacao nao grava mais texto UTF-8
+  invalido quando uma celula termina com espaco nao separavel. Esse espaco e os
+  demais espacos Unicode que a versao Python remove das bordas da celula (ex.:
+  separador de linha U+2028, espaco ideografico U+3000) agora sao removidos
+  inteiros.
+- Analytics: os relatorios rapidos "Prazo das pendentes por area",
+  "Executadas por setor (semana)" e "Executadas por setor (mes ISO)" voltam a
+  gerar a analise; antes so configuravam os filtros e nao rodavam.
+- Windows: nomes de planilha de derivadas com acento ou caracteres fora da
+  pagina de codigo do sistema aparecem corretos no resumo e no progresso; antes
+  saiam trocados ou faziam a importacao falhar.
+- Analytics: abrir a aba "Analise customizada" enquanto o painel carrega nao
+  deixa mais o painel vazio, e mudar o periodo do painel nao descarta mais as
+  listas de divisao, setor e pessoa em carga; cada tipo de consulta so substitui
+  a anterior do mesmo tipo. "Cancelar" interrompe todas as consultas em curso.
+- Analytics: depois de uma importacao, a janela de analises recarrega o painel
+  e as listas da analise customizada (na hora, se estiver aberta, ou ao reabrir)
+  e mantem as divisoes, setores e pessoas selecionados que ainda existem; antes
+  ficava vazia e perdia as selecoes. Fechar a janela durante uma carga e
+  reabrir pede os dados de novo. Se um setor ou divisao selecionado deixou de
+  existir, as listas dependentes sao pedidas de novo antes de remover pessoas, e
+  um relatorio rapido iniciado enquanto o painel carrega roda quando ele termina.
+- Filtro de coluna em datas (Data de cadastro, Prazo limite e as demais exibidas
+  como dd/mm/aaaa) aceita o formato mostrado na grade: `21/12/2021`, `12/2021`
+  e `!21/12/2021` voltam a encontrar ou excluir as SSAs, como na versao Python.
+- Grade: cancelar (ou ver falhar) uma troca de pagina ou de ordenacao devolve o
+  paginador e o indicador de ordenacao ao que a tabela mostra; antes eles ja
+  mostravam o pedido novo, e a pagina seguinte pulava uma.
+- Arquivo: "Carregar outro banco" e "Configurar dados..." ficam desabilitados
+  durante importacao, rescan, manutencao ou exportacao; antes a troca relancava
+  o app e cancelava a operacao em curso sem aviso.
+- Exportacao: enquanto uma exportacao roda, "Exportar resultados" e "Exportar
+  lista" ficam desabilitados, e um segundo pedido e recusado com aviso; antes era
+  ignorado em silencio e o segundo arquivo nunca era gravado.
+- macOS: o botao Aplicar da busca nao corta mais o simbolo de retorno, e o
+  espaco entre a contagem de SSAs e "Importar XLSX" volta a ser exato.
+- Filtros avancados: um filtro de texto importado sem prefixo (ex.: `APV,ADM` no
+  JSON de filtros) aparece marcado no popup de valores, como a consulta o le
+  (`=APV,=ADM`); antes nada vinha marcado e "Aplicar" apagava o filtro.
+- Filtros avancados: o cartao Macro cresce ja durante "Carregando relatorio" e
+  quando o relatorio falha, sem desenhar essas linhas por cima da fileira de
+  baixo; no macro so de grafico, a mensagem de erro cortada mostra o texto
+  inteiro ao passar o mouse.
+- Colunas: o filtro por nome digitado no seletor de colunas nao passa mais para
+  a lista de colunas das Preferencias (e vice-versa); antes as Preferencias
+  abriam mostrando so parte das colunas com o campo de filtro vazio.
+- Analytics: cancelar a primeira carga da janela de alerta nao deixa mais o
+  painel parado; "Salvar alerta" volta a atualizar os graficos, e reabrir a
+  janela recarrega o painel.
+- Importacao: dois bancos usando a mesma pasta `docs_entrada` ("Trocar banco")
+  nao apagam mais a copia temporaria de planilha externa que o outro banco ainda
+  precisa consolidar; antes, voltar ao primeiro banco travava toda importacao
+  com "consolidation source and destination state is ambiguous". As copias novas
+  levam a marca do banco no nome; copias antigas, sem marca, seguem a regra
+  anterior.
+- Campos numericos: um valor digitado fora do limite ou que o programa arredonda
+  (ex.: espera do SQLite em multiplos de 5) volta a mostrar o valor realmente
+  usado; antes o campo continuava exibindo o numero digitado.
+- Importacao: quando uma importacao falha ou e cancelada depois de gravar parte
+  das linhas, a grade recarrega e a barra de status continua mostrando a falha;
+  antes o recarregamento apagava o erro e mostrava "Consulta concluida".
+- Filtros avancados: quando a lista de valores de reprogramacoes nao carrega
+  (banco travado, erro), o popup mostra a falha e "Tentar novamente", como os
+  filtros de texto; antes mostrava "Sem valores".
+- Analytics: com a janela de analises aberta de um mes para o outro, o mes que
+  acabou de fechar passa a ser alcancavel pelo ">" ao reabrir ou voltar a janela;
+  antes so "Ultimo mes completo" chegava nele.
+- Menu Exibir: o item "Ocultar detalhes" passa a se chamar "Mostrar detalhes",
+  como a opcao das Preferencias; a marca indicava o contrario do rotulo.
+- Rescan e assistente de dados: a copia do banco espera o tempo configurado
+  (`--sqlite-busy-wait-ms`, padrao 3 s) quando outro programa esta gravando no
+  banco de origem; antes falhava na hora com "Falha ao copiar banco".
+- Detalhes: o painel da SSA selecionada na grade mostra as relacoes "Origem" e
+  "Relacionada" mesmo com essas colunas ocultas (padrao); antes so a janela de
+  detalhes destacada as mostrava.
+- Inicializacao: uma falha ao abrir o app (ex.: arquivo de preferencias
+  invalido) e o aviso de analises indisponiveis passam a ficar gravados em
+  `config/logs/ssa.log` e na lista de log recente; antes o app fechava sem
+  deixar registro quando nao havia console.
+
+### Alterado
+
+- Resumo da importacao: SSAs que a planilha nova trouxe com os mesmos dados
+  (so o arquivo de origem muda) aparecem como "verificadas", separadas das
+  "atualizadas", que agora contam apenas mudanca real de valor. Ex. real:
+  "SSAs com Reprogramacoes" do dia seguinte passa de 3.035 atualizadas para 16
+  atualizadas e 3.019 verificadas. A linha de resumo da CLI ganha `verified=N`.
+- Importacao que falha ou e cancelada depois de gravar linhas agora atualiza a
+  tabela e o analytics, mantendo a mensagem de falha; se a recarga apos uma
+  importacao bem-sucedida falhar, o erro da recarga continua visivel em vez de
+  ser coberto pela mensagem de sucesso.
+- Configuracao inicial com "Importar banco" usa a API de backup do SQLite: um
+  banco aberto por outro aplicativo em modo WAL (como o SSA Python) e copiado
+  com as transacoes ainda no arquivo `-wal`; antes a copia era recusada como
+  banco invalido.
+- Exportacao de grafico (PNG e SVG) so substitui o arquivo quando a gravacao
+  termina por completo.
+- Log rotativo: mensagens com quebra de linha ficam em uma unica linha (quebras
+  escapadas como `\n`), e falha de gravacao no disco passa a ser detectada.
+- Colunas: `numero_ssa` nao pode mais ser ocultada (ocultar quebrava detalhes,
+  SAM e copia); preferencias antigas sem ela a recebem de volta na primeira
+  posicao. Alteracoes de colunas nao aplicadas no seletor nao sao mais salvas
+  ao trocar o tema ou fechar o aplicativo.
+
 ## 0.9.17 - 2026-08-04
 
 ### Corrigido

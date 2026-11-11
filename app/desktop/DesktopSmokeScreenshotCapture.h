@@ -8,6 +8,13 @@ class QQuickWindow;
 
 namespace ssa::app::desktop {
 
+#ifdef SSA_DESKTOP_CAPTURE_TESTING
+    namespace desktop_capture_testing {
+        enum class SaveFailure { None, Standard, Unknown };
+        void setSaveFailure(SaveFailure failure);
+    } // namespace desktop_capture_testing
+#endif
+
     using DesktopSmokeCaptureCompletion = std::function<void(int)>;
 
     class DesktopSmokeScreenshotCapture final {

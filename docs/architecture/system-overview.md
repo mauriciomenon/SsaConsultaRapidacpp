@@ -69,6 +69,19 @@ rules.
 - QML components bind to view models and do not parse search text, access SQLite, or normalize
   business terms.
 
+## Files and surfaces added in 0.9.98
+
+- `<db stem>.analytics.db`: sidecar with the weekly activity-analytics projection,
+  published together with its database (`SqliteActivityAnalyticsProjection`).
+- `<db stem>.search.db`: disposable FTS5 index for the general search
+  (`SqliteSearchIndex`); the main database is never written by it.
+- `ssa_source_files` and `ssa_source_values`: every source value as it arrived,
+  kept by a full rescan (`docs/contracts/sqlite-schema.md`).
+- Search tabs: `SearchTabsViewModel` and `SqliteFrozenSearchPort` keep a frozen
+  copy of an applied search (`docs/contracts/frozen-search.md`).
+- Import window: non-modal `WorkflowProgressDialog` with a per-file report.
+- First run without a database: the "Configurar dados" wizard (`DataSetupPort`).
+
 ## Functional Parity Direction
 
 - Functional coverage is tracked in `docs/contracts/functional-coverage.md`.

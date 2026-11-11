@@ -7,7 +7,7 @@ fila atual. A ordem atual e:
 
 1. Provas reais Windows/UNC/SMB e packaging multiplataforma.
 2. Profiling valido do prefetch, sem aceitar trace invalido.
-3. Sincronizacao completa de derivadas e equivalencia do corpus.
+3. Sincronizacao completa de derivadas e equivalencia do corpus: ENTREGUE em 2026-11-01/02 (`e57e6e3`, `e588f78`, `e542db4`); restam P65, P68 e P72 em `RECOVERY_BACKLOG.md`. A fila atual e a tabela "Fila aberta" daquele arquivo (atualizada em 2026-11-07), nao esta lista.
 4. Paginacao SAM e coordenacao entre processos somente com contrato externo.
 5. Impedir troca acidental de tema e fechar AA/HiDPI restante.
 6. Refactors de performance apenas depois de medicao.

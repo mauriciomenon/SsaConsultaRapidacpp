@@ -1,8 +1,11 @@
 #include "presentation/ExportViewModel.h"
 
+#include "presentation/AsyncOperationErrorLog.h"
+
 #include "presentation/SsaColumnDisplayCatalog.h"
 #include "qt/FilesystemPath.h"
 
+#include <QDebug>
 #include <QThreadPool>
 #include <QtConcurrentRun>
 
@@ -11,9 +14,7 @@
 #include <utility>
 
 namespace ssa::presentation {
-
     namespace {
-
         QString statusName(const ports::WorkflowStatus status) {
             switch (status) {
             case ports::WorkflowStatus::Succeeded:
@@ -84,8 +85,9 @@ namespace ssa::presentation {
         return running_ && !canceling_;
     }
 
-    void ExportViewModel::exportFilteredList(const QUrl& outputUrl) {
+    void ExportViewModel::exportFilteredList(const QUrl& outputUrl) try {
         if (exportWatcher_.isRunning()) {
+            setExportState("rejected", "an export is already running", false);
             return;
         }
         if (!workflows_) {
@@ -116,17 +118,24 @@ namespace ssa::presentation {
         resultState_ = state;
         exportStopSource_ = std::stop_source{};
         const auto stopToken = exportStopSource_.get_token();
-        exportWatcher_.setFuture(
-            QtConcurrent::run(exportThreadPool_, [workflows, request, state, stopToken] {
-                try {
-                    auto result = workflows->exportFilteredList(request, stopToken);
-                    const std::scoped_lock lock(state->mutex);
-                    state->result = std::move(result);
-                } catch (...) {
-                    const std::scoped_lock lock(state->mutex);
-                    state->error = std::current_exception();
-                }
-            }));
+        exportWatcher_.setFuture(QtConcurrent::run(exportThreadPool_, [workflows, request, state,
+                                                                       stopToken] {
+            try {
+                auto result = workflows->exportFilteredList(request, stopToken);
+                const std::scoped_lock lock(state->mutex);
+                state->result = std::move(result);
+            } catch (...) {
+                const std::scoped_lock lock(state->mutex);
+                state->error = std::current_exception();
+                logAsyncOperationError("ExportViewModel worker failed:", std::current_exception());
+            }
+        }));
+    } catch (const std::exception& error) {
+        qWarning() << "ExportViewModel::exportFilteredList" << outputUrl << error.what();
+        applyResult({ports::WorkflowStatus::Failed, "Falha ao preparar exportacao"});
+    } catch (...) {
+        qWarning() << "ExportViewModel::exportFilteredList" << outputUrl << "unknown error";
+        applyResult({ports::WorkflowStatus::Failed, "Falha interna ao preparar exportacao"});
     }
 
     void ExportViewModel::cancel() {
@@ -164,7 +173,7 @@ namespace ssa::presentation {
         applyResult(*result);
     }
 
-    void ExportViewModel::applyResult(const ports::WorkflowResult& result) {
+    void ExportViewModel::applyResult(const ports::WorkflowResult& result) try {
         if (running_) {
             running_ = false;
             canceling_ = false;
@@ -173,6 +182,14 @@ namespace ssa::presentation {
         }
         setExportState(statusName(result.status), QString::fromStdString(result.message),
                        result.ok());
+    } catch (const std::exception& error) {
+        qWarning() << "ExportViewModel::applyResult status" << static_cast<int>(result.status)
+                   << error.what();
+        setExportState("failed", QStringLiteral("Falha interna no resultado da exportacao"), false);
+    } catch (...) {
+        qWarning() << "ExportViewModel::applyResult status" << static_cast<int>(result.status)
+                   << "unknown error";
+        setExportState("failed", QStringLiteral("Falha interna no resultado da exportacao"), false);
     }
 
     void ExportViewModel::setExportState(QString status, QString message, const bool succeeded) {

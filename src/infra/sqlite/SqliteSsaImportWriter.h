@@ -1,6 +1,8 @@
 #pragma once
 
 #include "domain/ColumnCatalog.h"
+#include "domain/SsaEventRecords.h"
+#include "domain/SsaSourceValues.h"
 #include "infra/SsaImportData.h"
 #include "infra/import/ImportConsolidation.h"
 #include "infra/sqlite/SqliteProgressHandler.h"
@@ -48,6 +50,10 @@ namespace ssa::infra::sqlite {
             [[nodiscard]] importing::SsaImportBatchWriteSummary
             write(const importing::ResolvedSsaImportRows& rows, std::size_t fileCount,
                   std::size_t skippedRows);
+            // The hierarchical events of the run, written after its rows as Python does.
+            void writeEventRecords(const domain::SsaEventRecordSet& events);
+            // Values and sheets of one accepted file, as read (contract in sqlite-schema.md).
+            void writeSourceValues(const domain::SsaSourceValueSet& values);
             // Per-file undo unit. Rolling one file back keeps the surrounding batch
             // transaction usable, so a rejected workbook does not discard the rows
             // already accepted from its siblings. Exactly one file scope may be open.

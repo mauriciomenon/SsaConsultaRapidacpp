@@ -50,6 +50,8 @@ namespace ssa::presentation {
             TextFilterRole,
             OperatorIndexRole,
             OperatorLabelRole,
+            IncludeValuesRole,
+            ExcludeValuesRole,
         };
 
         [[nodiscard]] QString effectiveTextFilter(const QString& key) const;
@@ -59,6 +61,7 @@ namespace ssa::presentation {
                                        bool inferOperatorMode = false);
         void publishChanged();
         void publishChangedFor(const QString& key);
+        void refreshCard(const QString& key);
         void rebuildCardStates();
         int updateCardState(const QString& key);
         QVariantMap createCardState(const QVariantMap& baseState) const;
@@ -72,7 +75,8 @@ namespace ssa::presentation {
         AdvancedTextFilterColumnStore columns_;
         QString quickSector_;
         inline static const QList<int> kDynamicRoles{TextFilterRole, OperatorIndexRole,
-                                                     OperatorLabelRole};
+                                                     OperatorLabelRole, IncludeValuesRole,
+                                                     ExcludeValuesRole};
     };
 
 } // namespace ssa::presentation

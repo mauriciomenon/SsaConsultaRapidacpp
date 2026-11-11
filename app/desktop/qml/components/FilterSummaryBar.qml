@@ -26,6 +26,9 @@ Rectangle {
     readonly property color filterAccent: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.26)
     readonly property int frameBorderWidth: hasAnyActive && hasExclusionFilter ? Theme.summaryBorderWidthExcluded : Theme.summaryBorderWidth
     readonly property color frameBorderColor: hasAnyActive ? Theme.accent : Theme.borderSoft
+    // Room kept below the tags for the horizontal scroll bar, so it never covers their text.
+    readonly property real scrollBarReserve: summaryScroller.ScrollBar.horizontal.implicitHeight
+    readonly property real tagAreaHeight: height - scrollBarReserve
     // Mirror the previous bar behavior: share surplus width while natural minima fit.
     readonly property var tagMetrics: {
         const naturalWidths = [];
@@ -79,7 +82,7 @@ Rectangle {
 
         ActionButton {
             id: clearSummaryButton
-            y: Math.round((parent.height - height) / 2)
+            y: Math.round((root.tagAreaHeight - height) / 2)
             text: "x"
             implicitWidth: Theme.summaryClearButtonWidth
             implicitHeight: root.compact ? Theme.chipHeightCompact : Theme.chipHeight
@@ -93,7 +96,7 @@ Rectangle {
 
         Label {
             visible: !root.hasAnyActive
-            height: parent.height
+            height: root.tagAreaHeight
             text: qsTr("Nenhum filtro ativo")
             color: Theme.mutedText
             font.pixelSize: Theme.fontSizeLabel
@@ -107,6 +110,7 @@ Rectangle {
             readonly property int maxAvailableWidth: Math.max(Theme.summaryMinWidth, root.width - clearSummaryButton.width - tagGroup.spacing - Theme.summaryClearButtonOffset)
             width: maxAvailableWidth
             height: parent.height
+            bottomPadding: root.scrollBarReserve
             clip: true
             contentHeight: availableHeight
             contentWidth: summaryTags.width

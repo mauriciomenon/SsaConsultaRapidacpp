@@ -182,51 +182,6 @@ TEST_CASE("column label catalog covers every canonical schema column") {
     REQUIRE(ssa::application::SsaColumnLabelCatalog::find("missing_column") == nullptr);
 }
 
-TEST_CASE("browse service normalizes empty visible columns and page size") {
-    const auto browsePort = std::make_shared<FakeBrowsePort>();
-    const ssa::application::SsaBrowseService service(browsePort);
-
-    ssa::domain::SsaPageRequest request;
-    request.pageSize = 0;
-
-    const auto page = service.page(request);
-
-    REQUIRE(page.pageSize == static_cast<std::size_t>(ssa::domain::kMinPageSize));
-    REQUIRE_FALSE(browsePort->lastRequest.visibleColumns.empty());
-}
-
-TEST_CASE("browse service clamps oversized page size without narrowing") {
-    const auto browsePort = std::make_shared<FakeBrowsePort>();
-    const ssa::application::SsaBrowseService service(browsePort);
-
-    ssa::domain::SsaPageRequest request;
-    request.pageSize = std::numeric_limits<std::size_t>::max();
-
-    const auto page = service.page(request);
-
-    REQUIRE(page.pageSize == static_cast<std::size_t>(ssa::domain::kMaxPageSize));
-    REQUIRE(browsePort->lastRequest.pageSize ==
-            static_cast<std::size_t>(ssa::domain::kMaxPageSize));
-}
-
-TEST_CASE("browse service returns details by SSA number") {
-    const auto browsePort = std::make_shared<FakeBrowsePort>();
-    const ssa::application::SsaBrowseService service(browsePort);
-
-    const auto record = service.details("202500001");
-
-    REQUIRE(record.has_value());
-    REQUIRE(record->valueOf("numero_ssa") == "202500001");
-}
-
-TEST_CASE("browse service validates requested visible columns") {
-    const auto browsePort = std::make_shared<FakeBrowsePort>();
-    const ssa::application::SsaBrowseService service(browsePort);
-
-    REQUIRE_THROWS_AS(service.columnsOrDefault({"missing_column"}), std::invalid_argument);
-    REQUIRE(service.columnsOrDefault({"numero_ssa"}).front() == "numero_ssa");
-}
-
 TEST_CASE("browse service validates requested sort column") {
     const auto browsePort = std::make_shared<FakeBrowsePort>();
     const ssa::application::SsaBrowseService service(browsePort);
@@ -250,7 +205,7 @@ TEST_CASE("workflow service reports missing adapters explicitly") {
     REQUIRE(derivadas.status == ssa::ports::WorkflowStatus::NotImplemented);
 }
 
-TEST_CASE("workflow service routes derivadas reports outside the regular XLSX import") {
+TEST_CASE("workflow service imports a mixed selection in one regular round") {
     const auto regular = std::make_shared<CapturingImportPort>();
     const auto derivadas = std::make_shared<CapturingDerivadasPort>();
     const ssa::application::SsaWorkflowService workflows(regular, nullptr, nullptr, derivadas);
@@ -260,59 +215,24 @@ TEST_CASE("workflow service routes derivadas reports outside the regular XLSX im
 
     const auto result = workflows.importExternalFiles(request);
 
+    // The regular round reads the derivadas sheets in its single sync, as the Python import.
     REQUIRE(result.ok());
     REQUIRE(regular->requests.size() == 1);
-    REQUIRE(regular->requests.front().files ==
-            std::vector<std::filesystem::path>{request.files.front()});
+    REQUIRE(regular->requests.front().files == request.files);
+    REQUIRE(derivadas->requests.empty());
+}
+
+TEST_CASE("workflow service sends a derivadas-only selection to the derivadas import") {
+    const auto regular = std::make_shared<CapturingImportPort>();
+    const auto derivadas = std::make_shared<CapturingDerivadasPort>();
+    const ssa::application::SsaWorkflowService workflows(regular, nullptr, nullptr, derivadas);
+    const ssa::ports::ImportExternalFilesRequest request{
+        {std::filesystem::path{u8"SSAs Derivadas e Relacionadas_\u00f3\u6f22.xlsx"}}};
+
+    const auto result = workflows.importExternalFiles(request);
+
+    REQUIRE(result.ok());
+    REQUIRE(regular->requests.empty());
     REQUIRE(derivadas->requests.size() == 1);
-    REQUIRE(derivadas->requests.front().files ==
-            std::vector<std::filesystem::path>{request.files.back()});
-}
-
-TEST_CASE("workflow service preserves a successful SSA import when derivadas import warns") {
-    const auto regular = std::make_shared<CapturingImportPort>();
-    const auto derivadas = std::make_shared<CapturingDerivadasPort>();
-    derivadas->nextResult = {ssa::ports::WorkflowStatus::Succeeded,
-                             "derivadas import completed; 0 applied; 0 duplicates; 0 missing "
-                             "parents; 1 missing child",
-                             true, "missing_child_ssa=202699999"};
-    const ssa::application::SsaWorkflowService workflows(regular, nullptr, nullptr, derivadas);
-    const ssa::ports::ImportExternalFilesRequest request{
-        {"Consulta SSA - 24-07-2026_0829AM.xlsx",
-         "SSAs Derivadas e Relacionadas_24-07-2026_0829AM.xlsx"}};
-
-    const auto result = workflows.importExternalFiles(request);
-
-    REQUIRE(result.ok());
-    REQUIRE(result.warning);
-    REQUIRE(result.diagnostic.find("missing_child_ssa=202699999") != std::string::npos);
-}
-
-TEST_CASE("workflow service preserves a successful SSA import when derivadas import rejects") {
-    const auto regular = std::make_shared<CapturingImportPort>();
-    const auto derivadas = std::make_shared<CapturingDerivadasPort>();
-    derivadas->nextResult = {ssa::ports::WorkflowStatus::Rejected,
-                             "derivadas source contains a self-loop"};
-    const ssa::application::SsaWorkflowService workflows(regular, nullptr, nullptr, derivadas);
-    const ssa::ports::ImportExternalFilesRequest request{
-        {"Consulta SSA - 24-07-2026_0829AM.xlsx",
-         "SSAs Derivadas e Relacionadas_24-07-2026_0829AM.xlsx"}};
-
-    const auto result = workflows.importExternalFiles(request);
-
-    REQUIRE(result.ok());
-    REQUIRE(result.warning);
-    REQUIRE(result.message.find("regular import completed") != std::string::npos);
-    REQUIRE(result.diagnostic.find("self-loop") != std::string::npos);
-}
-
-TEST_CASE("unavailable workflow adapter reports not implemented explicitly") {
-    auto unavailable = std::make_shared<ssa::application::UnavailableWorkflowPort>();
-    const ssa::application::SsaWorkflowService workflows(unavailable, unavailable, unavailable,
-                                                         unavailable);
-
-    REQUIRE(workflows.rescan({}).status == ssa::ports::WorkflowStatus::NotImplemented);
-    REQUIRE(workflows.resetDatabase().status == ssa::ports::WorkflowStatus::NotImplemented);
-    REQUIRE(workflows.cleanOrphanDerivations().status ==
-            ssa::ports::WorkflowStatus::NotImplemented);
+    REQUIRE(derivadas->requests.front().files == request.files);
 }

@@ -25,6 +25,9 @@ Usage:
 
 Build and package Windows release artifacts.
 
+SQLite prerequisite (vcpkg classic mode):
+  vcpkg install sqlite3[fts5]:<x64-windows|arm64-windows>
+
 Defaults:
   Preset: release
   Architecture: amd64 (x64-windows) or arm64
@@ -142,13 +145,25 @@ function Resolve-VisualCppRuntimeDirectory {
     if (-not $crtDirectory) {
         throw "Matching Visual C++ runtime for the configured toolset was not found: $runtimeDirectory"
     }
-    $dumpbinPath = Join-Path $normalizedToolset "bin\Hostx64\$runtimeArchitecture\dumpbin.exe"
+    # MSVC: the dumpbin beside the cl.exe that built the package, whatever the host.
+    $dumpbinDirectory = if ($EffectiveToolchain -eq "msvc") {
+        Split-Path $compiler.Replace('/', '\')
+    } else {
+        Join-Path $normalizedToolset "bin\Hostx64\$runtimeArchitecture"
+    }
+    $dumpbinPath = Join-Path $dumpbinDirectory "dumpbin.exe"
     if (-not (Test-Path -LiteralPath $dumpbinPath -PathType Leaf)) {
         throw "dumpbin.exe for the configured Visual C++ toolset was not found: $dumpbinPath"
+    }
+    # VCRUNTIME140_1 holds the x64 FH4 exception handler; ARM64 builds never import it.
+    $requiredImports = @("MSVCP140.dll", "MSVCP140_ATOMIC_WAIT.dll", "VCRUNTIME140.dll")
+    if ($Architecture -eq "amd64") {
+        $requiredImports += "VCRUNTIME140_1.dll"
     }
     return [PSCustomObject]@{
         CrtDirectory = $crtDirectory.FullName
         DumpbinPath = $dumpbinPath
+        RequiredImports = $requiredImports
     }
 }
 
@@ -170,13 +185,7 @@ function Copy-VisualCppRuntime {
     }
     Copy-Item -LiteralPath $runtimeFiles.FullName -Destination $Destination
 
-    $requiredRuntimeFiles = @(
-        "MSVCP140.dll",
-        "MSVCP140_ATOMIC_WAIT.dll",
-        "VCRUNTIME140.dll",
-        "VCRUNTIME140_1.dll"
-    )
-    $missingRuntimeFiles = @($requiredRuntimeFiles | Where-Object {
+    $missingRuntimeFiles = @($Runtime.RequiredImports | Where-Object {
             -not (Test-Path -LiteralPath (Join-Path $Destination $_) -PathType Leaf)
         })
     if ($missingRuntimeFiles.Count -gt 0) {
@@ -205,13 +214,7 @@ function Test-VisualCppRuntimeImport {
         throw "dumpbin failed to inspect Windows runtime imports with exit code $LASTEXITCODE."
     }
     $importText = $imports -join "`n"
-    $requiredRuntimeFiles = @(
-        "MSVCP140.dll",
-        "MSVCP140_ATOMIC_WAIT.dll",
-        "VCRUNTIME140.dll",
-        "VCRUNTIME140_1.dll"
-    )
-    $missingImports = @($requiredRuntimeFiles | Where-Object {
+    $missingImports = @($Runtime.RequiredImports | Where-Object {
             $importText -notmatch "(?im)^\s*$([regex]::Escape($_))\s*$"
         })
     if ($missingImports.Count -gt 0) {
@@ -283,13 +286,38 @@ if ($CmakeExtraArgs -and $CmakeExtraArgs.Count -gt 0) {
 if ($SkipTests) {
     $buildParams.Target = "ssa_consulta_rapida"
 }
+# The package owns its build folder from the build to the cleanup in the finally below, so no other
+# build or package deletes or rewrites it meanwhile; build-windows.ps1 reuses this lock.
+$packageLockPath = [System.IO.Path]::GetFullPath("$buildDir.lock")
+if ($global:SsaPackageBuildLock) {
+    # Left by a run of this console stopped with Ctrl+C; it cannot be running now.
+    $global:SsaPackageBuildLock.Dispose()
+    $global:SsaPackageBuildLock = $null
+}
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $packageLockPath) | Out-Null
+try {
+    $global:SsaPackageBuildLock = [System.IO.File]::Open($packageLockPath, 'OpenOrCreate', 'ReadWrite', 'None')
+} catch {
+    throw "Another build or package is running in $buildDir (lock $packageLockPath). Wait for it to finish."
+}
 try {
 & $buildScript @buildParams
 if ($LASTEXITCODE -ne 0) {
     throw "Windows build failed with exit code $LASTEXITCODE."
 }
+if ($SkipTests) {
+    cmake --build $buildDir --target ssa_consulta_rapida_cli
+    if ($LASTEXITCODE -ne 0) {
+        throw "SQLite FTS5 probe build failed with exit code $LASTEXITCODE."
+    }
+}
+& (Join-Path $buildDir 'ssa_consulta_rapida_cli.exe') --check-fts5
+if ($LASTEXITCODE -ne 0) {
+    throw "SQLite FTS5 trigram support is required. Install sqlite3[fts5] for the target vcpkg triplet."
+}
 if (-not $SkipTests) {
-    ctest --test-dir $buildDir --output-on-failure
+    # An empty suite (tests disabled or a wrong folder) is a failure, never a pass.
+    ctest --test-dir $buildDir --output-on-failure --no-tests=error
     if ($LASTEXITCODE -ne 0) {
         throw "Windows tests failed with exit code $LASTEXITCODE."
     }
@@ -322,19 +350,14 @@ if (-not (Test-Path -LiteralPath $sqliteRuntime -PathType Leaf)) {
 Copy-Item $sqliteRuntime (Join-Path $artifactDir "sqlite3.dll")
 Copy-Item (Join-Path $repoRoot "resources\app_icon.ico") (Join-Path $artifactDir "app_icon.ico")
 Copy-Item (Join-Path $repoRoot "THIRD_PARTY_NOTICES.md") $artifactDir
+# Help > Guia de instalacao opens this copy (AppPaths::installationGuidePath).
+$guideDir = Join-Path $artifactDir "doc"
+New-Item -ItemType Directory -Path $guideDir -Force | Out-Null
+Copy-Item (Join-Path $repoRoot "README.md") $guideDir
 Copy-Item (Join-Path $repoRoot "third_party\tinted-themes\LICENSE") (Join-Path $artifactDir "TINTED_SCHEMES_LICENSE.txt")
-$databasePath = Join-Path $repoRoot "data\ssas.db"
-if (-not (Test-Path -LiteralPath $databasePath -PathType Leaf)) {
-    throw "Database file not found for the Windows package: $databasePath"
-}
-$artifactDataDir = Join-Path $artifactDir "data"
-New-Item -ItemType Directory -Path $artifactDataDir -Force | Out-Null
-$artifactDatabasePath = Join-Path $artifactDataDir "ssas.db"
-Copy-Item -LiteralPath $databasePath -Destination $artifactDatabasePath
-if ((Get-FileHash -LiteralPath $databasePath -Algorithm SHA256).Hash -ne
-    (Get-FileHash -LiteralPath $artifactDatabasePath -Algorithm SHA256).Hash) {
-    throw "Staged database hash mismatch."
-}
+# No database in the package, as on macOS and Debian: a data\ssas.db beside the
+# executable would make its folder the project root, and the portable EXE deletes
+# that folder on exit. The app uses %USERPROFILE%\.ssaconsultarapida instead.
 
 $cmakeCache = Join-Path $buildDir "CMakeCache.txt"
 
@@ -342,14 +365,23 @@ $cmakeCache = Join-Path $buildDir "CMakeCache.txt"
 # para evitar mismatch de versao entre as DLLs copiadas pelo windeployqt e o
 # binario. Ordem: CMakeCache (verdade do build) -> Qt6_DIR -> QT_DIR -> PATH.
 $qtBinDir = $null
-if (Test-Path $cmakeCache) {
-    $cacheQtLine = Select-String -Path $cmakeCache -Pattern '^Qt6_DIR:PATH=(.+)$' -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($cacheQtLine) {
-        $cacheQtDir = (Split-Path (Split-Path (Split-Path $cacheQtLine.Matches[0].Groups[1].Value.Trim())))
-        if ($cacheQtDir -and (Test-Path (Join-Path $cacheQtDir "bin\windeployqt.exe"))) {
-            $qtBinDir = Join-Path $cacheQtDir "bin"
-        }
+# The cache records Qt6_DIR with any type (configure-dev passes it untyped, so it reads
+# "Qt6_DIR:UNINITIALIZED="); a PATH:-only match missed it and windeployqt came from PATH.
+$cacheQt6Dir = if (Test-Path $cmakeCache) { Get-CMakeCacheValue -CachePath $cmakeCache -Name "Qt6_DIR" } else { "" }
+$buildQtVersion = ""
+if ($cacheQt6Dir) {
+    $cacheQtDir = (Split-Path (Split-Path (Split-Path $cacheQt6Dir)))
+    if (-not (Test-Path -LiteralPath (Join-Path $cacheQtDir "bin\windeployqt.exe") -PathType Leaf)) {
+        throw "The Qt used by the build has no windeployqt.exe: $cacheQtDir"
     }
+    $qtBinDir = Join-Path $cacheQtDir "bin"
+    # Qt 6.11 keeps the version in Qt6ConfigVersionImpl.cmake; older kits in Qt6ConfigVersion.cmake.
+    $qtVersionLine = Get-ChildItem -LiteralPath $cacheQt6Dir -Filter "Qt6ConfigVersion*.cmake" -File |
+        Select-String -Pattern 'set\(PACKAGE_VERSION "([0-9.]+)"\)' | Select-Object -First 1
+    if (-not $qtVersionLine) {
+        throw "Cannot read the Qt version of the build from $cacheQt6Dir"
+    }
+    $buildQtVersion = $qtVersionLine.Matches[0].Groups[1].Value
 }
 if (-not $qtBinDir -and (Test-Path Env:\Qt6_DIR)) {
     $qt6Dir = $env:Qt6_DIR
@@ -383,7 +415,7 @@ if ($qtBinDir -and (Test-Path (Join-Path $qtBinDir "windeployqt.exe"))) {
             throw "Generated QML module not found: $qmlDir"
         }
         $deployArgs = @("--no-compiler-runtime", "--qmldir", $qmlDir) + $deployArgs
-        & windeployqt.exe @deployArgs | Out-Null
+        & (Join-Path $qtBinDir "windeployqt.exe") @deployArgs | Out-Null
         if ($LASTEXITCODE -ne 0) {
             throw "windeployqt failed with exit code $LASTEXITCODE."
         }
@@ -400,6 +432,12 @@ if ($qtBinDir -and (Test-Path (Join-Path $qtBinDir "windeployqt.exe"))) {
         $hasQtCore = [bool](Get-ChildItem -Path $artifactDir -Filter "Qt6Core*.dll" -File -ErrorAction SilentlyContinue)
         if (-not $hasQtCore) {
             throw "windeployqt did not copy Qt6Core runtime DLLs. Aborting package."
+        }
+        # The shipped Qt must be the Qt the build compiled and tested against.
+        $deployedQtCore = Get-ChildItem -Path $artifactDir -Filter "Qt6Core*.dll" -File | Select-Object -First 1
+        $deployedQtVersion = ([version]$deployedQtCore.VersionInfo.ProductVersion).ToString(3)
+        if ($buildQtVersion -and $deployedQtVersion -ne $buildQtVersion) {
+            throw "Packaged $($deployedQtCore.Name) is Qt $deployedQtVersion, but the build used Qt $buildQtVersion."
         }
     }
     finally {
@@ -438,6 +476,9 @@ InitPluginsDir
 SetOutPath "`$PLUGINSDIR\app"
 File /r "$artifactDir\*.*"
 `${GetParameters} `$0
+; The app relaunches through this wrapper (database switch, data setup): each instance gets its
+; own extraction, and this wrapper deletes only the one it made.
+System::Call 'Kernel32::SetEnvironmentVariable(t "SSA_PORTABLE_LAUNCHER", t "`$EXEPATH") i'
 ExecWait '"`$PLUGINSDIR\app\ssa_consulta_rapida.exe" `$0' `$1
 SetErrorLevel `$1
 SectionEnd
@@ -554,18 +595,38 @@ if (-not $compilerLine -or -not $linkerLine) {
 }
 $compiler = $compilerLine.Matches[0].Groups[1].Value.Trim()
 $linker = $linkerLine.Matches[0].Groups[1].Value.Trim()
-$compilerVersionLine = Select-String -LiteralPath $cmakeCache -Pattern '^CMAKE_CXX_COMPILER_VERSION:[^=]+=(.+)$' |
-    Select-Object -First 1
+# CMake keeps the compiler version in CMakeFiles/<cmake version>/CMakeCXXCompiler.cmake, not in the
+# cache: the old cache lookup always left compilerVersion empty.
+$compilerVersionLine = Get-ChildItem -LiteralPath (Join-Path $buildDir "CMakeFiles") -Filter "CMakeCXXCompiler.cmake" `
+    -Recurse -Depth 1 -File -ErrorAction SilentlyContinue |
+    Select-String -Pattern 'set\(CMAKE_CXX_COMPILER_VERSION "([^"]+)"\)' | Select-Object -First 1
 $compilerVersion = if ($compilerVersionLine) {
     $compilerVersionLine.Matches[0].Groups[1].Value.Trim()
 } else {
     ""
 }
+# The tools that generated this tree, not whatever comes first in PATH (this machine has three
+# CMakes and two Ninjas). An empty field would be a release record that proves nothing.
+$cmakeVersion = @("MAJOR", "MINOR", "PATCH" | ForEach-Object {
+        Get-CMakeCacheValue -CachePath $cmakeCache -Name "CMAKE_CACHE_$($_)_VERSION" }) -join "."
+$ninjaProgram = Get-CMakeCacheValue -CachePath $cmakeCache -Name "CMAKE_MAKE_PROGRAM"
+$ninjaVersion = if ($ninjaProgram -and (Test-Path -LiteralPath $ninjaProgram -PathType Leaf)) {
+    "$(& $ninjaProgram --version)".Trim()
+} else {
+    ""
+}
+foreach ($field in @(@("compilerVersion", $compilerVersion), @("cmakeVersion", $cmakeVersion),
+        @("ninjaVersion", $ninjaVersion), @("qtVersion", $buildQtVersion))) {
+    if (-not $field[1] -or $field[1] -eq "..") {
+        throw "Cannot read $($field[0]) from the build tree $buildDir; the release record would be incomplete."
+    }
+}
 $taggedRelease = Test-ExactReleaseTag -RepoRoot $repoRoot -Version $version
 Publish-WindowsReleaseSet -StageDir $releaseStage -DistRoot $artifactRoot `
     -Version $version -CommitSha $commitSha -RepoRoot $repoRoot -Platform "windows" `
     -Architecture $arch -Toolchain $effectiveToolchain -TaggedRelease $taggedRelease `
-    -Preset $preset -QtKit $layout.QtKit -Compiler $compiler -CompilerVersion $compilerVersion -Linker $linker
+    -Preset $preset -QtKit $layout.QtKit -Compiler $compiler -CompilerVersion $compilerVersion -Linker $linker `
+    -QtVersion $buildQtVersion -CMakeVersion $cmakeVersion -NinjaVersion $ninjaVersion
 }
 finally {
     Get-Item -LiteralPath $runStage -Force -ErrorAction SilentlyContinue |
@@ -574,8 +635,14 @@ finally {
         -not (Get-ChildItem -LiteralPath $stagingRoot -Force | Select-Object -First 1)) {
         Remove-Item -LiteralPath $stagingRoot -Force
     }
-    Get-Item -LiteralPath $buildDir -Force -ErrorAction SilentlyContinue |
-        Remove-Item -Recurse -Force
+    try {
+        Get-Item -LiteralPath $buildDir -Force -ErrorAction SilentlyContinue |
+            Remove-Item -Recurse -Force
+    }
+    finally {
+        $global:SsaPackageBuildLock.Dispose()
+        $global:SsaPackageBuildLock = $null
+    }
 }
 
 Write-Output "Windows release artifacts generated:"

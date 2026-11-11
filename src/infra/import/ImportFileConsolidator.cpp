@@ -2,17 +2,24 @@
 
 #include "infra/import/CancelableFileCopy.h"
 #include "infra/import/ImportPathValidation.h"
+#include "qt/FilesystemPath.h"
+
+#include <QCryptographicHash>
+#include <QDebug>
+#include <QFile>
 
 #include <algorithm>
 #include <array>
 #include <cerrno>
 #include <cstring>
+#include <optional>
 #include <set>
 #include <string_view>
 #include <system_error>
 
 #ifdef _WIN32
 #include <windows.h>
+#include <winternl.h>
 #elif defined(__APPLE__) || defined(__linux__)
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -27,7 +34,6 @@ namespace ssa::infra::importing {
 
     namespace {
 
-        constexpr std::size_t kMaxDestinationAttempts = 10'000;
         constexpr std::size_t kMaxDiagnosticBytes = 4'096;
 
         void appendDiagnostic(std::string& destination, const std::string_view diagnostic) {
@@ -180,30 +186,30 @@ namespace ssa::infra::importing {
             }
         }
 
-        bool renameNoReplace(const DirectoryHandle& sourceDirectory,
-                             const DirectoryHandle& destinationDirectory,
-                             const std::filesystem::path& source,
-                             const std::filesystem::path& destination, std::error_code& error) {
+        // A regular file opened for DELETE whose parent is the anchored directory, or
+        // INVALID_HANDLE_VALUE with `error` set.
+        HANDLE openAnchoredSource(const DirectoryHandle& sourceDirectory,
+                                  const std::filesystem::path& source, std::error_code& error) {
             HANDLE sourceHandle =
                 CreateFileW(source.c_str(), DELETE | FILE_READ_ATTRIBUTES,
                             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
                             OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
             if (sourceHandle == INVALID_HANDLE_VALUE) {
                 error = {static_cast<int>(GetLastError()), std::system_category()};
-                return false;
+                return INVALID_HANDLE_VALUE;
             }
             FILE_ATTRIBUTE_TAG_INFO attributes{};
             if (GetFileInformationByHandleEx(sourceHandle, FileAttributeTagInfo, &attributes,
                                              sizeof(attributes)) == 0) {
                 error = {static_cast<int>(GetLastError()), std::system_category()};
                 CloseHandle(sourceHandle);
-                return false;
+                return INVALID_HANDLE_VALUE;
             }
             if ((attributes.FileAttributes &
                  (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) != 0) {
                 error = std::make_error_code(std::errc::permission_denied);
                 CloseHandle(sourceHandle);
-                return false;
+                return INVALID_HANDLE_VALUE;
             }
             std::error_code parentError;
             const auto sourceParent = finalHandlePath(sourceDirectory.native(), parentError);
@@ -217,21 +223,90 @@ namespace ssa::infra::importing {
                 error = parentError   ? parentError
                         : sourceError ? sourceError
                                       : std::make_error_code(std::errc::permission_denied);
+                return INVALID_HANDLE_VALUE;
+            }
+            error.clear();
+            return sourceHandle;
+        }
+
+        // `expectedFile` is the "volume:index" part of the planned identity (empty = no check).
+        // P63: it is checked on the very handle that deletes, so a workbook swapped in at the
+        // path after the identity check is never removed.
+        bool removeAnchored(const DirectoryHandle& sourceDirectory,
+                            const std::filesystem::path& source,
+                            const std::string_view expectedFile, std::error_code& error) {
+            const HANDLE sourceHandle = openAnchoredSource(sourceDirectory, source, error);
+            if (sourceHandle == INVALID_HANDLE_VALUE) {
                 return false;
             }
-            const auto& destinationName = destination.native();
+            if (!expectedFile.empty()) {
+                BY_HANDLE_FILE_INFORMATION information{};
+                if (GetFileInformationByHandle(sourceHandle, &information) == 0) {
+                    error = {static_cast<int>(GetLastError()), std::system_category()};
+                    CloseHandle(sourceHandle);
+                    return false;
+                }
+                const auto index = (static_cast<std::uint64_t>(information.nFileIndexHigh) << 32) |
+                                   information.nFileIndexLow;
+                if (std::to_string(information.dwVolumeSerialNumber) + ':' +
+                        std::to_string(index) !=
+                    expectedFile) {
+                    error = std::make_error_code(std::errc::operation_not_permitted);
+                    CloseHandle(sourceHandle);
+                    return false;
+                }
+            }
+            FILE_DISPOSITION_INFO disposition{TRUE};
+            const bool removed = SetFileInformationByHandle(sourceHandle, FileDispositionInfo,
+                                                            &disposition, sizeof(disposition)) != 0;
+            if (!removed) {
+                error = {static_cast<int>(GetLastError()), std::system_category()};
+            }
+            CloseHandle(sourceHandle);
+            return removed;
+        }
+
+        bool renameNoReplace(const DirectoryHandle& sourceDirectory,
+                             const DirectoryHandle& destinationDirectory,
+                             const std::filesystem::path& source,
+                             const std::filesystem::path& destination, std::error_code& error) {
+            const HANDLE sourceHandle = openAnchoredSource(sourceDirectory, source, error);
+            if (sourceHandle == INVALID_HANDLE_VALUE) {
+                return false;
+            }
+            // Relative to the anchored handle: a junction swapped in at the path cannot redirect
+            // it.
+            const std::wstring destinationName = destination.filename().native();
             const auto nameBytes = static_cast<DWORD>(destinationName.size() * sizeof(wchar_t));
             std::vector<std::byte> buffer(offsetof(FILE_RENAME_INFO, FileName) + nameBytes +
                                           sizeof(wchar_t));
             auto* rename = reinterpret_cast<FILE_RENAME_INFO*>(buffer.data());
             rename->ReplaceIfExists = FALSE;
-            rename->RootDirectory = nullptr;
+            rename->RootDirectory = destinationDirectory.native();
             rename->FileNameLength = nameBytes;
             std::memcpy(rename->FileName, destinationName.data(), nameBytes);
-            const bool renamed = SetFileInformationByHandle(sourceHandle, FileRenameInfo, rename,
-                                                            static_cast<DWORD>(buffer.size())) != 0;
+            // Win32 SetFileInformationByHandle rejects RootDirectory (ERROR_INVALID_PARAMETER);
+            // the native call takes it. FILE_RENAME_INFO matches FILE_RENAME_INFORMATION.
+            using SetInformationFile = LONG(NTAPI*)(HANDLE, IO_STATUS_BLOCK*, void*, ULONG, int);
+            using StatusToError = ULONG(NTAPI*)(LONG);
+            const auto ntdll = GetModuleHandleW(L"ntdll.dll");
+            const auto setInformation = reinterpret_cast<SetInformationFile>(
+                reinterpret_cast<void*>(GetProcAddress(ntdll, "NtSetInformationFile")));
+            const auto statusToError = reinterpret_cast<StatusToError>(
+                reinterpret_cast<void*>(GetProcAddress(ntdll, "RtlNtStatusToDosError")));
+            if (setInformation == nullptr || statusToError == nullptr) {
+                error = {static_cast<int>(ERROR_PROC_NOT_FOUND), std::system_category()};
+                CloseHandle(sourceHandle);
+                return false;
+            }
+            constexpr int kFileRenameInformation = 10;
+            IO_STATUS_BLOCK status{};
+            const LONG result =
+                setInformation(sourceHandle, &status, rename, static_cast<ULONG>(buffer.size()),
+                               kFileRenameInformation);
+            const bool renamed = result >= 0;
             if (!renamed) {
-                const auto nativeError = GetLastError();
+                const auto nativeError = statusToError(result);
                 error =
                     nativeError == ERROR_FILE_EXISTS || nativeError == ERROR_ALREADY_EXISTS
                         ? std::make_error_code(std::errc::file_exists)
@@ -314,6 +389,33 @@ namespace ssa::infra::importing {
             return DirectoryEntryState::Error;
         }
 
+        // shortcut: POSIX cannot unlink by descriptor, so the "device:inode" check right before
+        // unlinkat narrows the P63 window without closing it; Windows deletes by handle.
+        bool removeAnchored(const DirectoryHandle& sourceDirectory,
+                            const std::filesystem::path& source,
+                            const std::string_view expectedFile, std::error_code& error) {
+            if (!expectedFile.empty()) {
+                struct stat status{};
+                if (fstatat(sourceDirectory.native(), source.filename().c_str(), &status,
+                            AT_SYMLINK_NOFOLLOW) != 0) {
+                    error = {errno, std::generic_category()};
+                    return false;
+                }
+                if (std::to_string(static_cast<std::uintmax_t>(status.st_dev)) + ':' +
+                        std::to_string(static_cast<std::uintmax_t>(status.st_ino)) !=
+                    expectedFile) {
+                    error = std::make_error_code(std::errc::operation_not_permitted);
+                    return false;
+                }
+            }
+            if (unlinkat(sourceDirectory.native(), source.filename().c_str(), 0) == 0) {
+                error.clear();
+                return true;
+            }
+            error = {errno, std::generic_category()};
+            return false;
+        }
+
         bool renameNoReplace(const DirectoryHandle& sourceDirectory,
                              const DirectoryHandle& destinationDirectory,
                              const std::filesystem::path& source,
@@ -337,18 +439,6 @@ namespace ssa::infra::importing {
             return false;
         }
 #endif
-
-        std::filesystem::path destinationCandidate(const std::filesystem::path& directory,
-                                                   const std::filesystem::path& filename,
-                                                   const std::size_t attempt) {
-            if (attempt == 0) {
-                return directory / filename;
-            }
-            auto candidate = filename.stem();
-            candidate += "__" + std::to_string(attempt);
-            candidate += filename.extension();
-            return directory / candidate;
-        }
 
         bool prepareDirectory(const std::filesystem::path& directory, std::string& message) {
             std::error_code error;
@@ -374,7 +464,53 @@ namespace ssa::infra::importing {
             }
         }
 
+        // Python remove_source_if_already_archived: the identity of `archived` when it holds the
+        // same bytes as the source (size, then SHA-256); nullopt otherwise. A read failure logs
+        // and falls back to name__N, which removes nothing.
+        std::optional<std::string> identicalArchivedCopy(const std::filesystem::path& source,
+                                                         const FileIdentitySnapshot& sourceSnapshot,
+                                                         const std::filesystem::path& archived) {
+            std::error_code error;
+            const auto archivedSnapshot = inspectFileIdentity(archived, error);
+            if (archivedSnapshot && archivedSnapshot->size != sourceSnapshot.size) {
+                return std::nullopt;
+            }
+            const auto digest = [](const std::filesystem::path& path) -> std::optional<QByteArray> {
+                QFile file(qt::toQString(path));
+                QCryptographicHash hash(QCryptographicHash::Sha256);
+                if (!file.open(QIODevice::ReadOnly) || !hash.addData(&file)) {
+                    return std::nullopt;
+                }
+                return hash.result();
+            };
+            const auto sourceDigest = archivedSnapshot ? digest(source) : std::nullopt;
+            const auto archivedDigest = sourceDigest ? digest(archived) : std::nullopt;
+            if (!archivedDigest) {
+                qWarning().noquote()
+                    << "Falha ao comparar arquivo ja arquivado; usando destino unico:"
+                    << qt::toQString(source) << "==" << qt::toQString(archived)
+                    << (error ? QString::fromStdString(error.message()) : QString{});
+                return std::nullopt;
+            }
+            if (*sourceDigest != *archivedDigest) {
+                return std::nullopt;
+            }
+            return archivedSnapshot->value;
+        }
+
     } // namespace
+
+    std::filesystem::path consolidationDestinationCandidate(const std::filesystem::path& directory,
+                                                            const std::filesystem::path& filename,
+                                                            const std::size_t attempt) {
+        if (attempt == 0) {
+            return directory / filename;
+        }
+        auto candidate = filename.stem();
+        candidate += "__" + std::to_string(attempt);
+        candidate += filename.extension();
+        return directory / candidate;
+    }
 
     ImportFileConsolidator::ImportFileConsolidator(std::filesystem::path inputFolder)
         : inputFolder_(std::move(inputFolder)) {}
@@ -403,7 +539,9 @@ namespace ssa::infra::importing {
             const bool inspectExisting = !directoryError &&
                                          std::filesystem::is_directory(directoryStatus) &&
                                          !std::filesystem::is_symlink(directoryStatus);
-            for (const auto& source : manifestEntry.sources) {
+            for (std::size_t sourceIndex = 0; sourceIndex < manifestEntry.sources.size();
+                 ++sourceIndex) {
+                const auto& source = manifestEntry.sources[sourceIndex];
                 if (stopToken.stop_requested()) {
                     plan.canceled = true;
                     plan.error = "consolidation planning canceled";
@@ -417,6 +555,18 @@ namespace ssa::infra::importing {
                         "cannot inspect consolidation source identity: " + identityError.message();
                     return plan;
                 }
+                // Moving a file replaced after it was read would archive rows never imported.
+                if (sourceIndex < manifestEntry.sourceSnapshots.size()) {
+                    const auto& found = manifestEntry.sourceSnapshots[sourceIndex];
+                    const auto modified =
+                        std::filesystem::last_write_time(normalizedSource, identityError);
+                    if (identityError || sourceSnapshot->value != found.identity ||
+                        sourceSnapshot->size != found.size || modified != found.modified) {
+                        plan.error = "consolidation source changed after it was read: " +
+                                     qt::toUtf8(normalizedSource.filename());
+                        return plan;
+                    }
+                }
                 const auto destinationFilename = manifestEntry.destinationFilename.empty()
                                                      ? normalizedSource.filename()
                                                      : manifestEntry.destinationFilename;
@@ -425,9 +575,10 @@ namespace ssa::infra::importing {
                     return plan;
                 }
                 bool destinationSelected = false;
-                for (std::size_t attempt = 0; attempt < kMaxDestinationAttempts; ++attempt) {
-                    auto candidate =
-                        destinationCandidate(destinationDirectory, destinationFilename, attempt);
+                for (std::size_t attempt = 0; attempt < kMaxConsolidationDestinationAttempts;
+                     ++attempt) {
+                    auto candidate = consolidationDestinationCandidate(
+                        destinationDirectory, destinationFilename, attempt);
                     if (reservedDestinations.contains(candidate)) {
                         continue;
                     }
@@ -442,7 +593,20 @@ namespace ssa::infra::importing {
                             return plan;
                         }
                         if (!candidateError && std::filesystem::exists(candidateStatus)) {
-                            continue;
+                            auto archived =
+                                attempt == 0 && std::filesystem::is_regular_file(candidateStatus)
+                                    ? identicalArchivedCopy(normalizedSource, *sourceSnapshot,
+                                                            candidate)
+                                    : std::nullopt;
+                            if (!archived) {
+                                continue;
+                            }
+                            planEntry.moves.push_back({normalizedSource, std::move(candidate),
+                                                       manifestEntry.hasValidRows,
+                                                       sourceSnapshot->value, sourceSnapshot->size,
+                                                       std::move(*archived)});
+                            destinationSelected = true;
+                            break;
                         }
                     }
                     reservedDestinations.insert(candidate);
@@ -468,30 +632,30 @@ namespace ssa::infra::importing {
     }
 
     ImportConsolidationResult
-    ImportFileConsolidator::consolidate(const ImportConsolidationPlan& plan,
+    ImportFileConsolidator::consolidate(const ImportConsolidationPlan& consolidationPlan,
                                         const std::stop_token& stopToken) const {
         ImportConsolidationResult result;
-        result.entries.resize(plan.entries.size());
+        result.entries.resize(consolidationPlan.entries.size());
         std::size_t moveCount = 0;
-        for (std::size_t index = 0; index < plan.entries.size(); ++index) {
-            const auto count = plan.entries[index].moves.size();
+        for (std::size_t index = 0; index < consolidationPlan.entries.size(); ++index) {
+            const auto count = consolidationPlan.entries[index].moves.size();
             moveCount += count;
             result.entries[index].moves.resize(count);
         }
-        if (plan.canceled || stopToken.stop_requested()) {
+        if (consolidationPlan.canceled || stopToken.stop_requested()) {
             result.canceled = true;
             result.error = "consolidation canceled";
             return result;
         }
-        if (!plan.error.empty()) {
-            markAllFailed(result, plan, moveCount);
-            result.error = plan.error;
+        if (!consolidationPlan.error.empty()) {
+            markAllFailed(result, consolidationPlan, moveCount);
+            result.error = consolidationPlan.error;
             return result;
         }
         std::string inputDiagnostic;
         const auto inputRejection = inputDirectoryRejectionReason(inputFolder_, inputDiagnostic);
         if (!inputRejection.empty()) {
-            markAllFailed(result, plan, moveCount);
+            markAllFailed(result, consolidationPlan, moveCount);
             result.error = inputRejection;
             appendDiagnostic(result.error, inputDiagnostic);
             return result;
@@ -499,13 +663,13 @@ namespace ssa::infra::importing {
         std::error_code inputPathError;
         const auto inputDirectory = std::filesystem::weakly_canonical(inputFolder_, inputPathError);
         if (inputPathError) {
-            markAllFailed(result, plan, moveCount);
+            markAllFailed(result, consolidationPlan, moveCount);
             result.error = "cannot resolve consolidation input root: " + inputPathError.message();
             return result;
         }
         const auto processedDirectory = inputDirectory / "processadas";
         const auto noSurvivorDirectory = processedDirectory / "nosurvivor";
-        for (const auto& entry : plan.entries) {
+        for (const auto& entry : consolidationPlan.entries) {
             for (const auto& move : entry.moves) {
                 const auto expectedDestination =
                     move.hasValidRows ? processedDirectory : noSurvivorDirectory;
@@ -516,14 +680,20 @@ namespace ssa::infra::importing {
                 const auto destinationParent = std::filesystem::weakly_canonical(
                     move.destination.parent_path(), destinationPathError);
                 if (sourcePathError || destinationPathError) {
-                    markAllFailed(result, plan, moveCount);
+                    markAllFailed(result, consolidationPlan, moveCount);
                     result.error = "cannot resolve consolidation journal paths: " +
                                    (sourcePathError ? sourcePathError.message()
                                                     : destinationPathError.message());
                     return result;
                 }
                 if (sourceParent != inputDirectory || destinationParent != expectedDestination) {
-                    markAllFailed(result, plan, moveCount);
+                    // The input folder moved since the journal was written: no row can finish.
+                    markAllFailed(result, consolidationPlan, moveCount);
+                    for (std::size_t index = 0; index < consolidationPlan.entries.size(); ++index) {
+                        result.entries[index].moves.assign(
+                            consolidationPlan.entries[index].moves.size(),
+                            ImportConsolidationMoveResult{.failed = true, .stale = true});
+                    }
                     result.error = "consolidation journal contains a path outside the input root";
                     return result;
                 }
@@ -534,7 +704,7 @@ namespace ssa::infra::importing {
         }
         if (!prepareDirectory(processedDirectory, result.error) ||
             !prepareDirectory(noSurvivorDirectory, result.error)) {
-            markAllFailed(result, plan, moveCount);
+            markAllFailed(result, consolidationPlan, moveCount);
             return result;
         }
         std::error_code inputHandleError;
@@ -560,12 +730,13 @@ namespace ssa::infra::importing {
                                      : noSurvivorHandleError  ? noSurvivorHandleError
                                      : processedRelationError ? processedRelationError
                                                               : noSurvivorRelationError;
-            markAllFailed(result, plan, moveCount);
+            markAllFailed(result, consolidationPlan, moveCount);
             result.error = "cannot anchor consolidation directories: " + handleError.message();
             return result;
         }
-        for (std::size_t entryIndex = 0; entryIndex < plan.entries.size(); ++entryIndex) {
-            const auto& entry = plan.entries[entryIndex];
+        for (std::size_t entryIndex = 0; entryIndex < consolidationPlan.entries.size();
+             ++entryIndex) {
+            const auto& entry = consolidationPlan.entries[entryIndex];
             auto& entryResult = result.entries[entryIndex];
             for (std::size_t moveIndex = 0; moveIndex < entry.moves.size(); ++moveIndex) {
                 const auto& move = entry.moves[moveIndex];
@@ -598,7 +769,8 @@ namespace ssa::infra::importing {
                     moveResult.failed = true;
                     continue;
                 }
-                if (sourceState == DirectoryEntryState::Missing &&
+                const bool removeSource = !move.archivedIdentity.empty();
+                if (!removeSource && sourceState == DirectoryEntryState::Missing &&
                     destinationState == DirectoryEntryState::RegularFile) {
                     if (move.sourceIdentity.empty() || !move.sourceSize) {
                         result.error =
@@ -642,11 +814,15 @@ namespace ssa::infra::importing {
                     continue;
                 }
                 if (sourceState != DirectoryEntryState::RegularFile ||
-                    destinationState != DirectoryEntryState::Missing) {
+                    destinationState != (removeSource ? DirectoryEntryState::RegularFile
+                                                      : DirectoryEntryState::Missing)) {
                     result.error = "consolidation source and destination state is ambiguous";
                     ++result.failed;
                     ++entryResult.failed;
                     moveResult.failed = true;
+                    moveResult.stale = !removeSource &&
+                                       sourceState == DirectoryEntryState::Missing &&
+                                       destinationState == DirectoryEntryState::Missing;
                     continue;
                 }
                 if (move.sourceIdentity.empty() != !move.sourceSize) {
@@ -672,6 +848,7 @@ namespace ssa::infra::importing {
                         ++result.failed;
                         ++entryResult.failed;
                         moveResult.failed = true;
+                        moveResult.stale = true;
                         continue;
                     }
                     if (sourceSnapshot->size != *move.sourceSize) {
@@ -679,8 +856,40 @@ namespace ssa::infra::importing {
                         ++result.failed;
                         ++entryResult.failed;
                         moveResult.failed = true;
+                        moveResult.stale = true;
                         continue;
                     }
+                }
+                if (removeSource) {
+                    std::error_code archivedError;
+                    const auto archived = inspectFileIdentity(move.destination, archivedError);
+                    std::error_code removeError;
+                    // The identity is "<file>@<modified time>"; the handle check uses <file>.
+                    const auto expectedFile = std::string_view{move.sourceIdentity}.substr(
+                        0, move.sourceIdentity.find('@'));
+                    if (!archived || archived->value != move.archivedIdentity ||
+                        !removeAnchored(inputHandle, move.source, expectedFile, removeError)) {
+                        result.error = !archived ? "cannot inspect archived consolidation copy: " +
+                                                       archivedError.message()
+                                       : removeError
+                                           ? "cannot remove archived consolidation source: " +
+                                                 removeError.message()
+                                           : "archived consolidation copy changed after planning";
+                        ++result.failed;
+                        ++entryResult.failed;
+                        moveResult.failed = true;
+                        continue;
+                    }
+                    qInfo().noquote()
+                        << "Arquivo identico ja arquivado; origem removida:"
+                        << qt::toQString(move.source) << "==" << qt::toQString(move.destination);
+                    moveResult.completed = true;
+                    ++entryResult.completed;
+                    if (!move.hasValidRows) {
+                        ++result.noSurvivor;
+                        ++entryResult.noSurvivor;
+                    }
+                    continue;
                 }
                 std::error_code renameError;
                 if (!renameNoReplace(inputHandle, destinationHandle, move.source, move.destination,

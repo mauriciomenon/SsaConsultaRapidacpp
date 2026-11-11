@@ -10,6 +10,8 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <functional>
@@ -68,17 +70,19 @@ namespace ssa::presentation {
         void loadCustomSeries(domain::AnalyticsRequest request, int categorySort = 0);
         void loadDimensionValues(domain::AnalyticsRequest request);
         Q_INVOKABLE [[nodiscard]] QVariantMap currentMonthSelection() const;
-        Q_INVOKABLE [[nodiscard]] QVariantMap calendarMonthSelection(int year, int month) const;
-        Q_INVOKABLE [[nodiscard]] QVariantMap isoMonthSelection(int year, int month) const;
+        Q_INVOKABLE [[nodiscard]] QVariantMap calendarMonthSelection(int year, int month);
+        Q_INVOKABLE [[nodiscard]] QVariantMap isoMonthSelection(int year, int month);
         Q_INVOKABLE [[nodiscard]] QVariantMap yearToDateSelection() const;
         Q_INVOKABLE [[nodiscard]] QVariantMap currentIsoWeekSelection() const;
         Q_INVOKABLE [[nodiscard]] QVariantMap currentIsoMonthSelection() const;
         Q_INVOKABLE [[nodiscard]] QVariantMap lastTwelveIsoMonthsSelection() const;
-        Q_INVOKABLE [[nodiscard]] QVariantList isoYearCalendar(int year) const;
+        Q_INVOKABLE [[nodiscard]] QVariantList isoYearCalendar(int year);
         Q_INVOKABLE [[nodiscard]] QString organizationalUnitLabel(const QString& code) const;
         Q_INVOKABLE void clearCustomSeries();
         Q_INVOKABLE [[nodiscard]] QString customChartTitle(const QVariantMap& selection) const;
         Q_INVOKABLE bool writeExportFile(const QString& path, const QString& content) const;
+        // Chart and CSV exports run in QML; a failed one is shown in the window error message.
+        Q_INVOKABLE void reportExportFailure();
         Q_INVOKABLE bool requestDashboard(const QVariantMap& selection);
         Q_INVOKABLE bool requestCustomSeries(const QVariantMap& selection);
         Q_INVOKABLE bool requestDimensionValues(const QVariantMap& selection);
@@ -86,6 +90,9 @@ namespace ssa::presentation {
         Q_INVOKABLE void loadWarningWindowDays();
         Q_INVOKABLE bool saveWarningWindowDays(int days);
         Q_INVOKABLE void cancel();
+        // What a close would cut short, so the window reloads only that on the next open.
+        Q_INVOKABLE [[nodiscard]] bool dashboardLoading() const noexcept;
+        Q_INVOKABLE [[nodiscard]] bool dimensionValuesLoading() const noexcept;
         void replaceService(std::shared_ptr<const application::ActivityAnalyticsService> service);
         void invalidateAfterImport();
 
@@ -156,6 +163,9 @@ namespace ssa::presentation {
         void finish(std::uint64_t operationId);
         void stop(Operation& operation);
         void stopAll();
+        [[nodiscard]] bool hasPendingResults() const noexcept;
+        [[nodiscard]] bool hasPendingResult(RequestKind kind) const noexcept;
+        void settleState();
         void pruneCompleted();
         void publish(const Operation& operation, TaskResult result);
         void clearModels(bool clearSettings);
@@ -166,7 +176,9 @@ namespace ssa::presentation {
 
         std::shared_ptr<const application::ActivityAnalyticsService> service_;
         std::vector<std::unique_ptr<Operation>> operations_;
-        std::uint64_t latestOperationId_{0};
+        // One latest-wins slot per request kind; the warning-window load and save share one.
+        static constexpr std::size_t requestSlotCount = 5;
+        std::array<std::uint64_t, requestSlotCount> latestOperationIds_{};
         std::uint64_t nextOperationId_{0};
         std::uint64_t generation_{0};
         QVariantMap dashboard_;

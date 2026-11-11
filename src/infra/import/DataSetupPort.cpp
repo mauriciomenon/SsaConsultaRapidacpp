@@ -1,21 +1,148 @@
 #include "infra/import/DataSetupPort.h"
 
 #include "domain/ColumnCatalog.h"
-#include "infra/import/CancelableFileCopy.h"
+#include "infra/import/ImportFileConsolidator.h"
 #include "infra/import/SpreadsheetImportWorkflowPort.h"
+#include "infra/sqlite/SqliteActivityAnalyticsProjection.h"
+#include "infra/sqlite/SqliteConnection.h"
+#include "infra/sqlite/SqliteDatabaseBackup.h"
 #include "infra/sqlite/SqliteDatabaseValidator.h"
+#include "infra/sqlite/SqliteDatabaseWriteLock.h"
+#include "infra/sqlite/SqliteImportRegistry.h"
 #include "infra/sqlite/SqliteSsaImportWriter.h"
+#include "ports/OperationError.h"
 #include "qt/FilesystemPath.h"
 
+#include <QDateTime>
 #include <QTemporaryDir>
 
+#include <array>
+#include <chrono>
 #include <exception>
 #include <filesystem>
+#include <fstream>
+#include <mutex>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <system_error>
+#include <thread>
 #include <utility>
+#include <vector>
 
 namespace ssa::infra::importing {
+
+    // A source without it is refused before the setup touches the disk, with a message that
+    // names the file, not the copy.
+    bool hasSqliteHeader(const std::filesystem::path& path) {
+        std::ifstream input(path, std::ios::binary);
+        std::array<char, 16> header{};
+        input.read(header.data(), static_cast<std::streamsize>(header.size()));
+        constexpr std::string_view kMagic{"SQLite format 3\0", 16};
+        return input.gcount() == static_cast<std::streamsize>(header.size()) &&
+               std::string_view{header.data(), header.size()} == kMagic;
+    }
+
+    namespace {
+
+        // As the consolidator does, a symlinked folder below the input root (processadas,
+        // nosurvivor) is never followed out of the project tree.
+        std::optional<std::filesystem::path> symlinkedFolderBelow(const std::filesystem::path& root,
+                                                                  std::filesystem::path directory) {
+            for (; directory != root && directory != directory.parent_path();
+                 directory = directory.parent_path()) {
+                if (std::filesystem::is_symlink(std::filesystem::symlink_status(directory))) {
+                    return directory;
+                }
+            }
+            return std::nullopt;
+        }
+
+        // Moves each file of the private input tree to the same place in the project input
+        // tree, never over an existing file; `moved` lists what reached the project tree.
+        std::optional<std::string> moveInputCopies(ports::ExclusiveFilePublisher& publisher,
+                                                   const std::filesystem::path& from,
+                                                   const std::filesystem::path& to,
+                                                   std::vector<std::filesystem::path>& moved) {
+            try {
+                if (!std::filesystem::exists(from)) {
+                    return std::nullopt;
+                }
+                std::vector<std::filesystem::path> copies;
+                for (const auto& entry : std::filesystem::recursive_directory_iterator(from)) {
+                    if (entry.is_regular_file()) {
+                        copies.push_back(entry.path());
+                    }
+                }
+                for (const auto& copy : copies) {
+                    const auto target = to / copy.lexically_relative(from);
+                    if (const auto link = symlinkedFolderBelow(to, target.parent_path())) {
+                        return qt::toUtf8(*link) + ": the folder is a symlink";
+                    }
+                    std::filesystem::create_directories(target.parent_path());
+                    // A name already in processadas (a database deleted, its files kept) takes
+                    // the next free one, as the consolidation of an import does.
+                    std::optional<std::filesystem::path> placed;
+                    for (std::size_t attempt = 0;
+                         !placed && attempt < kMaxConsolidationDestinationAttempts; ++attempt) {
+                        const auto candidate = consolidationDestinationCandidate(
+                            target.parent_path(), target.filename(), attempt);
+                        const auto published = publisher(copy, candidate);
+                        if (published.status == ports::ExclusiveFilePublishStatus::Succeeded) {
+                            placed = candidate;
+                        } else if (published.status !=
+                                   ports::ExclusiveFilePublishStatus::DestinationExists) {
+                            return qt::toUtf8(candidate) + ": " + published.diagnostic;
+                        }
+                    }
+                    if (!placed) {
+                        return qt::toUtf8(target) + ": no free consolidation name";
+                    }
+                    moved.push_back(*placed);
+                }
+                return std::nullopt;
+            } catch (const std::filesystem::filesystem_error& error) {
+                return error.what();
+            }
+        }
+
+        // On Windows a scanner or indexer can hold a file of the private area open for a moment
+        // ("being used by another process", seen about 1 run in 8 of the suite), and the folder
+        // cannot be removed until it lets go. Retry briefly; if the folder is still there the
+        // error is returned and reported, and the next setup clears it.
+        std::error_code removeAllWithRetry(const std::filesystem::path& directory) {
+            constexpr int kAttempts = 10;
+            constexpr std::chrono::milliseconds kPause{100};
+            std::error_code error;
+            for (int attempt = 0; attempt < kAttempts; ++attempt) {
+                std::filesystem::remove_all(directory, error);
+                if (!error) {
+                    break;
+                }
+                std::this_thread::sleep_for(kPause);
+            }
+            return error;
+        }
+
+        void removeMovedCopies(const std::vector<std::filesystem::path>& moved,
+                               std::string& diagnostic) {
+            for (const auto& path : moved) {
+                std::error_code error;
+                std::filesystem::remove(path, error);
+                if (error) {
+                    diagnostic += (diagnostic.empty() ? "" : "; ") + std::string{"cannot remove "} +
+                                  qt::toUtf8(path) + ": " + error.message();
+                }
+            }
+        }
+
+    } // namespace
+
+    bool isEmptyRegularFile(const std::filesystem::path& path) {
+        std::error_code error;
+        return std::filesystem::is_regular_file(path, error) &&
+               std::filesystem::file_size(path, error) == 0 && !error;
+    }
 
     DataSetupPort::DataSetupPort(ports::ExclusiveFilePublisher& filePublisher)
         : filePublisher_(filePublisher) {}
@@ -52,6 +179,19 @@ namespace ssa::infra::importing {
         if (stopToken.stop_requested()) {
             return {false, "Configuracao de dados cancelada", {}, {}};
         }
+        // A file that cannot be read is an access problem, not a file of the wrong kind.
+        if (importsDatabase && !std::ifstream(request.sourceDatabase, std::ios::binary)) {
+            return {false,
+                    "Sem permissao para ler o banco selecionado",
+                    qt::toUtf8(request.sourceDatabase) + ": cannot open for reading",
+                    {}};
+        }
+        if (importsDatabase && !hasSqliteHeader(request.sourceDatabase)) {
+            return {false,
+                    "O arquivo selecionado nao e um banco SQLite valido",
+                    qt::toUtf8(request.sourceDatabase) + ": no SQLite header",
+                    {}};
+        }
 
         const auto dataDirectory = request.projectRoot / "data";
         const auto inputDirectory = request.projectRoot / "docs_entrada";
@@ -60,7 +200,13 @@ namespace ssa::infra::importing {
         try {
             std::filesystem::create_directories(dataDirectory);
             std::filesystem::create_directories(request.projectRoot / "config");
-            std::filesystem::create_directories(inputDirectory / "processadas" / "nosurvivor");
+            // Every later rescan refuses a symlinked processadas, so the setup does too.
+            const auto noSurvivorDirectory = inputDirectory / "processadas" / "nosurvivor";
+            if (const auto link = symlinkedFolderBelow(inputDirectory, noSurvivorDirectory)) {
+                return {false, "A pasta docs_entrada contem um atalho (symlink)",
+                        qt::toUtf8(*link) + ": the folder is a symlink", databasePath};
+            }
+            std::filesystem::create_directories(noSurvivorDirectory);
 
             std::error_code existenceError;
             const bool destinationExists = std::filesystem::exists(databasePath, existenceError);
@@ -68,8 +214,37 @@ namespace ssa::infra::importing {
                 return {false, "Falha ao verificar o banco de destino", existenceError.message(),
                         databasePath};
             }
+            bool keepsNonSqliteFile = false;
             if (destinationExists) {
-                return {false, "O banco de destino ja existe", {}, databasePath};
+                if (isEmptyRegularFile(databasePath)) {
+                    // A leftover of a failed first write; its sidecar, if any, goes with the
+                    // publication below. An import that is creating it right now holds the
+                    // write lock (P108), so the file is left alone.
+                    const sqlite::SqliteDatabaseWriteLock writeLock(databasePath);
+                    if (!writeLock.acquired()) {
+                        return {false, "O banco esta em uso por outro programa",
+                                std::string{writeLock.diagnostic()}, databasePath};
+                    }
+                    std::filesystem::remove(databasePath);
+                } else if (std::filesystem::is_regular_file(databasePath) &&
+                           !hasSqliteHeader(databasePath)) {
+                    // Owner option A (P96 item 3): renamed just before the new database is
+                    // published, so a failed setup leaves it where it was.
+                    keepsNonSqliteFile = true;
+                } else {
+                    return {false, "O banco de destino ja existe", {}, databasePath};
+                }
+            }
+            // An interrupted setup leaves its private areas behind, and with no database the
+            // user can only run setup again: this run clears them (the GUI runs one at a time).
+            for (const auto& folder : {dataDirectory, inputDirectory}) {
+                for (const auto& entry : std::filesystem::directory_iterator(folder)) {
+                    if (entry.is_directory() && !entry.is_symlink() &&
+                        qt::toQString(entry.path().filename())
+                            .startsWith(QLatin1StringView{".ssa-data-setup-"})) {
+                        std::filesystem::remove_all(entry.path());
+                    }
+                }
             }
 
             const auto temporaryTemplate = databasePath.parent_path() / ".ssa-data-setup-XXXXXX";
@@ -81,31 +256,97 @@ namespace ssa::infra::importing {
             const auto temporaryPath = qt::toFileSystemPath(temporaryDirectory.path());
             temporaryDirectory.setAutoRemove(false);
             const auto stagedDatabasePath = temporaryPath / "ssas.db";
-            const auto complete = [&temporaryPath](ports::DataSetupResult result) {
-                std::error_code cleanupError;
-                std::filesystem::remove_all(temporaryPath, cleanupError);
-                if (cleanupError) {
-                    if (!result.diagnostic.empty()) {
-                        result.diagnostic += "; ";
+            std::filesystem::path stagedInputDirectory;
+            const auto complete = [&temporaryPath,
+                                   &stagedInputDirectory](ports::DataSetupResult result) {
+                for (const auto& directory : {temporaryPath, stagedInputDirectory}) {
+                    std::error_code cleanupError;
+                    if (!directory.empty()) {
+                        cleanupError = removeAllWithRetry(directory);
                     }
-                    result.diagnostic +=
-                        "cannot remove private data setup directory: " + cleanupError.message();
+                    if (cleanupError) {
+                        if (!result.diagnostic.empty()) {
+                            result.diagnostic += "; ";
+                        }
+                        result.diagnostic +=
+                            "cannot remove private data setup directory: " + cleanupError.message();
+                    }
                 }
                 return result;
             };
+            // The private input tree lives in docs_entrada itself, so moving the processed copies
+            // stays a rename on one volume even when docs_entrada links to another drive.
+            if (importsXlsx) {
+                QTemporaryDir inputArea(qt::toQString(inputDirectory / ".ssa-data-setup-XXXXXX"));
+                if (!inputArea.isValid()) {
+                    return complete({false, "Falha ao criar a area temporaria de configuracao",
+                                     inputArea.errorString().toStdString(), databasePath});
+                }
+                inputArea.setAutoRemove(false);
+                stagedInputDirectory = qt::toFileSystemPath(inputArea.path());
+            }
 
             try {
                 const auto columns = domain::ColumnCatalog::schemaColumns();
                 if (importsDatabase) {
-                    const auto copy =
-                        copyFileAtomically({request.sourceDatabase, stagedDatabasePath}, stopToken);
-                    if (!copy.ok()) {
-                        const auto canceled =
-                            copy.status == FileCopyStatus::Canceled || stopToken.stop_requested();
+                    // SQLite backup, not a byte copy: committed pages may still be in the
+                    // source -wal file while another app keeps the database open.
+                    try {
+                        sqlite::backupSqliteDatabase(request.sourceDatabase, stagedDatabasePath,
+                                                     stopToken, std::chrono::milliseconds{3000},
+                                                     {"Falha ao copiar o banco de dados",
+                                                      "sqlite backup data setup",
+                                                      "sqlite backup data setup init"});
+                        // The backup copies a WAL header; the private copy is used alone, so
+                        // return it to a rollback journal before validation and publication.
+                        const sqlite::SqliteConnection staged(stagedDatabasePath,
+                                                              sqlite::SqliteOpenMode::ReadWrite);
+                        sqlite::SqliteStatement journalMode(staged.handle(),
+                                                            "PRAGMA journal_mode=DELETE");
+                        // The pragma answers the mode now in force; anything but "delete" means
+                        // the private copy would be published still in WAL mode.
+                        if (!journalMode.step() || journalMode.columnText(0) != "delete") {
+                            return complete({false, "Falha ao copiar o banco de dados",
+                                             "journal_mode=DELETE was not applied to the copy",
+                                             databasePath});
+                        }
+                        // The analytics sidecar holds weekly snapshots the database cannot
+                        // rebuild; a source without one (a Python database) has none to carry.
+                        const auto sourceSidecar =
+                            sqlite::SqliteActivityAnalyticsProjection::sidecarPath(
+                                request.sourceDatabase);
+                        if (std::filesystem::exists(sourceSidecar)) {
+                            sqlite::backupSqliteDatabase(
+                                sourceSidecar,
+                                sqlite::SqliteActivityAnalyticsProjection::sidecarPath(
+                                    stagedDatabasePath),
+                                stopToken, std::chrono::milliseconds{3000},
+                                {"Falha ao copiar o arquivo de analytics",
+                                 "sqlite backup data setup analytics",
+                                 "sqlite backup data setup analytics init"});
+                        }
+                        // P103: the import registry follows its database; without it the next
+                        // import starts the registry over (generation mismatch).
+                        const auto sourceRegistry =
+                            sqlite::SqliteImportRegistry::sidecarPath(request.sourceDatabase);
+                        if (std::filesystem::exists(sourceRegistry)) {
+                            sqlite::backupSqliteDatabase(
+                                sourceRegistry,
+                                sqlite::SqliteImportRegistry::sidecarPath(stagedDatabasePath),
+                                stopToken, std::chrono::milliseconds{3000},
+                                {"Falha ao copiar o banco de importacao",
+                                 "sqlite backup data setup import registry",
+                                 "sqlite backup data setup import registry init"});
+                        }
+                    } catch (const std::system_error& error) {
+                        const bool canceled =
+                            error.code() == std::make_error_code(std::errc::operation_canceled);
                         return complete({false,
                                          canceled ? "Configuracao de dados cancelada"
                                                   : "Falha ao copiar o banco de dados",
-                                         copy.diagnostic, databasePath});
+                                         error.what(), databasePath});
+                    } catch (const ports::OperationError& error) {
+                        return complete({false, error.what(), error.diagnostic(), databasePath});
                     }
 
                     const sqlite::SqliteDatabaseValidator validator;
@@ -129,13 +370,31 @@ namespace ssa::infra::importing {
                 if (stopToken.stop_requested()) {
                     return complete({false, "Configuracao de dados cancelada", {}, databasePath});
                 }
+                // What the user must read before the app opens (P107, P96 item 5).
+                std::vector<std::string> notices;
+                // Initial setup is all-or-nothing: the import runs in the private area, so a
+                // rejected workbook fails the setup and leaves the project tree untouched.
                 if (importsXlsx) {
-                    SpreadsheetImportWorkflowPort workflow(inputDirectory, stagedDatabasePath,
+                    SpreadsheetImportWorkflowPort workflow(stagedInputDirectory, stagedDatabasePath,
                                                            columns);
                     ports::ImportExternalFilesRequest importRequest;
                     importRequest.files = request.xlsxFiles;
+                    // Warnings that do not block the setup (P88 invalid counts, folded repeats,
+                    // new SAM sectors) otherwise reach only the log (P107).
+                    std::mutex noticesMutex;
+                    importRequest.progress = [&notices,
+                                              &noticesMutex](const ports::WorkflowProgress& event) {
+                        if (event.level != ports::WorkflowProgressLevel::Warning) {
+                            return;
+                        }
+                        const std::scoped_lock lock(noticesMutex);
+                        notices.push_back(event.fileName.empty()
+                                              ? event.status
+                                              : event.fileName + ": " + event.status);
+                    };
                     const auto imported = workflow.importExternalFiles(importRequest, stopToken);
-                    if (!imported.ok()) {
+                    if (!imported.ok() ||
+                        (imported.warning && !imported.informationalWarningOnly)) {
                         const auto canceled = imported.status == ports::WorkflowStatus::Canceled ||
                                               stopToken.stop_requested();
                         auto diagnostic = imported.message;
@@ -156,17 +415,95 @@ namespace ssa::infra::importing {
                     return complete({false, "Configuracao de dados cancelada", {}, databasePath});
                 }
 
+                // A sidecar left at the destination belongs to a removed database. The staged one
+                // (copied or built by the import) travels ahead of its database; without it the
+                // next start of the app builds the analytics again.
+                const auto destinationSidecar =
+                    sqlite::SqliteActivityAnalyticsProjection::sidecarPath(databasePath);
+                // It may hold weekly history no rebuild recovers, or belong to a database
+                // created meanwhile (P96 item 5): kept aside and reported, the user decides.
+                if (std::filesystem::exists(destinationSidecar)) {
+                    auto keptSidecar = destinationSidecar;
+                    keptSidecar += ".anterior-" + QDateTime::currentDateTime()
+                                                      .toString(QStringLiteral("yyyyMMdd-HHmmss"))
+                                                      .toStdString();
+                    std::filesystem::rename(destinationSidecar, keptSidecar);
+                    notices.push_back(
+                        "O arquivo de analytics que ja estava na pasta foi guardado como " +
+                        qt::toUtf8(keptSidecar) +
+                        " (historico semanal preservado; apague-o ou "
+                        "restaure-o se for de outro banco).");
+                }
+                if (const auto stagedSidecar =
+                        sqlite::SqliteActivityAnalyticsProjection::sidecarPath(stagedDatabasePath);
+                    std::filesystem::exists(stagedSidecar)) {
+                    sqlite::backupSqliteDatabase(stagedSidecar, destinationSidecar, stopToken,
+                                                 std::chrono::milliseconds{3000},
+                                                 {"Falha ao publicar o arquivo de analytics",
+                                                  "sqlite backup data setup analytics publication",
+                                                  "sqlite backup data setup analytics "
+                                                  "publication init"});
+                }
+                // P103: the registry can be rebuilt from the spreadsheets, so one left at the
+                // destination is replaced; with none staged, its generation no longer matches.
+                // shortcut: an XLSX setup does not publish its registry yet (the next import
+                // rebuilds it); the owner decides, the XLSX setup test pins the data folder.
+                if (const auto stagedRegistry =
+                        sqlite::SqliteImportRegistry::sidecarPath(stagedDatabasePath);
+                    importsDatabase && std::filesystem::exists(stagedRegistry)) {
+                    sqlite::backupSqliteDatabase(
+                        stagedRegistry, sqlite::SqliteImportRegistry::sidecarPath(databasePath),
+                        stopToken, std::chrono::milliseconds{3000},
+                        {"Falha ao publicar o banco de importacao",
+                         "sqlite backup data setup import registry publication",
+                         "sqlite backup data setup import registry publication init"});
+                }
+                // The processed copies reach the project tree only together with the database.
+                std::vector<std::filesystem::path> movedCopies;
+                const auto failWithoutCopies = [&](ports::DataSetupResult result) {
+                    removeMovedCopies(movedCopies, result.diagnostic);
+                    for (const auto& notice : notices) {
+                        result.message += "\n" + notice;
+                    }
+                    return complete(std::move(result));
+                };
+                if (const auto moveError = moveInputCopies(filePublisher_, stagedInputDirectory,
+                                                           inputDirectory, movedCopies)) {
+                    return failWithoutCopies({false, "Falha ao mover as planilhas processadas",
+                                              *moveError, databasePath});
+                }
+                std::string keptDiagnostic;
+                if (keepsNonSqliteFile) {
+                    auto kept = databasePath;
+                    kept += ".corrompido-" + QDateTime::currentDateTime()
+                                                 .toString(QStringLiteral("yyyyMMdd-HHmmss"))
+                                                 .toStdString();
+                    const auto moved = filePublisher_(databasePath, kept);
+                    if (moved.status != ports::ExclusiveFilePublishStatus::Succeeded) {
+                        return failWithoutCopies(
+                            {false, "Falha ao guardar o arquivo anterior, que nao e banco SQLite",
+                             qt::toUtf8(kept) + ": " + moved.diagnostic, databasePath});
+                    }
+                    keptDiagnostic = "previous file is not SQLite, kept as " + qt::toUtf8(kept);
+                }
                 const auto published = filePublisher_(stagedDatabasePath, databasePath);
                 if (published.status != ports::ExclusiveFilePublishStatus::Succeeded) {
-                    return complete(
+                    return failWithoutCopies(
                         {false,
                          published.status == ports::ExclusiveFilePublishStatus::DestinationExists
                              ? "O banco de destino ja existe"
                              : "Falha ao publicar o banco de dados",
-                         published.diagnostic, databasePath});
+                         published.diagnostic +
+                             (keptDiagnostic.empty() ? "" : "; " + keptDiagnostic),
+                         databasePath});
                 }
 
-                return complete({true, "Configuracao de dados concluida", {}, databasePath});
+                ports::DataSetupResult done{true, "Configuracao de dados concluida", keptDiagnostic,
+                                            databasePath};
+                for (const auto& notice : notices) {
+                    done.notice += (done.notice.empty() ? "" : "\n") + notice;
+                }
+                return complete(std::move(done));
             } catch (const std::exception& exception) {
                 return complete({false,
                                  stopToken.stop_requested() ? "Configuracao de dados cancelada"

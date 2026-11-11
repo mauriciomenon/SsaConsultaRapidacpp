@@ -25,10 +25,21 @@ ApplicationWindow {
     palette.toolTipBase: Theme.panelRaised
     palette.toolTipText: Theme.text
 
+    // The window lives for the whole session; a month can turn while it is open, so the last
+    // complete month is read again each time it is shown or activated.
+    function refreshCurrentPeriods() {
+        dashboard.lastCompletePeriod = root.analyticsViewModel.currentMonthSelection();
+        custom.lastCompleteIsoPeriod = root.analyticsViewModel.currentIsoMonthSelection();
+    }
+
     function open() {
+        root.refreshCurrentPeriods();
         root.show();
         root.raise();
         root.requestActivate();
+        if (dashboard.reloadPending)
+            dashboard.reload();
+        custom.ensureDimensions();
     }
 
     function selectTab(index) {
@@ -36,7 +47,19 @@ ApplicationWindow {
             analyticsTabs.currentIndex = index;
     }
 
-    onClosing: analyticsViewModel.cancel()
+    onActiveChanged: {
+        if (root.active)
+            root.refreshCurrentPeriods();
+    }
+
+    // Closing cancels what is still loading; the next open asks for it again.
+    onClosing: {
+        if (root.analyticsViewModel.dashboardLoading())
+            dashboard.reloadPending = true;
+        if (root.analyticsViewModel.dimensionValuesLoading())
+            custom.initialDimensionsRequested = false;
+        root.analyticsViewModel.cancel();
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -101,10 +124,14 @@ ApplicationWindow {
             currentIndex: analyticsTabs.currentIndex
 
             AnalyticsDashboard {
+                id: dashboard
+
                 analyticsViewModel: root.analyticsViewModel
             }
 
             AnalyticsCustomAnalysis {
+                id: custom
+
                 analyticsViewModel: root.analyticsViewModel
                 active: analyticsTabs.currentIndex === 1
             }

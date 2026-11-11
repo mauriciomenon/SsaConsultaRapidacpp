@@ -7,10 +7,16 @@
 #include <filesystem>
 #include <stop_token>
 #include <string>
+#include <string_view>
 
 namespace ssa::infra::sqlite {
 
     enum class SqliteOpenMode {
+        // Reads of the working database: opened read-write with PRAGMA query_only=ON.
+        // The macOS system SQLite (3.54.0) fails BEGIN IMMEDIATE with SQLITE_IOERR_LOCK
+        // (EBADF) while read-only descriptors of the same file open and close in the process.
+        QueryOnly,
+        // A file that must not be touched at all (user-selected database, backup source).
         ReadOnly,
         ReadWrite,
         ReadWriteCreate,
@@ -19,7 +25,7 @@ namespace ssa::infra::sqlite {
     class SqliteConnection final {
       public:
         explicit SqliteConnection(const std::filesystem::path& dbPath,
-                                  SqliteOpenMode mode = SqliteOpenMode::ReadOnly,
+                                  SqliteOpenMode mode = SqliteOpenMode::QueryOnly,
                                   std::chrono::milliseconds busyTimeout = std::chrono::milliseconds{
                                       3000});
         ~SqliteConnection();
@@ -108,5 +114,13 @@ namespace ssa::infra::sqlite {
         const std::atomic_bool* busyCancellationObserved_{nullptr};
         bool active_{false};
     };
+
+    // Runs every statement of a script (sqlite3_exec). A cancel observed by SQLite surfaces as
+    // operation_canceled, any other error as ports::OperationError(userMessage) whose diagnostic
+    // starts with `operation`.
+    void executeSqlScript(sqlite3* db, const std::string& script,
+                          const std::atomic_bool* busyCancellationObserved = nullptr,
+                          std::string_view operation = "sqlite script",
+                          const char* userMessage = "Falha ao atualizar o banco de dados");
 
 } // namespace ssa::infra::sqlite
