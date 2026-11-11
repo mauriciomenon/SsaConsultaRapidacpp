@@ -82,11 +82,25 @@ Describe "Windows Qt detection" {
     }
 
     It "rejects an explicit Qt outside the configured family" {
-        Initialize-FakeQtPrefix -Root $script:qtRoot -Version "6.12.0" -Subdir "msvc2022_64"
-        $qtDir = Join-Path $script:qtRoot "6.12.0/msvc2022_64"
+        # Owner decision 2026-11-11 (B): was 6.12.0; an explicit newer minor is now accepted with a
+        # warning, so this contract covers an older minor, which stays refused.
+        Initialize-FakeQtPrefix -Root $script:qtRoot -Version "6.10.2" -Subdir "msvc2022_64"
+        $qtDir = Join-Path $script:qtRoot "6.10.2/msvc2022_64"
 
         { & $script:configureScript -QtDir $qtDir -PrintQtSelection } |
             Should -Throw "*Qt 6.11*"
+    }
+
+    It "accepts an explicit newer Qt minor with a warning, never by discovery" {
+        Initialize-FakeQtPrefix -Root $script:qtRoot -Version "6.12.0" -Subdir "msvc2022_64"
+        $qtDir = Join-Path $script:qtRoot "6.12.0/msvc2022_64"
+
+        $output = & $script:configureScript -QtDir $qtDir -PrintQtSelection 3>&1
+        ($output | Where-Object { "$_" -like "*preferred family is 6.11*" }).Count | Should -Be 1
+        ($output | Where-Object { "$_" -eq "QtVersion=6.12.0" }).Count | Should -Be 1
+
+        # Discovery alone never picks the newer minor.
+        { & $script:configureScript -QtRoot $script:qtRoot -PrintQtSelection } | Should -Throw "*Qt 6.11*"
     }
 
     It "reports an unknown version file without a null dereference" {
@@ -189,14 +203,15 @@ Describe "Windows Qt detection" {
         }
 
         It "distinguishes an unsupported Qt family" {
-            Initialize-FakeQtPrefix -Root $script:qtRoot -Version "6.12.0" -Subdir "msvc2022_64"
-            $qtDir = Join-Path $script:qtRoot "6.12.0/msvc2022_64"
+            # Owner decision 2026-11-11 (B): was 6.12.0, now an accepted explicit choice.
+            Initialize-FakeQtPrefix -Root $script:qtRoot -Version "6.10.2" -Subdir "msvc2022_64"
+            $qtDir = Join-Path $script:qtRoot "6.10.2/msvc2022_64"
 
             $hostExecutable = (Get-Process -Id $PID).Path
             $output = & $hostExecutable -NoProfile -File $script:checkScript -QtDir $qtDir -SQLiteRoot $script:sqliteRoot -Check 2>&1
 
             $LASTEXITCODE | Should -Not -Be 0
-            $output | Should -Contain "UNSUPPORTED qt path=$qtDir version=6.12.0"
+            $output | Should -Contain "UNSUPPORTED qt path=$qtDir version=6.10.2"
             [System.IO.File]::ReadAllBytes($script:cachePath) | Should -Be $script:cacheBefore
         }
     }

@@ -28,6 +28,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Busca geral: o texto digitado se aplica sozinho 2 s depois da ultima tecla; Enter e o botao
   continuam aplicando na hora. Antes, mudar de pagina ou ordenar com texto digitado e nao
   aplicado buscava algo que a tabela nao mostrava.
+- Build Windows: `-QtDir` aceita um Qt 6 mais novo que a familia preferida (ex. 6.12) como escolha
+  explicita, com aviso; a descoberta automatica continua so na familia de `tools/qt-detect.conf`
+  (6.11) e um Qt mais antigo continua recusado. Decisao do dono 2026-11-11.
 - Pacote Windows: se `final\` nao pode ser trocado (app aberto a partir dele, antivirus), a entrega
   anterior fica inteira (P76: o rollback apagava `final\` e `current.json`); uma copia anterior que
   nao pode ser restaurada fica guardada para recuperacao manual, e um stage travado depois da
