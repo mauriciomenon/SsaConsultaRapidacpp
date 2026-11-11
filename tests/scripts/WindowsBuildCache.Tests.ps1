@@ -156,6 +156,32 @@ exit /b 0
         (Test-Path -LiteralPath $script:configureMarker -PathType Leaf) | Should -BeFalse
     }
 
+    It "configures again when the cached Qt was uninstalled, and reuses one that exists" -TestCases @(
+        @{ QtExists = $false; Configured = $true }, @{ QtExists = $true; Configured = $false }
+    ) {
+        param($QtExists, $Configured)
+        # Build review 2026-11-11: a removed Qt patch left a reusable-looking cache behind.
+        $qtCmakeDir = Join-Path (Get-PSDrive -Name TestDrive).Root "Qt/6.11.9/msvc2022_64/lib/cmake/Qt6"
+        if ($QtExists) {
+            New-Item -ItemType Directory -Path $qtCmakeDir -Force | Out-Null
+        }
+        $windowsBuildDir = $script:buildDir.Replace('\', '/')
+        New-Item -ItemType Directory -Path (Join-Path $script:buildDir "CMakeFiles") -Force | Out-Null
+        New-Item -ItemType File -Path (Join-Path $script:buildDir "build.ninja"), (Join-Path $script:buildDir "CMakeFiles/rules.ninja") -Force | Out-Null
+        @(
+            "CMAKE_CACHEFILE_DIR:INTERNAL=$windowsBuildDir"
+            "CMAKE_GENERATOR:INTERNAL=Ninja"
+            "CMAKE_MAKE_PROGRAM:FILEPATH=C:/Qt/Tools/Ninja/ninja.exe"
+            "CMAKE_CXX_COMPILER:FILEPATH=$($script:fakeBin.Replace('\', '/'))/cl.exe"
+            "Qt6_DIR:UNINITIALIZED=$($qtCmakeDir.Replace('\', '/'))"
+            "VCPKG_TARGET_TRIPLET:STRING=x64-windows"
+        ) | Set-Content -LiteralPath (Join-Path $script:buildDir "CMakeCache.txt") -Encoding ASCII
+
+        & $script:lazyBuildScript -ProjectRoot $script:repoRoot
+
+        (Test-Path -LiteralPath $script:configureMarker -PathType Leaf) | Should -Be $Configured
+    }
+
     It "configures LLVM with clang-cl and lld-link outside the MSVC cache" {
         $windowsBuildDir = $script:buildDir.Replace('\', '/')
         New-Item -ItemType Directory -Path (Join-Path $script:buildDir "CMakeFiles") -Force | Out-Null

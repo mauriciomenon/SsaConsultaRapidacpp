@@ -184,6 +184,17 @@ if ($cacheIsReusable) {
     if ($requestedQtMismatch) {
         $cacheIsReusable = $false
     }
+    # An uninstalled Qt (e.g. an old patch removed) cannot be reused: configure again instead of
+    # failing later with missing Qt files.
+    $cachedQtPrefix = if ($cachedQtDirectory) {
+        Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $cachedQtDirectory))
+    } else {
+        ''
+    }
+    if ($cachedQtPrefix -and -not (Test-Path -LiteralPath $cachedQtPrefix -PathType Container)) {
+        Write-Output "Cached Qt no longer exists, configuring again: $cachedQtPrefix"
+        $cacheIsReusable = $false
+    }
 }
 if ($cacheIsReusable) {
     $cachedTripletLine = Select-String -LiteralPath $cacheFile -Pattern '^VCPKG_TARGET_TRIPLET:[^=]+=(.+)$' |
@@ -364,6 +375,8 @@ if ((-not $Target -or $Target -eq "ssa_consulta_rapida") -and
         "Architecture=$arch"
         "QtKit=$qtKit"
         "Preset=$preset"
+        "Qt6Dir=$((Select-String -LiteralPath $cacheFile -Pattern '^Qt6_DIR:[^=]+=(.+)$' | Select-Object -First 1).Matches.Groups[1].Value)"
+        "CMakeVersion=$(((& $cmakeExecutable --version | Select-Object -First 1) -replace '^cmake version\s+', '').Trim())"
     )
     $buildInfoPath = Join-Path $buildDir "BUILD_INFO.txt"
     $buildInfo | Set-Content -LiteralPath $buildInfoPath -Encoding utf8

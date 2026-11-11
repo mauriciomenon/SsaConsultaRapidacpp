@@ -95,7 +95,10 @@ function Publish-WindowsReleaseSet {
         [string]$Compiler,
         [string]$CompilerVersion = "",
         [Parameter(Mandatory)]
-        [string]$Linker
+        [string]$Linker,
+        [string]$QtVersion = "",
+        [string]$CMakeVersion = "",
+        [string]$NinjaVersion = ""
     )
 
     if (-not (Test-Path -LiteralPath $StageDir -PathType Container)) {
@@ -141,6 +144,9 @@ function Publish-WindowsReleaseSet {
         compiler = $Compiler
         compilerVersion = $CompilerVersion
         linker = $Linker
+        qtVersion = $QtVersion
+        cmakeVersion = $CMakeVersion
+        ninjaVersion = $NinjaVersion
     }
     $releaseRecord | ConvertTo-Json |
         Set-Content -LiteralPath (Join-Path $StageDir "release.json") -Encoding UTF8
