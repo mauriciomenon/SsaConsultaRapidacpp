@@ -28,6 +28,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Busca geral: o texto digitado se aplica sozinho 2 s depois da ultima tecla; Enter e o botao
   continuam aplicando na hora. Antes, mudar de pagina ou ordenar com texto digitado e nao
   aplicado buscava algo que a tabela nao mostrava.
+- Build: uma suite de testes vazia agora falha (presets com `noTestsAction: error`, pacote e smoke
+  Windows com `--no-tests=error`); antes `ctest --preset dev` no Windows olhava uma pasta antiga sem
+  testes e saia como sucesso. CMake minimo 3.25 (schema 6 dos presets). `-Preset .`/`..` recusado
+  antes de apagar qualquer pasta.
 - Build Windows: `scripts/build-windows.ps1` (e o incremental em `lazy_scripts`) recusa um
   segundo build na mesma pasta enquanto o primeiro roda ("Another build is running in ...");
   dois builds juntos na mesma pasta causaram o LNK1120 de 2026-11-11.

@@ -302,7 +302,8 @@ if ($LASTEXITCODE -ne 0) {
     throw "SQLite FTS5 trigram support is required. Install sqlite3[fts5] for the target vcpkg triplet."
 }
 if (-not $SkipTests) {
-    ctest --test-dir $buildDir --output-on-failure
+    # An empty suite (tests disabled or a wrong folder) is a failure, never a pass.
+    ctest --test-dir $buildDir --output-on-failure --no-tests=error
     if ($LASTEXITCODE -ne 0) {
         throw "Windows tests failed with exit code $LASTEXITCODE."
     }

@@ -1,4 +1,5 @@
-cmake_minimum_required(VERSION 3.24)
+# 3.25: CMakePresets.json uses schema version 6.
+cmake_minimum_required(VERSION 3.25)
 
 # cl prints its /showIncludes notes in the Visual Studio UI language, and ninja records header
 # dependencies only for the prefix detected at configure time. A localized cl (PT-BR) on any

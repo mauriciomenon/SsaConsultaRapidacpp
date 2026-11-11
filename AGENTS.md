@@ -175,6 +175,10 @@ Aplicar a TODO popup/dropdown do projeto:
 - `cmake --preset dev`
 - `cmake --build --preset dev`
 - `ctest --preset dev --output-on-failure`
+- Windows (2026-11-11): o preset `dev` aponta para `build/Windows/native/dev`, mas os scripts compilam em
+  `build\windows\<arch>\<toolchain>\<kit>\dev`. Validar com
+  `ctest --test-dir build\windows\amd64\msvc\msvc2022_64\dev --output-on-failure --no-tests=error`.
+  Os presets de teste falham quando nao acham testes (`noTestsAction: error`): antes passavam vazios.
 - `clang-format --dry-run --Werror`
 - `clang-tidy` nos targets principais
 - `cmake --build --preset dev --target all_qmllint`
