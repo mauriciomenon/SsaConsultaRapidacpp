@@ -2071,6 +2071,11 @@ Matriz completa de acertos, adicoes, erros e ordem de execucao:
   - Nao feito: actionlint/zizmor (download negado pela sessao); `cache: false` nos jobs do
     `release.yml` (risco baixo, dono unico); allowlist do job token do GitLab; tirar
     `actions: read`/`packages: read` do `codeql.yml` (nao confirmado se o init precisa).
+  - Integracoes (dono, 2026-11-11): removidos os webhooks GitLab do Blocks (blocks.team, app
+    desconhecido, desde 2026-07-12) e do Snyk. Ficam CodeRabbit, Cursor e Devin. Snyk Code no
+    GitHub so avisa (`::warning::`) e nao reprova mais o check. Com o dono: revogar o app Blocks
+    em GitLab > Preferencias > Aplicacoes, e trocar o token pessoal `legacytoken` (escopos
+    `api`, `create_runner`, `manage_runner`, `k8s_proxy`...) por um token granular.
 
 ## Build e desempenho v0.9.16
 
