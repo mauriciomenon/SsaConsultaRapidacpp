@@ -687,7 +687,13 @@ namespace ssa::infra::importing {
                     return result;
                 }
                 if (sourceParent != inputDirectory || destinationParent != expectedDestination) {
+                    // The input folder moved since the journal was written: no row can finish.
                     markAllFailed(result, consolidationPlan, moveCount);
+                    for (std::size_t index = 0; index < consolidationPlan.entries.size(); ++index) {
+                        result.entries[index].moves.assign(
+                            consolidationPlan.entries[index].moves.size(),
+                            ImportConsolidationMoveResult{.failed = true, .stale = true});
+                    }
                     result.error = "consolidation journal contains a path outside the input root";
                     return result;
                 }
@@ -814,6 +820,9 @@ namespace ssa::infra::importing {
                     ++result.failed;
                     ++entryResult.failed;
                     moveResult.failed = true;
+                    moveResult.stale = !removeSource &&
+                                       sourceState == DirectoryEntryState::Missing &&
+                                       destinationState == DirectoryEntryState::Missing;
                     continue;
                 }
                 if (move.sourceIdentity.empty() != !move.sourceSize) {
@@ -839,6 +848,7 @@ namespace ssa::infra::importing {
                         ++result.failed;
                         ++entryResult.failed;
                         moveResult.failed = true;
+                        moveResult.stale = true;
                         continue;
                     }
                     if (sourceSnapshot->size != *move.sourceSize) {
@@ -846,6 +856,7 @@ namespace ssa::infra::importing {
                         ++result.failed;
                         ++entryResult.failed;
                         moveResult.failed = true;
+                        moveResult.stale = true;
                         continue;
                     }
                 }

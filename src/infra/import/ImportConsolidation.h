@@ -50,6 +50,9 @@ namespace ssa::infra::importing {
         bool completed = false;
         bool moved = false;
         bool failed = false;
+        // Failed for good: the source was deleted, saved again or left the input folder. A
+        // journal resume drops the row instead of retrying it forever.
+        bool stale = false;
     };
 
     struct ImportConsolidationEntryResult {

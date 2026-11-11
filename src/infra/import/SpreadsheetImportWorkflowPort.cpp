@@ -1075,6 +1075,7 @@ namespace ssa::infra::importing {
         const auto consolidation = consolidator_.consolidate(plan, stopToken);
         std::vector<ImportConsolidationMove> completedMoves;
         std::size_t journalFailures = 0;
+        std::size_t discarded = 0;
         auto diagnostic = consolidation.error;
         for (std::size_t entryIndex = 0; entryIndex < plan.entries.size(); ++entryIndex) {
             if (entryIndex >= consolidation.entries.size()) {
@@ -1085,8 +1086,19 @@ namespace ssa::infra::importing {
             for (std::size_t moveIndex = 0; moveIndex < planEntry.moves.size(); ++moveIndex) {
                 // A removed duplicate of an archived file was never journaled.
                 if (moveIndex >= resultEntry.moves.size() ||
-                    !resultEntry.moves[moveIndex].completed ||
                     !planEntry.moves[moveIndex].archivedIdentity.empty()) {
+                    continue;
+                }
+                const auto& move = resultEntry.moves[moveIndex];
+                if (move.stale) {
+                    // Owner decision 2026-11-11: a row that can never finish leaves the journal
+                    // with a warning; a changed file stays in the input folder for the next run.
+                    ++discarded;
+                    qWarning().noquote()
+                        << "consolidation journal row discarded: source deleted, changed or "
+                           "outside the input folder: "
+                        << ssa::qt::toQString(planEntry.moves[moveIndex].source);
+                } else if (!move.completed) {
                     continue;
                 }
                 completedMoves.push_back(planEntry.moves[moveIndex]);
@@ -1101,24 +1113,33 @@ namespace ssa::infra::importing {
             journalFailures = completedMoves.size();
             appendWorkflowDiagnostic(diagnostic, error.what());
         }
-        const auto completed = journalFailures == 0 ? completedMoves.size() : std::size_t{0};
+        const auto completed =
+            journalFailures == 0 ? completedMoves.size() - discarded : std::size_t{0};
+        const auto failed = consolidation.failed - (journalFailures == 0 ? discarded : 0);
+        if (journalFailures == 0 && discarded > 0) {
+            appendWorkflowDiagnostic(diagnostic, "consolidation journal rows discarded=" +
+                                                     std::to_string(discarded));
+        }
+        const auto left = pending.size() - completed - (journalFailures == 0 ? discarded : 0);
         if (consolidation.canceled) {
             return ports::WorkflowResult{
                 ports::WorkflowStatus::Succeeded,
                 "import_consolidation_resume canceled completed=" + std::to_string(completed) +
-                    " pending=" + std::to_string(pending.size() - completed),
+                    " pending=" + std::to_string(left),
                 true, std::move(diagnostic)};
         }
-        if (consolidation.failed > 0 || journalFailures > 0) {
+        if (failed > 0 || journalFailures > 0) {
             return ports::WorkflowResult{
                 completed > 0 ? ports::WorkflowStatus::Succeeded : ports::WorkflowStatus::Failed,
                 "import_consolidation_resume_failed completed=" + std::to_string(completed) +
-                    " pending=" + std::to_string(pending.size() - completed),
+                    " pending=" + std::to_string(left),
                 true, std::move(diagnostic)};
         }
-        return ports::WorkflowResult{ports::WorkflowStatus::Succeeded,
-                                     "import_consolidation_resumed files=" +
-                                         std::to_string(completed)};
+        return ports::WorkflowResult{
+            ports::WorkflowStatus::Succeeded,
+            "import_consolidation_resumed files=" + std::to_string(completed) +
+                (discarded > 0 ? " discarded=" + std::to_string(discarded) : std::string{}),
+            false, std::move(diagnostic)};
     }
 
     ports::WorkflowResult SpreadsheetImportWorkflowPort::importExternalFiles(
@@ -2420,7 +2441,10 @@ namespace ssa::infra::importing {
         bool importFailed = importSummary.failed > 0;
         importSummary.accepted = pendingOutcomes.size();
         if (derivadasSyncFailed) {
+            // Standard failure path (owner 2026-11-11): the import fails and the staged copy of
+            // each sheet goes with the other unconsolidated copies.
             qWarning().noquote() << QString::fromStdString(derivadas.diagnostic);
+            importFailed = true;
             for (const auto& file : files.files) {
                 if (DerivadasSourceReader::isDerivadasSheetFile(file.originalFilename)) {
                     auto& fileResult = importSummary.files[file.summaryIndex];
@@ -2428,6 +2452,7 @@ namespace ssa::infra::importing {
                     fileResult.reason = "operation_failed";
                     ++importSummary.failed;
                     ++importSummary.preserved;
+                    unconsolidatedStaging.files.push_back(file);
                 }
             }
         } else {

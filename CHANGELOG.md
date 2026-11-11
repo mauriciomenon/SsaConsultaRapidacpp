@@ -15,6 +15,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   de origem, situacoes), derivadas, contagens e o registro da importacao, alem das analises.
   `--reset-db --keep-history` mantem o reset anterior (so a tabela de SSAs e as analises).
   Substitui a decisao P105 (2026-11-09), que mantinha as derivadas no reset.
+- Importacao: uma consolidacao pendente cuja planilha foi apagada, salva de novo ou ficou fora
+  da pasta de entrada deixa de travar todas as importacoes seguintes; a linha sai do diario
+  com aviso no log (`discarded=N`).
+- Importacao: falha no sync de uma planilha de derivadas agora termina a importacao como falha
+  (antes saia como sucesso com aviso) e nao deixa a copia oculta `.ssa-staged...` na entrada.
 - Repositorio: `.gitattributes` fixa LF em todo clone; o clone Windows deixa de misturar CRLF e
   LF e os avisos "LF will be replaced by CRLF" somem.
 
