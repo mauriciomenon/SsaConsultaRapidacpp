@@ -318,3 +318,36 @@ TEST_CASE("activity analytics initializer requires the database write lock") {
                         "WHERE type='table' AND name LIKE 'activity_analytics_%'") == 0);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
+
+TEST_CASE("import capture over a version 1 history restarts it and keeps the warning window") {
+    // Devin review on GitLab MR !1 (2026-11-04): an import (the CLI path) captured on top of a
+    // version 1 sidecar, wrote version 2 metadata and kept the old weeks, so the next startup
+    // no longer saw an outdated schema and kept the wrongly filed history.
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = createFixture(directory, "ssas.db");
+    REQUIRE(ssa::infra::sqlite::SqliteActivityAnalyticsInitializer::initialize(path, 202605,
+                                                                               "2026-02-01")
+                .changed);
+    sqlite3* db = openReadWrite(path);
+    execute(db, "UPDATE activity_analytics_meta SET schema_version=1, warning_window_days=14 "
+                "WHERE dataset='SSA'");
+
+    const auto result = ssa::infra::sqlite::SqliteActivityAnalyticsProjection::capture(
+        db, "ssa_table",
+        {.observedIsoYearWeek = 202606,
+         .observedDate = "2026-02-08",
+         .sourceRevision = "import-r1",
+         .sourceFingerprint = "import-r1"});
+
+    CHECK(result.changed);
+    CHECK(scalarInt(db, "SELECT schema_version FROM activity_analytics_meta "
+                        "WHERE dataset='SSA'") == 2);
+    CHECK(scalarInt(db, "SELECT warning_window_days FROM activity_analytics_meta "
+                        "WHERE dataset='SSA'") == 14);
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM activity_analytics_snapshot "
+                        "WHERE observed_iso_week<>202606") == 0);
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM activity_analytics_point "
+                        "WHERE observed_iso_week<>202606") == 0);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}

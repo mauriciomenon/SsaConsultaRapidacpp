@@ -2076,6 +2076,18 @@ Matriz completa de acertos, adicoes, erros e ordem de execucao:
     GitHub so avisa (`::warning::`) e nao reprova mais o check. Com o dono: revogar o app Blocks
     em GitLab > Preferencias > Aplicacoes, e trocar o token pessoal `legacytoken` (escopos
     `api`, `create_runner`, `manage_runner`, `k8s_proxy`...) por um token granular.
+- 2026-11-11, triagem dos 2 achados Devin da MR !1 do GitLab (2026-11-04, sha `76d978e`):
+  - mtime da copia (`SourceFileCapture.cpp:229`, `clock_cast` do MSVC): FALSO POSITIVO no
+    Windows. Teste novo `source snapshot gives back the exact file mtime for the staged copy`
+    passa no MSVC; Linux e macOS provados pelo CI.
+  - Analytics v1 + importacao: REAL. O `capture()` da importacao gravava `schema_version=2` sem
+    limpar a v1, e a abertura seguinte mantinha as semanas erradas. A limpeza da v1 e a
+    restauracao da janela de aviso foram para `SqliteActivityAnalyticsProjection`
+    (`dropOutdatedSchema`, `restoreWarningWindow`), usadas pelo `capture()` e pelo
+    inicializador. Teste novo `import capture over a version 1 history restarts it and keeps
+    the warning window` falhava antes (6 snapshots e 18 pontos velhos) e passa depois.
+- 2026-11-11, hook local `.git/hooks/pre-push` (fora do Git) ainda espera Bitbucket. A troca
+  para GitHub foi bloqueada pela sessao; comando para o dono rodar no relatorio do dia.
 
 ## Build e desempenho v0.9.16
 

@@ -395,3 +395,24 @@ TEST_CASE("xlsx reader streams a worksheet XML entry larger than the buffered en
 
     REQUIRE(rowCount == 1);
 }
+
+TEST_CASE("source snapshot gives back the exact file mtime for the staged copy") {
+    // Devin review on GitLab MR !1 (2026-11-04): the MSVC clock_cast could already be in native
+    // ticks and be scaled again, so every staged copy would be rejected.
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto path = std::filesystem::path{tempDir.path().toStdString()} / "mtime.xlsx";
+    {
+        std::ofstream out(path, std::ios::binary);
+        out << "x";
+        REQUIRE(out.good());
+    }
+    const auto expected = std::filesystem::last_write_time(path);
+
+    std::error_code error;
+    const auto snapshot = ssa::infra::importing::inspectSourceFileIdentity(path, error);
+
+    REQUIRE_FALSE(error);
+    REQUIRE(snapshot.has_value());
+    REQUIRE(snapshot->fileModificationTime() == expected);
+}
