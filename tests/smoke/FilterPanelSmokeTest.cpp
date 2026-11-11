@@ -595,6 +595,23 @@ namespace {
             QCOMPARE(sector->quickSector(), QString("IEE3"));
         }
 
+        void sector_selector_matches_a_lowercase_option_once() {
+            auto repository = std::make_shared<FilterPanelRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            ssa::presentation::FilterPanelViewModel filters(service);
+            auto* sector =
+                qobject_cast<ssa::presentation::FilterPanelSectorViewModel*>(filters.sector());
+            QVERIFY(sector != nullptr);
+
+            // P114: the shortcut is stored upper case; the database option keeps its own case.
+            sector->setOptions({"smin", "MEG2"});
+            sector->setQuickSector("smin");
+
+            QCOMPARE(sector->quickSector(), QString("SMIN"));
+            QCOMPARE(sector->selectorValues(), (QStringList{"", "smin", "MEG2"}));
+            QCOMPARE(sector->selectorIndex(), 1);
+        }
+
         void clear_status_shortcuts_removes_shortcut_exclusions() {
             auto repository = std::make_shared<FilterPanelRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);

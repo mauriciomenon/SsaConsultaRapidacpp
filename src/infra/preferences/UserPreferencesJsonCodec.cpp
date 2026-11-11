@@ -4,6 +4,7 @@
 #include "domain/SsaTypes.h"
 #include "infra/preferences/FilterPreferencesJsonCodec.h"
 #include "infra/preferences/JsonPersistenceSupport.h"
+#include "ports/UserPreferenceDefaults.h"
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -314,8 +315,12 @@ namespace ssa::infra::preferences {
                 // QJsonValue has no toInt(bool* ok); skip non-numeric widths instead of
                 // silently coercing them to 0.
                 const auto value = iterator.value();
-                if (value.isDouble()) {
-                    widths[key] = value.toInt(0);
+                // P114: a hand-edited -1 or 99999 would hide the column or break scrolling;
+                // it is dropped and the column keeps its default width. Saved widths below
+                // the settings minimum (the defaults use 60) stay as they are.
+                if (const int width = value.toInt(0);
+                    value.isDouble() && width > 0 && width <= ports::kMaxColumnWidth) {
+                    widths[key] = width;
                 }
             }
             return widths;

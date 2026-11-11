@@ -75,6 +75,13 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   parametros (P114).
 - `scripts/install-new-database.ps1` apaga uma copia interrompida antes de devolver os
   arquivos anteriores (P114).
+- Seletor rapido de setor nao mostra o mesmo setor duas vezes quando o banco o traz em
+  minusculas (P114).
+- Largura de coluna impossivel nas preferencias (zero, negativa ou acima de 2400) e ignorada e
+  a coluna volta a largura padrao (P114).
+- Lista aberta de um combo acompanha a janela redimensionada (P114).
+- Banco que o app nao consegue inspecionar na busca da pasta do projeto agora aparece no log
+  (P114).
 - Janela de detalhes destacada de uma aba congelada continua carregando quando a aba fecha, e
   segue no "cancelar tudo" e na espera do encerramento.
 - Configuracao de dados: avisos do import das planilhas (contagem invalida, SSA repetida,
