@@ -28,6 +28,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Busca geral: o texto digitado se aplica sozinho 2 s depois da ultima tecla; Enter e o botao
   continuam aplicando na hora. Antes, mudar de pagina ou ordenar com texto digitado e nao
   aplicado buscava algo que a tabela nao mostrava.
+- Pacote Windows: o `windeployqt` vem do Qt que compilou o build (antes vinha do primeiro do PATH,
+  que nesta maquina e o 6.11.1) e o pacote falha se o `Qt6Core.dll` copiado for de outra versao.
+  `release.json` passa a gravar `qtVersion`, `cmakeVersion`, `ninjaVersion` e o `compilerVersion`,
+  que antes saia vazio. Build Windows reconfigura quando o Qt guardado no cache foi desinstalado, e o
+  `BUILD_INFO.txt` mostra o Qt e o CMake usados.
 - Build: uma suite de testes vazia agora falha (presets com `noTestsAction: error`, pacote e smoke
   Windows com `--no-tests=error`); antes `ctest --preset dev` no Windows olhava uma pasta antiga sem
   testes e saia como sucesso. CMake minimo 3.25 (schema 6 dos presets). `-Preset .`/`..` recusado

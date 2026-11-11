@@ -351,14 +351,23 @@ $cmakeCache = Join-Path $buildDir "CMakeCache.txt"
 # para evitar mismatch de versao entre as DLLs copiadas pelo windeployqt e o
 # binario. Ordem: CMakeCache (verdade do build) -> Qt6_DIR -> QT_DIR -> PATH.
 $qtBinDir = $null
-if (Test-Path $cmakeCache) {
-    $cacheQtLine = Select-String -Path $cmakeCache -Pattern '^Qt6_DIR:PATH=(.+)$' -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($cacheQtLine) {
-        $cacheQtDir = (Split-Path (Split-Path (Split-Path $cacheQtLine.Matches[0].Groups[1].Value.Trim())))
-        if ($cacheQtDir -and (Test-Path (Join-Path $cacheQtDir "bin\windeployqt.exe"))) {
-            $qtBinDir = Join-Path $cacheQtDir "bin"
-        }
+# The cache records Qt6_DIR with any type (configure-dev passes it untyped, so it reads
+# "Qt6_DIR:UNINITIALIZED="); a PATH:-only match missed it and windeployqt came from PATH.
+$cacheQt6Dir = if (Test-Path $cmakeCache) { Get-CMakeCacheValue -CachePath $cmakeCache -Name "Qt6_DIR" } else { "" }
+$buildQtVersion = ""
+if ($cacheQt6Dir) {
+    $cacheQtDir = (Split-Path (Split-Path (Split-Path $cacheQt6Dir)))
+    if (-not (Test-Path -LiteralPath (Join-Path $cacheQtDir "bin\windeployqt.exe") -PathType Leaf)) {
+        throw "The Qt used by the build has no windeployqt.exe: $cacheQtDir"
     }
+    $qtBinDir = Join-Path $cacheQtDir "bin"
+    # Qt 6.11 keeps the version in Qt6ConfigVersionImpl.cmake; older kits in Qt6ConfigVersion.cmake.
+    $qtVersionLine = Get-ChildItem -LiteralPath $cacheQt6Dir -Filter "Qt6ConfigVersion*.cmake" -File |
+        Select-String -Pattern 'set\(PACKAGE_VERSION "([0-9.]+)"\)' | Select-Object -First 1
+    if (-not $qtVersionLine) {
+        throw "Cannot read the Qt version of the build from $cacheQt6Dir"
+    }
+    $buildQtVersion = $qtVersionLine.Matches[0].Groups[1].Value
 }
 if (-not $qtBinDir -and (Test-Path Env:\Qt6_DIR)) {
     $qt6Dir = $env:Qt6_DIR
@@ -392,7 +401,7 @@ if ($qtBinDir -and (Test-Path (Join-Path $qtBinDir "windeployqt.exe"))) {
             throw "Generated QML module not found: $qmlDir"
         }
         $deployArgs = @("--no-compiler-runtime", "--qmldir", $qmlDir) + $deployArgs
-        & windeployqt.exe @deployArgs | Out-Null
+        & (Join-Path $qtBinDir "windeployqt.exe") @deployArgs | Out-Null
         if ($LASTEXITCODE -ne 0) {
             throw "windeployqt failed with exit code $LASTEXITCODE."
         }
@@ -409,6 +418,12 @@ if ($qtBinDir -and (Test-Path (Join-Path $qtBinDir "windeployqt.exe"))) {
         $hasQtCore = [bool](Get-ChildItem -Path $artifactDir -Filter "Qt6Core*.dll" -File -ErrorAction SilentlyContinue)
         if (-not $hasQtCore) {
             throw "windeployqt did not copy Qt6Core runtime DLLs. Aborting package."
+        }
+        # The shipped Qt must be the Qt the build compiled and tested against.
+        $deployedQtCore = Get-ChildItem -Path $artifactDir -Filter "Qt6Core*.dll" -File | Select-Object -First 1
+        $deployedQtVersion = ([version]$deployedQtCore.VersionInfo.ProductVersion).ToString(3)
+        if ($buildQtVersion -and $deployedQtVersion -ne $buildQtVersion) {
+            throw "Packaged $($deployedQtCore.Name) is Qt $deployedQtVersion, but the build used Qt $buildQtVersion."
         }
     }
     finally {
@@ -566,18 +581,24 @@ if (-not $compilerLine -or -not $linkerLine) {
 }
 $compiler = $compilerLine.Matches[0].Groups[1].Value.Trim()
 $linker = $linkerLine.Matches[0].Groups[1].Value.Trim()
-$compilerVersionLine = Select-String -LiteralPath $cmakeCache -Pattern '^CMAKE_CXX_COMPILER_VERSION:[^=]+=(.+)$' |
-    Select-Object -First 1
+# CMake keeps the compiler version in CMakeFiles/<cmake version>/CMakeCXXCompiler.cmake, not in the
+# cache: the old cache lookup always left compilerVersion empty.
+$compilerVersionLine = Get-ChildItem -LiteralPath (Join-Path $buildDir "CMakeFiles") -Filter "CMakeCXXCompiler.cmake" `
+    -Recurse -Depth 1 -File -ErrorAction SilentlyContinue |
+    Select-String -Pattern 'set\(CMAKE_CXX_COMPILER_VERSION "([^"]+)"\)' | Select-Object -First 1
 $compilerVersion = if ($compilerVersionLine) {
     $compilerVersionLine.Matches[0].Groups[1].Value.Trim()
 } else {
     ""
 }
+$cmakeVersion = ((& cmake --version | Select-Object -First 1) -replace '^cmake version\s+', '').Trim()
+$ninjaVersion = "$(& ninja --version)".Trim()
 $taggedRelease = Test-ExactReleaseTag -RepoRoot $repoRoot -Version $version
 Publish-WindowsReleaseSet -StageDir $releaseStage -DistRoot $artifactRoot `
     -Version $version -CommitSha $commitSha -RepoRoot $repoRoot -Platform "windows" `
     -Architecture $arch -Toolchain $effectiveToolchain -TaggedRelease $taggedRelease `
-    -Preset $preset -QtKit $layout.QtKit -Compiler $compiler -CompilerVersion $compilerVersion -Linker $linker
+    -Preset $preset -QtKit $layout.QtKit -Compiler $compiler -CompilerVersion $compilerVersion -Linker $linker `
+    -QtVersion $buildQtVersion -CMakeVersion $cmakeVersion -NinjaVersion $ninjaVersion
 }
 finally {
     Get-Item -LiteralPath $runStage -Force -ErrorAction SilentlyContinue |
