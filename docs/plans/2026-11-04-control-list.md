@@ -282,3 +282,36 @@ externa). Nao lido: estado do PR #10 e dos comentarios (token do `gh` invalido).
 8. Analises: numero de SSAs por divisao num estado, escolhendo uma ou mais areas.
 9. Pendencias de produto: P50 etiqueta por login SOM, P51 series zeradas, P52 regressoes de
    analises (janela externa, rotulos, exportar todas as imagens, pedidos da analise customizada).
+
+### D2. Acrescimo do dono 2026-11-10 (para o branch de desenvolvimento aberto depois do PR #10)
+
+O item 4 acima segue NAO implementado (verificado pelo dono em 2026-11-10). Novos pedidos, na
+ordem em que o dono escreveu:
+
+10. Diagrama de mudancas de estado (aba Linha do tempo / diagrama): nao ficou como os arquivos de
+    referencia que o dono mandou; nao quebra nem impede o uso, mas deve ser refeito conforme
+    esses arquivos (pedir os arquivos de novo se nao estiverem no repo).
+11. Settings: ordem das informacoes da caixa de SSA do canto inferior esquerdo e da janela que
+    abre (repete o item 4, ainda pendente).
+12. Janela de detalhes da SSA: limiar de autosize do diagrama de SSAs (derivadas) que aparece
+    nessa janela.
+13. Opcao de abrir as SSAs na mesma area de multijanelas (ver item 2 desta lista), ainda nao
+    feita.
+14. Filtros avancados: opcao de escolher quais campos sao exibidos.
+15. Opcao da proporcao entre a area de exibicao da SSA e a dos filtros na parte inferior.
+16. Tamanho de fonte por conjunto (hoje so ha uma chave geral); alguns campos especificos ficam
+    pequenos. O dono vai dar uma descricao melhor antes da implementacao, para evitar erro:
+    perguntar antes de codar.
+17. Botao direito numa celula: aplicar filtro "igual a" ou "diferente de" esse valor no filtro
+    geral, como no Access.
+18. Avaliar (sem decidir ainda) a virgula automatica depois de um tempo ao digitar um filtro:
+    pode ser bom ou ruim; trazer pros e contras.
+19. Avaliar inconsistencias dos filtros nas macros.
+20. Relatorio customizado com divisao, setor e pessoas: a selecao de pessoas e tratada como se
+    todas pertencessem a todas as divisoes/setores, enchendo de zeros. Regra pedida: cada pessoa
+    entra so na area onde ela aparece; so quando a pessoa muda de divisao ou setor ela entra
+    automaticamente na nova area. Respeitar a ordem de esconder valores zerados e aplicar de fato
+    as legendas (ainda nao aparecem em varios casos). Relacionado a P51 e P52.
+
+Tudo isto, mais as secoes B e D e o RECOVERY_BACKLOG.md, deve sobreviver ao merge do `rev`
+(docs de controle, regra do handoff).

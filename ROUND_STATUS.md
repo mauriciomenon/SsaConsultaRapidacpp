@@ -1,5 +1,27 @@
 # Status Da Rodada
 
+## P103 pendencias, escaneamento profundo P114 e preparo para fechar o PR 10 (branch `rev`) - 2026-11-10 noite
+
+- Sincronizacao: `rev` em `d43ec52` no GitHub e no GitLab (conferido com `git ls-remote origin` e `git ls-remote
+  github`). Push liberado pelo dono no fim da rodada.
+- P103: captura de eventos mais leve (`03ac8b9`, medido na tomada: mapeamento 60,0 -> 57,3 s, total 174,8 -> 172,5 s,
+  banco identico por hash); configuracao de dados por copia de banco e `install-new-database.ps1` levam
+  `ssas.import.db` (`8a2bb33`, `d2ce8f2`); a configuracao por planilhas ainda nao publica o dela (teste existente fixa a
+  pasta; decisao do dono). Passos 3 e 4 seguem para depois.
+- CI: `dependency-review.yml` removido (repositorio privado sem GHAS, `eae4a0c`); CodeQL do CI sem code scanning
+  habilitado (sugestoes A/B/C no `RECOVERY_BACKLOG.md`, decisao do dono depois).
+- Escaneamento P114 (Codex read-only + revisor Claude independente, duas fatias fora do P103): corrigidos com teste
+  novo que falha sem a correcao: filtro aplicado durante "Cancelar", linha do tempo antiga apos limpar a selecao,
+  `=ste` minusculo, URL SAM duplicada, setor `smin`, larguras impossiveis, combo com janela redimensionada, indice de
+  busca velho preso aberto, `payload_json` corrompido, exportacao em consulta unica (2,5 s -> 0,5 s, CSV identico),
+  preferencias ilegiveis com fallback para o padrao e janela (decisao do dono; versao mais nova segue recusada),
+  scripts de pacote (troca com volta, `ldd`, guards, aspas). Commits `04b736a`, `481f39c`, `4249ba1`, `d43ec52`.
+- Validado localmente: suite 397/397 (Debug, 3 skips de ambiente), clang-format, qmllint, qmlformat, shellcheck,
+  semgrep, cppcheck, detect-secrets, trufflehog; app real aberto com preferencias corrompidas (arquivo guardado,
+  padrao salvo, motivo no log). NAO visto em tela: a janela do fallback (offscreen nao mostra MessageDialog nativo).
+- Para fechar o PR 10 amanha (dono, 2026-11-10): lista de pendencias do relatorio desta noite e ajustes pontuais;
+  pedidos novos do dono foram para `docs/plans/2026-11-04-control-list.md` secao D2 (branch de desenvolvimento).
+
 ## P103 passo 1: banco de importacao `ssas.import.db` (branch `rev`) - 2026-11-10
 
 - Codigo: impressao digital Blake2b-160 de cada linha aceita (cabecalho + celulas como chegaram) no
