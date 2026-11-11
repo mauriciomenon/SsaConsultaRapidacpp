@@ -95,8 +95,8 @@ namespace ssa::domain {
     } // namespace
 
     bool SsaFieldRanks::isRankedField(const std::string_view key) {
-        // derivada_de is a relation the derivadas screens rewrite (orphan cleanup) and F4 will
-        // own; it keeps the older row-level merge and is outside the rank and its hash.
+        // derivada_de is a relation F4 will own (the orphan check only counts it since
+        // 2026-11-11); it keeps the older row-level merge and is outside the rank and its hash.
         // data_criacao_arquivo is the transient file timestamp the merge never compares. Only
         // columns the table stores are ranked (not a stray key, nor the derived count).
         return key != "id" && key != "valores_originais" && key != "campos_rank" &&
