@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <filesystem>
+#include <optional>
 #include <stop_token>
 #include <string>
 #include <string_view>
@@ -57,6 +58,20 @@ namespace ssa::infra::sqlite {
             "DROP TABLE IF EXISTS analytics.activity_analytics_snapshot; "
             "DROP TABLE IF EXISTS analytics.activity_analytics_meta";
 
+        // Points captured by an older schema cannot be corrected in place (they hold no SSA
+        // numbers), so the stock history restarts: every sidecar table is dropped. The user's
+        // warning window survives the reset through restoreWarningWindow after the next capture.
+        struct OutdatedSchemaReset final {
+            bool dropped{false};
+            std::optional<long long> warningWindowDays;
+        };
+        [[nodiscard]] static OutdatedSchemaReset
+        dropOutdatedSchema(sqlite3* db, const std::atomic_bool* busyCancellationObserved = nullptr);
+        static void
+        restoreWarningWindow(sqlite3* db, const OutdatedSchemaReset& reset,
+                             const std::atomic_bool* busyCancellationObserved = nullptr);
+
+        // Restarts an outdated history first, so every caller (startup or import) gets it.
         [[nodiscard]] static ActivityAnalyticsCaptureResult
         capture(sqlite3* db, std::string_view sourceTable,
                 const ActivityAnalyticsCaptureContext& context,

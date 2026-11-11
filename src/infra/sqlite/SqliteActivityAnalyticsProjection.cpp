@@ -299,6 +299,63 @@ namespace ssa::infra::sqlite {
 
     } // namespace
 
+    SqliteActivityAnalyticsProjection::OutdatedSchemaReset
+    SqliteActivityAnalyticsProjection::dropOutdatedSchema(
+        sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
+        // Both lookups are finalized before the drop: an open statement keeps its table
+        // (sqlite_master included) locked.
+        {
+            SqliteStatement present(db,
+                                    "SELECT 1 FROM analytics.sqlite_master WHERE type='table' AND "
+                                    "name='activity_analytics_meta'",
+                                    busyCancellationObserved);
+            if (!present.step()) {
+                return {};
+            }
+        }
+        OutdatedSchemaReset outcome{.dropped = true};
+        {
+            SqliteStatement outdated(
+                db,
+                "SELECT CASE WHEN TYPEOF(warning_window_days)='integer' AND "
+                "warning_window_days BETWEEN 0 AND 365 THEN warning_window_days END "
+                "FROM activity_analytics_meta WHERE dataset=? AND "
+                "TYPEOF(schema_version)='integer' AND schema_version<?",
+                busyCancellationObserved);
+            outdated.bindTextOneBased(1, std::string{kDataset});
+            outdated.bindInt64OneBased(2, kSchemaVersion);
+            if (!outdated.step()) {
+                return {};
+            }
+            if (sqlite3_column_type(outdated.handle(), 0) == SQLITE_INTEGER) {
+                outcome.warningWindowDays = outdated.columnInt64(0);
+            }
+        }
+        char* error = nullptr;
+        const int result = sqlite3_exec(db, kDropSidecarTablesSql.data(), nullptr, nullptr, &error);
+        const std::string detail = error == nullptr ? std::string{} : std::string{error};
+        sqlite3_free(error);
+        if (result != SQLITE_OK) {
+            throw ports::OperationError("Falha ao inicializar analises",
+                                        "cannot drop the outdated analytics schema: " + detail);
+        }
+        return outcome;
+    }
+
+    void SqliteActivityAnalyticsProjection::restoreWarningWindow(
+        sqlite3* db, const OutdatedSchemaReset& reset,
+        const std::atomic_bool* busyCancellationObserved) {
+        if (!reset.warningWindowDays.has_value()) {
+            return;
+        }
+        SqliteStatement restore(
+            db, "UPDATE activity_analytics_meta SET warning_window_days=? WHERE dataset=?",
+            busyCancellationObserved);
+        restore.bindInt64OneBased(1, *reset.warningWindowDays);
+        restore.bindTextOneBased(2, std::string{kDataset});
+        restore.executeAndReset();
+    }
+
     ActivityAnalyticsCaptureResult
     SqliteActivityAnalyticsProjection::capture(sqlite3* db, const std::string_view sourceTable,
                                                const ActivityAnalyticsCaptureContext& context,
@@ -316,6 +373,7 @@ namespace ssa::infra::sqlite {
         if (ownsTransaction) {
             transaction = std::make_unique<SqliteWriteTransaction>(db, busyCancellationObserved);
         }
+        const auto outdated = dropOutdatedSchema(db, busyCancellationObserved);
         SqliteStatement pointTable(db,
                                    "SELECT 1 FROM analytics.sqlite_master WHERE type='table' AND "
                                    "name='activity_analytics_point'",
@@ -343,6 +401,7 @@ namespace ssa::infra::sqlite {
             }
         }
         writeMeta(db, context, busyCancellationObserved);
+        restoreWarningWindow(db, outdated, busyCancellationObserved);
         if (transaction) {
             transaction->commit();
         }

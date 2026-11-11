@@ -69,6 +69,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Analises: uma importacao pela CLI sobre um historico da versao 1 (solicitantes no setor
+  errado) mantinha as semanas antigas para sempre; agora o historico recomeca na semana atual,
+  como na abertura do app, e a janela de aviso do usuario e preservada.
 - Filtro aplicado logo depois de "Cancelar" uma consulta agora chega a grade; antes a tela
   mostrava o filtro novo com as linhas antigas (P114).
 - Linha do tempo limpa ao tirar a SSA da selecao nao volta a mostrar a SSA anterior quando a
