@@ -100,6 +100,8 @@ function Publish-WindowsReleaseSet {
         [string]$CMakeVersion = "",
         [string]$NinjaVersion = ""
     )
+    # Every move and delete below must stop the swap on failure, whatever the caller's preference.
+    $ErrorActionPreference = "Stop"
 
     if (-not (Test-Path -LiteralPath $StageDir -PathType Container)) {
         throw "Windows release set is incomplete: stage directory not found."
@@ -172,6 +174,8 @@ function Publish-WindowsReleaseSet {
     $lockStream = $null
     $finalMoved = $false
     $currentMoved = $false
+    $newFinalPlaced = $false
+    $newCurrentPlaced = $false
     $previousMoved = $false
     $previousRecordMoved = $false
     $previousPromoted = $false
@@ -236,7 +240,9 @@ function Publish-WindowsReleaseSet {
                 }
             }
             Move-Item -LiteralPath $nextFinalDir -Destination $finalDir
+            $newFinalPlaced = $true
             Move-Item -LiteralPath $nextCurrentPath -Destination $currentPath -Force
+            $newCurrentPlaced = $true
             if ($finalMoved -and (Test-Path -LiteralPath $nextPreviousDir -PathType Container) -and
                 (Test-Path -LiteralPath $nextPreviousPath -PathType Leaf)) {
                 if (Test-Path -LiteralPath $previousDir -PathType Container) {
@@ -254,10 +260,16 @@ function Publish-WindowsReleaseSet {
             }
         }
         catch {
-            Get-Item -LiteralPath $finalDir -Force -ErrorAction SilentlyContinue |
-                Remove-Item -Recurse -Force
-            Get-Item -LiteralPath $currentPath -Force -ErrorAction SilentlyContinue |
-                Remove-Item -Force
+            # Remove only what this run placed: when the first move fails, final\ and current.json
+            # are still the previous delivery (P76: they used to be deleted here).
+            if ($newFinalPlaced) {
+                Get-Item -LiteralPath $finalDir -Force -ErrorAction SilentlyContinue |
+                    Remove-Item -Recurse -Force
+            }
+            if ($newCurrentPlaced) {
+                Get-Item -LiteralPath $currentPath -Force -ErrorAction SilentlyContinue |
+                    Remove-Item -Force
+            }
             if ($finalMoved -and (Test-Path -LiteralPath $priorFinalDir -PathType Container)) {
                 Move-Item -LiteralPath $priorFinalDir -Destination $finalDir
                 $finalMoved = $false
@@ -286,7 +298,14 @@ function Publish-WindowsReleaseSet {
         }
 
         if (-not $TaggedRelease) {
-            Remove-Item -LiteralPath $StageDir -Recurse -Force
+            # The delivery is already published: a locked stage file (antivirus) is a warning, not a
+            # failure that would make a rerun push this same commit into previous\.
+            try {
+                Remove-Item -LiteralPath $StageDir -Recurse -Force -ErrorAction Stop
+            }
+            catch {
+                Write-Warning "Published, but the stage folder could not be removed: $StageDir ($($_.Exception.Message))"
+            }
         }
         foreach ($candidate in @(Get-ChildItem -LiteralPath $releasesRoot -Directory -ErrorAction SilentlyContinue)) {
             $manifestPath = Join-Path $candidate.FullName "release.json"
@@ -330,6 +349,17 @@ function Publish-WindowsReleaseSet {
                 $cleanupErrors += "lock cleanup failed: $($_.Exception.Message)"
             }
         }
+        # After a failure, a prior* copy whose restore did not finish is the only copy left of the
+        # previous delivery: keep it for manual recovery instead of deleting it.
+        $unrestored = @()
+        if ($publicationError) {
+            $unrestored = @(
+                $(if ($finalMoved) { $priorFinalDir }),
+                $(if ($currentMoved) { $priorCurrentPath }),
+                $(if ($previousMoved) { $priorPreviousDir }),
+                $(if ($previousRecordMoved) { $priorPreviousPath })
+            ) | Where-Object { $_ }
+        }
         foreach ($temporaryPath in @(
                 $nextFinalDir,
                 $nextPreviousDir,
@@ -340,6 +370,10 @@ function Publish-WindowsReleaseSet {
                 $priorCurrentPath,
                 $priorPreviousPath
             )) {
+            if ($unrestored -contains $temporaryPath) {
+                $cleanupErrors += "kept for manual recovery: $temporaryPath"
+                continue
+            }
             try {
                 if (Test-Path -LiteralPath $temporaryPath -ErrorAction Stop) {
                     Remove-Item -LiteralPath $temporaryPath -Recurse -Force -ErrorAction Stop

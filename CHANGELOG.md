@@ -28,6 +28,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Busca geral: o texto digitado se aplica sozinho 2 s depois da ultima tecla; Enter e o botao
   continuam aplicando na hora. Antes, mudar de pagina ou ordenar com texto digitado e nao
   aplicado buscava algo que a tabela nao mostrava.
+- Pacote Windows: se `final\` nao pode ser trocado (app aberto a partir dele, antivirus), a entrega
+  anterior fica inteira (P76: o rollback apagava `final\` e `current.json`); uma copia anterior que
+  nao pode ser restaurada fica guardada para recuperacao manual, e um stage travado depois da
+  publicacao vira aviso. O pacote segura a trava da pasta Release do build ate a limpeza, e o
+  `make_clean.ps1` recusa limpar enquanto um build segura uma trava.
 - Testes Windows: o ctest roda cada teste com o Qt e o SQLite com que a pasta foi configurada, na
   frente do PATH; antes os testes compilados com Qt 6.11.3 carregavam o 6.11.1 do PATH da maquina.
   O pacote nao muda: ele ja leva o proprio Qt ao lado do executavel.

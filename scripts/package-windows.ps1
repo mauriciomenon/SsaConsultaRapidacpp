@@ -286,6 +286,20 @@ if ($CmakeExtraArgs -and $CmakeExtraArgs.Count -gt 0) {
 if ($SkipTests) {
     $buildParams.Target = "ssa_consulta_rapida"
 }
+# The package owns its build folder from the build to the cleanup in the finally below, so no other
+# build or package deletes or rewrites it meanwhile; build-windows.ps1 reuses this lock.
+$packageLockPath = [System.IO.Path]::GetFullPath("$buildDir.lock")
+if ($global:SsaPackageBuildLock) {
+    # Left by a run of this console stopped with Ctrl+C; it cannot be running now.
+    $global:SsaPackageBuildLock.Dispose()
+    $global:SsaPackageBuildLock = $null
+}
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $packageLockPath) | Out-Null
+try {
+    $global:SsaPackageBuildLock = [System.IO.File]::Open($packageLockPath, 'OpenOrCreate', 'ReadWrite', 'None')
+} catch {
+    throw "Another build or package is running in $buildDir (lock $packageLockPath). Wait for it to finish."
+}
 try {
 & $buildScript @buildParams
 if ($LASTEXITCODE -ne 0) {
@@ -607,8 +621,14 @@ finally {
         -not (Get-ChildItem -LiteralPath $stagingRoot -Force | Select-Object -First 1)) {
         Remove-Item -LiteralPath $stagingRoot -Force
     }
-    Get-Item -LiteralPath $buildDir -Force -ErrorAction SilentlyContinue |
-        Remove-Item -Recurse -Force
+    try {
+        Get-Item -LiteralPath $buildDir -Force -ErrorAction SilentlyContinue |
+            Remove-Item -Recurse -Force
+    }
+    finally {
+        $global:SsaPackageBuildLock.Dispose()
+        $global:SsaPackageBuildLock = $null
+    }
 }
 
 Write-Output "Windows release artifacts generated:"
