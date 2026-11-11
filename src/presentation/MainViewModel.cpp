@@ -56,6 +56,8 @@ namespace ssa::presentation {
         connect(&dataSetup_, &DataSetupViewModel::replacementStarted, this,
                 &MainViewModel::requestShutdown);
         connect(&tabs_, &SearchTabsViewModel::changed, this, &MainViewModel::activityStateChanged);
+        connect(&timeline_, &SsaTimelineViewModel::runningChanged, this,
+                &MainViewModel::handleActivityStateChanged);
         if (analyticsService) {
             analytics_ =
                 std::make_unique<ActivityAnalyticsViewModel>(std::move(analyticsService), this);
@@ -315,6 +317,7 @@ namespace ssa::presentation {
         }
         preferencesFlow_.cancel();
         preferences_.cancel();
+        timeline_.cancel();
         if (hadActivity) {
             browse_.status()->setMessage(QStringLiteral("Cancelando..."));
         }
@@ -360,7 +363,7 @@ namespace ssa::presentation {
                actions_.exports()->running() || databaseSwitch_.running() || dataSetup_.running() ||
                actions_.commands()->running() || preferences_.running() ||
                preferencesFlow_.running() || browse_.backgroundWorkRunning() ||
-               (analytics_ && analytics_->hasActiveOperations());
+               timeline_.running() || (analytics_ && analytics_->hasActiveOperations());
     }
 
     void MainViewModel::handleActivityStateChanged() {

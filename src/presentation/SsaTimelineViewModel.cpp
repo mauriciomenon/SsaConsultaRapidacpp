@@ -74,9 +74,11 @@ namespace ssa::presentation {
                                                QObject* parent)
         : QObject(parent), port_(std::move(port)) {
         connect(&watcher_, &QFutureWatcher<Loaded>::finished, this, [this] {
+            emit runningChanged();
             const auto loaded = watcher_.result();
             // load("") keeps the watcher on the old request; its result belongs to another SSA.
-            if (loaded.ssaNumber != ssaNumber_) {
+            // A canceled request is no longer loading and publishes nothing.
+            if (!loading_ || loaded.ssaNumber != ssaNumber_) {
                 return;
             }
             loading_ = false;
@@ -89,6 +91,20 @@ namespace ssa::presentation {
     SsaTimelineViewModel::~SsaTimelineViewModel() {
         stopSource_.request_stop();
         watcher_.waitForFinished();
+    }
+
+    void SsaTimelineViewModel::cancel() {
+        stopSource_.request_stop();
+        if (!loading_) {
+            return;
+        }
+        loading_ = false;
+        error_ = QStringLiteral("Linha do tempo cancelada");
+        emit changed();
+    }
+
+    bool SsaTimelineViewModel::running() const {
+        return watcher_.isRunning();
     }
 
     QVariantList SsaTimelineViewModel::entries() const {
