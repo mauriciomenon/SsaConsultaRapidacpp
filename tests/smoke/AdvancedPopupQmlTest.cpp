@@ -627,6 +627,155 @@ namespace {
             QCOMPARE(execution->property("rangeEndDraft").toString(), QStringLiteral("202643"));
         }
 
+        void column_list_drag_handle_moves_the_column() {
+            // Scan 2026-11-11 (Fable): Drag.active false only sends a leave event, so the
+            // drop handler never ran and the drag handle never reordered anything.
+            QVERIFY(qmlRegisterType(QUrl::fromLocalFile(repositoryRoot().filePath(
+                                        "app/desktop/qml/components/ColumnConfigList.qml")),
+                                    "SsaConsultaRapida", 1, 0, "ColumnConfigList") >= 0);
+            QQmlEngine engine;
+            QQmlComponent component(&engine);
+            component.setData(R"QML(
+                import QtQuick
+                import SsaConsultaRapida
+                Item {
+                    id: harness
+                    width: 760
+                    height: 320
+                    property string moves: ""
+                    ListModel {
+                        id: columns
+                        property int minColumnWidth: 40
+                        property int maxColumnWidth: 600
+                        function moveColumn(from, to) {
+                            harness.moves += from + ">" + to + ";";
+                            move(from, to, 1);
+                            return true;
+                        }
+                        function setFilterText(text) {}
+                        function setColumnVisibleByKey(key, visible) {}
+                        function setColumnWidth(key, width) {}
+                        ListElement { columnKey: "a"; columnLabel: "A"; columnVisible: true; columnVisibilityChangeEnabled: true; columnWidth: 100 }
+                        ListElement { columnKey: "b"; columnLabel: "B"; columnVisible: true; columnVisibilityChangeEnabled: true; columnWidth: 100 }
+                        ListElement { columnKey: "c"; columnLabel: "C"; columnVisible: true; columnVisibilityChangeEnabled: true; columnWidth: 100 }
+                    }
+                    ColumnConfigList {
+                        anchors.fill: parent
+                        viewModel: columns
+                    }
+                }
+            )QML",
+                              QUrl(QStringLiteral("inmemory:/ColumnListDragHarness.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            QQuickWindow window;
+            window.setGeometry(0, 0, 760, 320);
+            std::unique_ptr<QObject> harness(component.create());
+            QVERIFY2(harness != nullptr, qPrintable(component.errorString()));
+            auto* harnessItem = qobject_cast<QQuickItem*>(harness.get());
+            harnessItem->setParentItem(window.contentItem());
+            window.show();
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+
+            QQuickItem* handle = nullptr;
+            QTRY_VERIFY_WITH_TIMEOUT(
+                (handle = findQuickItemByProperty(harnessItem, "objectName",
+                                                  QStringLiteral("columnDragHandle"))) != nullptr,
+                1000);
+            const QPoint start = clickPointInWindow(*handle);
+            const QPoint target = start + QPoint(0, 2 * 38);
+            QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, start);
+            for (int step = 1; step <= 8; ++step) {
+                QTest::mouseMove(&window, start + (target - start) * step / 8, 10);
+            }
+            QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, target, 10);
+
+            QTRY_COMPARE_WITH_TIMEOUT(harness->property("moves").toString(), QString("0>2;"), 1000);
+        }
+
+        void table_header_drag_moves_the_column() {
+            // Scan 2026-11-11 (Fable): the header handle had no drag target and never dropped.
+            QQmlEngine engine;
+            QQmlComponent component(&engine);
+            component.setData(R"QML(
+                import QtQuick
+                import SsaConsultaRapida
+                Item {
+                    id: harness
+                    width: 600
+                    height: 200
+                    property string moves: ""
+                    QtObject {
+                        id: flow
+                        function moveVisibleColumnAndApply(from, to) {
+                            harness.moves += from + ">" + to + ";";
+                            return true;
+                        }
+                        function canHideColumn(key) { return true; }
+                        function setColumnVisibleAndApply(key, visible) {}
+                    }
+                    QtObject {
+                        id: viewModel
+                        property var tableHeaders: [
+                            { key: "situacao", label: "Situacao", labelFull: "Situacao", width: 160, sorted: false, filtered: false, opensSam: false },
+                            { key: "setor_executor", label: "Executor", labelFull: "Executor", width: 160, sorted: false, filtered: false, opensSam: false },
+                            { key: "localizacao_codigo", label: "Local", labelFull: "Local", width: 160, sorted: false, filtered: false, opensSam: false }
+                        ]
+                        property var tableModel: null
+                        property int currentRow: -1
+                        property int totalRows: 0
+                        property bool canSelectNextRow: false
+                        property bool canSelectPreviousRow: false
+                        property var details: QtObject {
+                            property var graphModel: QtObject { property int nodeCount: 0 }
+                        }
+                        function selectRow(row) {}
+                        function sortByColumn(column) {}
+                        function setFilterPanelFocusColumn(key) {}
+                    }
+                    SsaTable {
+                        id: table
+                        anchors.fill: parent
+                        viewModel: viewModel
+                        columnFlow: flow
+                        density: "compact"
+                    }
+                    function headerCell(key) { return table.headerCellForSmoke(key); }
+                }
+            )QML",
+                              QUrl(QStringLiteral("inmemory:/SsaTableHeaderDragHarness.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            QQuickWindow window;
+            window.setGeometry(0, 0, 600, 200);
+            std::unique_ptr<QObject> harness(component.create());
+            QVERIFY2(harness != nullptr, qPrintable(component.errorString()));
+            auto* harnessItem = qobject_cast<QQuickItem*>(harness.get());
+            harnessItem->setParentItem(window.contentItem());
+            window.show();
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+
+            const auto cellFor = [&](const char* key) {
+                QVariant cell;
+                QMetaObject::invokeMethod(harness.get(), "headerCell", Q_RETURN_ARG(QVariant, cell),
+                                          Q_ARG(QVariant, QString::fromLatin1(key)));
+                return qvariant_cast<QQuickItem*>(cell);
+            };
+            QQuickItem* source = nullptr;
+            QTRY_VERIFY_WITH_TIMEOUT((source = cellFor("situacao")) != nullptr, 1000);
+            QQuickItem* last = cellFor("localizacao_codigo");
+            QVERIFY(last != nullptr);
+            const QPoint start = source->mapToScene(QPointF(7, source->height() / 2)).toPoint();
+            const QPoint target = clickPointInWindow(*last);
+            QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, start);
+            for (int step = 1; step <= 8; ++step) {
+                QTest::mouseMove(&window, start + (target - start) * step / 8, 10);
+            }
+            QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, target, 10);
+
+            QTRY_COMPARE_WITH_TIMEOUT(harness->property("moves").toString(), QString("0>2;"), 1000);
+        }
+
         void distinct_value_error_is_visible_and_retryable_in_qml() {
             auto repository = std::make_shared<CountingRepository>();
             repository->failNextAdvancedRequest();
