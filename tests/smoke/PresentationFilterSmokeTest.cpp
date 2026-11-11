@@ -15,6 +15,7 @@
 #include "presentation/FilterPreferencesNormalizer.h"
 #include "presentation/MainViewModel.h"
 #include "presentation/PageQueryCoordinator.h"
+#include "presentation/SearchViewModel.h"
 #include "presentation/SsaColumnDisplayCatalog.h"
 #include "presentation/SsaTableModel.h"
 #include "presentation/WorkflowCommandRunner.h"
@@ -997,6 +998,34 @@ namespace {
             QCOMPARE(visibleColumns.size(), std::size_t{2});
             QCOMPARE(QString::fromStdString(visibleColumns.at(0)), QString("numero_ssa"));
             QCOMPARE(QString::fromStdString(visibleColumns.at(1)), QString("situacao"));
+        }
+
+        void typed_search_applies_itself_after_a_two_second_pause() {
+            // Owner decision E1 (2026-11-11): typed text becomes the applied search after a pause,
+            // so paging or sorting never runs a search the table does not show.
+            ssa::presentation::SearchViewModel search;
+            QSignalSpy applied(&search, &ssa::presentation::SearchViewModel::applyRequested);
+
+            search.edit(QStringLiteral("ST"));
+            QTest::qWait(1000);
+            search.edit(QStringLiteral("STE"));
+            QTest::qWait(1500);
+            QCOMPARE(applied.size(), 0);
+            QTRY_COMPARE_WITH_TIMEOUT(applied.size(), 1, 1500);
+            QCOMPARE(search.text(), QString("STE"));
+
+            // A programmatic text (tab switch, clear) cancels the pending apply.
+            search.edit(QStringLiteral("draft"));
+            search.setText(QStringLiteral("other tab"));
+            QTest::qWait(2500);
+            QCOMPARE(applied.size(), 1);
+
+            // Enter applies at once and leaves nothing pending.
+            search.edit(QStringLiteral("APV"));
+            search.apply();
+            QCOMPARE(applied.size(), 2);
+            QTest::qWait(2500);
+            QCOMPARE(applied.size(), 2);
         }
     };
 
