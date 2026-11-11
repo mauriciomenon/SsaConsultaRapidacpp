@@ -2051,6 +2051,26 @@ Matriz completa de acertos, adicoes, erros e ordem de execucao:
     ficam, porque os fakes dos testes existentes os usam.
   - `ssas.import.db` na configuracao por planilhas: opcao B, fica como esta (contrato fixado em
     `SpreadsheetImportWorkflowPortTests.cpp:1432`). Revisitar na branch de desenvolvimento.
+- 2026-11-11, CI mais barato e protegido (dono delegou a decisao; auditoria read-only por subagente
+  + revisao propria; backups em `backups/*.yml.bak.*`):
+  - GitHub: `ci.yml` saiu de `push` + `pull_request` sem filtro (cada push na `rev` rodava
+    macOS 10x, Windows 2x e Linux duas vezes, cerca de 450 min de franquia) para push em
+    `master`, PR para `master` e `workflow_dispatch`. Branch sem PR roda pelo botao. Todos os
+    workflows de push/PR ganharam `concurrency` (PR antigo cancelado) e `paths-ignore` de
+    `**/*.md` e `docs/**`, menos `secrets.yml`. O pacote macOS do CI so roda fora de PR. O
+    Defender (Windows 2x) ficou manual + semanal. Os uploads de SARIF para o Security tab
+    (sempre 403) viraram artifact de 30 dias, e `security-events: write` saiu. Todo checkout
+    usa `persist-credentials: false`. O Sonar perdeu o `git fetch --unshallow ... || true`
+    (agora `fetch-depth: 0`).
+  - GitHub nao bloqueia merge por CI: protecao de branch e rulesets exigem Pro em repositorio
+    privado (HTTP 403). Atencao: "apagar branch apos merge" esta LIGADO no repositorio; o merge
+    do PR 10 apaga `rev` no GitHub (o GitLab mantem).
+  - GitLab: creditos gratis esgotados (`ci_quota_exceeded`). O pipeline agora roda so pelo
+    "Run pipeline" da web, com `timeout: 60m` e imagens fixadas por digest. "Pipelines must
+    succeed" segue desligado e deve continuar assim. `glab ci lint`: valido.
+  - Nao feito: actionlint/zizmor (download negado pela sessao); `cache: false` nos jobs do
+    `release.yml` (risco baixo, dono unico); allowlist do job token do GitLab; tirar
+    `actions: read`/`packages: read` do `codeql.yml` (nao confirmado se o init precisa).
 
 ## Build e desempenho v0.9.16
 

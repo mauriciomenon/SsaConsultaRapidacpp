@@ -31,9 +31,15 @@ name: SonarCloud analysis
 on:
   push:
     branches: [ "master" ]
+    paths-ignore: ["**/*.md", "docs/**"]
   pull_request:
     branches: [ "master" ]
+    paths-ignore: ["**/*.md", "docs/**"]
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read # allows actions/checkout to read repository contents
@@ -45,8 +51,11 @@ jobs:
     timeout-minutes: 60
 
     steps:
+      # Full history for SCM blame, without the silenced unshallow fetch.
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-      - run: git fetch --unshallow 2>/dev/null || true
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730
         with:
           version: "6.11.0"
