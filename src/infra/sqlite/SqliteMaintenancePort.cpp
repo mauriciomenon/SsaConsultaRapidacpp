@@ -5,6 +5,7 @@
 #include "infra/sqlite/SqliteDatabaseWriteLock.h"
 #include "infra/sqlite/SqliteProgressHandler.h"
 #include "ports/OperationError.h"
+#include "query/SqlQueryText.h"
 
 #include <sqlite3.h>
 
@@ -43,24 +44,50 @@ namespace ssa::infra::sqlite {
     }
 
     ports::WorkflowResult SqliteMaintenancePort::resetDatabase(const std::stop_token stopToken) {
-        static const std::string sql =
-            "DELETE FROM ssa_table; " +
-            std::string{SqliteActivityAnalyticsProjection::kDropSidecarTablesSql};
-        return runCommittedMaintenance(sql.c_str(), stopToken, "database reset completed");
+        // Every imported table is named ssa_*: SSAs, history, source values, derivadas, derived
+        // counts, the consolidation journal and ssa_import_link. Emptying the link makes the
+        // import database start over on the next import (generation mismatch).
+        return runCommittedMaintenance(
+            [](sqlite3* db) {
+                std::string sql;
+                SqliteStatement tables(db, "SELECT name FROM main.sqlite_master WHERE "
+                                           "type='table' AND name LIKE 'ssa\\_%' ESCAPE '\\'");
+                while (tables.step()) {
+                    sql += "DELETE FROM main." + query::quoteTableIdentifier(tables.columnText(0)) +
+                           "; ";
+                }
+                return sql + std::string{SqliteActivityAnalyticsProjection::kDropSidecarTablesSql};
+            },
+            stopToken, "database reset completed");
+    }
+
+    ports::WorkflowResult
+    SqliteMaintenancePort::resetDatabaseKeepingHistory(const std::stop_token stopToken) {
+        return runCommittedMaintenance(
+            [](sqlite3*) {
+                return "DELETE FROM ssa_table; " +
+                       std::string{SqliteActivityAnalyticsProjection::kDropSidecarTablesSql};
+            },
+            stopToken, "database reset completed; history kept");
     }
 
     ports::WorkflowResult SqliteMaintenancePort::cleanData(const std::stop_token stopToken) {
         return runCommittedMaintenance(
-            "DELETE FROM ssa_table WHERE TRIM(COALESCE(numero_ssa, '')) = ''", stopToken,
-            "data cleanup completed");
+            [](sqlite3*) {
+                return std::string{
+                    "DELETE FROM ssa_table WHERE TRIM(COALESCE(numero_ssa, '')) = ''"};
+            },
+            stopToken, "data cleanup completed");
     }
 
     ports::WorkflowResult SqliteMaintenancePort::vacuumAnalyze(const std::stop_token stopToken) {
-        return runCommittedMaintenance(nullptr, stopToken, "vacuum/analyze completed");
+        return runCommittedMaintenance({}, stopToken, "vacuum/analyze completed");
     }
 
-    ports::WorkflowResult SqliteMaintenancePort::runCommittedMaintenance(
-        const char* mutationSql, const std::stop_token& stopToken, const char* successMessage) {
+    ports::WorkflowResult
+    SqliteMaintenancePort::runCommittedMaintenance(const MutationSql& mutationSql,
+                                                   const std::stop_token& stopToken,
+                                                   const char* successMessage) {
         try {
             const SqliteDatabaseWriteLock writeLock(databasePath_);
             if (!writeLock.acquired()) {
@@ -87,9 +114,10 @@ namespace ssa::infra::sqlite {
                 return result;
             };
 
-            if (mutationSql != nullptr) {
-                if (auto result = executeMaintenanceSql(connection, mutationSql,
-                                                        busy.cancellationObserved())) {
+            if (mutationSql) {
+                if (auto result =
+                        executeMaintenanceSql(connection, mutationSql(connection.handle()).c_str(),
+                                              busy.cancellationObserved())) {
                     return rollback(std::move(*result));
                 }
             }

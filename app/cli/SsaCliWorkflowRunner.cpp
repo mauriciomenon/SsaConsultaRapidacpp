@@ -93,8 +93,10 @@ namespace {
         {"force-rescan", true, fullRescan},
         {"incremental-rescan", true, incrementalRescan},
         {"reset-db", true,
-         [](const QCommandLineParser&, const ssa::application::SsaWorkflowService& workflows) {
-             return workflows.resetDatabase();
+         [](const QCommandLineParser& parser,
+            const ssa::application::SsaWorkflowService& workflows) {
+             return parser.isSet("keep-history") ? workflows.resetDatabaseKeepingHistory()
+                                                 : workflows.resetDatabase();
          }},
         {"clean-data", true,
          [](const QCommandLineParser&, const ssa::application::SsaWorkflowService& workflows) {
@@ -145,6 +147,9 @@ namespace {
         if (selection.selectedCommands > 1) {
             return rejectMultipleWorkflowCommands();
         }
+        if (parser.isSet("keep-history") && !parser.isSet("reset-db")) {
+            return {ssa::ports::WorkflowStatus::Rejected, "--keep-history requires --reset-db"};
+        }
         if (selection.selectedCommand && (parser.isSet("export") || parser.isSet("details"))) {
             return {ssa::ports::WorkflowStatus::Rejected,
                     "workflow commands cannot be combined with --export or --details"};
@@ -172,6 +177,7 @@ namespace ssa::app::cli {
 
     bool SsaCliWorkflowRunner::hasWorkflowCommand(const QCommandLineParser& parser) {
         return isAcaoRequested(parser) || hasImportExecutionOptions(parser) ||
+               parser.isSet("keep-history") ||
                std::ranges::any_of(kWorkflowCommands, [&parser](const auto& command) {
                    return parser.isSet(command.option);
                });

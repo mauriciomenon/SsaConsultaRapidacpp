@@ -38,6 +38,13 @@ the UI and CLI must be able to show it.
 - `IDatabaseMaintenancePort`: reset, clean data, vacuum/analyze, and backup.
   SQLite reset, SQLite cleanup, and vacuum/analyze exist for CLI. Backup remains
   a future adapter.
+  Since 2026-11-11 (owner decision, supersedes P105) `--reset-db` is total: it empties every
+  `ssa_*` table of the main database (SSAs, event history, source values, situation
+  observations, derivadas, derived counts, consolidation journal, `ssa_import_link`) and drops
+  the analytics sidecar tables; the import database restarts on the next import because its
+  generation no longer matches. `--reset-db --keep-history` keeps the previous reset (only
+  `ssa_table` and analytics). `--keep-history` without `--reset-db` is rejected. Known limit:
+  both resets drop the analytics warning window with the analytics tables.
 - `IDatabaseValidator` and `IApplicationLauncher`: validate another database in
   read-only mode and start a replacement application instance with `--db`.
   They are separate from database maintenance because the current connection

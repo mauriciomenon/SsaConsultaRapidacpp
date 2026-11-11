@@ -92,6 +92,14 @@ namespace ssa::application {
         return maintenancePort_->resetDatabase(std::move(stopToken));
     }
 
+    ports::WorkflowResult
+    SsaWorkflowService::resetDatabaseKeepingHistory(std::stop_token stopToken) const {
+        if (!maintenancePort_) {
+            return notImplemented("reset database");
+        }
+        return maintenancePort_->resetDatabaseKeepingHistory(std::move(stopToken));
+    }
+
     ports::WorkflowResult SsaWorkflowService::cleanData(std::stop_token stopToken) const {
         if (!maintenancePort_) {
             return notImplemented("clean data");

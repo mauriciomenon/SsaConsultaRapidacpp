@@ -73,7 +73,12 @@ namespace {
             "SQLite import write wait in milliseconds (0-3000, multiple of 5).", "ms"));
         parser.addOption(QCommandLineOption(QStringList{"skip-import"},
                                             "Deprecated compatibility flag; accepted as no-op."));
-        parser.addOption(QCommandLineOption(QStringList{"reset-db"}, "Reset the local database."));
+        parser.addOption(QCommandLineOption(
+            QStringList{"reset-db"},
+            "Reset the local database: SSAs, history, derivadas and analytics."));
+        parser.addOption(QCommandLineOption(QStringList{"keep-history"},
+                                            "With --reset-db: empty only the SSA table and "
+                                            "analytics, keep history and derivadas."));
         parser.addOption(QCommandLineOption(QStringList{"clean-data"}, "Clean imported data."));
         parser.addOption(QCommandLineOption(QStringList{"vacuum-analyze"},
                                             "Run SQLite vacuum/analyze maintenance."));
