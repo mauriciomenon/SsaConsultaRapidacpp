@@ -37,8 +37,15 @@ param(
     [string]$QtSubdir,
     [string]$SQLiteRoot,
     [string]$BinaryDir,
-    [string[]]$CmakeExtraArgs
+    [string[]]$CmakeExtraArgs,
+    [switch]$PrintQtSelection
 )
+# Owner decision 2026-11-11 (A): the clean build checks the Qt selection before deleting anything.
+if ($PrintQtSelection) {
+    if ($env:SSA_TEST_QT_MISSING) { throw "Qt 6.11.x was not detected" }
+    Write-Output "QtVersion=6.11.1"
+    return
+}
 Set-Content -LiteralPath $env:SSA_TEST_CONFIGURE_MARKER -Value "$Preset|$($CmakeExtraArgs -join ',')|$QtSubdir"
 Set-Content -LiteralPath $env:SSA_TEST_CONFIGURE_BINARY_MARKER -Value $BinaryDir
 if (-not $env:SSA_TEST_SKIP_CONFIGURE_CACHE) {
@@ -369,5 +376,21 @@ exit /b 23
         (Test-Path -LiteralPath $sentinel) | Should -BeFalse
         (Get-Content -LiteralPath $script:configureMarker) |
             Should -Be "dev|-DVCPKG_TARGET_TRIPLET=x64-windows|msvc2022_64"
+    }
+
+    It "keeps the previous build when the Qt check fails before deleting" {
+        # Build review 2026-11-11: a clean build deleted the folder before learning Qt was missing.
+        $sentinel = Join-Path $script:buildDir "previous-output.txt"
+        Set-Content -LiteralPath $sentinel -Value "kept" -Encoding ASCII
+        $env:SSA_TEST_QT_MISSING = "1"
+        try {
+            { & $script:buildScript -ProjectRoot $script:repoRoot } | Should -Throw "*Qt 6.11.x was not detected*"
+        }
+        finally {
+            Remove-Item Env:SSA_TEST_QT_MISSING -ErrorAction SilentlyContinue
+        }
+
+        (Test-Path -LiteralPath $sentinel) | Should -BeTrue
+        (Test-Path -LiteralPath $script:configureMarker) | Should -BeFalse
     }
 }

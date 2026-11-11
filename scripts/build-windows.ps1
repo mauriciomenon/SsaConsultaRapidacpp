@@ -116,11 +116,6 @@ trap {
     break
 }
 
-if (-not $ReuseBuild -and (Test-Path -LiteralPath $buildDir -PathType Container)) {
-    Write-Output "Removing previous Windows build: $buildDir"
-    Remove-Item -LiteralPath $buildDir -Recurse -Force
-}
-
 $processPathExt = $env:PATHEXT -split ';'
 if (-not ($processPathExt -contains '.EXE')) {
     $machinePathExt = [Environment]::GetEnvironmentVariable('PATHEXT', 'Machine')
@@ -145,6 +140,24 @@ foreach ($pathEntry in ($env:Path -split ';')) {
 }
 if (-not $cmakeExecutable) {
     throw 'CMake was not found in PATH.'
+}
+
+if (-not $ReuseBuild) {
+    # Nothing is deleted until CMake and the Qt this build would use are known to be usable: a failed
+    # check keeps the previous build (build review 2026-11-11).
+    # cmake.exe carries its version in the file resource; reading it runs nothing.
+    $cmakeVersionText = "$((Get-Item -LiteralPath $cmakeExecutable).VersionInfo.FileVersion)"
+    if ($cmakeVersionText -match '^(\d+\.\d+(\.\d+)?)' -and [version]$Matches[1] -lt [version]'3.25') {
+        throw "CMake $($Matches[1]) is too old: 3.25 or newer is required (CMakePresets.json schema 6). Nothing was deleted."
+    }
+    $qtCheck = @{ QtSubdir = $qtKit }
+    if ($QtDir) { $qtCheck.QtDir = $QtDir }
+    if ($QtRoot) { $qtCheck.QtRoot = $QtRoot }
+    & $configureScript @qtCheck -PrintQtSelection | Out-Null
+    if (Test-Path -LiteralPath $buildDir -PathType Container) {
+        Write-Output "Removing previous Windows build: $buildDir"
+        Remove-Item -LiteralPath $buildDir -Recurse -Force
+    }
 }
 
 $msvcKitSelected = $qtKit -like 'msvc*'
