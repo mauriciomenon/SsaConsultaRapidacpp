@@ -180,6 +180,30 @@ TEST_CASE("P10 fingerprint rejects updates WAL changes column drift and database
     REQUIRE(awaitCurrent(fixture, index));
 }
 
+TEST_CASE("P114 a stale search sidecar is never left attached to the reader", "[fts5]") {
+    if (!SqliteSearchIndex::supportsFts5()) {
+        SKIP("runtime SQLite lacks FTS5 trigram");
+    }
+    SearchFixture fixture;
+    SqliteSearchIndex index(fixture.path);
+    REQUIRE(index.rebuild());
+    // Held so the asynchronous repair cannot replace the stale sidecar during the check.
+    const SqliteDatabaseWriteLock lock(fixture.path);
+    REQUIRE(lock.acquired());
+    fixture.execute("UPDATE ssa_table SET descricao_ssa='changed' WHERE id=1");
+
+    SqliteConnection db(fixture.path);
+    SqliteReadTransaction transaction(db.handle());
+    REQUIRE_FALSE(index.attachIfCurrent(db.handle()));
+    // An attached stale file stays open for the whole read and, on Windows, blocks the rename
+    // that publishes the rebuilt index.
+    SqliteStatement databases(db.handle(), "SELECT name FROM pragma_database_list");
+    while (databases.step()) {
+        CHECK(databases.columnText(0) != "search");
+    }
+    transaction.commit();
+}
+
 TEST_CASE("P10 sidecar leaves source bytes and live WAL unchanged", "[fts5]") {
     if (!SqliteSearchIndex::supportsFts5()) {
         SKIP("runtime SQLite lacks FTS5 trigram");

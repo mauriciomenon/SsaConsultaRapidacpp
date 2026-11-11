@@ -82,6 +82,19 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Lista aberta de um combo acompanha a janela redimensionada (P114).
 - Banco que o app nao consegue inspecionar na busca da pasta do projeto agora aparece no log
   (P114).
+- Preferencias ilegiveis (arquivo corrompido ou com valor invalido) nao impedem mais o app de
+  abrir: o arquivo e guardado como `<nome>.invalido-<data>`, o app abre com as configuracoes
+  padrao e uma janela diz o motivo, o arquivo e onde ficou a copia. Preferencias de uma versao
+  mais nova continuam recusadas, sem tocar no arquivo (P114, decisao do dono 2026-11-10).
+- Exportacao CSV em uma unica consulta: 5x mais rapida no banco de teste (92 mil SSAs, 2,5 s
+  para 0,5 s, arquivo identico) e sem risco de repetir ou pular linhas empatadas na ordenacao
+  (P114).
+- Evento com `payload_json` corrompido aparece como falha na linha do tempo, nao como evento
+  vazio (P114).
+- Busca geral: indice desatualizado nao fica mais preso aberto pela consulta, o que no Windows
+  fazia a reconstrucao falhar e recomecar (P114).
+- Exportacao que falha ao mover o arquivo final informa o erro real; `--help` da CLI retorna erro
+  quando a saida nao pode ser escrita (P114).
 - Janela de detalhes destacada de uma aba congelada continua carregando quando a aba fecha, e
   segue no "cancelar tudo" e na espera do encerramento.
 - Configuracao de dados: avisos do import das planilhas (contagem invalida, SSA repetida,

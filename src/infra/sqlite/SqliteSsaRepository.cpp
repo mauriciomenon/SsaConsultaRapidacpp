@@ -364,42 +364,19 @@ namespace ssa::infra::sqlite {
             queryBuilder_.rawTableName(),
             hasGeneralSearch(request) && searchIndex_.attachIfCurrent(sqlite.handle(), stopToken),
             openMode_ == SqliteOpenMode::ReadOnly ? "ssa_relation_context" : ""};
-        // pageSize == 0 means unbounded streaming (single query, no LIMIT).
-        // pageSize > 0 means paginated streaming: read in chunks so peak memory
-        // stays bounded to one page even for large filtered result sets.
-        if (request.pageSize == 0) {
-            const auto query = builder.buildRows(request, usesDerivedCount);
-            const auto result = consumeRows(sqlite.handle(), query, consume, stopToken,
-                                            busy.cancellationObserved());
-            if (result.ok()) {
-                transaction.commit();
-            }
-            return result;
+        // P114: one query for every page size. consumeRows already hands rows over one at a
+        // time, so LIMIT/OFFSET chunks bounded nothing: each chunk re-ran the filter and the
+        // sort, skipped a growing prefix, and could repeat or drop rows tied in the sort.
+        auto unpaged = request;
+        unpaged.pageIndex = 0;
+        unpaged.pageSize = 0;
+        const auto query = builder.buildRows(unpaged, usesDerivedCount);
+        const auto result =
+            consumeRows(sqlite.handle(), query, consume, stopToken, busy.cancellationObserved());
+        if (result.ok()) {
+            transaction.commit();
         }
-        std::size_t rowCount = 0;
-        for (std::size_t pageIndex = 0;; ++pageIndex) {
-            throwIfCanceled(stopToken);
-            auto paged = request;
-            paged.pageIndex = pageIndex;
-            const auto query = builder.buildRows(paged, usesDerivedCount);
-            std::size_t before = rowCount;
-            const auto result = consumeRows(
-                sqlite.handle(), query,
-                [&](const domain::SsaRecord& row) {
-                    ++rowCount;
-                    return consume(row);
-                },
-                stopToken, busy.cancellationObserved());
-            if (!result.ok()) {
-                return {rowCount, result.error};
-            }
-            const std::size_t emitted = rowCount - before;
-            if (emitted < request.pageSize) {
-                break;
-            }
-        }
-        transaction.commit();
-        return {rowCount, {}};
+        return result;
     }
 
     std::vector<domain::SsaExecutadasReportRow>

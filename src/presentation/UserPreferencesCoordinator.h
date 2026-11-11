@@ -25,7 +25,9 @@ namespace ssa::presentation {
             QObject* parent = nullptr);
         ~UserPreferencesCoordinator() override;
 
-        [[nodiscard]] ports::UserPreferencesSnapshot loadInitial() const;
+        [[nodiscard]] ports::UserPreferencesSnapshot loadInitial();
+        // What the user must read when loadInitial fell back to the defaults; empty otherwise.
+        [[nodiscard]] QString loadNotice() const;
         [[nodiscard]] bool running() const;
         [[nodiscard]] bool canceling() const;
         [[nodiscard]] bool canCancel() const;
@@ -72,6 +74,7 @@ namespace ssa::presentation {
         std::shared_ptr<SaveTaskState> activeTask_;
         std::stop_source activeStopSource_;
         std::optional<ports::UserPreferencesSnapshot> finalSnapshot_;
+        QString loadNotice_;
         bool hasPendingSnapshot_{false};
         bool shuttingDown_{false};
         bool shutdownFinished_{false};

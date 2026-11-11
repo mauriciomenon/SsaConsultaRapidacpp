@@ -4,9 +4,11 @@
 
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonParseError>
 #include <QVariant>
 
 #include <map>
+#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -22,9 +24,19 @@ namespace ssa::infra::sqlite {
         }
 
         // Payload values as the report showed them; null cells are absent, as in the sheet.
-        std::map<std::string, std::string> flattenedPayload(const std::string& json) {
+        std::map<std::string, std::string> flattenedPayload(const std::string& json,
+                                                            const std::string& numeroSsa) {
             std::map<std::string, std::string> fields;
-            const auto object = QJsonDocument::fromJson(QByteArray::fromStdString(json)).object();
+            // P114: the writer always stores an object; anything else is corruption, not an
+            // event without fields.
+            QJsonParseError parseError;
+            const auto document =
+                QJsonDocument::fromJson(QByteArray::fromStdString(json), &parseError);
+            if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
+                throw std::runtime_error("invalid payload_json in ssa_event_records for SSA " +
+                                         numeroSsa);
+            }
+            const auto object = document.object();
             for (auto value = object.begin(); value != object.end(); ++value) {
                 if (value->isNull() || value->isUndefined()) {
                     continue;
@@ -71,7 +83,8 @@ namespace ssa::infra::sqlite {
             rows.bindTextOneBased(1, numeroSsa);
             while (rows.step()) {
                 data.events.push_back({rows.columnText(0), rows.columnInt64(1), rows.columnText(2),
-                                       flattenedPayload(rows.columnText(3)), rows.columnText(4)});
+                                       flattenedPayload(rows.columnText(3), numeroSsa),
+                                       rows.columnText(4)});
             }
         }
         transaction.commit();

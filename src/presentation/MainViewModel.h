@@ -40,6 +40,7 @@ namespace ssa::presentation {
         Q_PROPERTY(DatabaseSwitchViewModel* databaseSwitch READ databaseSwitch CONSTANT)
         Q_PROPERTY(DataSetupViewModel* dataSetup READ dataSetup CONSTANT)
         Q_PROPERTY(bool hasDatabase READ hasDatabase CONSTANT)
+        Q_PROPERTY(QString startupNotice READ startupNotice CONSTANT)
         Q_PROPERTY(ActivityAnalyticsViewModel* analytics READ analytics CONSTANT)
         Q_PROPERTY(RecentLogModel* logs READ logs CONSTANT)
         Q_PROPERTY(SsaTimelineViewModel* timeline READ timeline CONSTANT)
@@ -79,6 +80,8 @@ namespace ssa::presentation {
         [[nodiscard]] DatabaseSwitchViewModel* databaseSwitch();
         [[nodiscard]] DataSetupViewModel* dataSetup();
         [[nodiscard]] bool hasDatabase() const;
+        // Shown once at startup when the preferences fell back to the defaults (P114).
+        [[nodiscard]] QString startupNotice() const;
         [[nodiscard]] ActivityAnalyticsViewModel* analytics();
         [[nodiscard]] RecentLogModel* logs();
         [[nodiscard]] SsaTimelineViewModel* timeline();

@@ -5,6 +5,7 @@
 #include "infra/preferences/UserPreferencesJsonCodec.h"
 #include "qt/FilesystemPath.h"
 
+#include <QDateTime>
 #include <QJsonDocument>
 
 #include <stdexcept>
@@ -33,6 +34,29 @@ namespace ssa::infra::preferences {
             throw std::runtime_error("invalid preferences json: " + qt::toUtf8(path_));
         }
         return UserPreferencesJsonCodec{}.snapshotFromDocument(document);
+    }
+
+    std::optional<ports::SetAsidePreferencesFile>
+    JsonUserPreferencesStore::setAsideUnreadable() const {
+        if (!std::filesystem::exists(path_)) {
+            return std::nullopt;
+        }
+        // Preferences written by a newer version are readable, just not by this build: they
+        // stay in place and startup keeps failing (contract cmake/RunStartupFailureSmoke.cmake).
+        const auto document =
+            QJsonDocument::fromJson(json_persistence::readBounded(path_, "preferences file", {}));
+        if (const auto version = document.object().value("schema_version");
+            version.isDouble() &&
+            version.toDouble() > ports::kCurrentUserPreferencesSchemaVersion) {
+            return std::nullopt;
+        }
+        auto keptAs = path_;
+        keptAs +=
+            ".invalido-" +
+            QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")).toStdString();
+        // Throws when the move fails: the file must not be overwritten by the defaults.
+        std::filesystem::rename(path_, keptAs);
+        return ports::SetAsidePreferencesFile{path_, keptAs};
     }
 
     void JsonUserPreferencesStore::save(const ports::UserPreferencesSnapshot& snapshot,

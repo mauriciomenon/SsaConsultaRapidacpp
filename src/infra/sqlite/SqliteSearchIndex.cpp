@@ -84,10 +84,19 @@ namespace ssa::infra::sqlite {
             statement.executeAndReset();
         }
 
-        bool matches(sqlite3* db, const std::string& source) {
-            SqliteStatement metadata(db, "SELECT fingerprint, columns FROM search.meta WHERE id=1");
+        bool matches(sqlite3* db, const std::string& source, const std::string_view schema) {
+            SqliteStatement metadata(db, "SELECT fingerprint, columns FROM " + std::string{schema} +
+                                             ".meta WHERE id=1");
             return metadata.step() && metadata.columnText(0) == source &&
                    metadata.columnText(1) == columnList();
+        }
+
+        // P114: checked on its own short connection. A stale sidecar attached to a reader stays
+        // open until the read transaction ends (DETACH is refused while it is read), and on
+        // Windows that open handle makes the publication of the rebuilt index fail.
+        bool sidecarMatches(const std::filesystem::path& sidecar, const std::string& source) {
+            const SqliteConnection connection(sidecar, SqliteOpenMode::ReadOnly);
+            return matches(connection.handle(), source, "main");
         }
 
         void publish(const std::filesystem::path& temporary, const std::filesystem::path& target,
@@ -169,9 +178,10 @@ namespace ssa::infra::sqlite {
         }
         try {
             const auto sidecar = sidecarPath(databasePath_);
-            if (std::filesystem::exists(sidecar)) {
+            if (std::filesystem::exists(sidecar) && sidecarMatches(sidecar, source)) {
                 attach(db, sidecar);
-                if (matches(db, source)) {
+                // A publication between the two checks only swaps in a newer index.
+                if (matches(db, source, "search")) {
                     // Check that this is an FTS table, not just a matching metadata file.
                     SqliteStatement probe(
                         db, "SELECT rowid FROM search.ssa_fts WHERE ssa_fts MATCH ? LIMIT 0");

@@ -12,6 +12,8 @@ namespace ssa::infra::preferences {
 
         [[nodiscard]] ports::UserPreferencesSnapshot
         load(std::stop_token stopToken = {}) const override;
+        [[nodiscard]] std::optional<ports::SetAsidePreferencesFile>
+        setAsideUnreadable() const override;
         void save(const ports::UserPreferencesSnapshot& snapshot,
                   std::stop_token stopToken = {}) const override;
 
