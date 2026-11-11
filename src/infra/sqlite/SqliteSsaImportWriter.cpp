@@ -247,7 +247,11 @@ namespace ssa::infra::sqlite {
             return "idx_" + tableName + "_import_dirty_canonical";
         }
 
-        std::string dirtyCanonicalTerm(const std::string_view columnName, const bool isIdentity) {
+        // referenceTextMustBeCanonical=false drops the 9-digit shape from a reference term: a
+        // related SSA that cannot be normalized is kept as text (Python parity), so after the
+        // normalization pass only a non-text value or an embedded NUL is still dirty there.
+        std::string dirtyCanonicalTerm(const std::string_view columnName, const bool isIdentity,
+                                       const bool referenceTextMustBeCanonical = true) {
             const auto column = query::quoteColumnIdentifier(std::string{columnName});
             const auto embeddedNul = "INSTR(" + column + ", CHAR(0)) <> 0";
             const auto notExactNumber =
@@ -255,6 +259,10 @@ namespace ssa::infra::sqlite {
             if (isIdentity) {
                 return "(" + column + " IS NULL OR TYPEOF(" + column + ") <> 'text' OR " +
                        embeddedNul + " OR " + notExactNumber + ")";
+            }
+            if (!referenceTextMustBeCanonical) {
+                return "(" + column + " IS NOT NULL AND (TYPEOF(" + column + ") <> 'text' OR " +
+                       embeddedNul + "))";
             }
             return "(" + column + " IS NOT NULL AND (TYPEOF(" + column + ") <> 'text' OR " +
                    embeddedNul + " OR (" + column + " <> '' AND " + notExactNumber + ")))";
@@ -272,10 +280,12 @@ namespace ssa::infra::sqlite {
             return references;
         }
 
-        std::string dirtyCanonicalPredicate(const std::vector<domain::ColumnDef>& columns) {
+        std::string dirtyCanonicalPredicate(const std::vector<domain::ColumnDef>& columns,
+                                            const bool referenceTextMustBeCanonical = true) {
             std::string predicate = dirtyCanonicalTerm(domain::kSsaNumberColumnKey, true);
             for (const auto& reference : ssaReferenceColumns(columns)) {
-                predicate += " OR " + dirtyCanonicalTerm(reference, false);
+                predicate +=
+                    " OR " + dirtyCanonicalTerm(reference, false, referenceTextMustBeCanonical);
             }
             return predicate;
         }
@@ -679,8 +689,10 @@ namespace ssa::infra::sqlite {
                 referenceColumns.push_back(column.key);
                 selectSql += ", " + query::quoteColumnIdentifier(column.key);
             }
+            // ORDER BY rowid: the cursor never revisits a row whose SSA number the update moves
+            // inside the ledger index (a row kept in it by an invalid related SSA).
             selectSql += " FROM " + query::quoteTableIdentifier(tableName) + " WHERE " +
-                         dirtyCanonicalPredicate(columns);
+                         dirtyCanonicalPredicate(columns) + " ORDER BY rowid";
             executeSqlScript(db,
                              "CREATE TEMP TABLE ssa_import_normalized_numbers (normalized TEXT "
                              "PRIMARY KEY NOT NULL)",
@@ -862,7 +874,10 @@ namespace ssa::infra::sqlite {
                                                         busy.cancellationObserved());
                     }
                 }
-                const auto dirtyPredicate = dirtyCanonicalPredicate(columns);
+                // A related SSA kept as invalid text legitimately stays in the ledger index; the
+                // full predicate stays in the query so INDEXED BY still matches that index.
+                const auto dirtyPredicate = "(" + dirtyCanonicalPredicate(columns) + ") AND (" +
+                                            dirtyCanonicalPredicate(columns, false) + ")";
                 if (dirtyCanonicalLedgerHasRows(db, this->tableName, dirtyPredicate,
                                                 busy.cancellationObserved())) {
                     throw ports::OperationError(
