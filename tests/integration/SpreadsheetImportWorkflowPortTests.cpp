@@ -1267,6 +1267,45 @@ TEST_CASE("external import keeps a malformed related SSA as text as the Python i
                                               "WHERE numero_ssa = '202600719'") == "INVALID-REF");
 }
 
+TEST_CASE("a malformed related SSA kept as text does not block the next import") {
+    // Scan 2026-11-11: the dirty-ledger check counted the kept text as unnormalized, so every
+    // later import failed while opening the write session.
+    TempDir tempDir;
+
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto sourceDirectory = root / "external";
+    const auto inputDirectory = root / "docs_entrada";
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(sourceDirectory);
+    std::filesystem::create_directories(dbPath.parent_path());
+    const auto header =
+        row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Numero SSA"),
+                inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")});
+    const auto first = sourceDirectory / "malformed-related-first.xlsx";
+    writeWorkbook(
+        first,
+        header + row(2, {inlineCell("A2", "202600719"), inlineCell("B2", "INVALID-REF"),
+                         inlineCell("C2", "Malformed relation"), inlineCell("D2", "2026-07-15")}));
+    const auto second = sourceDirectory / "malformed-related-second.xlsx";
+    writeWorkbook(second,
+                  header + row(2, {inlineCell("A2", "202600720"), inlineCell("B2", ""),
+                                   inlineCell("C2", "Next day"), inlineCell("D2", "2026-07-16")}));
+    Port port(inputDirectory, dbPath, importColumns());
+    REQUIRE(port.importExternalFiles({.files = {first}}).status ==
+            ssa::ports::WorkflowStatus::Succeeded);
+
+    const auto result = port.importExternalFiles({.files = {second}});
+
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
+    ssa::infra::sqlite::SqliteConnection verification(dbPath);
+    REQUIRE(scalarText(verification.handle(), "SELECT numero_ssa_relacionada_1 FROM ssa_table "
+                                              "WHERE numero_ssa = '202600719'") == "INVALID-REF");
+    REQUIRE(scalarInt(verification.handle(),
+                      "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa = '202600720'") == 1);
+}
+
 TEST_CASE("rescan recovers a database whose writer died with a hot journal") {
     TempDir tempDir;
 
@@ -1734,6 +1773,37 @@ TEST_CASE("sqlite import normalizes unique legacy SSA values transactionally") {
             "202600514");
     REQUIRE(scalarText(db, "SELECT numero_ssa_relacionada_1 FROM ssa_table WHERE "
                            "numero_ssa='202600515'") == "202600514");
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
+TEST_CASE("sqlite import normalizes a legacy SSA number whose related SSA stays invalid text") {
+    // Scan 2026-11-11: the row stays in the ledger index after its number is normalized; the
+    // normalization cursor must not visit it twice and report a false semantic collision.
+    TempDir tempDir;
+
+    const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
+    ssa::infra::importing::ResolvedSsaImportRows legacy;
+    legacy.rows = {{{"numero_ssa", "202600514"},
+                    {"descricao_ssa", "Legacy"},
+                    {"numero_ssa_relacionada_1", "INVALID-REF"}}};
+    REQUIRE(writer.write(legacy, 1, 0, false).rowsWritten == 1);
+    sqlite3* db = openDatabase(dbPath);
+    REQUIRE(sqlite3_exec(db,
+                         "UPDATE ssa_table SET numero_ssa='2026-00514.0' WHERE "
+                         "numero_ssa='202600514'",
+                         nullptr, nullptr, nullptr) == SQLITE_OK);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+
+    ssa::infra::importing::ResolvedSsaImportRows incoming;
+    incoming.rows.push_back({{"numero_ssa", "202600516"}, {"descricao_ssa", "Incoming"}});
+    const auto summary = writer.write(incoming, 1, 0, false);
+    REQUIRE(summary.rowsUpdated == 1);
+
+    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    REQUIRE(scalarText(db, "SELECT numero_ssa_relacionada_1 FROM ssa_table WHERE "
+                           "numero_ssa='202600514'") == "INVALID-REF");
+    REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa='202600516'") == 1);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 

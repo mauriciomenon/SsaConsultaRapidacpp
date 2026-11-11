@@ -69,6 +69,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Importacao: uma "SSA relacionada" invalida guardada como texto (como no Python) fazia todas as
+  importacoes seguintes falharem com "Falha ao validar identificadores SSA existentes"; agora o
+  valor fica como esta e a importacao segue.
 - Analises: uma importacao pela CLI sobre um historico da versao 1 (solicitantes no setor
   errado) mantinha as semanas antigas para sempre; agora o historico recomeca na semana atual,
   como na abertura do app, e a janela de aviso do usuario e preservada.
