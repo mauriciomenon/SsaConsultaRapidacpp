@@ -24,18 +24,12 @@ namespace ssa::infra::sqlite {
 
     namespace {
 
-        ports::WorkflowResult succeeded(std::size_t fixedRecords) {
-            return {ports::WorkflowStatus::Succeeded, "orphan derivation cleanup completed; " +
-                                                          std::to_string(fixedRecords) +
-                                                          " records fixed"};
-        }
-
         ports::WorkflowResult canceled() {
-            return {ports::WorkflowStatus::Canceled, "sqlite orphan derivation cleanup canceled"};
+            return {ports::WorkflowStatus::Canceled, "sqlite orphan derivation check canceled"};
         }
 
         ports::WorkflowResult failed(std::string diagnostic) {
-            return {ports::WorkflowStatus::Failed, "sqlite orphan derivation cleanup failed", false,
+            return {ports::WorkflowStatus::Failed, "sqlite orphan derivation check failed", false,
                     std::move(diagnostic)};
         }
 
@@ -97,30 +91,6 @@ namespace ssa::infra::sqlite {
                 request.progress({stage, level, currentFile, request.files.size(), percentage,
                                   std::move(fileName), std::move(status), std::move(detail)});
             }
-        }
-
-        std::optional<ports::WorkflowResult>
-        executeSyncSql(SqliteConnection& connection, const char* sql,
-                       const std::atomic_bool* canceledByBusy) {
-            char* error = nullptr;
-            const int execRc = sqlite3_exec(connection.handle(), sql, nullptr, nullptr, &error);
-            const std::string message = error == nullptr ? std::string{} : std::string{error};
-            if (error != nullptr) {
-                sqlite3_free(error);
-            }
-            const bool busyCanceled = (execRc == SQLITE_BUSY || execRc == SQLITE_LOCKED) &&
-                                      canceledByBusy != nullptr &&
-                                      canceledByBusy->load(std::memory_order_relaxed);
-            if (execRc == SQLITE_INTERRUPT || busyCanceled) {
-                return canceled();
-            }
-            if (execRc != SQLITE_OK) {
-                return failed("sqlite orphan derivation cleanup failed: rc=" +
-                              std::to_string(execRc) + " extended_rc=" +
-                              std::to_string(sqlite3_extended_errcode(connection.handle())) +
-                              " message=" + message);
-            }
-            return std::nullopt;
         }
 
     } // namespace
@@ -293,64 +263,24 @@ namespace ssa::infra::sqlite {
 
     ports::WorkflowResult
     SqliteDerivadasPort::cleanOrphanDerivations(const std::stop_token stopToken) {
+        // Owner decision 2026-11-11 (A1): derivada_de is a SAM column, so this only counts the
+        // references to an SSA outside the database; the table link still opens it in SAM.
         try {
-            const SqliteDatabaseWriteLock writeLock(databasePath_);
-            if (!writeLock.acquired()) {
-                return stopToken.stop_requested() ? canceled()
-                                                  : failed(std::string{writeLock.diagnostic()});
-            }
-            SqliteConnection connection(databasePath_, SqliteOpenMode::ReadWrite);
-            SqliteBusyHandler busy(connection.handle(), stopToken, std::chrono::milliseconds{3000},
-                                   synchronization_.busyEntered.get());
+            SqliteConnection connection(databasePath_, SqliteOpenMode::ReadOnly);
             SqliteProgressHandler progress(connection.handle(), stopToken);
-            SqliteWriteTransaction transaction(connection.handle(), busy.cancellationObserved());
-
-            auto rollback = [&](ports::WorkflowResult result) {
-                progress.disable();
-                busy.disable();
-                try {
-                    transaction.rollback();
-                } catch (const ports::OperationError& error) {
-                    result.status = ports::WorkflowStatus::Failed;
-                    result.message = "sqlite orphan derivation cleanup failed";
-                    result.diagnostic += "; " + error.diagnostic();
-                }
-                return result;
-            };
-
-            constexpr const char* operationSql =
-                "WITH orphan_refs AS (\n"
-                "    SELECT DISTINCT TRIM(derivada_de) AS orphan\n"
-                "    FROM ssa_table\n"
-                "    WHERE TRIM(COALESCE(derivada_de, '')) <> ''\n"
-                "      AND NOT EXISTS (\n"
-                "          SELECT 1 FROM ssa_table AS parents\n"
-                "          WHERE parents.numero_ssa = TRIM(ssa_table.derivada_de)\n"
-                "      )\n"
-                ")\n"
-                "UPDATE ssa_table\n"
-                "SET derivada_de = NULL\n"
-                "WHERE TRIM(COALESCE(derivada_de, '')) IN (SELECT orphan FROM orphan_refs)";
-            if (auto result =
-                    executeSyncSql(connection, operationSql, busy.cancellationObserved())) {
-                return rollback(std::move(*result));
+            SqliteStatement count(connection.handle(),
+                                  "SELECT COUNT(*) FROM ssa_table\n"
+                                  "WHERE TRIM(COALESCE(derivada_de, '')) <> ''\n"
+                                  "  AND NOT EXISTS (\n"
+                                  "      SELECT 1 FROM ssa_table AS parents\n"
+                                  "      WHERE parents.numero_ssa = TRIM(ssa_table.derivada_de)\n"
+                                  "  )");
+            if (!count.step()) {
+                return failed("orphan derivation count returned no row");
             }
-            const auto fixedRecords =
-                static_cast<std::size_t>(sqlite3_changes(connection.handle()));
-            if (stopToken.stop_requested()) {
-                return rollback(canceled());
-            }
-            try {
-                transaction.commit();
-            } catch (const std::system_error& error) {
-                if (error.code() == std::make_error_code(std::errc::operation_canceled)) {
-                    return rollback(canceled());
-                }
-                return rollback(failed(error.what()));
-            } catch (const ports::OperationError& error) {
-                return rollback(failed(error.diagnostic()));
-            }
-            return succeeded(fixedRecords);
+            return {ports::WorkflowStatus::NoChanges,
+                    "orphan derivation check completed; " + std::to_string(count.columnInt64(0)) +
+                        " records reference an SSA outside the database; database unchanged"};
         } catch (const std::system_error& error) {
             if (error.code() == std::make_error_code(std::errc::operation_canceled)) {
                 return canceled();

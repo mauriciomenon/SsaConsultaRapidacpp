@@ -36,6 +36,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Alterado
 
+- Menu "Limpar referencias orfas" virou "Contar referencias orfas" (GUI e
+  `--clean-orphan-derivations` da CLI): informa quantas SSAs apontam em "Derivada de" para uma
+  SSA fora do banco e nao altera mais o banco (a coluna vem do SAM). O link da tabela continua
+  abrindo a SSA mae no SAM.
 - Importacao registra no log (nivel info) o tempo de cada fase da importacao (leitura,
   mapeamento, valores de origem, agrupamento, gravacao) e fica 3 a 5% mais rapida: o texto
   sem acento dos eventos deixa de passar pela conversao Unicode; o banco gerado e o mesmo.

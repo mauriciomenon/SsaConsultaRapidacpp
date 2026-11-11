@@ -78,7 +78,7 @@ namespace {
         parser.addOption(QCommandLineOption(QStringList{"vacuum-analyze"},
                                             "Run SQLite vacuum/analyze maintenance."));
         parser.addOption(QCommandLineOption(QStringList{"clean-orphan-derivations"},
-                                            "Clean orphan derivation references."));
+                                            "Count orphan derivation references (read-only)."));
         parser.addOption(QCommandLineOption(
             QStringList{"acao"}, "Deprecated legacy action; use explicit commands.", "action"));
         parser.addOption(

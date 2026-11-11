@@ -2039,6 +2039,18 @@ Matriz completa de acertos, adicoes, erros e ordem de execucao:
   artifact do run (`upload: never`), e CodeQL local (`AGENTS.md`) na fronteira de cada plano e
   antes do merge; B) so no PR aberto/reaberto/pronto para revisao, sem `push`, tambem com SARIF
   como artifact; C) habilitar code scanning (repositorio publico ou GHAS pago).
+- 2026-11-11, decisoes do dono para fechar o PR 10:
+  - CodeQL: opcao A aplicada em `codeql.yml` (`workflow_dispatch` + agenda semanal, `upload:
+    never`, SARIF como artifact `codeql-sarif` por 30 dias). O timeout subiu de 60 para 120 min,
+    porque o analyze nunca terminou em 60. O `continue-on-error` saiu: so existia pelo upload
+    recusado. CodeQL local segue na fronteira de cada plano e antes do merge.
+  - Referencias orfas: opcao A1. `cleanOrphanDerivations` so conta e nao grava NULL em
+    `derivada_de` (coluna SAM). O menu virou "Contar referencias orfas". O teste
+    `sqlite derivadas port clears orphan derivadas` foi substituido, com autorizacao do dono,
+    por `... counts orphan derivadas and keeps the SAM column`. Nomes de metodo e opcao da CLI
+    ficam, porque os fakes dos testes existentes os usam.
+  - `ssas.import.db` na configuracao por planilhas: opcao B, fica como esta (contrato fixado em
+    `SpreadsheetImportWorkflowPortTests.cpp:1432`). Revisitar na branch de desenvolvimento.
 
 ## Build e desempenho v0.9.16
 

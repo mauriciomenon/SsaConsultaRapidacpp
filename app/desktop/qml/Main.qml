@@ -149,7 +149,7 @@ ApplicationWindow {
             MenuSeparator {}
             MenuItem {
                 objectName: "cleanOrphanDerivationsMenuItem"
-                text: "Limpar referencias orfas"
+                text: "Contar referencias orfas"
                 enabled: root.liveActive && !root.vm.actions.workflows.running
                 onTriggered: root.vm.actions.workflows.cleanOrphanDerivations()
             }
@@ -302,7 +302,7 @@ ApplicationWindow {
             }
             MenuSeparator {}
             MenuItem {
-                text: "Limpar referencias orfas"
+                text: "Contar referencias orfas"
                 enabled: root.liveActive && !root.vm.actions.workflows.running
                 onTriggered: root.vm.actions.workflows.cleanOrphanDerivations()
             }

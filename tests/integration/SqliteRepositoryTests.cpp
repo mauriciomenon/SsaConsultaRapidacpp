@@ -760,21 +760,20 @@ TEST_CASE("sqlite maintenance keeps committed mutation when optional vacuum is c
     REQUIRE(integrity.columnText(0) == "ok");
 }
 
-TEST_CASE("sqlite derivadas port clears orphan derivadas") {
+TEST_CASE("sqlite derivadas port counts orphan derivadas and keeps the SAM column") {
+    // Owner decision 2026-11-11 (A1): replaces "clears orphan derivadas"; derivada_de is never
+    // rewritten.
     const SqliteFixture fixture;
     ssa::infra::sqlite::SqliteDerivadasPort derivadasPort(fixture.path,
                                                           unavailableLegacyConverter());
     ssa::infra::sqlite::SqliteSsaRepository repository(fixture.path);
 
-    REQUIRE(repository.recordBySsaNumber(ssa::domain::SsaNumber{"202500003"}).has_value());
-    REQUIRE(
-        repository.recordBySsaNumber(ssa::domain::SsaNumber{"202500003"})->valueOf("derivada_de") ==
-        "202400001");
-
     const auto result = derivadasPort.cleanOrphanDerivations();
 
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::NoChanges);
+    REQUIRE(result.message == "orphan derivation check completed; 1 records reference an SSA "
+                              "outside the database; database unchanged");
     const auto after = repository.recordBySsaNumber(ssa::domain::SsaNumber{"202500003"});
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
     REQUIRE(after.has_value());
-    REQUIRE(after->valueOf("derivada_de").empty());
+    REQUIRE(after->valueOf("derivada_de") == "202400001");
 }

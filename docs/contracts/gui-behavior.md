@@ -150,6 +150,9 @@
 
 - Orphan cleanup and source import are separate commands and report separate
   outcomes.
+- 2026-11-11 (owner decision A1): the orphan menu item reads "Contar referencias
+  orfas" and only reports the count. The database is unchanged. The `derivada_de`
+  link still opens the parent SSA in SAM.
 - Explicit import accepts CSV, TXT, TSV, XLSX, and XLSM. Legacy XLS requires an
   explicit selection and visible LibreOffice availability preflight.
 - The workflow rejects self-loops, conflicting multiple parents, and missing
