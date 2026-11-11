@@ -54,8 +54,8 @@ jobs:
           name: snyk-code-sarif
           path: snyk-code.sarif
           retention-days: 30
-      - name: Enforce Snyk Code result
+      # Owner decision 2026-11-11: Snyk is advisory (too noisy to gate). A failure stays visible as
+      # a warning annotation and the findings stay in the SARIF artifact.
+      - name: Report Snyk Code result
         if: env.TRUSTED_EVENT == 'true' && env.SNYK_TOKEN != '' && steps.snyk-code.outcome == 'failure'
-        run: |
-          echo "Snyk Code reported findings or a scan failure." >&2
-          exit 1
+        run: echo "::warning::Snyk Code reported findings or a scan failure; see the snyk-code-sarif artifact."
