@@ -354,6 +354,22 @@ namespace {
             QVERIFY(result.message.find("scope") != std::string::npos);
         }
 
+        void port_rejects_a_sector_with_a_trailing_newline_before_starting_process() {
+            // Scan 2026-11-11: "$" also matched before a final newline, so "IEE3\n" passed.
+            QTemporaryDir root;
+            QVERIFY(root.isValid());
+            auto request = validRequest(root);
+            request.executorSectors = {"IEE3\n"};
+            ssa::platform::ScrapReportSamRefreshPort port(
+                QCoreApplication::applicationFilePath().toStdString());
+
+            const auto result = port.fetch(request);
+
+            QCOMPARE(result.status, ssa::ports::WorkflowStatus::Rejected);
+            QCOMPARE(result.message,
+                     std::string{"executor sectors must use uppercase letters and digits"});
+        }
+
         void port_rejects_a_result_at_the_configured_limit_as_potentially_truncated() {
             QTemporaryDir root;
             QVERIFY(root.isValid());

@@ -11,7 +11,8 @@ namespace ssa::platform {
             if (path.isEmpty()) {
                 path = "/";
             }
-            if (path.endsWith("/SSAPublicView.aspx")) {
+            // IIS paths are case-insensitive; a URL copied from the browser may be lowercase.
+            if (path.endsWith("/SSAPublicView.aspx", Qt::CaseInsensitive)) {
                 return path;
             }
             if (!path.endsWith('/')) {

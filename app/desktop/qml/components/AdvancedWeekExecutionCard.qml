@@ -25,6 +25,12 @@ FilterCard {
     color: "transparent"
     border.color: "transparent"
 
+    // A tab switch hands over another week object: drop the old tab's typed drafts.
+    onWeekChanged: {
+        root.rangeStartDraft = root.week.executionWeekStartFilter;
+        root.rangeEndDraft = root.week.executionWeekEndFilter;
+    }
+
     function fieldBorder(valid, control) {
         if (!valid)
             return Theme.danger;

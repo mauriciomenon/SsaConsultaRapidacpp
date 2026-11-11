@@ -357,3 +357,21 @@ TEST_CASE("cli rejects workflow commands combined with export or details") {
     REQUIRE_FALSE(importPort->called);
     REQUIRE_FALSE(QFile::exists(QString::fromStdString(csvPath)));
 }
+
+TEST_CASE("cli refuses browse options and positional arguments next to a workflow command") {
+    // Scan 2026-11-11: "--rescan --search X" and "--rescan <path>" ran the rescan and silently
+    // dropped the narrowing the user typed.
+    auto importPort = std::make_shared<CapturingImportPort>();
+    auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(importPort);
+    const auto controller = controllerWithWorkflow(workflows);
+    const auto databasePath = existingDatabaseArgument();
+
+    REQUIRE(controller.run({"ssa", "--rescan", "--search", "STE", "--db", databasePath.c_str(),
+                            "--docs-dir", "."}) == 1);
+    REQUIRE(controller.run({"ssa", "--incremental-rescan", "--page", "2", "--db",
+                            databasePath.c_str(), "--docs-dir", "."}) == 1);
+    REQUIRE(controller.run({"ssa", "--force-rescan", "C:/intended-docs", "--db",
+                            databasePath.c_str(), "--docs-dir", "."}) == 2);
+
+    REQUIRE_FALSE(importPort->called);
+}

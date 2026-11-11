@@ -149,6 +149,17 @@ namespace {
             return {ssa::ports::WorkflowStatus::Rejected,
                     "workflow commands cannot be combined with --export or --details"};
         }
+        // A browse option never narrows a workflow: "--clean-data --search STE" would clean
+        // everything, so the ambiguous call is refused instead of silently ignoring --search.
+        if (selection.selectedCommand &&
+            std::ranges::any_of(std::array{"search", "columns", "page", "page-size", "sort", "asc",
+                                           "desc", "include-sca-ses-ste"},
+                                [&parser](const char* option) { return parser.isSet(option); })) {
+            return {ssa::ports::WorkflowStatus::Rejected,
+                    "workflow commands cannot be combined with browse options (--search, "
+                    "--columns, --page, --page-size, --sort, --asc, --desc, "
+                    "--include-sca-ses-ste)"};
+        }
         if (!selection.selectedCommand) {
             return {ssa::ports::WorkflowStatus::Rejected, "no workflow command selected"};
         }
