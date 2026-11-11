@@ -20,6 +20,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   com aviso no log (`discarded=N`).
 - Importacao: falha no sync de uma planilha de derivadas agora termina a importacao como falha
   (antes saia como sucesso com aviso) e nao deixa a copia oculta `.ssa-staged...` na entrada.
+- Build Windows: `scripts/build-windows.ps1` (e o incremental em `lazy_scripts`) recusa um
+  segundo build na mesma pasta enquanto o primeiro roda ("Another build is running in ...");
+  dois builds juntos na mesma pasta causaram o LNK1120 de 2026-11-11.
 - Repositorio: `.gitattributes` fixa LF em todo clone; o clone Windows deixa de misturar CRLF e
   LF e os avisos "LF will be replaced by CRLF" somem.
 

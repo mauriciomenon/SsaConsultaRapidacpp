@@ -88,6 +88,29 @@ Compiler and linker drivers:
     return
 }
 
+# One build per folder: a second build of the same folder (another console) stops here instead
+# of linking against libraries the first one is rewriting (LNK1120 on 2026-11-11). The OS drops
+# the lock with the process; a run stopped by Ctrl+C in this console is released by the next run
+# in the same console, which cannot be concurrent with it.
+$buildLockPath = [System.IO.Path]::GetFullPath("$buildDir.lock")
+if ($global:SsaBuildLock -and $global:SsaBuildLock.Name -eq $buildLockPath) {
+    $global:SsaBuildLock.Dispose()
+    $global:SsaBuildLock = $null
+}
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $buildLockPath) | Out-Null
+try {
+    $global:SsaBuildLock = [System.IO.File]::Open($buildLockPath, 'OpenOrCreate', 'ReadWrite', 'None')
+} catch {
+    throw "Another build is running in $buildDir (lock $buildLockPath). Wait for it to finish."
+}
+trap {
+    if ($global:SsaBuildLock) {
+        $global:SsaBuildLock.Dispose()
+        $global:SsaBuildLock = $null
+    }
+    break
+}
+
 if (-not $ReuseBuild -and (Test-Path -LiteralPath $buildDir -PathType Container)) {
     Write-Output "Removing previous Windows build: $buildDir"
     Remove-Item -LiteralPath $buildDir -Recurse -Force
@@ -347,3 +370,5 @@ if ((-not $Target -or $Target -eq "ssa_consulta_rapida") -and
     Write-Output "Windows build evidence: $buildInfoPath"
     $buildInfo | ForEach-Object { Write-Output "  $_" }
 }
+$global:SsaBuildLock.Dispose()
+$global:SsaBuildLock = $null
