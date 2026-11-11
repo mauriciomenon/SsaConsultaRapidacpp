@@ -1,8 +1,9 @@
 name: codeql
 
+# Owner decision 2026-11-11 (option A): code scanning is off for this private repository, so
+# the run is manual or weekly and keeps the SARIF as a run artifact; local CodeQL covers the rest.
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
   schedule:
     - cron: "20 7 * * 1"
 
@@ -15,9 +16,8 @@ permissions:
 jobs:
   analyze:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     permissions:
-      security-events: write
       packages: read
       actions: read
       contents: read
@@ -40,4 +40,11 @@ jobs:
       - name: Build
         run: cmake --build --preset dev
       - uses: github/codeql-action/analyze@411bbbe57033eedfc1a82d68c01345aa96c737d7
-        continue-on-error: true
+        with:
+          upload: never
+          output: codeql-sarif
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: codeql-sarif
+          path: codeql-sarif
+          retention-days: 30
