@@ -93,15 +93,20 @@ Compiler and linker drivers:
 # the lock with the process; a run stopped by Ctrl+C in this console is released by the next run
 # in the same console, which cannot be concurrent with it.
 $buildLockPath = [System.IO.Path]::GetFullPath("$buildDir.lock")
-if ($global:SsaBuildLock -and $global:SsaBuildLock.Name -eq $buildLockPath) {
-    $global:SsaBuildLock.Dispose()
-    $global:SsaBuildLock = $null
-}
-New-Item -ItemType Directory -Force -Path (Split-Path -Parent $buildLockPath) | Out-Null
-try {
-    $global:SsaBuildLock = [System.IO.File]::Open($buildLockPath, 'OpenOrCreate', 'ReadWrite', 'None')
-} catch {
-    throw "Another build is running in $buildDir (lock $buildLockPath). Wait for it to finish."
+# package-windows.ps1 holds this folder's lock for its whole run and calls this script in the same
+# process: reuse it instead of fighting for it.
+$lockHeldByPackage = $global:SsaPackageBuildLock -and $global:SsaPackageBuildLock.Name -eq $buildLockPath
+if (-not $lockHeldByPackage) {
+    if ($global:SsaBuildLock -and $global:SsaBuildLock.Name -eq $buildLockPath) {
+        $global:SsaBuildLock.Dispose()
+        $global:SsaBuildLock = $null
+    }
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $buildLockPath) | Out-Null
+    try {
+        $global:SsaBuildLock = [System.IO.File]::Open($buildLockPath, 'OpenOrCreate', 'ReadWrite', 'None')
+    } catch {
+        throw "Another build is running in $buildDir (lock $buildLockPath). Wait for it to finish."
+    }
 }
 trap {
     if ($global:SsaBuildLock) {
@@ -383,5 +388,7 @@ if ((-not $Target -or $Target -eq "ssa_consulta_rapida") -and
     Write-Output "Windows build evidence: $buildInfoPath"
     $buildInfo | ForEach-Object { Write-Output "  $_" }
 }
-$global:SsaBuildLock.Dispose()
-$global:SsaBuildLock = $null
+if ($global:SsaBuildLock) {
+    $global:SsaBuildLock.Dispose()
+    $global:SsaBuildLock = $null
+}

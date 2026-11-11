@@ -182,6 +182,32 @@ exit /b 0
         (Test-Path -LiteralPath $script:configureMarker -PathType Leaf) | Should -Be $Configured
     }
 
+    It "reuses the lock a package holds and leaves it held for the package" {
+        # Build review 2026-11-11 (A2): the package must own its build folder from build to cleanup.
+        $lockPath = [System.IO.Path]::GetFullPath("$script:buildDir.lock")
+        $global:SsaPackageBuildLock = [System.IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None')
+        try {
+            & $script:lazyBuildScript -ProjectRoot $script:repoRoot
+
+            $global:SsaPackageBuildLock.CanWrite | Should -BeTrue
+        }
+        finally {
+            $global:SsaPackageBuildLock.Dispose()
+            $global:SsaPackageBuildLock = $null
+        }
+    }
+
+    It "refuses to build a folder whose lock another process holds" {
+        $lockPath = [System.IO.Path]::GetFullPath("$script:buildDir.lock")
+        $held = [System.IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None')
+        try {
+            { & $script:lazyBuildScript -ProjectRoot $script:repoRoot } | Should -Throw "Another build is running*"
+        }
+        finally {
+            $held.Dispose()
+        }
+    }
+
     It "configures LLVM with clang-cl and lld-link outside the MSVC cache" {
         $windowsBuildDir = $script:buildDir.Replace('\', '/')
         New-Item -ItemType Directory -Path (Join-Path $script:buildDir "CMakeFiles") -Force | Out-Null
