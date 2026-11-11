@@ -37,6 +37,11 @@ done
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "${script_dir}/.." && pwd)"
+# P114: the host preflight (AGENTS.md) runs before anything is removed.
+# shellcheck source=scripts/lib/native_host_guard.sh
+source "${script_dir}/lib/native_host_guard.sh"
+ssa_native_guard_repo "${repo_root}" || exit 1
+ssa_native_guard_tools rm || exit 1
 
 cd "${repo_root}"
 build_root="${repo_root}/build"

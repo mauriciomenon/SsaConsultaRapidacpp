@@ -86,11 +86,24 @@ package_publish_final_artifact() {
   rm -rf "${staged_path}"
   if [[ -d "${source_path}" ]]; then
     cp -R "${source_path}" "${staged_path}"
-    rm -rf "${latest_path}"
+    # P114: the previous directory is set aside, not deleted, until the new one is in place.
+    local prior_path="${final_root}/.${latest_name}.$$.prior"
+    rm -rf "${prior_path}"
+    if [[ -e "${latest_path}" ]]; then
+      mv "${latest_path}" "${prior_path}"
+    fi
+    if ! mv "${staged_path}" "${latest_path}"; then
+      if [[ -e "${prior_path}" ]]; then
+        mv "${prior_path}" "${latest_path}"
+      fi
+      printf 'Failed to publish %s; previous artifact restored\n' "${latest_path}" >&2
+      return 1
+    fi
+    rm -rf "${prior_path}"
   else
     cp -p "${source_path}" "${staged_path}"
+    mv -f "${staged_path}" "${latest_path}"
   fi
-  mv -f "${staged_path}" "${latest_path}"
 
   if [[ "${tagged_release}" == "true" ]]; then
     if [[ -e "${versioned_path}" || -L "${versioned_path}" ]]; then
@@ -488,8 +501,10 @@ package_copy_runtime_libraries() {
   local -A copied=()
   local -A scanned=()
 
+  # P114: every caller packages for Linux; without ldd the bundle would miss its libraries.
   if ! command -v ldd >/dev/null 2>&1; then
-    return 0
+    printf 'ldd not found: cannot collect the runtime libraries of %s\n' "${binary}" >&2
+    return 1
   fi
 
   while ((cursor < ${#pending[@]})); do
