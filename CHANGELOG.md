@@ -28,6 +28,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Busca geral: o texto digitado se aplica sozinho 2 s depois da ultima tecla; Enter e o botao
   continuam aplicando na hora. Antes, mudar de pagina ou ordenar com texto digitado e nao
   aplicado buscava algo que a tabela nao mostrava.
+- Build Windows: o build limpo confere o CMake (3.25+) e o Qt que vai usar antes de apagar a pasta
+  anterior; se faltar algo, a pasta fica intacta. O pacote grava CMake e Ninja que geraram a pasta
+  de build (antes vinham do PATH; esta maquina tem tres CMakes e dois Ninjas) e falha se qualquer
+  versao do `release.json` sair vazia. Os testes do pacote (`PackageWindows.Tests.ps1`) voltaram a
+  passar e rodam no CI em Windows PowerShell 5.1.
 - Build Windows: `-QtDir` aceita um Qt 6 mais novo que a familia preferida (ex. 6.12) como escolha
   explicita, com aviso; a descoberta automatica continua so na familia de `tools/qt-detect.conf`
   (6.11) e um Qt mais antigo continua recusado. Decisao do dono 2026-11-11.

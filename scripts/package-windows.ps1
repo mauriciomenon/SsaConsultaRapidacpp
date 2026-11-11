@@ -605,8 +605,22 @@ $compilerVersion = if ($compilerVersionLine) {
 } else {
     ""
 }
-$cmakeVersion = ((& cmake --version | Select-Object -First 1) -replace '^cmake version\s+', '').Trim()
-$ninjaVersion = "$(& ninja --version)".Trim()
+# The tools that generated this tree, not whatever comes first in PATH (this machine has three
+# CMakes and two Ninjas). An empty field would be a release record that proves nothing.
+$cmakeVersion = @("MAJOR", "MINOR", "PATCH" | ForEach-Object {
+        Get-CMakeCacheValue -CachePath $cmakeCache -Name "CMAKE_CACHE_$($_)_VERSION" }) -join "."
+$ninjaProgram = Get-CMakeCacheValue -CachePath $cmakeCache -Name "CMAKE_MAKE_PROGRAM"
+$ninjaVersion = if ($ninjaProgram -and (Test-Path -LiteralPath $ninjaProgram -PathType Leaf)) {
+    "$(& $ninjaProgram --version)".Trim()
+} else {
+    ""
+}
+foreach ($field in @(@("compilerVersion", $compilerVersion), @("cmakeVersion", $cmakeVersion),
+        @("ninjaVersion", $ninjaVersion), @("qtVersion", $buildQtVersion))) {
+    if (-not $field[1] -or $field[1] -eq "..") {
+        throw "Cannot read $($field[0]) from the build tree $buildDir; the release record would be incomplete."
+    }
+}
 $taggedRelease = Test-ExactReleaseTag -RepoRoot $repoRoot -Version $version
 Publish-WindowsReleaseSet -StageDir $releaseStage -DistRoot $artifactRoot `
     -Version $version -CommitSha $commitSha -RepoRoot $repoRoot -Platform "windows" `

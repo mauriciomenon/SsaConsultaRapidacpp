@@ -91,19 +91,28 @@ placeholder
         New-Item -ItemType Directory -Path $scriptsDir, $buildDir, (Join-Path $buildDir "SsaConsultaRapida"), $qtBinDir, $nsisDir, $fakeBin, $runtimeDir,
             (Join-Path $repoRoot "data"), (Join-Path $repoRoot "resources"), (Join-Path $repoRoot "third_party/tinted-themes") -Force | Out-Null
         $fakeTool = Join-Path $fakeBin "package-tool.exe"
+        # Owner decision 2026-11-11 (A): the package now checks the deployed Qt6Core.dll version against
+        # the build's Qt, so the fake windeployqt copies this versioned tool as Qt6Core.dll.
         Add-Type -TypeDefinition @'
 using System;
 using System.IO;
+[assembly: System.Reflection.AssemblyFileVersion("6.11.1.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("6.11.1.0")]
 
 public static class PackageTool
 {
     public static int Main(string[] args)
     {
         var tool = Path.GetFileNameWithoutExtension(Environment.GetCommandLineArgs()[0]).ToLowerInvariant();
+        if (tool == "ninja") {
+            Console.WriteLine("1.12.1");
+            return 0;
+        }
         if (tool == "windeployqt") {
             if (args.Length == 0 || args[0] != "--no-compiler-runtime") return 13;
             var executable = args[args.Length - 1];
-            File.WriteAllText(Path.Combine(Path.GetDirectoryName(executable), "Qt6Core.dll"), "qt");
+            File.Copy(System.Reflection.Assembly.GetExecutingAssembly().Location,
+                      Path.Combine(Path.GetDirectoryName(executable), "Qt6Core.dll"), true);
             return 0;
         }
         if (args.Length > 0 && args[0] == "/imports") {
@@ -142,6 +151,25 @@ public static class PackageTool
         Copy-Item -LiteralPath $fakeTool -Destination (Join-Path $qtBinDir "windeployqt.exe")
         Copy-Item -LiteralPath $fakeTool -Destination (Join-Path $fakeBin "tar.exe")
         Copy-Item -LiteralPath $fakeTool -Destination (Join-Path $fakeBin "robocopy.exe")
+        # The package probes the CLI (--check-fts5), builds it under -SkipTests and reads the Qt version.
+        Copy-Item -LiteralPath $fakeTool -Destination (Join-Path $buildDir "ssa_consulta_rapida_cli.exe")
+        Set-Content -LiteralPath (Join-Path $fakeBin "cmake.cmd") -Value "@exit /b 0" -Encoding ASCII
+        # The release record reads compiler, CMake and Ninja versions from the build tree.
+        $fakeNinja = Join-Path $fakeBin "ninja.exe"
+        Copy-Item -LiteralPath $fakeTool -Destination $fakeNinja
+        $addToolVersions = {
+            param([string]$TreeDir)
+            New-Item -ItemType Directory -Path (Join-Path $TreeDir "CMakeFiles/3.30.5") -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $TreeDir "CMakeFiles/3.30.5/CMakeCXXCompiler.cmake") `
+                -Value 'set(CMAKE_CXX_COMPILER_VERSION "19.51.36231.0")'
+            Add-Content -LiteralPath (Join-Path $TreeDir "CMakeCache.txt") -Encoding ASCII -Value @(
+                "CMAKE_CACHE_MAJOR_VERSION:INTERNAL=3", "CMAKE_CACHE_MINOR_VERSION:INTERNAL=30",
+                "CMAKE_CACHE_PATCH_VERSION:INTERNAL=5", "CMAKE_MAKE_PROGRAM:FILEPATH=$($fakeNinja.Replace('\', '/'))")
+        }
+        foreach ($kitCmakeDir in @($qtCmakeDir, (Join-Path $testRoot "Qt/6.11.1/msvc2022_arm64/lib/cmake/Qt6"))) {
+            New-Item -ItemType Directory -Path $kitCmakeDir -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $kitCmakeDir "Qt6ConfigVersionImpl.cmake") -Value 'set(PACKAGE_VERSION "6.11.1")'
+        }
         $dumpbinDir = Join-Path $toolsetRoot "bin/Hostx64/x64"
         New-Item -ItemType Directory -Path $dumpbinDir -Force | Out-Null
         Copy-Item -LiteralPath $fakeTool -Destination (Join-Path $dumpbinDir "dumpbin.exe")
@@ -159,6 +187,7 @@ public static class PackageTool
             "CMAKE_CXX_COMPILER:FILEPATH=$($toolsetRoot.Replace('\', '/'))/bin/Hostx64/x64/cl.exe"
             "CMAKE_LINKER:FILEPATH=$($toolsetRoot.Replace('\', '/'))/bin/Hostx64/x64/link.exe"
         ) | Set-Content -LiteralPath (Join-Path $buildDir "CMakeCache.txt") -Encoding ASCII
+        & $addToolVersions $buildDir
 @'
 param([string]$Arch)
 Set-Content -LiteralPath $env:SSA_TEST_BUILD_ARCH -Value $Arch
@@ -202,12 +231,14 @@ exit /b 0
             Remove-Item Env:VCToolsVersion -ErrorAction SilentlyContinue
             New-Item -ItemType Directory -Path $llvmBuildDir, (Join-Path $llvmBuildDir "SsaConsultaRapida") -Force | Out-Null
             New-Item -ItemType File -Path (Join-Path $llvmBuildDir "ssa_consulta_rapida.exe"), (Join-Path $llvmBuildDir "sqlite3.dll") -Force | Out-Null
+            Copy-Item -LiteralPath $fakeTool -Destination (Join-Path $llvmBuildDir "ssa_consulta_rapida_cli.exe")
             @(
                 "Qt6_DIR:PATH=$($qtCmakeDir.Replace('\', '/'))"
                 "VCToolsInstallDir:PATH=C:/stale/VC/Tools/MSVC/14.52.00000"
                 "CMAKE_CXX_COMPILER:FILEPATH=C:/LLVM/bin/clang-cl.exe"
                 "CMAKE_LINKER:FILEPATH=C:/LLVM/bin/lld-link.exe"
             ) | Set-Content -LiteralPath (Join-Path $llvmBuildDir "CMakeCache.txt") -Encoding ASCII
+            & $addToolVersions $llvmBuildDir
             {
                 & $packageScript -ProjectRoot $repoRoot -Arch amd64 -Toolchain llvm -DistDir (Join-Path $testRoot "llvm-missing-version") -Version "1.2.3" -SkipTests
             } | Should -Throw -ExpectedMessage "*requires VCToolsVersion*"
@@ -216,12 +247,14 @@ exit /b 0
             $env:VCToolsVersion = "14.52.00000"
             New-Item -ItemType Directory -Path $llvmBuildDir, (Join-Path $llvmBuildDir "SsaConsultaRapida") -Force | Out-Null
             New-Item -ItemType File -Path (Join-Path $llvmBuildDir "ssa_consulta_rapida.exe"), (Join-Path $llvmBuildDir "sqlite3.dll") -Force | Out-Null
+            Copy-Item -LiteralPath $fakeTool -Destination (Join-Path $llvmBuildDir "ssa_consulta_rapida_cli.exe")
             @(
                 "Qt6_DIR:PATH=$($qtCmakeDir.Replace('\', '/'))"
                 "VCToolsInstallDir:PATH=C:/stale/VC/Tools/MSVC/14.52.00000"
                 "CMAKE_CXX_COMPILER:FILEPATH=C:/LLVM/bin/clang-cl.exe"
                 "CMAKE_LINKER:FILEPATH=C:/LLVM/bin/lld-link.exe"
             ) | Set-Content -LiteralPath (Join-Path $llvmBuildDir "CMakeCache.txt") -Encoding ASCII
+            & $addToolVersions $llvmBuildDir
             {
                 & $packageScript -ProjectRoot $repoRoot -Arch amd64 -Toolchain llvm -DistDir (Join-Path $testRoot "llvm-mismatch") -Version "1.2.3" -SkipTests
             } | Should -Throw -ExpectedMessage "*VCToolsInstallDir and VCToolsVersion disagree*"
@@ -229,12 +262,14 @@ exit /b 0
             $env:VCToolsVersion = $toolsetVersion
             New-Item -ItemType Directory -Path $llvmBuildDir, (Join-Path $llvmBuildDir "SsaConsultaRapida") -Force | Out-Null
             New-Item -ItemType File -Path (Join-Path $llvmBuildDir "ssa_consulta_rapida.exe"), (Join-Path $llvmBuildDir "sqlite3.dll") -Force | Out-Null
+            Copy-Item -LiteralPath $fakeTool -Destination (Join-Path $llvmBuildDir "ssa_consulta_rapida_cli.exe")
             @(
                 "Qt6_DIR:PATH=$($qtCmakeDir.Replace('\', '/'))"
                 "VCToolsInstallDir:PATH=C:/stale/VC/Tools/MSVC/14.52.00000"
                 "CMAKE_CXX_COMPILER:FILEPATH=C:/LLVM/bin/clang-cl.exe"
                 "CMAKE_LINKER:FILEPATH=C:/LLVM/bin/lld-link.exe"
             ) | Set-Content -LiteralPath (Join-Path $llvmBuildDir "CMakeCache.txt") -Encoding ASCII
+            & $addToolVersions $llvmBuildDir
             $llvmFailure = $null
             try {
                 & $packageScript -ProjectRoot $repoRoot -Arch amd64 -Toolchain llvm -DistDir (Join-Path $testRoot "llvm") -Version "1.2.3" -SkipTests
@@ -253,6 +288,7 @@ exit /b 0
             Copy-Item -LiteralPath $fakeTool -Destination (Join-Path $arm64QtPrefix "bin/windeployqt.exe")
             Copy-Item -LiteralPath $fakeTool -Destination (Join-Path $arm64DumpbinDir "dumpbin.exe")
             New-Item -ItemType File -Path (Join-Path $arm64BuildDir "ssa_consulta_rapida.exe"), (Join-Path $arm64BuildDir "sqlite3.dll") -Force | Out-Null
+            Copy-Item -LiteralPath $fakeTool -Destination (Join-Path $arm64BuildDir "ssa_consulta_rapida_cli.exe")
             foreach ($runtimeFile in @("MSVCP140.dll", "MSVCP140_ATOMIC_WAIT.dll", "VCRUNTIME140.dll", "VCRUNTIME140_1.dll")) {
                 New-Item -ItemType File -Path (Join-Path $arm64RuntimeDir $runtimeFile) -Force | Out-Null
             }
@@ -261,6 +297,7 @@ exit /b 0
                 "CMAKE_CXX_COMPILER:FILEPATH=$($toolsetRoot.Replace('\', '/'))/bin/Hostx64/arm64/cl.exe"
                 "CMAKE_LINKER:FILEPATH=$($toolsetRoot.Replace('\', '/'))/bin/Hostx64/arm64/link.exe"
             ) | Set-Content -LiteralPath (Join-Path $arm64BuildDir "CMakeCache.txt") -Encoding ASCII
+            & $addToolVersions $arm64BuildDir
             $env:SSA_TEST_IMPORT_ARCH = "arm64"
             $arm64Failure = $null
             try {
@@ -317,20 +354,30 @@ exit /b 0
             (Join-Path $repoRoot "data"), (Join-Path $repoRoot "resources"), (Join-Path $repoRoot "third_party/tinted-themes") -Force | Out-Null
         Copy-Item -LiteralPath $env:ComSpec -Destination (Join-Path $nsisDir "makensis.exe")
         $qtDeployMock = Join-Path $fakeBin "windeployqt.exe"
+        # Owner decision 2026-11-11 (A): versioned Qt6Core.dll, a CLI probe that succeeds, a fake cmake for
+        # the -SkipTests CLI build and the Qt version file, so the run reaches the runtime check again.
         Add-Type -TypeDefinition @'
 using System;
 using System.IO;
+[assembly: System.Reflection.AssemblyFileVersion("6.11.1.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("6.11.1.0")]
 
 public static class QtDeployMock
 {
     public static int Main(string[] args)
     {
-        File.WriteAllText(Path.Combine(Path.GetDirectoryName(args[args.Length - 1]), "Qt6Core.dll"), "qt");
+        if (args.Length == 1 && args[0] == "--check-fts5") return 0;
+        File.Copy(System.Reflection.Assembly.GetExecutingAssembly().Location,
+                  Path.Combine(Path.GetDirectoryName(args[args.Length - 1]), "Qt6Core.dll"), true);
         return 0;
     }
 }
 '@ -OutputAssembly $qtDeployMock -OutputType ConsoleApplication
         Copy-Item -LiteralPath $qtDeployMock -Destination (Join-Path $qtBinDir "windeployqt.exe")
+        Copy-Item -LiteralPath $qtDeployMock -Destination (Join-Path $buildDir "ssa_consulta_rapida_cli.exe")
+        Set-Content -LiteralPath (Join-Path $fakeBin "cmake.cmd") -Value "@exit /b 0" -Encoding ASCII
+        New-Item -ItemType Directory -Path $qtCmakeDir -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $qtCmakeDir "Qt6ConfigVersionImpl.cmake") -Value 'set(PACKAGE_VERSION "6.11.1")'
         $env:NSIS_HOME = $nsisDir
         $originalPath = $env:Path
         $env:PATHEXT = [Environment]::GetEnvironmentVariable("PATHEXT", "Machine")

@@ -182,8 +182,8 @@ jobs:
         with:
           arch: x64
       # The Windows build and package scripts are tested here; before 2026-11-11 no gate ran them
-      # and two suites stayed broken for months. PackageWindows.Tests.ps1 needs Windows PowerShell
-      # 5.1 (Add-Type -OutputType) and a fixture repair, so it is not in this list yet.
+      # and two suites stayed broken for months. PackageWindows.Tests.ps1 runs in the next step,
+      # under Windows PowerShell 5.1 (it compiles fake tools with Add-Type -OutputType).
       - name: Script tests (Pester)
         shell: pwsh
         run: |
@@ -198,6 +198,18 @@ jobs:
           Invoke-Pester -Configuration $config
           pwsh -NoProfile -File tests/scripts/EntrypointParity.Tests.ps1
           if ($LASTEXITCODE -ne 0) { throw "EntrypointParity failed with exit code $LASTEXITCODE" }
+      - name: Package script tests (Pester, Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          if (-not (Get-Module -ListAvailable Pester | Where-Object { $_.Version -ge [version]'5.5' })) {
+            Install-Module Pester -MinimumVersion 5.5 -Force -Scope CurrentUser -SkipPublisherCheck
+          }
+          Import-Module Pester -MinimumVersion 5.5 -ErrorAction Stop
+          $config = New-PesterConfiguration
+          $config.Run.Path = 'tests/scripts/PackageWindows.Tests.ps1'
+          $config.Run.Exit = $true
+          $config.Output.Verbosity = 'Detailed'
+          Invoke-Pester -Configuration $config
       - uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730
         with:
           version: ${{ env.QT_VERSION }}
