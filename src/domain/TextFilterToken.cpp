@@ -11,6 +11,13 @@ namespace ssa::domain {
         constexpr char kDifferentPrefix = '!';
         constexpr char kEqualsPrefix = '=';
 
+        constexpr char kEscape = '\\';
+
+        bool escapesNext(const std::string_view text, const std::size_t index) {
+            return text[index] == kEscape && index + 1 < text.size() &&
+                   (text[index + 1] == ',' || text[index + 1] == kEscape);
+        }
+
         std::string_view tokenPrefix(const TextFilterOperator filterOperator) {
             return filterOperator == TextFilterOperator::Different ? "!=" : "=";
         }
@@ -30,7 +37,7 @@ namespace ssa::domain {
             } else if (token.front() == kEqualsPrefix) {
                 token.erase(token.begin());
             }
-            return TextFilterToken{filterOperator, trimWhitespace(token)};
+            return TextFilterToken{filterOperator, unescapeTextFilterValue(trimWhitespace(token))};
         }
 
         std::string serializeToken(const TextFilterToken& token) {
@@ -40,7 +47,12 @@ namespace ssa::domain {
             std::string serialized;
             serialized.reserve(token.value.size() + tokenPrefix(token.filterOperator).size());
             serialized.append(tokenPrefix(token.filterOperator));
-            serialized.append(token.value);
+            for (const char character : token.value) {
+                if (character == ',' || character == kEscape) {
+                    serialized.push_back(kEscape);
+                }
+                serialized.push_back(character);
+            }
             return serialized;
         }
 
@@ -63,6 +75,33 @@ namespace ssa::domain {
         }
 
     } // namespace
+
+    std::vector<std::string_view> splitTextFilterList(const std::string_view expression) {
+        std::vector<std::string_view> parts;
+        std::size_t start = 0;
+        for (std::size_t index = 0; index < expression.size(); ++index) {
+            if (escapesNext(expression, index)) {
+                ++index;
+            } else if (expression[index] == ',') {
+                parts.push_back(expression.substr(start, index - start));
+                start = index + 1;
+            }
+        }
+        parts.push_back(expression.substr(start));
+        return parts;
+    }
+
+    std::string unescapeTextFilterValue(const std::string_view value) {
+        std::string unescaped;
+        unescaped.reserve(value.size());
+        for (std::size_t index = 0; index < value.size(); ++index) {
+            if (escapesNext(value, index)) {
+                ++index;
+            }
+            unescaped.push_back(value[index]);
+        }
+        return unescaped;
+    }
 
     std::optional<TextFilterOperator> textFilterOperatorFromMode(const std::string_view mode) {
         if (mode == "different") {
@@ -99,16 +138,8 @@ namespace ssa::domain {
 
     TextFilterTokenSet parseTextFilterTokens(const std::string_view expression) {
         TextFilterTokenSet tokens;
-        std::size_t start = 0;
-        while (start < expression.size()) {
-            const auto end = expression.find(',', start);
-            const auto part = expression.substr(
-                start, end == std::string_view::npos ? std::string_view::npos : end - start);
+        for (const auto part : splitTextFilterList(expression)) {
             appendOrReplaceByValue(tokens, parseToken(part));
-            if (end == std::string_view::npos) {
-                break;
-            }
-            start = end + 1;
         }
         return tokens;
     }

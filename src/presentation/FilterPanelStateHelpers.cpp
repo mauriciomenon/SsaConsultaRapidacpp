@@ -289,11 +289,9 @@ namespace ssa::presentation::filterpanel {
 
     StatusFilterTerms splitColumnStatusFilter(const std::string_view text) {
         StatusFilterTerms terms;
-        std::size_t start = 0;
-        while (start <= text.size()) {
-            const auto comma = std::min(text.find(',', start), text.size());
-            const auto term = domain::trimWhitespace(text.substr(start, comma - start));
-            start = comma + 1;
+        // Typed terms keep their escapes: they are joined again and parsed by SearchParser.
+        for (const auto part : domain::splitTextFilterList(text)) {
+            const auto term = domain::trimWhitespace(part);
             if (term.empty()) {
                 continue;
             }
@@ -301,9 +299,11 @@ namespace ssa::presentation::filterpanel {
             const auto unprefixed =
                 domain::trimWhitespace(std::string_view{term}.substr(negated ? 1 : 0));
             if (unprefixed.starts_with('=')) {
-                domain::addTextFilterValue(terms.exact, std::string_view{unprefixed}.substr(1),
-                                           negated ? domain::TextFilterOperator::Different
-                                                   : domain::TextFilterOperator::Equals);
+                domain::addTextFilterValue(
+                    terms.exact,
+                    domain::unescapeTextFilterValue(std::string_view{unprefixed}.substr(1)),
+                    negated ? domain::TextFilterOperator::Different
+                            : domain::TextFilterOperator::Equals);
             } else {
                 terms.typed.push_back(term);
             }

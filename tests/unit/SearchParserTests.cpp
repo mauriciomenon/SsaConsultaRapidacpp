@@ -29,3 +29,18 @@ TEST_CASE("search parser negates with leading hyphen like the Python GUI") {
     REQUIRE(expression.requiredTerms[3].text == "-x");
     REQUIRE(expression.requiredTerms[3].negated);
 }
+
+TEST_CASE("search parser keeps an escaped comma inside one term") {
+    // Scan 2026-11-11: "\," is a comma inside a value and "\\" a backslash.
+    const auto expression =
+        ssa::query::SearchParser{}.parse(R"(=LEIVA CASCO\, SEVERIANO,!=A\, B,C:\\x\,y,C:\temp)");
+
+    REQUIRE(expression.requiredTerms.size() == 4);
+    CHECK(expression.requiredTerms[0].text == "LEIVA CASCO, SEVERIANO");
+    CHECK(expression.requiredTerms[0].mode == ssa::domain::MatchMode::Equals);
+    CHECK_FALSE(expression.requiredTerms[0].negated);
+    CHECK(expression.requiredTerms[1].text == "A, B");
+    CHECK(expression.requiredTerms[1].negated);
+    CHECK(expression.requiredTerms[2].text == R"(C:\x,y)");
+    CHECK(expression.requiredTerms[3].text == R"(C:\temp)");
+}

@@ -1,5 +1,6 @@
 #include "query/SearchParser.h"
 
+#include "domain/TextFilterToken.h"
 #include "domain/WhitespaceTrim.h"
 
 namespace ssa::query {
@@ -39,6 +40,7 @@ namespace ssa::query {
                     std::string_view(term.text).substr(0, term.text.size() - 1));
             }
 
+            term.text = domain::unescapeTextFilterValue(term.text);
             return term;
         }
 
@@ -52,21 +54,12 @@ namespace ssa::query {
 
     std::vector<domain::FilterTerm> SearchParser::parseTerms(const std::string_view input) const {
         std::vector<domain::FilterTerm> terms;
-        std::size_t start = 0;
-
-        while (start <= input.size()) {
-            const std::size_t comma = input.find(',', start);
-            const auto end = comma == std::string_view::npos ? input.size() : comma;
-            auto term = parseTerm(input.substr(start, end - start));
+        for (const auto part : domain::splitTextFilterList(input)) {
+            auto term = parseTerm(part);
             if (!term.text.empty()) {
                 terms.push_back(std::move(term));
             }
-            if (comma == std::string_view::npos) {
-                break;
-            }
-            start = comma + 1;
         }
-
         return terms;
     }
 

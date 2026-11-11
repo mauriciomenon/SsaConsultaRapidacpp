@@ -31,6 +31,11 @@ namespace ssa::domain {
         std::unordered_map<std::string, std::size_t> indexByValue;
     };
 
+    // Filter lists separate values with ','. Inside a value "\," is a comma and "\\" a
+    // backslash; any other backslash is literal. Split keeps the escapes, unescape drops them.
+    [[nodiscard]] std::vector<std::string_view> splitTextFilterList(std::string_view expression);
+    [[nodiscard]] std::string unescapeTextFilterValue(std::string_view value);
+
     [[nodiscard]] std::optional<TextFilterOperator>
     textFilterOperatorFromMode(std::string_view mode);
     [[nodiscard]] std::string textFilterOperatorMode(TextFilterOperator filterOperator);
