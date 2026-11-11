@@ -2088,6 +2088,15 @@ Matriz completa de acertos, adicoes, erros e ordem de execucao:
     the warning window` falhava antes (6 snapshots e 18 pontos velhos) e passa depois.
 - 2026-11-11, hook local `.git/hooks/pre-push` (fora do Git) ainda espera Bitbucket. A troca
   para GitHub foi bloqueada pela sessao; comando para o dono rodar no relatorio do dia.
+  Atualizacao: troca aplicada com autorizacao do dono; o hook lista GitLab + GitHub sem aviso.
+- 2026-11-11, actionlint 1.7.12 limpo; zizmor 1.32.0 achou 2 itens reais, corrigidos:
+  `release.yml` restaurava caches de outros runs (Qt `cache: true` nos 3 jobs e `actions/cache`
+  do vcpkg): agora `cache: false` e sem cache do vcpkg (release raro, integridade primeiro); e
+  `sonarcloud-github-action` arquivada trocada pela substituta oficial
+  `SonarSource/sonarqube-scan-action` v8.4.1 (SHA fixado). Restam 3 informativos: 2
+  `template-injection` em `release.yml` sao falso positivo (versao validada por
+  `^v[0-9]+\.[0-9]+\.[0-9]+$` no job `resolve`) e 1 sugestao de trocar
+  `softprops/action-gh-release` por `gh release`.
 
 ## Build e desempenho v0.9.16
 

@@ -72,9 +72,9 @@ jobs:
       - name: Analyze with SonarCloud
         continue-on-error: true
 
-        # You can pin the exact commit or the version.
-        # uses: SonarSource/sonarcloud-github-action@v2.2.0
-        uses: SonarSource/sonarcloud-github-action@4006f663ecaf1f8093e8e4abb9227f6041f52216
+        # sonarcloud-github-action is archived; its official replacement serves SonarQube Cloud
+        # with only the token and the organization.
+        uses: SonarSource/sonarqube-scan-action@e805d875275f728fac1885b413934be6d7c63f65 # v8.4.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         with:
