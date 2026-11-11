@@ -45,6 +45,9 @@ the UI and CLI must be able to show it.
 - `IDerivadasPort`: orphan-reference cleanup exists. Graph/tree reads use the
   repository/query path. Explicit derivadas source import remains a separate
   pending workflow.
+- 2026-11-11 (owner decision A1): `cleanOrphanDerivations` keeps its name but is
+  read-only. It counts rows whose `derivada_de` names an SSA outside the database,
+  returns `NoChanges`, and never rewrites the SAM column.
 - `ISamRefreshPort`: fetches a bounded all-sector REST batch through the local
   `scrap_report` project and discards temporary artifacts. Runtime import stays
   disabled by default until the SAM schema adapter and truncation proof pass

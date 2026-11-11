@@ -392,9 +392,9 @@ namespace ssa::presentation {
             return {tr("Importando derivadas..."), tr("Importacao de derivadas concluida"),
                     tr("Falha ao importar derivadas"), tr("Importacao de derivadas cancelada")};
         case Operation::CleanOrphanDerivations:
-            return {tr("Limpando referencias orfas..."),
-                    tr("Limpeza de referencias orfas concluida"),
-                    tr("Falha ao limpar referencias orfas"), tr("Limpeza cancelada")};
+            return {tr("Contando referencias orfas..."),
+                    tr("Contagem de referencias orfas concluida"),
+                    tr("Falha ao contar referencias orfas"), tr("Contagem cancelada")};
         case Operation::CompactDatabase:
             return {tr("Compactando banco..."), tr("Banco compactado"),
                     tr("Falha ao compactar banco"), tr("Compactacao cancelada")};
