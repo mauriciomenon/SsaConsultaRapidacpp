@@ -8,6 +8,12 @@ Describe "Windows build cache ownership" {
         $script:buildDir = Join-Path $script:repoRoot "build/windows/amd64/msvc/msvc2022_64/dev"
         $script:llvmBuildDir = Join-Path $script:repoRoot "build/windows/amd64/llvm/msvc2022_64/dev"
         $script:fakeBin = Join-Path $testRoot "bin"
+        # Owner decision 2026-11-11 (A): cached Qt prefixes live in TestDrive, so the reuse cases do not
+        # depend on C:\Qt\6.11.1 existing on the machine running the tests (the build now reconfigures
+        # when the cached Qt is gone).
+        $script:fakeQtRoot = (Join-Path $testRoot "Qt").Replace('\', '/')
+        New-Item -ItemType Directory -Path "$script:fakeQtRoot/6.11.1/msvc2022_64/lib/cmake/Qt6",
+            "$script:fakeQtRoot/6.11.1/msvc2022_arm64/lib/cmake/Qt6" -Force | Out-Null
         $script:configureMarker = Join-Path $testRoot "configure-called.txt"
         $script:configureBinaryMarker = Join-Path $testRoot "configure-binary-dir.txt"
         $script:cmakeLog = Join-Path $testRoot "cmake-called.txt"
@@ -147,7 +153,7 @@ exit /b 0
             "CMAKE_GENERATOR:INTERNAL=Ninja"
             "CMAKE_MAKE_PROGRAM:FILEPATH=C:/Qt/Tools/Ninja/ninja.exe"
             "CMAKE_CXX_COMPILER:FILEPATH=$($script:fakeBin.Replace('\', '/'))/cl.exe"
-            "Qt6_DIR:PATH=C:/Qt/6.11.1/msvc2022_64/lib/cmake/Qt6"
+            "Qt6_DIR:PATH=$script:fakeQtRoot/6.11.1/msvc2022_64/lib/cmake/Qt6"
             "VCPKG_TARGET_TRIPLET:STRING=x64-windows"
         ) | Set-Content -LiteralPath (Join-Path $script:buildDir "CMakeCache.txt") -Encoding ASCII
 
@@ -217,7 +223,7 @@ exit /b 0
             "CMAKE_GENERATOR:INTERNAL=Ninja"
             "CMAKE_MAKE_PROGRAM:FILEPATH=C:/Qt/Tools/Ninja/ninja.exe"
             "CMAKE_CXX_COMPILER:FILEPATH=C:/Program Files/Microsoft Visual Studio/VC/Tools/MSVC/bin/cl.exe"
-            "Qt6_DIR:PATH=C:/Qt/6.11.1/msvc2022_64/lib/cmake/Qt6"
+            "Qt6_DIR:PATH=$script:fakeQtRoot/6.11.1/msvc2022_64/lib/cmake/Qt6"
             "VCPKG_TARGET_TRIPLET:STRING=x64-windows"
         ) | Set-Content -LiteralPath (Join-Path $script:buildDir "CMakeCache.txt") -Encoding ASCII
 
@@ -241,7 +247,7 @@ exit /b 0
             "CMAKE_GENERATOR:INTERNAL=Ninja"
             "CMAKE_MAKE_PROGRAM:FILEPATH=C:/Qt/Tools/Ninja/ninja.exe"
             "CMAKE_CXX_COMPILER:FILEPATH=$($clangCl.Replace('\', '/'))"
-            "Qt6_DIR:PATH=C:/Qt/6.11.1/msvc2022_64/lib/cmake/Qt6"
+            "Qt6_DIR:PATH=$script:fakeQtRoot/6.11.1/msvc2022_64/lib/cmake/Qt6"
             "VCPKG_TARGET_TRIPLET:STRING=x64-windows"
         ) | Set-Content -LiteralPath (Join-Path $script:llvmBuildDir "CMakeCache.txt") -Encoding ASCII
 
@@ -260,7 +266,7 @@ exit /b 0
             "CMAKE_GENERATOR:INTERNAL=Ninja"
             "CMAKE_MAKE_PROGRAM:FILEPATH=C:/Qt/Tools/Ninja/ninja.exe"
             "CMAKE_CXX_COMPILER:FILEPATH=$($clangCl.Replace('\', '/'))"
-            "Qt6_DIR:PATH=C:/Qt/6.11.1/msvc2022_64/lib/cmake/Qt6"
+            "Qt6_DIR:PATH=$script:fakeQtRoot/6.11.1/msvc2022_64/lib/cmake/Qt6"
             "VCPKG_TARGET_TRIPLET:STRING=x64-windows"
         ) | Set-Content -LiteralPath (Join-Path $script:llvmBuildDir "CMakeCache.txt") -Encoding ASCII
 
@@ -313,7 +319,7 @@ exit /b 23
             "CMAKE_CACHEFILE_DIR:INTERNAL=$windowsBuildDir"
             "CMAKE_GENERATOR:INTERNAL=Ninja"
             "CMAKE_MAKE_PROGRAM:FILEPATH=C:/Qt/Tools/Ninja/ninja.exe"
-            "Qt6_DIR:PATH=C:/Qt/6.11.1/msvc2022_arm64/lib/cmake/Qt6"
+            "Qt6_DIR:PATH=$script:fakeQtRoot/6.11.1/msvc2022_arm64/lib/cmake/Qt6"
             "VCPKG_TARGET_TRIPLET:STRING=x64-windows"
         ) | Set-Content -LiteralPath (Join-Path $armBuildDir "CMakeCache.txt") -Encoding ASCII
 
