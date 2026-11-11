@@ -14,6 +14,11 @@ $entrypoints = @(
 )
 
 New-Item -ItemType Directory -Path $probeDir -Force | Out-Null
+# Owner decision 2026-11-11 (A): since the native host guard (7acd433) the smoke entry point refused
+# the temporary probe root before reaching the checks below; allow exactly that root, as the other
+# script tests do.
+$originalGuardTestRoot = $env:SSA_NATIVE_GUARD_TEST_ROOT
+$env:SSA_NATIVE_GUARD_TEST_ROOT = $probeDir
 try {
     Push-Location $probeDir
     try {
@@ -96,6 +101,7 @@ try {
     }
 }
 finally {
+    $env:SSA_NATIVE_GUARD_TEST_ROOT = $originalGuardTestRoot
     Remove-Item -LiteralPath $probeDir -Recurse -Force
 }
 
