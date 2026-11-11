@@ -43,7 +43,7 @@ function Invoke-WindowsSmoke {
     }
     & $buildScript @buildParams
 
-    & ctest --test-dir $layout.BuildDir --output-on-failure
+    & ctest --test-dir $layout.BuildDir --output-on-failure --no-tests=error
     if ($LASTEXITCODE -ne 0) {
         throw "Windows tests failed with exit code $LASTEXITCODE."
     }

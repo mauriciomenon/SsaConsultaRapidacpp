@@ -78,10 +78,12 @@ function Resolve-WindowsBuildLayout {
     }
     $qtKit = if ($explicitQtKit) { $explicitQtKit } else { $toolchainKit }
 
-    if ($Preset -notmatch '^[A-Za-z0-9_.-]+$') {
+    # Both names become folder names that the build script deletes: "." and ".." would point at a
+    # parent folder, so a name starts with a letter or digit.
+    if ($Preset -notmatch '^[A-Za-z0-9][A-Za-z0-9_.-]*$') {
         throw "Invalid CMake preset name: $Preset"
     }
-    if ($qtKit -notmatch '^[A-Za-z0-9_.-]+$') {
+    if ($qtKit -notmatch '^[A-Za-z0-9][A-Za-z0-9_.-]*$') {
         throw "Invalid Qt kit name: $qtKit"
     }
     $qtKitIsArm64 = $qtKit -match '(?i)(^|_)arm64($|_)'

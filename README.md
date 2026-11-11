@@ -216,7 +216,8 @@ Se o SQLite estiver em outro prefixo:
 
 ## Requisitos
 
-- CMake 3.24+
+- CMake 3.24+ (ate 2026-11-10); CMake 3.25+ desde 2026-11-11, porque `CMakePresets.json` usa o
+  schema 6
 - Ninja
 - Qt 6.6+ com Core, Gui, Qml, Quick, QuickControls2, Sql e Test
 - SQLite3
