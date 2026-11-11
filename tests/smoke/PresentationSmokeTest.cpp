@@ -344,8 +344,8 @@ namespace {
         }
 
         void tests_load_the_qt_they_were_built_with() {
-            // Build review 2026-11-11: tests built with Qt 6.11.3 loaded the 6.11.1 DLLs found first
-            // in the machine PATH, so they validated a Qt the package never ships.
+            // Build review 2026-11-11: tests built with Qt 6.11.3 loaded the 6.11.1 DLLs found
+            // first in the machine PATH, so they validated a Qt the package never ships.
             QCOMPARE(QString::fromLatin1(qVersion()), QStringLiteral(QT_VERSION_STR));
         }
 
