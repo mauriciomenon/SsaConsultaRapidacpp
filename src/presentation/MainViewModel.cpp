@@ -211,6 +211,10 @@ namespace ssa::presentation {
         return hasDatabase_;
     }
 
+    QString MainViewModel::startupNotice() const {
+        return preferences_.loadNotice();
+    }
+
     ActivityAnalyticsViewModel* MainViewModel::analytics() {
         return analytics_.get();
     }

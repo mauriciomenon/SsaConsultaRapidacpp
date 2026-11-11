@@ -15,6 +15,8 @@
 #include <QTemporaryDir>
 
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <stop_token>
 #include <string>
 #include <system_error>
@@ -522,6 +524,37 @@ TEST_CASE("json preferences store migrates only legacy default table widths") {
     REQUIRE(loaded.columnWidths.at("responsavel_execucao") == 250);
     REQUIRE(loaded.columnWidths.at("semana_programada") == 86);
     REQUIRE(loaded.columnWidths.at("semana_executada") == 86);
+}
+
+TEST_CASE("P114 json preferences store sets an unreadable file aside and then loads defaults") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+    REQUIRE_FALSE(store.setAsideUnreadable().has_value());
+    const QByteArray broken{"{\"schema_version\": 14, \"theme\": "};
+    {
+        std::ofstream output(path, std::ios::binary);
+        output.write(broken.constData(), broken.size());
+    }
+    REQUIRE_THROWS(store.load());
+
+    const auto setAside = store.setAsideUnreadable();
+
+    REQUIRE(setAside.has_value());
+    CHECK(setAside->original == path);
+    CHECK(setAside->keptAs.filename().string().starts_with("prefs.json.invalido-"));
+    CHECK_FALSE(std::filesystem::exists(path));
+    std::ifstream kept(setAside->keptAs, std::ios::binary);
+    const std::string keptBytes{std::istreambuf_iterator<char>{kept}, {}};
+    CHECK(keptBytes == broken.toStdString());
+    CHECK(store.load().visibleColumns == ssa::domain::ColumnCatalog::defaultVisibleKeys());
+
+    // A file from a newer version is not unreadable: it stays where it is.
+    writeObject(path, QJsonObject{{"schema_version", 999}});
+    REQUIRE_THROWS(store.load());
+    CHECK_FALSE(store.setAsideUnreadable().has_value());
+    CHECK(std::filesystem::exists(path));
 }
 
 TEST_CASE("P114 json preferences drop impossible column widths and keep small ones") {

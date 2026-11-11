@@ -220,7 +220,8 @@ namespace ssa::app::cli {
         }
         if (parser.isSet("help")) {
             std::cout << parser.helpText().toStdString();
-            return 0;
+            // P114: like --version, a help text that could not be written is a failure.
+            return outputExitCode();
         }
         if (parser.isSet("version")) {
             std::cout << QCoreApplication::applicationName().toStdString() << ' '

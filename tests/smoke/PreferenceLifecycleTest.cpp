@@ -19,6 +19,8 @@
 #include <filesystem>
 #include <memory>
 #include <mutex>
+#include <optional>
+#include <stdexcept>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -134,10 +136,66 @@ namespace {
         mutable bool releaseFirstSave_ = false;
     };
 
+    // P114: the first load fails until the file is set aside, like a corrupt preferences.json.
+    class UnreadablePreferencesStore final : public ssa::ports::IUserPreferencesStore {
+      public:
+        explicit UnreadablePreferencesStore(const bool canSetAside) : canSetAside_(canSetAside) {}
+
+        ssa::ports::UserPreferencesSnapshot load(std::stop_token = {}) const override {
+            if (!setAside_) {
+                throw std::runtime_error("invalid preferences json");
+            }
+            ssa::ports::UserPreferencesSnapshot defaults;
+            defaults.density = "defaults";
+            return defaults;
+        }
+
+        void save(const ssa::ports::UserPreferencesSnapshot&, std::stop_token = {}) const override {
+        }
+
+        [[nodiscard]] std::optional<ssa::ports::SetAsidePreferencesFile>
+        setAsideUnreadable() const override {
+            if (!canSetAside_) {
+                return std::nullopt;
+            }
+            setAside_ = true;
+            return ssa::ports::SetAsidePreferencesFile{"cfg/preferences.json",
+                                                       "cfg/preferences.json.invalido-1"};
+        }
+
+      private:
+        bool canSetAside_;
+        mutable bool setAside_ = false;
+    };
+
     class PreferenceLifecycleTest final : public QObject {
         Q_OBJECT
 
       private slots:
+        void unreadable_preferences_open_with_defaults_and_a_notice() {
+            ssa::presentation::UserPreferencesCoordinator coordinator(
+                std::make_shared<UnreadablePreferencesStore>(true));
+            QTest::ignoreMessage(QtWarningMsg,
+                                 QRegularExpression("Preferences unreadable, defaults used:.*"));
+
+            const auto snapshot = coordinator.loadInitial();
+
+            QCOMPARE(QString::fromStdString(snapshot.density), QStringLiteral("defaults"));
+            const auto notice = coordinator.loadNotice();
+            QVERIFY(notice.contains(QStringLiteral("invalid preferences json")));
+            QVERIFY(notice.contains(QStringLiteral("preferences.json")));
+            QVERIFY(notice.contains(QStringLiteral("preferences.json.invalido-1")));
+        }
+
+        void unreadable_preferences_that_cannot_be_set_aside_keep_the_startup_failure() {
+            ssa::presentation::UserPreferencesCoordinator coordinator(
+                std::make_shared<UnreadablePreferencesStore>(false));
+
+            QVERIFY_THROWS_EXCEPTION(std::runtime_error,
+                                     static_cast<void>(coordinator.loadInitial()));
+            QVERIFY(coordinator.loadNotice().isEmpty());
+        }
+
         void throwing_snapshot_provider_reports_error_and_allows_next_save_data() {
             QTest::addColumn<bool>("standard");
             QTest::newRow("standard") << true;

@@ -6,6 +6,7 @@
 #include "qt/FilesystemPath.h"
 
 #include <QFile>
+#include <QFileInfo>
 #include <QTemporaryFile>
 
 #include <algorithm>
@@ -262,7 +263,12 @@ namespace ssa::infra::exporting {
             }
             output.close();
             if (!output.rename(outputPath)) {
-                return failed("export output file was created by another operation");
+                // P114: an antivirus lock or a denied folder is not "another operation".
+                if (QFileInfo::exists(outputPath)) {
+                    return failed("export output file was created by another operation");
+                }
+                return failed("failed to move export output file into place: " +
+                              output.errorString().toStdString());
             }
             output.setAutoRemove(false);
             return result;

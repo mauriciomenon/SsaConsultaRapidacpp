@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import SsaConsultaRapida
 
@@ -360,11 +361,22 @@ ApplicationWindow {
         value: root.width
     }
 
+    // P114: unreadable preferences were set aside and the defaults are in use.
+    MessageDialog {
+        id: startupNoticeDialog
+        objectName: "startupNoticeDialog"
+        title: "Preferencias restauradas para o padrao"
+        text: root.vm.startupNotice
+        buttons: MessageDialog.Ok
+    }
+
     Component.onCompleted: {
         if (!root.vm.hasDatabase)
             dataSetupWizard.openForced();
         else
             root.activeBrowse.load();
+        if (root.vm.startupNotice !== "")
+            startupNoticeDialog.open();
     }
 
     ColumnLayout {

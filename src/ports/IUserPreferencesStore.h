@@ -4,7 +4,9 @@
 #include "ports/UserPreferenceDefaults.h"
 
 #include <cstddef>
+#include <filesystem>
 #include <map>
+#include <optional>
 #include <stop_token>
 #include <string>
 #include <vector>
@@ -87,6 +89,12 @@ namespace ssa::ports {
         bool sortAscending{false};
     };
 
+    // An unreadable preferences file moved out of the way (P114, owner decision 2026-11-10).
+    struct SetAsidePreferencesFile {
+        std::filesystem::path original;
+        std::filesystem::path keptAs;
+    };
+
     class IUserPreferencesStore {
       public:
         virtual ~IUserPreferencesStore() = default;
@@ -95,6 +103,12 @@ namespace ssa::ports {
         load(std::stop_token stopToken = {}) const = 0;
         virtual void save(const UserPreferencesSnapshot& snapshot,
                           std::stop_token stopToken = {}) const = 0;
+        // Moves a file that load() rejected aside, so the defaults saved later never overwrite
+        // it. Throws when the move fails; nullopt when there is no file to move or the file
+        // belongs to a newer version (it is kept and the caller keeps the failure).
+        [[nodiscard]] virtual std::optional<SetAsidePreferencesFile> setAsideUnreadable() const {
+            return std::nullopt;
+        }
     };
 
 } // namespace ssa::ports

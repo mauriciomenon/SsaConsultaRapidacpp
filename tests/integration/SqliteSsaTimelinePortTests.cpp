@@ -3,6 +3,7 @@
 #include "qt/FilesystemPath.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <QTemporaryDir>
 
@@ -54,6 +55,24 @@ TEST_CASE("P102 sqlite timeline port reads the observations of one SSA") {
     CHECK(event.fields.at("desde") == "09/07/2026 11:07:52");
     CHECK(event.fields.at("total") == "3");
     CHECK(event.observedAt == "2026-07-10T14:09:00");
+}
+
+TEST_CASE("P114 sqlite timeline port reports a corrupt event payload instead of an empty event") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = ssa::qt::toFileSystemPath(directory.path()) / "ssas.db";
+    execute(path, "CREATE TABLE ssa_event_records (numero_ssa TEXT, record_type TEXT, "
+                  "record_order INTEGER, record_label TEXT, payload_json TEXT, "
+                  "data_planilha TEXT, data_arquivo_origem TEXT);");
+    const ssa::infra::sqlite::SqliteSsaTimelinePort port(path);
+
+    for (const auto* payload : {"'{\"desde\":'", "'[1,2]'"}) {
+        execute(path, std::string{"DELETE FROM ssa_event_records; INSERT INTO ssa_event_records "
+                                  "VALUES ('202505410', 'parciais', 1, 'Parcial #1', "} +
+                          payload + ", NULL, NULL);");
+        CHECK_THROWS_WITH(port.timeline("202505410", {}),
+                          "invalid payload_json in ssa_event_records for SSA 202505410");
+    }
 }
 
 TEST_CASE("P102 sqlite timeline port returns nothing for a database never imported") {

@@ -1,5 +1,7 @@
 #include "presentation/UserPreferencesCoordinator.h"
 
+#include "qt/FilesystemPath.h"
+
 #include <QDebug>
 #include <QThread>
 #include <QtConcurrentRun>
@@ -67,11 +69,34 @@ namespace ssa::presentation {
         startSave(std::move(snapshot), true);
     }
 
-    ports::UserPreferencesSnapshot UserPreferencesCoordinator::loadInitial() const {
+    ports::UserPreferencesSnapshot UserPreferencesCoordinator::loadInitial() {
         if (!preferencesStore_) {
             return {};
         }
-        return preferencesStore_->load();
+        try {
+            return preferencesStore_->load();
+        } catch (const std::exception& error) {
+            // P114 (owner decision 2026-11-10): open with the defaults and say so on screen.
+            // The bad file is moved aside first, so the next save cannot overwrite it; a store
+            // that cannot move it keeps the startup failure.
+            const auto setAside = preferencesStore_->setAsideUnreadable();
+            if (!setAside) {
+                throw;
+            }
+            loadNotice_ =
+                QStringLiteral("As preferencias nao puderam ser lidas e o aplicativo abriu com as "
+                               "configuracoes padrao.\n\nArquivo: %1\nMotivo: %2\n\nO arquivo "
+                               "original foi guardado em:\n%3")
+                    .arg(qt::toQString(setAside->original), QString::fromUtf8(error.what()),
+                         qt::toQString(setAside->keptAs));
+            qWarning().noquote() << "Preferences unreadable, defaults used:" << error.what()
+                                 << "kept as" << qt::toQString(setAside->keptAs);
+            return preferencesStore_->load();
+        }
+    }
+
+    QString UserPreferencesCoordinator::loadNotice() const {
+        return loadNotice_;
     }
 
     bool UserPreferencesCoordinator::running() const {
