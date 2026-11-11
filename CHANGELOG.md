@@ -20,6 +20,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   com aviso no log (`discarded=N`).
 - Importacao: falha no sync de uma planilha de derivadas agora termina a importacao como falha
   (antes saia como sucesso com aviso) e nao deixa a copia oculta `.ssa-staged...` na entrada.
+- Linha do tempo: "Cancelar tudo" para a consulta da aba Linha do tempo, e fechar o app espera
+  ela terminar em vez de travar a saida depois de anunciar que estava pronto.
+- Busca geral: o texto digitado se aplica sozinho 2 s depois da ultima tecla; Enter e o botao
+  continuam aplicando na hora. Antes, mudar de pagina ou ordenar com texto digitado e nao
+  aplicado buscava algo que a tabela nao mostrava.
 - Build Windows: `scripts/build-windows.ps1` (e o incremental em `lazy_scripts`) recusa um
   segundo build na mesma pasta enquanto o primeiro roda ("Another build is running in ...");
   dois builds juntos na mesma pasta causaram o LNK1120 de 2026-11-11.

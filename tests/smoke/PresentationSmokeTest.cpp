@@ -246,6 +246,35 @@ namespace {
         }
     };
 
+    // Holds the query until the test releases it, and keeps the stop token it was given.
+    class HeldTimelinePort final : public ssa::ports::ISsaTimelinePort {
+      public:
+        [[nodiscard]] ssa::ports::SsaTimelineData timeline(const std::string&,
+                                                           std::stop_token token) const override {
+            {
+                const std::scoped_lock lock(mutex_);
+                token_ = token;
+            }
+            started.store(true);
+            while (!released.load()) {
+                std::this_thread::sleep_for(std::chrono::milliseconds{5});
+            }
+            return {};
+        }
+
+        [[nodiscard]] bool stopRequested() const {
+            const std::scoped_lock lock(mutex_);
+            return token_.stop_requested();
+        }
+
+        mutable std::atomic_bool started{false};
+        std::atomic_bool released{false};
+
+      private:
+        mutable std::mutex mutex_;
+        mutable std::stop_token token_;
+    };
+
     class PresentationSmokeTest final : public QObject {
         Q_OBJECT
 
@@ -287,6 +316,31 @@ namespace {
             QVERIFY(model.ssaNumber().isEmpty());
             QVERIFY(model.entries().isEmpty());
             QVERIFY(!model.loading());
+        }
+
+        void cancel_all_and_shutdown_stop_and_wait_for_a_running_timeline() {
+            // Scan 2026-11-11 (Codex), owner decision E2: the timeline follows the standard
+            // path, so Cancel All stops it and shutdown waits for it instead of stalling later.
+            auto port = std::make_shared<HeldTimelinePort>();
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::presentation::MainViewModel model(
+                service, std::make_shared<FakeCommands>(), nullptr, nullptr, nullptr, nullptr,
+                nullptr, nullptr, nullptr, nullptr, nullptr, {}, true, nullptr, port);
+            const auto releaseOnExit = qScopeGuard([&port] { port->released.store(true); });
+
+            model.timeline()->load(QStringLiteral("202505410"));
+            QTRY_VERIFY_WITH_TIMEOUT(port->started.load(), 2000);
+            model.requestCancelAll();
+            QVERIFY(port->stopRequested());
+            QVERIFY(!model.timeline()->loading());
+
+            model.requestShutdown();
+            QTest::qWait(200);
+            QVERIFY(!model.shutdownReady());
+            port->released.store(true);
+            QTRY_VERIFY_WITH_TIMEOUT(model.shutdownReady(), 3000);
+            QVERIFY(model.timeline()->entries().isEmpty());
         }
 
         void date_text_formatter_keeps_only_day_month_year() {

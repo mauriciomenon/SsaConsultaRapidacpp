@@ -32,12 +32,18 @@ namespace ssa::presentation {
         [[nodiscard]] QString ssaNumber() const;
 
         Q_INVOKABLE void load(const QString& ssaNumber);
+        // Cancel All and shutdown: stops the query; its late result is never published.
+        void cancel();
+        // The worker is still running, even after cancel (shutdown waits for it).
+        [[nodiscard]] bool running() const;
 
         // Display rows of one SSA (kind, when, title, detail, seen), oldest first.
         [[nodiscard]] static QVariantList displayRows(const ports::SsaTimelineData& data);
 
       signals:
         void changed();
+        // The worker finished (published or not); MainViewModel rechecks its activity.
+        void runningChanged();
 
       private:
         struct Loaded {
