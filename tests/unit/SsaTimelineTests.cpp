@@ -95,6 +95,16 @@ TEST_CASE("P102 timeline turns snapshots into situation bands and keeps a return
     CHECK(timeline[2].when == "2026-08-03T09:00:00");
 }
 
+TEST_CASE("timeline keeps one band when SAM changes only the letter case of a status") {
+    // Scan 2026-11-11: "ste" then "STE" showed a false change of state.
+    const auto timeline = ssa::domain::buildSsaTimeline(
+        {{"2026-07-27 09:00:00", "ste"}, {"2026-07-28 09:00:00", "STE"}}, {});
+
+    REQUIRE(timeline.size() == 1);
+    CHECK(timeline[0].situacao == "ste");
+    CHECK(timeline[0].lastSeen == "2026-07-28T09:00:00");
+}
+
 TEST_CASE("P102 timeline orders several partial executions and situations by time") {
     const auto timeline = ssa::domain::buildSsaTimeline(
         {{"2026-01-05 08:00:00", "SEE"}},

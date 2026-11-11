@@ -36,6 +36,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Alterado
 
+- CLI: um comando de manutencao ou reescaneamento junto com opcao de busca (`--search`,
+  `--page`, `--sort`, `--columns` e afins) ou com um argumento solto (ex. um caminho sem opcao)
+  agora e recusado; antes a opcao era ignorada em silencio (`--clean-data --search STE` limpava
+  tudo).
 - Menu "Limpar referencias orfas" virou "Contar referencias orfas" (GUI e
   `--clean-orphan-derivations` da CLI): informa quantas SSAs apontam em "Derivada de" para uma
   SSA fora do banco e nao altera mais o banco (a coluna vem do SAM). O link da tabela continua
@@ -69,6 +73,12 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Filtros avancados: as semanas de emissao e execucao digitadas e ainda nao aplicadas numa aba
+  nao passam mais para outra aba (antes, Enter na outra aba aplicava a faixa errada).
+- Linha do tempo: uma situacao que o SAM manda ora em minusculas, ora em maiusculas ("ste" e
+  "STE") fica numa faixa so, sem uma falsa troca de estado.
+- Abrir no SAM: uma `--sam-url` com a pagina em minusculas (`ssapublicview.aspx`) nao ganha mais
+  um segundo `SSAPublicView.aspx` no fim.
 - Importacao: uma "SSA relacionada" invalida guardada como texto (como no Python) fazia todas as
   importacoes seguintes falharem com "Falha ao validar identificadores SSA existentes"; agora o
   valor fica como esta e a importacao segue.

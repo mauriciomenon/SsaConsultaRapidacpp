@@ -88,7 +88,8 @@ namespace ssa::platform {
             if (request.executorSectors.empty()) {
                 return "at least one executor sector is required";
             }
-            static const QRegularExpression sectorPattern{QStringLiteral("^[A-Z0-9]{1,16}$")};
+            // \A and \z: "$" would also accept a final newline ("IEE3\n").
+            static const QRegularExpression sectorPattern{QStringLiteral("\\A[A-Z0-9]{1,16}\\z")};
             std::unordered_set<std::string> uniqueSectors;
             for (const auto& sector : request.executorSectors) {
                 if (!sectorPattern.match(QString::fromStdString(sector)).hasMatch()) {

@@ -209,6 +209,13 @@ namespace ssa::app::cli {
             std::cerr << "error: " << parser.errorText().toStdString() << '\n';
             return 2;
         }
+        // The CLI takes no positional argument: "--force-rescan C:\docs" must not rescan the
+        // default folder while the typed path is silently ignored.
+        if (!parser.positionalArguments().isEmpty()) {
+            std::cerr << "error: unexpected argument: "
+                      << parser.positionalArguments().constFirst().toStdString() << '\n';
+            return 2;
+        }
         if (parser.isSet("log-level")) {
             const auto logLevel = parseLogLevel(parser.value("log-level"));
             if (logLevel.exitCode != 0) {

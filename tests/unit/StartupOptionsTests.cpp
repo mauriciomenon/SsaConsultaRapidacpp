@@ -182,6 +182,15 @@ TEST_CASE("P114 SAM URL builder replaces an SSA and language already in the base
         "https://osprd.itaipu/SAM_SMA/SSAPublicView.aspx?x=1&SerialNumber=202600001&language=pt");
 }
 
+TEST_CASE("SAM URL builder keeps a public view page written in another letter case") {
+    // Scan 2026-11-11: a lowercase page name got a second SSAPublicView.aspx appended.
+    const auto url = ssa::platform::SamUrlBuilder::publicSsaUrl(
+        QUrl{"https://osprd.itaipu/SAM_SMA/ssapublicview.aspx"}, "202600001");
+
+    REQUIRE(url.toString() ==
+            "https://osprd.itaipu/SAM_SMA/ssapublicview.aspx?SerialNumber=202600001&language=pt");
+}
+
 TEST_CASE("open path policy rejects paths outside allowed roots") {
     const TemporaryDirectoryPair directories;
     const auto insideFile = directories.root / "child.txt";

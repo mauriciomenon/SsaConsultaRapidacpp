@@ -19,6 +19,7 @@
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
+#include <QQmlExpression>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScopeGuard>
@@ -564,6 +565,66 @@ namespace {
                 QCOMPARE(week->property(startKey).toString(), QStringLiteral("202602"));
                 QCOMPARE(week->property(endKey).toString(), current);
             }
+        }
+
+        void week_cards_reload_drafts_when_the_tab_week_changes() {
+            // Scan 2026-11-11 (Fable and Codex): a typed draft survived a tab switch, and Enter
+            // then wrote the other tab's range into this tab.
+            auto repository = std::make_shared<CountingRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            ssa::presentation::FilterPanelViewModel liveFilters(service);
+            ssa::presentation::FilterPanelViewModel frozenFilters(service);
+            auto* liveWeek = qobject_cast<ssa::presentation::FilterPanelAdvancedViewModel*>(
+                                 liveFilters.advanced())
+                                 ->week();
+            auto* frozenWeek = qobject_cast<ssa::presentation::FilterPanelAdvancedViewModel*>(
+                                   frozenFilters.advanced())
+                                   ->week();
+            QVERIFY(frozenWeek->setProperty("issueWeekStartFilter", QStringLiteral("202640")));
+            QVERIFY(frozenWeek->setProperty("issueWeekEndFilter", QStringLiteral("202642")));
+            QVERIFY(frozenWeek->setProperty("executionWeekStartFilter", QStringLiteral("202641")));
+            QVERIFY(frozenWeek->setProperty("executionWeekEndFilter", QStringLiteral("202643")));
+            QQmlEngine engine;
+            engine.rootContext()->setContextProperty(QStringLiteral("liveWeek"), liveWeek);
+            QQmlComponent component(&engine);
+            component.setData(R"QML(
+                import QtQuick
+                import SsaConsultaRapida
+                Item {
+                    id: harness
+                    property var current: liveWeek
+                    AdvancedWeekEmissionCard {
+                        objectName: "emission"; week: harness.current; cardWidth: 360; cardHeight: 52
+                    }
+                    AdvancedWeekExecutionCard {
+                        objectName: "execution"; week: harness.current; cardWidth: 360; cardHeight: 52
+                    }
+                }
+            )QML",
+                              QUrl(QStringLiteral("inmemory:/WeekCardsTabSwitchHarness.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            std::unique_ptr<QObject> harness(component.create());
+            QVERIFY2(harness != nullptr, qPrintable(component.errorString()));
+            auto* emission = harness->findChild<QObject*>(QStringLiteral("emission"));
+            auto* execution = harness->findChild<QObject*>(QStringLiteral("execution"));
+            QVERIFY(emission != nullptr && execution != nullptr);
+            // A JS assignment, like onTextEdited, replaces the drafts' initial bindings (a
+            // C++ setProperty would keep them and hide the bug).
+            for (auto* card : {emission, execution}) {
+                QQmlExpression typed(qmlContext(card), card,
+                                     QStringLiteral("rangeStartDraft = '202620'; "
+                                                    "rangeEndDraft = '202630'"));
+                typed.evaluate();
+                QVERIFY2(!typed.hasError(), qPrintable(typed.error().toString()));
+            }
+
+            QVERIFY(harness->setProperty("current", QVariant::fromValue<QObject*>(frozenWeek)));
+
+            QCOMPARE(emission->property("rangeStartDraft").toString(), QStringLiteral("202640"));
+            QCOMPARE(emission->property("rangeEndDraft").toString(), QStringLiteral("202642"));
+            QCOMPARE(execution->property("rangeStartDraft").toString(), QStringLiteral("202641"));
+            QCOMPARE(execution->property("rangeEndDraft").toString(), QStringLiteral("202643"));
         }
 
         void distinct_value_error_is_visible_and_retryable_in_qml() {

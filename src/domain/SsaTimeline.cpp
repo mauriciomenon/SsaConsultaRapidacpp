@@ -1,5 +1,7 @@
 #include "domain/SsaTimeline.h"
 
+#include "domain/AsciiText.h"
+
 #include <algorithm>
 #include <array>
 #include <string_view>
@@ -53,7 +55,10 @@ namespace ssa::domain {
             std::ranges::sort(rows, {}, &SsaSituationObservation::observedAt);
             std::vector<SsaTimelineEntry> bands;
             for (const auto& row : rows) {
-                if (!bands.empty() && bands.back().situacao == row.situacao) {
+                // Status codes compare case-insensitively ("ste" == "STE"); the band keeps the
+                // spelling SAM sent first.
+                if (!bands.empty() && std::ranges::equal(bands.back().situacao, row.situacao, {},
+                                                         ascii::toUpper, ascii::toUpper)) {
                     bands.back().lastSeen = row.observedAt;
                     continue;
                 }
