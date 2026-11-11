@@ -414,5 +414,6 @@ TEST_CASE("source snapshot gives back the exact file mtime for the staged copy")
 
     REQUIRE_FALSE(error);
     REQUIRE(snapshot.has_value());
-    REQUIRE(snapshot->fileModificationTime() == expected);
+    // Parenthesized: libc++ file times count in __int128, which Catch2 cannot print (macOS CI).
+    REQUIRE((snapshot->fileModificationTime() == expected));
 }
