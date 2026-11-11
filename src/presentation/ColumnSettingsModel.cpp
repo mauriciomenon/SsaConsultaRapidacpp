@@ -1,5 +1,6 @@
 #include "presentation/ColumnSettingsModel.h"
 
+#include "ports/UserPreferenceDefaults.h"
 #include "presentation/SsaColumnDisplayCatalog.h"
 
 #include <algorithm>
@@ -12,8 +13,8 @@
 
 namespace ssa::presentation {
     namespace {
-        constexpr int kMinColumnWidth = 80;
-        constexpr int kMaxColumnWidth = 2400;
+        using ports::kMaxColumnWidth;
+        using ports::kMinColumnWidth;
 
         [[nodiscard]] std::string toLower(const std::string_view text) {
             return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()))

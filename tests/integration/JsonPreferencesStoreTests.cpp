@@ -524,6 +524,26 @@ TEST_CASE("json preferences store migrates only legacy default table widths") {
     REQUIRE(loaded.columnWidths.at("semana_executada") == 86);
 }
 
+TEST_CASE("P114 json preferences drop impossible column widths and keep small ones") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+    writeObject(path,
+                QJsonObject{{"schema_version", ssa::ports::kCurrentUserPreferencesSchemaVersion},
+                            {"column_widths", QJsonObject{{"numero_ssa", -1},
+                                                          {"situacao", 60},
+                                                          {"descricao_ssa", 99999},
+                                                          {"solicitante", 0}}}});
+
+    const auto loaded = store.load();
+
+    REQUIRE(loaded.columnWidths.at("situacao") == 60);
+    REQUIRE_FALSE(loaded.columnWidths.contains("numero_ssa"));
+    REQUIRE_FALSE(loaded.columnWidths.contains("descricao_ssa"));
+    REQUIRE_FALSE(loaded.columnWidths.contains("solicitante"));
+}
+
 TEST_CASE("json filter preset store saves only filter state") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
