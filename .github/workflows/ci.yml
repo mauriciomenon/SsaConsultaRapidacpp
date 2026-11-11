@@ -191,8 +191,9 @@ jobs:
           $config = New-PesterConfiguration
           $config.Run.Path = @(
             'tests/scripts/WindowsBuildCache.Tests.ps1', 'tests/scripts/WindowsBuildLayout.Tests.ps1',
-            'tests/scripts/QtDetection.Tests.ps1', 'tests/scripts/NativeHostGuard.Tests.ps1',
+            'tests/scripts/QtDetection.Tests.ps1',
             'tests/scripts/MakeClean.Tests.ps1', 'tests/scripts/PublishRelease.Tests.ps1')
+          # NativeHostGuard.Tests.ps1 stays local: it pins the owner's clone path (%USERPROFILE%\gitlab).
           $config.Run.Exit = $true
           $config.Output.Verbosity = 'Detailed'
           Invoke-Pester -Configuration $config
