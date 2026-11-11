@@ -28,6 +28,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Busca geral: o texto digitado se aplica sozinho 2 s depois da ultima tecla; Enter e o botao
   continuam aplicando na hora. Antes, mudar de pagina ou ordenar com texto digitado e nao
   aplicado buscava algo que a tabela nao mostrava.
+- Testes Windows: o ctest roda cada teste com o Qt e o SQLite com que a pasta foi configurada, na
+  frente do PATH; antes os testes compilados com Qt 6.11.3 carregavam o 6.11.1 do PATH da maquina.
+  O pacote nao muda: ele ja leva o proprio Qt ao lado do executavel.
+- Build: miniz e Catch2 compilam dentro de cada pasta de build (antes Debug e Release, amd64 e
+  arm64 gravavam os mesmos .obj e .lib em `.deps-cache`); fontes fixados por commit, nao por tag.
 - Pacote Windows: o `windeployqt` vem do Qt que compilou o build (antes vinha do primeiro do PATH,
   que nesta maquina e o 6.11.1) e o pacote falha se o `Qt6Core.dll` copiado for de outra versao.
   `release.json` passa a gravar `qtVersion`, `cmakeVersion`, `ninjaVersion` e o `compilerVersion`,

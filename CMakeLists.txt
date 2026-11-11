@@ -656,6 +656,17 @@ if(SSA_BUILD_TESTS)
   enable_testing()
   include(CTest)
   include(Catch)
+  if(WIN32)
+    # ctest runs every test with the Qt and SQLite DLLs this tree was configured with, whatever the
+    # shell PATH holds (2026-11-11: tests built with Qt 6.11.3 loaded the 6.11.1 in the machine PATH).
+    file(TO_NATIVE_PATH "${SSA_QT_KIT}/bin" SSA_TEST_QT_BIN)
+    file(TO_NATIVE_PATH "${SSA_SQLITE_PREFIX}/bin" SSA_TEST_SQLITE_BIN)
+    file(WRITE "${CMAKE_BINARY_DIR}/ssa_test_path.cmake"
+         "set(_ssa_test_dll_dirs [==[${SSA_TEST_QT_BIN};${SSA_TEST_SQLITE_BIN}]==])\n"
+         "set(ENV{PATH} \"\${_ssa_test_dll_dirs};\$ENV{PATH}\")\n")
+    set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
+                                           "${CMAKE_BINARY_DIR}/ssa_test_path.cmake")
+  endif()
 
   add_executable(
     ssa_unit_tests
