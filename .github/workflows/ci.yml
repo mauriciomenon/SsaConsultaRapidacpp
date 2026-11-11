@@ -197,8 +197,8 @@ jobs:
           $config.Run.Exit = $true
           $config.Output.Verbosity = 'Detailed'
           Invoke-Pester -Configuration $config
-          pwsh -NoProfile -File tests/scripts/EntrypointParity.Tests.ps1
-          if ($LASTEXITCODE -ne 0) { throw "EntrypointParity failed with exit code $LASTEXITCODE" }
+          # EntrypointParity.Tests.ps1 also stays local: it runs the real entry points, which the native
+          # host guard only allows from the owner's clone.
       - name: Package script tests (Pester, Windows PowerShell 5.1)
         shell: powershell
         run: |
