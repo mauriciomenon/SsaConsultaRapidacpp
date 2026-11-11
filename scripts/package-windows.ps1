@@ -446,6 +446,9 @@ InitPluginsDir
 SetOutPath "`$PLUGINSDIR\app"
 File /r "$artifactDir\*.*"
 `${GetParameters} `$0
+; The app relaunches through this wrapper (database switch, data setup): each instance gets its
+; own extraction, and this wrapper deletes only the one it made.
+System::Call 'Kernel32::SetEnvironmentVariable(t "SSA_PORTABLE_LAUNCHER", t "`$EXEPATH") i'
 ExecWait '"`$PLUGINSDIR\app\ssa_consulta_rapida.exe" `$0' `$1
 SetErrorLevel `$1
 SectionEnd
