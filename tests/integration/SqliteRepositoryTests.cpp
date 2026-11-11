@@ -734,6 +734,44 @@ TEST_CASE("sqlite maintenance stops promptly while locked and remains reusable")
     REQUIRE(repository.count({}) == 0);
 }
 
+TEST_CASE("sqlite reset clears every SSA table and keeps the history only when asked") {
+    // Owner 2026-11-11: the reset is total by default (supersedes P105, which kept derivadas);
+    // --keep-history keeps the previous reset that empties only ssa_table and analytics.
+    const SqliteFixture fixture;
+    executeSql(fixture.path, R"SQL(
+        CREATE TABLE ssa_event_records(numero_ssa TEXT);
+        INSERT INTO ssa_event_records VALUES('202600001');
+        CREATE TABLE ssa_derivada_source(numero_ssa TEXT);
+        INSERT INTO ssa_derivada_source VALUES('202600001');
+        CREATE TABLE ssa_import_link(id INTEGER PRIMARY KEY, generation TEXT NOT NULL);
+        INSERT INTO ssa_import_link VALUES(1, 'g1');
+        CREATE TABLE unrelated_table(value TEXT);
+        INSERT INTO unrelated_table VALUES('kept');
+    )SQL");
+    const auto rows = [&fixture](const char* table) {
+        ssa::infra::sqlite::SqliteConnection connection(fixture.path);
+        ssa::infra::sqlite::SqliteStatement count(connection.handle(),
+                                                  std::string{"SELECT COUNT(*) FROM "} + table);
+        REQUIRE(count.step());
+        return count.columnInt64(0);
+    };
+    ssa::infra::sqlite::SqliteMaintenancePort maintenance(fixture.path);
+
+    const auto kept = maintenance.resetDatabaseKeepingHistory();
+    REQUIRE(kept.status == ssa::ports::WorkflowStatus::Succeeded);
+    CHECK(rows("ssa_table") == 0);
+    CHECK(rows("ssa_event_records") == 1);
+    CHECK(rows("ssa_derivada_source") == 1);
+    CHECK(rows("ssa_import_link") == 1);
+
+    const auto total = maintenance.resetDatabase();
+    REQUIRE(total.status == ssa::ports::WorkflowStatus::Succeeded);
+    CHECK(rows("ssa_event_records") == 0);
+    CHECK(rows("ssa_derivada_source") == 0);
+    CHECK(rows("ssa_import_link") == 0);
+    CHECK(rows("unrelated_table") == 1);
+}
+
 TEST_CASE("sqlite maintenance keeps committed mutation when optional vacuum is canceled") {
     const SqliteFixture fixture;
     executeSql(fixture.path, "INSERT INTO ssa_table(numero_ssa) VALUES('')");

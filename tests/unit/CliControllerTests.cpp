@@ -375,3 +375,47 @@ TEST_CASE("cli refuses browse options and positional arguments next to a workflo
 
     REQUIRE_FALSE(importPort->called);
 }
+
+namespace {
+
+    class RecordingMaintenancePort final : public ssa::ports::IDatabaseMaintenancePort {
+      public:
+        std::vector<std::string> calls;
+
+        ssa::ports::WorkflowResult resetDatabase(std::stop_token = {}) override {
+            return record("reset");
+        }
+        ssa::ports::WorkflowResult resetDatabaseKeepingHistory(std::stop_token = {}) override {
+            return record("reset keeping history");
+        }
+        ssa::ports::WorkflowResult cleanData(std::stop_token = {}) override {
+            return record("clean");
+        }
+        ssa::ports::WorkflowResult vacuumAnalyze(std::stop_token = {}) override {
+            return record("vacuum");
+        }
+
+      private:
+        ssa::ports::WorkflowResult record(std::string call) {
+            calls.push_back(std::move(call));
+            return {ssa::ports::WorkflowStatus::Succeeded, "recorded"};
+        }
+    };
+
+} // namespace
+
+TEST_CASE("cli reset is total and keeps the history only with --keep-history") {
+    auto maintenance = std::make_shared<RecordingMaintenancePort>();
+    auto workflows =
+        std::make_shared<ssa::application::SsaWorkflowService>(nullptr, nullptr, maintenance);
+    const auto controller = controllerWithWorkflow(workflows);
+    const auto databasePath = existingDatabaseArgument();
+
+    REQUIRE(controller.run({"ssa", "--reset-db", "--db", databasePath.c_str()}) == 0);
+    REQUIRE(controller.run({"ssa", "--reset-db", "--keep-history", "--db", databasePath.c_str()}) ==
+            0);
+    REQUIRE(controller.run(
+                {"ssa", "--clean-data", "--keep-history", "--db", databasePath.c_str()}) == 1);
+
+    REQUIRE(maintenance->calls == std::vector<std::string>{"reset", "reset keeping history"});
+}

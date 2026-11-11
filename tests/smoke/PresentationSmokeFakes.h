@@ -389,6 +389,10 @@ namespace ssa::tests::presentation_smoke {
             return {ssa::ports::WorkflowStatus::Succeeded, "reset database requested"};
         }
 
+        ssa::ports::WorkflowResult resetDatabaseKeepingHistory(std::stop_token = {}) override {
+            return {ssa::ports::WorkflowStatus::Succeeded, "reset keeping history requested"};
+        }
+
         ssa::ports::WorkflowResult cleanData(std::stop_token = {}) override {
             return {ssa::ports::WorkflowStatus::Succeeded, "clean data requested"};
         }

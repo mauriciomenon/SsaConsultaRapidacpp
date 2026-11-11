@@ -265,7 +265,11 @@ namespace ssa::ports {
       public:
         virtual ~IDatabaseMaintenancePort() = default;
 
+        // Total: every imported table (SSAs, history, derivadas, import registry) and analytics.
         [[nodiscard]] virtual WorkflowResult resetDatabase(std::stop_token stopToken = {}) = 0;
+        // Only the SSA table and analytics; history and derivadas stay (reset before 2026-11-11).
+        [[nodiscard]] virtual WorkflowResult
+        resetDatabaseKeepingHistory(std::stop_token stopToken = {}) = 0;
         [[nodiscard]] virtual WorkflowResult cleanData(std::stop_token stopToken = {}) = 0;
         [[nodiscard]] virtual WorkflowResult vacuumAnalyze(std::stop_token stopToken = {}) = 0;
     };

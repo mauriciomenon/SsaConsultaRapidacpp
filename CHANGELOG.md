@@ -6,6 +6,18 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Adicionado
 
+- Filtros: um valor com virgula escolhido na lista (ex. "LEIVA CASCO, SEVERIANO", "79 - RISCO
+  IMINENTE, ...") vira um valor so; antes a virgula partia o filtro em dois. Para digitar uma
+  virgula dentro do valor use `\,`; `\\` e uma barra invertida (escrito tambem na Ajuda).
+- Colunas: arrastar pela alca "..." em Configurar colunas e pela borda esquerda do cabecalho da
+  tabela agora muda a ordem; antes o arrasto voltava sem mover nada.
+- CLI `--reset-db` agora apaga tudo o que veio das planilhas: SSAs, historico (eventos, valores
+  de origem, situacoes), derivadas, contagens e o registro da importacao, alem das analises.
+  `--reset-db --keep-history` mantem o reset anterior (so a tabela de SSAs e as analises).
+  Substitui a decisao P105 (2026-11-09), que mantinha as derivadas no reset.
+- Repositorio: `.gitattributes` fixa LF em todo clone; o clone Windows deixa de misturar CRLF e
+  LF e os avisos "LF will be replaced by CRLF" somem.
+
 - Importacao cria `ssas.import.db` ao lado do banco: registra cada linha das planilhas por
   impressao digital (versao nova ou "vista de novo"), base para a importacao mais rapida e o
   banco de consulta menor (P103). O app nao le este arquivo; ele se refaz das planilhas e fica
