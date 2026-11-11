@@ -134,13 +134,18 @@ if [[ "$(id -u)" -eq 0 ]]; then
   # Passar args via variavel de ambiente para evitar problemas de quoting do
   # su -c "...". 'runuser -l' cria shell de login limpo, entao reexportamos
   # as vars necessarias explicitamente.
-  export SSA_REEXEC_ARGS="${SSA_ORIGINAL_ARGS[*]-}"
+  # P114: each argument is shell-quoted and re-parsed by eval, so "/tmp/a b" stays one word.
+  SSA_REEXEC_ARGS=""
+  if ((${#SSA_ORIGINAL_ARGS[@]} > 0)); then
+    SSA_REEXEC_ARGS="$(printf '%q ' "${SSA_ORIGINAL_ARGS[@]}")"
+  fi
+  export SSA_REEXEC_ARGS
   exec runuser -u builder -- env \
     CMAKE_PREFIX_PATH="${CMAKE_PREFIX_PATH-}" \
     QT_DIR="${QT_DIR-}" \
     PATH="${PATH}" \
     SSA_REEXEC_ARGS="${SSA_REEXEC_ARGS-}" \
-    bash -lc "cd $(printf '%q' "${repo_root}") && bash $(printf '%q' "${BASH_SOURCE[0]}") \${SSA_REEXEC_ARGS}"
+    bash -lc "cd $(printf '%q' "${repo_root}") && eval \"bash $(printf '%q' "${BASH_SOURCE[0]}") \${SSA_REEXEC_ARGS}\""
 fi
 
 build_dir="${repo_root}/build/${preset}"
