@@ -3,11 +3,17 @@ name: Snyk Code
 on:
   push:
     branches: ["master"]
+    paths-ignore: ["**/*.md", "docs/**"]
   pull_request:
     branches: ["master"]
+    paths-ignore: ["**/*.md", "docs/**"]
   schedule:
     - cron: "42 9 * * 3"
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -16,10 +22,6 @@ jobs:
   snyk-code:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    permissions:
-      actions: read
-      contents: read
-      security-events: write
     env:
       SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
       TRUSTED_EVENT: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
@@ -44,13 +46,14 @@ jobs:
         if: env.TRUSTED_EVENT == 'true' && env.SNYK_TOKEN != ''
         continue-on-error: true
         run: snyk code test --sarif-file-output=snyk-code.sarif
-      - name: Upload Snyk Code SARIF
+      # Code scanning is off for this private repository (owner decision 2026-11-11).
+      - name: Upload SARIF artifact
         if: always() && env.TRUSTED_EVENT == 'true' && env.SNYK_TOKEN != '' && hashFiles('snyk-code.sarif') != ''
-        uses: github/codeql-action/upload-sarif@5895b2c9be147bc7f1c75ce72c5cb577febb1907 # v4
-        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          sarif_file: snyk-code.sarif
-          category: snyk-code
+          name: snyk-code-sarif
+          path: snyk-code.sarif
+          retention-days: 30
       - name: Enforce Snyk Code result
         if: env.TRUSTED_EVENT == 'true' && env.SNYK_TOKEN != '' && steps.snyk-code.outcome == 'failure'
         run: |
