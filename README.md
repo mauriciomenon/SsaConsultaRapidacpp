@@ -220,6 +220,8 @@ Se o SQLite estiver em outro prefixo:
   schema 6
 - Ninja
 - Qt 6.6+ com Core, Gui, Qml, Quick, QuickControls2, Sql e Test
+  (correcao 2026-11-11: o piso real e Qt 6.8, porque `CMakeLists.txt` usa a politica `QTP0004`,
+  que so existe a partir do 6.8; os scripts usam a familia 6.11 de `tools/qt-detect.conf`)
 - SQLite3
 - Compilador C++20
 
