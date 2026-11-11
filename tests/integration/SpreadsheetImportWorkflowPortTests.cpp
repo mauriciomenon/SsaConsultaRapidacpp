@@ -607,6 +607,58 @@ TEST_CASE("spreadsheet workflow resumes committed consolidation after process de
     }
 }
 
+TEST_CASE("a pending consolidation whose spreadsheet was deleted or changed is discarded") {
+    // Scan 2026-11-11 (Fable), owner decision C: a journal row that can never complete (the
+    // file was deleted, or saved again so its identity changed) blocked every later import.
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    for (const auto change : {"deleted", "changed"}) {
+        const auto scenarioRoot = root / change;
+        const auto inputDirectory = scenarioRoot / "docs_entrada";
+        const auto dbPath = scenarioRoot / "data" / "ssas.db";
+        const auto readyPath = scenarioRoot / "data" / "ready";
+        const auto source = inputDirectory / ".ssa-staged-crashed_123_0.xlsx";
+        const auto destination = inputDirectory / "processadas" / "pending.xlsx";
+        std::filesystem::create_directories(inputDirectory);
+        std::filesystem::create_directories(dbPath.parent_path());
+        createSparseFile(source, 1);
+
+        QProcess child;
+        child.start(QString::fromUtf8(SSA_SQLITE_CRASH_PROBE_PATH),
+                    {ssa::qt::toQString(dbPath), ssa::qt::toQString(readyPath),
+                     "journal-before-move", ssa::qt::toQString(source),
+                     ssa::qt::toQString(destination)});
+        REQUIRE(child.waitForStarted(5000));
+        REQUIRE(waitForCrashProbeReady(child).contains("READY"));
+        child.kill();
+        REQUIRE(child.waitForFinished(5000));
+
+        if (std::string_view{change} == "deleted") {
+            REQUIRE(std::filesystem::remove(source));
+        } else {
+            createSparseFile(source, 2);
+        }
+        Port port(inputDirectory, dbPath, importColumns());
+        const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
+
+        INFO(change);
+        INFO(result.message);
+        INFO(result.diagnostic);
+        REQUIRE(result.message.find("import_consolidation_resume_failed") == std::string::npos);
+        REQUIRE_FALSE(std::filesystem::exists(destination));
+        sqlite3* db = nullptr;
+        REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+        REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM sqlite_master WHERE "
+                              "name='ssa_import_consolidation_journal'") == 0);
+        REQUIRE(sqlite3_close(db) == SQLITE_OK);
+        // The journal source is the importer's own staged copy, so its cleanup removes it.
+        REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
+        REQUIRE(result.message.find("discarded=1") != std::string::npos);
+        REQUIRE(result.diagnostic.find("consolidation journal rows discarded=1") !=
+                std::string::npos);
+    }
+}
+
 TEST_CASE("spreadsheet import workflow rolls analytics failure back before commit") {
     TempDir tempDir;
 
@@ -827,6 +879,45 @@ TEST_CASE("derivadas reports accepted files and keeps sheets in place on first a
         }
         CHECK(std::filesystem::exists(input / source.filename()));
     }
+}
+
+TEST_CASE("a failed derivadas sync fails the import and leaves no staged copy behind") {
+    // Scan 2026-11-11 (Fable), owner decision E3: the sync failure follows the standard
+    // failure path instead of reporting Succeeded and leaving the hidden staged copy.
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto input = root / "docs_entrada";
+    const auto external = root / "external";
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(input);
+    std::filesystem::create_directories(external);
+    std::filesystem::create_directories(dbPath.parent_path());
+    Writer::createEmpty(dbPath, importColumns());
+    const auto regular = external / "Consulta SSA.xlsx";
+    const auto sheet = external / "SSAs Derivadas e Relacionadas_01-07-2026.xlsx";
+    writeWorkbook(regular,
+                  row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
+                          inlineCell("C1", "Data de emissao")}) +
+                      row(2, {inlineCell("A2", "202600701"), inlineCell("B2", "Parent"),
+                              inlineCell("C2", "2026-07-01")}));
+    writeWorkbook(sheet, row(1, {inlineCell("A1", "unknown"), inlineCell("B1", "columns")}) +
+                             row(2, {inlineCell("A2", "202600701"), inlineCell("B2", "x")}));
+
+    Port port(input, dbPath, importColumns());
+    const auto result = port.importExternalFiles({std::vector{regular, sheet}});
+
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Failed);
+    REQUIRE(result.importSummary);
+    const auto file = std::ranges::find(result.importSummary->files, sheet.filename().string(),
+                                        &ssa::ports::ImportFileResult::source);
+    REQUIRE(file != result.importSummary->files.end());
+    CHECK(file->status == ssa::ports::ImportFileStatus::Failed);
+    for (const auto& entry : std::filesystem::directory_iterator(input)) {
+        CHECK_FALSE(entry.path().filename().string().starts_with(".ssa-staged"));
+    }
+    CHECK(std::filesystem::exists(sheet));
 }
 
 // P65 (owner 2026-11-09: no Python parity needed here): above 64 files the import runs in
