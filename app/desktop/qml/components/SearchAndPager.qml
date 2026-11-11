@@ -101,7 +101,7 @@ Rectangle {
                             color: "transparent"
                             border.width: 0
                         }
-                        onTextEdited: root.viewModel.search.text = text
+                        onTextEdited: root.viewModel.search.edit(text)
                         onAccepted: root.viewModel.search.apply()
                     }
                     ActionButton {
