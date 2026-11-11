@@ -3,6 +3,7 @@
 #include "qt/FilesystemPath.h"
 
 #include <QCoreApplication>
+#include <QFileInfo>
 #include <QProcess>
 
 namespace ssa::platform {
@@ -10,7 +11,7 @@ namespace ssa::platform {
     namespace {
 
         ports::ApplicationLaunchResult launchCurrentExecutable(const QStringList& arguments) {
-            const auto executable = QCoreApplication::applicationFilePath();
+            const auto executable = DesktopApplicationLauncher::relaunchExecutable();
             if (executable.isEmpty()) {
                 return {false, "O executavel atual nao esta disponivel"};
             }
@@ -24,6 +25,13 @@ namespace ssa::platform {
         }
 
     } // namespace
+
+    QString DesktopApplicationLauncher::relaunchExecutable() {
+        const auto wrapper = qEnvironmentVariable("SSA_PORTABLE_LAUNCHER");
+        return !wrapper.isEmpty() && QFileInfo(wrapper).isFile()
+                   ? wrapper
+                   : QCoreApplication::applicationFilePath();
+    }
 
     DesktopApplicationLauncher::DesktopApplicationLauncher(const StartupOptions& options)
         : persistentArguments_{QStringLiteral("--project-root"), options.projectRoot,

@@ -15,6 +15,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QScopeGuard>
 #include <QStringList>
 #include <QTemporaryDir>
 
@@ -162,6 +163,32 @@ TEST_CASE("desktop launcher preserves operational arguments for a replacement") 
                         QStringLiteral("--db"), QStringLiteral("/data/alternate.db")});
     REQUIRE_FALSE(arguments.contains(QStringLiteral("--smoke-exit-ms")));
     REQUIRE_FALSE(arguments.contains(QStringLiteral("--screenshot")));
+}
+
+TEST_CASE("desktop launcher relaunches a portable copy through its wrapper") {
+    // Scan 2026-11-11 (Fable), owner decision E4: relaunching the extracted executable let the
+    // first wrapper delete the tree the new instance was running from.
+    const auto wrapperFile = std::filesystem::temp_directory_path() / "ssa_portable_wrapper.exe";
+    {
+        std::ofstream wrapper(wrapperFile);
+    }
+    const auto wrapper = ssa::qt::toQString(wrapperFile);
+    const auto restore = qScopeGuard([&wrapperFile] {
+        qunsetenv("SSA_PORTABLE_LAUNCHER");
+        std::filesystem::remove(wrapperFile);
+    });
+
+    qunsetenv("SSA_PORTABLE_LAUNCHER");
+    CHECK(ssa::platform::DesktopApplicationLauncher::relaunchExecutable() ==
+          QCoreApplication::applicationFilePath());
+
+    qputenv("SSA_PORTABLE_LAUNCHER", wrapper.toUtf8());
+    CHECK(ssa::platform::DesktopApplicationLauncher::relaunchExecutable() == wrapper);
+
+    // A wrapper that no longer exists falls back to the running executable.
+    std::filesystem::remove(wrapperFile);
+    CHECK(ssa::platform::DesktopApplicationLauncher::relaunchExecutable() ==
+          QCoreApplication::applicationFilePath());
 }
 
 TEST_CASE("SAM URL builder uses public view contract") {

@@ -20,6 +20,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   com aviso no log (`discarded=N`).
 - Importacao: falha no sync de uma planilha de derivadas agora termina a importacao como falha
   (antes saia como sucesso com aviso) e nao deixa a copia oculta `.ssa-staged...` na entrada.
+- App portatil (Windows): trocar de banco ou terminar a configuracao de dados reabre o app
+  pelo proprio portatil (`SSA_PORTABLE_LAUNCHER`); cada instancia tem sua pasta temporaria e a
+  antiga apaga so a sua ao sair. Antes, a instancia nova rodava da pasta que a antiga apagava.
 - Linha do tempo: "Cancelar tudo" para a consulta da aba Linha do tempo, e fechar o app espera
   ela terminar em vez de travar a saida depois de anunciar que estava pronto.
 - Busca geral: o texto digitado se aplica sozinho 2 s depois da ultima tecla; Enter e o botao
