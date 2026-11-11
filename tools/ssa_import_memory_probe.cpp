@@ -1,5 +1,6 @@
 #include "domain/ColumnCatalog.h"
 #include "infra/import/SpreadsheetImportWorkflowPort.h"
+#include "infra/sqlite/SqliteActivityAnalyticsProjection.h"
 #include "infra/sqlite/SqliteConnection.h"
 #include "ports/IWorkflowPorts.h"
 
@@ -34,7 +35,14 @@ namespace {
 
     constexpr std::size_t kFixtureRows = 250'000;
     constexpr std::int64_t kFirstSsaNumber = 700'000'000;
-    constexpr std::uint64_t kMaxAdditionalRssBytes = 256ULL * 1024ULL * 1024ULL;
+    // The run is consolidated per SSA in memory, as in the Python app (owner accepted the cost):
+    // 250k rows peaked at 1.25 GB extra on Linux CI and 0.87 GB on macOS (limit 1.5 GiB then).
+    // Since 2026-11-08 at the latest it reaches 1824 MB on Linux and 1577 MB on macOS; owner
+    // raised the limit to 2 GiB until the growth is studied (backlog P100).
+    constexpr std::uint64_t kMaxAdditionalRssBytes = 2048ULL * 1024ULL * 1024ULL;
+    // The 250k import took 152-184 s on the Linux CI runner (2026-11-08); the old 180 s wait
+    // killed it silently. Speed is tracked by P59/P84, this probe only measures memory.
+    constexpr int kWorkerTimeoutMs = 420'000;
 
     struct FixtureSpec final {
         std::int64_t firstSsaNumber{kFirstSsaNumber};
@@ -198,6 +206,7 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
         ssa::infra::sqlite::SqliteConnection connection(
             databasePath, ssa::infra::sqlite::SqliteOpenMode::ReadOnly);
         auto* database = connection.handle();
+        ssa::infra::sqlite::SqliteActivityAnalyticsProjection::attachSidecar(database);
         return {.rows = scalarCount(database, "SELECT COUNT(*) FROM ssa_table"),
                 .snapshots =
                     scalarCount(database, "SELECT COUNT(*) FROM activity_analytics_snapshot "
@@ -283,7 +292,7 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
         const auto databasePath = root / "data" / "ssas.db";
         std::filesystem::create_directories(databasePath.parent_path());
         const auto baseline = currentRssBytes();
-        const auto columns = ssa::domain::ColumnCatalog::all();
+        const auto columns = ssa::domain::ColumnCatalog::schemaColumns();
         ssa::infra::importing::SpreadsheetImportWorkflowPort port(inputDirectory, databasePath,
                                                                   {columns.begin(), columns.end()});
         const auto result =
@@ -353,7 +362,10 @@ int main(int argc, char* argv[]) {
          temporary.path()});
     worker.setProcessChannelMode(QProcess::MergedChannels);
     worker.start();
-    if (!worker.waitForStarted(10'000) || !worker.waitForFinished(180'000)) {
+    if (!worker.waitForStarted(10'000) || !worker.waitForFinished(kWorkerTimeoutMs)) {
+        std::cerr << "SSA_IMPORT_RSS worker did not finish within " << kWorkerTimeoutMs / 1000
+                  << " s\n"
+                  << worker.readAll().toStdString();
         worker.kill();
         worker.waitForFinished();
         return 4;

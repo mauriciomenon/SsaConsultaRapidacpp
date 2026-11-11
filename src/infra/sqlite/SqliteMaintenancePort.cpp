@@ -1,9 +1,11 @@
 #include "infra/sqlite/SqliteMaintenancePort.h"
 
+#include "infra/sqlite/SqliteActivityAnalyticsProjection.h"
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteDatabaseWriteLock.h"
 #include "infra/sqlite/SqliteProgressHandler.h"
 #include "ports/OperationError.h"
+#include "query/SqlQueryText.h"
 
 #include <sqlite3.h>
 
@@ -42,22 +44,50 @@ namespace ssa::infra::sqlite {
     }
 
     ports::WorkflowResult SqliteMaintenancePort::resetDatabase(const std::stop_token stopToken) {
-        return runCommittedMaintenance("DELETE FROM ssa_table", stopToken,
-                                       "database reset completed");
+        // Every imported table is named ssa_*: SSAs, history, source values, derivadas, derived
+        // counts, the consolidation journal and ssa_import_link. Emptying the link makes the
+        // import database start over on the next import (generation mismatch).
+        return runCommittedMaintenance(
+            [](sqlite3* db) {
+                std::string sql;
+                SqliteStatement tables(db, "SELECT name FROM main.sqlite_master WHERE "
+                                           "type='table' AND name LIKE 'ssa\\_%' ESCAPE '\\'");
+                while (tables.step()) {
+                    sql += "DELETE FROM main." + query::quoteTableIdentifier(tables.columnText(0)) +
+                           "; ";
+                }
+                return sql + std::string{SqliteActivityAnalyticsProjection::kDropSidecarTablesSql};
+            },
+            stopToken, "database reset completed");
+    }
+
+    ports::WorkflowResult
+    SqliteMaintenancePort::resetDatabaseKeepingHistory(const std::stop_token stopToken) {
+        return runCommittedMaintenance(
+            [](sqlite3*) {
+                return "DELETE FROM ssa_table; " +
+                       std::string{SqliteActivityAnalyticsProjection::kDropSidecarTablesSql};
+            },
+            stopToken, "database reset completed; history kept");
     }
 
     ports::WorkflowResult SqliteMaintenancePort::cleanData(const std::stop_token stopToken) {
         return runCommittedMaintenance(
-            "DELETE FROM ssa_table WHERE TRIM(COALESCE(numero_ssa, '')) = ''", stopToken,
-            "data cleanup completed");
+            [](sqlite3*) {
+                return std::string{
+                    "DELETE FROM ssa_table WHERE TRIM(COALESCE(numero_ssa, '')) = ''"};
+            },
+            stopToken, "data cleanup completed");
     }
 
     ports::WorkflowResult SqliteMaintenancePort::vacuumAnalyze(const std::stop_token stopToken) {
-        return runCommittedMaintenance(nullptr, stopToken, "vacuum/analyze completed");
+        return runCommittedMaintenance({}, stopToken, "vacuum/analyze completed");
     }
 
-    ports::WorkflowResult SqliteMaintenancePort::runCommittedMaintenance(
-        const char* mutationSql, const std::stop_token& stopToken, const char* successMessage) {
+    ports::WorkflowResult
+    SqliteMaintenancePort::runCommittedMaintenance(const MutationSql& mutationSql,
+                                                   const std::stop_token& stopToken,
+                                                   const char* successMessage) {
         try {
             const SqliteDatabaseWriteLock writeLock(databasePath_);
             if (!writeLock.acquired()) {
@@ -67,6 +97,8 @@ namespace ssa::infra::sqlite {
             SqliteConnection connection(databasePath_, SqliteOpenMode::ReadWrite);
             SqliteBusyHandler busy(connection.handle(), stopToken);
             SqliteProgressHandler progress(connection.handle(), stopToken);
+            SqliteActivityAnalyticsProjection::attachSidecar(connection.handle(),
+                                                             busy.cancellationObserved());
             SqliteWriteTransaction transaction(connection.handle(), busy.cancellationObserved());
 
             auto rollback = [&](ports::WorkflowResult result) {
@@ -82,18 +114,12 @@ namespace ssa::infra::sqlite {
                 return result;
             };
 
-            if (mutationSql != nullptr) {
-                if (auto result = executeMaintenanceSql(connection, mutationSql,
-                                                        busy.cancellationObserved())) {
+            if (mutationSql) {
+                if (auto result =
+                        executeMaintenanceSql(connection, mutationSql(connection.handle()).c_str(),
+                                              busy.cancellationObserved())) {
                     return rollback(std::move(*result));
                 }
-            }
-            if (auto result =
-                    executeMaintenanceSql(connection,
-                                          "CREATE INDEX IF NOT EXISTS idx_ssa_table_derivada_de "
-                                          "ON ssa_table (derivada_de)",
-                                          busy.cancellationObserved())) {
-                return rollback(std::move(*result));
             }
             if (stopToken.stop_requested()) {
                 return rollback(canceled());

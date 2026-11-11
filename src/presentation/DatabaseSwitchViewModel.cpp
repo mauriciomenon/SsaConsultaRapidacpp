@@ -71,6 +71,7 @@ namespace ssa::presentation {
                 } catch (...) {
                     const std::scoped_lock lock(state->mutex);
                     state->error = std::current_exception();
+                    logAsyncOperationError("Database validation failed:", std::current_exception());
                 }
             }));
     }
@@ -113,7 +114,6 @@ namespace ssa::presentation {
         }
 
         if (canceling_) {
-            logAsyncOperationError("Database validation failed after cancellation:", error);
             pendingPath_.clear();
             setRunning(false);
             setErrorMessage({});
@@ -141,7 +141,22 @@ namespace ssa::presentation {
             return;
         }
 
-        const auto launch = launcher_->launchWithDatabase(pendingPath_);
+        ports::ApplicationLaunchResult launch;
+        try {
+            launch = launcher_->launchWithDatabase(pendingPath_);
+        } catch (const std::exception& exception) {
+            qWarning() << "DatabaseSwitchViewModel::finishValidation launch"
+                       << qt::toQString(pendingPath_) << exception.what();
+            setRunning(false);
+            setErrorMessage(QStringLiteral("Falha ao abrir a nova instancia"));
+            return;
+        } catch (...) {
+            qWarning() << "DatabaseSwitchViewModel::finishValidation launch"
+                       << qt::toQString(pendingPath_) << "unknown error";
+            setRunning(false);
+            setErrorMessage(QStringLiteral("Falha interna ao abrir a nova instancia"));
+            return;
+        }
         pendingPath_.clear();
         setRunning(false);
         if (!launch.started) {

@@ -41,6 +41,14 @@ if ($DryRun) {
 }
 
 if (Test-Path -LiteralPath $buildRoot -PathType Container) {
+    # A held "<buildDir>.lock" is a build or package running now: deleting under it breaks that run.
+    foreach ($lock in @(Get-ChildItem -LiteralPath $buildRoot -Filter "*.lock" -File -Recurse -ErrorAction SilentlyContinue)) {
+        try {
+            [System.IO.File]::Open($lock.FullName, 'Open', 'ReadWrite', 'None').Dispose()
+        } catch {
+            throw "A build is running ($($lock.FullName)); clean after it finishes."
+        }
+    }
     Write-Output "Cleaning all CMake build artifacts: $buildRoot"
     Remove-Item -LiteralPath $buildRoot -Recurse -Force
 } else {

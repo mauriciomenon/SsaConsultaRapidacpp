@@ -1,5 +1,7 @@
 #include "domain/ColumnCatalog.h"
 
+#include "domain/AsciiText.h"
+
 #include "domain/TextFilterToken.h"
 
 #include <algorithm>
@@ -16,17 +18,45 @@ namespace ssa::domain {
 
         using enum ColumnType;
 
+        // Storage-only metadata: never offered by the visual/filter catalog.
+        const ColumnDef kOriginalValuesColumn{"valores_originais", Text, false};
+
         constexpr std::string_view kStatusColumnKey = "situacao";
         constexpr std::string_view kExecutorColumnKey = "setor_executor";
         constexpr std::string_view kDerivationColumnKey = "derivada_de";
         constexpr std::string_view kDerivedCountColumnKey = "qtd_derivadas";
-        constexpr std::array<std::string_view, 26> kStatusShortcutCodes{{
-            "AAD", "AAT", "ACC", "ACS", "ADI", "ADM", "AIM", "ALE", "AMP",
-            "APG", "APL", "APV", "ASE", "ASL", "ASO", "SAD", "SAS", "SCA",
-            "SCC", "SCD", "SCS", "SEE", "SES", "SPG", "SRP", "STE",
+        constexpr std::array<StatusCode, 26> kStatusShortcutCodes{{
+            {"AAD", "Aguardando Atualizacao de Desenhos"},
+            {"AAT", "Aguardando Atendimento de Terceiros"},
+            {"ACC", "Aguardando Condicoes Climaticas"},
+            {"ACS", "Aguardando Condicoes do Sistema"},
+            {"ADI", "Aguardando Aprovacao da Divisao na Emissao"},
+            {"ADM", "Aguardando Departamento de Manutencao"},
+            {"AIM", "Aguardando Departamento de Engenharia de Manutencao"},
+            {"ALE", "Aguardando Liberacao do Equipamento"},
+            {"AMP", "Aguardando Manutencao Periodica"},
+            {"APG", "Aguardando Programacao"},
+            {"APL", "Aguardando Planejamento"},
+            {"APV", "Aguardando Provisionamento"},
+            {"ASE", "Aguardando Aprovacao do Setor na Emissao"},
+            {"ASL", "Aguardando Servicos de Laboratorio"},
+            {"ASO", "Aguardando Servicos de Oficina"},
+            {"SAD", "Aguardando Aprovacao da Divisao na Execucao"},
+            {"SAS", "Aguardando Aprovacao do Setor na Execucao"},
+            {"SCA", "Servico Cancelado"},
+            {"SCC", "Cancelada no Cadastramento"},
+            {"SCD", "Cancelada Aguardando Aprovacao da Divisao"},
+            {"SCS", "Cancelada Aguardando Aprovacao do Setor"},
+            {"SEE", "Servico em Execucao"},
+            {"SES", "Servico com Execucao Simples"},
+            {"SPG", "Servico Programado"},
+            {"SRP", "Servico Reprogramado"},
+            {"STE", "Servico Terminado"},
         }};
-        constexpr std::string_view kDownloadableStatusFilterExpression = "!SAD,!SCA,!SES,!STE";
+        constexpr std::string_view kDownloadableStatusFilterExpression = "!SCA,!SCC,!SES,!STE";
         constexpr std::array<std::string_view, 3> kExcludedStatusCodes{"SCA", "SES", "STE"};
+        // Closed statuses for the derivation filter, as in the Python GUI (SSA_ENCERRADAS).
+        constexpr std::array<std::string_view, 4> kClosedStatusCodes{"SCA", "SCC", "SES", "STE"};
         constexpr std::array<std::string_view, 3> kWeekColumnKeys{
             "semana_cadastro", "semana_programada", "semana_executada"};
         constexpr std::array<std::string_view, 2> kReprogrammingColumnKeys{
@@ -83,7 +113,7 @@ namespace ssa::domain {
             {"responsavel_execucao", Text, true},
             {"servico_origem", Text, true},
             {"sistema_origem", Text, true},
-            {"arquivo_origem", Text, false},
+            {"arquivo_origem", Text, true},
             {"data_planilha", DateText, false},
             {"grau_prioridade_emissao", Text, true},
             {"grau_prioridade_planejamento", Text, true},
@@ -94,9 +124,9 @@ namespace ssa::domain {
             {"tempo_disponivel", Text, false},
             {"data_limite", DateText, false},
             {"tempo_excedido", Text, false},
-            {"desde", Text, false},
+            {"desde", DateTimeText, false},
             {"tempo_total", Text, false},
-            {"desde_1", Text, false},
+            {"desde_1", DateTimeText, false},
             {"total_tempo_tpe_planejado", Text, false},
             {"total_tempo_tex_planejado", Text, false},
             {"total_tempo_tpo_planejado", Text, false},
@@ -104,33 +134,33 @@ namespace ssa::domain {
             {"total_tempo_tpe_executada", Text, false},
             {"semana_executada", Integer, true},
             {"num_reprogramacoes", Integer, false},
-            {"execucao_parcial", Text, true},
+            {"execucao_parcial", Text, false},
             {"anomalia", Text, true},
             {"registros_espera", Text, false},
             {"num_reprobaciones", Integer, false},
             {"situacao_espera", Text, true},
-            {"numero_desvios", Integer, true},
-            {"ate", Text, false},
+            {"numero_desvios", Integer, false},
+            {"ate", DateTimeText, false},
             {"justificativa", Text, true},
             {"total_tempo_tex_executada", Text, false},
-            {"parciais", Text, true},
-            {"situacao_da_parcial", Text, true},
-            {"ate_1", Text, false},
-            {"ate_2", Text, false},
-            {"desde_2", Text, false},
+            {"parciais", Text, false},
+            {"situacao_da_parcial", Text, false},
+            {"ate_1", DateTimeText, false},
+            {"ate_2", DateTimeText, false},
+            {"desde_2", DateTimeText, false},
             {"total_tempo_tpo_executada", Text, false},
             {"atividade_especial", Text, true},
-            {"equipamento_retirado", Text, true},
+            {"equipamento_retirado", Text, false},
             {"sn_retirado", Text, false},
             {"destino", Text, true},
-            {"equipamento_instalado", Text, true},
+            {"equipamento_instalado", Text, false},
             {"sn_instalado", Text, false},
             {"sn_extra", Text, false},
             {"origem", Text, true},
-            {"desativacao_da_localizacao", Text, true},
-            {"instalacao_estimada", Text, true},
-            {"executado", Text, true},
-            {"concluido", Text, true},
+            {"desativacao_da_localizacao", Text, false},
+            {"instalacao_estimada", Text, false},
+            {"executado", Text, false},
+            {"concluido", Text, false},
             {"data_inicio_programada", DateText, false},
             {"data_programacao", DateText, false},
             {"data_inicio_reprogramada", DateText, false},
@@ -174,6 +204,7 @@ namespace ssa::domain {
                         throw std::logic_error("column catalog contains a duplicate key");
                     }
                 }
+                result.emplace(kOriginalValuesColumn.key, kOriginalValuesColumn);
                 return result;
             }();
             return columns;
@@ -213,6 +244,7 @@ namespace ssa::domain {
         std::ranges::copy_if(kColumns, std::back_inserter(result), [](const ColumnDef& column) {
             return !ColumnCatalog::isDerivedCountColumn(column.key);
         });
+        result.push_back(kOriginalValuesColumn);
         return result;
     }
 
@@ -225,6 +257,7 @@ namespace ssa::domain {
     }
 
     std::vector<std::string> ColumnCatalog::visibleKeysOrDefault(std::vector<std::string> keys) {
+        std::erase(keys, kOriginalValuesColumn.key);
         if (keys.empty()) {
             keys = defaultVisibleKeys();
         }
@@ -269,8 +302,13 @@ namespace ssa::domain {
         return kDerivedCountColumnKey;
     }
 
-    std::span<const std::string_view> ColumnCatalog::statusShortcutCodes() {
+    std::span<const StatusCode> ColumnCatalog::statusShortcutCodes() {
         return kStatusShortcutCodes;
+    }
+
+    std::string_view ColumnCatalog::statusDescription(const std::string_view code) {
+        const auto found = std::ranges::find(kStatusShortcutCodes, code, &StatusCode::code);
+        return found == kStatusShortcutCodes.end() ? std::string_view{} : found->description;
     }
 
     std::string_view ColumnCatalog::downloadableStatusFilterExpression() {
@@ -281,12 +319,20 @@ namespace ssa::domain {
         return kExcludedStatusCodes;
     }
 
+    std::span<const std::string_view> ColumnCatalog::closedStatusCodes() {
+        return kClosedStatusCodes;
+    }
+
     bool ColumnCatalog::containsExcludedStatusCode(const std::string_view filterExpression) {
         const auto tokens = parseTextFilterTokens(filterExpression);
         return std::ranges::any_of(tokens.ordered, [](const auto& token) {
+            // The SQL compares status codes with COLLATE NOCASE, so "=ste" names STE too.
             return token.filterOperator == TextFilterOperator::Equals &&
-                   std::ranges::find(kExcludedStatusCodes, std::string_view{token.value}) !=
-                       kExcludedStatusCodes.end();
+                   std::ranges::any_of(kExcludedStatusCodes, [&token](const auto code) {
+                       return std::ranges::equal(token.value, code, [](const char a, const char b) {
+                           return ascii::toUpper(a) == b;
+                       });
+                   });
         });
     }
 
@@ -332,6 +378,10 @@ namespace ssa::domain {
 
     bool ColumnCatalog::isDerivedCountColumn(const std::string_view key) {
         return key == kDerivedCountColumnKey;
+    }
+
+    bool ColumnCatalog::isFieldRanksColumn(const std::string_view key) {
+        return key == "campos_rank";
     }
 
     bool ColumnCatalog::isCanonicalStorageKey(const std::string_view key) {

@@ -13,8 +13,13 @@ namespace ssa::domain {
     enum class ColumnType : std::uint8_t {
         Text,
         Integer,
-        DateText,
+        DateText,     // stored as ISO, shown as dd/MM/yyyy
+        DateTimeText, // stored as ISO, shown as stored (keeps the time, as the Python app)
     };
+
+    [[nodiscard]] constexpr bool storesIsoDate(const ColumnType type) noexcept {
+        return type == ColumnType::DateText || type == ColumnType::DateTimeText;
+    }
 
     struct ColumnDef {
         std::string key;
@@ -22,12 +27,19 @@ namespace ssa::domain {
         bool generalSearch = false;
     };
 
+    // SAM situation code and its meaning (Manual G05), as the Python app shows them.
+    struct StatusCode {
+        std::string_view code;
+        std::string_view description;
+    };
+
     class ColumnCatalog final {
       public:
         [[nodiscard]] static constexpr std::string_view schemaTableName() noexcept {
             return "ssa_table";
         }
-        [[nodiscard]] static constexpr int schemaVersion() noexcept {
+        // user_version stamped by C++ builds before the schema shared with Python (which uses 0).
+        [[nodiscard]] static constexpr int legacySchemaVersion() noexcept {
             return 1;
         }
         [[nodiscard]] static std::vector<ColumnDef> schemaColumns();
@@ -45,9 +57,12 @@ namespace ssa::domain {
         [[nodiscard]] static std::string_view executorColumnKey();
         [[nodiscard]] static std::string_view derivationColumnKey();
         [[nodiscard]] static std::string_view derivedCountColumnKey();
-        [[nodiscard]] static std::span<const std::string_view> statusShortcutCodes();
+        [[nodiscard]] static std::span<const StatusCode> statusShortcutCodes();
+        // Empty for a code outside the catalog.
+        [[nodiscard]] static std::string_view statusDescription(std::string_view code);
         [[nodiscard]] static std::string_view downloadableStatusFilterExpression();
         [[nodiscard]] static std::span<const std::string_view> excludedStatusCodes();
+        [[nodiscard]] static std::span<const std::string_view> closedStatusCodes();
         [[nodiscard]] static bool containsExcludedStatusCode(std::string_view filterExpression);
         [[nodiscard]] static std::span<const std::string_view> weekColumnKeys();
         [[nodiscard]] static std::string_view defaultAdvancedWeekColumnKey();
@@ -61,6 +76,10 @@ namespace ssa::domain {
         [[nodiscard]] static bool isReprogrammingColumn(std::string_view key);
         [[nodiscard]] static bool isDerivedCountColumn(std::string_view key);
         [[nodiscard]] static bool isCanonicalStorageKey(std::string_view key);
+        // Storage-only metadata the import writer adds to ssa_table (slice 4: who owns each
+        // field). Not a catalog column: never validated, shown, filtered or mapped from a sheet,
+        // but it may be named in the writer's own SQL.
+        [[nodiscard]] static bool isFieldRanksColumn(std::string_view key);
         [[nodiscard]] static const ColumnDef* find(std::string_view key);
         [[nodiscard]] static bool contains(std::string_view key);
     };

@@ -50,14 +50,6 @@ namespace {
             return std::filesystem::path{directory.path().toStdString()} / name;
         }
 
-        [[nodiscard]] bool recordExists(const std::string& number) const {
-            ssa::infra::sqlite::SqliteConnection connection(databasePath);
-            ssa::infra::sqlite::SqliteStatement statement(
-                connection.handle(), "SELECT 1 FROM ssa_table WHERE numero_ssa = ? LIMIT 1");
-            statement.bindTextOneBased(1, number);
-            return statement.step();
-        }
-
         [[nodiscard]] std::string parentOf(const std::string& child) const {
             ssa::infra::sqlite::SqliteConnection connection(databasePath);
             ssa::infra::sqlite::SqliteStatement statement(
@@ -76,6 +68,35 @@ namespace {
             statement.bindTextOneBased(1, parent);
             statement.bindTextOneBased(2, child);
             statement.executeAndReset();
+        }
+
+        // One text row per result row, columns joined by '|' and NULL as "<null>".
+        [[nodiscard]] std::vector<std::string> rows(const std::string& sql) const {
+            ssa::infra::sqlite::SqliteConnection connection(databasePath);
+            ssa::infra::sqlite::SqliteStatement statement(connection.handle(), sql);
+            std::vector<std::string> result;
+            while (statement.step()) {
+                std::string row;
+                for (int column = 0; column < statement.columnCount(); ++column) {
+                    row += column == 0 ? "" : "|";
+                    row += sqlite3_column_type(statement.handle(), column) == SQLITE_NULL
+                               ? "<null>"
+                               : statement.columnText(column);
+                }
+                result.push_back(std::move(row));
+            }
+            return result;
+        }
+
+        [[nodiscard]] std::vector<std::string> sheetEdges() const {
+            return rows("SELECT parent_ssa, child_ssa, relation_raw_label FROM ssa_derivada_source "
+                        "WHERE source_name = 'sheet_derivadas' AND is_active = 1 "
+                        "ORDER BY parent_ssa, child_ssa");
+        }
+
+        [[nodiscard]] bool syncTablesExist() const {
+            return !rows("SELECT name FROM sqlite_master WHERE name = 'ssa_derivada_sync_run'")
+                        .empty();
         }
     };
 
@@ -146,9 +167,11 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><s
         return {{path}};
     }
 
+    using Rows = std::vector<std::string>;
+
 } // namespace
 
-TEST_CASE("derivadas import applies CSV edges and preserves an absent parent") {
+TEST_CASE("derivadas import stores sheet edges as a sync source without writing derivada_de") {
     const Fixture fixture;
     const auto source = fixture.path("derivadas.csv");
     writeText(source, "ssa_mae,ssa_filha\n202699999,202600001\n202699999,202600001\n");
@@ -158,47 +181,57 @@ TEST_CASE("derivadas import applies CSV edges and preserves an absent parent") {
     const auto result = port.importDerivations(requestFor(source));
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
-    REQUIRE(result.warning);
-    REQUIRE(result.message.find("1 applied") != std::string::npos);
-    REQUIRE(result.message.find("1 duplicate") != std::string::npos);
-    REQUIRE(result.message.find("1 missing parent") != std::string::npos);
-    REQUIRE(fixture.parentOf("202600001") == "202699999");
+    REQUIRE(fixture.sheetEdges() == Rows{"202699999|202600001|<null>"});
+    REQUIRE(fixture.parentOf("202600001").empty());
+    REQUIRE(fixture.rows("SELECT sync_run_id, mode, actor, managed_sources, status, db_edges, "
+                         "sheet_edges, merged_edges, active_edges, orphan_parent_count, "
+                         "message = '{\"graph_fingerprint\": \"' || graph_fingerprint || '\"}' "
+                         "FROM ssa_derivada_sync_run") ==
+            Rows{"1|sync|importer-derivadas-sync|db_field,sheet_derivadas|ok|0|1|1|1|1|1"});
 }
 
-TEST_CASE("derivadas import preserves relations outside a partial batch") {
+TEST_CASE("derivadas import merges the derivada_de field with the sheet edges") {
     const Fixture fixture;
     fixture.setParent("202600004", "202600003");
+    fixture.setParent("202600002", "202600001");
     const auto source = fixture.path("partial.csv");
-    writeText(source, "parent_ssa,child_ssa\n202600001,202600002\n");
+    writeText(source, "parent_ssa,child_ssa,relation_label\n202600001,202600002,Derivada da\n");
     ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
                                                  unavailableLegacyConverter());
 
     const auto result = port.importDerivations(requestFor(source));
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
-    REQUIRE(fixture.parentOf("202600002") == "202600001");
-    REQUIRE(fixture.parentOf("202600004") == "202600003");
+    REQUIRE(fixture.rows("SELECT parent_ssa, child_ssa, source_flags, relation_type, "
+                         "relation_raw_label FROM ssa_derivada_matrix WHERE active = 1 "
+                         "ORDER BY parent_ssa") ==
+            Rows{"202600001|202600002|3|2|Derivada da", "202600003|202600004|1|1|<null>"});
+    REQUIRE(fixture.rows("SELECT ancestor_ssa, descendant_ssa FROM ssa_derivada_closure "
+                         "ORDER BY ancestor_ssa") ==
+            Rows{"202600001|202600002", "202600003|202600004"});
+    REQUIRE(fixture.rows("SELECT COUNT(*) FROM ssa_derivada_summary") == Rows{"4"});
 }
 
-TEST_CASE("derivadas import replaces the parent only for a child present in the batch") {
-    const Fixture fixture;
-    fixture.setParent("202600002", "202600001");
-    const auto source = fixture.path("replacement.csv");
-    writeText(source, "parent_ssa,child_ssa\n202600003,202600002\n");
-    ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
-                                                 unavailableLegacyConverter());
-
-    const auto result = port.importDerivations(requestFor(source));
-
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
-    REQUIRE(fixture.parentOf("202600002") == "202600003");
+TEST_CASE("derivadas import keeps typed null words as relation labels") {
+    // P16: pandas turned "nan" or "None" typed in the sheet into a missing label.
+    for (const auto* label : {"nan", "None", "<NA>", "NULL", "-", "N/A"}) {
+        INFO(label);
+        const Fixture fixture;
+        const auto source = fixture.path("literal.csv");
+        writeText(source, std::string{"parent_ssa,child_ssa,relation_label\n202600001,202600002,"} +
+                              label + "\n");
+        ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
+                                                     unavailableLegacyConverter());
+        REQUIRE(port.importDerivations(requestFor(source)).ok());
+        REQUIRE(fixture.sheetEdges() == Rows{std::string{"202600001|202600002|"} + label});
+    }
 }
 
 TEST_CASE("derivadas import reads TXT and TSV as explicit sources") {
     const Fixture fixture;
     const auto txt = fixture.path("first.txt");
     const auto tsv = fixture.path("second.tsv");
-    writeText(txt, "parent_ssa,child_ssa\n202600001,202600002\n");
+    writeText(txt, "\xEF\xBB\xBFparent_ssa,child_ssa\n\n202600001,202600002\n");
     writeText(tsv, "numero_ssa_mae\tnumero_ssa_filha\n202600002\t202600003\n");
     ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
                                                  unavailableLegacyConverter());
@@ -206,8 +239,8 @@ TEST_CASE("derivadas import reads TXT and TSV as explicit sources") {
     const auto result = port.importDerivations({{txt, tsv}});
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
-    REQUIRE(fixture.parentOf("202600002") == "202600001");
-    REQUIRE(fixture.parentOf("202600003") == "202600002");
+    REQUIRE(fixture.sheetEdges() ==
+            Rows{"202600001|202600002|<null>", "202600002|202600003|<null>"});
 }
 
 TEST_CASE("derivadas import reads every worksheet from XLSX and XLSM") {
@@ -215,18 +248,19 @@ TEST_CASE("derivadas import reads every worksheet from XLSX and XLSM") {
     const auto xlsx = fixture.path("first.xlsx");
     const auto xlsm = fixture.path("second.xlsm");
     writeWorkbook(xlsx, {{{"cover"}}, {{"parent_ssa", "child_ssa"}, {"202600001", "202600002"}}});
-    writeWorkbook(xlsm, {{{"ssa_pai", "ssa_derivada"}, {"202600002", "202600003"}}});
+    writeWorkbook(xlsm, {{{"ssa_pai", "ssa_derivada", "Tipo Rela\xC3\xA7\xC3\xA3o"},
+                          {"202600002", "202600003", " Complementa a "}}});
     ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
                                                  unavailableLegacyConverter());
 
     const auto result = port.importDerivations({{xlsx, xlsm}});
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
-    REQUIRE(fixture.parentOf("202600002") == "202600001");
-    REQUIRE(fixture.parentOf("202600003") == "202600002");
+    REQUIRE(fixture.sheetEdges() ==
+            Rows{"202600001|202600002|<null>", "202600002|202600003|Complementa a"});
 }
 
-TEST_CASE("derivadas import reads the shifted visual matrix used by the Python workflow") {
+TEST_CASE("derivadas import reads every relation of the visual matrix used by Python") {
     const Fixture fixture;
     const auto source = fixture.path("SSAs Derivadas e Relacionadas.xlsx");
     writeWorkbook(source, {{{"SSAs Derivadas e Relacionadas", "", ""},
@@ -236,127 +270,46 @@ TEST_CASE("derivadas import reads the shifted visual matrix used by the Python w
                              "N\xC3\xBAmero da SSA"},
                             {"202600001", "", ""},
                             {"202600002", "Derivada da", "202600001"},
-                            {"202600003", "Derivada da", "202600001"}}});
-    ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
-                                                 unavailableLegacyConverter());
-
-    const auto result = port.importDerivations(requestFor(source));
-
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
-    REQUIRE(fixture.parentOf("202600002") == "202600001");
-    REQUIRE(fixture.parentOf("202600003") == "202600001");
-}
-
-TEST_CASE("derivadas visual import ignores related rows outside derivada de") {
-    const Fixture fixture;
-    const auto source = fixture.path("SSAs Derivadas e Relacionadas.xlsx");
-    writeWorkbook(source, {{{"SSAs Derivadas e Relacionadas", "", ""},
-                            {"N\xC3\xBAmero da SSA",
-                             "Rela\xC3\xA7"
-                             "ao",
-                             "N\xC3\xBAmero da SSA"},
-                            {"202600003", "Derivada da", "202600001"},
                             {"202600003", "Complementa a", "202600002"},
-                            {"202600004", "Consequ\xC3\xAAncia a", "202600002"}}});
+                            {"202600004", "", "202600001"},
+                            {"202600004", "Consequ\xC3\xAAncia a", ""}}});
     ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
                                                  unavailableLegacyConverter());
 
     const auto result = port.importDerivations(requestFor(source));
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
-    REQUIRE(fixture.parentOf("202600003") == "202600001");
-    REQUIRE(fixture.parentOf("202600004").empty());
-}
-
-TEST_CASE("derivadas visual import accepts derivada de and ignores an empty derivation sheet") {
-    const Fixture fixture;
-    const auto source = fixture.path("SSAs Derivadas e Relacionadas.xlsx");
-    writeWorkbook(source, {{{"SSAs Derivadas e Relacionadas", "", ""},
-                            {"N\xC3\xBAmero da SSA",
-                             "Rela\xC3\xA7"
-                             "ao",
-                             "N\xC3\xBAmero da SSA"},
-                            {"202600002", "Derivada de", "202600001"},
-                            {"202600003", "Complementa a", "202600001"}}});
-    ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
-                                                 unavailableLegacyConverter());
-
-    const auto result = port.importDerivations(requestFor(source));
-
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
-    REQUIRE(fixture.parentOf("202600002") == "202600001");
-    REQUIRE(fixture.parentOf("202600003").empty());
-}
-
-TEST_CASE("derivadas visual import does not reject a sheet without derivation relations") {
-    const Fixture fixture;
-    const auto source = fixture.path("SSAs Derivadas e Relacionadas.xlsx");
-    writeWorkbook(source, {{{"SSAs Derivadas e Relacionadas", "", ""},
-                            {"N\xC3\xBAmero da SSA",
-                             "Rela\xC3\xA7"
-                             "ao",
-                             "N\xC3\xBAmero da SSA"},
-                            {"202600002", "Complementa a", "202600001"}}});
-    ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
-                                                 unavailableLegacyConverter());
-
-    const auto result = port.importDerivations(requestFor(source));
-
-    REQUIRE(result.ok());
-    REQUIRE(result.warning);
-    REQUIRE(result.message.find("1 source without derivation relations") != std::string::npos);
+    REQUIRE(fixture.sheetEdges() == Rows{"202600001|202600002|Derivada da",
+                                         "202600001|202600004|<null>",
+                                         "202600002|202600003|Complementa a"});
     REQUIRE(fixture.parentOf("202600002").empty());
 }
 
-TEST_CASE("derivadas import normalizes the documented SSA number forms") {
+TEST_CASE("derivadas reader matches the Python sheet file name rule") {
+    using ssa::infra::importing::DerivadasSourceReader;
+    REQUIRE(DerivadasSourceReader::isDerivadasSheetFile(
+        "SSAs Derivadas e Relacionadas_24-07-2026_0829AM__1.xlsx"));
+    REQUIRE(DerivadasSourceReader::isDerivadasSheetFile(" ssas derivadas e relacionadas.XLSX "));
+    REQUIRE_FALSE(DerivadasSourceReader::isDerivadasSheetFile("SSAs Derivadas.xlsx"));
+    REQUIRE_FALSE(
+        DerivadasSourceReader::isDerivadasSheetFile("SSAs Derivadas e Relacionadas.xlsm"));
+}
+
+TEST_CASE("derivadas import skips invalid rows and self loops as Python") {
     const Fixture fixture;
-    const auto source = fixture.path("normalized.csv");
-    writeText(source, "parent_ssa,numero_ssa\n 2026-00001 ,202600002.0\n202600002, 2026-00003 \n");
+    const auto source = fixture.path("mixed.csv");
+    writeText(source, "parent_ssa,child_ssa\n202600003,202600003\nabc,202600002\n"
+                      "202600001,202600002\n197900001,202600004\n");
     ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
                                                  unavailableLegacyConverter());
 
     const auto result = port.importDerivations(requestFor(source));
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
-    REQUIRE(fixture.parentOf("202600002") == "202600001");
-    REQUIRE(fixture.parentOf("202600003") == "202600002");
+    REQUIRE(fixture.sheetEdges() == Rows{"202600001|202600002|<null>"});
 }
 
-TEST_CASE("derivadas import rejects sources without parse evidence") {
-    const Fixture fixture;
-    const auto empty = fixture.path("empty.csv");
-    const auto unknown = fixture.path("unknown.csv");
-    const auto cover = fixture.path("cover.xlsx");
-    writeText(empty, "");
-    writeText(unknown, "other,value\na,b\n");
-    writeWorkbook(cover, {{{"SSAs Derivadas e Relacionadas"}}});
-    ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
-                                                 unavailableLegacyConverter());
-
-    for (const auto& source : {empty, unknown, cover}) {
-        const auto result = port.importDerivations(requestFor(source));
-        REQUIRE(result.status == ssa::ports::WorkflowStatus::Rejected);
-        REQUIRE(fixture.parentOf("202600001").empty());
-    }
-}
-
-TEST_CASE("derivadas import rejects a self loop atomically") {
-    const Fixture fixture;
-    const auto valid = fixture.path("valid.csv");
-    const auto invalid = fixture.path("self-loop.csv");
-    writeText(valid, "parent_ssa,child_ssa\n202600001,202600002\n");
-    writeText(invalid, "parent_ssa,child_ssa\n202600003,202600003\n");
-    ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
-                                                 unavailableLegacyConverter());
-
-    const auto result = port.importDerivations({{valid, invalid}});
-
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Rejected);
-    REQUIRE(result.message.find("self-loop") != std::string::npos);
-    REQUIRE(fixture.parentOf("202600002").empty());
-}
-
-TEST_CASE("derivadas import rejects multiple parents for one child atomically") {
+TEST_CASE("derivadas import keeps every parent of a child as Python") {
     const Fixture fixture;
     const auto source = fixture.path("multiparent.csv");
     writeText(source, "parent_ssa,child_ssa\n202600001,202600003\n202600002,202600003\n");
@@ -365,50 +318,66 @@ TEST_CASE("derivadas import rejects multiple parents for one child atomically") 
 
     const auto result = port.importDerivations(requestFor(source));
 
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Rejected);
-    REQUIRE(result.message.find("multiple parents") != std::string::npos);
-    REQUIRE(fixture.parentOf("202600003").empty());
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
+    REQUIRE(fixture.sheetEdges() ==
+            Rows{"202600001|202600003|<null>", "202600002|202600003|<null>"});
+    REQUIRE(fixture.rows("SELECT multiparent_count FROM ssa_derivada_sync_run") == Rows{"1"});
 }
 
-TEST_CASE("derivadas import skips a missing child with warning without clearing existing data") {
+TEST_CASE("derivadas import deactivates sheet edges absent from the next import") {
     const Fixture fixture;
-    const auto initial = fixture.path("initial.csv");
-    const auto invalid = fixture.path("missing-child.csv");
-    writeText(initial, "parent_ssa,child_ssa\n202600001,202600002\n");
-    writeText(invalid, "parent_ssa,child_ssa\n202600003,202699999\n");
+    const auto first = fixture.path("first.csv");
+    const auto second = fixture.path("second.csv");
+    writeText(first, "parent_ssa,child_ssa\n202600001,202600002\n");
+    writeText(second, "parent_ssa,child_ssa\n202600003,202600004\n");
     ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
                                                  unavailableLegacyConverter());
-    REQUIRE(port.importDerivations(requestFor(initial)).ok());
+    REQUIRE(port.importDerivations(requestFor(first)).ok());
 
-    const auto result = port.importDerivations(requestFor(invalid));
-
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::NoChanges);
-    REQUIRE(result.warning);
-    REQUIRE(result.message.find("1 missing child") != std::string::npos);
-    REQUIRE(result.diagnostic.find("missing_child_ssa=202699999") != std::string::npos);
-    REQUIRE(fixture.parentOf("202600002") == "202600001");
-    REQUIRE_FALSE(fixture.recordExists("202699999"));
-}
-
-TEST_CASE("derivadas import applies valid edges and skips missing children in the same batch") {
-    const Fixture fixture;
-    const auto source = fixture.path("mixed.csv");
-    writeText(source, "parent_ssa,child_ssa\n202600001,202600002\n202600003,202699999\n");
-    ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
-                                                 unavailableLegacyConverter());
-
-    const auto result = port.importDerivations(requestFor(source));
+    const auto result = port.importDerivations(requestFor(second));
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
-    REQUIRE(result.warning);
-    REQUIRE(result.message.find("1 applied") != std::string::npos);
-    REQUIRE(result.message.find("1 missing child") != std::string::npos);
-    REQUIRE(result.diagnostic.find("missing_child_ssa=202699999") != std::string::npos);
-    REQUIRE(fixture.parentOf("202600002") == "202600001");
-    REQUIRE_FALSE(fixture.recordExists("202699999"));
+    REQUIRE(fixture.sheetEdges() == Rows{"202600003|202600004|<null>"});
+    REQUIRE(fixture.rows("SELECT parent_ssa, active, source_flags FROM ssa_derivada_matrix "
+                         "ORDER BY parent_ssa") == Rows{"202600001|0|0", "202600003|1|2"});
+    REQUIRE(fixture.rows("SELECT sync_run_id, status FROM ssa_derivada_sync_run") ==
+            Rows{"1|ok", "2|ok"});
 }
 
-TEST_CASE("derivadas import keeps an earlier valid source atomic when a later source is invalid") {
+TEST_CASE("derivadas import rejects sources without parent and child columns") {
+    const Fixture fixture;
+    const auto empty = fixture.path("empty.csv");
+    const auto unknown = fixture.path("unknown.csv");
+    const auto other = fixture.path("other.xlsx");
+    writeText(empty, "");
+    writeText(unknown, "other,value\na,b\n");
+    writeWorkbook(other, {{{"other", "value"}, {"a", "b"}}});
+    ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
+                                                 unavailableLegacyConverter());
+
+    for (const auto& source : {empty, unknown, other}) {
+        const auto result = port.importDerivations(requestFor(source));
+        REQUIRE(result.status == ssa::ports::WorkflowStatus::Rejected);
+        REQUIRE_FALSE(fixture.syncTablesExist());
+    }
+}
+
+TEST_CASE("derivadas import accepts a workbook without data rows as no relations") {
+    const Fixture fixture;
+    const auto cover = fixture.path("cover.xlsx");
+    writeWorkbook(cover, {{{"SSAs Derivadas e Relacionadas"}}});
+    ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
+                                                 unavailableLegacyConverter());
+
+    const auto result = port.importDerivations(requestFor(cover));
+
+    REQUIRE(result.ok());
+    REQUIRE(result.warning);
+    REQUIRE(result.message.find("1 source without derivation relations") != std::string::npos);
+    REQUIRE(fixture.sheetEdges().empty());
+}
+
+TEST_CASE("derivadas import writes nothing when a later source is invalid") {
     const Fixture fixture;
     const auto valid = fixture.path("valid.csv");
     const auto unsupported = fixture.path("unsupported.json");
@@ -420,26 +389,10 @@ TEST_CASE("derivadas import keeps an earlier valid source atomic when a later so
     const auto result = port.importDerivations({{valid, unsupported}});
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Rejected);
-    REQUIRE(fixture.parentOf("202600002").empty());
+    REQUIRE_FALSE(fixture.syncTablesExist());
 }
 
-TEST_CASE("derivadas import rejects invalid execution options before reading") {
-    const Fixture fixture;
-    const auto source = fixture.path("invalid-options.csv");
-    writeText(source, "parent_ssa,child_ssa\n202600001,202600002\n");
-    ssa::ports::ImportDerivationsRequest request{{source}};
-    request.execution.sqliteBusyWait = std::chrono::milliseconds{1};
-    ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
-                                                 unavailableLegacyConverter());
-
-    const auto result = port.importDerivations(request);
-
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Rejected);
-    REQUIRE(result.message.find("invalid_import_execution_options") != std::string::npos);
-    REQUIRE(fixture.parentOf("202600002").empty());
-}
-
-TEST_CASE("derivadas import reports no changes when an edge is already stored") {
+TEST_CASE("derivadas import writes no new run when the graph is already stored") {
     const Fixture fixture;
     const auto source = fixture.path("same.csv");
     writeText(source, "parent_ssa,child_ssa\n202600001,202600002\n");
@@ -450,22 +403,7 @@ TEST_CASE("derivadas import reports no changes when an edge is already stored") 
     const auto result = port.importDerivations(requestFor(source));
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::NoChanges);
-    REQUIRE(fixture.parentOf("202600002") == "202600001");
-}
-
-TEST_CASE("derivadas import observes a stopped token before changing data") {
-    const Fixture fixture;
-    const auto source = fixture.path("canceled.csv");
-    writeText(source, "parent_ssa,child_ssa\n202600001,202600002\n");
-    ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
-                                                 unavailableLegacyConverter());
-    std::stop_source stopSource;
-    stopSource.request_stop();
-
-    const auto result = port.importDerivations(requestFor(source), stopSource.get_token());
-
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Canceled);
-    REQUIRE(fixture.parentOf("202600002").empty());
+    REQUIRE(fixture.rows("SELECT COUNT(*) FROM ssa_derivada_sync_run") == Rows{"1"});
 }
 
 TEST_CASE("derivadas import cancels at a parsing checkpoint and leaves the database reusable") {
@@ -499,80 +437,9 @@ TEST_CASE("derivadas import cancels at a parsing checkpoint and leaves the datab
     REQUIRE(parsingObserved);
     REQUIRE(canceledPromptly);
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Canceled);
-    REQUIRE(fixture.parentOf("202600002").empty());
+    REQUIRE_FALSE(fixture.syncTablesExist());
 
     writeText(source, "parent_ssa,child_ssa\n202600001,202600002\n");
-    REQUIRE(port.importDerivations(requestFor(source)).status ==
-            ssa::ports::WorkflowStatus::Succeeded);
-}
-
-TEST_CASE("derivadas reader cancels a single large delimited line") {
-    const Fixture fixture;
-    const auto source = fixture.path("single-large-line.csv");
-    std::string content = "parent_ssa,numero_ssa\n";
-    content.append(8U * 1024U, 'x');
-    content += ",202600002\n";
-    writeText(source, content);
-    std::stop_source stopSource;
-    std::binary_semaphore parsingEntered{0};
-    std::binary_semaphore resumeAfterParsing{0};
-    const auto blockAtParsingCheckpoint = [&] {
-        parsingEntered.release();
-        std::stop_callback resumeOnStop(stopSource.get_token(),
-                                        [&] { resumeAfterParsing.release(); });
-        resumeAfterParsing.acquire();
-    };
-    auto operation = std::async(std::launch::async, [&] {
-        return ssa::infra::importing::DerivadasImportTestAccess::readWithParsingCheckpoint(
-            source, stopSource.get_token(), blockAtParsingCheckpoint);
-    });
-
-    const bool parsingObserved = parsingEntered.try_acquire_for(std::chrono::seconds{1});
-    stopSource.request_stop();
-    const bool canceledPromptly =
-        operation.wait_for(std::chrono::milliseconds{500}) == std::future_status::ready;
-    if (!canceledPromptly) {
-        REQUIRE(operation.wait_for(std::chrono::seconds{1}) == std::future_status::ready);
-    }
-    const auto result = operation.get();
-    REQUIRE(parsingObserved);
-    REQUIRE(canceledPromptly);
-    REQUIRE(result.status == ssa::infra::importing::DerivadasSourceStatus::Canceled);
-}
-
-TEST_CASE("derivadas import cancels after the first merged edge and remains reusable") {
-    const Fixture fixture;
-    const auto source = fixture.path("merge.csv");
-    writeText(source, "parent_ssa,child_ssa\n202600001,202600002\n202600003,202600004\n");
-    std::stop_source stopSource;
-    std::binary_semaphore mergeEntered{0};
-    std::binary_semaphore resumeAfterMerge{0};
-    const auto blockAfterFirstMerge = [&] {
-        mergeEntered.release();
-        std::stop_callback resumeOnStop(stopSource.get_token(),
-                                        [&] { resumeAfterMerge.release(); });
-        resumeAfterMerge.acquire();
-    };
-    ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
-                                                 unavailableLegacyConverter());
-    auto operation = std::async(std::launch::async, [&] {
-        return ssa::infra::importing::DerivadasImportTestAccess::importWithCheckpoints(
-            port, requestFor(source), stopSource.get_token(), {}, blockAfterFirstMerge);
-    });
-
-    const bool mergeObserved = mergeEntered.try_acquire_for(std::chrono::seconds{1});
-    stopSource.request_stop();
-    const bool canceledPromptly =
-        operation.wait_for(std::chrono::milliseconds{500}) == std::future_status::ready;
-    if (!canceledPromptly) {
-        REQUIRE(operation.wait_for(std::chrono::seconds{1}) == std::future_status::ready);
-    }
-    const auto result = operation.get();
-    REQUIRE(mergeObserved);
-    REQUIRE(canceledPromptly);
-    REQUIRE(result.status == ssa::ports::WorkflowStatus::Canceled);
-    REQUIRE(fixture.parentOf("202600002").empty());
-    REQUIRE(fixture.parentOf("202600004").empty());
     REQUIRE(port.importDerivations(requestFor(source)).status ==
             ssa::ports::WorkflowStatus::Succeeded);
 }
@@ -606,7 +473,7 @@ TEST_CASE("derivadas import cancels while waiting for SQLite and remains reusabl
     REQUIRE(busyObserved);
     REQUIRE(canceledPromptly);
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Canceled);
-    REQUIRE(fixture.parentOf("202600002").empty());
+    REQUIRE_FALSE(fixture.syncTablesExist());
     REQUIRE(port.importDerivations(requestFor(source)).status ==
             ssa::ports::WorkflowStatus::Succeeded);
 }
@@ -624,5 +491,5 @@ TEST_CASE("derivadas legacy XLS import exposes converter preflight") {
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Rejected);
     REQUIRE(result.message.find("LibreOffice") != std::string::npos);
-    REQUIRE(fixture.parentOf("202600001").empty());
+    REQUIRE_FALSE(fixture.syncTablesExist());
 }

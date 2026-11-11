@@ -2,9 +2,11 @@
 
 #include "domain/ColumnCatalog.h"
 #include "domain/ColumnValuePriorityPolicy.h"
+#include "domain/SsaRelationGraph.h"
 #include "query/ActivityAnalyticsSqlBuilder.h"
 #include "query/SqlQueryText.h"
 
+#include <algorithm>
 #include <array>
 #include <limits>
 #include <sstream>
@@ -20,6 +22,19 @@ namespace ssa::query {
                 return ssa::domain::ColumnCatalog::visibleKeysOrDefault(request.visibleColumns);
             }
             return ssa::domain::ColumnCatalog::visibleKeysOrDefault({});
+        }
+
+        // The details panel builds Origem and Relacionada from the selected grid row, so the page
+        // always carries those columns; the table still shows only the visible ones.
+        domain::SsaPageRequest withRelationColumns(domain::SsaPageRequest request) {
+            auto columns = selectColumns(request);
+            for (auto& key : domain::SsaRelationGraph::columnKeys()) {
+                if (std::ranges::find(columns, key) == columns.end()) {
+                    columns.push_back(std::move(key));
+                }
+            }
+            request.visibleColumns = std::move(columns);
+            return request;
         }
 
         std::string qualifiedColumnIdentifier(const std::string& qualifier,
@@ -220,7 +235,18 @@ namespace ssa::query {
 
     } // namespace
 
-    SqlQueryBuilder::SqlQueryBuilder(std::string tableName) : tableName_(std::move(tableName)) {}
+    SqlQueryBuilder::SqlQueryBuilder(std::string tableName, const bool searchIndexAvailable,
+                                     std::string relationTableName)
+        : tableName_(std::move(tableName)),
+          predicateBuilder_(tableName_, searchIndexAvailable, std::move(relationTableName)) {}
+
+    SqlQuery SqlQueryBuilder::buildSnapshotRows(const domain::SsaPageRequest& request,
+                                                const std::string_view projection) const {
+        const auto where = whereClauseFromRequest(request, parser_, predicateBuilder_);
+        return {"SELECT " + std::string{projection} + " FROM " + tableName() +
+                    (where.sql.empty() ? "" : " WHERE " + where.sql),
+                where.bindings};
+    }
 
     std::string SqlQueryBuilder::tableName() const {
         return quoteTableIdentifier(tableName_);
@@ -295,8 +321,8 @@ namespace ssa::query {
                                           const bool useDerivedCountSummary) const {
         const auto where = whereClauseFromRequest(request, parser_, predicateBuilder_);
 
-        SqlQuery page = buildPagedSelectQuery(request, tableName_, where.sql, where.bindings,
-                                              useDerivedCountSummary);
+        SqlQuery page = buildPagedSelectQuery(withRelationColumns(request), tableName_, where.sql,
+                                              where.bindings, useDerivedCountSummary);
 
         SqlQuery count{"SELECT COUNT(*) FROM " + quoteTableIdentifier(tableName_) +
                            (where.sql.empty() ? "" : " WHERE " + where.sql),
@@ -313,14 +339,21 @@ namespace ssa::query {
 
     SqlQuery SqlQueryBuilder::buildExecutadasReport(const domain::SsaPageRequest& request,
                                                     const bool byDivision) const {
-        // Period bounds are applied by ActivityAnalytics Executed membership + week fallback.
-        // Do not also constrain the raw semana_executada column in the source predicate, or
-        // STE/SES rows without that column would be dropped before the fallback can run.
+        // Period bounds are applied by ActivityAnalytics Executed membership and the
+        // semana_executada week (no fallback to the programmed or registration week), so the
+        // source predicate does not repeat them.
         auto filteredRequest = request;
         const int first = filteredRequest.advancedFilters.executionWeekStart.value_or(190001);
         const int last = filteredRequest.advancedFilters.executionWeekEnd.value_or(299952);
         filteredRequest.advancedFilters.executionWeekStart = std::nullopt;
         filteredRequest.advancedFilters.executionWeekEnd = std::nullopt;
+        filteredRequest.advancedFilters.executionYear = std::nullopt;
+        // Executed membership fixes the status (STE/SES) itself; the grid's status filters
+        // ("Baixar", "Excluir SCA, SES, STE") would only empty the report. Python ignores them too.
+        const std::string statusColumn{domain::ColumnCatalog::statusColumnKey()};
+        filteredRequest.excludeScaSesSte = false;
+        filteredRequest.columnFilters.erase(statusColumn);
+        filteredRequest.advancedFilters.textFilters.erase(statusColumn);
         const auto where = whereClauseFromRequest(filteredRequest, parser_, predicateBuilder_);
         const domain::AnalyticsRequest analyticsRequest{
             .metric = domain::AnalyticsMetric::Executed,

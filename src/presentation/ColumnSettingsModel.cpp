@@ -1,5 +1,6 @@
 #include "presentation/ColumnSettingsModel.h"
 
+#include "ports/UserPreferenceDefaults.h"
 #include "presentation/SsaColumnDisplayCatalog.h"
 
 #include <algorithm>
@@ -12,8 +13,8 @@
 
 namespace ssa::presentation {
     namespace {
-        constexpr int kMinColumnWidth = 80;
-        constexpr int kMaxColumnWidth = 2400;
+        using ports::kMaxColumnWidth;
+        using ports::kMinColumnWidth;
 
         [[nodiscard]] std::string toLower(const std::string_view text) {
             return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()))
@@ -59,7 +60,8 @@ namespace ssa::presentation {
         case WidthRole:
             return column.width;
         case VisibilityChangeEnabledRole:
-            return !column.visible || visibleCount() > 1;
+            return column.key != domain::kSsaNumberColumnKey &&
+                   (!column.visible || visibleCount() > 1);
         default:
             return {};
         }
@@ -102,7 +104,7 @@ namespace ssa::presentation {
             return true;
         }
         const int previousVisibleCount = visibleCount();
-        if (!visible && previousVisibleCount == 1) {
+        if (!visible && (previousVisibleCount == 1 || column.key == domain::kSsaNumberColumnKey)) {
             const auto modelRow = modelRowFromSourceRow(sourceRow);
             if (modelRow >= 0) {
                 emit dataChanged(this->index(modelRow), this->index(modelRow), {VisibleRole});
@@ -249,12 +251,19 @@ namespace ssa::presentation {
                 }
             }
         }
+        visible.insert(std::string{domain::kSsaNumberColumnKey});
 
         std::vector<ColumnItem> reordered;
         reordered.reserve(columns_.size());
         std::set<std::string> added;
 
-        for (const auto& key : visibleColumns) {
+        // Saved keys without the SSA number still show it first, as BrowseQueryState does.
+        auto orderedKeys = visibleColumns;
+        if (const std::string ssaKey{domain::kSsaNumberColumnKey};
+            !orderedKeys.empty() && std::ranges::find(orderedKeys, ssaKey) == orderedKeys.end()) {
+            orderedKeys.insert(orderedKeys.begin(), ssaKey);
+        }
+        for (const auto& key : orderedKeys) {
             if (added.contains(key)) {
                 continue;
             }

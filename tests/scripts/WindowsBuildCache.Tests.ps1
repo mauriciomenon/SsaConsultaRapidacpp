@@ -8,6 +8,12 @@ Describe "Windows build cache ownership" {
         $script:buildDir = Join-Path $script:repoRoot "build/windows/amd64/msvc/msvc2022_64/dev"
         $script:llvmBuildDir = Join-Path $script:repoRoot "build/windows/amd64/llvm/msvc2022_64/dev"
         $script:fakeBin = Join-Path $testRoot "bin"
+        # Owner decision 2026-11-11 (A): cached Qt prefixes live in TestDrive, so the reuse cases do not
+        # depend on C:\Qt\6.11.1 existing on the machine running the tests (the build now reconfigures
+        # when the cached Qt is gone).
+        $script:fakeQtRoot = (Join-Path $testRoot "Qt").Replace('\', '/')
+        New-Item -ItemType Directory -Path "$script:fakeQtRoot/6.11.1/msvc2022_64/lib/cmake/Qt6",
+            "$script:fakeQtRoot/6.11.1/msvc2022_arm64/lib/cmake/Qt6" -Force | Out-Null
         $script:configureMarker = Join-Path $testRoot "configure-called.txt"
         $script:configureBinaryMarker = Join-Path $testRoot "configure-binary-dir.txt"
         $script:cmakeLog = Join-Path $testRoot "cmake-called.txt"
@@ -31,8 +37,15 @@ param(
     [string]$QtSubdir,
     [string]$SQLiteRoot,
     [string]$BinaryDir,
-    [string[]]$CmakeExtraArgs
+    [string[]]$CmakeExtraArgs,
+    [switch]$PrintQtSelection
 )
+# Owner decision 2026-11-11 (A): the clean build checks the Qt selection before deleting anything.
+if ($PrintQtSelection) {
+    if ($env:SSA_TEST_QT_MISSING) { throw "Qt 6.11.x was not detected" }
+    Write-Output "QtVersion=6.11.1"
+    return
+}
 Set-Content -LiteralPath $env:SSA_TEST_CONFIGURE_MARKER -Value "$Preset|$($CmakeExtraArgs -join ',')|$QtSubdir"
 Set-Content -LiteralPath $env:SSA_TEST_CONFIGURE_BINARY_MARKER -Value $BinaryDir
 if (-not $env:SSA_TEST_SKIP_CONFIGURE_CACHE) {
@@ -147,13 +160,65 @@ exit /b 0
             "CMAKE_GENERATOR:INTERNAL=Ninja"
             "CMAKE_MAKE_PROGRAM:FILEPATH=C:/Qt/Tools/Ninja/ninja.exe"
             "CMAKE_CXX_COMPILER:FILEPATH=$($script:fakeBin.Replace('\', '/'))/cl.exe"
-            "Qt6_DIR:PATH=C:/Qt/6.11.1/msvc2022_64/lib/cmake/Qt6"
+            "Qt6_DIR:PATH=$script:fakeQtRoot/6.11.1/msvc2022_64/lib/cmake/Qt6"
             "VCPKG_TARGET_TRIPLET:STRING=x64-windows"
         ) | Set-Content -LiteralPath (Join-Path $script:buildDir "CMakeCache.txt") -Encoding ASCII
 
         & $script:lazyBuildScript -ProjectRoot $script:repoRoot
 
         (Test-Path -LiteralPath $script:configureMarker -PathType Leaf) | Should -BeFalse
+    }
+
+    It "configures again when the cached Qt was uninstalled, and reuses one that exists" -TestCases @(
+        @{ QtExists = $false; Configured = $true }, @{ QtExists = $true; Configured = $false }
+    ) {
+        param($QtExists, $Configured)
+        # Build review 2026-11-11: a removed Qt patch left a reusable-looking cache behind.
+        $qtCmakeDir = Join-Path (Get-PSDrive -Name TestDrive).Root "Qt/6.11.9/msvc2022_64/lib/cmake/Qt6"
+        if ($QtExists) {
+            New-Item -ItemType Directory -Path $qtCmakeDir -Force | Out-Null
+        }
+        $windowsBuildDir = $script:buildDir.Replace('\', '/')
+        New-Item -ItemType Directory -Path (Join-Path $script:buildDir "CMakeFiles") -Force | Out-Null
+        New-Item -ItemType File -Path (Join-Path $script:buildDir "build.ninja"), (Join-Path $script:buildDir "CMakeFiles/rules.ninja") -Force | Out-Null
+        @(
+            "CMAKE_CACHEFILE_DIR:INTERNAL=$windowsBuildDir"
+            "CMAKE_GENERATOR:INTERNAL=Ninja"
+            "CMAKE_MAKE_PROGRAM:FILEPATH=C:/Qt/Tools/Ninja/ninja.exe"
+            "CMAKE_CXX_COMPILER:FILEPATH=$($script:fakeBin.Replace('\', '/'))/cl.exe"
+            "Qt6_DIR:UNINITIALIZED=$($qtCmakeDir.Replace('\', '/'))"
+            "VCPKG_TARGET_TRIPLET:STRING=x64-windows"
+        ) | Set-Content -LiteralPath (Join-Path $script:buildDir "CMakeCache.txt") -Encoding ASCII
+
+        & $script:lazyBuildScript -ProjectRoot $script:repoRoot
+
+        (Test-Path -LiteralPath $script:configureMarker -PathType Leaf) | Should -Be $Configured
+    }
+
+    It "reuses the lock a package holds and leaves it held for the package" {
+        # Build review 2026-11-11 (A2): the package must own its build folder from build to cleanup.
+        $lockPath = [System.IO.Path]::GetFullPath("$script:buildDir.lock")
+        $global:SsaPackageBuildLock = [System.IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None')
+        try {
+            & $script:lazyBuildScript -ProjectRoot $script:repoRoot
+
+            $global:SsaPackageBuildLock.CanWrite | Should -BeTrue
+        }
+        finally {
+            $global:SsaPackageBuildLock.Dispose()
+            $global:SsaPackageBuildLock = $null
+        }
+    }
+
+    It "refuses to build a folder whose lock another process holds" {
+        $lockPath = [System.IO.Path]::GetFullPath("$script:buildDir.lock")
+        $held = [System.IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None')
+        try {
+            { & $script:lazyBuildScript -ProjectRoot $script:repoRoot } | Should -Throw "Another build is running*"
+        }
+        finally {
+            $held.Dispose()
+        }
     }
 
     It "configures LLVM with clang-cl and lld-link outside the MSVC cache" {
@@ -165,7 +230,7 @@ exit /b 0
             "CMAKE_GENERATOR:INTERNAL=Ninja"
             "CMAKE_MAKE_PROGRAM:FILEPATH=C:/Qt/Tools/Ninja/ninja.exe"
             "CMAKE_CXX_COMPILER:FILEPATH=C:/Program Files/Microsoft Visual Studio/VC/Tools/MSVC/bin/cl.exe"
-            "Qt6_DIR:PATH=C:/Qt/6.11.1/msvc2022_64/lib/cmake/Qt6"
+            "Qt6_DIR:PATH=$script:fakeQtRoot/6.11.1/msvc2022_64/lib/cmake/Qt6"
             "VCPKG_TARGET_TRIPLET:STRING=x64-windows"
         ) | Set-Content -LiteralPath (Join-Path $script:buildDir "CMakeCache.txt") -Encoding ASCII
 
@@ -189,7 +254,7 @@ exit /b 0
             "CMAKE_GENERATOR:INTERNAL=Ninja"
             "CMAKE_MAKE_PROGRAM:FILEPATH=C:/Qt/Tools/Ninja/ninja.exe"
             "CMAKE_CXX_COMPILER:FILEPATH=$($clangCl.Replace('\', '/'))"
-            "Qt6_DIR:PATH=C:/Qt/6.11.1/msvc2022_64/lib/cmake/Qt6"
+            "Qt6_DIR:PATH=$script:fakeQtRoot/6.11.1/msvc2022_64/lib/cmake/Qt6"
             "VCPKG_TARGET_TRIPLET:STRING=x64-windows"
         ) | Set-Content -LiteralPath (Join-Path $script:llvmBuildDir "CMakeCache.txt") -Encoding ASCII
 
@@ -208,7 +273,7 @@ exit /b 0
             "CMAKE_GENERATOR:INTERNAL=Ninja"
             "CMAKE_MAKE_PROGRAM:FILEPATH=C:/Qt/Tools/Ninja/ninja.exe"
             "CMAKE_CXX_COMPILER:FILEPATH=$($clangCl.Replace('\', '/'))"
-            "Qt6_DIR:PATH=C:/Qt/6.11.1/msvc2022_64/lib/cmake/Qt6"
+            "Qt6_DIR:PATH=$script:fakeQtRoot/6.11.1/msvc2022_64/lib/cmake/Qt6"
             "VCPKG_TARGET_TRIPLET:STRING=x64-windows"
         ) | Set-Content -LiteralPath (Join-Path $script:llvmBuildDir "CMakeCache.txt") -Encoding ASCII
 
@@ -261,7 +326,7 @@ exit /b 23
             "CMAKE_CACHEFILE_DIR:INTERNAL=$windowsBuildDir"
             "CMAKE_GENERATOR:INTERNAL=Ninja"
             "CMAKE_MAKE_PROGRAM:FILEPATH=C:/Qt/Tools/Ninja/ninja.exe"
-            "Qt6_DIR:PATH=C:/Qt/6.11.1/msvc2022_arm64/lib/cmake/Qt6"
+            "Qt6_DIR:PATH=$script:fakeQtRoot/6.11.1/msvc2022_arm64/lib/cmake/Qt6"
             "VCPKG_TARGET_TRIPLET:STRING=x64-windows"
         ) | Set-Content -LiteralPath (Join-Path $armBuildDir "CMakeCache.txt") -Encoding ASCII
 
@@ -311,5 +376,21 @@ exit /b 23
         (Test-Path -LiteralPath $sentinel) | Should -BeFalse
         (Get-Content -LiteralPath $script:configureMarker) |
             Should -Be "dev|-DVCPKG_TARGET_TRIPLET=x64-windows|msvc2022_64"
+    }
+
+    It "keeps the previous build when the Qt check fails before deleting" {
+        # Build review 2026-11-11: a clean build deleted the folder before learning Qt was missing.
+        $sentinel = Join-Path $script:buildDir "previous-output.txt"
+        Set-Content -LiteralPath $sentinel -Value "kept" -Encoding ASCII
+        $env:SSA_TEST_QT_MISSING = "1"
+        try {
+            { & $script:buildScript -ProjectRoot $script:repoRoot } | Should -Throw "*Qt 6.11.x was not detected*"
+        }
+        finally {
+            Remove-Item Env:SSA_TEST_QT_MISSING -ErrorAction SilentlyContinue
+        }
+
+        (Test-Path -LiteralPath $sentinel) | Should -BeTrue
+        (Test-Path -LiteralPath $script:configureMarker) | Should -BeFalse
     }
 }

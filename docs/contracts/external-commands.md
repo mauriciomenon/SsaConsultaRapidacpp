@@ -38,6 +38,13 @@ the UI and CLI must be able to show it.
 - `IDatabaseMaintenancePort`: reset, clean data, vacuum/analyze, and backup.
   SQLite reset, SQLite cleanup, and vacuum/analyze exist for CLI. Backup remains
   a future adapter.
+  Since 2026-11-11 (owner decision, supersedes P105) `--reset-db` is total: it empties every
+  `ssa_*` table of the main database (SSAs, event history, source values, situation
+  observations, derivadas, derived counts, consolidation journal, `ssa_import_link`) and drops
+  the analytics sidecar tables; the import database restarts on the next import because its
+  generation no longer matches. `--reset-db --keep-history` keeps the previous reset (only
+  `ssa_table` and analytics). `--keep-history` without `--reset-db` is rejected. Known limit:
+  both resets drop the analytics warning window with the analytics tables.
 - `IDatabaseValidator` and `IApplicationLauncher`: validate another database in
   read-only mode and start a replacement application instance with `--db`.
   They are separate from database maintenance because the current connection
@@ -45,6 +52,9 @@ the UI and CLI must be able to show it.
 - `IDerivadasPort`: orphan-reference cleanup exists. Graph/tree reads use the
   repository/query path. Explicit derivadas source import remains a separate
   pending workflow.
+- 2026-11-11 (owner decision A1): `cleanOrphanDerivations` keeps its name but is
+  read-only. It counts rows whose `derivada_de` names an SSA outside the database,
+  returns `NoChanges`, and never rewrites the SAM column.
 - `ISamRefreshPort`: fetches a bounded all-sector REST batch through the local
   `scrap_report` project and discards temporary artifacts. Runtime import stays
   disabled by default until the SAM schema adapter and truncation proof pass
@@ -81,5 +91,8 @@ the UI and CLI must be able to show it.
 - Force shutdown reports `Drained` only with zero starts pending and zero active
   trees. Failed termination remains fail-closed and exits with failure after
   the bounded desktop barrier; cleanup failure cannot be reported as safe.
+- A cancel or timeout whose tree does not stop returns `FailedToStop` and keeps
+  the tree registered. New starts are then refused as `Canceled`, with a
+  diagnostic, until a forced stop verifies that every kept tree drained.
 - Staged files are copied in blocks to a temporary destination. Publication is
   one rename after complete success; cancel or failure removes the temporary.

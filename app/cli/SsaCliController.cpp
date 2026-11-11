@@ -1,5 +1,7 @@
 #include "SsaCliController.h"
 
+#include "BuildInfo.h"
+
 #include "SsaCliDatabasePath.h"
 #include "SsaCliImportPaths.h"
 #include "SsaCliPrinter.h"
@@ -25,6 +27,17 @@
 #include <vector>
 
 namespace {
+
+    // Exit code of a command that printed its result: a failed write (full disk, I/O error) must
+    // not look like success. A closed pipe already ends the process with SIGPIPE.
+    int outputExitCode() {
+        std::cout.flush();
+        if (std::cout) {
+            return 0;
+        }
+        std::cerr << "error: cannot write output\n";
+        return 1;
+    }
 
     void configureParser(QCommandLineParser& parser) {
         parser.setApplicationDescription("SSA Consulta Rapida CLI");
@@ -60,12 +73,17 @@ namespace {
             "SQLite import write wait in milliseconds (0-3000, multiple of 5).", "ms"));
         parser.addOption(QCommandLineOption(QStringList{"skip-import"},
                                             "Deprecated compatibility flag; accepted as no-op."));
-        parser.addOption(QCommandLineOption(QStringList{"reset-db"}, "Reset the local database."));
+        parser.addOption(QCommandLineOption(
+            QStringList{"reset-db"},
+            "Reset the local database: SSAs, history, derivadas and analytics."));
+        parser.addOption(QCommandLineOption(QStringList{"keep-history"},
+                                            "With --reset-db: empty only the SSA table and "
+                                            "analytics, keep history and derivadas."));
         parser.addOption(QCommandLineOption(QStringList{"clean-data"}, "Clean imported data."));
         parser.addOption(QCommandLineOption(QStringList{"vacuum-analyze"},
                                             "Run SQLite vacuum/analyze maintenance."));
         parser.addOption(QCommandLineOption(QStringList{"clean-orphan-derivations"},
-                                            "Clean orphan derivation references."));
+                                            "Count orphan derivation references (read-only)."));
         parser.addOption(QCommandLineOption(
             QStringList{"acao"}, "Deprecated legacy action; use explicit commands.", "action"));
         parser.addOption(
@@ -196,6 +214,13 @@ namespace ssa::app::cli {
             std::cerr << "error: " << parser.errorText().toStdString() << '\n';
             return 2;
         }
+        // The CLI takes no positional argument: "--force-rescan C:\docs" must not rescan the
+        // default folder while the typed path is silently ignored.
+        if (!parser.positionalArguments().isEmpty()) {
+            std::cerr << "error: unexpected argument: "
+                      << parser.positionalArguments().constFirst().toStdString() << '\n';
+            return 2;
+        }
         if (parser.isSet("log-level")) {
             const auto logLevel = parseLogLevel(parser.value("log-level"));
             if (logLevel.exitCode != 0) {
@@ -207,12 +232,14 @@ namespace ssa::app::cli {
         }
         if (parser.isSet("help")) {
             std::cout << parser.helpText().toStdString();
-            return 0;
+            // P114: like --version, a help text that could not be written is a failure.
+            return outputExitCode();
         }
         if (parser.isSet("version")) {
             std::cout << QCoreApplication::applicationName().toStdString() << ' '
-                      << QCoreApplication::applicationVersion().toStdString() << '\n';
-            return 0;
+                      << QCoreApplication::applicationVersion().toStdString() << '\n'
+                      << ssa::app::buildInformation().toStdString() << '\n';
+            return outputExitCode();
         }
 
         try {
@@ -249,6 +276,10 @@ namespace ssa::app::cli {
                 printMissingDatabaseMessage();
                 return 2;
             }
+            if (parser.isSet("export") && parser.isSet("details")) {
+                std::cerr << "--export cannot be combined with --details\n";
+                return 1;
+            }
             if (parser.isSet("export")) {
                 return runExport(parser, SsaCliDatabasePath::required(parser));
             }
@@ -279,7 +310,7 @@ namespace ssa::app::cli {
             return 1;
         }
         SsaCliPrinter{std::cout}.printDetails(*record);
-        return 0;
+        return outputExitCode();
     }
 
     int SsaCliController::runPage(const QCommandLineParser& parser,
@@ -290,7 +321,7 @@ namespace ssa::app::cli {
 
         const auto page = browse.page(request);
         SsaCliPrinter{std::cout}.printPage(page, outputColumns);
-        return 0;
+        return outputExitCode();
     }
 
     int SsaCliController::runWorkflow(const QCommandLineParser& parser,

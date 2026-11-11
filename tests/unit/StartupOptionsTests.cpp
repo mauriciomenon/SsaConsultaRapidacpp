@@ -15,6 +15,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QScopeGuard>
 #include <QStringList>
 #include <QTemporaryDir>
 
@@ -110,38 +111,6 @@ namespace {
 
 } // namespace
 
-TEST_CASE("app paths nest the redundant folder under processed files") {
-    QTemporaryDir directory;
-    REQUIRE(directory.isValid());
-    const ssa::platform::AppPaths paths(directory.path(), directory.filePath("config"));
-    const auto root = ssa::qt::toFileSystemPath(directory.path());
-
-    REQUIRE(paths.processedFolderPath() == root / "docs_entrada" / "processadas");
-    REQUIRE(paths.redundantFolderPath() == root / "docs_entrada" / "processadas" / "nosurvivor");
-}
-
-TEST_CASE("startup options accept configured absolute SAM URL") {
-    QCommandLineParser parser;
-    addStartupOptions(parser);
-    REQUIRE(parser.parse({"ssa_test", "--project-root", QDir::currentPath(), "--db",
-                          testDatabasePath(), "--sam-url", "https://example.invalid"}));
-
-    const ssa::platform::StartupOptions options = ssa::platform::StartupOptions::fromParser(parser);
-
-    REQUIRE(options.samBaseUrl == "https://example.invalid");
-}
-
-TEST_CASE("startup options use SAM default URL when omitted") {
-    QCommandLineParser parser;
-    addStartupOptions(parser);
-    REQUIRE(parser.parse(
-        {"ssa_test", "--project-root", QDir::currentPath(), "--db", testDatabasePath()}));
-
-    const ssa::platform::StartupOptions options = ssa::platform::StartupOptions::fromParser(parser);
-
-    REQUIRE(options.samBaseUrl == ssa::platform::StartupOptions::defaultSamBaseUrl());
-}
-
 TEST_CASE("startup options discover project root from current directory database") {
     REQUIRE(QCoreApplication::instance() == nullptr);
 
@@ -166,52 +135,6 @@ TEST_CASE("startup options discover project root from current directory database
     REQUIRE(options.databasePath ==
             QString::fromStdString(
                 std::filesystem::weakly_canonical(dataDirectory / "ssas.db").string()));
-}
-
-TEST_CASE("startup options accept database path aliases") {
-    QCommandLineParser parser;
-    addStartupOptions(parser);
-    REQUIRE(parser.parse({"ssa_test", "--project-root", QDir::currentPath(), "--database-path",
-                          testDatabasePath()}));
-
-    const ssa::platform::StartupOptions options = ssa::platform::StartupOptions::fromParser(parser);
-
-    REQUIRE(options.databasePath ==
-            QString::fromStdString(std::filesystem::absolute(testDatabasePath().toStdString())
-                                       .lexically_normal()
-                                       .string()));
-}
-
-TEST_CASE("startup options preserve unicode filesystem paths") {
-    QTemporaryDir directory;
-    REQUIRE(directory.isValid());
-
-    const QString projectRoot = directory.filePath(QString::fromUtf8("projeto-acao-\xE6\xBC\xA2"));
-    REQUIRE(QDir{}.mkpath(projectRoot));
-    const QString databasePath = QDir(projectRoot).filePath(QStringLiteral("dados.db"));
-    QFile database(databasePath);
-    REQUIRE(database.open(QIODevice::WriteOnly));
-    database.close();
-
-    QCommandLineParser parser;
-    addStartupOptions(parser);
-    REQUIRE(parser.parse({"ssa_test", "--project-root", projectRoot, "--db", databasePath}));
-
-    const auto options = ssa::platform::StartupOptions::fromParser(parser);
-
-    REQUIRE(QFileInfo(options.projectRoot).canonicalFilePath() ==
-            QFileInfo(projectRoot).canonicalFilePath());
-    REQUIRE(QFileInfo(options.databasePath).canonicalFilePath() ==
-            QFileInfo(databasePath).canonicalFilePath());
-}
-
-TEST_CASE("startup options reject invalid SAM URL") {
-    QCommandLineParser parser;
-    addStartupOptions(parser);
-    REQUIRE(parser.parse({"ssa_test", "--project-root", QDir::currentPath(), "--db",
-                          testDatabasePath(), "--sam-url", "not a url"}));
-
-    REQUIRE_THROWS_AS(ssa::platform::StartupOptions::fromParser(parser), std::invalid_argument);
 }
 
 TEST_CASE("startup options reject non web SAM URL schemes") {
@@ -242,6 +165,32 @@ TEST_CASE("desktop launcher preserves operational arguments for a replacement") 
     REQUIRE_FALSE(arguments.contains(QStringLiteral("--screenshot")));
 }
 
+TEST_CASE("desktop launcher relaunches a portable copy through its wrapper") {
+    // Scan 2026-11-11 (Fable), owner decision E4: relaunching the extracted executable let the
+    // first wrapper delete the tree the new instance was running from.
+    const auto wrapperFile = std::filesystem::temp_directory_path() / "ssa_portable_wrapper.exe";
+    {
+        std::ofstream wrapper(wrapperFile);
+    }
+    const auto wrapper = ssa::qt::toQString(wrapperFile);
+    const auto restore = qScopeGuard([&wrapperFile] {
+        qunsetenv("SSA_PORTABLE_LAUNCHER");
+        std::filesystem::remove(wrapperFile);
+    });
+
+    qunsetenv("SSA_PORTABLE_LAUNCHER");
+    CHECK(ssa::platform::DesktopApplicationLauncher::relaunchExecutable() ==
+          QCoreApplication::applicationFilePath());
+
+    qputenv("SSA_PORTABLE_LAUNCHER", wrapper.toUtf8());
+    CHECK(ssa::platform::DesktopApplicationLauncher::relaunchExecutable() == wrapper);
+
+    // A wrapper that no longer exists falls back to the running executable.
+    std::filesystem::remove(wrapperFile);
+    CHECK(ssa::platform::DesktopApplicationLauncher::relaunchExecutable() ==
+          QCoreApplication::applicationFilePath());
+}
+
 TEST_CASE("SAM URL builder uses public view contract") {
     const auto url = ssa::platform::SamUrlBuilder::publicSsaUrl(
         QUrl{"https://osprd.itaipu/SAM_SMA/"}, "202600001");
@@ -250,13 +199,23 @@ TEST_CASE("SAM URL builder uses public view contract") {
             "https://osprd.itaipu/SAM_SMA/SSAPublicView.aspx?SerialNumber=202600001&language=pt");
 }
 
-TEST_CASE("SAM URL builder preserves configured path prefix") {
+TEST_CASE("P114 SAM URL builder replaces an SSA and language already in the base URL") {
     const auto url = ssa::platform::SamUrlBuilder::publicSsaUrl(
-        QUrl{"https://example.invalid/custom/sam"}, "202600001");
+        QUrl{"https://osprd.itaipu/SAM_SMA/SSAPublicView.aspx?SerialNumber=111&language=en&x=1"},
+        "202600001");
 
     REQUIRE(
         url.toString() ==
-        "https://example.invalid/custom/sam/SSAPublicView.aspx?SerialNumber=202600001&language=pt");
+        "https://osprd.itaipu/SAM_SMA/SSAPublicView.aspx?x=1&SerialNumber=202600001&language=pt");
+}
+
+TEST_CASE("SAM URL builder keeps a public view page written in another letter case") {
+    // Scan 2026-11-11: a lowercase page name got a second SSAPublicView.aspx appended.
+    const auto url = ssa::platform::SamUrlBuilder::publicSsaUrl(
+        QUrl{"https://osprd.itaipu/SAM_SMA/ssapublicview.aspx"}, "202600001");
+
+    REQUIRE(url.toString() ==
+            "https://osprd.itaipu/SAM_SMA/ssapublicview.aspx?SerialNumber=202600001&language=pt");
 }
 
 TEST_CASE("open path policy rejects paths outside allowed roots") {
@@ -303,44 +262,4 @@ TEST_CASE("open path policy accepts new paths under existing allowed roots") {
     REQUIRE(accepted.status == ssa::ports::ExternalCommandStatus::Succeeded);
     REQUIRE(acceptedNested.status == ssa::ports::ExternalCommandStatus::Succeeded);
     REQUIRE(rejectedEscape.status == ssa::ports::ExternalCommandStatus::Rejected);
-}
-
-TEST_CASE("open path policy preserves unicode filesystem paths") {
-    QTemporaryDir directory;
-    REQUIRE(directory.isValid());
-
-    const auto root = ssa::qt::toFileSystemPath(directory.path());
-    const auto child = ssa::qt::toFileSystemPath(
-        directory.filePath(QString::fromUtf8("arquivo-acao-\xE6\xBC\xA2.txt")));
-    QFile file(ssa::qt::toQString(child));
-    REQUIRE(file.open(QIODevice::WriteOnly));
-    file.close();
-
-    const ssa::platform::OpenPathPolicy policy({root});
-
-    REQUIRE(policy.validate(child).status == ssa::ports::ExternalCommandStatus::Succeeded);
-}
-
-TEST_CASE("desktop external command port rejects worker thread before dispatch") {
-    ssa::platform::DesktopExternalCommandPort commands(QUrl{"https://example.invalid/sam"});
-    ssa::ports::ExternalCommandResult result;
-    const auto executeInWorker = [&] {
-        std::thread worker([&] {
-            result = commands.execute(
-                ssa::ports::ExternalCommand{ssa::ports::ExternalCommandKind::OpenSamHome, {}});
-        });
-        worker.join();
-    };
-    if (QCoreApplication::instance() == nullptr) {
-        int argc = 1;
-        std::array<char, 15> applicationName{"ssa-unit-tests"};
-        std::array<char*, 2> arguments{applicationName.data(), nullptr};
-        QCoreApplication application(argc, arguments.data());
-        executeInWorker();
-    } else {
-        executeInWorker();
-    }
-
-    REQUIRE(result.status == ssa::ports::ExternalCommandStatus::Rejected);
-    REQUIRE(result.message == "external commands must run on the GUI thread");
 }

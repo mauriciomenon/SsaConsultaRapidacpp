@@ -13,29 +13,17 @@
 #include <utility>
 
 namespace ssa::presentation {
-
     namespace {
-
-        struct ErrorDetails {
-            QString publicMessage;
-            QString diagnostic;
-        };
-
-        ErrorDetails errorDetails(const std::exception_ptr& error) {
+        QString publicErrorMessage(const std::exception_ptr& error) {
             try {
                 std::rethrow_exception(error);
             } catch (const ports::OperationError& exception) {
-                return {QString::fromUtf8(exception.what()),
-                        QString::fromStdString(exception.diagnostic())};
-            } catch (const std::exception& exception) {
-                return {QStringLiteral("Falha ao consultar valores"),
-                        QString::fromUtf8(exception.what())};
+                return QString::fromUtf8(exception.what());
+            } catch (const std::exception&) {
+                return QStringLiteral("Falha ao consultar valores");
             } catch (...) {
-                return {QStringLiteral("Falha ao consultar valores"),
-                        QStringLiteral("unknown exception")};
+                return QStringLiteral("Falha ao consultar valores");
             }
-            return {QStringLiteral("Falha ao consultar valores"),
-                    QStringLiteral("unknown exception")};
         }
 
     } // namespace
@@ -150,9 +138,11 @@ namespace ssa::presentation {
                     result->canceled = true;
                 } else {
                     result->error = std::current_exception();
+                    logAsyncOperationError("Column value query failed:", std::current_exception());
                 }
             } catch (...) {
                 result->error = std::current_exception();
+                logAsyncOperationError("Column value query failed:", std::current_exception());
             }
         }));
     }
@@ -172,15 +162,10 @@ namespace ssa::presentation {
             activeResult_.reset();
         }
         if (cancelled || (result && result->canceled)) {
-            if (result && result->error) {
-                logAsyncOperationError("Column value query canceled after failure:", result->error);
-            }
             emit this->valuesCanceled(activeRequestToken_);
         } else {
             if (result && result->error) {
-                const auto error = errorDetails(result->error);
-                qWarning().noquote() << "Column value query failed:" << error.diagnostic;
-                emit this->valuesFailed(activeRequestToken_, error.publicMessage);
+                emit this->valuesFailed(activeRequestToken_, publicErrorMessage(result->error));
             } else {
                 auto values = result ? std::move(result->values) : std::vector<std::string>{};
                 const auto maxValueLength = result ? result->maxValueLength : 0;

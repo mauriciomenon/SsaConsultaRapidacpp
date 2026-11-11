@@ -1,5 +1,7 @@
 #include "presentation/CommandViewModel.h"
 
+#include "presentation/AsyncOperationErrorLog.h"
+
 #include <QCoreApplication>
 #include <QDebug>
 #include <QThread>
@@ -9,9 +11,7 @@
 #include <utility>
 
 namespace ssa::presentation {
-
     namespace {
-
         QString statusName(const ports::ExternalCommandStatus status) {
             switch (status) {
             case ports::ExternalCommandStatus::Succeeded:
@@ -89,13 +89,21 @@ namespace ssa::presentation {
         executeCommand({ports::ExternalCommandKind::OpenInstallationGuide});
     }
 
-    void CommandViewModel::applyResult(const ports::ExternalCommandResult& result) {
+    void CommandViewModel::applyResult(const ports::ExternalCommandResult& result) try {
         if (running_) {
             running_ = false;
             emit runningChanged();
         }
         setCommandState(statusName(result.status), QString::fromStdString(result.message),
                         result.ok());
+    } catch (const std::exception& error) {
+        qWarning() << "CommandViewModel::applyResult status" << static_cast<int>(result.status)
+                   << error.what();
+        setCommandState("failed", QStringLiteral("Falha interna no resultado do comando"), false);
+    } catch (...) {
+        qWarning() << "CommandViewModel::applyResult status" << static_cast<int>(result.status)
+                   << "unknown error";
+        setCommandState("failed", QStringLiteral("Falha interna no resultado do comando"), false);
     }
 
     void CommandViewModel::executeCommand(const ports::ExternalCommand& command) {
@@ -124,6 +132,7 @@ namespace ssa::presentation {
             } catch (...) {
                 const std::scoped_lock lock(task->mutex);
                 task->error = std::current_exception();
+                logAsyncOperationError("CommandViewModel worker failed:", std::current_exception());
             }
             completeTask(task);
         });

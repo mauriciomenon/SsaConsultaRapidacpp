@@ -9,7 +9,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <cctype>
 #include <cerrno>
 #include <chrono>
 #include <cstring>
@@ -25,7 +24,6 @@ namespace ssa::infra::importing {
         constexpr std::size_t kMaxImportFilesPerBatch = 64;
         constexpr std::uintmax_t kMaxImportFileBytes = 128ULL * 1024ULL * 1024ULL;
         constexpr std::uintmax_t kMaxImportBatchBytes = 1024ULL * 1024ULL * 1024ULL;
-        constexpr std::size_t kMaxDestinationAttempts = 10'000;
         constexpr std::size_t kMaxDiagnosticBytes = 4'096;
 
         void appendDiagnostic(std::string& destination, const std::string_view diagnostic) {
@@ -37,14 +35,6 @@ namespace ssa::infra::importing {
             }
             destination.append(diagnostic.substr(
                 0, (std::min)(diagnostic.size(), kMaxDiagnosticBytes - destination.size())));
-        }
-
-        std::string lowercaseExtension(const std::filesystem::path& path) {
-            auto extension = qt::toUtf8(path.extension());
-            std::ranges::transform(extension, extension.begin(), [](const char ch) {
-                return static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-            });
-            return extension;
         }
 
         bool isXlsxFile(const std::filesystem::path& path) {
@@ -59,9 +49,47 @@ namespace ssa::infra::importing {
             return qt::toQString(path.filename()).startsWith(QStringLiteral("~$"));
         }
 
+        // Untagged: .ssa-staged-<stem>_<batch>_<n>.xlsx; tagged: .ssa-staged@<owner>-<stem>_...
+        constexpr QLatin1StringView kUntaggedStagingPrefix{".ssa-staged-"};
+        constexpr QLatin1StringView kTaggedStagingPrefix{".ssa-staged@"};
+
+        QString stagingPrefixFor(const std::string& owner) {
+            return owner.empty() ? QString{kUntaggedStagingPrefix}
+                                 : QString{kTaggedStagingPrefix} + QString::fromStdString(owner) +
+                                       QLatin1Char('-');
+        }
+
+        // The part after the staging prefix (<stem>_<batch>_<n>.xlsx), or empty when the name
+        // is not a staging copy.
+        QString stagedCopyRemainder(const std::filesystem::path& path) {
+            const auto name = qt::toQString(path.filename());
+            if (name.startsWith(kUntaggedStagingPrefix)) {
+                return name.mid(kUntaggedStagingPrefix.size());
+            }
+            if (name.startsWith(kTaggedStagingPrefix)) {
+                const auto ownerEnd = name.indexOf(QLatin1Char('-'), kTaggedStagingPrefix.size());
+                return ownerEnd < 0 ? QString{} : name.mid(ownerEnd + 1);
+            }
+            return {};
+        }
+
+        // A staging copy, or one a crash interrupted: CancelableFileCopy writes it first as
+        // <staged name>.XXXXXX.part.
         bool isOwnedStagingArtifact(const std::filesystem::path& path) {
-            return isXlsxFile(path) &&
-                   qt::toQString(path.filename()).startsWith(QStringLiteral(".ssa-staged-"));
+            const bool interruptedCopy =
+                lowercaseExtension(path) == ".part" && isXlsxFile(path.stem().stem());
+            return (isXlsxFile(path) || interruptedCopy) && !stagedCopyRemainder(path).isEmpty();
+        }
+
+        // A tagged copy of another database stays: its journal may still have to move it.
+        bool isRemovableStagingArtifact(const std::filesystem::path& path,
+                                        const std::string& owner) {
+            if (!isOwnedStagingArtifact(path)) {
+                return false;
+            }
+            const auto name = qt::toQString(path.filename());
+            return !name.startsWith(kTaggedStagingPrefix) ||
+                   name.startsWith(stagingPrefixFor(owner));
         }
 
         void recordDiscoveredFile(ImportStagingResult& result, const std::filesystem::path& path) {
@@ -116,8 +144,11 @@ namespace ssa::infra::importing {
                    "_" + std::to_string(sequence.fetch_add(1, std::memory_order_relaxed));
         }
 
+        // Only external picks carry the total cap: the input and processed folders are the
+        // whole corpus, which a full rescan must read without a size limit.
         std::string preflightFiles(const std::vector<std::filesystem::path>& files,
-                                   const std::stop_token& stopToken, std::string& diagnostic) {
+                                   const std::stop_token& stopToken, std::string& diagnostic,
+                                   const bool capBatchBytes) {
             if (stopToken.stop_requested()) {
                 return "canceled";
             }
@@ -153,7 +184,7 @@ namespace ssa::infra::importing {
                 if (fileBytes > kMaxImportFileBytes) {
                     return "file_too_large max_bytes=134217728";
                 }
-                if (totalBytes > kMaxImportBatchBytes - fileBytes) {
+                if (capBatchBytes && totalBytes > kMaxImportBatchBytes - fileBytes) {
                     return "batch_too_large max_bytes=1073741824";
                 }
                 totalBytes += fileBytes;
@@ -193,10 +224,20 @@ namespace ssa::infra::importing {
 
     } // namespace
 
+    bool isStagedCopyOf(const std::filesystem::path& staged,
+                        const std::filesystem::path& original) {
+        const auto remainder = stagedCopyRemainder(staged);
+        return !remainder.isEmpty() &&
+               remainder.startsWith(qt::toQString(original.stem()) + QStringLiteral("_")) &&
+               staged.extension() == original.extension();
+    }
+
     ImportFileStager::ImportFileStager(std::filesystem::path inputFolder,
-                                       FileCopyFirstChunkWrittenHook afterFirstChunkWritten)
+                                       FileCopyFirstChunkWrittenHook afterFirstChunkWritten,
+                                       std::string stagingOwner)
         : inputFolder_(std::move(inputFolder)),
-          afterFirstChunkWritten_(std::move(afterFirstChunkWritten)) {}
+          afterFirstChunkWritten_(std::move(afterFirstChunkWritten)),
+          stagingOwner_(std::move(stagingOwner)) {}
 
     ImportStagingResult
     ImportFileStager::stageExternalFiles(const std::vector<std::filesystem::path>& files,
@@ -206,7 +247,7 @@ namespace ssa::infra::importing {
         for (const auto& source : files) {
             recordDiscoveredFile(result, source);
         }
-        result.rejectionReason = preflightFiles(files, stopToken, result.diagnostic);
+        result.rejectionReason = preflightFiles(files, stopToken, result.diagnostic, true);
         if (!result.rejectionReason.empty()) {
             result.operationalFailure = result.rejectionReason == "file_size_unavailable" ||
                                         result.rejectionReason == "source_status_unavailable";
@@ -260,6 +301,7 @@ namespace ssa::infra::importing {
                 ++fileIndex;
                 error.clear();
                 const auto timestamp = sourceModifiedTimestamp(source, error);
+                const auto created = sourceCreatedTimestamp(source);
                 if (error) {
                     ++result.failedCopies;
                     result.operationalFailure = true;
@@ -272,6 +314,21 @@ namespace ssa::infra::importing {
                 if (copy.status == FileCopyStatus::Canceled) {
                     cancelStaging(result);
                     return result;
+                }
+                if (copy.status == FileCopyStatus::Deferred) {
+                    // Preserve the source and route the deferral through per-file isolation.
+                    result.files.push_back({source,
+                                            {},
+                                            false,
+                                            qt::toUtf8(source.filename()),
+                                            timestamp,
+                                            currentSummaryIndex,
+                                            created});
+                    auto& deferred = result.files.back();
+                    deferred.originalPath = source;
+                    deferred.deferredReason = copy.reason;
+                    deferred.deferredDiagnostic = copy.diagnostic;
+                    continue;
                 }
                 if (!copy.ok()) {
                     ++result.failedCopies;
@@ -292,10 +349,11 @@ namespace ssa::infra::importing {
                                         {destination},
                                         true,
                                         qt::toUtf8(source.filename()),
-                                        timestamp,
+                                        copy.sourceSnapshot->modifiedTimestamp(),
                                         currentSummaryIndex,
-                                        sourceCreatedTimestamp(source),
+                                        copy.sourceSnapshot->createdTimestamp(),
                                         source.filename()});
+                result.files.back().originalPath = source;
             }
         }
         if (stopToken.stop_requested()) {
@@ -306,6 +364,24 @@ namespace ssa::infra::importing {
 
     std::string ImportFileStager::discardOwnedArtifacts(const ImportStagingResult& staging) const {
         return cleanupOwnedArtifacts(staging);
+    }
+
+    std::string ImportFileStager::retainOwnedSource(const StagedImportFile& file) const {
+        if (!file.ownedByStager) {
+            return {};
+        }
+        auto destination =
+            inputFolder_ / qt::toFileSystemPath(QString::fromStdString(file.originalFilename));
+        if (QFileInfo::exists(qt::toQString(destination))) {
+            destination =
+                inputFolder_ / qt::toFileSystemPath(stagedCopyRemainder(file.workbookPath));
+        }
+        QFile source(qt::toQString(file.workbookPath));
+        if (!source.rename(qt::toQString(destination))) {
+            return "cannot retain imported source " + file.originalFilename + ": " +
+                   source.errorString().toStdString();
+        }
+        return {};
     }
 
     ImportStagingResult
@@ -372,7 +448,11 @@ namespace ssa::infra::importing {
                 return result;
             }
             const auto& entry = *iterator;
-            if (!isOwnedStagingArtifact(entry.path())) {
+            // Only a regular file: a folder that happens to carry a staging name is the user's.
+            std::error_code statusError;
+            const bool regularFile =
+                std::filesystem::is_regular_file(entry.symlink_status(statusError)) && !statusError;
+            if (!regularFile || !isRemovableStagingArtifact(entry.path(), stagingOwner_)) {
                 iterator.increment(error);
                 if (error) {
                     result.failedCopies = 1;
@@ -445,7 +525,9 @@ namespace ssa::infra::importing {
             if (entryIsSymlink) {
                 ++result.discovered;
                 ++result.unsupported;
-            } else if (entryIsRegular) {
+            } else if (entryIsRegular && !isOwnedStagingArtifact(entry.path())) {
+                // Staging copies left by the cleanup belong to another database's journal;
+                // importing them here would also move them away from it.
                 ++result.discovered;
                 candidates.push_back(entry.path());
                 recordDiscoveredFile(result, entry.path());
@@ -547,7 +629,8 @@ namespace ssa::infra::importing {
         for (const auto& path : importCandidates) {
             result.discoveredXlsxSources.push_back(qt::toUtf8(path.filename()));
         }
-        result.rejectionReason = preflightFiles(importCandidates, stopToken, result.diagnostic);
+        result.rejectionReason =
+            preflightFiles(importCandidates, stopToken, result.diagnostic, false);
         if (!result.rejectionReason.empty()) {
             result.operationalFailure = result.rejectionReason == "file_size_unavailable" ||
                                         result.rejectionReason == "source_status_unavailable";
@@ -570,11 +653,21 @@ namespace ssa::infra::importing {
                 const auto currentSummaryIndex = summaryIndex++;
                 error.clear();
                 const auto timestamp = sourceModifiedTimestamp(path, error);
-                if (error) {
+                const auto created = sourceCreatedTimestamp(path);
+                std::optional<FileIdentitySnapshot> identity;
+                std::filesystem::file_time_type modified;
+                if (!error) {
+                    identity = inspectFileIdentity(path, error);
+                }
+                if (!error) {
+                    modified = std::filesystem::last_write_time(path, error);
+                }
+                if (error || !identity) {
                     ++result.failedCopies;
                     result.operationalFailure = true;
                     appendDiagnostic(result.diagnostic,
-                                     "cannot read source modification time: " + error.message());
+                                     "cannot read source identity or modification time: " +
+                                         error.message());
                     continue;
                 }
                 result.files.push_back({path,
@@ -583,14 +676,17 @@ namespace ssa::infra::importing {
                                         qt::toUtf8(path.filename()),
                                         timestamp,
                                         currentSummaryIndex,
-                                        sourceCreatedTimestamp(path),
-                                        path.filename()});
+                                        created,
+                                        path.filename(),
+                                        {{identity->value, identity->size, modified}}});
+                result.files.back().originalPath = path;
                 continue;
             }
         }
         for (const auto& path : processedWorkbooks) {
             error.clear();
             const auto timestamp = sourceModifiedTimestamp(path, error);
+            const auto created = sourceCreatedTimestamp(path);
             if (error) {
                 ++result.failedCopies;
                 result.operationalFailure = true;
@@ -599,9 +695,10 @@ namespace ssa::infra::importing {
                 continue;
             }
             result.files.push_back({path, {}, false, qt::toUtf8(path.filename()), timestamp});
-            result.files.back().sourceCreatedTimestamp = sourceCreatedTimestamp(path);
+            result.files.back().sourceCreatedTimestamp = created;
             result.files.back().summaryIndex = summaryIndex++;
             result.files.back().consolidationFilename = path.filename();
+            result.files.back().originalPath = path;
         }
         if (stopToken.stop_requested()) {
             cancelStaging(result);
@@ -613,7 +710,7 @@ namespace ssa::infra::importing {
 
     std::filesystem::path
     ImportFileStager::stagedDestination(const StagedDestinationRequest& request) const {
-        std::filesystem::path candidateName = ".ssa-staged-";
+        std::filesystem::path candidateName = qt::toFileSystemPath(stagingPrefixFor(stagingOwner_));
         candidateName += request.source.stem();
         candidateName += "_";
         candidateName += request.batchPrefix;

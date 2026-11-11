@@ -1,0 +1,148 @@
+#include "domain/SsaTimeline.h"
+
+#include "domain/AsciiText.h"
+
+#include <algorithm>
+#include <array>
+#include <string_view>
+#include <tuple>
+#include <utility>
+
+namespace ssa::domain {
+
+    namespace {
+
+        // Fields the report recomputes every day; a change there is not a change of state.
+        constexpr std::array<std::string_view, 3> kRunningTimeFields{
+            "tempo_total", "tempo_disponivel", "tempo_excedido"};
+
+        // Where each event type keeps its own start; the snapshot date is the fallback.
+        constexpr std::array<std::string_view, 3> kStartFields{"desde", "data_reprogramacao",
+                                                               "data_inicio_programada"};
+
+        std::string normalizedTime(const std::string& text) {
+            auto key = timelineSortKey(text);
+            return key.empty() ? text : key;
+        }
+
+        // The state of an event: its fields without the running times and without the label
+        // field (named like the record type), whose language varies between reports.
+        std::map<std::string, std::string> stateOf(const SsaEventObservation& event) {
+            auto state = event.fields;
+            for (const auto field : kRunningTimeFields) {
+                state.erase(std::string{field});
+            }
+            state.erase(event.recordType);
+            return state;
+        }
+
+        std::string eventStart(const std::map<std::string, std::string>& fields,
+                               const std::string& firstSeen) {
+            for (const auto field : kStartFields) {
+                if (const auto value = fields.find(std::string{field}); value != fields.end()) {
+                    if (auto key = timelineSortKey(value->second); !key.empty()) {
+                        return key;
+                    }
+                }
+            }
+            return firstSeen;
+        }
+
+        std::vector<SsaTimelineEntry> situationBands(std::vector<SsaSituationObservation> rows) {
+            for (auto& row : rows) {
+                row.observedAt = normalizedTime(row.observedAt);
+            }
+            std::ranges::sort(rows, {}, &SsaSituationObservation::observedAt);
+            std::vector<SsaTimelineEntry> bands;
+            for (const auto& row : rows) {
+                // Status codes compare case-insensitively ("ste" == "STE"); the band keeps the
+                // spelling SAM sent first.
+                if (!bands.empty() && std::ranges::equal(bands.back().situacao, row.situacao, {},
+                                                         ascii::toUpper, ascii::toUpper)) {
+                    bands.back().lastSeen = row.observedAt;
+                    continue;
+                }
+                SsaTimelineEntry band;
+                band.kind = SsaTimelineEntry::Kind::Situation;
+                band.when = row.observedAt;
+                band.situacao = row.situacao;
+                band.firstSeen = row.observedAt;
+                band.lastSeen = row.observedAt;
+                bands.push_back(std::move(band));
+            }
+            return bands;
+        }
+
+        std::vector<SsaTimelineEntry> eventVersions(std::vector<SsaEventObservation> rows) {
+            for (auto& row : rows) {
+                row.observedAt = normalizedTime(row.observedAt);
+            }
+            std::ranges::sort(rows, [](const auto& left, const auto& right) {
+                return std::tie(left.recordType, left.recordOrder, left.observedAt) <
+                       std::tie(right.recordType, right.recordOrder, right.observedAt);
+            });
+            std::vector<SsaTimelineEntry> versions;
+            std::size_t groupStart = 0;
+            std::map<std::string, std::string> currentState;
+            for (const auto& row : rows) {
+                auto state = stateOf(row);
+                const bool sameEvent = !versions.empty() &&
+                                       versions.back().recordType == row.recordType &&
+                                       versions.back().recordOrder == row.recordOrder;
+                if (sameEvent && state == currentState) {
+                    versions.back().lastSeen = row.observedAt;
+                    versions.back().label = row.label;
+                    continue;
+                }
+                if (!sameEvent) {
+                    groupStart = versions.size();
+                }
+                SsaTimelineEntry version;
+                version.kind = SsaTimelineEntry::Kind::Event;
+                version.recordType = row.recordType;
+                version.recordOrder = row.recordOrder;
+                version.label = row.label;
+                version.fields = row.fields;
+                version.firstSeen = row.observedAt;
+                version.lastSeen = row.observedAt;
+                version.version = static_cast<int>(versions.size() - groupStart) + 1;
+                version.when = eventStart(row.fields, row.observedAt);
+                currentState = std::move(state);
+                versions.push_back(std::move(version));
+                for (auto index = groupStart; index < versions.size(); ++index) {
+                    versions[index].versionCount = versions.back().version;
+                }
+            }
+            return versions;
+        }
+
+    } // namespace
+
+    std::string timelineSortKey(const std::string& text) {
+        if (text.size() < 19) {
+            return {};
+        }
+        if (text[2] == '/' && text[5] == '/' && text[10] == ' ') {
+            return text.substr(6, 4) + '-' + text.substr(3, 2) + '-' + text.substr(0, 2) + 'T' +
+                   text.substr(11, 8);
+        }
+        if (text[4] == '-' && text[7] == '-' && (text[10] == ' ' || text[10] == 'T')) {
+            auto key = text.substr(0, 19);
+            key[10] = 'T';
+            return key;
+        }
+        return {};
+    }
+
+    std::vector<SsaTimelineEntry> buildSsaTimeline(std::vector<SsaSituationObservation> situations,
+                                                   std::vector<SsaEventObservation> events) {
+        auto entries = situationBands(std::move(situations));
+        auto versions = eventVersions(std::move(events));
+        entries.insert(entries.end(), std::make_move_iterator(versions.begin()),
+                       std::make_move_iterator(versions.end()));
+        // Stable: a band before an event at the same instant, versions of one event in order.
+        std::ranges::stable_sort(entries, {}, &SsaTimelineEntry::when);
+        return entries;
+    }
+
+} // namespace ssa::domain

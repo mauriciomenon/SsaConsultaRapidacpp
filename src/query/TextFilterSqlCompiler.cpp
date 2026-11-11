@@ -1,5 +1,6 @@
 #include "query/TextFilterSqlCompiler.h"
 
+#include "domain/AsciiText.h"
 #include "domain/ColumnCatalog.h"
 #include "domain/SafePattern.h"
 #include "query/SqlQueryText.h"
@@ -8,6 +9,8 @@
 #include <iterator>
 #include <sstream>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 
 namespace ssa::query {
 
@@ -19,6 +22,9 @@ namespace ssa::query {
             std::string pattern;
             std::string comparator;
             bool matchAll{false};
+            // A non-ASCII letter: NOCASE folds only A-Z, so both sides go through ssa_fold (the
+            // Unicode case folding the SQLite connection registers).
+            bool foldCase{false};
         };
 
         struct ValidatedSafePattern {
@@ -82,7 +88,11 @@ namespace ssa::query {
             return "%" + escapedText + "%";
         }
 
-        std::string comparatorFor(const domain::MatchMode mode) {
+        std::string_view comparatorFor(const domain::MatchMode mode, const bool foldCase) {
+            if (foldCase) {
+                return mode == domain::MatchMode::Equals ? " = ssa_fold(?) "
+                                                         : " LIKE ssa_fold(?) ESCAPE '\\' ";
+            }
             if (mode == domain::MatchMode::Equals) {
                 return " = ? COLLATE NOCASE ";
             }
@@ -95,7 +105,10 @@ namespace ssa::query {
                 return {{}, {}, true};
             }
             const std::string upperText = uppercaseCopy(text);
-            return {patternFor(mode, upperText), comparatorFor(mode), false};
+            const bool foldCase = std::ranges::any_of(
+                text, [](const char ch) { return static_cast<unsigned char>(ch) >= 0x80; });
+            return {patternFor(mode, upperText), std::string{comparatorFor(mode, foldCase)}, false,
+                    foldCase};
         }
 
         CompiledSearchTerm compileColumnSearchTerm(const std::string& key, const SearchTerm& term) {
@@ -126,7 +139,11 @@ namespace ssa::query {
                                          std::vector<std::string>& bindings,
                                          const std::string& column,
                                          const CompiledSearchTerm& compiled) {
-            where << quoteColumnIdentifier(column);
+            if (compiled.foldCase) {
+                where << "ssa_fold(" << quoteColumnIdentifier(column) << ")";
+            } else {
+                where << quoteColumnIdentifier(column);
+            }
             where << compiled.comparator;
             bindings.push_back(compiled.pattern);
         }
@@ -139,8 +156,9 @@ namespace ssa::query {
                 return;
             }
             appendSqlAndSeparator(where, hasCondition);
+            // NULL columns make the OR chain NULL; COALESCE keeps those rows in a negation.
             if (term.negated) {
-                where << "NOT ";
+                where << "NOT COALESCE(";
             }
             where << "(";
             for (std::size_t i = 0; i < columns.size(); ++i) {
@@ -150,12 +168,50 @@ namespace ssa::query {
                 appendCompiledTermForColumn(where, bindings, columns[i], compiled);
             }
             where << ")";
+            if (term.negated) {
+                where << ", 0)";
+            }
             hasCondition = true;
+        }
+
+        // Python parity: a filter that looks like a date ("21/12", "12/2021") also matches the
+        // dd/mm/yyyy the grid shows for an ISO date column.
+        bool matchesDisplayedDate(const std::string& key, const std::vector<SearchTerm>& terms) {
+            const auto* column = domain::ColumnCatalog::find(key);
+            if (column == nullptr || column->type != domain::ColumnType::DateText) {
+                return false;
+            }
+            return std::ranges::any_of(terms, [](const SearchTerm& term) {
+                const auto& text = term.text;
+                for (std::size_t i = 1; i + 1 < text.size(); ++i) {
+                    if ((text[i] == '/' || text[i] == '-') && domain::ascii::isDigit(text[i - 1]) &&
+                        domain::ascii::isDigit(text[i + 1])) {
+                        return true;
+                    }
+                }
+                return false;
+            });
+        }
+
+        void appendColumnTermPredicate(std::ostringstream& where,
+                                       std::vector<std::string>& bindings, const std::string& key,
+                                       const CompiledSearchTerm& compiled,
+                                       const bool matchDisplayedDate) {
+            if (!matchDisplayedDate) {
+                appendCompiledTermForColumn(where, bindings, key, compiled);
+                return;
+            }
+            where << "(";
+            appendCompiledTermForColumn(where, bindings, key, compiled);
+            where << " OR strftime('%d/%m/%Y', substr(" << quoteColumnIdentifier(key) << ", 1, 10))"
+                  << compiled.comparator << ")";
+            bindings.push_back(compiled.pattern);
         }
 
         void appendInclusiveColumnTerms(std::ostringstream& where,
                                         std::vector<std::string>& bindings, const std::string& key,
-                                        const std::vector<SearchTerm>& terms, bool& hasCondition) {
+                                        const std::vector<SearchTerm>& terms,
+                                        const bool matchDisplayedDate, bool& hasCondition) {
             std::ostringstream group;
             std::vector<std::string> groupBindings;
             bool hasPredicate = false;
@@ -167,7 +223,7 @@ namespace ssa::query {
                     group << " OR ";
                 }
                 const CompiledSearchTerm compiled = compileColumnSearchTerm(key, term);
-                appendCompiledTermForColumn(group, groupBindings, key, compiled);
+                appendColumnTermPredicate(group, groupBindings, key, compiled, matchDisplayedDate);
                 hasPredicate = true;
             }
             if (!hasPredicate) {
@@ -181,7 +237,8 @@ namespace ssa::query {
 
         void appendExclusiveColumnTerms(std::ostringstream& where,
                                         std::vector<std::string>& bindings, const std::string& key,
-                                        const std::vector<SearchTerm>& terms, bool& hasCondition) {
+                                        const std::vector<SearchTerm>& terms,
+                                        const bool matchDisplayedDate, bool& hasCondition) {
             std::ostringstream group;
             std::vector<std::string> groupBindings;
             bool hasPredicate = false;
@@ -193,14 +250,14 @@ namespace ssa::query {
                     group << " OR ";
                 }
                 const CompiledSearchTerm compiled = compileColumnSearchTerm(key, term);
-                appendCompiledTermForColumn(group, groupBindings, key, compiled);
+                appendColumnTermPredicate(group, groupBindings, key, compiled, matchDisplayedDate);
                 hasPredicate = true;
             }
             if (!hasPredicate) {
                 return;
             }
             appendSqlAndSeparator(where, hasCondition);
-            where << "NOT (" << group.str() << ")";
+            where << "NOT COALESCE((" << group.str() << "), 0)";
             bindings.insert(bindings.end(), groupBindings.begin(), groupBindings.end());
             hasCondition = true;
         }
@@ -211,8 +268,11 @@ namespace ssa::query {
             if (domain::ColumnCatalog::isDerivedCountColumn(key)) {
                 throw std::invalid_argument("filters are not supported for derived count");
             }
-            appendInclusiveColumnTerms(where, bindings, key, terms, hasCondition);
-            appendExclusiveColumnTerms(where, bindings, key, terms, hasCondition);
+            const bool matchDisplayedDate = matchesDisplayedDate(key, terms);
+            appendInclusiveColumnTerms(where, bindings, key, terms, matchDisplayedDate,
+                                       hasCondition);
+            appendExclusiveColumnTerms(where, bindings, key, terms, matchDisplayedDate,
+                                       hasCondition);
         }
 
         void appendStatusExclusion(std::ostringstream& where, std::vector<std::string>& bindings,

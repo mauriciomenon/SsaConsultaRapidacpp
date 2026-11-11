@@ -3,6 +3,7 @@
 #include "domain/SsaTypes.h"
 
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <optional>
@@ -31,6 +32,11 @@ namespace ssa::ports {
         Canceled,
     };
 
+    struct ImportDerivadasResult {
+        std::size_t acceptedEdges = 0;
+        std::size_t droppedEdges = 0;
+    };
+
     struct ImportFileResult {
         std::string source;
         ImportFileStatus status = ImportFileStatus::Rejected;
@@ -41,11 +47,19 @@ namespace ssa::ports {
         std::size_t invalidDateRows = 0;
         std::size_t inserts = 0;
         std::size_t updates = 0;
+        std::size_t verified = 0;
         std::size_t unchangedRows = 0;
         std::size_t conflicts = 0;
         bool consolidated = false;
         bool noSurvivor = false;
         std::string reason;
+        // Cause behind a failed or rejected file (e.g. the reader error); empty otherwise.
+        std::string detail;
+        // Local "yyyy-MM-dd HH:mm:ss" of the source file; empty when the file was not staged.
+        std::string sourceModified;
+        std::uintmax_t sizeBytes = 0;
+        std::chrono::milliseconds duration{0};
+        std::optional<ImportDerivadasResult> derivadas;
     };
 
     struct ImportSummary {
@@ -65,10 +79,16 @@ namespace ssa::ports {
         std::size_t duplicateRows = 0;
         std::size_t inserts = 0;
         std::size_t updates = 0;
+        std::size_t verified = 0;
         std::size_t unchangedRows = 0;
         std::size_t conflicts = 0;
+        // Open rows dated after a terminal row of the same SSA: a stale file or a wrong date.
+        std::size_t openAfterTerminalRows = 0;
         std::size_t consolidated = 0;
         std::size_t noSurvivor = 0;
+        // SSAs in the database when the run started and ended; empty when counting failed.
+        std::optional<std::size_t> databaseSsasBefore;
+        std::optional<std::size_t> databaseSsasAfter;
         std::vector<ImportFileResult> files;
     };
 
@@ -78,6 +98,8 @@ namespace ssa::ports {
         bool warning = false;
         std::string diagnostic;
         std::optional<ImportSummary> importSummary;
+        // Opt in only when every warning is informational; unknown warnings still block setup.
+        bool informationalWarningOnly = false;
 
         [[nodiscard]] bool ok() const {
             return status == WorkflowStatus::Succeeded || status == WorkflowStatus::NoChanges;
@@ -243,7 +265,11 @@ namespace ssa::ports {
       public:
         virtual ~IDatabaseMaintenancePort() = default;
 
+        // Total: every imported table (SSAs, history, derivadas, import registry) and analytics.
         [[nodiscard]] virtual WorkflowResult resetDatabase(std::stop_token stopToken = {}) = 0;
+        // Only the SSA table and analytics; history and derivadas stay (reset before 2026-11-11).
+        [[nodiscard]] virtual WorkflowResult
+        resetDatabaseKeepingHistory(std::stop_token stopToken = {}) = 0;
         [[nodiscard]] virtual WorkflowResult cleanData(std::stop_token stopToken = {}) = 0;
         [[nodiscard]] virtual WorkflowResult vacuumAnalyze(std::stop_token stopToken = {}) = 0;
     };

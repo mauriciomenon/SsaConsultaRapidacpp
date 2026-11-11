@@ -26,7 +26,13 @@ namespace ssa::query {
 
     class SqlQueryBuilder final {
       public:
-        explicit SqlQueryBuilder(std::string tableName = "ssa_table");
+        explicit SqlQueryBuilder(std::string tableName = "ssa_table",
+                                 bool searchIndexAvailable = false,
+                                 std::string relationTableName = {});
+
+        // Every matching row without paging; projection defaults to all stored columns.
+        [[nodiscard]] SqlQuery buildSnapshotRows(const domain::SsaPageRequest& request,
+                                                 std::string_view projection = "*") const;
 
         [[nodiscard]] SqlPageQueries build(const domain::SsaPageRequest& request) const;
         [[nodiscard]] SqlPageQueries build(const domain::SsaPageRequest& request,
@@ -48,8 +54,8 @@ namespace ssa::query {
 
       private:
         SearchParser parser_;
-        SqlPredicateBuilder predicateBuilder_;
         std::string tableName_;
+        SqlPredicateBuilder predicateBuilder_;
     };
 
 } // namespace ssa::query

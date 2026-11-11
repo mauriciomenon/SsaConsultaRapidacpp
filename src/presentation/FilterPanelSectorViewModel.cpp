@@ -147,13 +147,14 @@ namespace ssa::presentation {
                 seen.insert(value);
                 indexes.insert(value, static_cast<int>(values.size() - 1));
             }
-            if (value == current && !selectedIndexFound) {
+            // P114: the shortcut is upper case, the database option keeps its own case.
+            if (!selectedIndexFound && value.compare(current, Qt::CaseInsensitive) == 0) {
                 selectedIndex = indexes.value(value, 0);
                 selectedIndexFound = true;
             }
         }
 
-        if (!current.isEmpty() && !seen.contains(current)) {
+        if (!selectedIndexFound) {
             values.push_back(current);
             seen.insert(current);
             indexes.insert(current, static_cast<int>(values.size() - 1));

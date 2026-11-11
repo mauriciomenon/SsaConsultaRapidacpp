@@ -92,6 +92,8 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+# Absolute, so the build_dir used inside "cd repo_root" below still points at the same tree.
+repo_root="$(cd "${repo_root}" && pwd -P)" || exit 1
 
 ssa_native_guard_repo "$repo_root" || exit 1
 ssa_native_guard_tools cmake ctest rm mkdir cp chown || exit 1
@@ -132,13 +134,18 @@ if [[ "$(id -u)" -eq 0 ]]; then
   # Passar args via variavel de ambiente para evitar problemas de quoting do
   # su -c "...". 'runuser -l' cria shell de login limpo, entao reexportamos
   # as vars necessarias explicitamente.
-  export SSA_REEXEC_ARGS="${SSA_ORIGINAL_ARGS[*]-}"
+  # P114: each argument is shell-quoted and re-parsed by eval, so "/tmp/a b" stays one word.
+  SSA_REEXEC_ARGS=""
+  if ((${#SSA_ORIGINAL_ARGS[@]} > 0)); then
+    SSA_REEXEC_ARGS="$(printf '%q ' "${SSA_ORIGINAL_ARGS[@]}")"
+  fi
+  export SSA_REEXEC_ARGS
   exec runuser -u builder -- env \
     CMAKE_PREFIX_PATH="${CMAKE_PREFIX_PATH-}" \
     QT_DIR="${QT_DIR-}" \
     PATH="${PATH}" \
     SSA_REEXEC_ARGS="${SSA_REEXEC_ARGS-}" \
-    bash -lc "cd $(printf '%q' "${repo_root}") && bash $(printf '%q' "${BASH_SOURCE[0]}") \${SSA_REEXEC_ARGS}"
+    bash -lc "cd $(printf '%q' "${repo_root}") && eval \"bash $(printf '%q' "${BASH_SOURCE[0]}") \${SSA_REEXEC_ARGS}\""
 fi
 
 build_dir="${repo_root}/build/${preset}"
@@ -148,9 +155,9 @@ pkg_path="${dist_root}/${artifact_name}.pkg.tar.zst"
 
 "${repo_root}/tools/configure-dev.sh" "${preset}"
 (cd "${repo_root}"
-cmake --build --preset "${preset}"
+cmake --build "${build_dir}"
 if [[ "${run_tests}" == "true" ]]; then
-  ctest --preset "${preset}" --output-on-failure
+  ctest --test-dir "${build_dir}" --output-on-failure
 fi)
 
 binary="${build_dir}/ssa_consulta_rapida"
@@ -166,6 +173,7 @@ rm -rf "${pkgbuild_root}"
 mkdir -p "${pkgbuild_root}/src"
 cp "${binary}" "${pkgbuild_root}/src/ssa_consulta_rapida"
 cp "${repo_root}/THIRD_PARTY_NOTICES.md" "${pkgbuild_root}/src/"
+cp "${repo_root}/README.md" "${pkgbuild_root}/src/"
 cp "${repo_root}/third_party/tinted-themes/LICENSE" \
   "${pkgbuild_root}/src/TINTED_SCHEMES_LICENSE.txt"
 cp "${repo_root}/resources/app_icon.png" "${pkgbuild_root}/src/"
@@ -209,6 +217,7 @@ build() {
 
 package() {
   install -Dm0755 "\${srcdir}/ssa_consulta_rapida" "\${pkgdir}/usr/lib/ssa_consulta_rapida/bin/ssa_consulta_rapida"
+  install -Dm0644 "\${srcdir}/README.md" "\${pkgdir}/usr/lib/ssa_consulta_rapida/bin/doc/README.md"
   for lib in "\${srcdir}"/lib*.so* "\${srcdir}"/*.so.*; do
     [[ -e "\${lib}" ]] || continue
     install -Dm0755 "\${lib}" "\${pkgdir}/usr/lib/ssa_consulta_rapida/lib/\$(basename "\${lib}")"

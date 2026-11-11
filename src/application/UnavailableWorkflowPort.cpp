@@ -30,6 +30,12 @@ namespace ssa::application {
         return unavailable("reset database");
     }
 
+    ports::WorkflowResult
+    UnavailableWorkflowPort::resetDatabaseKeepingHistory(std::stop_token stopToken) {
+        (void)stopToken;
+        return unavailable("reset database");
+    }
+
     ports::WorkflowResult UnavailableWorkflowPort::cleanData(std::stop_token stopToken) {
         (void)stopToken;
         return unavailable("clean data");

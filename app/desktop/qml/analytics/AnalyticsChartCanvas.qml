@@ -32,6 +32,23 @@ Item {
 
     signal hovered(int categoryIndex, int seriesIndex, real pointerX, real pointerY)
 
+    // Measure with the drawing context so font fallback and glyph advances match the badge.
+    function badgeBoxWidth(text, pixelSize, weight, padX) {
+        const context = chartCanvas.getContext("2d");
+        context.save();
+        context.font = canvasFont(String(weight), pixelSize);
+        const width = context.measureText(text).width + padX * 2;
+        context.restore();
+        return width;
+    }
+
+    function barLabelFit(barWidth, valueText, tagText) {
+        return {
+            "value": badgeBoxWidth(valueText, Theme.fontSizeCaption + 1, Font.DemiBold, 4) <= barWidth,
+            "tag": tagText.length > 0 && badgeBoxWidth(tagText, Theme.fontSizeCaption - 1, Font.Normal, 3) <= barWidth
+        };
+    }
+
     function listCount(values) {
         if (values === null || values === undefined)
             return 0;
@@ -330,11 +347,12 @@ Item {
         };
     }
 
-    function drawBarSegmentLabels(context, centerX, y, bottom, seriesIndex, value, valueLimit) {
+    function drawBarSegmentLabels(context, centerX, y, bottom, barWidth, seriesIndex, value, valueLimit) {
         const segmentHeight = Math.max(0, bottom - y);
         const valueText = formattedValue(value);
-        const wantsValue = root.showValueLabels && valueLimit;
-        const wantsTag = shouldDrawSeriesTag(segmentHeight, value, seriesIndex);
+        const fit = barLabelFit(barWidth, valueText, seriesTag(seriesIndex));
+        const wantsValue = root.showValueLabels && valueLimit && fit.value;
+        const wantsTag = fit.tag && shouldDrawSeriesTag(segmentHeight, value, seriesIndex);
         if (!wantsValue && !wantsTag)
             return;
         const layout = resolveBarSegmentLabelLayout(segmentHeight, wantsValue, wantsTag);
@@ -547,7 +565,8 @@ Item {
                     "categoryIndex": categoryIndex,
                     "seriesIndex": seriesIndex
                 });
-                drawBarSegmentLabels(context, x + barWidth / 2, y, bottom, seriesIndex, value, root.showValueLabels);
+                // The grouped bar is drawn 2 px narrower than its slot; badges must fit the drawn bar.
+                drawBarSegmentLabels(context, x + barWidth / 2, y, bottom, Math.max(1, barWidth - 2), seriesIndex, value, root.showValueLabels);
             }
         }
     }
@@ -576,7 +595,7 @@ Item {
                     "categoryIndex": categoryIndex,
                     "seriesIndex": seriesIndex
                 });
-                drawBarSegmentLabels(context, x + barWidth / 2, y, bottom, seriesIndex, value, root.showValueLabels);
+                drawBarSegmentLabels(context, x + barWidth / 2, y, bottom, barWidth, seriesIndex, value, root.showValueLabels);
                 runningValue += value;
             }
         }

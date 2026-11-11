@@ -2,6 +2,7 @@
 
 #include "domain/ColumnCatalog.h"
 #include "domain/SsaTypes.h"
+#include "domain/TextFilterToken.h"
 
 #include <QString>
 
@@ -21,11 +22,7 @@ namespace ssa::presentation::filterpanel {
         bool operator==(const FilterSummaryEntry&) const = default;
     };
 
-    [[nodiscard]] std::optional<int> parsePositiveInt(const QString& value);
-
-    [[nodiscard]] domain::DerivationFilterMode derivationModeFromString(const QString& value);
-
-    [[nodiscard]] std::string derivationModeToString(domain::DerivationFilterMode mode);
+    [[nodiscard]] std::optional<int> parseNonNegativeInt(const QString& value);
 
     [[nodiscard]] std::vector<std::string>
     buildFilterSummaryParts(std::string_view quickSector,
@@ -45,5 +42,17 @@ namespace ssa::presentation::filterpanel {
 
     [[nodiscard]] std::string joinFilterSummary(const std::vector<std::string>& parts,
                                                 std::string_view separator = "  | ");
+
+    // A column status filter split by how the status shortcuts may treat its terms. Exact
+    // terms (=X, !=X) read the same as shortcut tokens; any other term (X contains, !X,
+    // ^X, $X, ~X) is kept exactly as typed.
+    struct StatusFilterTerms {
+        domain::TextFilterTokenSet exact;
+        std::vector<std::string> typed;
+    };
+
+    [[nodiscard]] StatusFilterTerms splitColumnStatusFilter(std::string_view text);
+
+    [[nodiscard]] std::string joinColumnStatusFilter(const StatusFilterTerms& terms);
 
 } // namespace ssa::presentation::filterpanel

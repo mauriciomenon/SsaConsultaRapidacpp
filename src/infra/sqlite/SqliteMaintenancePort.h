@@ -6,6 +6,9 @@
 #include <filesystem>
 #include <functional>
 #include <optional>
+#include <string>
+
+struct sqlite3;
 
 namespace ssa::infra::sqlite {
 
@@ -20,12 +23,17 @@ namespace ssa::infra::sqlite {
         SqliteMaintenancePort(std::filesystem::path databasePath, PostCommitHook postCommitHook);
 
         [[nodiscard]] ports::WorkflowResult resetDatabase(std::stop_token stopToken = {}) override;
+        [[nodiscard]] ports::WorkflowResult
+        resetDatabaseKeepingHistory(std::stop_token stopToken = {}) override;
         [[nodiscard]] ports::WorkflowResult cleanData(std::stop_token stopToken = {}) override;
         [[nodiscard]] ports::WorkflowResult vacuumAnalyze(std::stop_token stopToken = {}) override;
 
       private:
+        // Builds the mutation inside the write transaction; empty means no mutation.
+        using MutationSql = std::function<std::string(sqlite3*)>;
+
         [[nodiscard]] ports::WorkflowResult
-        runCommittedMaintenance(const char* mutationSql, const std::stop_token& stopToken,
+        runCommittedMaintenance(const MutationSql& mutationSql, const std::stop_token& stopToken,
                                 const char* successMessage);
         [[nodiscard]] static std::optional<ports::WorkflowResult>
         executeMaintenanceSql(SqliteConnection& connection, const char* sql,

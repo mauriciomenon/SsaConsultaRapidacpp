@@ -2,6 +2,9 @@
 
 #include "domain/SsaImportPolicy.h"
 
+#include <algorithm>
+#include <filesystem>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -9,45 +12,25 @@ namespace ssa::application {
 
     namespace {
 
+        // path::string() uses the ANSI code page on Windows (garbles or throws); keep UTF-8.
+        std::string utf8FileName(const std::filesystem::path& file) {
+            const auto name = file.filename().u8string();
+            return {reinterpret_cast<const char*>(name.data()), name.size()};
+        }
+
         ports::WorkflowResult withCleanupStatus(ports::WorkflowResult result,
                                                 const bool cleanupSucceeded) {
             if (cleanupSucceeded) {
                 return result;
             }
             result.warning = true;
+            result.informationalWarningOnly = false;
             result.message += "; temporary SAM artifacts could not be removed";
             if (!result.diagnostic.empty()) {
                 result.diagnostic += "; ";
             }
             result.diagnostic += "SAM artifact cleanup failed";
             return result;
-        }
-
-        ports::WorkflowResult mergeDerivadasOutcome(ports::WorkflowResult regularResult,
-                                                    const ports::WorkflowResult& derivadasResult) {
-            if (derivadasResult.ok()) {
-                regularResult.warning = regularResult.warning || derivadasResult.warning;
-                if (derivadasResult.warning) {
-                    if (!regularResult.diagnostic.empty()) {
-                        regularResult.diagnostic += "; ";
-                    }
-                    regularResult.diagnostic += derivadasResult.message;
-                    if (!derivadasResult.diagnostic.empty()) {
-                        regularResult.diagnostic += "; " + derivadasResult.diagnostic;
-                    }
-                }
-                return regularResult;
-            }
-            regularResult.warning = true;
-            if (!regularResult.diagnostic.empty()) {
-                regularResult.diagnostic += "; ";
-            }
-            regularResult.diagnostic += derivadasResult.message;
-            if (!derivadasResult.diagnostic.empty()) {
-                regularResult.diagnostic += "; " + derivadasResult.diagnostic;
-            }
-            regularResult.message += "; derivadas: " + derivadasResult.message;
-            return regularResult;
         }
 
     } // namespace
@@ -66,40 +49,23 @@ namespace ssa::application {
     ports::WorkflowResult
     SsaWorkflowService::importExternalFiles(const ports::ImportExternalFilesRequest& request,
                                             std::stop_token stopToken) const {
-        std::vector<std::filesystem::path> regularFiles;
-        std::vector<std::filesystem::path> derivadasFiles;
-        regularFiles.reserve(request.files.size());
-        derivadasFiles.reserve(request.files.size());
-        for (const auto& file : request.files) {
-            if (domain::SsaImportPolicy::classifySourceProfile(file.filename().string()) ==
-                domain::SsaImportPolicy::SourceProfile::DerivadasRelacionadas) {
-                derivadasFiles.push_back(file);
-            } else {
-                regularFiles.push_back(file);
-            }
-        }
-        if (!regularFiles.empty()) {
+        const bool onlyDerivadas = std::ranges::all_of(request.files, [](const auto& file) {
+            return domain::SsaImportPolicy::classifySourceProfile(utf8FileName(file)) ==
+                   domain::SsaImportPolicy::SourceProfile::DerivadasRelacionadas;
+        });
+        // As the Python round: the regular import commits, then one derivadas sync reads the
+        // derivadas sheets of the same selection.
+        if (!onlyDerivadas) {
             if (!importPort_) {
                 return notImplemented("import external files");
             }
-            auto regularRequest = request;
-            regularRequest.files = std::move(regularFiles);
-            auto regularResult = importPort_->importExternalFiles(regularRequest, stopToken);
-            if (!regularResult.ok() || derivadasFiles.empty()) {
-                return regularResult;
-            }
-            if (!derivadasPort_) {
-                return notImplemented("derivadas import");
-            }
-            auto derivadasResult = derivadasPort_->importDerivations(
-                {std::move(derivadasFiles), request.execution, request.progress}, stopToken);
-            return mergeDerivadasOutcome(std::move(regularResult), derivadasResult);
+            return importPort_->importExternalFiles(request, std::move(stopToken));
         }
         if (!derivadasPort_) {
             return notImplemented("derivadas import");
         }
         return derivadasPort_->importDerivations(
-            {std::move(derivadasFiles), request.execution, request.progress}, stopToken);
+            {request.files, request.execution, request.progress}, std::move(stopToken));
     }
 
     ports::WorkflowResult SsaWorkflowService::rescan(const ports::RescanRequest& request,
@@ -124,6 +90,14 @@ namespace ssa::application {
             return notImplemented("reset database");
         }
         return maintenancePort_->resetDatabase(std::move(stopToken));
+    }
+
+    ports::WorkflowResult
+    SsaWorkflowService::resetDatabaseKeepingHistory(std::stop_token stopToken) const {
+        if (!maintenancePort_) {
+            return notImplemented("reset database");
+        }
+        return maintenancePort_->resetDatabaseKeepingHistory(std::move(stopToken));
     }
 
     ports::WorkflowResult SsaWorkflowService::cleanData(std::stop_token stopToken) const {

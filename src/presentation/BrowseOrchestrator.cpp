@@ -22,6 +22,8 @@ namespace ssa::presentation {
                               tableModel, this) {
         connect(&requestCoordinator_, &BrowseRequestCoordinator::activeOperationsChanged, this,
                 &BrowseOrchestrator::activeOperationsChanged);
+        connect(&requestCoordinator_, &BrowseRequestCoordinator::sortChanged, this,
+                &BrowseOrchestrator::sortChanged);
         connect(&search_, &SearchViewModel::applyRequested, this, &BrowseOrchestrator::apply);
         connect(&search_, &SearchViewModel::textClearRequested, this,
                 &BrowseOrchestrator::clearSearchAndResetPage);
@@ -150,8 +152,13 @@ namespace ssa::presentation {
         return states.join('\n');
     }
 
-    domain::SsaPageRequest BrowseOrchestrator::currentRequest() const {
-        return requestCoordinator_.currentRequest();
+    domain::SsaPageRequest BrowseOrchestrator::displayedRequest() const {
+        return requestCoordinator_.displayedRequest();
+    }
+
+    const std::optional<ports::UserPreferencesSnapshot>&
+    BrowseOrchestrator::publishedState() const {
+        return requestCoordinator_.publishedState();
     }
 
     const std::vector<std::string>& BrowseOrchestrator::visibleColumns() const {
@@ -208,6 +215,11 @@ namespace ssa::presentation {
     void BrowseOrchestrator::load() {
         selectionCoordinator_.clearSelection();
         requestCoordinator_.loadCurrentRequest();
+    }
+
+    void BrowseOrchestrator::loadFirstPage() {
+        inputCoordinator_.apply();
+        load();
     }
 
     void BrowseOrchestrator::apply() {

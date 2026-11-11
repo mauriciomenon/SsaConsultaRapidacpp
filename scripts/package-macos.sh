@@ -22,10 +22,10 @@ Parameters:
   --skip-tests
 
 Generated files:
-  - ssa_consulta_rapida-<version>-<arch>-macos.zip
-  - ssa_consulta_rapida-<version>-<arch>-macos.dmg
-  - dist/macos/<arch>/ssa_consulta_rapida-<version>-<arch>-macos/ (artifact root)
-  - dist/macos/<arch>/ssa_consulta_rapida-<version>-<arch>-macos/ssa_consulta_rapida.app
+  - dist/macos/<arch>/<repo>-macos-<arch>-<version>.zip and .dmg
+  - dist/macos/<arch>/<repo>-macos-<arch>-<version>/ (artifact root)
+  - dist/macos/<arch>/final/<repo>.app, .zip and .dmg
+  (<repo> is the name of the checkout folder)
 EOF
 }
 
@@ -144,10 +144,10 @@ rm -rf "${build_dir}"
 "${repo_root}/tools/configure-dev.sh" "${preset}"
 (cd "${repo_root}"
 if [[ "${run_tests}" == "true" ]]; then
-  cmake --build --preset "${preset}"
-  ctest --preset "${preset}" --output-on-failure
+  cmake --build "${build_dir}"
+  ctest --test-dir "${build_dir}" --output-on-failure
 else
-  cmake --build --preset "${preset}" --target ssa_consulta_rapida
+  cmake --build "${build_dir}" --target ssa_consulta_rapida ssa_consulta_rapida_cli
 fi)
 
 executable="${build_dir}/ssa_consulta_rapida.app/Contents/MacOS/ssa_consulta_rapida"
@@ -177,6 +177,9 @@ mkdir -p "${notices_dir}"
 cp "${repo_root}/THIRD_PARTY_NOTICES.md" "${notices_dir}/"
 cp "${repo_root}/third_party/tinted-themes/LICENSE" \
   "${notices_dir}/TINTED_SCHEMES_LICENSE.txt"
+# Help > Guia de instalacao opens this copy (AppPaths::installationGuidePath).
+mkdir -p "${bundle_copy}/Contents/Resources/doc"
+cp "${repo_root}/README.md" "${bundle_copy}/Contents/Resources/doc/"
 
 qml_module_dir="${build_dir}/SsaConsultaRapida"
 if [[ ! -d "${qml_module_dir}" ]]; then
@@ -184,7 +187,7 @@ if [[ ! -d "${qml_module_dir}" ]]; then
   exit 1
 fi
 
-if macdeploy_tool="$(package_resolve_macdeployqt "${repo_root}")"; then
+if macdeploy_tool="$(package_resolve_macdeployqt "${build_dir}")"; then
   if "${macdeploy_tool}" "${bundle_copy}" -qmldir="${qml_module_dir}"; then
     :
   else
@@ -193,6 +196,10 @@ if macdeploy_tool="$(package_resolve_macdeployqt "${repo_root}")"; then
   fi
 else
   echo "macdeployqt not found. Self contained macOS package cannot be generated." >&2
+  exit 1
+fi
+if [[ ! -f "${bundle_copy}/Contents/Resources/qt.conf" ]]; then
+  echo "macdeployqt left no Contents/Resources/qt.conf: the app would not find its plugins." >&2
   exit 1
 fi
 
@@ -220,6 +227,17 @@ if [[ -d "${frameworks_dir}" ]]; then
     rm -f -- "${frameworks_dir}"/libmimer*.dylib
   )
 fi
+
+# The app must load the bundled Homebrew SQLite, never the OS library.
+bundle_executable="${bundle_copy}/Contents/MacOS/ssa_consulta_rapida"
+if ! otool -L "${bundle_executable}" | grep -q '@executable_path/../Frameworks/libsqlite3'; then
+  echo "Bundled SQLite missing: ${bundle_executable} does not load Frameworks/libsqlite3." >&2
+  exit 1
+fi
+
+# Probe the bundled SQLite before publishing ZIP and DMG artifacts.
+DYLD_LIBRARY_PATH="${frameworks_dir}${DYLD_LIBRARY_PATH:+:${DYLD_LIBRARY_PATH}}" \
+  "${build_dir}/ssa_consulta_rapida_cli" --check-fts5
 
 codesign --force --deep --sign "${codesign_identity}" "${bundle_copy}"
 

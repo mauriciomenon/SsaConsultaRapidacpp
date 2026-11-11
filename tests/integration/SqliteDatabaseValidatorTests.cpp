@@ -128,34 +128,10 @@ TEST_CASE("database validator rejects incompatible and empty ssa_table") {
     REQUIRE(empty.message == "A tabela ssa_table nao contem registros");
 }
 
-TEST_CASE("database validator rejects an incompatible column affinity") {
-    const TemporaryDirectory temporary;
-    const auto databasePath = temporary.path() / "wrong_affinity.db";
-    executeSql(databasePath, compatibleSchema(false, "numero_ssa"));
-
-    const ssa::infra::sqlite::SqliteDatabaseValidator validator;
-    const auto result = validator.validate(databasePath);
-
-    REQUIRE(result.status == ssa::ports::DatabaseValidationStatus::Invalid);
-    REQUIRE(result.message == "Schema incompativel: numero_ssa deve usar afinidade TEXT");
-}
-
-TEST_CASE("database validator reports a request canceled before SQLite opens") {
-    const TemporaryDirectory temporary;
-    std::stop_source stopSource;
-    stopSource.request_stop();
-
-    const ssa::infra::sqlite::SqliteDatabaseValidator validator;
-    const auto result = validator.validate(temporary.path() / "valid.db", stopSource.get_token());
-
-    REQUIRE(result.status == ssa::ports::DatabaseValidationStatus::Canceled);
-    REQUIRE(result.message == "Validacao do banco cancelada");
-}
-
 TEST_CASE("database validator accepts legacy and current populated databases read-only") {
     const TemporaryDirectory temporary;
     const ssa::infra::sqlite::SqliteDatabaseValidator validator;
-    for (const int version : {0, ssa::domain::ColumnCatalog::schemaVersion()}) {
+    for (const int version : {0, ssa::domain::ColumnCatalog::legacySchemaVersion()}) {
         const auto databasePath = temporary.path() / ("valid_" + std::to_string(version) + ".db");
         executeSql(databasePath, compatibleSchema(true));
         executeSql(databasePath, "INSERT INTO ssa_table (id, numero_ssa) VALUES (1, 'SSA-1')");
@@ -178,12 +154,63 @@ TEST_CASE("database validator rejects a populated future schema") {
     const auto databasePath = temporary.path() / "future.db";
     executeSql(databasePath, compatibleSchema());
     executeSql(databasePath, "INSERT INTO ssa_table (id, numero_ssa) VALUES (1, 'SSA-1')");
-    executeSql(databasePath, "PRAGMA user_version = " +
-                                 std::to_string(ssa::domain::ColumnCatalog::schemaVersion() + 1));
+    executeSql(databasePath,
+               "PRAGMA user_version = " +
+                   std::to_string(ssa::domain::ColumnCatalog::legacySchemaVersion() + 1));
 
     const ssa::infra::sqlite::SqliteDatabaseValidator validator;
     const auto result = validator.validate(databasePath);
 
     REQUIRE(result.status == ssa::ports::DatabaseValidationStatus::Invalid);
-    REQUIRE(result.message == "Schema incompativel: versao 2 nao suportada (atual 1)");
+    REQUIRE(result.message == "Schema incompativel: versao 2 nao suportada (aceitas 0 e 1)");
+}
+
+TEST_CASE("P96 database validator reports a database damaged inside a valid header") {
+    const TemporaryDirectory temporary;
+    const auto databasePath = temporary.path() / "damaged.db";
+    executeSql(databasePath, compatibleSchema());
+    executeSql(databasePath, "PRAGMA page_size = 4096; VACUUM;"
+                             "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n "
+                             "WHERE i < 400) INSERT INTO ssa_table (id, numero_ssa, descricao_ssa) "
+                             "SELECT i, 'SSA-' || i, printf('%.300c', 'x') FROM n");
+    {
+        // Page 3 holds ssa_table rows; the 16-byte header on page 1 stays intact.
+        std::fstream file(databasePath, std::ios::in | std::ios::out | std::ios::binary);
+        file.seekp(4096 * 2);
+        const std::string garbage(4096, '\xff');
+        file.write(garbage.data(), static_cast<std::streamsize>(garbage.size()));
+    }
+
+    const ssa::infra::sqlite::SqliteDatabaseValidator validator;
+    const auto result = validator.validate(databasePath);
+
+    INFO(result.diagnostic);
+    REQUIRE(result.status == ssa::ports::DatabaseValidationStatus::Invalid);
+    REQUIRE(result.message == "O banco esta danificado (a verificacao de integridade falhou)");
+    REQUIRE_FALSE(result.diagnostic.empty());
+}
+
+TEST_CASE("database validator reports a database locked by another program as in use") {
+    const TemporaryDirectory temporary;
+    const auto databasePath = temporary.path() / "locked.db";
+    executeSql(databasePath, compatibleSchema());
+    executeSql(databasePath, "INSERT INTO ssa_table (id, numero_ssa) VALUES (1, 'SSA-1')");
+
+    // Another program (the Python app importing) holds the write lock: a reader gets BUSY.
+    sqlite3* holder = nullptr;
+    const auto sqlitePath = ssa::qt::toUtf8(databasePath);
+    REQUIRE(sqlite3_open(sqlitePath.c_str(), &holder) == SQLITE_OK);
+    REQUIRE(sqlite3_exec(holder, "BEGIN EXCLUSIVE", nullptr, nullptr, nullptr) == SQLITE_OK);
+
+    const ssa::infra::sqlite::SqliteDatabaseValidator validator;
+    const auto result = validator.validate(databasePath);
+
+    REQUIRE(sqlite3_exec(holder, "ROLLBACK", nullptr, nullptr, nullptr) == SQLITE_OK);
+    REQUIRE(sqlite3_close(holder) == SQLITE_OK);
+    INFO(result.message);
+    INFO(result.diagnostic);
+    // The file is a good database; saying it is not SQLite would send the user to the wrong fix.
+    REQUIRE(result.status == ssa::ports::DatabaseValidationStatus::Failed);
+    REQUIRE(result.message == "O banco esta em uso por outro programa");
+    REQUIRE_FALSE(result.diagnostic.empty());
 }

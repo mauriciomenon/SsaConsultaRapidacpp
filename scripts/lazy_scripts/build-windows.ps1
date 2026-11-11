@@ -9,6 +9,7 @@ param(
     [string]$Toolchain = "auto",
     [string]$SQLiteRoot = "",
     [string]$ProjectRoot = "",
+    [string]$Target = "",
     [string[]]$CmakeExtraArgs = @(),
     [switch]$Help
 )
@@ -21,7 +22,7 @@ $baseScript = (Resolve-Path (Join-Path $scriptDir "..\build-windows.ps1")).Path
 if ($Help) {
     Write-Output @"
 Usage:
-  .\scripts\lazy_scripts\build-windows.ps1 [-Toolchain <auto|msvc|llvm|mingw|llvm-mingw>] [-Preset <preset>] [-Arch <amd64|arm64>] [-QtDir <qt-dir>] [-QtRoot <root>] [-QtSubdir <kit>] [-SQLiteRoot <path>] [-ProjectRoot <dir>] [-CmakeExtraArgs <args>] [-Help]
+  .\scripts\lazy_scripts\build-windows.ps1 [-Toolchain <auto|msvc|llvm|mingw|llvm-mingw>] [-Preset <preset>] [-Arch <amd64|arm64>] [-QtDir <qt-dir>] [-QtRoot <root>] [-QtSubdir <kit>] [-SQLiteRoot <path>] [-ProjectRoot <dir>] [-Target <target>] [-CmakeExtraArgs <args>] [-Help]
 
 Incremental build entrypoint. Reuses only a compatible canonical build cache.
 
@@ -34,6 +35,7 @@ Options:
   -Toolchain    Optional. Explicit compiler family. Default: auto.
   -SQLiteRoot   Optional. SQLite root to pass to configure.
   -ProjectRoot  Optional. Override repository root.
+  -Target       Optional. Build only this CMake target (for example all_qmllint).
   -CmakeExtraArgs Optional. Additional CMake configure arguments.
 "@
     return
@@ -41,4 +43,4 @@ Options:
 
 & $baseScript -Preset $Preset -Arch $Arch -QtDir $QtDir -QtRoot $QtRoot `
     -QtSubdir $QtSubdir -Toolchain $Toolchain -SQLiteRoot $SQLiteRoot -ProjectRoot $repoRoot `
-    -CmakeExtraArgs $CmakeExtraArgs -ReuseBuild
+    -Target $Target -CmakeExtraArgs $CmakeExtraArgs -ReuseBuild

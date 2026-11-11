@@ -45,7 +45,8 @@ namespace ssa::presentation {
       public:
         explicit BrowseViewModel(std::shared_ptr<ports::ISsaBrowsePort> browsePort,
                                  std::shared_ptr<ports::IExecutadasReportPort> reportPort = nullptr,
-                                 QObject* parent = nullptr);
+                                 QObject* parent = nullptr,
+                                 std::shared_ptr<ports::ISsaBrowsePort> detailsPort = nullptr);
 
         [[nodiscard]] SearchViewModel* search();
         [[nodiscard]] FilterPanelViewModel* filters();
@@ -67,7 +68,8 @@ namespace ssa::presentation {
         [[nodiscard]] int filterUndoDepth() const;
         Q_INVOKABLE QString filterHistoryText() const;
         [[nodiscard]] QVariantList tableHeaders() const;
-        [[nodiscard]] domain::SsaPageRequest currentRequest() const;
+        [[nodiscard]] domain::SsaPageRequest displayedRequest() const;
+        [[nodiscard]] const std::optional<ports::UserPreferencesSnapshot>& publishedState() const;
         [[nodiscard]] const std::vector<std::string>& visibleColumns() const;
         [[nodiscard]] const std::map<std::string, int>& columnWidths() const;
         Q_INVOKABLE void setFilterPanelFocusColumn(const QString& key);
@@ -79,9 +81,12 @@ namespace ssa::presentation {
         void writePreferences(ports::UserPreferencesSnapshot& snapshot) const;
         void applyColumnSettings(std::vector<std::string> visibleColumns,
                                  std::map<std::string, int> columnWidths);
-        void invalidateTotalRowsAll();
+        // Drops the cached pages, grand total and filter options read from the database.
+        void invalidateDataSource();
         [[nodiscard]] bool backgroundWorkRunning() const;
         void cancelBackgroundWork();
+        // Takes over the detached details windows of a tab that is closing (P73e).
+        void adoptDetachedDetailsFrom(BrowseViewModel& other);
 
       signals:
         void pageChanged();
@@ -94,6 +99,8 @@ namespace ssa::presentation {
 
       public slots:
         void load();
+        // "Carregar dados": reads the database again instead of serving cached pages.
+        void reload();
         void apply();
         void clearSearchAndResetPage();
         void undoFilters();
@@ -108,6 +115,7 @@ namespace ssa::presentation {
         void cancelCurrentRequest();
 
       private:
+        void trackDetachedDetails(DetailsViewModel* model);
         void invalidateTableHeaders() const;
         void rebuildTableHeaders() const;
 
@@ -119,7 +127,7 @@ namespace ssa::presentation {
         BrowseOrchestrator orchestrator_;
         mutable QVariantList cachedTableHeaders_;
         mutable bool tableHeadersDirty_{true};
-        std::shared_ptr<ports::ISsaBrowsePort> browsePort_;
+        std::shared_ptr<ports::ISsaBrowsePort> detailsPort_;
         std::vector<QPointer<DetailsViewModel>> detachedDetails_;
     };
 

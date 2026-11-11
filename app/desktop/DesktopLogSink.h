@@ -14,9 +14,18 @@ namespace ssa::app::desktop {
 
     class DesktopLogSink final {
       public:
-        DesktopLogSink(const std::filesystem::path& configDirectory,
-                       ssa::presentation::RecentLogModel& model);
+        explicit DesktopLogSink(const std::filesystem::path& configDirectory);
         ~DesktopLogSink();
+
+        // The activity journal file written under the configuration directory.
+        [[nodiscard]] static std::filesystem::path
+        logFilePath(const std::filesystem::path& configDirectory) {
+            return configDirectory / "logs" / "ssa.log";
+        }
+
+        void attachModel(ssa::presentation::RecentLogModel& model);
+        // Must run before the attached model is destroyed.
+        void detachModel();
 
         DesktopLogSink(const DesktopLogSink&) = delete;
         DesktopLogSink& operator=(const DesktopLogSink&) = delete;

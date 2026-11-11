@@ -18,6 +18,10 @@ namespace ssa::platform {
         [[nodiscard]] QStringList argumentsForDatabase(const std::filesystem::path& path) const;
         [[nodiscard]] QStringList
         argumentsForConfigured(const ports::ApplicationLaunchTargets& targets) const;
+        // The portable wrapper exports its own path in SSA_PORTABLE_LAUNCHER: a relaunch through
+        // it extracts a fresh copy, so the old wrapper deletes only the tree it owns. Otherwise
+        // the running executable.
+        [[nodiscard]] static QString relaunchExecutable();
 
       private:
         QStringList persistentArguments_;

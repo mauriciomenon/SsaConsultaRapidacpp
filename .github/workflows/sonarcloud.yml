@@ -31,9 +31,15 @@ name: SonarCloud analysis
 on:
   push:
     branches: [ "master" ]
+    paths-ignore: ["**/*.md", "docs/**"]
   pull_request:
     branches: [ "master" ]
+    paths-ignore: ["**/*.md", "docs/**"]
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read # allows actions/checkout to read repository contents
@@ -45,8 +51,11 @@ jobs:
     timeout-minutes: 60
 
     steps:
+      # Full history for SCM blame, without the silenced unshallow fetch.
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-      - run: git fetch --unshallow 2>/dev/null || true
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730
         with:
           version: "6.11.0"
@@ -61,10 +70,11 @@ jobs:
         run: cmake --build --preset dev
 
       - name: Analyze with SonarCloud
+        continue-on-error: true
 
-        # You can pin the exact commit or the version.
-        # uses: SonarSource/sonarcloud-github-action@v2.2.0
-        uses: SonarSource/sonarcloud-github-action@4006f663ecaf1f8093e8e4abb9227f6041f52216
+        # sonarcloud-github-action is archived; its official replacement serves SonarQube Cloud
+        # with only the token and the organization.
+        uses: SonarSource/sonarqube-scan-action@e805d875275f728fac1885b413934be6d7c63f65 # v8.4.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         with:

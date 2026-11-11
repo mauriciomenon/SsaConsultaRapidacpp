@@ -3,10 +3,15 @@
 This directory stores deferred work only. Functional parity is tracked in
 `docs/contracts/functional-coverage.md`.
 
-O backlog operacional canonico e `RECOVERY_BACKLOG.md` na raiz. Para a
-v0.9.15, use somente o bloco superior `Fonte canonica pos-v0.9.15`; secoes
-inferiores sao historico. O handoff ativo e
-`docs/plans/2026-07-20-v0.9.15-glm-5.2-handoff.md`.
+O backlog operacional canonico e `RECOVERY_BACKLOG.md` na raiz. Use somente a
+tabela "Fila aberta" do bloco "Plano ativo" (atualizada em 2026-11-07); as
+secoes inferiores e o handoff de 07/2026
+(`docs/plans/2026-07-20-v0.9.15-glm-5.2-handoff.md`) sao historico.
+
+Texto anterior, mantido: "O backlog operacional canonico e `RECOVERY_BACKLOG.md`
+na raiz. Para a v0.9.15, use somente o bloco superior `Fonte canonica
+pos-v0.9.15`; secoes inferiores sao historico. O handoff ativo e
+`docs/plans/2026-07-20-v0.9.15-glm-5.2-handoff.md`."
 
 Categorias atuais:
 

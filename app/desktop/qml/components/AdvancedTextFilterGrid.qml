@@ -3,10 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import SsaConsultaRapida
 
-// Flow-based grid so each cell can carry its own height (the Macro card needs
-// up to 132px for its report table; GridView enforces a uniform cellHeight and
-// cannot host heterogeneous cards). Mirrors the previous GridView cellWidth
-// formula so text filter cards keep their layout.
+// Only the row containing an inline macro report grows; other rows stay compact.
 Item {
     id: root
     required property var filterViewModel
@@ -20,10 +17,17 @@ Item {
     // cardWidth together so cards fill the row with no trailing empty space.
     readonly property var gridLayout: Theme.resolveGridLayout(root.width)
     // Text and reprogramming cards share the same compact height so their
-    // titles land on the same baseline. Macro grows only when its report
-    // table is visible.
+    // titles land on the same baseline. Macro grows whenever its report
+    // section is shown: rows, or the loading and error lines before any row.
     readonly property int textCellHeight: 56
-    readonly property int macroCellHeight: root.advanced.macro.reportRows.length > 0 ? 132 : textCellHeight - 4
+    readonly property var macro: root.advanced.macro
+    readonly property bool macroReportShown: !root.macro.reportGraphOnly && (root.macro.reportRows.length > 0 || root.macro.reportLoading || root.macro.reportError.length > 0)
+    readonly property int macroCellHeight: root.macroReportShown ? 132 : textCellHeight - 4
+
+    function heightForCell(cellIndex) {
+        const columns = root.gridLayout.columns;
+        return Math.floor(cellIndex / columns) === Math.floor(textRepeater.count / columns) ? root.macroCellHeight : root.textCellHeight - 4;
+    }
 
     function prepareSmokeValues(columnKey, values) {
         for (var index = 0; index < gridFlow.children.length; ++index) {
@@ -48,10 +52,12 @@ Item {
 
         // Text filter cards (14 cells: Setor emissor, ..., Situacao parcial).
         Repeater {
+            id: textRepeater
             model: root.textFilters
 
             AdvancedTextFilterCard {
                 id: textDelegate
+                required property int index
                 property var loadedValueOptions: []
                 property bool valueOptionsLoading: false
                 property int loadedMaxValueLength: 0
@@ -64,8 +70,15 @@ Item {
                     valueOptionsError = root.filterViewModel.columnValueOptionsErrorFor(textDelegate.key);
                 }
 
+                // A reset empties the open list; ask again so it does not stay empty until reopened.
+                function refreshOpenValueList() {
+                    if (textDelegate.valueListOpen)
+                        root.filterViewModel.refreshColumnValueOptionsFor(textDelegate.key);
+                }
+
                 cardWidth: root.gridLayout.cardWidth
-                cardHeight: root.textCellHeight - 4
+                cardHeight: root.heightForCell(index)
+                contentHeight: root.textCellHeight - 4 - 2 * padding
                 operatorModes: root.textFilters.operatorModes
                 allValues: loadedValueOptions
                 visibleValues: loadedValueOptions
@@ -83,6 +96,7 @@ Item {
                     }
                     function onColumnValueOptionsReset() {
                         textDelegate.reloadOptionState();
+                        Qt.callLater(textDelegate.refreshOpenValueList);
                     }
                 }
 
@@ -123,7 +137,8 @@ Item {
             AdvancedReprogrammingFilterCard {
                 required property int index
                 cardWidth: root.gridLayout.cardWidth
-                cardHeight: root.textCellHeight - 4
+                cardHeight: root.heightForCell(textRepeater.count + 1)
+                contentHeight: root.textCellHeight - 4 - 2 * padding
                 filterViewModel: root.filterViewModel
                 derivation: root.advanced.derivation
                 onApplyRequested: root.applyRequested()
@@ -137,7 +152,8 @@ Item {
             AdvancedWeekEmissionCard {
                 required property int index
                 cardWidth: root.gridLayout.cardWidth
-                cardHeight: root.textCellHeight - 4
+                cardHeight: root.heightForCell(textRepeater.count + 2)
+                contentHeight: root.textCellHeight - 4 - 2 * padding
                 week: root.advanced.week
                 onApplyRequested: root.applyRequested()
             }
@@ -150,8 +166,23 @@ Item {
             AdvancedWeekExecutionCard {
                 required property int index
                 cardWidth: root.gridLayout.cardWidth
-                cardHeight: root.textCellHeight - 4
+                cardHeight: root.heightForCell(textRepeater.count + 3)
+                contentHeight: root.textCellHeight - 4 - 2 * padding
                 week: root.advanced.week
+                onApplyRequested: root.applyRequested()
+            }
+        }
+
+        // Derivation card (single cell, last). all / root / derived / has / closed.
+        Repeater {
+            model: 1
+
+            AdvancedDerivationFilterCard {
+                required property int index
+                cardWidth: root.gridLayout.cardWidth
+                cardHeight: root.heightForCell(textRepeater.count + 4)
+                contentHeight: root.textCellHeight - 4 - 2 * padding
+                derivation: root.advanced.derivation
                 onApplyRequested: root.applyRequested()
             }
         }

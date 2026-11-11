@@ -25,6 +25,7 @@ Rectangle {
     property int previewColumnIndex: -1
     property int previewColumnWidth: 0
     property int draggedColumnIndex: -1
+    property int reorderHoverIndex: -1
     property string contextCellText: ""
     property string contextRowText: ""
     property string contextSsaNumber: ""
@@ -168,19 +169,13 @@ Rectangle {
                         property int dragStartWidth: 0
                         property real dragStartX: 0
                         property int previewWidth: modelWidth
-                        property bool reorderTarget: false
+                        readonly property bool reorderTarget: root.draggedColumnIndex >= 0 && root.draggedColumnIndex !== index && root.reorderHoverIndex === index
 
                         width: previewWidth
                         height: header.height
                         color: reorderTarget ? Theme.accentSoft : Theme.tableHeader
                         border.color: Theme.borderSoft
                         border.width: 0
-
-                        Drag.active: reorderDragArea.pressed && root.draggedColumnIndex === index
-                        Drag.source: headerCell
-                        Drag.keys: ["ssa-column"]
-                        Drag.hotSpot.x: width / 2
-                        Drag.hotSpot.y: height / 2
 
                         onModelDataChanged: previewWidth = modelWidth
 
@@ -243,27 +238,37 @@ Rectangle {
                                 cursorShape: Qt.SizeAllCursor
                                 hoverEnabled: true
                                 acceptedButtons: Qt.LeftButton
-                                onPressed: root.draggedColumnIndex = headerCell.index
-                                onReleased: root.draggedColumnIndex = -1
-                            }
-                        }
-
-                        DropArea {
-                            id: headerDropArea
-                            anchors.fill: parent
-                            z: 2
-                            keys: ["ssa-column"]
-
-                            onEntered: function (drag) {
-                                headerCell.reorderTarget = drag.source !== headerCell;
-                            }
-                            onExited: headerCell.reorderTarget = false
-                            onDropped: function (drop) {
-                                const source = drop.source;
-                                if (source !== null && source !== undefined && source !== headerCell && root.draggedColumnIndex >= 0 && root.columnFlow !== null) {
-                                    root.columnFlow.moveVisibleColumnAndApply(root.draggedColumnIndex, headerCell.index);
+                                // The cell under the pointer is the target: a Drag without a moving
+                                // item never reached the DropArea and never dropped.
+                                function headerIndexAt(mouse) {
+                                    const x = reorderDragArea.mapToItem(headerRow, mouse.x, mouse.y).x;
+                                    for (let column = 0; column < headerRepeater.count; ++column) {
+                                        const cell = headerRepeater.itemAt(column);
+                                        if (cell !== null && x >= cell.x && x < cell.x + cell.width)
+                                            return column;
+                                    }
+                                    return -1;
                                 }
-                                headerCell.reorderTarget = false;
+                                onPressed: {
+                                    root.draggedColumnIndex = headerCell.index;
+                                    root.reorderHoverIndex = headerCell.index;
+                                }
+                                onPositionChanged: function (mouse) {
+                                    if (pressed)
+                                        root.reorderHoverIndex = headerIndexAt(mouse);
+                                }
+                                onReleased: function (mouse) {
+                                    const from = root.draggedColumnIndex;
+                                    const target = headerIndexAt(mouse);
+                                    root.draggedColumnIndex = -1;
+                                    root.reorderHoverIndex = -1;
+                                    if (from >= 0 && target >= 0 && target !== from && root.columnFlow !== null)
+                                        root.columnFlow.moveVisibleColumnAndApply(from, target);
+                                }
+                                onCanceled: {
+                                    root.draggedColumnIndex = -1;
+                                    root.reorderHoverIndex = -1;
+                                }
                             }
                         }
 
@@ -399,6 +404,25 @@ Rectangle {
                 }
             }
 
+            // Keyboard selection must keep the current row on screen. A page change selects the
+            // row before the table learns the new row count, so the row count retries it.
+            function positionCurrentRow() {
+                const row = root.viewModel.currentRow;
+                if (row >= 0 && row < table.rows)
+                    table.positionViewAtRow(row, TableView.Contain);
+            }
+            onRowsChanged: positionCurrentRow()
+            // P73c: a smaller window must not hide the current row (Contain moves only if needed).
+            onHeightChanged: positionCurrentRow()
+
+            Connections {
+                target: root.viewModel
+
+                function onCurrentRowChanged() {
+                    table.positionCurrentRow();
+                }
+            }
+
             Connections {
                 target: root
 
@@ -421,6 +445,9 @@ Rectangle {
                 readonly property bool isDerivationLink: columnConfig.key === "derivada_de" && hasCellText
                 readonly property bool opensDerivationGraph: columnConfig.key === "qtd_derivadas" && Number(cellText) > 0
                 readonly property bool centerText: columnConfig.key === "situacao" || columnConfig.key === "derivada_de" || columnConfig.key === "localizacao_codigo" || columnConfig.key === "setor_emissor" || columnConfig.key === "setor_executor" || columnConfig.key === "qtd_derivadas" || columnConfig.key === "data_cadastro" || columnConfig.key === "semana_cadastro" || columnConfig.key === "semana_programada" || columnConfig.key === "semana_executada"
+                Accessible.role: Accessible.Cell
+                Accessible.name: cellText
+                Accessible.description: cellMouse.statusDescription
 
                 // Overlap by 1px to the right to eliminate subpixel gaps
                 // between adjacent cells that show the table background.
@@ -475,9 +502,17 @@ Rectangle {
                 }
 
                 MouseArea {
+                    id: cellMouse
                     anchors.fill: parent
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     cursorShape: cellDelegate.opensSam || cellDelegate.isDerivationLink || cellDelegate.opensDerivationGraph ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    // Only the situation column hovers: its code gets the SAM meaning as tooltip.
+                    readonly property bool isStatusCell: cellDelegate.columnConfig.key === "situacao" && cellDelegate.hasCellText
+                    readonly property string statusDescription: isStatusCell && root.viewModel.filters ? root.viewModel.filters.statusDescription(cellDelegate.cellText) : ""
+                    hoverEnabled: isStatusCell
+                    ToolTip.visible: containsMouse && statusDescription.length > 0
+                    ToolTip.delay: 500
+                    ToolTip.text: cellDelegate.cellText + " - " + statusDescription
                     onClicked: function (mouse) {
                         root.forceActiveFocus();
                         root.viewModel.selectRow(cellDelegate.row);

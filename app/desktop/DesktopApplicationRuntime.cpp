@@ -1,9 +1,11 @@
 #include "DesktopApplicationRuntime.h"
 
+#include "BuildInfo.h"
 #include "DesktopLogSink.h"
 #include "DesktopMainViewModelFactory.h"
 #include "diagnostics/StartupTrace.h"
 #include "platform/SupervisedProcess.h"
+#include "qt/FilesystemPath.h"
 
 #include <QCommandLineParser>
 #include <QCoreApplication>
@@ -17,30 +19,7 @@
 #include <QVariant>
 
 #include <cstdlib>
-
-namespace {
-
-    QString buildCompilerDescription() {
-#if defined(__clang__)
-        return QStringLiteral("LLVM Clang %1.%2.%3")
-            .arg(__clang_major__)
-            .arg(__clang_minor__)
-            .arg(__clang_patchlevel__);
-#elif defined(_MSC_VER)
-        return QStringLiteral("MSVC %1.%2")
-            .arg(_MSC_VER / 100)
-            .arg(_MSC_VER % 100, 2, 10, QChar{'0'});
-#elif defined(__GNUC__)
-        return QStringLiteral("GCC %1.%2.%3")
-            .arg(__GNUC__)
-            .arg(__GNUC_MINOR__)
-            .arg(__GNUC_PATCHLEVEL__);
-#else
-        return QStringLiteral("Compilador desconhecido");
-#endif
-    }
-
-} // namespace
+#include <exception>
 
 namespace ssa::app::desktop {
 
@@ -49,16 +28,16 @@ namespace ssa::app::desktop {
           paths_(options_.projectRoot, options_.configDir) {
         ssa::diagnostics::traceStartupEvent("runtime_start", "thread=gui");
         paths_.ensureConfigDirectory();
-        mainViewModel_ = DesktopMainViewModelFactory::create(options_, paths_);
-        logSink_ =
-            std::make_unique<DesktopLogSink>(paths_.configDirectoryPath(), *mainViewModel_->logs());
-        QObject::connect(mainViewModel_->databaseSwitch(),
-                         &ssa::presentation::DatabaseSwitchViewModel::replacementStarted,
-                         QCoreApplication::instance(), &QCoreApplication::quit,
-                         Qt::QueuedConnection);
-        QObject::connect(
-            mainViewModel_->dataSetup(), &ssa::presentation::DataSetupViewModel::replacementStarted,
-            QCoreApplication::instance(), &QCoreApplication::quit, Qt::QueuedConnection);
+        // Installed first: a GUI build or app bundle has no console, so startup failures must
+        // reach the log file.
+        logSink_ = std::make_unique<DesktopLogSink>(paths_.configDirectoryPath());
+        try {
+            mainViewModel_ = DesktopMainViewModelFactory::create(options_, paths_);
+        } catch (const std::exception& error) {
+            qCritical().noquote() << "Startup failed:" << error.what();
+            throw;
+        }
+        logSink_->attachModel(*mainViewModel_->logs());
         QObject::connect(mainViewModel_.get(),
                          &ssa::presentation::MainViewModel::forcedShutdownRequested,
                          QCoreApplication::instance(), &DesktopApplicationRuntime::forceShutdown);
@@ -70,7 +49,10 @@ namespace ssa::app::desktop {
         mainViewModel_->ui()->setSystemTheme(systemThemeResolver_.currentTheme());
     }
 
-    DesktopApplicationRuntime::~DesktopApplicationRuntime() = default;
+    DesktopApplicationRuntime::~DesktopApplicationRuntime() {
+        // The log list dies with the view model; worker threads may still be logging.
+        logSink_->detachModel();
+    }
 
     void DesktopApplicationRuntime::forceShutdown() {
         constexpr qint64 forceShutdownTimeoutMs = 5'000;
@@ -94,9 +76,13 @@ namespace ssa::app::desktop {
     }
 
     void DesktopApplicationRuntime::loadMainWindow(QQmlApplicationEngine& engine) {
-        engine.setInitialProperties({{"mainViewModel", QVariant::fromValue(mainViewModel_.get())},
-                                     {"smokeController", QVariant::fromValue(&smokeController_)},
-                                     {"buildCompiler", buildCompilerDescription()}});
+        engine.setInitialProperties(
+            {{"mainViewModel", QVariant::fromValue(mainViewModel_.get())},
+             {"smokeController", QVariant::fromValue(&smokeController_)},
+             {"buildCompiler", ssa::app::buildCompilerDescription()},
+             {"buildInformation", ssa::app::buildInformation()},
+             {"logFileUrl", QUrl::fromLocalFile(qt::toQString(
+                                DesktopLogSink::logFilePath(paths_.configDirectoryPath())))}});
         QObject::connect(
             &engine, &QQmlApplicationEngine::objectCreated, &engine,
             [](QObject* object, const QUrl&) {

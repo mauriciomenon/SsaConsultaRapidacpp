@@ -4,6 +4,9 @@
 #include "ports/OperationError.h"
 #include "qt/FilesystemPath.h"
 
+#include <QString>
+
+#include <algorithm>
 #include <exception>
 #include <iostream>
 #include <stdexcept>
@@ -15,6 +18,8 @@ namespace ssa::infra::sqlite {
 
         int openFlags(const SqliteOpenMode mode) {
             switch (mode) {
+            case SqliteOpenMode::QueryOnly:
+                return SQLITE_OPEN_READWRITE;
             case SqliteOpenMode::ReadOnly:
                 return SQLITE_OPEN_READONLY;
             case SqliteOpenMode::ReadWrite:
@@ -25,19 +30,41 @@ namespace ssa::infra::sqlite {
             throw std::invalid_argument("unknown sqlite open mode");
         }
 
+        // ssa_fold(x): Unicode case folding for search terms with non-ASCII letters, as the
+        // Python GUI's casefold (SQLite NOCASE folds only A-Z). An ASCII value is returned as
+        // is: it can never match a term that holds a non-ASCII letter, so it needs no copy.
+        void foldCase(sqlite3_context* context, const int, sqlite3_value** arguments) {
+            if (sqlite3_value_type(arguments[0]) == SQLITE_NULL) {
+                sqlite3_result_null(context);
+                return;
+            }
+            const auto* text = sqlite3_value_text(arguments[0]);
+            const int size = sqlite3_value_bytes(arguments[0]);
+            if (std::all_of(text, text + size, [](const unsigned char ch) { return ch < 0x80; })) {
+                sqlite3_result_value(context, arguments[0]);
+                return;
+            }
+            const auto folded = QString::fromUtf8(reinterpret_cast<const char*>(text), size)
+                                    .toCaseFolded()
+                                    .toUtf8();
+            sqlite3_result_text(context, folded.constData(), static_cast<int>(folded.size()),
+                                SQLITE_TRANSIENT);
+        }
+
         void closeHandle(sqlite3*& db) {
             if (db == nullptr) {
                 return;
             }
-            const bool hasOutstandingStatements = sqlite3_next_stmt(db, nullptr) != nullptr;
-            const char* errorMessage = sqlite3_errmsg(db);
-            const int rc = sqlite3_close_v2(db);
-            if (rc != SQLITE_OK) {
-                std::clog << "sqlite close failed: rc=" << rc
-                          << " message=" << (errorMessage == nullptr ? "unknown" : errorMessage)
-                          << '\n';
-            } else if (hasOutstandingStatements) {
+            // sqlite3_close releases FTS5's cached internal statements before deciding BUSY.
+            // sqlite3_next_stmt also lists those caches, so it cannot diagnose leaked readers.
+            int rc = sqlite3_close(db);
+            if (rc == SQLITE_BUSY) {
                 std::clog << "sqlite close deferred: statements remain open\n";
+                rc = sqlite3_close_v2(db);
+            }
+            if (rc != SQLITE_OK) {
+                std::clog << "sqlite close failed: rc=" << rc << " message=" << sqlite3_errmsg(db)
+                          << '\n';
             }
             db = nullptr;
         }
@@ -55,6 +82,7 @@ namespace ssa::infra::sqlite {
                                        const int rc) {
             return std::string{operation} + " failed: rc=" + std::to_string(rc) +
                    " extended_rc=" + std::to_string(sqlite3_extended_errcode(db)) +
+                   " errno=" + std::to_string(sqlite3_system_errno(db)) +
                    " message=" + sqlite3_errmsg(db);
         }
 
@@ -72,7 +100,8 @@ namespace ssa::infra::sqlite {
                 throw ports::OperationError(
                     "Falha ao acessar o banco de dados",
                     sqliteErrorMessage(db, "sqlite read transaction " + std::string{command}, rc) +
-                        " detail=" + detail);
+                        " detail=" + detail,
+                    rc);
             }
         }
 
@@ -87,12 +116,25 @@ namespace ssa::infra::sqlite {
             std::string message =
                 db_ == nullptr ? "unknown sqlite open error" : sqlite3_errmsg(db_);
             closeHandle(db_);
-            throw std::runtime_error("cannot open sqlite database: " + message);
+            throw std::runtime_error("cannot open sqlite database " + path + ": " + message);
         }
         if (db_ == nullptr) {
             throw std::runtime_error("cannot open sqlite database: null handle");
         }
         sqlite3_busy_timeout(db_, static_cast<int>(busyTimeout.count()));
+        if (sqlite3_create_function_v2(
+                db_, "ssa_fold", 1, SQLITE_UTF8 | SQLITE_DETERMINISTIC | SQLITE_INNOCUOUS, nullptr,
+                &foldCase, nullptr, nullptr, nullptr) != SQLITE_OK) {
+            const std::string message = sqlite3_errmsg(db_);
+            closeHandle(db_);
+            throw std::runtime_error("cannot register sqlite function ssa_fold: " + message);
+        }
+        if (mode == SqliteOpenMode::QueryOnly &&
+            sqlite3_exec(db_, "PRAGMA query_only=ON", nullptr, nullptr, nullptr) != SQLITE_OK) {
+            const std::string message = sqlite3_errmsg(db_);
+            closeHandle(db_);
+            throw std::runtime_error("cannot enable sqlite query_only: " + message);
+        }
     }
 
     SqliteConnection::~SqliteConnection() {
@@ -113,7 +155,7 @@ namespace ssa::infra::sqlite {
                                         "sqlite query canceled");
             }
             throw ports::OperationError("Falha ao acessar o banco de dados",
-                                        sqliteErrorMessage(db_, "sqlite prepare", rc));
+                                        sqliteErrorMessage(db_, "sqlite prepare", rc), rc);
         }
     }
 
@@ -169,7 +211,7 @@ namespace ssa::infra::sqlite {
                                     "sqlite query canceled");
         }
         throw ports::OperationError("Falha ao acessar o banco de dados",
-                                    sqliteErrorMessage(db_, "sqlite step", rc));
+                                    sqliteErrorMessage(db_, "sqlite step", rc), rc);
     }
 
     void SqliteStatement::executeAndReset() {
@@ -189,7 +231,7 @@ namespace ssa::infra::sqlite {
                                     "sqlite query canceled");
         }
         if (rc != SQLITE_DONE) {
-            throw ports::OperationError("Falha ao acessar o banco de dados", stepError);
+            throw ports::OperationError("Falha ao acessar o banco de dados", stepError, rc);
         }
         if (resetError) {
             std::rethrow_exception(resetError);
@@ -390,6 +432,23 @@ namespace ssa::infra::sqlite {
 
     bool SqliteWriteTransaction::active() const noexcept {
         return active_;
+    }
+
+    void executeSqlScript(sqlite3* db, const std::string& script,
+                          const std::atomic_bool* busyCancellationObserved,
+                          const std::string_view operation, const char* userMessage) {
+        char* error = nullptr;
+        const int rc = sqlite3_exec(db, script.c_str(), nullptr, nullptr, &error);
+        const std::string detail = error == nullptr ? sqlite3_errmsg(db) : error;
+        sqlite3_free(error);
+        if (isCanceledResult(rc, busyCancellationObserved)) {
+            throw std::system_error(std::make_error_code(std::errc::operation_canceled),
+                                    std::string{operation} + " canceled");
+        }
+        if (rc != SQLITE_OK) {
+            throw ports::OperationError(userMessage, sqliteErrorMessage(db, operation, rc) +
+                                                         " detail=" + detail);
+        }
     }
 
 } // namespace ssa::infra::sqlite

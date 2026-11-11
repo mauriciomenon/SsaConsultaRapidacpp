@@ -3,14 +3,19 @@
 #include "presentation/RecentLogModel.h"
 
 #include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <future>
 #include <memory>
 #include <mutex>
+#include <stdexcept>
 #include <thread>
 
 namespace {
@@ -86,21 +91,94 @@ namespace {
         Q_OBJECT
 
       private slots:
-        void destructionStopsPublishingNewMessages() {
+        void failingPreviousHandlerIsReported_data() {
+            QTest::addColumn<bool>("unknownError");
+            QTest::newRow("standard-exception") << false;
+            QTest::newRow("unknown-exception") << true;
+        }
+
+        void failingPreviousHandlerIsReported() {
+            QFETCH(bool, unknownError);
+            QTemporaryDir temporaryDirectory;
+            QVERIFY(temporaryDirectory.isValid());
+            const QtMessageHandler failingHandler =
+                unknownError
+                    ? +[](QtMsgType, const QMessageLogContext&, const QString&) { throw 7; }
+                    : +[](QtMsgType, const QMessageLogContext&, const QString&) {
+                          throw std::runtime_error("injected previous handler failure");
+                      };
+            const auto previousHandler = qInstallMessageHandler(failingHandler);
+            const auto restoreHandler =
+                qScopeGuard([previousHandler] { qInstallMessageHandler(previousHandler); });
+            ssa::presentation::RecentLogModel model;
+            ssa::app::desktop::DesktopLogSink sink(temporaryDirectory.path().toStdString());
+            sink.attachModel(model);
+
+            qWarning().noquote() << "warning sent to failing previous handler";
+            QTRY_COMPARE_WITH_TIMEOUT(model.rowCount(), 2, 1000);
+            QVERIFY(model.allText().contains("DesktopLogSink::messageHandler"));
+            QVERIFY(model.allText().contains(unknownError ? "unknown previous handler error"
+                                                          : "injected previous handler failure"));
+            QFile logFile(temporaryDirectory.filePath("logs/ssa.log"));
+            QVERIFY(logFile.open(QIODevice::ReadOnly));
+            QVERIFY(logFile.readAll().contains("DesktopLogSink::messageHandler"));
+        }
+
+        void rotatingLogFailureIsVisible() {
             QTemporaryDir temporaryDirectory;
             QVERIFY(temporaryDirectory.isValid());
             ssa::presentation::RecentLogModel model;
+            ssa::app::desktop::DesktopLogSink sink(temporaryDirectory.path().toStdString());
+            sink.attachModel(model);
+            // A directory cannot be opened as the rotating log file on any supported host.
+            QVERIFY(QDir{}.mkpath(temporaryDirectory.filePath("logs/ssa.log")));
 
-            {
-                auto sink = std::make_unique<ssa::app::desktop::DesktopLogSink>(
-                    temporaryDirectory.path().toStdString(), model);
-                qWarning().noquote() << "desktop log sink first warning";
-                QTRY_COMPARE_WITH_TIMEOUT(model.rowCount(), 1, 1000);
-            }
+            qWarning().noquote() << "warning sent to unwritable log path";
+            QTRY_COMPARE_WITH_TIMEOUT(model.rowCount(), 2, 1000);
+            QVERIFY(model.allText().contains("Failed to write rotating log"));
+            QVERIFY(model.allText().contains("warning sent to unwritable log path"));
+        }
 
-            qWarning().noquote() << "desktop log sink warning after destruction";
+        void startupMessagesReachTheFileAndTheModelAttachedLater() {
+            QTemporaryDir temporaryDirectory;
+            QVERIFY(temporaryDirectory.isValid());
+            ssa::app::desktop::DesktopLogSink sink(temporaryDirectory.path().toStdString());
+
+            qWarning().noquote() << "desktop log sink startup warning";
+            QFile logFile(temporaryDirectory.filePath(QStringLiteral("logs/ssa.log")));
+            QVERIFY(logFile.open(QIODevice::ReadOnly));
+            QVERIFY(logFile.readAll().contains("desktop log sink startup warning"));
+
+            ssa::presentation::RecentLogModel model;
+            sink.attachModel(model);
+            QTRY_COMPARE_WITH_TIMEOUT(model.rowCount(), 1, 1000);
+            qWarning().noquote() << "desktop log sink attached warning";
+            QTRY_COMPARE_WITH_TIMEOUT(model.rowCount(), 2, 1000);
+        }
+
+        void detachedModelIsSafeToDestroyWhileWorkersLog() {
+            QTemporaryDir temporaryDirectory;
+            QVERIFY(temporaryDirectory.isValid());
+            ssa::app::desktop::DesktopLogSink sink(temporaryDirectory.path().toStdString());
+            auto model = std::make_unique<ssa::presentation::RecentLogModel>();
+            sink.attachModel(*model);
+            qWarning().noquote() << "desktop log sink before detach";
+            QTRY_COMPARE_WITH_TIMEOUT(model->rowCount(), 1, 1000);
+
+            // Shutdown: a worker keeps logging while the view model (and its list) is destroyed.
+            std::atomic_bool stop{false};
+            std::jthread worker([&stop] {
+                while (!stop.load()) {
+                    qWarning().noquote() << "desktop log sink worker during shutdown";
+                }
+            });
+            sink.detachModel();
+            QCOMPARE(model->rowCount(), 1);
+            model.reset();
             QCoreApplication::processEvents();
-            QCOMPARE(model.rowCount(), 1);
+            stop = true;
+            worker.join();
+            QCoreApplication::processEvents();
         }
 
         void destructionWaitsForInFlightMessageHandler() {
@@ -110,7 +188,8 @@ namespace {
             BlockingPreviousHandler blockingHandler;
             ScopedBlockingHandler installedHandler(blockingHandler);
             auto sink = std::make_unique<ssa::app::desktop::DesktopLogSink>(
-                temporaryDirectory.path().toStdString(), model);
+                temporaryDirectory.path().toStdString());
+            sink->attachModel(model);
 
             std::jthread warningThread(
                 [] { qWarning().noquote() << "desktop log sink blocking warning"; });

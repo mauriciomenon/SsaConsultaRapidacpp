@@ -50,7 +50,7 @@ Item {
     readonly property var monthNames: [qsTr("Janeiro"), qsTr("Fevereiro"), qsTr("Marco"), qsTr("Abril"), qsTr("Maio"), qsTr("Junho"), qsTr("Julho"), qsTr("Agosto"), qsTr("Setembro"), qsTr("Outubro"), qsTr("Novembro"), qsTr("Dezembro")]
     readonly property var monthModel: root.periodScope === 1 ? [qsTr("Todos")] : root.monthNames
     readonly property int monthComboIndex: root.periodScope === 1 ? 0 : root.periodMonth - 1
-    readonly property var lastCompleteIsoPeriod: analyticsViewModel.currentIsoMonthSelection()
+    property var lastCompleteIsoPeriod: analyticsViewModel.currentIsoMonthSelection()
     readonly property var lastCompletePeriod: root.lastCompleteIsoPeriod
     readonly property bool canNavigateNextMonth: root.periodScope !== 1 && periodYear * 12 + periodMonth < lastCompletePeriod.year * 12 + lastCompletePeriod.month
 
@@ -155,11 +155,21 @@ Item {
         return selection;
     }
 
+    function endQuickPreset() {
+        root.quickPresetWaitingForDimensions = false;
+    }
+
     function refreshDimensions() {
+        // Any new refresh (a manual change, a cancel and retry) ends a pending preset; the
+        // preset sets its wait only after its own refresh.
+        root.endQuickPreset();
         return root.analyticsViewModel.requestDimensionValues(root.requestSelection());
     }
 
+    // Any manual change (a person, the sort) also ends a pending quick preset, so its late
+    // dimensions do not overwrite the pick.
     function invalidateCustomChart() {
+        root.endQuickPreset();
         root.analyticsViewModel.clearCustomSeries();
     }
 
@@ -297,8 +307,8 @@ Item {
         root.selectedDivisions = [];
         root.selectedSectors = [];
         root.selectedPeople = [];
-        root.quickPresetWaitingForDimensions = root.usesSectorSelection || root.usesPeopleSelection;
         root.applyPeriod(root.analyticsViewModel.yearToDateSelection(), 1);
+        root.quickPresetWaitingForDimensions = root.usesSectorSelection || root.usesPeopleSelection;
         if (!root.quickPresetWaitingForDimensions)
             return;
     }
@@ -344,13 +354,27 @@ Item {
         root.invalidateCustomChart();
     }
 
+    // Sectors are listed for the selected divisions and people for both; when a selected
+    // ancestor is gone the dependent lists are stale, so they are asked again before pruning.
+    // Returns false when it started that refresh.
     function pruneOrphanSelections() {
         const divisions = root.dimensionList("divisions");
-        root.selectedDivisions = root.selectedDivisions.filter(value => divisions.indexOf(value) >= 0);
+        const keptDivisions = root.selectedDivisions.filter(value => divisions.indexOf(value) >= 0);
+        if (keptDivisions.length !== root.selectedDivisions.length) {
+            root.selectedDivisions = keptDivisions;
+            root.refreshDimensions();
+            return false;
+        }
         const sectors = root.dimensionList("sectors");
-        root.selectedSectors = root.selectedSectors.filter(value => sectors.indexOf(value) >= 0);
+        const keptSectors = root.selectedSectors.filter(value => sectors.indexOf(value) >= 0);
+        if (keptSectors.length !== root.selectedSectors.length) {
+            root.selectedSectors = keptSectors;
+            root.refreshDimensions();
+            return false;
+        }
         const people = root.dimensionList("people");
         root.selectedPeople = root.selectedPeople.filter(value => people.indexOf(value) >= 0);
+        return true;
     }
 
     function configureOverdueByArea() {
@@ -411,13 +435,11 @@ Item {
         return String(year) + String(week).padStart(2, "0");
     }
 
-    function runQuickPreset(configureFn) {
-        root.quickPresetWaitingForDimensions = true;
+    // A preset only fills the selection; the user starts the analysis, which can be slow.
+    function applyQuickPreset(configureFn) {
         configureFn();
-        if (root.requiresExplicitPeople)
-            return true;
-        root.quickPresetWaitingForDimensions = false;
-        return root.runAnalysis();
+        // configureFn refreshes the dimensions; onDimensionValuesChanged completes the selection.
+        root.quickPresetWaitingForDimensions = root.requiresExplicitPeople || root.analyticsViewModel.loading;
     }
 
     function isSelected(values, value) {
@@ -441,15 +463,25 @@ Item {
         return values.filter(value => root.organizationalUnitLabel(value).toLocaleLowerCase().includes(normalized));
     }
 
-    onActiveChanged: {
-        if (root.active && !root.initialDimensionsRequested) {
-            root.initialDimensionsRequested = true;
-            root.refreshDimensions();
-        }
+    function ensureDimensions() {
+        if (!root.active || root.initialDimensionsRequested)
+            return;
+        root.initialDimensionsRequested = true;
+        root.refreshDimensions();
     }
+
+    onActiveChanged: root.ensureDimensions()
 
     Connections {
         target: root.analyticsViewModel
+
+        // An import cleared the lists; a closed window asks again when it opens.
+        function onInvalidated() {
+            root.endQuickPreset();
+            root.initialDimensionsRequested = false;
+            if (root.Window.window !== null && root.Window.window.visible)
+                root.ensureDimensions();
+        }
 
         function onWarningWindowDaysChanged() {
             const value = root.analyticsViewModel.warningWindowDays;
@@ -457,15 +489,20 @@ Item {
         }
 
         function onDimensionValuesChanged() {
-            root.pruneOrphanSelections();
-            if (!root.quickPresetWaitingForDimensions)
+            // Cleared lists (import, database switch) are not a result; their reload is.
+            if (Object.keys(root.analyticsViewModel.dimensionValues).length === 0)
+                return;
+            if (!root.pruneOrphanSelections() || !root.quickPresetWaitingForDimensions)
                 return;
             root.quickPresetWaitingForDimensions = false;
             if (root.usesSectorSelection)
                 root.selectedSectors = root.dimensionList("sectors").slice();
             if (root.usesPeopleSelection)
                 root.selectedPeople = root.dimensionList("people").slice();
-            root.runAnalysis();
+        }
+
+        function onCanceled() {
+            root.endQuickPreset();
         }
     }
 
@@ -557,7 +594,7 @@ Item {
                                 Layout.preferredWidth: 88 * root.compactControlScale
                                 from: 2000
                                 to: 2200
-                                value: root.periodYear
+                                modelValue: root.periodYear
                                 editable: true
                                 onValueModified: root.applySelectedMonth(value, root.periodMonth)
                             }
@@ -725,7 +762,7 @@ Item {
                             from: 2000
                             to: 2200
                             locale: Qt.locale("C")
-                            value: root.firstYear
+                            modelValue: root.firstYear
                             editable: true
                             onValueModified: {
                                 root.firstYear = value;
@@ -740,7 +777,7 @@ Item {
                             objectName: "analyticsCustomFirstWeek"
                             from: 1
                             to: 53
-                            value: root.firstWeek
+                            modelValue: root.firstWeek
                             editable: true
                             onValueModified: {
                                 root.firstWeek = value;
@@ -756,7 +793,7 @@ Item {
                             from: 2000
                             to: 2200
                             locale: Qt.locale("C")
-                            value: root.lastYear
+                            modelValue: root.lastYear
                             editable: true
                             onValueModified: {
                                 root.lastYear = value;
@@ -771,7 +808,7 @@ Item {
                             objectName: "analyticsCustomLastWeek"
                             from: 1
                             to: 53
-                            value: root.lastWeek
+                            modelValue: root.lastWeek
                             editable: true
                             onValueModified: {
                                 root.lastWeek = value;
@@ -898,7 +935,7 @@ Item {
                                 text: qsTr("Prazo das pendentes por area")
                                 secondary: true
                                 enabled: !root.analyticsViewModel.loading
-                                onClicked: root.runQuickPreset(root.configureOverdueByArea)
+                                onClicked: root.applyQuickPreset(root.configureOverdueByArea)
                             }
                             ActionButton {
                                 objectName: "analyticsExecutedByPerson"
@@ -906,7 +943,7 @@ Item {
                                 text: qsTr("Executadas por pessoa")
                                 secondary: true
                                 enabled: !root.analyticsViewModel.loading
-                                onClicked: root.runQuickPreset(root.configureExecutedByPerson)
+                                onClicked: root.applyQuickPreset(root.configureExecutedByPerson)
                             }
                             ActionButton {
                                 objectName: "analyticsExecutedBySectorWeek"
@@ -914,7 +951,7 @@ Item {
                                 text: qsTr("Executadas/setor semana")
                                 secondary: true
                                 enabled: !root.analyticsViewModel.loading
-                                onClicked: root.runQuickPreset(root.configureExecutedBySectorWeek)
+                                onClicked: root.applyQuickPreset(root.configureExecutedBySectorWeek)
                             }
                             ActionButton {
                                 objectName: "analyticsExecutedBySectorMonth"
@@ -922,7 +959,7 @@ Item {
                                 text: qsTr("Executadas/setor mes ISO")
                                 secondary: true
                                 enabled: !root.analyticsViewModel.loading
-                                onClicked: root.runQuickPreset(root.configureExecutedBySectorMonth)
+                                onClicked: root.applyQuickPreset(root.configureExecutedBySectorMonth)
                             }
                             ActionButton {
                                 objectName: "analyticsExecutedBySectorPerson"
@@ -930,7 +967,7 @@ Item {
                                 text: qsTr("Executadas setor/pessoa")
                                 secondary: true
                                 enabled: !root.analyticsViewModel.loading
-                                onClicked: root.runQuickPreset(root.configureExecutedBySectorPerson)
+                                onClicked: root.applyQuickPreset(root.configureExecutedBySectorPerson)
                             }
                         }
 
@@ -1251,6 +1288,10 @@ Item {
                 itemGrabber: (item, path) => ChartImageExport.grabItemToFile(item, path)
                 svgGrabber: (item, path) => ChartImageExport.grabItemToSvgFile(item, path)
 
+                onExportFinished: success => {
+                    if (!success)
+                        root.analyticsViewModel.reportExportFailure();
+                }
                 onExportCsvRequested: chartCsvExportDialog.open()
                 onExportPngRequested: chartPngExportDialog.open()
                 onExportSvgRequested: chartSvgExportDialog.open()

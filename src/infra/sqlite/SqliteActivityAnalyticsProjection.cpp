@@ -4,6 +4,7 @@
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteProgressHandler.h"
 #include "ports/OperationError.h"
+#include "qt/FilesystemPath.h"
 #include "query/ActivityAnalyticsSqlBuilder.h"
 #include "query/SqlQueryText.h"
 
@@ -24,7 +25,6 @@ namespace ssa::infra::sqlite {
     namespace {
 
         constexpr std::string_view kDataset = "SSA";
-        constexpr int kSchemaVersion = 1;
 
         struct StockMetric final {
             std::string_view key;
@@ -37,6 +37,7 @@ namespace ssa::infra::sqlite {
         struct PersonDimension final {
             std::string_view role;
             std::string_view column;
+            domain::PersonRole personRole{};
         };
 
         constexpr std::array kMetrics{
@@ -54,9 +55,9 @@ namespace ssa::infra::sqlite {
         };
 
         constexpr std::array kPeople{
-            PersonDimension{"requester", "solicitante"},
-            PersonDimension{"planner", "responsavel_programacao"},
-            PersonDimension{"executor", "responsavel_execucao"},
+            PersonDimension{"requester", "solicitante", domain::PersonRole::Requester},
+            PersonDimension{"planner", "responsavel_programacao", domain::PersonRole::Planner},
+            PersonDimension{"executor", "responsavel_execucao", domain::PersonRole::Executor},
         };
 
         constexpr std::array<std::string_view, 11> kCanonicalSourceColumns{
@@ -77,27 +78,8 @@ namespace ssa::infra::sqlite {
 
         void executeSql(sqlite3* db, const std::string& sql,
                         const std::atomic_bool* busyCancellationObserved) {
-            char* error = nullptr;
-            const int result = sqlite3_exec(db, sql.c_str(), nullptr, nullptr, &error);
-            const bool canceled = result == SQLITE_INTERRUPT ||
-                                  ((result == SQLITE_BUSY || result == SQLITE_LOCKED) &&
-                                   busyCancellationObserved != nullptr &&
-                                   busyCancellationObserved->load(std::memory_order_relaxed));
-            if (canceled) {
-                sqlite3_free(error);
-                throw std::system_error(std::make_error_code(std::errc::operation_canceled),
-                                        "activity analytics projection canceled");
-            }
-            if (result != SQLITE_OK) {
-                const std::string message = error == nullptr ? sqlite3_errmsg(db) : error;
-                sqlite3_free(error);
-                throw ports::OperationError(
-                    "Falha ao atualizar analises",
-                    "activity analytics SQL failed: rc=" + std::to_string(result) +
-                        " extended_rc=" + std::to_string(sqlite3_extended_errcode(db)) +
-                        " message=" + message);
-            }
-            sqlite3_free(error);
+            executeSqlScript(db, sql, busyCancellationObserved, "activity analytics SQL",
+                             "Falha ao atualizar analises");
         }
 
         void validateContext(const ActivityAnalyticsCaptureContext& context) {
@@ -119,41 +101,44 @@ namespace ssa::infra::sqlite {
             }
         }
 
-        void ensureSchema(sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
-            executeSql(db,
-                       "CREATE TABLE IF NOT EXISTS activity_analytics_meta("
-                       "dataset TEXT PRIMARY KEY NOT NULL, schema_version INTEGER NOT NULL, "
-                       "active_source_revision TEXT NOT NULL, baseline_iso_week INTEGER NOT NULL, "
-                       "warning_window_days INTEGER CHECK(warning_window_days BETWEEN 0 AND 365))",
-                       busyCancellationObserved);
-            executeSql(
-                db,
-                "CREATE TABLE IF NOT EXISTS activity_analytics_snapshot("
+        struct AnalyticsTable final {
+            std::string_view name;
+            std::string_view ddl;
+        };
+
+        constexpr std::array kTables{
+            AnalyticsTable{
+                "activity_analytics_meta",
+                "CREATE TABLE IF NOT EXISTS analytics.activity_analytics_meta("
+                "dataset TEXT PRIMARY KEY NOT NULL, schema_version INTEGER NOT NULL, "
+                "active_source_revision TEXT NOT NULL, baseline_iso_week INTEGER NOT NULL, "
+                "warning_window_days INTEGER CHECK(warning_window_days BETWEEN 0 AND 365))"},
+            AnalyticsTable{
+                "activity_analytics_snapshot",
+                "CREATE TABLE IF NOT EXISTS analytics.activity_analytics_snapshot("
                 "dataset TEXT NOT NULL, observed_iso_week INTEGER NOT NULL, metric TEXT NOT NULL, "
                 "source_revision TEXT NOT NULL, source_fingerprint TEXT NOT NULL, "
                 "observed_date TEXT NOT NULL, captured_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, "
                 "complete INTEGER NOT NULL CHECK(complete IN (0, 1)), reason TEXT NOT NULL, "
-                "PRIMARY KEY(dataset, observed_iso_week, metric))",
-                busyCancellationObserved);
-            executeSql(
-                db,
-                "CREATE TABLE IF NOT EXISTS activity_analytics_point("
+                "PRIMARY KEY(dataset, observed_iso_week, metric))"},
+            AnalyticsTable{
+                "activity_analytics_point",
+                "CREATE TABLE IF NOT EXISTS analytics.activity_analytics_point("
                 "id INTEGER PRIMARY KEY, dataset TEXT NOT NULL, observed_iso_week INTEGER NOT "
-                "NULL, "
-                "metric TEXT NOT NULL, division TEXT NOT NULL, sector TEXT NOT NULL, "
+                "NULL, metric TEXT NOT NULL, division TEXT NOT NULL, sector TEXT NOT NULL, "
                 "person_role TEXT NOT NULL, person TEXT NOT NULL, registration_iso_week INTEGER, "
                 "deadline_source_state TEXT NOT NULL, deadline_offset_days INTEGER, "
-                "count INTEGER NOT NULL CHECK(count >= 0))",
-                busyCancellationObserved);
-            executeSql(db,
-                       "CREATE INDEX IF NOT EXISTS idx_activity_analytics_point_lookup ON "
-                       "activity_analytics_point(dataset, metric, observed_iso_week)",
-                       busyCancellationObserved);
-            executeSql(
-                db,
-                "CREATE INDEX IF NOT EXISTS idx_activity_analytics_point_dimensions ON "
-                "activity_analytics_point(dataset, metric, division, sector, person_role, person)",
-                busyCancellationObserved);
+                "count INTEGER NOT NULL CHECK(count >= 0)); "
+                "CREATE INDEX IF NOT EXISTS analytics.idx_activity_analytics_point_lookup ON "
+                "activity_analytics_point(dataset, metric, observed_iso_week); "
+                "CREATE INDEX IF NOT EXISTS analytics.idx_activity_analytics_point_dimensions ON "
+                "activity_analytics_point(dataset, metric, division, sector, person_role, person)"},
+        };
+
+        void ensureSchema(sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
+            for (const auto& table : kTables) {
+                executeSql(db, std::string{table.ddl}, busyCancellationObserved);
+            }
         }
 
         bool alreadyCaptured(sqlite3* db, const ActivityAnalyticsCaptureContext& context,
@@ -188,7 +173,7 @@ namespace ssa::infra::sqlite {
             statement.bindTextOneBased(1, context.sourceRevision);
             statement.bindTextOneBased(2, context.sourceFingerprint);
             statement.bindTextOneBased(3, context.observedDate);
-            statement.bindInt64OneBased(4, kSchemaVersion);
+            statement.bindInt64OneBased(4, SqliteActivityAnalyticsProjection::kSchemaVersion);
             statement.bindTextOneBased(5, std::string{kDataset});
             statement.bindTextOneBased(6, std::string{kDataset});
             statement.bindTextOneBased(7, std::string{kDataset});
@@ -238,7 +223,7 @@ namespace ssa::infra::sqlite {
                 "warning_window_days BETWEEN 0 AND 365 THEN warning_window_days ELSE NULL END",
                 busyCancellationObserved);
             statement.bindTextOneBased(1, std::string{kDataset});
-            statement.bindInt64OneBased(2, kSchemaVersion);
+            statement.bindInt64OneBased(2, SqliteActivityAnalyticsProjection::kSchemaVersion);
             statement.bindTextOneBased(3, context.sourceRevision);
             statement.bindInt64OneBased(4, context.observedIsoYearWeek);
             statement.executeAndReset();
@@ -275,17 +260,19 @@ namespace ssa::infra::sqlite {
                       "AS INTEGER) END"
                     : "NULL";
             const auto registrationWeek = query::canonicalIsoWeekSqlExpression("semana_cadastro");
+            // Stock metrics are never issued counts: only the role picks the sector.
+            const std::string sectorColumn{
+                query::analyticsSectorColumn(domain::AnalyticsMetric::Pending, person.personRole)};
             return "INSERT INTO activity_analytics_point("
                    "dataset, observed_iso_week, metric, division, sector, person_role, person, "
                    "registration_iso_week, deadline_source_state, deadline_offset_days, count) "
                    "SELECT 'SSA', ?, '" +
                    std::string{metric.key} +
                    "', division, sector, ?, person, registration_iso_week, deadline_source_state, "
-                   "deadline_offset_days, COUNT(DISTINCT numero_ssa) FROM (SELECT numero_ssa, "
-                   "COALESCE(NULLIF(SUBSTR(UPPER(TRIM(setor_executor)), 1, 3), ''), "
-                   "'Nao atribuido') AS division, "
-                   "COALESCE(NULLIF(UPPER(TRIM(setor_executor)), ''), 'Nao atribuido') AS sector, "
-                   "COALESCE(NULLIF(TRIM(" +
+                   "deadline_offset_days, COUNT(DISTINCT numero_ssa) FROM (SELECT numero_ssa, " +
+                   query::analyticsDivisionSql(sectorColumn) +
+                   " AS division, COALESCE(NULLIF(UPPER(TRIM(" + sectorColumn +
+                   ")), ''), 'Nao atribuido') AS sector, COALESCE(NULLIF(TRIM(" +
                    std::string{person.column} + "), ''), 'Nao atribuido') AS person, " +
                    registrationWeek + " AS registration_iso_week, " + deadlineState +
                    " AS deadline_source_state, " + deadlineOffset +
@@ -312,6 +299,63 @@ namespace ssa::infra::sqlite {
 
     } // namespace
 
+    SqliteActivityAnalyticsProjection::OutdatedSchemaReset
+    SqliteActivityAnalyticsProjection::dropOutdatedSchema(
+        sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
+        // Both lookups are finalized before the drop: an open statement keeps its table
+        // (sqlite_master included) locked.
+        {
+            SqliteStatement present(db,
+                                    "SELECT 1 FROM analytics.sqlite_master WHERE type='table' AND "
+                                    "name='activity_analytics_meta'",
+                                    busyCancellationObserved);
+            if (!present.step()) {
+                return {};
+            }
+        }
+        OutdatedSchemaReset outcome{.dropped = true};
+        {
+            SqliteStatement outdated(
+                db,
+                "SELECT CASE WHEN TYPEOF(warning_window_days)='integer' AND "
+                "warning_window_days BETWEEN 0 AND 365 THEN warning_window_days END "
+                "FROM activity_analytics_meta WHERE dataset=? AND "
+                "TYPEOF(schema_version)='integer' AND schema_version<?",
+                busyCancellationObserved);
+            outdated.bindTextOneBased(1, std::string{kDataset});
+            outdated.bindInt64OneBased(2, kSchemaVersion);
+            if (!outdated.step()) {
+                return {};
+            }
+            if (sqlite3_column_type(outdated.handle(), 0) == SQLITE_INTEGER) {
+                outcome.warningWindowDays = outdated.columnInt64(0);
+            }
+        }
+        char* error = nullptr;
+        const int result = sqlite3_exec(db, kDropSidecarTablesSql.data(), nullptr, nullptr, &error);
+        const std::string detail = error == nullptr ? std::string{} : std::string{error};
+        sqlite3_free(error);
+        if (result != SQLITE_OK) {
+            throw ports::OperationError("Falha ao inicializar analises",
+                                        "cannot drop the outdated analytics schema: " + detail);
+        }
+        return outcome;
+    }
+
+    void SqliteActivityAnalyticsProjection::restoreWarningWindow(
+        sqlite3* db, const OutdatedSchemaReset& reset,
+        const std::atomic_bool* busyCancellationObserved) {
+        if (!reset.warningWindowDays.has_value()) {
+            return;
+        }
+        SqliteStatement restore(
+            db, "UPDATE activity_analytics_meta SET warning_window_days=? WHERE dataset=?",
+            busyCancellationObserved);
+        restore.bindInt64OneBased(1, *reset.warningWindowDays);
+        restore.bindTextOneBased(2, std::string{kDataset});
+        restore.executeAndReset();
+    }
+
     ActivityAnalyticsCaptureResult
     SqliteActivityAnalyticsProjection::capture(sqlite3* db, const std::string_view sourceTable,
                                                const ActivityAnalyticsCaptureContext& context,
@@ -329,8 +373,9 @@ namespace ssa::infra::sqlite {
         if (ownsTransaction) {
             transaction = std::make_unique<SqliteWriteTransaction>(db, busyCancellationObserved);
         }
+        const auto outdated = dropOutdatedSchema(db, busyCancellationObserved);
         SqliteStatement pointTable(db,
-                                   "SELECT 1 FROM sqlite_master WHERE type='table' AND "
+                                   "SELECT 1 FROM analytics.sqlite_master WHERE type='table' AND "
                                    "name='activity_analytics_point'",
                                    busyCancellationObserved);
         const bool pointTablePresent = pointTable.step();
@@ -356,10 +401,63 @@ namespace ssa::infra::sqlite {
             }
         }
         writeMeta(db, context, busyCancellationObserved);
+        restoreWarningWindow(db, outdated, busyCancellationObserved);
         if (transaction) {
             transaction->commit();
         }
         return {true, static_cast<int>(kMetrics.size())};
+    }
+
+    std::filesystem::path
+    SqliteActivityAnalyticsProjection::sidecarPath(const std::filesystem::path& dbPath) {
+        return std::filesystem::path{dbPath}.replace_extension(".analytics.db");
+    }
+
+    void SqliteActivityAnalyticsProjection::attachSidecar(
+        sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
+        const char* mainFile = sqlite3_db_filename(db, "main");
+        if (mainFile == nullptr || *mainFile == '\0') {
+            throw std::invalid_argument("activity analytics requires a database file");
+        }
+        const auto sidecar = sidecarPath(qt::toFileSystemPath(QString::fromUtf8(mainFile)));
+        std::string attached = qt::toUtf8(sidecar);
+        if (!std::filesystem::exists(sidecar)) {
+            bool readOnly = false;
+            {
+                SqliteStatement queryOnly(db, "PRAGMA query_only", busyCancellationObserved);
+                readOnly = queryOnly.step() && queryOnly.columnInt64(0) != 0;
+            }
+            // A read never creates the file (P104): an empty in-memory schema reads exactly
+            // like a new empty sidecar, so the projection reports itself unavailable.
+            if (readOnly) {
+                attached = ":memory:";
+            } else {
+                const SqliteConnection created(sidecar, SqliteOpenMode::ReadWriteCreate);
+            }
+        }
+        SqliteStatement attach(db, "ATTACH DATABASE ? AS analytics", busyCancellationObserved);
+        attach.bindTextOneBased(1, attached);
+        attach.executeAndReset();
+    }
+
+    void SqliteActivityAnalyticsProjection::moveTablesOutOfMain(
+        sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
+        std::string moves;
+        for (const auto& table : kTables) {
+            SqliteStatement present(
+                db, "SELECT 1 FROM main.sqlite_master WHERE type='table' AND name=?",
+                busyCancellationObserved);
+            present.bindTextOneBased(1, std::string{table.name});
+            if (present.step()) {
+                const std::string name{table.name};
+                moves += std::string{table.ddl} + "; INSERT INTO analytics." + name +
+                         " SELECT * FROM main." + name + "; DROP TABLE main." + name + "; ";
+            }
+        }
+        if (!moves.empty()) {
+            executeSql(db, std::string{kDropSidecarTablesSql} + "; " + moves,
+                       busyCancellationObserved);
+        }
     }
 
     std::string

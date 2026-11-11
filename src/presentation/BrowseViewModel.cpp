@@ -11,12 +11,13 @@ namespace ssa::presentation {
 
     BrowseViewModel::BrowseViewModel(std::shared_ptr<ports::ISsaBrowsePort> browsePort,
                                      std::shared_ptr<ports::IExecutadasReportPort> reportPort,
-                                     QObject* parent)
+                                     QObject* parent,
+                                     std::shared_ptr<ports::ISsaBrowsePort> detailsPort)
         : QObject(parent), search_(this), filters_(browsePort, std::move(reportPort), this),
-          details_(browsePort, this), status_(this),
+          details_(detailsPort ? detailsPort : browsePort, this), status_(this),
           tableModel_(std::string{domain::kSsaNumberColumnKey}, this),
           orchestrator_(browsePort, search_, filters_, details_, status_, tableModel_, this),
-          browsePort_(std::move(browsePort)) {
+          detailsPort_(detailsPort ? std::move(detailsPort) : std::move(browsePort)) {
         connect(&orchestrator_, &BrowseOrchestrator::pageChanged, this, [this] {
             invalidateTableHeaders();
             emit pageChanged();
@@ -52,6 +53,10 @@ namespace ssa::presentation {
 
     SearchViewModel* BrowseViewModel::search() {
         return &search_;
+    }
+
+    const std::optional<ports::UserPreferencesSnapshot>& BrowseViewModel::publishedState() const {
+        return orchestrator_.publishedState();
     }
 
     FilterPanelViewModel* BrowseViewModel::filters() {
@@ -177,8 +182,8 @@ namespace ssa::presentation {
         tableHeadersDirty_ = true;
     }
 
-    domain::SsaPageRequest BrowseViewModel::currentRequest() const {
-        return orchestrator_.currentRequest();
+    domain::SsaPageRequest BrowseViewModel::displayedRequest() const {
+        return orchestrator_.displayedRequest();
     }
 
     const std::vector<std::string>& BrowseViewModel::visibleColumns() const {
@@ -195,7 +200,15 @@ namespace ssa::presentation {
 
     DetailsViewModel* BrowseViewModel::createDetailsWindowModel(const QString& ssaNumber,
                                                                 QObject* parent) {
-        auto* model = new DetailsViewModel(browsePort_, parent);
+        auto* model = new DetailsViewModel(detailsPort_, parent);
+        trackDetachedDetails(model);
+        if (!ssaNumber.trimmed().isEmpty()) {
+            model->requestLoadBySsaNumber(ssaNumber);
+        }
+        return model;
+    }
+
+    void BrowseViewModel::trackDetachedDetails(DetailsViewModel* model) {
         detachedDetails_.emplace_back(model);
         connect(model, &DetailsViewModel::activeOperationsChanged, this,
                 &BrowseViewModel::backgroundActivityChanged);
@@ -205,10 +218,20 @@ namespace ssa::presentation {
             });
             emit backgroundActivityChanged();
         });
-        if (!ssaNumber.trimmed().isEmpty()) {
-            model->requestLoadBySsaNumber(ssaNumber);
+    }
+
+    // P73(e): a detached details window outlives the tab it came from; its owner becomes this
+    // view model, so cancel-all, the activity indicator and shutdown still see its queries.
+    void BrowseViewModel::adoptDetachedDetailsFrom(BrowseViewModel& other) {
+        auto adopted = std::move(other.detachedDetails_);
+        other.detachedDetails_.clear();
+        for (const auto& details : adopted) {
+            if (details) {
+                disconnect(details.data(), nullptr, &other, nullptr);
+                trackDetachedDetails(details.data());
+            }
         }
-        return model;
+        emit backgroundActivityChanged();
     }
 
     void BrowseViewModel::applyPreferences(const ports::UserPreferencesSnapshot& snapshot) {
@@ -228,8 +251,9 @@ namespace ssa::presentation {
         orchestrator_.applyColumnSettings(std::move(visibleColumns), std::move(columnWidths));
     }
 
-    void BrowseViewModel::invalidateTotalRowsAll() {
+    void BrowseViewModel::invalidateDataSource() {
         orchestrator_.invalidateTotalRowsAll();
+        filters_.invalidateDataSourceOptions();
     }
 
     bool BrowseViewModel::backgroundWorkRunning() const {
@@ -253,6 +277,12 @@ namespace ssa::presentation {
 
     void BrowseViewModel::load() {
         orchestrator_.load();
+    }
+
+    void BrowseViewModel::reload() {
+        invalidateDataSource();
+        // External changes may shrink the page count, so start over like the import refresh.
+        orchestrator_.loadFirstPage();
     }
 
     void BrowseViewModel::apply() {

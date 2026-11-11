@@ -1,16 +1,29 @@
 #include "infra/import/SpreadsheetImportWorkflowPort.h"
 
 #include "domain/SsaTypes.h"
+#include "domain/WhitespaceTrim.h"
+#include "infra/import/DerivadasSourceReader.h"
+#include "infra/import/SourceFileCapture.h"
 #include "infra/import/SsaSpreadsheetMapper.h"
+#include "infra/import/XlsxPackage.h"
 #include "infra/import/XlsxWorkbookReader.h"
+#include "infra/sqlite/SqliteActivityAnalyticsProjection.h"
 #include "infra/sqlite/SqliteConnection.h"
+#include "infra/sqlite/SqliteDatabaseBackup.h"
 #include "infra/sqlite/SqliteDatabaseWriteLock.h"
+#include "infra/sqlite/SqliteDerivadasSync.h"
+#include "infra/sqlite/SqliteImportRegistry.h"
 #include "infra/sqlite/SqliteProgressHandler.h"
+#include "infra/sqlite/SqliteRescanChangeClassifier.h"
 #include "ports/OperationError.h"
 #include "qt/FilesystemPath.h"
 
+#include <QByteArray>
+#include <QCryptographicHash>
 #include <QDate>
+#include <QDateTime>
 #include <QDebug>
+#include <QFileInfo>
 #include <QLockFile>
 #include <QTemporaryDir>
 
@@ -21,11 +34,13 @@
 #include <atomic>
 #include <chrono>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <sstream>
 #include <string_view>
 #include <system_error>
 #include <thread>
+#include <tuple>
 #include <utility>
 
 namespace ssa::infra::importing {
@@ -45,7 +60,6 @@ namespace ssa::infra::importing {
 
         constexpr std::size_t kMaxWorkflowDiagnosticBytes = 4'096;
         constexpr std::size_t kMaxImportFilesPerBatch = 64;
-        constexpr int kDatabaseBackupPagesPerStep = 256;
         constexpr std::size_t kFileComparisonBlockBytes = std::size_t{64} * 1024;
 
         enum class FileContentsComparison {
@@ -66,11 +80,7 @@ namespace ssa::infra::importing {
             if (sourceName == qt::toQString(selected.consolidationFilename)) {
                 return true;
             }
-            const auto stagedPrefix = QStringLiteral(".ssa-staged-") +
-                                      qt::toQString(selected.consolidationFilename.stem()) +
-                                      QStringLiteral("_");
-            return sourceName.startsWith(stagedPrefix) &&
-                   pending.source.extension() == selected.consolidationFilename.extension();
+            return isStagedCopyOf(pending.source, selected.consolidationFilename);
         }
 
         [[nodiscard]] FileContentsComparison
@@ -83,6 +93,11 @@ namespace ssa::infra::importing {
                 return FileContentsComparison::Failed;
             }
             const auto secondSize = std::filesystem::file_size(second, error);
+            if (error == std::errc::no_such_file_or_directory) {
+                // A pending source already moved by a crashed consolidation cannot be a
+                // duplicate of the selected file; the journal resume completes that move.
+                return FileContentsComparison::Different;
+            }
             if (error) {
                 diagnostic = "cannot inspect pending recovery source";
                 return FileContentsComparison::Failed;
@@ -114,8 +129,7 @@ namespace ssa::infra::importing {
                 if (firstBytes == 0) {
                     break;
                 }
-                const auto comparedBytes = static_cast<std::size_t>(firstBytes);
-                if (!std::equal(firstBuffer.begin(), firstBuffer.begin() + comparedBytes,
+                if (!std::equal(firstBuffer.begin(), firstBuffer.begin() + firstBytes,
                                 secondBuffer.begin())) {
                     return FileContentsComparison::Different;
                 }
@@ -171,69 +185,100 @@ namespace ssa::infra::importing {
             staging.discoveredXlsxSources = std::move(remainingSources);
         }
 
+        // sourceValues receives the ORIGINAL SAM report (its 11 headers, raw cells, sheet and
+        // rows), never the adapted table, which merges and drops columns.
         [[nodiscard]] SamSpreadsheetAdaptResult
         readAndAdaptSamWorkbook(const StagedImportFile& file, const ports::SamArtifact& artifact,
-                                const std::stop_token& stopToken) {
-            auto sheets = XlsxWorkbookReader::readSheets(file.workbookPath, stopToken);
+                                const std::stop_token& stopToken,
+                                const std::function<void()>& afterFirstSourceChunkRead,
+                                domain::SsaSourceValueSet& sourceValues) {
+            auto sheets = XlsxWorkbookReader::readSheets(file.workbookPath, stopToken,
+                                                         afterFirstSourceChunkRead);
             for (auto& table : sheets) {
                 table.originalFilename = file.originalFilename;
-                table.sourceModifiedTimestamp = file.sourceModifiedTimestamp;
-                table.sourceCreatedTimestamp = file.sourceCreatedTimestamp;
+                if (file.ownedByStager) {
+                    // These timestamps came from the original handle during staging.
+                    table.sourceModifiedTimestamp = file.sourceModifiedTimestamp;
+                    table.sourceCreatedTimestamp = file.sourceCreatedTimestamp;
+                }
             }
-            return SamSpreadsheetAdapter::adapt(sheets, artifact, stopToken);
+            auto adapted = SamSpreadsheetAdapter::adapt(sheets, artifact, stopToken);
+            if (adapted.ok()) {
+                SsaSpreadsheetMapper::captureSourceRows(
+                    sheets.front(), 0, 0, SsaSpreadsheetMapper::fileMetadata(sheets.front()),
+                    sourceValues);
+            }
+            return adapted;
         }
 
         struct ChunkedWorkbookImportResult {
-            SsaImportBatch batch;
-            SsaImportBatchWriteSummary writeSummary;
+            SsaImportBatch batch; // every mapped row of the workbook, folded once accepted
+            std::vector<domain::SsaEventRecord> events;
+            domain::SsaSourceValueSet sourceValues; // written only when the workbook is accepted
             std::size_t validRows{0};
-            std::size_t conflictRows{0};
-            bool invalidFullBatch{false};
-            bool duplicateConflict{false};
+            std::chrono::steady_clock::duration mapTime{}; // P59: mapper share of the read
         };
 
-        void readAndImportChunkedWorkbook(const StagedImportFile& file, const bool replaceAll,
-                                          const SsaImportConflictResolver& conflictResolver,
-                                          sqlite::SqliteSsaImportWriter::WriteSession& writeSession,
-                                          const std::size_t rowsPerChunk,
-                                          const std::stop_token& stopToken,
-                                          ChunkedWorkbookImportResult& result) {
+        void readChunkedWorkbook(const StagedImportFile& file, const std::size_t rowsPerChunk,
+                                 const std::stop_token& stopToken,
+                                 ChunkedWorkbookImportResult& result,
+                                 const std::function<void()>& afterFirstSourceChunkRead) {
             result = {};
             bool mappedWorksheet = false;
             bool ignoredWorksheet = false;
-            bool invalidTrailingWorksheet = false;
+            // Python blocks a workbook whose unrecognized sheet has filled rows below its header
+            // (rows without an SSA identity that still carry data), whatever the sheet order.
+            std::size_t ignoredSheetRows = 0;
+            bool unrecognizedPayload = false;
             bool fatalMapping = false;
-            bool fileCountedByWriter = false;
+            const auto filledRows = [](const SpreadsheetTable& table) {
+                return static_cast<std::size_t>(
+                    std::ranges::count_if(table.rows, [](const std::vector<std::string>& row) {
+                        return std::ranges::any_of(row, [](const std::string& cell) {
+                            return !domain::trimWhitespace(cell).empty();
+                        });
+                    }));
+            };
             std::vector<std::string> headerRow;
             result.batch.sourcePath = file.workbookPath;
+            std::optional<SsaSpreadsheetMapper::FileMetadata> metadata;
+            domain::SsaEventCapture events;
+            domain::SsaSourceValueSet sourceValues;
             XlsxWorkbookReader::readSheetChunks(
                 file.workbookPath, rowsPerChunk,
                 [&](SpreadsheetTable table, const bool firstInSheet, const bool) {
-                    if (fatalMapping || invalidTrailingWorksheet || result.invalidFullBatch ||
-                        result.duplicateConflict) {
+                    if (!metadata) {
+                        table.originalFilename = file.originalFilename;
+                        if (file.ownedByStager) {
+                            table.sourceModifiedTimestamp = file.sourceModifiedTimestamp;
+                            table.sourceCreatedTimestamp = file.sourceCreatedTimestamp;
+                        }
+                        metadata = SsaSpreadsheetMapper::fileMetadata(table);
+                    }
+                    if (fatalMapping) {
                         return;
                     }
                     if (firstInSheet) {
                         ignoredWorksheet = false;
+                        ignoredSheetRows = filledRows(table);
                         headerRow.clear();
                     } else if (ignoredWorksheet) {
+                        ignoredSheetRows += filledRows(table);
+                        unrecognizedPayload = unrecognizedPayload || ignoredSheetRows > 1;
                         result.batch.skippedRows += table.rows.size();
                         return;
                     } else {
                         table.headerRow = headerRow;
                     }
-                    table.originalFilename = file.originalFilename;
-                    table.sourceModifiedTimestamp = file.sourceModifiedTimestamp;
-                    table.sourceCreatedTimestamp = file.sourceCreatedTimestamp;
-                    auto worksheetBatch = SsaSpreadsheetMapper::map(table, stopToken);
+                    const auto mapStarted = std::chrono::steady_clock::now();
+                    auto worksheetBatch = SsaSpreadsheetMapper::map(
+                        std::move(table), *metadata, stopToken, {}, &events, &sourceValues);
+                    result.mapTime += std::chrono::steady_clock::now() - mapStarted;
                     if (worksheetBatch.mappingStatus ==
                         SpreadsheetMappingStatus::HeaderNotRecognized) {
-                        if (mappedWorksheet) {
-                            invalidTrailingWorksheet = true;
-                        } else {
-                            ignoredWorksheet = true;
-                            result.batch.skippedRows += worksheetBatch.skippedRows;
-                        }
+                        ignoredWorksheet = true;
+                        unrecognizedPayload = unrecognizedPayload || ignoredSheetRows > 1;
+                        result.batch.skippedRows += worksheetBatch.skippedRows;
                         return;
                     }
                     if (worksheetBatch.mappingStatus != SpreadsheetMappingStatus::Mapped) {
@@ -252,34 +297,33 @@ namespace ssa::infra::importing {
                     result.batch.invalidDescriptionRows += worksheetBatch.invalidDescriptionRows;
                     result.batch.invalidDateRows += worksheetBatch.invalidDateRows;
                     result.validRows += worksheetBatch.rows.size();
-                    if (replaceAll && worksheetBatch.invalidRows > 0) {
-                        result.invalidFullBatch = true;
-                        return;
+                    for (auto warnings :
+                         {&SsaImportBatch::skippedPayloadWarnings,
+                          &SsaImportBatch::invalidNumberWarnings,
+                          &SsaImportBatch::missingDateWarnings, &SsaImportBatch::newSamSectors,
+                          &SsaImportBatch::invalidCountWarnings}) {
+                        std::ranges::move(worksheetBatch.*warnings,
+                                          std::back_inserter(result.batch.*warnings));
                     }
-                    if (worksheetBatch.rows.empty()) {
-                        return;
+                    for (auto& [key, entries] : worksheetBatch.invalidFieldWarnings) {
+                        auto column =
+                            std::ranges::find(result.batch.invalidFieldWarnings, key,
+                                              [](const auto& item) { return item.first; });
+                        if (column == result.batch.invalidFieldWarnings.end()) {
+                            result.batch.invalidFieldWarnings.emplace_back(key, std::move(entries));
+                        } else {
+                            std::ranges::move(entries, std::back_inserter(column->second));
+                        }
                     }
-                    const std::vector<SsaImportBatch> chunk{std::move(worksheetBatch)};
-                    const auto resolved =
-                        conflictResolver.resolveBySsaNumberKeepingUnkeyedRows(chunk);
-                    result.conflictRows += resolved.conflictRows;
-                    if (resolved.conflictRows > 0) {
-                        result.duplicateConflict = true;
-                        return;
-                    }
-                    const auto batchWrite =
-                        writeSession.write(resolved, fileCountedByWriter ? 0 : 1, 0);
-                    fileCountedByWriter = true;
-                    result.writeSummary.rowsWritten += batchWrite.rowsWritten;
-                    result.writeSummary.rowsInserted += batchWrite.rowsInserted;
-                    result.writeSummary.rowsUpdated += batchWrite.rowsUpdated;
-                    result.writeSummary.rowsUnchanged += batchWrite.rowsUnchanged;
-                    result.writeSummary.duplicateRows += batchWrite.duplicateRows;
-                    result.writeSummary.conflictRows += batchWrite.conflictRows;
-                    result.duplicateConflict = batchWrite.conflictRows > 0;
+                    std::ranges::move(worksheetBatch.rows, std::back_inserter(result.batch.rows));
                 },
-                stopToken);
-            if (invalidTrailingWorksheet) {
+                stopToken, afterFirstSourceChunkRead);
+            if (metadata) {
+                result.events = events.finish({metadata->sourceFilename, metadata->sheetTimestamp,
+                                               metadata->sourceTimestamp});
+            }
+            result.sourceValues = std::move(sourceValues);
+            if (mappedWorksheet && unrecognizedPayload && !fatalMapping) {
                 result.batch.mappingStatus = SpreadsheetMappingStatus::HeaderNotRecognized;
             } else if (!fatalMapping) {
                 result.batch.mappingStatus = mappedWorksheet
@@ -299,13 +343,18 @@ namespace ssa::infra::importing {
                 0, (std::min)(detail.size(), kMaxWorkflowDiagnosticBytes - destination.size())));
         }
 
-        std::string sqliteBackupError(sqlite3* database, const char* operation, const int rc) {
-            return std::string{operation} + " failed: rc=" + std::to_string(rc) +
-                   " message=" + sqlite3_errmsg(database);
+        // resumePendingConsolidation reports a canceled or partial resume as Succeeded with a
+        // warning (some moves may have finished). For the operation that triggered it, the
+        // requested work never ran: report it as canceled or failed, never as completed.
+        ports::WorkflowResult incompleteResume(ports::WorkflowResult resumed,
+                                               const std::stop_token& stopToken) {
+            if (resumed.ok()) {
+                resumed.status = stopToken.stop_requested() ? ports::WorkflowStatus::Canceled
+                                                            : ports::WorkflowStatus::Failed;
+            }
+            return resumed;
         }
 
-        // Both call sites name source and destination explicitly.
-        // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
         void backupDatabaseSnapshot(const std::filesystem::path& source,
                                     const std::filesystem::path& destination,
                                     const std::stop_token& stopToken,
@@ -324,63 +373,90 @@ namespace ssa::infra::importing {
                 throw ports::OperationError(safeMessage, std::string{operation} +
                                                              " failed: source database missing");
             }
-            sqlite::SqliteConnection sourceConnection(source, sqlite::SqliteOpenMode::ReadOnly,
-                                                      std::chrono::milliseconds{0});
-            sqlite::SqliteConnection destinationConnection(
-                destination, sqlite::SqliteOpenMode::ReadWriteCreate, std::chrono::milliseconds{0});
-            std::atomic_flag snapshotLockReported = ATOMIC_FLAG_INIT;
-            sqlite::SqliteBusyHandler busyHandler(destinationConnection.handle(), stopToken,
-                                                  busyWait, publication ? snapshotLocked : nullptr,
-                                                  publication ? &snapshotLockReported : nullptr);
-            auto* backup = sqlite3_backup_init(destinationConnection.handle(), "main",
-                                               sourceConnection.handle(), "main");
-            if (backup == nullptr) {
-                throw ports::OperationError(
-                    safeMessage,
-                    sqliteBackupError(destinationConnection.handle(),
-                                      publication ? "sqlite backup publication init"
-                                                  : "sqlite backup copy init",
-                                      sqlite3_errcode(destinationConnection.handle())));
-            }
-            int stepResult = SQLITE_OK;
-            auto lockedRetryDeadline = std::chrono::steady_clock::time_point{};
-            while (stepResult == SQLITE_OK || stepResult == SQLITE_LOCKED) {
-                if (stopToken.stop_requested()) {
-                    stepResult = SQLITE_INTERRUPT;
-                    break;
+            const sqlite::SqliteBackupMessages messages{
+                safeMessage, operation,
+                publication ? "sqlite backup publication init" : "sqlite backup copy init"};
+            // The sidecars (analytics, and the import database of P103) travel with their
+            // database, ahead of it: when one cannot be published the database stays untouched.
+            // A source without one has none to carry.
+            struct CarriedSidecar {
+                std::filesystem::path source;
+                std::filesystem::path destination;
+                std::filesystem::path previous;
+                bool keepPrevious = false;
+            };
+            std::vector<CarriedSidecar> sidecars;
+            for (const auto sidecarPath : {&sqlite::SqliteActivityAnalyticsProjection::sidecarPath,
+                                           &sqlite::SqliteImportRegistry::sidecarPath}) {
+                auto sidecar = sidecarPath(source);
+                if (!std::filesystem::exists(sidecar)) {
+                    continue;
                 }
-                stepResult = sqlite3_backup_step(backup, kDatabaseBackupPagesPerStep);
-                if (stepResult == SQLITE_LOCKED) {
-                    if (publication && snapshotLocked != nullptr &&
-                        !snapshotLockReported.test_and_set(std::memory_order_relaxed)) {
-                        snapshotLocked->release();
-                    }
-                    const auto now = std::chrono::steady_clock::now();
-                    if (lockedRetryDeadline == std::chrono::steady_clock::time_point{}) {
-                        lockedRetryDeadline = now + busyWait;
-                    }
-                    if (now >= lockedRetryDeadline) {
-                        break;
-                    }
-                    std::this_thread::sleep_until(
-                        (std::min)(lockedRetryDeadline,
-                                   now +
-                                       ports::ImportExecutionOptions::kSqliteBusyRetryGranularity));
-                } else {
-                    lockedRetryDeadline = {};
+                auto destinationSidecar = sidecarPath(destination);
+                // P64: when the database then fails to publish, the new sidecar must not stay
+                // beside the old database. The published sidecar is kept aside and put back.
+                auto previousSidecar = destinationSidecar;
+                previousSidecar += ".before-publication";
+                const bool keepPrevious =
+                    publication && std::filesystem::exists(destinationSidecar);
+                sidecars.push_back({std::move(sidecar), std::move(destinationSidecar),
+                                    std::move(previousSidecar), keepPrevious});
+            }
+            const auto dropPrevious = [](const CarriedSidecar& sidecar) {
+                std::error_code error;
+                std::filesystem::remove(sidecar.previous, error);
+                if (error) {
+                    qWarning().noquote()
+                        << "sidecar backup not removed:" << QString::fromStdString(error.message());
                 }
+            };
+            // Undoes the publication of every sidecar carried so far; not cancelable: the run
+            // is already failing or canceled.
+            const auto restorePublished = [&](const std::size_t carried) {
+                for (std::size_t index = 0; index < carried; ++index) {
+                    const auto& sidecar = sidecars[index];
+                    try {
+                        if (sidecar.keepPrevious) {
+                            sqlite::backupSqliteDatabase(sidecar.previous, sidecar.destination, {},
+                                                         busyWait, messages);
+                        } else {
+                            std::filesystem::remove(sidecar.destination);
+                        }
+                    } catch (const std::exception& error) {
+                        qCritical().noquote()
+                            << "sidecar not restored after a failed publication:" << error.what();
+                    }
+                }
+            };
+            std::size_t carried = 0;
+            try {
+                for (const auto& sidecar : sidecars) {
+                    if (sidecar.keepPrevious) {
+                        dropPrevious(sidecar); // left by a run that crashed during publication
+                        sqlite::backupSqliteDatabase(sidecar.destination, sidecar.previous,
+                                                     stopToken, busyWait, messages);
+                    }
+                    ++carried; // from here a failed copy leaves this destination to restore
+                    sqlite::backupSqliteDatabase(sidecar.source, sidecar.destination, stopToken,
+                                                 busyWait, messages);
+                }
+                sqlite::backupSqliteDatabase(source, destination, stopToken, busyWait, messages,
+                                             publication ? snapshotLocked : nullptr);
+            } catch (...) {
+                if (publication) {
+                    restorePublished(carried);
+                }
+                for (const auto& sidecar : sidecars) {
+                    if (sidecar.keepPrevious) {
+                        dropPrevious(sidecar);
+                    }
+                }
+                throw;
             }
-            const int finishResult = sqlite3_backup_finish(backup);
-            if (stepResult != SQLITE_DONE &&
-                (stopToken.stop_requested() || stepResult == SQLITE_INTERRUPT)) {
-                throw std::system_error(std::make_error_code(std::errc::operation_canceled),
-                                        "database snapshot canceled");
-            }
-            if (stepResult != SQLITE_DONE || finishResult != SQLITE_OK) {
-                const int errorCode = stepResult != SQLITE_DONE ? stepResult : finishResult;
-                throw ports::OperationError(
-                    safeMessage,
-                    sqliteBackupError(destinationConnection.handle(), operation, errorCode));
+            for (const auto& sidecar : sidecars) {
+                if (sidecar.keepPrevious) {
+                    dropPrevious(sidecar);
+                }
             }
         }
 
@@ -472,6 +548,11 @@ namespace ssa::infra::importing {
             std::vector<bool> staged(summary.files.size(), false);
             for (const auto& file : files.files) {
                 staged[file.summaryIndex] = true;
+                auto& result = summary.files[file.summaryIndex];
+                result.sourceModified = file.sourceModifiedTimestamp;
+                // Report-only metadata: a missing file reports size 0.
+                result.sizeBytes =
+                    static_cast<std::uintmax_t>(QFileInfo{qt::toQString(file.workbookPath)}.size());
             }
             for (std::size_t index = 0; index < staged.size(); ++index) {
                 if (staged[index]) {
@@ -489,7 +570,10 @@ namespace ssa::infra::importing {
             return summary;
         }
 
-        void markUncommitted(ports::ImportSummary& summary, const ports::ImportFileStatus status) {
+        // abortedByFile: a file of this batch caused the rollback, so the others report
+        // batch_rejected; otherwise the operation itself failed.
+        void markUncommitted(ports::ImportSummary& summary, const ports::ImportFileStatus status,
+                             const bool abortedByFile = false) {
             summary.accepted = 0;
             summary.rejected = 0;
             summary.ignored = 0;
@@ -497,11 +581,16 @@ namespace ssa::infra::importing {
             summary.preserved = summary.files.size();
             summary.inserts = 0;
             summary.updates = 0;
+            summary.verified = 0;
             summary.unchangedRows = 0;
             for (auto& file : summary.files) {
+                // Files reverted because another file broke the batch count as rejected; only
+                // the file that caused it (its own reason recorded) stays failed.
+                const bool reverted =
+                    abortedByFile && (file.reason.empty() || file.reason == "batch_rejected");
                 if (file.status != ports::ImportFileStatus::Ignored &&
-                    file.status != ports::ImportFileStatus::Failed) {
-                    file.status = status;
+                    (file.status != ports::ImportFileStatus::Failed || reverted)) {
+                    file.status = reverted ? ports::ImportFileStatus::Rejected : status;
                 }
                 switch (file.status) {
                 case ports::ImportFileStatus::Ignored:
@@ -522,7 +611,7 @@ namespace ssa::infra::importing {
                         file.reason = "batch_rejected";
                         break;
                     case ports::ImportFileStatus::Failed:
-                        file.reason = "operation_failed";
+                        file.reason = abortedByFile ? "batch_rejected" : "operation_failed";
                         break;
                     case ports::ImportFileStatus::Canceled:
                         file.reason = "canceled";
@@ -533,6 +622,7 @@ namespace ssa::infra::importing {
                 }
                 file.inserts = 0;
                 file.updates = 0;
+                file.verified = 0;
                 file.unchangedRows = 0;
                 file.consolidated = false;
                 file.noSurvivor = false;
@@ -581,6 +671,13 @@ namespace ssa::infra::importing {
                                summary);
         }
 
+        // A notice shows as a warning but, with nothing else wrong, does not block an initial
+        // setup (informationalWarningOnly): repeats folded without loss, new SAM sectors.
+        void markNotices(ports::WorkflowResult& result, const bool notice) {
+            result.informationalWarningOnly = result.ok() && !result.warning && notice;
+            result.warning = result.warning || notice;
+        }
+
         void mergeImportSummary(ports::ImportSummary& total, const ports::ImportSummary& batch) {
             total.discovered += batch.discovered;
             total.accepted += batch.accepted;
@@ -598,11 +695,61 @@ namespace ssa::infra::importing {
             total.duplicateRows += batch.duplicateRows;
             total.inserts += batch.inserts;
             total.updates += batch.updates;
+            total.verified += batch.verified;
             total.unchangedRows += batch.unchangedRows;
             total.conflicts += batch.conflicts;
+            total.openAfterTerminalRows += batch.openAfterTerminalRows;
             total.consolidated += batch.consolidated;
             total.noSurvivor += batch.noSurvivor;
             total.files.insert(total.files.end(), batch.files.begin(), batch.files.end());
+        }
+
+        // The date a file is ordered by: the date in the name, else the modification time with
+        // milliseconds; empty when it has neither.
+        std::string importFileDate(const std::filesystem::path& file) {
+            if (auto named = domain::SsaImportPolicy::normalizeFilenameTimestamp(
+                    qt::toUtf8(file.filename()));
+                !named.empty()) {
+                return named;
+            }
+            const auto modified = QFileInfo{qt::toQString(file)}.lastModified();
+            return modified.isValid()
+                       ? modified.toString(QStringLiteral("yyyy-MM-dd HH:mm:ss.zzz")).toStdString()
+                       : std::string{};
+        }
+
+        // Python parity: a selection split into batches is imported oldest file first (date
+        // in the name, else the modification time with milliseconds, then the case-folded
+        // name and path), so the batches never depend on the selection order.
+        std::vector<std::filesystem::path>
+        oldestFileFirst(std::vector<std::filesystem::path> files) {
+            const auto fileDate = importFileDate;
+            const auto folded = [](const std::filesystem::path& path) {
+                return qt::toQString(path).toCaseFolded().toStdString();
+            };
+            struct Keyed {
+                bool undated = false; // Python: a file without any date goes last
+                std::string date;
+                std::string name;
+                std::string path;
+                std::filesystem::path file;
+            };
+            std::vector<Keyed> keyed;
+            keyed.reserve(files.size());
+            for (auto& file : files) {
+                auto date = fileDate(file);
+                const bool undated = date.empty();
+                keyed.push_back(
+                    {undated, std::move(date), folded(file.filename()), folded(file), file});
+            }
+            std::ranges::sort(keyed, {}, [](const Keyed& entry) {
+                return std::tie(entry.undated, entry.date, entry.name, entry.path);
+            });
+            files.clear();
+            for (auto& entry : keyed) {
+                files.push_back(std::move(entry.file));
+            }
+            return files;
         }
 
         std::string batchedImportMessage(const ports::ImportSummary& summary,
@@ -611,12 +758,15 @@ namespace ssa::infra::importing {
             output << "import_xlsx_to_sqlite batches=" << batches
                    << " files=" << summary.files.size() << " rows=" << summary.validRows
                    << " inserted=" << summary.inserts << " updated=" << summary.updates
-                   << " unchanged=" << summary.unchangedRows << " skipped=" << summary.skippedRows
-                   << " duplicates=" << summary.duplicateRows << " conflicts=" << summary.conflicts
-                   << " invalid_rows=" << summary.invalidRows
+                   << " verified=" << summary.verified << " unchanged=" << summary.unchangedRows
+                   << " skipped=" << summary.skippedRows << " duplicates=" << summary.duplicateRows
+                   << " conflicts=" << summary.conflicts << " invalid_rows=" << summary.invalidRows
                    << " invalid_number=" << summary.invalidNumberRows
                    << " invalid_description=" << summary.invalidDescriptionRows
                    << " invalid_date=" << summary.invalidDateRows;
+            if (summary.openAfterTerminalRows > 0) {
+                output << " open_after_terminal=" << summary.openAfterTerminalRows;
+            }
             return output.str();
         }
 
@@ -630,6 +780,7 @@ namespace ssa::infra::importing {
                    << " rows=" << writeSummary.rowsWritten
                    << " inserted=" << writeSummary.rowsInserted
                    << " updated=" << writeSummary.rowsUpdated
+                   << " verified=" << writeSummary.rowsVerified
                    << " unchanged=" << writeSummary.rowsUnchanged
                    << " skipped=" << writeSummary.skippedRows
                    << " duplicates=" << writeSummary.duplicateRows
@@ -641,6 +792,9 @@ namespace ssa::infra::importing {
                    << " legacy_xls=" << files.legacyXls << " converted_xls=" << files.convertedXls
                    << " failed_legacy_xls=" << files.failedLegacyXls
                    << " unsupported=" << files.unsupported << " failed=" << failedFiles;
+            if (writeSummary.openAfterTerminalRows > 0) {
+                output << " open_after_terminal=" << writeSummary.openAfterTerminalRows;
+            }
             if (!failure.error.empty()) {
                 output << " error=" << failure.error;
             }
@@ -650,6 +804,79 @@ namespace ssa::infra::importing {
         std::string rejectedMessage(const char* operation, const ImportStagingResult& files) {
             SsaImportWriteSummary empty;
             return workflowMessage(operation, files, empty);
+        }
+
+        bool hasDerivadasSheet(const ImportStagingResult& files) {
+            return std::ranges::any_of(files.files, [](const StagedImportFile& file) {
+                return DerivadasSourceReader::isDerivadasSheetFile(file.originalFilename);
+            });
+        }
+
+        struct DerivadasRoundSync {
+            bool written = false;
+            std::string diagnostic;
+            std::vector<std::pair<std::size_t, ports::ImportDerivadasResult>> sheets;
+        };
+
+        // Python _run_optional_derivadas_sync: once the run committed, on its own connection,
+        // when the run changed data or brought derivadas sheets; a round without any file runs
+        // the DB-only sync when _needs_db_only_derivadas_sync says so.
+        DerivadasRoundSync synchronizeDerivadas(const std::filesystem::path& databasePath,
+                                                const ImportStagingResult& files,
+                                                const bool dataChanged,
+                                                const std::stop_token& stopToken,
+                                                const std::chrono::milliseconds busyWait) {
+            std::vector<const StagedImportFile*> sheets;
+            for (const auto& file : files.files) {
+                if (DerivadasSourceReader::isDerivadasSheetFile(file.originalFilename)) {
+                    sheets.push_back(&file);
+                }
+            }
+            const bool emptyRound = files.files.empty();
+            std::error_code missing;
+            if ((!dataChanged && sheets.empty() && !emptyRound) ||
+                (emptyRound && !std::filesystem::exists(databasePath, missing))) {
+                return {};
+            }
+            // Python reads the sheets sorted by casefolded name; UTF-8 bytes keep code point
+            // order.
+            std::ranges::stable_sort(sheets, {}, [](const StagedImportFile* file) {
+                return QString::fromStdString(file->originalFilename).toCaseFolded().toStdString();
+            });
+            try {
+                sqlite::DerivadasSyncInput input;
+                DerivadasRoundSync result;
+                for (const auto* sheet : sheets) {
+                    const auto source = DerivadasSourceReader::read(sheet->workbookPath, stopToken);
+                    if (!source.ok()) {
+                        return {false, "derivadas_sync_failed file=" + sheet->originalFilename +
+                                           " " + source.message + " " + source.diagnostic};
+                    }
+                    input.add(source, sheet->originalFilename);
+                    result.sheets.push_back(
+                        {sheet->summaryIndex, {source.edges.size(), source.droppedEdges.size()}});
+                }
+                sqlite::SqliteConnection connection(databasePath,
+                                                    sqlite::SqliteOpenMode::ReadWrite);
+                sqlite::SqliteBusyHandler busy(connection.handle(), stopToken, busyWait);
+                if (emptyRound && !sqlite::derivadasNeedDbOnlySync(connection.handle(),
+                                                                   busy.cancellationObserved())) {
+                    return {};
+                }
+                const auto report = sqlite::synchronizeDerivadas(
+                    connection.handle(), input, busy.cancellationObserved(), stopToken);
+                qInfo().noquote() << "Derivadas sync:"
+                                  << (report.unchanged ? "unchanged" : "written")
+                                  << "db_edges=" << report.dbEdges
+                                  << "sheet_edges=" << report.sheetEdges
+                                  << "active_edges=" << report.activeEdges;
+                result.written = !report.unchanged;
+                return result;
+            } catch (const ports::OperationError& error) {
+                return {false, "derivadas_sync_failed " + error.diagnostic()};
+            } catch (const std::exception& error) {
+                return {false, "derivadas_sync_failed " + std::string{error.what()}};
+            }
         }
 
         ports::WorkflowResult canceled(const char* operation) {
@@ -685,22 +912,80 @@ namespace ssa::infra::importing {
             return result;
         }
 
+        // A missing database or table holds zero SSAs; a read error leaves the count unknown
+        // (logged) so the report omits it instead of showing a wrong number.
+        // The count is informational: a locked database is not waited for, so the run keeps
+        // its own busy-wait and cancellation timing.
+        std::optional<std::size_t> databaseSsaCount(const std::filesystem::path& databasePath,
+                                                    const std::stop_token& stopToken) {
+            std::error_code missing;
+            if (!std::filesystem::exists(databasePath, missing)) {
+                return 0;
+            }
+            try {
+                const sqlite::SqliteConnection sqlite(databasePath);
+                sqlite::SqliteBusyHandler busy(sqlite.handle(), stopToken,
+                                               std::chrono::milliseconds{0});
+                sqlite::SqliteStatement table(
+                    sqlite.handle(),
+                    "SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name='ssa_table'",
+                    busy.cancellationObserved());
+                if (!table.step() || table.columnInt64(0) == 0) {
+                    return 0;
+                }
+                sqlite::SqliteStatement count(sqlite.handle(), "SELECT COUNT(*) FROM ssa_table",
+                                              busy.cancellationObserved());
+                return count.step() ? static_cast<std::size_t>(count.columnInt64(0)) : 0;
+            } catch (const std::exception& error) {
+                qWarning().noquote() << "Cannot count SSAs for the import report:" << error.what();
+                return std::nullopt;
+            }
+        }
+
+        void recordDatabaseCounts(ports::WorkflowResult& result,
+                                  const std::optional<std::size_t> before,
+                                  const std::filesystem::path& databasePath,
+                                  const std::stop_token& stopToken) {
+            if (result.importSummary) {
+                result.importSummary->databaseSsasBefore = before;
+                result.importSummary->databaseSsasAfter = databaseSsaCount(databasePath, stopToken);
+            }
+        }
+
     } // namespace
+
+    std::string stagingOwnerFor(const std::filesystem::path& databasePath) {
+        // weakly_canonical resolves symlinks and dots of the existing prefix; a path it cannot
+        // resolve (an unreadable folder) keeps its lexical form, which is still stable.
+        std::error_code error;
+        auto resolved = std::filesystem::weakly_canonical(databasePath, error);
+        if (error) {
+            resolved = std::filesystem::absolute(databasePath).lexically_normal();
+        }
+        const auto key = qt::toUtf8(resolved);
+        return QCryptographicHash::hash(QByteArray::fromStdString(key), QCryptographicHash::Sha256)
+            .toHex()
+            .left(12)
+            .toStdString();
+    }
 
     SpreadsheetImportWorkflowPort::SpreadsheetImportWorkflowPort(
         std::filesystem::path inputFolder, std::filesystem::path databasePath,
         std::vector<domain::ColumnDef> columns, const bool consolidateSources,
         SynchronizationSignals synchronization)
-        : inputFolder_(inputFolder), databasePath_(databasePath), columns_(columns),
-          consolidateSources_(consolidateSources),
-          stager_(inputFolder_, synchronization.afterFirstChunkWritten),
+        : inputFolder_(std::move(inputFolder)), databasePath_(std::move(databasePath)),
+          columns_(columns), consolidateSources_(consolidateSources),
+          stager_(inputFolder_, synchronization.afterFirstChunkWritten,
+                  stagingOwnerFor(databasePath_)),
           consolidator_(inputFolder_), synchronization_(std::move(synchronization)),
-          writer_(sqlite::SqliteSsaImportWriterAccess{}, databasePath, std::move(columns),
-                  "ssa_table", {.busyEntered = synchronization_.writerBusyEntered}) {
+          writer_(sqlite::SqliteSsaImportWriterAccess{}, databasePath_, std::move(columns),
+                  "ssa_table", {.busyEntered = synchronization_.writerBusyEntered}),
+          searchIndex_(databasePath_) {
         if (const auto resolved = resolvedImportFolder(inputFolder_, importLockPathDiagnostic_)) {
             inputFolder_ = *resolved;
             importLockPath_ = inputFolder_.parent_path() / ".ssa_import.lock";
-            stager_ = ImportFileStager(inputFolder_, synchronization_.afterFirstChunkWritten);
+            stager_ = ImportFileStager(inputFolder_, synchronization_.afterFirstChunkWritten,
+                                       stagingOwnerFor(databasePath_));
             consolidator_ = ImportFileConsolidator(inputFolder_);
         }
     }
@@ -735,6 +1020,29 @@ namespace ssa::infra::importing {
         if (pending.empty()) {
             return std::nullopt;
         }
+        if (selectedStaging != nullptr &&
+            std::ranges::any_of(selectedStaging->files, [](const StagedImportFile& file) {
+                return !file.deferredReason.empty();
+            })) {
+            // Recovery must not move a selected source whose capture was deferred.
+            // Keep the existing journal intact until the next run can capture the selection.
+            auto summary = makeImportSummary(*selectedStaging);
+            std::string diagnostic;
+            for (const auto& file : selectedStaging->files) {
+                if (!file.deferredReason.empty()) {
+                    summary.files[file.summaryIndex].reason = file.deferredReason;
+                    const auto detail =
+                        "file=" + file.originalFilename + " " + file.deferredDiagnostic;
+                    qWarning().noquote() << QString::fromStdString(detail);
+                    appendWorkflowDiagnostic(diagnostic, detail);
+                }
+            }
+            markUncommitted(summary, ports::ImportFileStatus::Rejected, true);
+            return withSummary({ports::WorkflowStatus::Rejected,
+                                "import_consolidation_resume source_capture_deferred", true,
+                                std::move(diagnostic)},
+                               summary);
+        }
         if (selectedStaging != nullptr && selectedPendingSummaryIndices != nullptr) {
             selectedPendingSummaryIndices->reserve(selectedStaging->files.size());
             for (const auto& selected : selectedStaging->files) {
@@ -767,6 +1075,7 @@ namespace ssa::infra::importing {
         const auto consolidation = consolidator_.consolidate(plan, stopToken);
         std::vector<ImportConsolidationMove> completedMoves;
         std::size_t journalFailures = 0;
+        std::size_t discarded = 0;
         auto diagnostic = consolidation.error;
         for (std::size_t entryIndex = 0; entryIndex < plan.entries.size(); ++entryIndex) {
             if (entryIndex >= consolidation.entries.size()) {
@@ -775,8 +1084,21 @@ namespace ssa::infra::importing {
             const auto& planEntry = plan.entries[entryIndex];
             const auto& resultEntry = consolidation.entries[entryIndex];
             for (std::size_t moveIndex = 0; moveIndex < planEntry.moves.size(); ++moveIndex) {
+                // A removed duplicate of an archived file was never journaled.
                 if (moveIndex >= resultEntry.moves.size() ||
-                    !resultEntry.moves[moveIndex].completed) {
+                    !planEntry.moves[moveIndex].archivedIdentity.empty()) {
+                    continue;
+                }
+                const auto& move = resultEntry.moves[moveIndex];
+                if (move.stale) {
+                    // Owner decision 2026-11-11: a row that can never finish leaves the journal
+                    // with a warning; a changed file stays in the input folder for the next run.
+                    ++discarded;
+                    qWarning().noquote()
+                        << "consolidation journal row discarded: source deleted, changed or "
+                           "outside the input folder: "
+                        << ssa::qt::toQString(planEntry.moves[moveIndex].source);
+                } else if (!move.completed) {
                     continue;
                 }
                 completedMoves.push_back(planEntry.moves[moveIndex]);
@@ -791,30 +1113,47 @@ namespace ssa::infra::importing {
             journalFailures = completedMoves.size();
             appendWorkflowDiagnostic(diagnostic, error.what());
         }
-        const auto completed = journalFailures == 0 ? completedMoves.size() : std::size_t{0};
+        const auto completed =
+            journalFailures == 0 ? completedMoves.size() - discarded : std::size_t{0};
+        const auto failed = consolidation.failed - (journalFailures == 0 ? discarded : 0);
+        if (journalFailures == 0 && discarded > 0) {
+            appendWorkflowDiagnostic(diagnostic, "consolidation journal rows discarded=" +
+                                                     std::to_string(discarded));
+        }
+        const auto left = pending.size() - completed - (journalFailures == 0 ? discarded : 0);
         if (consolidation.canceled) {
             return ports::WorkflowResult{
                 ports::WorkflowStatus::Succeeded,
                 "import_consolidation_resume canceled completed=" + std::to_string(completed) +
-                    " pending=" + std::to_string(pending.size() - completed),
+                    " pending=" + std::to_string(left),
                 true, std::move(diagnostic)};
         }
-        if (consolidation.failed > 0 || journalFailures > 0) {
+        if (failed > 0 || journalFailures > 0) {
             return ports::WorkflowResult{
                 completed > 0 ? ports::WorkflowStatus::Succeeded : ports::WorkflowStatus::Failed,
                 "import_consolidation_resume_failed completed=" + std::to_string(completed) +
-                    " pending=" + std::to_string(pending.size() - completed),
+                    " pending=" + std::to_string(left),
                 true, std::move(diagnostic)};
         }
-        return ports::WorkflowResult{ports::WorkflowStatus::Succeeded,
-                                     "import_consolidation_resumed files=" +
-                                         std::to_string(completed)};
+        return ports::WorkflowResult{
+            ports::WorkflowStatus::Succeeded,
+            "import_consolidation_resumed files=" + std::to_string(completed) +
+                (discarded > 0 ? " discarded=" + std::to_string(discarded) : std::string{}),
+            false, std::move(diagnostic)};
     }
 
     ports::WorkflowResult SpreadsheetImportWorkflowPort::importExternalFiles(
         const ports::ImportExternalFilesRequest& request, const std::stop_token stopToken) {
-        const ProgressContext globalProgress{&request.progress, 0, request.files.size(), 0, false};
+        std::unordered_set<std::string> reportedNewSamSectors;
+        const ProgressContext globalProgress{
+            &request.progress, 0, request.files.size(), 0, false, &reportedNewSamSectors};
+        const auto ssasBefore = databaseSsaCount(databasePath_, stopToken);
         const auto complete = [&](ports::WorkflowResult&& result) {
+            recordDatabaseCounts(result, ssasBefore, databasePath_, stopToken);
+            if (result.ok() || (result.importSummary && (result.importSummary->inserts > 0 ||
+                                                         result.importSummary->updates > 0))) {
+                searchIndex_.requestRebuild();
+            }
             const auto level = result.ok() ? result.warning
                                                  ? ports::WorkflowProgressLevel::Warning
                                                  : ports::WorkflowProgressLevel::Information
@@ -825,31 +1164,84 @@ namespace ssa::infra::importing {
                            request.files.size(), 100, result.message, result.diagnostic);
             return std::move(result);
         };
+        // An exception that ends a batch (a transaction the database aborted, as on a full
+        // disk) becomes a Failed batch with its files, so earlier committed batches keep their
+        // summary and the cause reaches the diagnostic.
+        const auto runBatch = [&](const ports::ImportExternalFilesRequest& batchRequest,
+                                  const ProgressContext& progress) -> ports::WorkflowResult {
+            try {
+                return importExternalFilesBatch(batchRequest, stopToken, progress);
+            } catch (const std::exception& error) {
+                const auto* operationError = dynamic_cast<const ports::OperationError*>(&error);
+                return withSummary(
+                    {ports::WorkflowStatus::Failed, "import_xlsx_to_sqlite batch_failed", false,
+                     operationError == nullptr
+                         ? std::string{error.what()}
+                         : std::string{error.what()} + ": " + operationError->diagnostic()},
+                    selectedFilesSummary(batchRequest.files, ports::ImportFileStatus::Failed));
+            }
+        };
         if (request.files.size() <= kMaxImportFilesPerBatch) {
-            return complete(importExternalFilesBatch(
-                request, stopToken, {&request.progress, 0, request.files.size(), 1, false}));
+            return complete(runBatch(request, {&request.progress, 0, request.files.size(), 1, false,
+                                               &reportedNewSamSectors}));
         }
 
+        // P65: derivadas sheets hold no SSA rows (the batch limit guards those in memory), and a
+        // batch sync deactivates the sheet edges it does not bring: all of them go with the last
+        // batch, so one sync sees every sheet of the request after all its SSAs are written.
+        auto selection = oldestFileFirst(request.files);
+        std::vector<std::filesystem::path> derivadasSheets;
+        std::erase_if(selection, [&derivadasSheets](const std::filesystem::path& file) {
+            if (!DerivadasSourceReader::isDerivadasSheetFile(qt::toUtf8(file.filename()))) {
+                return false;
+            }
+            derivadasSheets.push_back(file);
+            return true;
+        });
+        if (selection.empty()) {
+            return complete(runBatch(request, {&request.progress, 0, request.files.size(), 1, false,
+                                               &reportedNewSamSectors}));
+        }
         ports::ImportSummary totalSummary;
         totalSummary.files.reserve(request.files.size());
         std::string diagnostic;
         bool warning = false;
+        bool informationalWarningsOnly = true;
         bool anySuccess = false;
+        bool anyChange = false;
         bool hadFailure = false;
         bool hadRejection = false;
         std::size_t completedBatchCount = 0;
-        for (std::size_t batchStart = 0; batchStart < request.files.size();
-             batchStart += kMaxImportFilesPerBatch) {
-            const auto batchEnd =
-                (std::min)(request.files.size(), batchStart + kMaxImportFilesPerBatch);
+        for (std::size_t batchStart = 0, batchEnd = 0; batchStart < selection.size();
+             batchStart = batchEnd) {
+            batchEnd = (std::min)(selection.size(), batchStart + kMaxImportFilesPerBatch);
+            // Files with the same date rank equally: their rows are settled by content, which
+            // is only possible when they are in the same batch. A group of them cut by the end
+            // of this batch goes whole to the next one (an undated group has no date to share;
+            // a group as large as a batch cannot be kept together and is cut as before).
+            if (batchEnd < selection.size()) {
+                const auto date = importFileDate(selection[batchEnd]);
+                auto groupStart = batchEnd;
+                while (!date.empty() && groupStart > batchStart &&
+                       importFileDate(selection[groupStart - 1]) == date) {
+                    --groupStart;
+                }
+                if (groupStart > batchStart) {
+                    batchEnd = groupStart;
+                }
+            }
             ports::ImportExternalFilesRequest batchRequest;
             batchRequest.execution = request.execution;
-            batchRequest.files.assign(
-                request.files.begin() + static_cast<std::ptrdiff_t>(batchStart),
-                request.files.begin() + static_cast<std::ptrdiff_t>(batchEnd));
-            const ProgressContext progress{&request.progress, batchStart, request.files.size(),
-                                           batchStart / kMaxImportFilesPerBatch + 1, false};
-            const auto batchResult = importExternalFilesBatch(batchRequest, stopToken, progress);
+            batchRequest.files.assign(selection.begin() + static_cast<std::ptrdiff_t>(batchStart),
+                                      selection.begin() + static_cast<std::ptrdiff_t>(batchEnd));
+            if (batchEnd == selection.size()) {
+                batchRequest.files.insert(batchRequest.files.end(), derivadasSheets.begin(),
+                                          derivadasSheets.end());
+            }
+            const ProgressContext progress{
+                &request.progress,       batchStart, request.files.size(),
+                completedBatchCount + 1, false,      &reportedNewSamSectors};
+            const auto batchResult = runBatch(batchRequest, progress);
             ++completedBatchCount;
             if (batchResult.importSummary) {
                 mergeImportSummary(totalSummary, *batchResult.importSummary);
@@ -860,17 +1252,26 @@ namespace ssa::infra::importing {
                                              batchResult.diagnostic);
             }
             warning = warning || batchResult.warning;
+            informationalWarningsOnly =
+                informationalWarningsOnly &&
+                (!batchResult.warning || batchResult.informationalWarningOnly);
             anySuccess = anySuccess || batchResult.ok();
+            anyChange = anyChange || batchResult.status == ports::WorkflowStatus::Succeeded;
             hadFailure = hadFailure || batchResult.status == ports::WorkflowStatus::Failed;
             hadRejection = hadRejection || batchResult.status == ports::WorkflowStatus::Rejected;
             if (batchResult.status == ports::WorkflowStatus::Canceled ||
                 stopToken.stop_requested()) {
-                for (std::size_t index = batchEnd; index < request.files.size(); ++index) {
+                auto remaining = std::vector<std::filesystem::path>(
+                    selection.begin() + static_cast<std::ptrdiff_t>(batchEnd), selection.end());
+                if (batchEnd < selection.size()) {
+                    remaining.insert(remaining.end(), derivadasSheets.begin(),
+                                     derivadasSheets.end());
+                }
+                for (const auto& file : remaining) {
                     ++totalSummary.discovered;
                     ++totalSummary.preserved;
-                    totalSummary.files.push_back(
-                        {.source = qt::toUtf8(request.files[index].filename()),
-                         .status = ports::ImportFileStatus::Canceled});
+                    totalSummary.files.push_back({.source = qt::toUtf8(file.filename()),
+                                                  .status = ports::ImportFileStatus::Canceled});
                 }
                 return complete(withSummary(
                     {ports::WorkflowStatus::Canceled,
@@ -879,14 +1280,18 @@ namespace ssa::infra::importing {
                     totalSummary));
             }
         }
+        // Batches that only read unchanged workbooks report NoChanges, as a single batch does.
         const auto status = hadFailure   ? ports::WorkflowStatus::Failed
-                            : anySuccess ? ports::WorkflowStatus::Succeeded
+                            : anyChange  ? ports::WorkflowStatus::Succeeded
+                            : anySuccess ? ports::WorkflowStatus::NoChanges
                                          : ports::WorkflowStatus::Rejected;
         warning = warning || hadFailure || hadRejection;
-        return complete(
-            withSummary({status, batchedImportMessage(totalSummary, completedBatchCount), warning,
-                         std::move(diagnostic)},
-                        totalSummary));
+        ports::WorkflowResult result{status,
+                                     batchedImportMessage(totalSummary, completedBatchCount),
+                                     warning, std::move(diagnostic)};
+        result.informationalWarningOnly =
+            warning && informationalWarningsOnly && !hadFailure && !hadRejection;
+        return complete(withSummary(std::move(result), totalSummary));
     }
 
     ports::WorkflowResult SpreadsheetImportWorkflowPort::importExternalFilesBatch(
@@ -951,9 +1356,9 @@ namespace ssa::infra::importing {
                 if (!resumed->importSummary) {
                     auto summary = makeImportSummary(staging);
                     markUncommitted(summary, ports::ImportFileStatus::Failed);
-                    return withSummary(std::move(*resumed), summary);
+                    return withSummary(incompleteResume(std::move(*resumed), stopToken), summary);
                 }
-                return std::move(*resumed);
+                return incompleteResume(std::move(*resumed), stopToken);
             }
             ImportStagingResult pendingSelection;
             for (const auto& file : staging.files) {
@@ -1019,9 +1424,12 @@ namespace ssa::infra::importing {
                 return std::move(*resumed);
             }
             if (resumed->warning) {
-                resumed->status = ports::WorkflowStatus::Canceled;
-                resumed->message = "sam_import canceled_during_consolidation_resume";
-                return std::move(*resumed);
+                // A partial failure keeps its own message; only a real stop is a cancellation.
+                auto incomplete = incompleteResume(std::move(*resumed), stopToken);
+                if (incomplete.status == ports::WorkflowStatus::Canceled) {
+                    incomplete.message = "sam_import canceled_during_consolidation_resume";
+                }
+                return incomplete;
             }
         }
         auto staging = stager_.stageExternalFiles(files, stopToken);
@@ -1032,13 +1440,24 @@ namespace ssa::infra::importing {
                 staging.rejectionReason = "sam_staging_incomplete";
             }
         }
-        return importDiscoveredFiles(staging, false, stopToken, execution, &request.artifacts);
+        auto result =
+            importDiscoveredFiles(staging, false, stopToken, execution, &request.artifacts);
+        if (result.ok()) {
+            searchIndex_.requestRebuild();
+        }
+        return result;
     }
 
     ports::WorkflowResult SpreadsheetImportWorkflowPort::rescan(const ports::RescanRequest& request,
                                                                 const std::stop_token stopToken) {
-        ProgressContext progress{&request.progress, 0, 0, 1, true};
+        std::unordered_set<std::string> reportedNewSamSectors;
+        ProgressContext progress{&request.progress, 0, 0, 1, true, &reportedNewSamSectors};
+        const auto ssasBefore = databaseSsaCount(databasePath_, stopToken);
         auto result = rescanInternal(request, stopToken, progress);
+        recordDatabaseCounts(result, ssasBefore, databasePath_, stopToken);
+        if (result.ok()) {
+            searchIndex_.requestRebuild();
+        }
         const auto level = result.ok() ? result.warning ? ports::WorkflowProgressLevel::Warning
                                                         : ports::WorkflowProgressLevel::Information
                            : result.status == ports::WorkflowStatus::Canceled
@@ -1086,7 +1505,7 @@ namespace ssa::infra::importing {
         auto resumed = resumePendingConsolidation(stopToken, request.execution.sqliteBusyWait);
         if (resumed && (resumed->status == ports::WorkflowStatus::Canceled || !resumed->ok() ||
                         resumed->warning)) {
-            return std::move(*resumed);
+            return incompleteResume(std::move(*resumed), stopToken);
         }
         auto staging = stager_.stageInputFiles(stopToken, replaceAll);
         progress.totalFiles = staging.files.size();
@@ -1104,10 +1523,13 @@ namespace ssa::infra::importing {
         }
         const auto uncommittedResult =
             [&](ports::WorkflowResult result, const ports::ImportFileStatus fileStatus,
-                const ports::ImportSummary* const candidateSummary = nullptr) {
+                const ports::ImportSummary* const candidateSummary = nullptr,
+                const bool abortedByFile = false) {
                 auto summary =
                     candidateSummary == nullptr ? makeImportSummary(staging) : *candidateSummary;
-                markUncommitted(summary, fileStatus);
+                markUncommitted(summary, fileStatus, abortedByFile);
+                // The message keeps the attempt counters as a diagnostic; say nothing was written.
+                result.message += " committed=0";
                 return withSummary(std::move(result), summary);
             };
         std::error_code databaseDirectoryError;
@@ -1123,7 +1545,31 @@ namespace ssa::infra::importing {
                                       "rescan database snapshot failed", false, diagnostic},
                                      ports::ImportFileStatus::Failed);
         }
-        QTemporaryDir workingDirectory;
+        // The full working copy lives next to the database and is named after it, so one a
+        // killed rescan left (the system temp folder kept them forever) is found and removed by
+        // the next rescan of this database, which holds its write lock here.
+        const auto workingPrefix = ".ssa-rescan-" + qt::toUtf8(databasePath_.filename()) + "-";
+        std::error_code sweepError;
+        for (std::filesystem::directory_iterator entry(databasePath_.parent_path(), sweepError),
+             end;
+             !sweepError && entry != end; entry.increment(sweepError)) {
+            if (entry->is_directory() && !entry->is_symlink() &&
+                qt::toUtf8(entry->path().filename()).starts_with(workingPrefix)) {
+                std::error_code removeError;
+                std::filesystem::remove_all(entry->path(), removeError);
+                if (removeError) {
+                    qWarning().noquote()
+                        << "Cannot remove an abandoned rescan copy:" << qt::toQString(entry->path())
+                        << QString::fromStdString(removeError.message());
+                }
+            }
+        }
+        if (sweepError) {
+            qWarning().noquote() << "Cannot scan for abandoned rescan copies:"
+                                 << QString::fromStdString(sweepError.message());
+        }
+        QTemporaryDir workingDirectory(
+            qt::toQString(databasePath_.parent_path() / (workingPrefix + "XXXXXX")));
         if (!workingDirectory.isValid()) {
             return uncommittedResult(
                 {ports::WorkflowStatus::Failed, "rescan working directory unavailable"},
@@ -1140,8 +1586,16 @@ namespace ssa::infra::importing {
                 DatabaseSnapshotPhase::InitialCopy, synchronization_.snapshotLocked.get());
             SpreadsheetImportWorkflowPort workingPort(inputFolder_, workingDatabase, columns_,
                                                       false, synchronization_);
+            std::unordered_map<std::string, std::size_t> winningSources;
             auto result = workingPort.importDiscoveredFiles(staging, replaceAll, stopToken,
-                                                            request.execution, nullptr, &progress);
+                                                            request.execution, nullptr, &progress,
+                                                            replaceAll ? &winningSources : nullptr);
+            if (result.status == ports::WorkflowStatus::Failed && result.importSummary) {
+                // The working copy is discarded, so no file of this run reached the database.
+                const auto summary = *result.importSummary;
+                return uncommittedResult(std::move(result), ports::ImportFileStatus::Failed,
+                                         &summary, summary.failed > 0);
+            }
             if (!result.ok()) {
                 return result;
             }
@@ -1151,6 +1605,7 @@ namespace ssa::infra::importing {
             }
             if (!result.importSummary) {
                 result.warning = true;
+                result.informationalWarningOnly = false;
                 appendWorkflowDiagnostic(result.diagnostic, "rescan summary unavailable");
                 return result;
             }
@@ -1160,14 +1615,15 @@ namespace ssa::infra::importing {
             consolidableFiles.reserve(staging.files.size());
             for (const auto& file : staging.files) {
                 const auto& fileResult = result.importSummary->files[file.summaryIndex];
-                if (fileResult.status == ports::ImportFileStatus::Rejected ||
+                if (DerivadasSourceReader::isDerivadasSheetFile(file.originalFilename) ||
+                    fileResult.status == ports::ImportFileStatus::Rejected ||
                     fileResult.status == ports::ImportFileStatus::Ignored) {
                     continue;
                 }
                 const bool hasValidRows = fileResult.status == ports::ImportFileStatus::Applied ||
                                           fileResult.status == ports::ImportFileStatus::NoChanges;
-                manifest.push_back(
-                    {file.consolidationSources, hasValidRows, file.consolidationFilename});
+                manifest.push_back({file.consolidationSources, hasValidRows,
+                                    file.consolidationFilename, file.sourceSnapshots});
                 consolidableFiles.push_back(&file);
             }
             const auto consolidationPlan = consolidator_.plan(manifest, stopToken);
@@ -1182,6 +1638,35 @@ namespace ssa::infra::importing {
                     canceledPlan ? ports::ImportFileStatus::Canceled
                                  : ports::ImportFileStatus::Failed,
                     &*result.importSummary);
+            }
+            if (replaceAll) {
+                // Report what changed for the user, not that the rebuilt table was rewritten.
+                if (const auto changes = sqlite::classifyRescanChanges(
+                        databasePath_, workingDatabase, "ssa_table", stopToken, winningSources)) {
+                    auto& summary = *result.importSummary;
+                    summary.inserts = changes->inserted;
+                    summary.updates = changes->updated;
+                    summary.verified = changes->verified;
+                    summary.unchangedRows = changes->unchanged;
+                    for (std::size_t index = 0; index < summary.files.size(); ++index) {
+                        auto& file = summary.files[index];
+                        const auto found = changes->bySource.find(index);
+                        const auto counts =
+                            found == changes->bySource.end() ? SsaImportRowCounts{} : found->second;
+                        file.inserts = counts.rowsInserted;
+                        file.updates = counts.rowsUpdated;
+                        file.verified = counts.rowsVerified;
+                        file.unchangedRows = counts.rowsUnchanged;
+                    }
+                    // Before the file classification, which stays the message suffix.
+                    const auto suffix = result.message.rfind(" ignored=");
+                    result.message.insert(
+                        suffix == std::string::npos ? result.message.size() : suffix,
+                        " ssa_inserted=" + std::to_string(changes->inserted) +
+                            " ssa_updated=" + std::to_string(changes->updated) +
+                            " ssa_verified=" + std::to_string(changes->verified) +
+                            " ssa_unchanged=" + std::to_string(changes->unchanged));
+                }
             }
             reportProgress(progress, ports::WorkflowProgressStage::PublishingDatabase,
                            ports::WorkflowProgressLevel::Information, progress.totalFiles, 90,
@@ -1224,8 +1709,10 @@ namespace ssa::infra::importing {
                 const auto& planEntry = consolidationPlan.entries[entryIndex];
                 const auto& resultEntry = consolidation.entries[entryIndex];
                 for (std::size_t moveIndex = 0; moveIndex < planEntry.moves.size(); ++moveIndex) {
+                    // A removed duplicate of an archived file was never journaled.
                     if (moveIndex >= resultEntry.moves.size() ||
-                        !resultEntry.moves[moveIndex].completed) {
+                        !resultEntry.moves[moveIndex].completed ||
+                        !planEntry.moves[moveIndex].archivedIdentity.empty()) {
                         continue;
                     }
                     completedMoves.push_back(planEntry.moves[moveIndex]);
@@ -1243,6 +1730,7 @@ namespace ssa::infra::importing {
             if (consolidation.canceled || consolidation.failed > 0 || journalFailures > 0) {
                 result.status = ports::WorkflowStatus::Succeeded;
                 result.warning = true;
+                result.informationalWarningOnly = false;
                 result.message += consolidation.canceled ? " error=consolidation_canceled"
                                                          : " error=consolidation_failed";
                 return result;
@@ -1269,13 +1757,38 @@ namespace ssa::infra::importing {
     ports::WorkflowResult SpreadsheetImportWorkflowPort::importDiscoveredFiles(
         const ImportStagingResult& files, const bool replaceAll, const std::stop_token& stopToken,
         const ports::ImportExecutionOptions& execution,
-        const std::vector<ports::SamArtifact>* samArtifacts,
-        const ProgressContext* const progress) const {
+        const std::vector<ports::SamArtifact>* samArtifacts, const ProgressContext* const progress,
+        std::unordered_map<std::string, std::size_t>* const winningSources) const {
         constexpr const char* operation = "import_xlsx_to_sqlite";
         const bool atomicBatch = replaceAll || samArtifacts != nullptr;
         auto importSummary = makeImportSummary(files);
-        const auto discardBeforeCommit = [this, &files,
-                                          &importSummary](ports::WorkflowResult result) {
+        std::unordered_set<std::string> localReportedNewSamSectors;
+        auto& reportedNewSamSectors =
+            progress != nullptr && progress->reportedNewSamSectors != nullptr
+                ? *progress->reportedNewSamSectors
+                : localReportedNewSamSectors;
+        // The file being imported: its duration is closed when the next file starts, when the
+        // loop ends, or when an early result is built (which copies the summary).
+        ports::ImportFileResult* timedFile = nullptr;
+        auto timedFileStarted = std::chrono::steady_clock::now();
+        // P59: wall time of each import phase of this run, logged once after the write.
+        std::chrono::steady_clock::duration readTime{};
+        std::chrono::steady_clock::duration mapTime{};
+        std::chrono::steady_clock::duration sourceValuesTime{};
+        std::chrono::steady_clock::duration groupTime{};
+        const auto closeFileDuration = [&timedFile, &timedFileStarted] {
+            if (timedFile != nullptr) {
+                timedFile->duration = std::chrono::duration_cast<std::chrono::milliseconds>(
+                    std::chrono::steady_clock::now() - timedFileStarted);
+                timedFile = nullptr;
+            }
+        };
+        const auto discardBeforeCommit = [this, &files, &importSummary, &timedFile,
+                                          &closeFileDuration](ports::WorkflowResult result) {
+            // Inside the loop the current file is still timed; it aborted the batch when it
+            // recorded its reason. After the loop nothing is timed: the operation failed.
+            const bool abortedByFile = timedFile != nullptr && !timedFile->reason.empty();
+            closeFileDuration();
             if (!files.diagnostic.empty()) {
                 if (!result.diagnostic.empty()) {
                     result.diagnostic += "; ";
@@ -1291,13 +1804,14 @@ namespace ssa::infra::importing {
             }
             if (files.warning || !cleanupDiagnostic.empty()) {
                 result.warning = true;
+                result.informationalWarningOnly = false;
             }
             const auto fileStatus = result.status == ports::WorkflowStatus::Canceled
                                         ? ports::ImportFileStatus::Canceled
                                     : result.status == ports::WorkflowStatus::Rejected
                                         ? ports::ImportFileStatus::Rejected
                                         : ports::ImportFileStatus::Failed;
-            markUncommitted(importSummary, fileStatus);
+            markUncommitted(importSummary, fileStatus, abortedByFile);
             return withSummary(std::move(result), importSummary);
         };
         if (stopToken.stop_requested()) {
@@ -1334,13 +1848,20 @@ namespace ssa::infra::importing {
                                     std::string{operation} + " no_importable_files"},
                                    importSummary);
             }
-            return discardBeforeCommit(
-                {ports::WorkflowStatus::Rejected, rejectedMessage(operation, files)});
+            const auto derivadas = synchronizeDerivadas(databasePath_, files, false, stopToken,
+                                                        execution.sqliteBusyWait);
+            ports::WorkflowResult result{derivadas.written ? ports::WorkflowStatus::Succeeded
+                                                           : ports::WorkflowStatus::Rejected,
+                                         derivadas.written
+                                             ? std::string{operation} + " derivadas_db_only_sync"
+                                             : rejectedMessage(operation, files),
+                                         !derivadas.diagnostic.empty(), derivadas.diagnostic};
+            return discardBeforeCommit(std::move(result));
         }
 
         SsaImportWriteSummary totalSummary;
         totalSummary.files = files.files.size();
-        bool ignoredUnrecognizedWorkbook = false;
+        bool ignoredWorkbook = false;
         std::unique_ptr<sqlite::SqliteSsaImportWriter::WriteSession> writeSession;
         try {
             writeSession = std::make_unique<sqlite::SqliteSsaImportWriter::WriteSession>(
@@ -1359,27 +1880,64 @@ namespace ssa::infra::importing {
         std::size_t failedFiles = 0;
         std::vector<PendingImportOutcome> pendingOutcomes;
         pendingOutcomes.reserve(files.files.size());
+        // Rows of the accepted files, written once per SSA at the end of the run.
+        SsaImportRunRows runRows;
+        // Python stages the events of a file only with its valid rows.
+        domain::SsaEventRecordSet runEvents;
         // Generic incremental imports isolate a rejected workbook inside its savepoint.
         // Full rescans and SAM snapshots are one atomic batch.
-        ImportStagingResult rejectedStaging;
+        ImportStagingResult unconsolidatedStaging;
         std::string perFileDiagnostic;
         std::string batchRejectionError;
+        // The database ended the transaction before the commit: nothing of this batch is
+        // written or journaled, so its staged copies must not stay in docs_entrada.
+        const auto discardAbortedBatch = [this, &files] {
+            if (const auto cleanup = stager_.discardOwnedArtifacts(files); !cleanup.empty()) {
+                qWarning().noquote()
+                    << "Import staging cleanup failed:" << QString::fromStdString(cleanup);
+            }
+        };
+        const auto commitFile = [&] {
+            try {
+                writeSession->commitFile();
+            } catch (...) {
+                discardAbortedBatch();
+                throw;
+            }
+        };
         const auto isolateFileFailure = [&](const StagedImportFile& stagedFile,
                                             const std::string_view reason,
                                             const std::string_view detail = {}) {
-            writeSession->rollbackFile();
+            try {
+                writeSession->rollbackFile();
+            } catch (const std::exception& rollbackError) {
+                // The database already ended the transaction (full disk, I/O error): keep the
+                // failure that caused it, not only the missing savepoint.
+                discardAbortedBatch();
+                const auto* operationError =
+                    dynamic_cast<const ports::OperationError*>(&rollbackError);
+                throw ports::OperationError(
+                    "Falha ao atualizar o banco de dados",
+                    "file=" + stagedFile.originalFilename + " " + std::string{reason} + " " +
+                        std::string{detail} + "; file rollback failed: " +
+                        (operationError == nullptr ? std::string{rollbackError.what()}
+                                                   : operationError->diagnostic()));
+            }
             auto& fileResult = importSummary.files[stagedFile.summaryIndex];
             const bool operationalFailure = reason == "operation_failed";
             fileResult.status = operationalFailure ? ports::ImportFileStatus::Failed
                                                    : ports::ImportFileStatus::Rejected;
             fileResult.reason = std::string{reason};
+            fileResult.detail = std::string{detail};
             importSummary.validRows -= fileResult.validRows;
             importSummary.inserts -= fileResult.inserts;
             importSummary.updates -= fileResult.updates;
+            importSummary.verified -= fileResult.verified;
             importSummary.unchangedRows -= fileResult.unchangedRows;
             fileResult.validRows = 0;
             fileResult.inserts = 0;
             fileResult.updates = 0;
+            fileResult.verified = 0;
             fileResult.unchangedRows = 0;
             if (operationalFailure) {
                 ++importSummary.failed;
@@ -1395,12 +1953,17 @@ namespace ssa::infra::importing {
             if (!detail.empty()) {
                 diagnosticLine += " detail=" + std::string{detail};
             }
+            // The aggregate report is bounded; retain the complete per-file evidence in logs.
+            qWarning().noquote() << QString::fromStdString(diagnosticLine);
             appendWorkflowDiagnostic(perFileDiagnostic, diagnosticLine);
-            rejectedStaging.files.push_back(stagedFile);
+            unconsolidatedStaging.files.push_back(stagedFile);
         };
         for (std::size_t fileIndex = 0; fileIndex < files.files.size(); ++fileIndex) {
             const auto& file = files.files[fileIndex];
             auto& fileResult = importSummary.files[file.summaryIndex];
+            closeFileDuration();
+            timedFile = &fileResult;
+            timedFileStarted = std::chrono::steady_clock::now();
             if (progress != nullptr) {
                 const auto currentFile = progress->fileOffset + fileIndex + 1;
                 const auto percentage =
@@ -1416,11 +1979,15 @@ namespace ssa::infra::importing {
             if (stopToken.stop_requested()) {
                 return discardBeforeCommit(rollbackSession(*writeSession, canceled(operation)));
             }
+            // Dedicated sync after the SSA commit; these sheets never enter its mapper or manifest.
+            if (DerivadasSourceReader::isDerivadasSheetFile(file.originalFilename)) {
+                continue;
+            }
             SsaImportBatch batch;
             std::size_t validRows = 0;
-            bool invalidFullBatch = false;
-            bool duplicateConflict = false;
             std::string samRejectionReason;
+            // Source values of this file only; written inside its savepoint once accepted.
+            domain::SsaSourceValueSet fileSourceValues;
             ChunkedWorkbookImportResult chunkedWorkbookResult;
             bool hasChunkedWorkbookResult = false;
             bool appliedChunkedWorkbookResult = false;
@@ -1430,66 +1997,43 @@ namespace ssa::infra::importing {
                 }
                 batch = std::move(chunkedWorkbookResult.batch);
                 validRows = chunkedWorkbookResult.validRows;
-                invalidFullBatch = chunkedWorkbookResult.invalidFullBatch;
-                duplicateConflict = chunkedWorkbookResult.duplicateConflict;
-                fileResult.conflicts += chunkedWorkbookResult.conflictRows +
-                                        chunkedWorkbookResult.writeSummary.conflictRows;
-                fileResult.inserts += chunkedWorkbookResult.writeSummary.rowsInserted;
-                fileResult.updates += chunkedWorkbookResult.writeSummary.rowsUpdated;
-                fileResult.unchangedRows += chunkedWorkbookResult.writeSummary.rowsUnchanged;
-                importSummary.conflicts += chunkedWorkbookResult.conflictRows +
-                                           chunkedWorkbookResult.writeSummary.conflictRows;
-                importSummary.inserts += chunkedWorkbookResult.writeSummary.rowsInserted;
-                importSummary.updates += chunkedWorkbookResult.writeSummary.rowsUpdated;
-                importSummary.unchangedRows += chunkedWorkbookResult.writeSummary.rowsUnchanged;
-                totalSummary.conflictRows += chunkedWorkbookResult.conflictRows +
-                                             chunkedWorkbookResult.writeSummary.conflictRows;
+                fileSourceValues = std::move(chunkedWorkbookResult.sourceValues);
                 appliedChunkedWorkbookResult = true;
             };
             try {
                 writeSession->beginFile();
+                if (!file.deferredReason.empty()) {
+                    throw SourceReadDeferred(file.deferredReason, file.deferredDiagnostic);
+                }
                 if (samArtifacts != nullptr) {
                     auto adapted = readAndAdaptSamWorkbook(
-                        file, samArtifacts->at(file.summaryIndex), stopToken);
+                        file, samArtifacts->at(file.summaryIndex), stopToken,
+                        synchronization_.afterFirstSourceChunkRead, fileSourceValues);
                     if (!adapted.ok()) {
                         samRejectionReason = std::move(adapted.rejectionReason);
                     } else {
-                        batch = SsaSpreadsheetMapper::map(adapted.table, stopToken);
+                        batch = SsaSpreadsheetMapper::map(std::move(adapted.table), stopToken);
                         validRows = batch.rows.size();
-                        if (batch.invalidRows > 0) {
-                            samRejectionReason = "sam_row_contract_invalid";
-                        } else if (batch.mappingStatus == SpreadsheetMappingStatus::Mapped &&
-                                   !batch.rows.empty()) {
-                            const std::vector<SsaImportBatch> mapped{batch};
-                            const auto resolved =
-                                conflictResolver_.resolveBySsaNumberKeepingUnkeyedRows(mapped);
-                            fileResult.conflicts += resolved.conflictRows;
-                            importSummary.conflicts += resolved.conflictRows;
-                            totalSummary.conflictRows += resolved.conflictRows;
-                            if (resolved.conflictRows > 0) {
-                                duplicateConflict = true;
-                            } else {
-                                const auto batchWrite = writeSession->write(resolved, 1, 0);
-                                fileResult.inserts += batchWrite.rowsInserted;
-                                fileResult.updates += batchWrite.rowsUpdated;
-                                fileResult.unchangedRows += batchWrite.rowsUnchanged;
-                                fileResult.conflicts += batchWrite.conflictRows;
-                                importSummary.inserts += batchWrite.rowsInserted;
-                                importSummary.updates += batchWrite.rowsUpdated;
-                                importSummary.unchangedRows += batchWrite.rowsUnchanged;
-                                importSummary.conflicts += batchWrite.conflictRows;
-                                totalSummary.conflictRows += batchWrite.conflictRows;
-                                duplicateConflict = batchWrite.conflictRows > 0;
-                            }
-                        }
                     }
                 } else {
                     hasChunkedWorkbookResult = true;
-                    readAndImportChunkedWorkbook(file, replaceAll, conflictResolver_, *writeSession,
-                                                 execution.rowsPerChunk, stopToken,
-                                                 chunkedWorkbookResult);
+                    const auto readStarted = std::chrono::steady_clock::now();
+                    readChunkedWorkbook(file, execution.rowsPerChunk, stopToken,
+                                        chunkedWorkbookResult,
+                                        synchronization_.afterFirstSourceChunkRead);
+                    readTime += std::chrono::steady_clock::now() - readStarted;
+                    mapTime += chunkedWorkbookResult.mapTime;
                     applyChunkedWorkbookResult();
                 }
+            } catch (const SourceReadDeferred& error) {
+                isolateFileFailure(file, error.reason(), error.what());
+                if (atomicBatch) {
+                    return discardBeforeCommit(rollbackSession(
+                        *writeSession, {ports::WorkflowStatus::Rejected,
+                                        std::string{operation} + " " + batchRejectionError, true,
+                                        perFileDiagnostic}));
+                }
+                continue;
             } catch (const std::system_error& error) {
                 applyChunkedWorkbookResult();
                 if (error.code() == std::make_error_code(std::errc::operation_canceled)) {
@@ -1500,6 +2044,7 @@ namespace ssa::infra::importing {
                     continue;
                 }
                 fileResult.reason = "operation_failed";
+                fileResult.detail = error.what();
                 ++failedFiles;
                 return discardBeforeCommit(rollbackSession(
                     *writeSession, failed(operation, files, totalSummary, failedFiles,
@@ -1514,6 +2059,7 @@ namespace ssa::infra::importing {
                     continue;
                 }
                 fileResult.reason = "operation_failed";
+                fileResult.detail = error.diagnostic();
                 ++failedFiles;
                 return discardBeforeCommit(rollbackSession(
                     *writeSession,
@@ -1521,11 +2067,31 @@ namespace ssa::infra::importing {
                            "file=" + file.originalFilename + "; " + error.diagnostic())));
             } catch (const std::exception& exc) {
                 applyChunkedWorkbookResult();
+                // Owner decision P99: in a rescan a workbook whose content is not usable is set
+                // aside like an unrecognized one (kept where it is) and the run goes on. I/O,
+                // database and cancellation errors never reach this branch.
+                if (progress != nullptr && progress->rescan &&
+                    dynamic_cast<const XlsxFormatError*>(&exc) != nullptr) {
+                    commitFile();
+                    fileResult.status = ports::ImportFileStatus::Ignored;
+                    fileResult.reason = "damaged_workbook";
+                    fileResult.detail = exc.what();
+                    ++importSummary.ignored;
+                    ++importSummary.preserved;
+                    ignoredWorkbook = true;
+                    unconsolidatedStaging.files.push_back(file);
+                    const auto line = "file=" + file.originalFilename +
+                                      " ignored=damaged_workbook detail=" + exc.what();
+                    qWarning().noquote() << QString::fromStdString(line);
+                    appendWorkflowDiagnostic(perFileDiagnostic, line);
+                    continue;
+                }
                 if (!atomicBatch) {
                     isolateFileFailure(file, "operation_failed", exc.what());
                     continue;
                 }
                 fileResult.reason = "operation_failed";
+                fileResult.detail = exc.what();
                 ++failedFiles;
                 return discardBeforeCommit(rollbackSession(
                     *writeSession, failed(operation, files, totalSummary, failedFiles,
@@ -1535,6 +2101,55 @@ namespace ssa::infra::importing {
                 return discardBeforeCommit(rollbackSession(*writeSession, canceled(operation)));
             }
             fileResult.validRows = validRows;
+            const auto logWarnings = [&](const std::vector<std::string>& entries,
+                                         const std::string_view kind) -> std::string {
+                if (entries.empty()) {
+                    return {};
+                }
+                std::ostringstream message;
+                message << "Importacao: " << entries.size() << ' ' << kind << " em "
+                        << file.originalFilename << ": ";
+                for (std::size_t index = 0; index < entries.size(); ++index) {
+                    if (index != 0) {
+                        message << "; ";
+                    }
+                    message << entries[index];
+                }
+                qWarning().noquote() << QString::fromStdString(message.str());
+                return message.str();
+            };
+            logWarnings(batch.skippedPayloadWarnings, "linha(s) descartada(s)");
+            logWarnings(batch.invalidNumberWarnings, "linha(s) descartada(s)");
+            logWarnings(batch.missingDateWarnings, "SSA(s) sem data_cadastro");
+            for (const auto& sector : batch.newSamSectors) {
+                if (!reportedNewSamSectors.insert(sector).second) {
+                    continue;
+                }
+                const auto warning = "Setor novo fora do cadastro SAM: " + sector;
+                qWarning().noquote() << QString::fromStdString(warning);
+                if (progress != nullptr) {
+                    reportProgress(*progress, ports::WorkflowProgressStage::ProcessingFile,
+                                   ports::WorkflowProgressLevel::Warning,
+                                   progress->fileOffset + fileIndex + 1, -1, warning, {},
+                                   file.originalFilename);
+                }
+            }
+            std::vector<std::string> invalidFields;
+            for (auto& [key, entries] : batch.invalidFieldWarnings) {
+                std::ranges::move(entries, std::back_inserter(invalidFields));
+            }
+            logWarnings(invalidFields, "campo(s) invalido(s)");
+            // P88 B: shown on screen too, since the count is lost from the visible columns.
+            if (const auto warning =
+                    logWarnings(batch.invalidCountWarnings,
+                                "contagem(ns) invalida(s) gravada(s) vazia(s) (texto original "
+                                "em valores_originais)");
+                !warning.empty() && progress != nullptr) {
+                reportProgress(*progress, ports::WorkflowProgressStage::ProcessingFile,
+                               ports::WorkflowProgressLevel::Warning,
+                               progress->fileOffset + fileIndex + 1, -1, warning, {},
+                               file.originalFilename);
+            }
             fileResult.invalidRows = batch.invalidRows;
             fileResult.invalidNumberRows = batch.invalidNumberRows;
             fileResult.invalidDescriptionRows = batch.invalidDescriptionRows;
@@ -1557,24 +2172,28 @@ namespace ssa::infra::importing {
                     *writeSession, {ports::WorkflowStatus::Rejected,
                                     workflowMessage(operation, files, totalSummary, {0, cause})}));
             }
-            if (duplicateConflict) {
+            if (batch.mappingStatus == SpreadsheetMappingStatus::HeaderNotRecognized &&
+                validRows > 0) {
+                // A mapped sheet was already written before the unknown sheet: the
+                // workbook is rejected as a whole, never committed as "ignored".
                 if (!atomicBatch) {
-                    isolateFileFailure(file, "duplicate_conflict");
+                    isolateFileFailure(file, "header_not_recognized");
                     continue;
                 }
-                fileResult.reason = "duplicate_conflict";
+                fileResult.reason = "header_not_recognized";
                 return discardBeforeCommit(rollbackSession(
-                    *writeSession,
-                    {ports::WorkflowStatus::Rejected,
-                     workflowMessage(operation, files, totalSummary, {0, "duplicate_conflict"})}));
+                    *writeSession, {ports::WorkflowStatus::Rejected,
+                                    std::string{operation} +
+                                        " header_not_recognized file=" + file.originalFilename}));
             }
             if (batch.mappingStatus == SpreadsheetMappingStatus::HeaderNotRecognized) {
-                writeSession->commitFile();
+                commitFile();
                 fileResult.status = ports::ImportFileStatus::Ignored;
                 fileResult.reason = "header_not_recognized";
                 ++importSummary.ignored;
                 ++importSummary.preserved;
-                ignoredUnrecognizedWorkbook = true;
+                ignoredWorkbook = true;
+                unconsolidatedStaging.files.push_back(file);
                 continue;
             }
             if (batch.mappingStatus == SpreadsheetMappingStatus::RequiredColumnsMissing) {
@@ -1599,22 +2218,6 @@ namespace ssa::infra::importing {
                     {ports::WorkflowStatus::Rejected,
                      std::string{operation} + " ambiguous_headers file=" + file.originalFilename}));
             }
-            if (invalidFullBatch) {
-                if (!atomicBatch) {
-                    isolateFileFailure(file, "invalid_rows");
-                    continue;
-                }
-                fileResult.reason = "invalid_rows";
-                std::ostringstream invalidDiagnostic;
-                invalidDiagnostic << "invalid_rows file=" << file.originalFilename
-                                  << " invalid_number=" << batch.invalidNumberRows
-                                  << " invalid_description=" << batch.invalidDescriptionRows
-                                  << " invalid_date=" << batch.invalidDateRows;
-                return discardBeforeCommit(rollbackSession(
-                    *writeSession, {ports::WorkflowStatus::Rejected,
-                                    workflowMessage(operation, files, totalSummary,
-                                                    {0, invalidDiagnostic.str()})}));
-            }
             if (validRows == 0 && replaceAll) {
                 fileResult.status = ports::ImportFileStatus::NoValidRows;
                 fileResult.reason = "no_valid_rows";
@@ -1622,20 +2225,59 @@ namespace ssa::infra::importing {
                     rollbackSession(*writeSession, {ports::WorkflowStatus::Rejected,
                                                     std::string{operation} + " no_valid_rows"}));
             }
-            writeSession->commitFile();
-            pendingOutcomes.push_back({&file, validRows > 0, file.summaryIndex});
-            if (validRows == 0) {
-                fileResult.status = ports::ImportFileStatus::NoValidRows;
-                continue;
+            if (validRows > 0) {
+                batch.sourcePath =
+                    file.originalPath.empty() ? file.workbookPath : file.originalPath;
+                try {
+                    // Before the run keeps anything of this file: a failure here rolls back
+                    // the file savepoint and leaves nothing of the file in memory or database.
+                    const auto sourceValuesStarted = std::chrono::steady_clock::now();
+                    writeSession->writeSourceValues(fileSourceValues);
+                    const auto groupStarted = std::chrono::steady_clock::now();
+                    sourceValuesTime += groupStarted - sourceValuesStarted;
+                    runRows.add(std::move(batch), file.summaryIndex, stopToken);
+                    groupTime += std::chrono::steady_clock::now() - groupStarted;
+                    for (auto& event : chunkedWorkbookResult.events) {
+                        runEvents.add(std::move(event));
+                    }
+                } catch (const std::system_error& error) {
+                    if (error.code() == std::make_error_code(std::errc::operation_canceled)) {
+                        return discardBeforeCommit(
+                            rollbackSession(*writeSession, canceled(operation)));
+                    }
+                    fileResult.reason = "operation_failed";
+                    ++failedFiles;
+                    return discardBeforeCommit(rollbackSession(
+                        *writeSession,
+                        failed(operation, files, totalSummary, failedFiles,
+                               "file=" + file.originalFilename + "; " + error.what())));
+                } catch (const ports::OperationError& error) {
+                    // An invalid row rejects its own file before it joins the run.
+                    if (!atomicBatch) {
+                        isolateFileFailure(file, "operation_failed", error.diagnostic());
+                        continue;
+                    }
+                    fileResult.reason = "operation_failed";
+                    ++failedFiles;
+                    return discardBeforeCommit(rollbackSession(
+                        *writeSession,
+                        failed(operation, files, totalSummary, failedFiles,
+                               "file=" + file.originalFilename + "; " + error.diagnostic())));
+                }
             }
-            fileResult.status = fileResult.inserts + fileResult.updates > 0
-                                    ? ports::ImportFileStatus::Applied
-                                    : ports::ImportFileStatus::NoChanges;
+            commitFile();
+            pendingOutcomes.push_back({&file, validRows > 0, file.summaryIndex});
+            fileResult.status = validRows == 0
+                                    ? ports::ImportFileStatus::NoValidRows
+                                    : ports::ImportFileStatus::NoChanges; // Applied once it wins
         }
-        if (pendingOutcomes.empty() ||
-            std::ranges::none_of(pendingOutcomes, [](const PendingImportOutcome& outcome) {
-                return outcome.hasValidRows;
-            })) {
+        closeFileDuration();
+        // A round with derivadas sheets still commits: the Python import syncs them after it.
+        if ((replaceAll || !hasDerivadasSheet(files)) &&
+            (pendingOutcomes.empty() ||
+             std::ranges::none_of(pendingOutcomes, [](const PendingImportOutcome& outcome) {
+                 return outcome.hasValidRows;
+             }))) {
             const std::string emptyBatchError =
                 batchRejectionError.empty() ? "no_valid_rows" : batchRejectionError;
             if (!atomicBatch && (importSummary.rejected > 0 || importSummary.failed > 0)) {
@@ -1651,10 +2293,9 @@ namespace ssa::infra::importing {
                 }
                 auto diagnostic = files.diagnostic;
                 appendWorkflowDiagnostic(diagnostic, perFileDiagnostic);
-                if (!rejectedStaging.files.empty()) {
-                    appendWorkflowDiagnostic(diagnostic,
-                                             stager_.discardOwnedArtifacts(rejectedStaging));
-                }
+                // Rolled back: no file of this batch is consolidated, so none of its staged
+                // copies may stay (a no-valid-rows one is not in unconsolidatedStaging).
+                appendWorkflowDiagnostic(diagnostic, stager_.discardOwnedArtifacts(files));
                 importSummary.preserved = importSummary.files.size();
                 importSummary.accepted = 0;
                 return withSummary({importSummary.failed > 0 ? ports::WorkflowStatus::Failed
@@ -1674,7 +2315,8 @@ namespace ssa::infra::importing {
         manifest.reserve(pendingOutcomes.size());
         for (const auto& outcome : pendingOutcomes) {
             manifest.push_back({outcome.file->consolidationSources, outcome.hasValidRows,
-                                outcome.file->consolidationFilename});
+                                outcome.file->consolidationFilename,
+                                outcome.file->sourceSnapshots});
         }
         const auto consolidationPlan = consolidator_.plan(manifest, stopToken);
         if (consolidationPlan.canceled) {
@@ -1685,9 +2327,45 @@ namespace ssa::infra::importing {
                 *writeSession, failed(operation, files, totalSummary, 1, consolidationPlan.error)));
         }
         try {
+            if (progress != nullptr) {
+                reportProgress(*progress, ports::WorkflowProgressStage::Committing,
+                               ports::WorkflowProgressLevel::Information,
+                               progress->fileOffset + files.files.size(),
+                               progress->rescan ? 81 : -1, "Gravando SSAs consolidadas");
+            }
+            SsaImportBatchWriteSummary runWrite;
+            const auto resolveStarted = std::chrono::steady_clock::now();
+            auto writeStarted = resolveStarted;
+            {
+                const auto resolved = runRows.resolve(stopToken);
+                writeStarted = std::chrono::steady_clock::now();
+                runWrite = writeSession->write(resolved, pendingOutcomes.size(), 0);
+                if (winningSources != nullptr) {
+                    winningSources->reserve(resolved.rows.size());
+                    for (std::size_t index = 0; index < resolved.rows.size(); ++index) {
+                        winningSources->emplace(resolved.rows[index].at("numero_ssa"),
+                                                resolved.sources[index]);
+                    }
+                }
+            }
+            const auto eventsStarted = std::chrono::steady_clock::now();
+            writeSession->writeEventRecords(runEvents);
+            const auto eventsFinished = std::chrono::steady_clock::now();
+            for (const auto& [source, counts] : runWrite.bySource) {
+                auto& fileResult = importSummary.files[source];
+                fileResult.inserts = counts.rowsInserted;
+                fileResult.updates = counts.rowsUpdated;
+                fileResult.verified = counts.rowsVerified;
+                fileResult.unchangedRows = counts.rowsUnchanged;
+                if (counts.rowsInserted + counts.rowsUpdated + counts.rowsVerified > 0) {
+                    fileResult.status = ports::ImportFileStatus::Applied;
+                }
+            }
             std::vector<ImportConsolidationMove> journalMoves;
             for (const auto& entry : consolidationPlan.entries) {
-                journalMoves.insert(journalMoves.end(), entry.moves.begin(), entry.moves.end());
+                std::ranges::copy_if(
+                    entry.moves, std::back_inserter(journalMoves),
+                    [](const auto& move) { return move.archivedIdentity.empty(); });
             }
             writeSession->recordConsolidation(journalMoves);
             int observedIsoYear = 0;
@@ -1699,17 +2377,35 @@ namespace ssa::infra::importing {
                                ports::WorkflowProgressLevel::Information, currentFile,
                                progress->rescan ? 82 : -1, "Atualizando indicadores");
             }
+            const auto analyticsStarted = std::chrono::steady_clock::now();
             const auto writeSummary = writeSession->finishWithAnalytics(
                 observedIsoYear * domain::kYearWeekMultiplier + observedIsoWeek,
                 observedDate.toString(Qt::ISODate).toStdString());
+            const auto ms = [](const std::chrono::steady_clock::duration duration) {
+                return std::chrono::duration_cast<std::chrono::milliseconds>(duration).count();
+            };
+            qInfo().noquote() << "Import phases ms: files=" << files.files.size()
+                              << "read=" << ms(readTime - mapTime) << "map=" << ms(mapTime)
+                              << "source_values=" << ms(sourceValuesTime)
+                              << "group=" << ms(groupTime)
+                              << "resolve=" << ms(writeStarted - resolveStarted)
+                              << "write=" << ms(eventsStarted - writeStarted)
+                              << "events=" << ms(eventsFinished - eventsStarted)
+                              << "analytics_commit="
+                              << ms(std::chrono::steady_clock::now() - analyticsStarted);
             totalSummary.rowsWritten = writeSummary.rowsWritten;
             totalSummary.rowsInserted = writeSummary.rowsInserted;
             totalSummary.rowsUpdated = writeSummary.rowsUpdated;
+            totalSummary.rowsVerified = writeSummary.rowsVerified;
             totalSummary.rowsUnchanged = writeSummary.rowsUnchanged;
             totalSummary.skippedRows += writeSummary.skippedRows;
             totalSummary.duplicateRows = writeSummary.duplicateRows;
+            totalSummary.discardedRepeatRows = writeSummary.discardedRepeatRows;
+            totalSummary.openAfterTerminalRows = writeSummary.openAfterTerminalRows;
+            importSummary.openAfterTerminalRows = writeSummary.openAfterTerminalRows;
             importSummary.inserts = writeSummary.rowsInserted;
             importSummary.updates = writeSummary.rowsUpdated;
+            importSummary.verified = writeSummary.rowsVerified;
             importSummary.unchangedRows = writeSummary.rowsUnchanged;
             importSummary.skippedRows = totalSummary.skippedRows;
             importSummary.duplicateRows = totalSummary.duplicateRows;
@@ -1720,7 +2416,9 @@ namespace ssa::infra::importing {
                 const auto currentFile = progress->fileOffset + files.files.size();
                 reportProgress(*progress, ports::WorkflowProgressStage::Committing,
                                ports::WorkflowProgressLevel::Information, currentFile,
-                               progress->rescan ? 85 : -1, "Transacao confirmada");
+                               progress->rescan ? 85 : -1,
+                               progress->rescan ? "Copia de validacao atualizada"
+                                                : "Transacao confirmada");
             }
         } catch (const std::system_error& error) {
             if (error.code() == std::make_error_code(std::errc::operation_canceled)) {
@@ -1736,26 +2434,82 @@ namespace ssa::infra::importing {
                 *writeSession, failed(operation, files, totalSummary, 1, error.what())));
         }
 
+        const auto derivadas = synchronizeDerivadas(
+            databasePath_, files, totalSummary.rowsInserted + totalSummary.rowsUpdated > 0,
+            stopToken, execution.sqliteBusyWait);
+        const bool derivadasSyncFailed = !derivadas.diagnostic.empty();
+        bool importFailed = importSummary.failed > 0;
         importSummary.accepted = pendingOutcomes.size();
+        if (derivadasSyncFailed) {
+            // Standard failure path (owner 2026-11-11): the import fails and the staged copy of
+            // each sheet goes with the other unconsolidated copies.
+            qWarning().noquote() << QString::fromStdString(derivadas.diagnostic);
+            importFailed = true;
+            for (const auto& file : files.files) {
+                if (DerivadasSourceReader::isDerivadasSheetFile(file.originalFilename)) {
+                    auto& fileResult = importSummary.files[file.summaryIndex];
+                    fileResult.status = ports::ImportFileStatus::Failed;
+                    fileResult.reason = "operation_failed";
+                    ++importSummary.failed;
+                    ++importSummary.preserved;
+                    unconsolidatedStaging.files.push_back(file);
+                }
+            }
+        } else {
+            for (const auto& [index, counts] : derivadas.sheets) {
+                auto& fileResult = importSummary.files[index];
+                fileResult.status = derivadas.written ? ports::ImportFileStatus::Applied
+                                                      : ports::ImportFileStatus::NoChanges;
+                fileResult.reason.clear();
+                fileResult.derivadas = counts;
+                ++importSummary.accepted;
+            }
+            for (const auto& file : files.files) {
+                auto& fileResult = importSummary.files[file.summaryIndex];
+                if (!fileResult.derivadas) {
+                    continue;
+                }
+                if (const auto error = stager_.retainOwnedSource(file); !error.empty()) {
+                    fileResult.status = ports::ImportFileStatus::Failed;
+                    fileResult.reason = "operation_failed";
+                    --importSummary.accepted;
+                    ++importSummary.failed;
+                    importFailed = true;
+                    appendWorkflowDiagnostic(perFileDiagnostic, error);
+                }
+            }
+        }
+        // Full rescan: a working copy whose derivadas graph failed is never published (the
+        // Python import treats this failure as critical; owner decision 2026-11-01).
+        if (replaceAll && derivadasSyncFailed) {
+            return discardBeforeCommit(
+                failed(operation, files, totalSummary, 1, derivadas.diagnostic));
+        }
+
         auto diagnostic = files.diagnostic;
         appendWorkflowDiagnostic(diagnostic, perFileDiagnostic);
-        // Rejected workbooks are never consolidated, so their staged copies would
+        appendWorkflowDiagnostic(diagnostic, derivadas.diagnostic);
+        // Rejected and ignored workbooks are never consolidated, so their staged copies would
         // otherwise stay behind in the corpus after a partially applied batch.
-        if (!rejectedStaging.files.empty()) {
-            appendWorkflowDiagnostic(diagnostic, stager_.discardOwnedArtifacts(rejectedStaging));
+        if (!unconsolidatedStaging.files.empty()) {
+            appendWorkflowDiagnostic(diagnostic,
+                                     stager_.discardOwnedArtifacts(unconsolidatedStaging));
         }
         const bool partialBatch = importSummary.rejected > 0;
         if (!consolidateSources_) {
             importSummary.preserved = importSummary.files.size();
-            const auto status = importSummary.failed > 0       ? ports::WorkflowStatus::Failed
-                                : totalSummary.rowsWritten > 0 ? ports::WorkflowStatus::Succeeded
-                                                               : ports::WorkflowStatus::NoChanges;
+            const auto status = importFailed ? ports::WorkflowStatus::Failed
+                                : totalSummary.rowsWritten > 0 || derivadas.written
+                                    ? ports::WorkflowStatus::Succeeded
+                                    : ports::WorkflowStatus::NoChanges;
             ports::WorkflowResult result{
                 status, workflowMessage(operation, files, totalSummary, {0, batchRejectionError}),
                 files.warning || files.failedCopies > 0 || files.failedLegacyXls > 0 ||
-                    totalSummary.invalidRows > 0 || totalSummary.duplicateRows > 0 ||
-                    ignoredUnrecognizedWorkbook || partialBatch,
+                    totalSummary.invalidRows > 0 || totalSummary.discardedRepeatRows > 0 ||
+                    totalSummary.openAfterTerminalRows > 0 || ignoredWorkbook || partialBatch ||
+                    derivadasSyncFailed,
                 std::move(diagnostic)};
+            markNotices(result, totalSummary.duplicateRows > 0 || !reportedNewSamSectors.empty());
             return withSummary(std::move(result), importSummary);
         }
         if (progress != nullptr) {
@@ -1776,8 +2530,10 @@ namespace ssa::infra::importing {
             const auto& planEntry = consolidationPlan.entries[entryIndex];
             const auto& resultEntry = consolidation.entries[entryIndex];
             for (std::size_t moveIndex = 0; moveIndex < planEntry.moves.size(); ++moveIndex) {
+                // A removed duplicate of an archived file was never journaled.
                 if (moveIndex >= resultEntry.moves.size() ||
-                    !resultEntry.moves[moveIndex].completed) {
+                    !resultEntry.moves[moveIndex].completed ||
+                    !planEntry.moves[moveIndex].archivedIdentity.empty()) {
                     continue;
                 }
                 completedMoves.push_back(planEntry.moves[moveIndex]);
@@ -1821,18 +2577,21 @@ namespace ssa::infra::importing {
                                       : 0;
         const bool postCommitInterrupted =
             consolidation.failed > 0 || consolidation.canceled || journalFailures > 0;
-        const auto status = importSummary.failed > 0 ? ports::WorkflowStatus::Failed
-                            : postCommitInterrupted || totalSummary.rowsWritten > 0
-                                ? ports::WorkflowStatus::Succeeded
-                                : ports::WorkflowStatus::NoChanges;
+        const auto status =
+            importFailed ? ports::WorkflowStatus::Failed
+            : postCommitInterrupted || totalSummary.rowsWritten > 0 || derivadas.written
+                ? ports::WorkflowStatus::Succeeded
+                : ports::WorkflowStatus::NoChanges;
         ports::WorkflowResult result{
             status,
             workflowMessage(operation, files, totalSummary, {failedFiles, consolidationState}),
             files.warning || files.failedCopies > 0 || files.failedLegacyXls > 0 ||
                 consolidation.failed > 0 || consolidation.canceled || journalFailures > 0 ||
-                totalSummary.invalidRows > 0 || totalSummary.duplicateRows > 0 ||
-                ignoredUnrecognizedWorkbook || partialBatch,
+                totalSummary.invalidRows > 0 || totalSummary.discardedRepeatRows > 0 ||
+                totalSummary.openAfterTerminalRows > 0 || ignoredWorkbook || partialBatch ||
+                derivadasSyncFailed,
             std::move(diagnostic)};
+        markNotices(result, totalSummary.duplicateRows > 0 || !reportedNewSamSectors.empty());
         return withSummary(std::move(result), importSummary);
     }
 

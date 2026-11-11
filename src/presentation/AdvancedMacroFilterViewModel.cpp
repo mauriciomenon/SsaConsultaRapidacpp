@@ -17,16 +17,15 @@
 namespace ssa::presentation {
 
     namespace {
-        constexpr auto kNone = "";
         constexpr auto kGraph = "ssas_executadas_grafico";
         constexpr auto kBaixar = "ssas_para_baixar";
         constexpr auto kExecutadasSetor = "ssas_executadas_setor";
         constexpr auto kExecutadasDivisao = "ssas_executadas_divisao";
 
         // Range of ISO year-weeks (YYYYWW) overlapping the month of currentDate.
-        // Analytics restricts Executed rows by STE/SES membership and a period week
-        // (semana_executada with programada/cadastro fallback), so the macro report
-        // never loads the full table just to filter it in memory.
+        // Analytics restricts Executed rows by STE/SES membership and the period week
+        // (semana_executada only), so the macro report never loads the full table just to
+        // filter it in memory.
         struct YearWeekRange {
             int start{0};
             int end{0};
@@ -154,7 +153,8 @@ namespace ssa::presentation {
 
     void AdvancedMacroFilterViewModel::setSelectedMacro(const QString& value) {
         const auto normalized = value.trimmed();
-        if (selectedMacro_ == normalized) {
+        // Baixar stays selected after it applies, so a repeated pick must reapply it.
+        if (selectedMacro_ == normalized && normalized != QString::fromLatin1(kBaixar)) {
             return;
         }
         selectedMacro_ = normalized;
@@ -226,10 +226,11 @@ namespace ssa::presentation {
             QString::fromStdString(std::string{domain::ColumnCatalog::statusColumnKey()}),
             QString::fromStdString(
                 std::string{domain::ColumnCatalog::downloadableStatusFilterExpression()}));
+        advancedState_.setDerivationMode(QStringLiteral("closed"));
     }
 
     void AdvancedMacroFilterViewModel::buildExecutadasReport(const QString& value,
-                                                             const bool graphOnly) {
+                                                             const bool graphOnly) try {
         const bool byDivision = value == QString::fromLatin1(kExecutadasDivisao);
         stopReportOperations();
         reportTitle_ = graphOnly    ? tr("SSA Executadas por Setor")
@@ -273,12 +274,28 @@ namespace ssa::presentation {
                         state->canceled = true;
                     } else {
                         state->error = std::current_exception();
+                        logAsyncOperationError("Macro report failed:", std::current_exception());
                     }
                 } catch (...) {
                     std::scoped_lock lock(state->mutex);
                     state->error = std::current_exception();
+                    logAsyncOperationError("Macro report failed:", std::current_exception());
                 }
             }));
+    } catch (const std::exception& error) {
+        qWarning() << "AdvancedMacroFilterViewModel::buildExecutadasReport" << value
+                   << error.what();
+        reportLoading_ = false;
+        reportError_ = QStringLiteral("Falha ao preparar relatorio");
+        reportText_ = reportError_;
+        emit reportChanged();
+    } catch (...) {
+        qWarning() << "AdvancedMacroFilterViewModel::buildExecutadasReport" << value
+                   << "unknown error";
+        reportLoading_ = false;
+        reportError_ = QStringLiteral("Falha interna ao preparar relatorio");
+        reportText_ = reportError_;
+        emit reportChanged();
     }
 
     void AdvancedMacroFilterViewModel::finishExecutadasReport(const std::uint64_t operationId) {
@@ -304,9 +321,7 @@ namespace ssa::presentation {
             }
             reportLoading_ = false;
             reportError_.clear();
-            if (canceled) {
-                logAsyncOperationError("Macro report failed after cancellation:", error);
-            } else if (error) {
+            if (!canceled && error) {
                 try {
                     std::rethrow_exception(error);
                 } catch (const std::exception& exception) {
@@ -317,6 +332,7 @@ namespace ssa::presentation {
             } else if (!canceled && result) {
                 if (!result->ok) {
                     reportError_ = QString::fromStdString(result->error);
+                    qWarning().noquote() << "Macro report failed:" << reportError_;
                 } else {
                     reportChart_ = reportChartMap(result->rows);
                     reportRows_.reserve(static_cast<int>(result->rows.size()));

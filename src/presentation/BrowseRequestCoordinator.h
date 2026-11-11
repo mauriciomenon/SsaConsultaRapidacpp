@@ -13,6 +13,7 @@
 #include <QObject>
 #include <QString>
 #include <memory>
+#include <optional>
 
 namespace ssa::presentation {
 
@@ -25,7 +26,10 @@ namespace ssa::presentation {
                                           FilterPanelViewModel& filters, StatusViewModel& status,
                                           SsaTableModel& tableModel, QObject* parent = nullptr);
 
-        [[nodiscard]] domain::SsaPageRequest currentRequest() const;
+        // The request whose page the table shows; what the user typed but did not apply
+        // (search draft) is not part of it. Before the first page, the current inputs.
+        [[nodiscard]] domain::SsaPageRequest displayedRequest() const;
+        [[nodiscard]] const std::optional<ports::UserPreferencesSnapshot>& publishedState() const;
         void loadCurrentRequest();
         void cancelCurrentRequest();
         void invalidateTotalRowsAll();
@@ -34,10 +38,12 @@ namespace ssa::presentation {
       signals:
         void pageChanged();
         void activeOperationsChanged();
+        void sortChanged();
 
       private:
         [[nodiscard]] domain::SsaPageRequest buildRequest() const;
         void runRequest(const domain::SsaPageRequest& request);
+        void restoreDisplayedPosition();
 
         BrowseQueryState& queryState_;
         SearchViewModel& search_;
@@ -45,6 +51,9 @@ namespace ssa::presentation {
         SsaTableModel& tableModel_;
         BrowsePageLifecycleCoordinator pageLifecycle_;
         PageQueryCoordinator pageQueries_;
+        std::optional<domain::SsaPageRequest> displayedRequest_;
+        ports::UserPreferencesSnapshot pendingState_;
+        std::optional<ports::UserPreferencesSnapshot> publishedState_;
     };
 
 } // namespace ssa::presentation

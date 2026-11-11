@@ -1,33 +1,43 @@
 #include "infra/import/DerivadasSourceReader.h"
 
 #include "domain/SsaImportPolicy.h"
+#include "infra/import/ImportPathValidation.h"
 #include "infra/import/SpreadsheetTable.h"
 #include "infra/import/XlsxWorkbookReader.h"
 
+#include "qt/FilesystemPath.h"
+
+#include <QDebug>
 #include <QString>
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <fstream>
+#include <map>
 #include <optional>
 #include <ranges>
+#include <set>
 #include <span>
 #include <string_view>
 #include <system_error>
-#include <unordered_set>
+#include <utility>
 
 namespace ssa::infra::importing {
 
     namespace {
 
+        namespace derivation = domain::derivation;
         using Rows = std::vector<std::vector<std::string>>;
 
-        constexpr std::array<std::string_view, 6> kParentAliases{
-            "parent", "parentssa", "ssamae", "ssapai", "numerossamae", "numeromae"};
-        constexpr std::array<std::string_view, 7> kChildAliases{
-            "child",          "childssa",    "ssafilha", "ssaderivada",
-            "numerossafilha", "numerofilha", "numerossa"};
+        // Python SHEET_*_ALIASES, already normalized, in priority order.
+        constexpr std::array<std::string_view, 5> kParentAliases{"parent", "ssamae", "ssapai",
+                                                                 "numerossamae", "numeromae"};
+        constexpr std::array<std::string_view, 6> kChildAliases{
+            "child", "ssafilha", "ssaderivada", "numerossafilha", "numerofilha", "numerossa"};
+        constexpr std::array<std::string_view, 6> kLabelAliases{
+            "relacao", "tiporelacao", "relation", "label", "descricaorelacao", "relationrawlabel"};
+        // Python SPECIAL_SHEET_HEADER_ROW_INDEX: the visual layout has a title row first.
+        constexpr std::size_t kVisualHeaderRow = 1;
 
         void throwIfCanceled(const std::stop_token& stopToken) {
             if (stopToken.stop_requested()) {
@@ -35,35 +45,231 @@ namespace ssa::infra::importing {
             }
         }
 
+        // Python _normalize_sheet_column_name: strip, casefold, NFKD without combining marks,
+        // letters and digits only.
         std::string normalizedHeader(const std::string& value) {
+            const auto stripped = domain::SsaImportPolicy::stripPythonWhitespace(value);
             const auto decomposed =
-                QString::fromUtf8(value.data(), static_cast<qsizetype>(value.size()))
-                    .normalized(QString::NormalizationForm_D);
+                QString::fromUtf8(stripped.data(), static_cast<qsizetype>(stripped.size()))
+                    .toCaseFolded()
+                    .normalized(QString::NormalizationForm_KD);
             QString normalized;
             normalized.reserve(decomposed.size());
             for (const auto character : decomposed) {
-                const auto category = character.category();
-                if (category == QChar::Mark_NonSpacing ||
-                    category == QChar::Mark_SpacingCombining || category == QChar::Mark_Enclosing) {
-                    continue;
-                }
-                if (character.isLetterOrNumber()) {
-                    normalized.append(character.toLower());
+                if (character.combiningClass() == 0 && character.isLetterOrNumber()) {
+                    normalized.append(character);
                 }
             }
             return normalized.toUtf8().toStdString();
         }
 
-        bool matches(const std::string& header, const std::span<const std::string_view> aliases) {
-            return std::ranges::find(aliases, header) != aliases.end();
+        // Python _clean_relation_label. Only an empty label is null (P16): "nan" or "None" typed
+        // in the sheet are the user's text, not a missing value.
+        std::optional<std::string> relationLabel(const std::string& value) {
+            const auto text = domain::SsaImportPolicy::stripPythonWhitespace(value);
+            if (text.empty()) {
+                return std::nullopt;
+            }
+            return std::string{text};
         }
 
         std::string cell(const std::vector<std::string>& row, const std::size_t index) {
             return index < row.size() ? row[index] : std::string{};
         }
 
-        DerivadasSourceResult rejected(std::string message, const std::size_t inputRows = 0) {
-            return {DerivadasSourceStatus::Rejected, {}, inputRows, std::move(message)};
+        // pandas drops the trailing rows without any value of a sheet.
+        std::span<const std::vector<std::string>> withoutTrailingEmptyRows(const Rows& rows) {
+            auto end = rows.size();
+            while (end > 0 && std::ranges::all_of(rows[end - 1], &std::string::empty)) {
+                --end;
+            }
+            return {rows.data(), end};
+        }
+
+        // Python _resolve_sheet_column_name: the exact name, then the normalized name, then the
+        // first alias present (the first column wins a normalized name).
+        std::optional<std::size_t> resolveColumn(const std::vector<std::string>& header,
+                                                 const std::string_view requested,
+                                                 const std::span<const std::string_view> aliases) {
+            if (const auto exact = std::ranges::find(header, requested); exact != header.end()) {
+                return static_cast<std::size_t>(exact - header.begin());
+            }
+            std::map<std::string, std::size_t, std::less<>> byName;
+            for (std::size_t index = 0; index < header.size(); ++index) {
+                if (auto key = normalizedHeader(header[index]); !key.empty()) {
+                    byName.try_emplace(std::move(key), index);
+                }
+            }
+            if (const auto found = byName.find(normalizedHeader(std::string{requested}));
+                found != byName.end()) {
+                return found->second;
+            }
+            for (const auto alias : aliases) {
+                if (const auto found = byName.find(alias); found != byName.end()) {
+                    return found->second;
+                }
+            }
+            return std::nullopt;
+        }
+
+        // One file's edges: invalid rows and self-loops are skipped, a repeated pair keeps
+        // its first row.
+        class FileEdges final {
+          public:
+            // `where` names the row; a dropped edge is kept as text for the warning log.
+            void add(const std::string& parentValue, const std::string& childValue,
+                     std::optional<std::string> label, const std::string& where) {
+                auto parent = domain::SsaImportPolicy::normalizeStrictNumber(parentValue);
+                auto child = domain::SsaImportPolicy::normalizeStrictNumber(childValue);
+                const char* reason = parent.empty()    ? "pai invalido"
+                                     : child.empty()   ? "filho invalido"
+                                     : parent == child ? "aponta para si"
+                                                       : nullptr;
+                if (reason != nullptr) {
+                    dropped_.push_back(where + ": pai='" + parentValue + "' filho='" + childValue +
+                                       "' (" + reason + ")");
+                    return;
+                }
+                if (!seen_.emplace(parent, child).second) {
+                    return;
+                }
+                edges_.push_back(
+                    {std::move(parent), std::move(child), std::string{derivation::kSourceSheet},
+                     derivation::kSourceFlagSheet, derivation::kRelationSheet, std::move(label)});
+            }
+
+            void moveInto(DerivadasSourceResult& result) {
+                result.edges = std::move(edges_);
+                result.droppedEdges = std::move(dropped_);
+            }
+
+          private:
+            std::set<std::pair<std::string, std::string>> seen_;
+            std::vector<derivation::SourceEdge> edges_;
+            std::vector<std::string> dropped_;
+        };
+
+        std::string rowLabel(const SpreadsheetTable& table, const std::size_t index) {
+            auto label =
+                "linha " + std::to_string(table.firstRowNumber + static_cast<long long>(index));
+            return table.sheetName.empty() ? label : "aba " + table.sheetName + " " + label;
+        }
+
+        // Python collect_sheet_edges, standard path: header row 0 of every sheet.
+        DerivadasSourceResult readStandardSheets(const std::vector<SpreadsheetTable>& tables,
+                                                 const std::stop_token& stopToken) {
+            DerivadasSourceResult result{DerivadasSourceStatus::Succeeded};
+            FileEdges edges;
+            for (const auto& table : tables) {
+                throwIfCanceled(stopToken);
+                const auto rows = withoutTrailingEmptyRows(table.rows);
+                if (rows.size() <= 1) {
+                    continue;
+                }
+                const auto& header = rows.front();
+                const auto parent = resolveColumn(header, "parent_ssa", kParentAliases);
+                const auto child = resolveColumn(header, "child_ssa", kChildAliases);
+                if (!parent || !child) {
+                    result.missingColumns = true;
+                    continue;
+                }
+                const auto label = resolveColumn(header, "relation_label", kLabelAliases);
+                for (std::size_t index = 1; index < rows.size(); ++index) {
+                    throwIfCanceled(stopToken);
+                    const auto& row = rows[index];
+                    edges.add(cell(row, *parent), cell(row, *child),
+                              label ? relationLabel(cell(row, *label)) : std::nullopt,
+                              rowLabel(table, index));
+                }
+            }
+            edges.moveInto(result);
+            result.parseEvidence = !result.edges.empty();
+            return result;
+        }
+
+        struct VisualGroup {
+            std::size_t child = 0;
+            std::size_t relation = 0;
+            std::size_t parent = 0;
+        };
+
+        // Python _collect_special_visual_sheet_edges: per "Relacao" column of header row 1, the
+        // child is the nearest "Numero da SSA" on the left and the parent the nearest on the
+        // right. nullopt when no sheet has this layout.
+        std::optional<DerivadasSourceResult>
+        readVisualSheets(const std::vector<SpreadsheetTable>& tables,
+                         const std::stop_token& stopToken) {
+            DerivadasSourceResult result{DerivadasSourceStatus::Succeeded};
+            FileEdges edges;
+            bool detected = false;
+            for (const auto& table : tables) {
+                throwIfCanceled(stopToken);
+                const auto rows = withoutTrailingEmptyRows(table.rows);
+                if (rows.size() <= kVisualHeaderRow) {
+                    continue;
+                }
+                std::vector<std::string> headers;
+                std::ranges::transform(rows[kVisualHeaderRow], std::back_inserter(headers),
+                                       normalizedHeader);
+                std::vector<VisualGroup> groups;
+                for (std::size_t relation = 0; relation < headers.size(); ++relation) {
+                    if (headers[relation] != "relacao") {
+                        continue;
+                    }
+                    const auto isNumber = [](const std::string& name) {
+                        return name == "numerodassa";
+                    };
+                    const auto left = std::ranges::find_if(
+                        headers.rbegin() + static_cast<std::ptrdiff_t>(headers.size() - relation),
+                        headers.rend(), isNumber);
+                    const auto right = std::ranges::find_if(
+                        headers.begin() + static_cast<std::ptrdiff_t>(relation) + 1, headers.end(),
+                        isNumber);
+                    if (left == headers.rend() || right == headers.end()) {
+                        result.missingColumns = true;
+                        continue;
+                    }
+                    groups.push_back({static_cast<std::size_t>(headers.rend() - left) - 1, relation,
+                                      static_cast<std::size_t>(right - headers.begin())});
+                }
+                if (groups.empty()) {
+                    continue;
+                }
+                detected = true;
+                for (std::size_t index = kVisualHeaderRow + 1; index < rows.size(); ++index) {
+                    throwIfCanceled(stopToken);
+                    const auto& row = rows[index];
+                    for (const auto& group : groups) {
+                        const auto parentValue = cell(row, group.parent);
+                        auto label = relationLabel(cell(row, group.relation));
+                        // Context rows carry only the child SSA: informational, not invalid.
+                        if (!label &&
+                            domain::SsaImportPolicy::normalizeStrictNumber(parentValue).empty()) {
+                            continue;
+                        }
+                        edges.add(parentValue, cell(row, group.child), std::move(label),
+                                  rowLabel(table, index));
+                    }
+                }
+            }
+            if (!detected) {
+                return std::nullopt;
+            }
+            edges.moveInto(result);
+            result.parseEvidence = true;
+            return result;
+        }
+
+        DerivadasSourceResult parseTables(const std::vector<SpreadsheetTable>& tables,
+                                          const bool visualLayoutAllowed,
+                                          const std::stop_token& stopToken) {
+            auto result = readStandardSheets(tables, stopToken);
+            if (visualLayoutAllowed && result.edges.empty() && result.missingColumns) {
+                if (auto visual = readVisualSheets(tables, stopToken)) {
+                    return std::move(*visual);
+                }
+            }
+            return result;
         }
 
         std::optional<std::vector<std::string>>
@@ -104,230 +310,68 @@ namespace ssa::infra::importing {
             return fields;
         }
 
-        struct DelimitedReadResult {
-            Rows rows;
-            std::optional<DerivadasSourceResult> error;
-        };
-
-        DelimitedReadResult readDelimited(const std::filesystem::path& source, const char delimiter,
-                                          const std::stop_token& stopToken,
-                                          const std::function<void()>& afterFirstParsingChunk) {
+        // pandas read_csv: a UTF-8 BOM is not part of the header and blank lines are skipped.
+        DerivadasSourceResult readDelimited(const std::filesystem::path& source,
+                                            const char delimiter, const std::stop_token& stopToken,
+                                            const std::function<void()>& afterFirstParsingChunk) {
             std::ifstream input(source, std::ios::binary);
             if (!input.is_open()) {
-                return {{},
-                        DerivadasSourceResult{
-                            DerivadasSourceStatus::Failed, {}, 0, "cannot read derivadas source"}};
+                return {DerivadasSourceStatus::Failed, {}, "cannot read derivadas source"};
             }
-            Rows rows;
+            SpreadsheetTable table;
+            table.sourcePath = source;
             std::string line;
             while (std::getline(input, line)) {
                 throwIfCanceled(stopToken);
+                if (table.rows.empty() && line.starts_with("\xEF\xBB\xBF")) {
+                    line.erase(0, 3);
+                }
                 if (!line.empty() && line.back() == '\r') {
                     line.pop_back();
+                }
+                if (line.empty()) {
+                    continue;
                 }
                 auto parsed =
                     parseDelimitedLine(line, delimiter, stopToken, afterFirstParsingChunk);
                 if (!parsed) {
-                    return {{},
-                            rejected("derivadas source has malformed delimited data", rows.size())};
+                    return {DerivadasSourceStatus::Rejected,
+                            {},
+                            "derivadas source has malformed delimited data"};
                 }
-                rows.push_back(std::move(*parsed));
+                table.rows.push_back(std::move(*parsed));
             }
             if (input.bad()) {
-                return {{},
-                        DerivadasSourceResult{DerivadasSourceStatus::Failed,
-                                              {},
-                                              rows.size(),
-                                              "cannot read derivadas source"}};
+                return {DerivadasSourceStatus::Failed, {}, "cannot read derivadas source"};
             }
-            return {std::move(rows), std::nullopt};
-        }
-
-        struct HeaderMapping {
-            std::size_t row = 0;
-            std::size_t parent = 0;
-            std::size_t child = 0;
-            std::size_t relation = 0;
-        };
-
-        std::optional<HeaderMapping> standardHeader(const Rows& rows) {
-            const auto rowLimit = std::min<std::size_t>(rows.size(), 15);
-            for (std::size_t rowIndex = 0; rowIndex < rowLimit; ++rowIndex) {
-                std::vector<std::size_t> parents;
-                std::vector<std::size_t> children;
-                for (std::size_t index = 0; index < rows[rowIndex].size(); ++index) {
-                    const auto header = normalizedHeader(rows[rowIndex][index]);
-                    if (matches(header, kParentAliases)) {
-                        parents.push_back(index);
-                    }
-                    if (matches(header, kChildAliases)) {
-                        children.push_back(index);
-                    }
-                }
-                if (parents.size() == 1 && children.size() == 1 && parents[0] != children[0]) {
-                    return HeaderMapping{rowIndex, parents[0], children[0], 0};
-                }
+            // pandas raises on a file without a header line.
+            if (table.rows.empty()) {
+                return {DerivadasSourceStatus::Rejected, {}, "derivadas source has no header"};
             }
-            return std::nullopt;
-        }
-
-        std::vector<HeaderMapping> visualHeaders(const Rows& rows) {
-            const auto rowLimit = std::min<std::size_t>(rows.size(), 15);
-            for (std::size_t rowIndex = 0; rowIndex < rowLimit; ++rowIndex) {
-                std::vector<std::size_t> numbers;
-                std::vector<std::size_t> relations;
-                for (std::size_t index = 0; index < rows[rowIndex].size(); ++index) {
-                    const auto header = normalizedHeader(rows[rowIndex][index]);
-                    if (header == "numerodassa") {
-                        numbers.push_back(index);
-                    } else if (header == "relacao" || header == "relation") {
-                        relations.push_back(index);
-                    }
-                }
-                std::vector<HeaderMapping> mappings;
-                for (const auto relation : relations) {
-                    std::optional<std::size_t> left;
-                    std::optional<std::size_t> right;
-                    for (const auto number : numbers) {
-                        if (number < relation) {
-                            left = number;
-                        } else if (number > relation && !right) {
-                            right = number;
-                        }
-                    }
-                    if (left && right) {
-                        mappings.push_back({rowIndex, *right, *left, relation});
-                    }
-                }
-                if (!mappings.empty()) {
-                    return mappings;
-                }
-            }
-            return {};
-        }
-
-        std::optional<DerivadasSourceResult> appendEdge(DerivadasSourceResult& result,
-                                                        const std::string& parentValue,
-                                                        const std::string& childValue) {
-            const auto parent = domain::SsaImportPolicy::normalizeNumber(parentValue);
-            const auto child = domain::SsaImportPolicy::normalizeNumber(childValue);
-            if (parent.empty() && child.empty()) {
-                return std::nullopt;
-            }
-            ++result.inputRows;
-            if (parent.empty()) {
-                return rejected("derivadas source contains an invalid parent", result.inputRows);
-            }
-            if (child.empty()) {
-                return rejected("derivadas source contains an invalid child", result.inputRows);
-            }
-            if (parent == child) {
-                return rejected("derivadas source contains a self-loop", result.inputRows);
-            }
-            result.edges.push_back({parent, child});
-            return std::nullopt;
-        }
-
-        DerivadasSourceResult parseTables(const std::vector<SpreadsheetTable>& tables,
-                                          const std::stop_token& stopToken) {
-            DerivadasSourceResult result{DerivadasSourceStatus::Succeeded};
-            bool recognized = false;
-            for (const auto& table : tables) {
-                throwIfCanceled(stopToken);
-                if (const auto header = standardHeader(table.rows)) {
-                    recognized = true;
-                    for (std::size_t row = header->row + 1; row < table.rows.size(); ++row) {
-                        throwIfCanceled(stopToken);
-                        if (auto error = appendEdge(result, cell(table.rows[row], header->parent),
-                                                    cell(table.rows[row], header->child))) {
-                            return *error;
-                        }
-                    }
-                    continue;
-                }
-                const auto mappings = visualHeaders(table.rows);
-                if (mappings.empty()) {
-                    continue;
-                }
-                recognized = true;
-                for (std::size_t row = mappings.front().row + 1; row < table.rows.size(); ++row) {
-                    throwIfCanceled(stopToken);
-                    for (const auto& mapping : mappings) {
-                        const auto parentValue = cell(table.rows[row], mapping.parent);
-                        const auto childValue = cell(table.rows[row], mapping.child);
-                        const auto relationValue = cell(table.rows[row], mapping.relation);
-                        if (domain::SsaImportPolicy::normalizeNumber(parentValue).empty() &&
-                            normalizedHeader(relationValue).empty()) {
-                            continue;
-                        }
-                        const auto relation = normalizedHeader(relationValue);
-                        if (relation != "derivadada" && relation != "derivadade") {
-                            continue;
-                        }
-                        if (auto error = appendEdge(result, parentValue, childValue)) {
-                            return *error;
-                        }
-                    }
-                }
-            }
-            if (!recognized) {
-                return rejected("derivadas source schema was not recognized");
-            }
-            return result;
-        }
-
-        std::string lowercaseExtension(const std::filesystem::path& source) {
-            auto extension = source.extension().string();
-            std::ranges::transform(extension, extension.begin(), [](const unsigned char ch) {
-                return static_cast<char>(std::tolower(ch));
-            });
-            return extension;
+            return parseTables({std::move(table)}, false, stopToken);
         }
 
     } // namespace
 
-    DerivadasMergeResult DerivadasEdgeMerger::add(const std::span<const DerivationEdge> edges,
-                                                  const std::stop_token& stopToken) {
-        return add(edges, stopToken, {});
-    }
-
-    DerivadasMergeResult
-    DerivadasEdgeMerger::add(const std::span<const DerivationEdge> edges,
-                             const std::stop_token& stopToken,
-                             const std::function<void()>& afterFirstEdgeMerged) {
-        bool firstEdgeMerged = false;
-        for (const auto& edge : edges) {
-            if (stopToken.stop_requested()) {
-                return {DerivadasMergeStatus::Canceled, "derivadas import canceled"};
-            }
-            if (!uniqueEdges_.emplace(edge.parent, edge.child).second) {
-                ++duplicates_;
-                continue;
-            }
-            const auto [current, inserted] = parentByChild_.emplace(edge.child, edge.parent);
-            if (!inserted && current->second != edge.parent) {
-                return {DerivadasMergeStatus::Rejected,
-                        "derivadas source contains multiple parents for one child"};
-            }
-            if (!firstEdgeMerged) {
-                firstEdgeMerged = true;
-                if (afterFirstEdgeMerged) {
-                    afterFirstEdgeMerged();
-                    if (stopToken.stop_requested()) {
-                        return {DerivadasMergeStatus::Canceled, "derivadas import canceled"};
-                    }
-                }
-            }
+    void logDroppedEdges(const std::string& origin, const std::vector<std::string>& dropped) {
+        if (dropped.empty()) {
+            return;
         }
-        return {DerivadasMergeStatus::Succeeded, {}};
+        std::string joined;
+        for (const auto& entry : dropped) {
+            joined += (joined.empty() ? "" : "; ") + entry;
+        }
+        qWarning().noquote() << "Derivadas:" << dropped.size() << "ligacao(oes) descartada(s) em"
+                             << QString::fromStdString(origin) << ":"
+                             << QString::fromStdString(joined);
     }
 
-    const std::map<std::string, std::string>& DerivadasEdgeMerger::parentByChild() const {
-        return parentByChild_;
-    }
-
-    std::size_t DerivadasEdgeMerger::duplicates() const {
-        return duplicates_;
+    bool DerivadasSourceReader::isDerivadasSheetFile(const std::string& fileName) {
+        const auto stripped = domain::SsaImportPolicy::stripPythonWhitespace(fileName);
+        const auto folded =
+            QString::fromUtf8(stripped.data(), static_cast<qsizetype>(stripped.size()))
+                .toCaseFolded();
+        return folded.startsWith(u"ssas derivadas e relacionadas") && folded.endsWith(u".xlsx");
     }
 
     DerivadasSourceResult DerivadasSourceReader::read(const std::filesystem::path& source,
@@ -343,33 +387,33 @@ namespace ssa::infra::importing {
             throwIfCanceled(stopToken);
             std::error_code error;
             if (!std::filesystem::is_regular_file(source, error) || error) {
-                return rejected("derivadas source is not a regular file");
+                return {
+                    DerivadasSourceStatus::Rejected, {}, "derivadas source is not a regular file"};
             }
             const auto extension = lowercaseExtension(source);
             if (extension == ".csv" || extension == ".txt" || extension == ".tsv") {
-                auto delimited = readDelimited(source, extension == ".tsv" ? '\t' : ',', stopToken,
-                                               afterFirstParsingChunk);
-                if (delimited.error) {
-                    return std::move(*delimited.error);
-                }
-                SpreadsheetTable table;
-                table.sourcePath = source;
-                table.rows = std::move(delimited.rows);
-                return parseTables({std::move(table)}, stopToken);
+                auto result = readDelimited(source, extension == ".tsv" ? '\t' : ',', stopToken,
+                                            afterFirstParsingChunk);
+                logDroppedEdges(qt::toUtf8(source.filename()), result.droppedEdges);
+                return result;
             }
             if (extension == ".xlsx" || extension == ".xlsm") {
-                return parseTables(XlsxWorkbookReader::readSheets(source, stopToken), stopToken);
+                auto result =
+                    parseTables(XlsxWorkbookReader::readSheets(source, stopToken), true, stopToken);
+                logDroppedEdges(qt::toUtf8(source.filename()), result.droppedEdges);
+                return result;
             }
-            return rejected("derivadas source format is not supported");
+            return {
+                DerivadasSourceStatus::Rejected, {}, "derivadas source format is not supported"};
         } catch (const std::system_error& error) {
             if (error.code() == std::make_error_code(std::errc::operation_canceled)) {
-                return {DerivadasSourceStatus::Canceled, {}, 0, "derivadas import canceled"};
+                return {DerivadasSourceStatus::Canceled, {}, "derivadas import canceled"};
             }
             return {
-                DerivadasSourceStatus::Failed, {}, 0, "cannot read derivadas source", error.what()};
+                DerivadasSourceStatus::Failed, {}, "cannot read derivadas source", error.what()};
         } catch (const std::exception& error) {
             return {
-                DerivadasSourceStatus::Failed, {}, 0, "cannot read derivadas source", error.what()};
+                DerivadasSourceStatus::Failed, {}, "cannot read derivadas source", error.what()};
         }
     }
 

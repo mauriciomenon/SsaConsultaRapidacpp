@@ -4,10 +4,14 @@
 #include "ports/IUserPreferencesStore.h"
 #include "presentation/WorkflowCommandRunner.h"
 
+#include <QElapsedTimer>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QTimer>
+#include <QUrl>
 #include <QVariantList>
+#include <QWindow>
 
 #include <memory>
 
@@ -22,6 +26,11 @@ namespace ssa::presentation {
         Q_PROPERTY(bool running READ running NOTIFY runningChanged)
         Q_PROPERTY(bool canceling READ canceling NOTIFY stateChanged)
         Q_PROPERTY(bool canCancel READ canCancel NOTIFY stateChanged)
+        Q_PROPERTY(QVariantList fileReportRows READ fileReportRows NOTIFY reportChanged)
+        Q_PROPERTY(QVariantList importSummaryRows READ importSummaryRows NOTIFY reportChanged)
+        Q_PROPERTY(QStringList reportIssues READ reportIssues NOTIFY reportChanged)
+        Q_PROPERTY(QString fileReportText READ fileReportText NOTIFY reportChanged)
+        Q_PROPERTY(QUrl suggestedReportUrl READ suggestedReportUrl NOTIFY reportChanged)
         Q_PROPERTY(bool samRefreshEnabled READ samRefreshEnabled WRITE setSamRefreshEnabled NOTIFY
                        samRefreshSettingsChanged)
         Q_PROPERTY(bool samAutoRefreshEnabled READ samAutoRefreshEnabled WRITE
@@ -47,25 +56,35 @@ namespace ssa::presentation {
         explicit WorkflowCommandViewModel(
             std::shared_ptr<application::SsaWorkflowService> workflows, QObject* parent = nullptr);
 
-        [[nodiscard]] QString lastMessage() const;
+        [[nodiscard]] const QString& lastMessage() const;
         [[nodiscard]] bool lastSucceeded() const;
         [[nodiscard]] bool lastWarning() const;
         [[nodiscard]] bool lastCanceled() const;
+        // True when the last result committed rows, even if it ended failed or canceled.
+        [[nodiscard]] bool lastDataChanged() const;
         [[nodiscard]] bool running() const;
         [[nodiscard]] bool canceling() const;
         [[nodiscard]] bool canCancel() const;
-        Q_INVOKABLE [[nodiscard]] bool legacyDerivadasConverterAvailable() const;
+        [[nodiscard]] QVariantList fileReportRows() const;
+        [[nodiscard]] QVariantList importSummaryRows() const;
+        [[nodiscard]] const QStringList& reportIssues() const;
+        [[nodiscard]] const QString& fileReportText() const;
+        [[nodiscard]] QUrl suggestedReportUrl() const;
+        Q_INVOKABLE [[nodiscard]] bool legacyDerivadasConverterAvailable();
+        // Saves the progress dialog report as UTF-8 text; false when nothing was written.
+        Q_INVOKABLE [[nodiscard]] bool saveReport(const QUrl& file, const QString& text) const;
+        Q_INVOKABLE [[nodiscard]] QRect availableWindowGeometry(QWindow* window) const;
         [[nodiscard]] QString runningMessage() const;
         [[nodiscard]] QString successMessage() const;
         [[nodiscard]] QString failureMessage() const;
         [[nodiscard]] bool samRefreshEnabled() const;
         [[nodiscard]] bool samAutoRefreshEnabled() const;
         [[nodiscard]] int samIntervalMinutes() const;
-        [[nodiscard]] QString samScrapReportRoot() const;
-        [[nodiscard]] QString samCaFile() const;
-        [[nodiscard]] QString samBaseUrl() const;
-        [[nodiscard]] QString samExecutorSectors() const;
-        [[nodiscard]] QString samScope() const;
+        [[nodiscard]] const QString& samScrapReportRoot() const;
+        [[nodiscard]] const QString& samCaFile() const;
+        [[nodiscard]] const QString& samBaseUrl() const;
+        [[nodiscard]] const QString& samExecutorSectors() const;
+        [[nodiscard]] const QString& samScope() const;
         [[nodiscard]] int importRowsPerChunk() const;
         [[nodiscard]] int importSqliteBusyWaitMs() const;
         void applyPreferences(const ports::UserPreferencesSnapshot& snapshot);
@@ -78,6 +97,7 @@ namespace ssa::presentation {
         void samRefreshSettingsChanged();
         void importExecutionSettingsChanged();
         void preferencesSaveRequested();
+        void reportChanged();
         void progressSessionStarted(const QString& operationLabel);
         void progressChanged(int percentage, const QString& status, int currentFile, int totalFiles,
                              const QString& fileName);
@@ -123,8 +143,8 @@ namespace ssa::presentation {
                                    bool canceled);
         void applyResult(const ports::WorkflowResult& result);
         void handleRunnerStateChanged(WorkflowCommandRunner::State state);
-        void setResult(QString message, bool succeeded, bool warning = false,
-                       bool canceled = false);
+        void setResult(QString message, bool succeeded, bool warning = false, bool canceled = false,
+                       bool dataChanged = false);
         void syncSamRefreshTimer();
         void setSamTextSetting(QString& target, const QString& value);
         [[nodiscard]] ports::SamRefreshRequest samRefreshRequest() const;
@@ -145,14 +165,21 @@ namespace ssa::presentation {
         Operation operation_{Operation::Rescan};
         bool lastSucceeded_{false};
         bool lastWarning_{false};
+        bool lastDataChanged_{false};
         bool lastCanceled_{false};
         bool running_{false};
         bool canceling_{false};
         bool progressSessionActive_{false};
+        QElapsedTimer progressSessionTimer_;
         int progressPercentage_{0};
         std::size_t progressCurrentFile_{0};
         std::size_t progressTotalFiles_{0};
         QString progressFileName_;
+        QVariantList fileReportRows_;
+        QVariantList importSummaryRows_;
+        QStringList reportIssues_;
+        QString fileReportText_;
+        QUrl suggestedReportUrl_;
         QTimer samRefreshTimer_;
         QString samScrapReportRoot_;
         QString samCaFile_;

@@ -5,6 +5,7 @@
 #include "presentation/FilterPanelCanonicalizer.h"
 #include "presentation/FilterPanelStateHelpers.h"
 
+#include <QDebug>
 #include <QScopedValueRollback>
 #include <QVariantMap>
 
@@ -75,7 +76,7 @@ namespace ssa::presentation {
             if (filterpanel::clearStatusExclusionIfStatusIncludesExcluded(state_)) {
                 sector_.refreshFromState();
             }
-            advanced_->refreshFromState();
+            refreshAdvancedAndPublish(false);
             sector_.refreshFromState();
             synchronizeFilterState(false);
         });
@@ -97,7 +98,7 @@ namespace ssa::presentation {
     void FilterPanelViewModel::configureDistinctValueRefresh() {
         connect(&distinctValues_, &FilterPanelDistinctValuesController::stateChanged, this,
                 &FilterPanelViewModel::backgroundActivityChanged);
-        connect(advanced_, &FilterPanelAdvancedViewModel::stateChanged, this,
+        connect(advanced_, &FilterPanelAdvancedViewModel::backgroundActivityChanged, this,
                 &FilterPanelViewModel::backgroundActivityChanged);
         activeFilterRefreshTimer_.setInterval(kActiveFilterRefreshDelayMs);
         activeFilterRefreshTimer_.setSingleShot(true);
@@ -138,9 +139,10 @@ namespace ssa::presentation {
         connect(&sector_, &FilterPanelSectorViewModel::stateChanged, this,
                 [this](const bool quickSectorChanged) {
                     if (quickSectorChanged) {
-                        advanced_->refreshFromState();
+                        refreshAdvancedAndPublish(true);
+                    } else {
+                        publishFilterStateChange(false);
                     }
-                    publishFilterStateChange(quickSectorChanged);
                 });
     }
 
@@ -179,10 +181,18 @@ namespace ssa::presentation {
         QStringList values;
         const auto codes = domain::ColumnCatalog::statusShortcutCodes();
         values.reserve(static_cast<qsizetype>(codes.size()));
-        std::ranges::transform(codes, std::back_inserter(values), [](const auto value) {
-            return QString::fromUtf8(value.data(), static_cast<qsizetype>(value.size()));
+        std::ranges::transform(codes, std::back_inserter(values), [](const auto& status) {
+            return QString::fromUtf8(status.code.data(),
+                                     static_cast<qsizetype>(status.code.size()));
         });
         return values;
+    }
+
+    QString FilterPanelViewModel::statusDescription(const QString& code) const {
+        const auto bytes = code.trimmed().toUpper().toUtf8();
+        const auto description = domain::ColumnCatalog::statusDescription(
+            std::string_view{bytes.constData(), static_cast<std::size_t>(bytes.size())});
+        return QString::fromUtf8(description.data(), static_cast<qsizetype>(description.size()));
     }
 
     QString FilterPanelViewModel::excludedStatusCodesText() const {
@@ -199,11 +209,13 @@ namespace ssa::presentation {
         return state_.columnKey();
     }
 
+    // The column editor key and value are UI state until the filter is added: no query uses
+    // them, so they notify the UI without dropping the loaded value lists.
     void FilterPanelViewModel::setColumnKey(const QString& value) {
         if (!state_.setColumnKey(value)) {
             return;
         }
-        publishFilterStateChange();
+        emit changed();
     }
 
     QString FilterPanelViewModel::columnValue() const {
@@ -214,7 +226,7 @@ namespace ssa::presentation {
         if (!state_.setColumnValue(value)) {
             return;
         }
-        publishFilterStateChange();
+        emit changed();
     }
 
     QStringList FilterPanelViewModel::weekColumnKeys() const {
@@ -302,25 +314,47 @@ namespace ssa::presentation {
         return columnValueOptions_.errorFor(key);
     }
 
-    bool FilterPanelViewModel::statusShortcutSelected(const QString& code) const {
-        const auto normalizedCode = code.trimmed().toUpper().toStdString();
-        if (normalizedCode.empty()) {
-            return false;
-        }
+    filterpanel::StatusFilterTerms FilterPanelViewModel::statusFilterTerms() const {
         const auto statusKey = statusColumnKey();
-        const auto advancedExpression = state_.advanced().textFilter(statusKey).toStdString();
-        const auto columnFilter = state_.columnFilters().find(statusKey.toStdString());
-        const auto tokens = domain::parseTextFilterTokens(
-            advancedExpression.empty() && columnFilter != state_.columnFilters().end()
-                ? columnFilter->second
-                : advancedExpression);
-        if (tokens.ordered.empty()) {
-            return false;
+        if (const auto advancedExpression = state_.advanced().textFilter(statusKey).toStdString();
+            !advancedExpression.empty()) {
+            return {domain::parseTextFilterTokens(advancedExpression), {}};
         }
-        return std::ranges::any_of(tokens.ordered, [&normalizedCode](const auto& token) {
-            return token.filterOperator == domain::TextFilterOperator::Equals &&
-                   token.value == normalizedCode;
-        });
+        const auto columnFilter = state_.columnFilters().find(statusKey.toStdString());
+        return columnFilter == state_.columnFilters().end()
+                   ? filterpanel::StatusFilterTerms{}
+                   : filterpanel::splitColumnStatusFilter(columnFilter->second);
+    }
+
+    // Only exact terms move to the advanced filter; with typed terms the column filter keeps
+    // them and receives the exact ones, so its meaning never changes behind the user.
+    void FilterPanelViewModel::applyStatusFilterTerms(const filterpanel::StatusFilterTerms& terms) {
+        const auto statusKey = statusColumnKey();
+        bool advancedChanged = false;
+        bool columnChanged = false;
+        if (terms.typed.empty()) {
+            advancedChanged = state_.advanced().setTextFilter(
+                statusKey, QString::fromStdString(domain::joinTextFilterTokens(terms.exact)));
+            columnChanged = state_.removeColumnFilter(statusKey);
+        } else if (const auto next = filterpanel::joinColumnStatusFilter(terms);
+                   state_.columnFilters().at(statusKey.toStdString()) != next) {
+            columnChanged = state_.removeColumnFilter(statusKey) &&
+                            state_.addColumnFilter(statusKey, QString::fromStdString(next));
+        }
+        if (!advancedChanged && !columnChanged) {
+            return;
+        }
+        if (columnChanged) {
+            columns_.refreshFromState();
+        }
+        normalizeAdvancedFilterOverlap();
+        refreshAdvancedAndPublish(false);
+        synchronizeFilterState(false);
+        emit applyRequested();
+    }
+
+    bool FilterPanelViewModel::statusShortcutSelected(const QString& code) const {
+        return statusShortcutState(code) == 1;
     }
 
     int FilterPanelViewModel::statusShortcutState(const QString& code) const {
@@ -328,13 +362,7 @@ namespace ssa::presentation {
         if (normalizedCode.empty()) {
             return 0;
         }
-        const auto statusKey = statusColumnKey();
-        const auto advancedExpression = state_.advanced().textFilter(statusKey).toStdString();
-        const auto columnFilter = state_.columnFilters().find(statusKey.toStdString());
-        const auto tokens = domain::parseTextFilterTokens(
-            advancedExpression.empty() && columnFilter != state_.columnFilters().end()
-                ? columnFilter->second
-                : advancedExpression);
+        const auto tokens = statusFilterTerms().exact;
         const auto hasOperator = [&tokens, &normalizedCode](const domain::TextFilterOperator op) {
             return std::ranges::any_of(tokens.ordered, [&normalizedCode, op](const auto& token) {
                 return token.value == normalizedCode && token.filterOperator == op;
@@ -356,22 +384,17 @@ namespace ssa::presentation {
         if (normalizedCode.empty()) {
             return;
         }
-        const auto statusKey = statusColumnKey();
-        const auto advancedExpression = state_.advanced().textFilter(statusKey).toStdString();
-        const auto columnFilter = state_.columnFilters().find(statusKey.toStdString());
-        auto tokens = domain::parseTextFilterTokens(
-            advancedExpression.empty() && columnFilter != state_.columnFilters().end()
-                ? columnFilter->second
-                : advancedExpression);
-        const auto hasToken = [&tokens, &normalizedCode](const domain::TextFilterOperator op) {
-            return std::ranges::any_of(tokens.ordered, [&normalizedCode, op](const auto& token) {
-                return token.value == normalizedCode && token.filterOperator == op;
-            });
+        auto terms = statusFilterTerms();
+        const auto hasToken = [&terms, &normalizedCode](const domain::TextFilterOperator op) {
+            return std::ranges::any_of(
+                terms.exact.ordered, [&normalizedCode, op](const auto& token) {
+                    return token.value == normalizedCode && token.filterOperator == op;
+                });
         };
         const bool hasIncluded = hasToken(domain::TextFilterOperator::Equals);
         const bool hasExcluded = hasToken(domain::TextFilterOperator::Different);
         domain::TextFilterTokenSet nextTokens;
-        for (const auto& token : tokens.ordered) {
+        for (const auto& token : terms.exact.ordered) {
             if (token.value == normalizedCode) {
                 continue;
             }
@@ -384,57 +407,28 @@ namespace ssa::presentation {
             domain::addTextFilterValue(nextTokens, normalizedCode,
                                        domain::TextFilterOperator::Equals);
         }
-        tokens = std::move(nextTokens);
-
-        const auto nextExpression = QString::fromStdString(domain::joinTextFilterTokens(tokens));
-        const bool advancedChanged = state_.advanced().setTextFilter(statusKey, nextExpression);
-        const bool columnChanged = state_.removeColumnFilter(statusKey);
-        if (!advancedChanged && !columnChanged) {
-            return;
-        }
-        if (columnChanged) {
-            columns_.refreshFromState();
-        }
-        normalizeAdvancedFilterOverlap();
-        advanced_->refreshFromState();
-        synchronizeFilterState(false);
-        emit applyRequested();
+        terms.exact = std::move(nextTokens);
+        applyStatusFilterTerms(terms);
     }
 
     void FilterPanelViewModel::clearStatusShortcuts() {
-        const auto statusKey = statusColumnKey();
-        const auto advancedExpression = state_.advanced().textFilter(statusKey).toStdString();
-        const auto columnFilter = state_.columnFilters().find(statusKey.toStdString());
-        const auto tokens = domain::parseTextFilterTokens(
-            advancedExpression.empty() && columnFilter != state_.columnFilters().end()
-                ? columnFilter->second
-                : advancedExpression);
+        auto terms = statusFilterTerms();
         domain::TextFilterTokenSet remainingTokens;
-        for (const auto& token : tokens.ordered) {
-            const auto shortcutCodes = domain::ColumnCatalog::statusShortcutCodes();
+        const auto shortcutCodes = domain::ColumnCatalog::statusShortcutCodes();
+        for (const auto& token : terms.exact.ordered) {
             const bool isShortcutValue = std::ranges::any_of(
-                shortcutCodes, [&token](const auto value) { return token.value == value; });
+                shortcutCodes, [&token](const auto& status) { return token.value == status.code; });
             if (!isShortcutValue) {
                 domain::addTextFilterValue(remainingTokens, token.value, token.filterOperator);
             }
         }
-        const bool advancedChanged = state_.advanced().setTextFilter(
-            statusKey, QString::fromStdString(domain::joinTextFilterTokens(remainingTokens)));
-        const bool columnChanged = state_.removeColumnFilter(statusKey);
-        if (!advancedChanged && !columnChanged) {
-            return;
-        }
-        columns_.refreshFromState();
-        normalizeAdvancedFilterOverlap();
-        advanced_->refreshFromState();
-        synchronizeFilterState(false);
-        emit applyRequested();
+        terms.exact = std::move(remainingTokens);
+        applyStatusFilterTerms(terms);
     }
 
     void FilterPanelViewModel::requestColumnFocus(const QString& key) {
-        const bool didChange = state_.setColumnKey(key);
-        if (didChange) {
-            publishFilterStateChange();
+        if (state_.setColumnKey(key)) {
+            emit changed();
         }
         ++focusColumnRequest_;
         emit focusColumnRequestChanged();
@@ -493,8 +487,9 @@ namespace ssa::presentation {
         if (!didChange) {
             return false;
         }
-        advanced_->refreshFromState();
-        synchronizeFilterState(action == "quick_sector" || action == "executor_combined");
+        const bool quickSectorChanged = action == "quick_sector" || action == "executor_combined";
+        refreshAdvancedAndPublish(quickSectorChanged);
+        synchronizeFilterState(quickSectorChanged);
         emit applyRequested();
         return true;
     }
@@ -612,7 +607,7 @@ namespace ssa::presentation {
         emit applyRequested();
     }
 
-    void FilterPanelViewModel::rebuildActiveFilters() {
+    void FilterPanelViewModel::rebuildActiveFilters() try {
         if (!activeFiltersDirty_) {
             return;
         }
@@ -640,6 +635,18 @@ namespace ssa::presentation {
         activeFilters_ = std::move(nextActiveFilters);
         activeFilterSummary_ = nextSummary;
         activeFilterEntries_ = std::move(nextActiveFilterEntries);
+    } catch (const std::exception& error) {
+        qWarning() << "FilterPanelViewModel::rebuildActiveFilters" << error.what();
+        activeFilters_ = {QStringLiteral("Falha ao exibir filtros")};
+        activeFilterSummary_ = activeFilters_.first();
+        activeFilterEntries_ = {QVariantMap{{QStringLiteral("text"), activeFilterSummary_},
+                                            {QStringLiteral("kind"), QStringLiteral("error")}}};
+    } catch (...) {
+        qWarning() << "FilterPanelViewModel::rebuildActiveFilters unknown error";
+        activeFilters_ = {QStringLiteral("Falha interna ao exibir filtros")};
+        activeFilterSummary_ = activeFilters_.first();
+        activeFilterEntries_ = {QVariantMap{{QStringLiteral("text"), activeFilterSummary_},
+                                            {QStringLiteral("kind"), QStringLiteral("error")}}};
     }
 
     void FilterPanelViewModel::refreshActiveFilters() {
@@ -709,8 +716,17 @@ namespace ssa::presentation {
         sector_.refreshFromState();
         syncAdvancedQuickSector();
         normalizeAdvancedFilterOverlap();
-        advanced_->refreshFromState();
-        publishFilterStateChange(true);
+        refreshAdvancedAndPublish(true);
+    }
+
+    // Each advanced sub-model echoes stateChanged while it refreshes; the change is published
+    // once here, not once per echo (each publish drops every loaded value list).
+    void FilterPanelViewModel::refreshAdvancedAndPublish(const bool quickSectorChanged) {
+        {
+            const QScopedValueRollback replacement(stateReplacementInProgress_, true);
+            advanced_->refreshFromState();
+        }
+        publishFilterStateChange(quickSectorChanged);
     }
 
 } // namespace ssa::presentation

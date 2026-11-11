@@ -6,15 +6,65 @@ Sem acentos/cedilha/emojis/emdash em codigo, chat e mensagens tecnicas.
 ## Estado operacional e remotes
 
 - Ler `ROUND_STATUS.md` antes de interpretar sincronizacao, CI ou falha de push.
-- `origin` busca no GitLab e publica no GitLab, GitHub e Bitbucket por tres
-  `pushurl`; `bitbucket` busca no Bitbucket e `gh` busca no GitHub.
+- `origin` busca no GitHub `mauriciomenon/SsaConsultaRapidacpp` e publica no
+  GitHub e no GitLab por duas `pushurl`; `gitlab` busca no GitLab.
+- `schottge` (GitHub `schottge-menon`, conta suspensa) continua configurado,
+  mas a `pushurl` dele no `origin` fica comentada em `.git/config`: nao
+  reativar sem pedido explicito. Uma URL suspensa ativa interrompe o push antes
+  do GitLab.
+- Bitbucket esta fora do fluxo atual (`master` parado em `5b4ce2b`).
 - O branch principal e `master`.
-- `master` acompanha `gh/master`; `git pull` sem parametros usa GitHub.
-- `branch.master.pushRemote=origin`; `git push` sem parametros publica o branch
-  no GitLab, GitHub e Bitbucket.
+- `git pull` sem parametros usa GitHub; `git push` sem parametros publica o
+  branch no GitHub e no GitLab.
 - Quando uma comparacao especifica for necessaria, usar o remote do provedor:
-  `origin/master`, `gh/master` ou `bitbucket/master`.
-- Um pedido de `commit` inclui `git push` e verificacao dos tres provedores.
+  `origin/<branch>` (GitHub) ou `gitlab/<branch>`.
+- Um pedido de `commit` inclui `git push` e verificacao dos dois provedores
+  (`git ls-remote origin` e `git ls-remote gitlab`).
+- Correcao 2026-11-09 (P109): os remotes ficam no `.git/config` de cada clone e
+  variam; conferir com `git remote -v` antes de comparar ou verificar push. No clone
+  Windows (`$env:USERPROFILE\gitlab\ssa_consulta_rapida_cpp`, conferido nesta data):
+  `origin` busca no GitLab e publica no GitLab e no GitHub (duas `pushurl`);
+  `github` busca e publica no GitHub; nao existe remote `gitlab`. Ali, comparar com
+  `github/<branch>` (GitHub) e `origin/<branch>` (GitLab) e verificar o push com
+  `git ls-remote origin` e `git ls-remote github`.
+
+## Regras para agentes delegados (Codex, Devin e outros) - erros ja cometidos
+
+- Nunca reescrever, renomear ou afrouxar um teste existente para fazer o patch passar. Teste
+  existente e contrato: se ele falha, o patch esta errado ou a decisao e do dono. Teste novo
+  vai em TEST_CASE novo. (P109: vale para o framework da area: `TEST_CASE` novo no Catch2,
+  slot novo no QtTest, funcao `test_` nova no teste QML.)
+- Nunca mudar contadores, avisos (`result.warning`) ou mensagens que testes ja fixam sem dizer
+  no relatorio, com o teste e a linha.
+- Nunca alterar dados originais do banco (colunas vindas do SAM). Tratamento de exibicao vai em
+  coluna/tabela extra ou na leitura.
+- Nunca inventar regra de negocio: iniciais de nome, ordem de sobrenome, mapeamento de setor,
+  descricoes. Usar so a fonte citada no pedido (Python, Relatorio de Membros de Setores do SAM,
+  Manual G05) ou perguntar.
+- Renomear ou remapear nunca muda ordem, destaque ou texto que ja existe (ex. SMIN continua
+  primeira e com a mesma descricao).
+- Comparacoes de codigo (setor, situacao) sem distincao de maiusculas quando a origem pode variar.
+- Migracao de esquema que descarta tabelas deve preservar configuracao do usuario guardada nelas
+  (ex. `warning_window_days`) e ter teste disso.
+- Falha em sandbox (`Access is denied`, certificado, cache bloqueado) nao e resultado de teste:
+  reportar "nao rodou" e nunca concluir causa a partir dela.
+- Sem commit, push, branch, PR ou merge; deixar no working tree. Quem delegou valida build,
+  suite da area (`ctest -L import`, analises, QML) e scanners antes de commitar.
+- Relatorio final com: arquivos, testes novos, comandos rodados com resultado real, e o que
+  nao foi feito. Nunca alegar teste verde sem ter rodado.
+
+## Analise estatica sob demanda (CodeQL e Semgrep)
+
+- Disponiveis no Windows do dono; rodar so quando pedido ou ao revisar area de risco, nunca a
+  cada ciclo. Terminal aberto antes de 2026-11-04 precisa ser reaberto (PATH).
+- CodeQL CLI 2.27.4 em `C:\Users\mauri\.local\bin\codeql\`; packs em
+  `C:\Users\mauri\.codeql\packages\codeql\` (`cpp` cobre C/C++/Qt; nao ha pack para QML ou SQL).
+  Uso autorizado pelo dono nos repositorios dele (`mauriciomenon`, inclusive privados, licenca
+  open source). Codigo de terceiros ou do empregador: so Semgrep.
+- Saida em `.clawness/work/` (SARIF/TSV), nunca no Git. Resultado e candidato, nao verdade:
+  triar cada um como REAL (arquivo:linha, cenario, teste) ou falso positivo (motivo), sem
+  supressao nova e sem mexer em workflow.
+- Semgrep: `semgrep scan --config p/c --config p/security-audit --metrics=off`.
 
 ## Objetivo
 
@@ -34,6 +84,7 @@ Sem acentos/cedilha/emojis/emdash em codigo, chat e mensagens tecnicas.
 - O preflight de host e ferramentas deve ocorrer antes de `git status`, limpeza, configuracao, build, teste, smoke ou empacotamento.
 - Operacoes Linux sao publicadas pelo clone Linux. Depois do push, o clone Windows e atualizado com `git.exe pull --ff-only origin master` executado no Windows nativo.
 - Build e validacao Windows so podem ocorrer em `$env:USERPROFILE\gitlab\ssa_consulta_rapida_cpp`, por ferramentas Windows nativas e fora de sessao WSL.
+- Rotina do host Windows de validacao (pre-requisitos, dados, artefatos, limpeza): fonte unica em `docs/development/windows-vm.md`.
 - O mesmo isolamento se aplica ao repositorio Python canonico `$HOME/gitlab_repo/ssa_consulta_rapida_pyqt6`.
 
 ## Dados Operacionais Fora Do Git
@@ -124,6 +175,10 @@ Aplicar a TODO popup/dropdown do projeto:
 - `cmake --preset dev`
 - `cmake --build --preset dev`
 - `ctest --preset dev --output-on-failure`
+- Windows (2026-11-11): o preset `dev` aponta para `build/Windows/native/dev`, mas os scripts compilam em
+  `build\windows\<arch>\<toolchain>\<kit>\dev`. Validar com
+  `ctest --test-dir build\windows\amd64\msvc\msvc2022_64\dev --output-on-failure --no-tests=error`.
+  Os presets de teste falham quando nao acham testes (`noTestsAction: error`): antes passavam vazios.
 - `clang-format --dry-run --Werror`
 - `clang-tidy` nos targets principais
 - `cmake --build --preset dev --target all_qmllint`
@@ -193,12 +248,30 @@ Notas:
 2. Propor plano + diff previsto antes de editar (o menor patch possivel + solucao moderada).
 3. Implementar em slice pequeno.
 4. Validar localmente: `cmake --build --preset dev` + `ctest --preset dev` focado (insistir no caso de timeout).
-5. Commit atomico (um por slice), push para `origin` e `bitbucket`, verificar os
-   dois refs remotos e checar os respectivos pipelines dentro das cotas.
+5. Commit atomico (um por slice), push para `origin` (GitHub e GitLab), verificar
+   os dois refs remotos e checar os respectivos pipelines dentro das cotas.
 6. Se houver itens nao bloqueantes: registrar em `RECOVERY_BACKLOG.md` (sem "arrumar tudo agora").
 7. Priorizar correcoes de risco real; evitar refatoracao transversal fora de escopo.
 8. Quando alterar arquivos de config (`CMakeLists.txt`, `CMakePresets.json`, `.clang-format`, `.clang-tidy`), fazer backup com timestamp.
 9. Nunca inserir regressoes tecnicas nas edicoes.
+
+### Ritmo de sprint: testes, push e CI (dono, 2026-11-10)
+
+Vale por cima do passo 5 acima e de "Um pedido de `commit` inclui `git push`" enquanto o
+dono nao liberar o push. Motivo: cada push na `rev` (PR aberta) dispara ~12 workflows;
+esperar por eles no meio do sprint trava o trabalho e enche o contexto, deixando atividades
+pela metade.
+
+- A. Durante o slice: build incremental + so os testes da area (`ctest -L import`,
+  `ctest -R <tag>`), segundos.
+- B. Fim do slice: suite completa UMA vez, formatacao e scanners so nos arquivos alterados
+  (gitleaks na pasta inteira varre build/dist: ~4 min), commit local SEM push.
+- C. Push so no fim de um bloco (ex. varios passos de um plano) ou da sessao, quando o dono
+  liberar; o CI e lido no push seguinte, nunca esperado.
+- D. Medicao de desempenho com binario Release (`-Preset release -Target
+  ssa_consulta_rapida_cli`) so na fronteira de cada passo do plano; o `dev` e Debug.
+- O handoff registra o slice em andamento, os testes ja rodados e os commits ainda nao
+  publicados.
 
 ## Error-handling e performance
 

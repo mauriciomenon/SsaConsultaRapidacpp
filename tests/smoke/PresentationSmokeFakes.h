@@ -12,6 +12,7 @@
 #include <QString>
 #include <QVariantMap>
 
+#include <atomic>
 #include <chrono>
 #include <exception>
 #include <filesystem>
@@ -28,12 +29,15 @@ namespace ssa::tests::presentation_smoke {
         std::chrono::milliseconds delay{0};
         std::size_t totalRows{1};
         std::size_t rowCount{1};
+        // Page index whose query always throws (e.g. a prefetched page).
+        std::optional<std::size_t> failingPageIndex;
     };
 
     class FakeRepository final : public ssa::ports::ISsaRepository {
       public:
         explicit FakeRepository(FakeRepositoryConfig config = {})
-            : delay_(config.delay), totalRows_(config.totalRows), rowCount_(config.rowCount) {}
+            : delay_(config.delay), totalRows_(config.totalRows), rowCount_(config.rowCount),
+              failingPageIndex_(config.failingPageIndex) {}
 
         ssa::domain::SsaPageResult page(const ssa::domain::SsaPageRequest& request,
                                         std::stop_token = {}) const override {
@@ -47,6 +51,9 @@ namespace ssa::tests::presentation_smoke {
             {
                 const std::scoped_lock lock(mutex_);
                 requests_.push_back(request);
+                if (std::exchange(failPages_, false) || request.pageIndex == failingPageIndex_) {
+                    throw std::runtime_error("page query failed");
+                }
             }
             std::vector<ssa::domain::SsaRecord> rows;
             rows.reserve(rowCount_);
@@ -111,6 +118,11 @@ namespace ssa::tests::presentation_smoke {
             return startedRequests_;
         }
 
+        void failNextPage() {
+            const std::scoped_lock lock(mutex_);
+            failPages_ = true;
+        }
+
         [[nodiscard]] std::size_t countCalls() const {
             const std::scoped_lock lock(mutex_);
             return countCalls_;
@@ -120,10 +132,12 @@ namespace ssa::tests::presentation_smoke {
         std::chrono::milliseconds delay_;
         std::size_t totalRows_;
         std::size_t rowCount_;
+        std::optional<std::size_t> failingPageIndex_;
         mutable std::mutex mutex_;
         mutable std::vector<ssa::domain::SsaPageRequest> startedRequests_;
         mutable std::vector<ssa::domain::SsaPageRequest> requests_;
         mutable std::size_t countCalls_{0};
+        mutable bool failPages_{false};
     };
 
     class FakeCommands final : public ssa::ports::IExternalCommandPort {
@@ -275,9 +289,21 @@ namespace ssa::tests::presentation_smoke {
 
         ssa::ports::WorkflowResult rescan(const ssa::ports::RescanRequest& request,
                                           std::stop_token = {}) override {
-            const std::scoped_lock lock(mutex_);
-            requests_.push_back(request);
-            return nextResult_;
+            ssa::ports::WorkflowResult result;
+            {
+                const std::scoped_lock lock(mutex_);
+                requests_.push_back(request);
+                result = nextResult_;
+            }
+            // Real work that outlives a cancel request until the test releases it.
+            while (holdRescans_.load()) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            return result;
+        }
+
+        void holdRescans(const bool hold) {
+            holdRescans_ = hold;
         }
 
         [[nodiscard]] std::vector<ssa::ports::RescanRequest> requests() const {
@@ -290,11 +316,17 @@ namespace ssa::tests::presentation_smoke {
             return importRequests_;
         }
 
+        void setNextResult(ssa::ports::WorkflowResult result) {
+            const std::scoped_lock lock(mutex_);
+            nextResult_ = std::move(result);
+        }
+
       private:
         mutable std::mutex mutex_;
         std::vector<ssa::ports::ImportExternalFilesRequest> importRequests_;
         std::vector<ssa::ports::RescanRequest> requests_;
         ssa::ports::WorkflowResult nextResult_;
+        std::atomic_bool holdRescans_{false};
     };
 
     class CapturingDerivadasPort final : public ssa::ports::IDerivadasPort {
@@ -355,6 +387,10 @@ namespace ssa::tests::presentation_smoke {
       public:
         ssa::ports::WorkflowResult resetDatabase(std::stop_token = {}) override {
             return {ssa::ports::WorkflowStatus::Succeeded, "reset database requested"};
+        }
+
+        ssa::ports::WorkflowResult resetDatabaseKeepingHistory(std::stop_token = {}) override {
+            return {ssa::ports::WorkflowStatus::Succeeded, "reset keeping history requested"};
         }
 
         ssa::ports::WorkflowResult cleanData(std::stop_token = {}) override {

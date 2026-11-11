@@ -1,12 +1,13 @@
 #include "infra/sqlite/SqliteDatabaseValidator.h"
 
+#include "domain/AsciiText.h"
+
 #include "domain/ColumnCatalog.h"
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteProgressHandler.h"
 #include "ports/OperationError.h"
 
 #include <algorithm>
-#include <cctype>
 #include <filesystem>
 #include <map>
 #include <string>
@@ -23,9 +24,7 @@ namespace ssa::infra::sqlite {
         };
 
         std::string uppercase(std::string value) {
-            std::ranges::transform(value, value.begin(), [](const unsigned char character) {
-                return static_cast<char>(std::toupper(character));
-            });
+            std::ranges::transform(value, value.begin(), domain::ascii::toUpper);
             return value;
         }
 
@@ -41,10 +40,18 @@ namespace ssa::infra::sqlite {
             return SqliteAffinity::Other;
         }
 
-        bool hasValidHeader(sqlite3* database) {
+        // Empty when the integrity check passes, else the first problem SQLite reports.
+        std::string integrityProblem(sqlite3* database) {
             SqliteStatement check(database, "PRAGMA quick_check(1)");
-            return check.step() && check.columnText(0) == "ok";
+            if (!check.step()) {
+                return "quick_check returned no row";
+            }
+            auto result = check.columnText(0);
+            return result == "ok" ? std::string{} : result;
         }
+
+        constexpr const char* kDamagedDatabase =
+            "O banco esta danificado (a verificacao de integridade falhou)";
 
         bool hasSsaTable(sqlite3* database) {
             SqliteStatement table(database,
@@ -72,16 +79,20 @@ namespace ssa::infra::sqlite {
                         {}};
             }
             const auto actualVersion = version.columnInt64(0);
-            const auto currentVersion = domain::ColumnCatalog::schemaVersion();
-            if (actualVersion != 0 && actualVersion != currentVersion) {
+            const auto legacyVersion = domain::ColumnCatalog::legacySchemaVersion();
+            if (actualVersion != 0 && actualVersion != legacyVersion) {
                 return {ports::DatabaseValidationStatus::Invalid,
                         "Schema incompativel: versao " + std::to_string(actualVersion) +
-                            " nao suportada (atual " + std::to_string(currentVersion) + ")",
+                            " nao suportada (aceitas 0 e " + std::to_string(legacyVersion) + ")",
                         {}};
             }
             const auto actual = schema(database);
             for (const auto& expected : domain::ColumnCatalog::schemaColumns()) {
                 const auto found = actual.find(expected.key);
+                // Both apps add valores_originais on the first real write, not at creation.
+                if (found == actual.end() && expected.key == "valores_originais") {
+                    continue;
+                }
                 if (found == actual.end()) {
                     return {ports::DatabaseValidationStatus::Invalid,
                             "Schema incompativel: coluna ausente " + expected.key,
@@ -131,10 +142,11 @@ namespace ssa::infra::sqlite {
             SqliteConnection connection(path, SqliteOpenMode::ReadOnly);
             SqliteProgressHandler progress(connection.handle(), stopToken);
             SqliteReadTransaction transaction(connection.handle(), stopToken);
-            if (!hasValidHeader(connection.handle())) {
-                return {ports::DatabaseValidationStatus::Invalid,
-                        "O arquivo nao e um banco SQLite valido",
-                        {}};
+            // P96 item 3, owner option B: the integrity check runs on switch and import only,
+            // never on the normal start.
+            if (auto problem = integrityProblem(connection.handle()); !problem.empty()) {
+                return {ports::DatabaseValidationStatus::Invalid, kDamagedDatabase,
+                        std::move(problem)};
             }
             if (!hasSsaTable(connection.handle())) {
                 return {ports::DatabaseValidationStatus::Invalid,
@@ -159,6 +171,23 @@ namespace ssa::infra::sqlite {
             return {ports::DatabaseValidationStatus::Invalid,
                     "O arquivo nao e um banco SQLite valido", exception.what()};
         } catch (const ports::OperationError& exception) {
+            // A good file that another program holds is not an invalid one.
+            const auto primaryCode = exception.nativeCode() & 0xFF;
+            if (primaryCode == SQLITE_BUSY || primaryCode == SQLITE_LOCKED) {
+                return {ports::DatabaseValidationStatus::Failed,
+                        "O banco esta em uso por outro programa", exception.diagnostic()};
+            }
+            if (primaryCode == SQLITE_CORRUPT) {
+                return {ports::DatabaseValidationStatus::Invalid, kDamagedDatabase,
+                        exception.diagnostic()};
+            }
+            // A disk or permission failure says nothing about the file being a database.
+            if (primaryCode == SQLITE_IOERR || primaryCode == SQLITE_CANTOPEN ||
+                primaryCode == SQLITE_PERM) {
+                return {ports::DatabaseValidationStatus::Failed,
+                        "Falha de leitura do arquivo do banco (disco ou permissao)",
+                        exception.diagnostic()};
+            }
             return {ports::DatabaseValidationStatus::Invalid,
                     "O arquivo nao e um banco SQLite valido", exception.diagnostic()};
         } catch (const std::exception& exception) {
