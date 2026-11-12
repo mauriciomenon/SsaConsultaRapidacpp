@@ -174,6 +174,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Janela de detalhes: as abas Detalhes, Linha do tempo e Transicoes ficam abaixo do grafo de
+  derivadas, na area de informacoes. Sem dados, a linha do tempo e as transicoes mostram so a
+  mensagem no topo (antes os botoes e textos ficavam espalhados pela tela). Execucao parcial: a
+  situacao dela aparece logo depois da data, em destaque, e a versao fica "1 de 3"; saiu a linha
+  "Datas vem das planilhas diarias".
 - Analises, pendentes por prazo: o numero de dias ate o prazo vem de "Data Limite" (antes lia uma
   coluna que nunca e preenchida e ficava sempre vazio, entao "No prazo" e "Alerta" nunca
   apareciam). Sem data, "Dentro do Prazo"/"In Time" entra numa serie propria "No prazo (sem
