@@ -888,6 +888,53 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().detailsFieldOrder, defaults, 1000);
         }
 
+        void hidden_advanced_filter_cards_are_saved_and_restored() {
+            auto repository = std::make_shared<FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<FakeCommands>();
+            auto preferences = std::make_shared<FakePreferences>();
+            const QStringList hidden{"situacao", "macro", "derivation"};
+            const std::vector<std::string> savedHidden{"situacao", "macro", "derivation"};
+            {
+                ssa::presentation::MainViewModel model(service, commands, preferences);
+                auto* ui = model.ui();
+                QSignalSpy changed(
+                    ui, &ssa::presentation::UiSettingsViewModel::advancedFilterHiddenCardsChanged);
+                QVERIFY(ui->advancedFilterHiddenCards().isEmpty());
+
+                // Unknown cards and changes that change nothing are ignored and save nothing.
+                ui->setAdvancedFilterCardShown("numero_ssa", false);
+                ui->setAdvancedFilterCardShown("situacao", true);
+                ui->showAllAdvancedFilterCards();
+                QVERIFY(ui->advancedFilterHiddenCards().isEmpty());
+                QCOMPARE(changed.count(), 0);
+                QTest::qWait(400);
+                QCOMPARE(preferences->saveCount(), 0);
+
+                // The list follows the card order, not the order of the clicks.
+                ui->setAdvancedFilterCardShown("derivation", false);
+                ui->setAdvancedFilterCardShown("situacao", false);
+                ui->setAdvancedFilterCardShown("macro", false);
+                ui->setAdvancedFilterCardShown("macro", false);
+                ui->setAdvancedFilterCardShown("anomalia", false);
+                ui->setAdvancedFilterCardShown("anomalia", true);
+                QCOMPARE(ui->advancedFilterHiddenCards(), hidden);
+                QCOMPARE(changed.count(), 5);
+                QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().advancedFilterHiddenCards,
+                                          savedHidden, 1000);
+            }
+
+            ssa::presentation::MainViewModel restored(service, commands, preferences);
+            QCOMPARE(restored.ui()->advancedFilterHiddenCards(), hidden);
+            QCOMPARE(restored.ui()->property("advancedFilterHiddenCards").toStringList(), hidden);
+            const auto savesBeforeShowAll = preferences->saveCount();
+            restored.ui()->showAllAdvancedFilterCards();
+            QVERIFY(restored.ui()->advancedFilterHiddenCards().isEmpty());
+            QTRY_VERIFY_WITH_TIMEOUT(preferences->saveCount() > savesBeforeShowAll, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(preferences->snapshot().advancedFilterHiddenCards.empty(),
+                                     1000);
+        }
+
         void saved_filter_apply_matches_name_case_insensitively() {
             auto repository = std::make_shared<FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);

@@ -59,6 +59,13 @@ namespace ssa::domain {
         [[nodiscard]] static std::vector<std::string> generalSearchKeys();
         [[nodiscard]] static const std::vector<std::string>& orderedFilterColumnKeys();
         [[nodiscard]] static std::span<const std::string_view> advancedFilterKeys();
+        // Cards of the advanced filter panel in display order: one per advancedFilterKeys()
+        // column, then macro, reprogramming, week_emission, week_execution and derivation.
+        [[nodiscard]] static std::span<const std::string_view> advancedFilterCardKeys();
+        // A saved list of hidden advanced filter cards: unknown and repeated keys are dropped
+        // and the result follows the card order.
+        [[nodiscard]] static std::vector<std::string>
+        normalizedHiddenAdvancedFilterCards(const std::vector<std::string>& keys);
         [[nodiscard]] static std::string defaultFilterColumnKey();
         [[nodiscard]] static std::string_view statusColumnKey();
         [[nodiscard]] static std::string_view executorColumnKey();

@@ -9,9 +9,22 @@ Item {
     required property var filterViewModel
     required property var textFilters
     required property var advanced
+    // Card keys the user chose not to show (UiSettingsViewModel.advancedFilterHiddenCards).
+    required property var hiddenCards
+    // The cards in display order. Collected as the Repeaters create them: the order of
+    // gridFlow.children changes without a signal while they are being stacked.
+    property var cardItems: []
+    // Every card, as the card selector lists them: [{key, label}].
+    readonly property var cardChoices: root.cardItems.map(card => ({
+                key: card.key,
+                label: card.label
+            }))
+    // Keys of the cards on screen, in display order.
+    readonly property var shownKeys: root.cardItems.filter(card => card.shown).map(card => card.key)
     signal applyRequested
 
-    implicitHeight: gridFlow.childrenRect.height
+    // The Flow measures only the cards it positions; childrenRect also counts hidden ones.
+    implicitHeight: gridFlow.implicitHeight
     height: implicitHeight
     // Single source of truth: Theme.resolveGridLayout picks columns, gap and
     // cardWidth together so cards fill the row with no trailing empty space.
@@ -24,9 +37,28 @@ Item {
     readonly property bool macroReportShown: !root.macro.reportGraphOnly && (root.macro.reportRows.length > 0 || root.macro.reportLoading || root.macro.reportError.length > 0)
     readonly property int macroCellHeight: root.macroReportShown ? 132 : textCellHeight - 4
 
-    function heightForCell(cellIndex) {
+    function collectCards() {
+        const cards = [];
+        for (const repeater of [textRepeater, macroRepeater, reprogrammingRepeater, weekEmissionRepeater, weekExecutionRepeater, derivationRepeater]) {
+            for (let index = 0; index < repeater.count; ++index) {
+                const card = repeater.itemAt(index);
+                if (card !== null)
+                    cards.push(card);
+            }
+        }
+        root.cardItems = cards;
+    }
+
+    // A card with an active filter stays on screen: a hidden card must never filter unseen.
+    function cardShown(key, filterActive) {
+        return filterActive || root.hiddenCards.indexOf(key) < 0;
+    }
+
+    // Rows are counted among the cards on screen, so the macro row grows wherever it lands.
+    function heightForCard(key) {
         const columns = root.gridLayout.columns;
-        return Math.floor(cellIndex / columns) === Math.floor(textRepeater.count / columns) ? root.macroCellHeight : root.textCellHeight - 4;
+        const row = cardKey => Math.floor(root.shownKeys.indexOf(cardKey) / columns);
+        return row(key) === row("macro") ? root.macroCellHeight : root.textCellHeight - 4;
     }
 
     function prepareSmokeValues(columnKey, values) {
@@ -54,6 +86,7 @@ Item {
         Repeater {
             id: textRepeater
             model: root.textFilters
+            onItemAdded: root.collectCards()
 
             AdvancedTextFilterCard {
                 id: textDelegate
@@ -62,6 +95,7 @@ Item {
                 property bool valueOptionsLoading: false
                 property int loadedMaxValueLength: 0
                 property string valueOptionsError: ""
+                readonly property bool shown: root.cardShown(textDelegate.key, textDelegate.filterActive)
 
                 function reloadOptionState() {
                     loadedValueOptions = root.filterViewModel.columnValueOptionsFor(textDelegate.key);
@@ -76,8 +110,9 @@ Item {
                         root.filterViewModel.refreshColumnValueOptionsFor(textDelegate.key);
                 }
 
+                visible: shown
                 cardWidth: root.gridLayout.cardWidth
-                cardHeight: root.heightForCell(index)
+                cardHeight: root.heightForCard(textDelegate.key)
                 contentHeight: root.textCellHeight - 4 - 2 * padding
                 operatorModes: root.textFilters.operatorModes
                 allValues: loadedValueOptions
@@ -119,10 +154,15 @@ Item {
 
         // Macro card (single cell, after Situacao parcial).
         Repeater {
+            id: macroRepeater
             model: 1
+            onItemAdded: root.collectCards()
 
             AdvancedMacroFilterCard {
+                id: macroCard
                 required property int index
+                readonly property bool shown: root.cardShown(macroCard.key, macroCard.filterActive)
+                visible: shown
                 cardWidth: root.gridLayout.cardWidth
                 cardHeight: root.macroCellHeight
                 macro: root.advanced.macro
@@ -132,12 +172,17 @@ Item {
 
         // Reprogramming card (single cell, after Macro).
         Repeater {
+            id: reprogrammingRepeater
             model: 1
+            onItemAdded: root.collectCards()
 
             AdvancedReprogrammingFilterCard {
+                id: reprogrammingCard
                 required property int index
+                readonly property bool shown: root.cardShown(reprogrammingCard.key, reprogrammingCard.filterActive)
+                visible: shown
                 cardWidth: root.gridLayout.cardWidth
-                cardHeight: root.heightForCell(textRepeater.count + 1)
+                cardHeight: root.heightForCard(reprogrammingCard.key)
                 contentHeight: root.textCellHeight - 4 - 2 * padding
                 filterViewModel: root.filterViewModel
                 derivation: root.advanced.derivation
@@ -147,12 +192,17 @@ Item {
 
         // Emission week card (single cell). YYYYWW range on semana_cadastro.
         Repeater {
+            id: weekEmissionRepeater
             model: 1
+            onItemAdded: root.collectCards()
 
             AdvancedWeekEmissionCard {
+                id: weekEmissionCard
                 required property int index
+                readonly property bool shown: root.cardShown(weekEmissionCard.key, weekEmissionCard.filterActive)
+                visible: shown
                 cardWidth: root.gridLayout.cardWidth
-                cardHeight: root.heightForCell(textRepeater.count + 2)
+                cardHeight: root.heightForCard(weekEmissionCard.key)
                 contentHeight: root.textCellHeight - 4 - 2 * padding
                 week: root.advanced.week
                 onApplyRequested: root.applyRequested()
@@ -161,12 +211,17 @@ Item {
 
         // Execution week card (single cell). YYYYWW range on semana_executada.
         Repeater {
+            id: weekExecutionRepeater
             model: 1
+            onItemAdded: root.collectCards()
 
             AdvancedWeekExecutionCard {
+                id: weekExecutionCard
                 required property int index
+                readonly property bool shown: root.cardShown(weekExecutionCard.key, weekExecutionCard.filterActive)
+                visible: shown
                 cardWidth: root.gridLayout.cardWidth
-                cardHeight: root.heightForCell(textRepeater.count + 3)
+                cardHeight: root.heightForCard(weekExecutionCard.key)
                 contentHeight: root.textCellHeight - 4 - 2 * padding
                 week: root.advanced.week
                 onApplyRequested: root.applyRequested()
@@ -175,12 +230,17 @@ Item {
 
         // Derivation card (single cell, last). all / root / derived / has / closed.
         Repeater {
+            id: derivationRepeater
             model: 1
+            onItemAdded: root.collectCards()
 
             AdvancedDerivationFilterCard {
+                id: derivationCard
                 required property int index
+                readonly property bool shown: root.cardShown(derivationCard.key, derivationCard.filterActive)
+                visible: shown
                 cardWidth: root.gridLayout.cardWidth
-                cardHeight: root.heightForCell(textRepeater.count + 4)
+                cardHeight: root.heightForCard(derivationCard.key)
                 contentHeight: root.textCellHeight - 4 - 2 * padding
                 derivation: root.advanced.derivation
                 onApplyRequested: root.applyRequested()

@@ -7,7 +7,11 @@
 
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QTimer>
+
+#include <string>
+#include <vector>
 
 namespace ssa::presentation {
 
@@ -31,6 +35,9 @@ namespace ssa::presentation {
         Q_PROPERTY(
             int detailsMaximumWidth READ detailsMaximumWidth NOTIFY detailsWidthLayoutChanged)
         Q_PROPERTY(DetailsFieldOrderModel* detailsFieldOrder READ detailsFieldOrder CONSTANT)
+        // Advanced filter cards the user chose not to show, for every search tab.
+        Q_PROPERTY(QStringList advancedFilterHiddenCards READ advancedFilterHiddenCards NOTIFY
+                       advancedFilterHiddenCardsChanged)
 
       public:
         explicit UiSettingsViewModel(QObject* parent = nullptr);
@@ -55,6 +62,10 @@ namespace ssa::presentation {
         Q_INVOKABLE void moveDetailsField(int fromRow, int toRow);
         Q_INVOKABLE void includeDetailsField(int row);
         Q_INVOKABLE void resetDetailsFieldOrder();
+        [[nodiscard]] QStringList advancedFilterHiddenCards() const;
+        // Unknown card keys are ignored; every change is saved with the preferences.
+        Q_INVOKABLE void setAdvancedFilterCardShown(const QString& key, bool shown);
+        Q_INVOKABLE void showAllAdvancedFilterCards();
 
         void applyPreferences(const ports::UserPreferencesSnapshot& snapshot);
         void writePreferences(ports::UserPreferencesSnapshot& snapshot) const;
@@ -65,6 +76,7 @@ namespace ssa::presentation {
         void densityChanged();
         void detailsVisibleChanged();
         void detailsPanelWidthChanged();
+        void advancedFilterHiddenCardsChanged();
         void settingsChanged();
         void detailsWidthLayoutChanged();
         void preferencesSaveRequested();
@@ -77,8 +89,11 @@ namespace ssa::presentation {
         void emitDetailsWidthLayoutChanged();
         void schedulePreferencesSave();
         void detailsFieldOrderEdited(bool changed);
+        bool applyAdvancedFilterHiddenCards(const std::vector<std::string>& keys);
+        void saveAdvancedFilterHiddenCards(const std::vector<std::string>& keys);
 
         DetailsFieldOrderModel detailsFieldOrder_;
+        std::vector<std::string> advancedFilterHiddenCards_;
         QString theme_ = "ssa-dark";
         QString systemTheme_ = "light";
         QString density_ = "compact";

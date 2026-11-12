@@ -30,6 +30,7 @@ FilterCard {
     signal textFilterClearRequested
     // True while the value combo or the multi-select popup shows the value list.
     readonly property bool valueListOpen: valuePopup.visible || advancedValueSelector.popup.visible
+    readonly property bool filterActive: root.textFilter.length > 0
 
     function currentOperatorText() {
         if (root.operatorIndex >= 0 && root.operatorIndex < root.operatorModes.length) {
