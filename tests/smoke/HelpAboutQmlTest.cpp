@@ -35,6 +35,7 @@
 #include <memory>
 #include <stop_token>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -262,6 +263,97 @@ namespace {
             QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
             QTRY_VERIFY_WITH_TIMEOUT(!dialog->property("visible").toBool(), 1000);
             QCOMPARE(viewModel.ui()->theme(), themeBefore);
+        }
+
+        void details_pane_width_follows_the_saved_width_and_the_split_handle() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            constexpr qreal handleWidth = 7;
+            constexpr qreal filterMinimumWidth = 520;
+            constexpr int dragDistance = 100;
+            struct SavedWidthCase {
+                int savedWidth;
+                qreal widthAtMinimumWindow;
+                qreal widthAtDefaultWindow;
+            };
+            // The default width keeps the layout as it was (560 at both sizes); a saved width
+            // is applied, and the details never take more than half of the window.
+            for (const auto& saved :
+                 {SavedWidthCase{ssa::ports::kDefaultDetailsPanelWidth, 560, 560},
+                  SavedWidthCase{700, 590, 700}}) {
+                ssa::ports::UserPreferencesSnapshot snapshot;
+                snapshot.detailsPanelWidth = saved.savedWidth;
+                auto preferences =
+                    std::make_shared<ssa::tests::presentation_smoke::FakePreferences>(snapshot);
+                ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+                SourceQmlUrlInterceptor sourceInterceptor;
+                QQmlEngine engine;
+                engine.addUrlInterceptor(&sourceInterceptor);
+                engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
+                QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
+                                                     QStringLiteral("app/desktop/qml/Main.qml"))));
+                QVariantMap initialProperties;
+                initialProperties.insert(QStringLiteral("mainViewModel"),
+                                         QVariant::fromValue<QObject*>(&viewModel));
+                const auto mainWindow = std::unique_ptr<QObject>(
+                    component.createWithInitialProperties(initialProperties));
+                QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
+                auto* window = qobject_cast<QQuickWindow*>(mainWindow.get());
+                QVERIFY(window != nullptr);
+                window->show();
+                QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
+                auto* bottomPane = window->findChild<QQuickItem*>(QStringLiteral("mainBottomPane"));
+                auto* detailsPane =
+                    window->findChild<QQuickItem*>(QStringLiteral("mainDetailsPane"));
+                QVERIFY(bottomPane != nullptr && detailsPane != nullptr);
+                const auto resizeTo = [window](const QSize size) {
+                    window->resize(size);
+                    return QTest::qWaitFor(
+                        [&] { return window->contentItem()->size() == QSizeF{size}; }, 1000);
+                };
+
+                for (const auto& [size, expectedWidth] :
+                     {std::pair{QSize{1180, 760}, saved.widthAtMinimumWindow},
+                      std::pair{QSize{1580, 940}, saved.widthAtDefaultWindow}}) {
+                    QVERIFY(resizeTo(size));
+                    QTRY_COMPARE_WITH_TIMEOUT(detailsPane->width(), expectedWidth, 1000);
+                    const auto filterWidth =
+                        bottomPane->width() - detailsPane->width() - handleWidth;
+                    qInfo() << "details pane saved width" << saved.savedWidth << "window" << size
+                            << "bottom pane" << bottomPane->width() << "details"
+                            << detailsPane->width() << "filters" << filterWidth;
+                    QVERIFY(filterWidth >= filterMinimumWidth);
+                }
+
+                // Dragging the handle between the details and the filters saves the new width,
+                // and the width survives the next window resize.
+                const auto draggedWidth = saved.widthAtDefaultWindow - dragDistance;
+                const auto handleCenter =
+                    detailsPane
+                        ->mapToScene(QPointF{detailsPane->width() + handleWidth / 2,
+                                             bottomPane->height() / 2})
+                        .toPoint();
+                const auto dropPoint = handleCenter - QPoint{dragDistance, 0};
+                QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, handleCenter);
+                QTest::mouseMove(window, handleCenter - QPoint{dragDistance / 2, 0});
+                QTest::mouseMove(window, dropPoint);
+                QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, dropPoint);
+                QTRY_COMPARE_WITH_TIMEOUT(detailsPane->width(), draggedWidth, 1000);
+                QTRY_COMPARE_WITH_TIMEOUT(viewModel.ui()->detailsPanelWidth(),
+                                          static_cast<int>(draggedWidth), 1000);
+                QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().detailsPanelWidth,
+                                          static_cast<int>(draggedWidth), 1000);
+                constexpr qreal halfOfMinimumWindow = 590;
+                QVERIFY(resizeTo(QSize{1180, 760}));
+                QTRY_COMPARE_WITH_TIMEOUT(detailsPane->width(),
+                                          std::min(draggedWidth, halfOfMinimumWindow), 1000);
+                QCOMPARE(viewModel.ui()->detailsPanelWidth(), static_cast<int>(draggedWidth));
+                QVERIFY(resizeTo(QSize{1580, 940}));
+                QTRY_COMPARE_WITH_TIMEOUT(detailsPane->width(), draggedWidth, 1000);
+                qInfo() << "details pane after drag" << detailsPane->width() << "saved"
+                        << preferences->snapshot().detailsPanelWidth;
+            }
         }
 
         void database_switch_menus_wait_for_a_running_workflow() {

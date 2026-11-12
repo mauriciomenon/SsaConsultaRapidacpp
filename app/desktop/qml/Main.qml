@@ -462,9 +462,17 @@ ApplicationWindow {
                     color: SplitHandle.pressed ? Theme.accent : SplitHandle.hovered ? Theme.accentSoft : Theme.borderSoft
                     border.color: SplitHandle.pressed || SplitHandle.hovered ? Theme.accentStrong : Theme.border
                     border.width: 1
+                    // The width left by a drag is saved as "Largura detalhes" (details_panel_width);
+                    // a click that moves nothing keeps the saved width.
+                    SplitHandle.onPressedChanged: {
+                        if (!SplitHandle.pressed && root.vm.ui.detailsVisible && detailsPane.width !== root.vm.ui.detailsPreferredWidth)
+                            root.vm.ui.detailsPanelWidth = detailsPane.width;
+                    }
                 }
 
                 Loader {
+                    id: detailsPane
+                    objectName: "mainDetailsPane"
                     SplitView.minimumWidth: root.vm.ui.detailsVisible ? root.vm.ui.detailsMinimumWidth : 0
                     SplitView.preferredWidth: root.vm.ui.detailsVisible ? root.vm.ui.detailsPreferredWidth : 0
                     SplitView.maximumWidth: root.vm.ui.detailsVisible ? root.vm.ui.detailsMaximumWidth : 0
