@@ -507,3 +507,80 @@ Tudo isto, mais as secoes B e D e o RECOVERY_BACKLOG.md, deve sobreviver ao merg
   `instalacao.txt` mexe nos 5 scripts de pacote e em `PackageWindows.Tests.ps1`; (b) os .txt nao
   saem soltos no pacote, so dentro do programa; (c) titulo do dialogo mudou de "Como usar busca e
   filtros" para "Ajuda do SSA Consulta Rapida"; (d) nao validado em tela real.
+
+### D4. Decisoes do dono 2026-11-12 (fim da manha) e o que foi feito (commits locais, sem push)
+
+Respostas do dono: 19 (b); 18 (b) "ver se a etiqueta se comporta, tamanho"; 15 aplicar 650; 20 (a),
+relatorio SAM fica para uma classe futura de atualizacao de areas de pessoas que usa as duas fontes
+(TODO prioridade bem baixa); 5 (a) conferir no Python antes; 6 (a) e o README atual vira documento
+interno fora do Git, README passa a descrever o programa para o usuario, sem dados pessoais nem
+build; 7 Campos com a mesma altura das abas, no canto direito, icone quando apertado (terceiro
+botao de filtro previsto a esquerda); 16 e 2/13 num sprint proprio neste branch depois de
+estabilizar; 10 com as capturas do SAM (Historico de Alteracoes e Transicoes) e pedidos abaixo.
+
+- Item 19 FEITO (`c4d4aaa`): M1 o relatorio de executadas tira tambem o "derivadas encerradas"
+  (`SqlQueryBuilder.cpp`, so o modo ClosedDerived; os outros modos de derivacao continuam valendo);
+  M4 `AdvancedMacroFilterViewModel::refreshFromState` deriva "Baixar" do estado (limpar tudo,
+  desfazer, preferencias e filtro salvo movem o combo); M5 o "x" tira o filtro de situacao e a
+  derivacao gravados pelo Baixar e mantem os outros; M9 o combo mostra o rotulo. Testes novos:
+  SqliteRepositoryTests `sqlite repository executadas report ignores the closed derived half of
+  Baixar`; FilterPanelSmokeTest `baixar_macro_follows_the_filters_and_its_clear_button_removes_the_preset`;
+  AdvancedPopupQmlTest `macro_combo_shows_the_option_label_not_the_internal_key`. M2/M3/M6/M8
+  seguem abertos (regra do dono).
+- Item 18 FEITO (`6882dd0`): etiqueta por termo no resumo ("Busca: contem X", "comeca com",
+  "termina com", "igual a", "diferente de", "exclui", "padrao"); o "x" tira so aquele termo
+  (`SearchViewModel::removeTerm`, que reaplica; o ultimo termo equivale a limpar). A leitura de um
+  termo foi para `domain::parseSearchTerm` (TextFilterToken) porque presentation nao pode incluir
+  `query/` (teste de camadas); `SearchParser` usa a mesma funcao, sem mudanca de comportamento.
+  Tamanho: etiqueta nunca encolhe abaixo do texto; o excedente vai para a rolagem horizontal ja
+  existente. Testes novos: PresentationFilterSmokeTest
+  `search_term_labels_name_each_term_and_one_term_can_be_removed`; AdvancedPopupQmlTest
+  `search_summary_shows_one_whole_tag_per_term_and_scrolls_when_full`. Virgula por tempo NAO feita.
+- Item 15: nada a fazer; a causa de nao aplicar era o `cd18481` (2026-07-12) que removeu
+  `detailsEffectiveWidth`, ja corrigido antes (ver D3).
+- Item 7 FEITO (`01a30ee` + correcao `af3bc5a`): "Campos..." no canto direito, altura das abas,
+  icone U+2630 quando o texto deixaria menos de `Theme.controlHeight` livre no painel. Medido
+  offscreen: 1180x760 sem texto (faltariam 98 px), 1580x940 com texto (sobram 254 px). O primeiro
+  commit deixava o cabecalho passar da borda do painel em 1180 (botao fora da area visivel); o
+  teste novo comparava com a largura do proprio cabecalho e nao pegou; o teste antigo do popup
+  pegou. Correcao: abas `fillWidth` com maximo 330 e minimo natural; decisao texto/icone pela
+  largura do painel; popup reposiciona quando a largura dele ou do botao muda (defeito antigo,
+  barra de rolagem que some). Teste novo HelpAboutQmlTest
+  `advanced_card_selector_sits_right_as_tall_as_the_tabs_and_shrinks_to_an_icon` (agora tambem
+  confere que o cabecalho cabe no painel). Nenhum teste existente alterado.
+- Item 6 FEITO (`fb06d5d`): `docs/instalacao.txt` novo (Windows, macOS, Linux, primeira abertura,
+  atualizar), aberto por Ajuda > Guia de instalacao (`AppPaths::installationGuidePath`) e copiado
+  para `doc/` pelos 5 scripts de pacote. README reescrito para o usuario; o README antigo (comandos
+  git, remotes, build) foi copiado para `docs/local/README-desenvolvimento.md` (pasta ja ignorada
+  pelo `.gitignore`, so neste clone; tambem no historico do Git). `PackageWindows.Tests.ps1` linhas
+  180 e 386: README.md -> docs/instalacao.txt (liberado pelo dono na opcao 6a). Teste novo
+  StartupOptionsTests `installation guide is docs/instalacao.txt of a clone and the packaged copy
+  otherwise`. Pester 11/11 no Windows PowerShell 5.1 (no PowerShell 7 2 casos nao rodam:
+  `Add-Type -OutputType ConsoleApplication` nao existe la, ambiente).
+- Item 10 FEITO (`40cdb92`): janela de detalhes com abas Detalhes | Linha do tempo | Transicoes;
+  timeline propria por janela (`SsaTimelineViewModel::createForWindow`, mesma porta), uma carga
+  serve as duas abas. Linha do tempo: mais nova em cima, sem "visto em", sem rotulos
+  "situacao:"/"responsavel:", sem "#" e sem segundos. Numeracao "estado N de M" e calculada no
+  codigo pela data das planilhas (nao vem do banco): o maior N ja era o mais novo. Transicoes:
+  `domain::situationTransitions` (faixas de situacao consecutivas, tempo entre as primeiras
+  planilhas de cada uma), diagrama em pares como as capturas do SAM (mais antiga em cima), Copiar
+  (SVG gerado em C++) e PNG (grabToImage). Grupo de acesso ignorado; responsavel nao aparece nas
+  transicoes porque as observacoes de situacao nao guardam pessoa (nao inventado). Assercoes
+  AJUSTADAS por contradizerem o pedido: PresentationSmokeTest
+  `timeline_tab_lists_situations_and_every_state_of_an_event` (ordem, "Parcial 14", sem segundos,
+  sem "situacao:", sem "seen"). Testes novos: SsaTimelineTests `situation transitions pair
+  consecutive bands with the time between first sightings`; PresentationSmokeTest
+  `timeline_transitions_pair_situation_changes_with_the_time_between`; HelpAboutQmlTest
+  `details_window_opens_with_timeline_and_transition_tabs`. TODO: (a) aba Transicoes tambem no
+  painel inferior; (b) ordem mais nova em cima tambem nas transicoes; (c) "Cancelar tudo" nao
+  para a timeline de uma janela de detalhes (fechar a janela para e espera); (d) nao visto em
+  tela real; (e) duvida do dono "23/01/2025 07:47 ... de 23/01/2025 07:47:09 ate ...": e o mesmo
+  instante (cabecalho = inicio do evento sem segundos; linha de baixo = periodo desde/ate).
+- Item 5 conferido (somente leitura): o Python NAO tem essa conta (nenhuma analise de prazo por
+  dias). Banco real: `prazo_limite` 0 de 102.017, `data_limite` 12.936; `status_execucao_prazo`
+  "Dentro do Prazo" 82.785, "Fora de Prazo" 12.497, vazio 6.153, "In Time" 459, "Exceed Time" 67,
+  "Nao Aplica" (com acento) 56. Efeito em `ActivityAnalyticsSqlBuilder.cpp:262-272` (metrica
+  PendingDeadline): sem deslocamento, "Dentro do Prazo" cai em 'not_applicable_or_unknown' (nunca
+  'on_time' nem 'warning'); "In Time"/"Exceed Time" e "Nao Aplica" com acento nao sao
+  reconhecidos. Decisao do dono (sem codigo).
+- LNK1235 (`ssa_domain.lib` corrompido) apareceu de novo; resolvido apagando o .lib.
