@@ -276,10 +276,61 @@ namespace {
         mutable std::stop_token token_;
     };
 
+    // One parent plus childCount children of the target "T".
+    QVariantList derivadasRelations(const int childCount) {
+        QVariantList relations{QVariantMap{{QStringLiteral("ssa"), QStringLiteral("P")},
+                                           {QStringLiteral("role"), QStringLiteral("parent")}}};
+        for (int index = 0; index < childCount; ++index) {
+            relations.push_back(
+                QVariantMap{{QStringLiteral("ssa"), QStringLiteral("C%1").arg(index)},
+                            {QStringLiteral("role"), QStringLiteral("child")}});
+        }
+        return relations;
+    }
+
     class PresentationSmokeTest final : public QObject {
         Q_OBJECT
 
       private slots:
+        // The details window opens near 885 px wide with a 226 px tall graph panel.
+        void derivadas_graph_uses_the_horizontal_layout_when_it_fits_the_viewport() {
+            ssa::presentation::DerivadasGraphModel model;
+            model.setViewportSize(850, 226);
+            model.buildFromRelations(QStringLiteral("T"), derivadasRelations(2));
+
+            QCOMPARE(model.orientation(), QStringLiteral("horizontal"));
+            QVERIFY(model.graphWidth() <= 850);
+            QVERIFY(model.graphHeight() <= 226);
+        }
+
+        void derivadas_graph_keeps_the_vertical_layout_when_the_horizontal_one_overflows() {
+            ssa::presentation::DerivadasGraphModel model;
+            model.buildFromRelations(QStringLiteral("T"), derivadasRelations(5));
+            QSignalSpy changed(&model, &ssa::presentation::DerivadasGraphModel::graphChanged);
+
+            model.setViewportSize(850, 226);
+            QCOMPARE(model.orientation(), QStringLiteral("vertical"));
+            QCOMPARE(changed.count(), 1);
+
+            // Above the width threshold the old rule still picks horizontal, even overflowing.
+            model.setViewportSize(950, 100);
+            QCOMPARE(model.orientation(), QStringLiteral("horizontal"));
+            QVERIFY(model.graphHeight() > 100);
+            QCOMPARE(changed.count(), 2);
+        }
+
+        void derivadas_graph_reevaluates_the_layout_when_the_relations_change() {
+            ssa::presentation::DerivadasGraphModel model;
+            model.setViewportSize(850, 226);
+
+            model.buildFromRelations(QStringLiteral("T"), derivadasRelations(5));
+            QCOMPARE(model.orientation(), QStringLiteral("vertical"));
+            model.buildFromRelations(QStringLiteral("T"), derivadasRelations(2));
+            QCOMPARE(model.orientation(), QStringLiteral("horizontal"));
+            model.buildFromRelations(QStringLiteral("T"), derivadasRelations(5));
+            QCOMPARE(model.orientation(), QStringLiteral("vertical"));
+        }
+
         void timeline_tab_lists_situations_and_every_state_of_an_event() {
             ssa::presentation::SsaTimelineViewModel model(std::make_shared<FakeTimelinePort>());
 
