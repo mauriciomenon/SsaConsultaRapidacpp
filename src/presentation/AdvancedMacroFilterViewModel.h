@@ -83,6 +83,8 @@ namespace ssa::presentation {
             bool completed{false};
         };
 
+        [[nodiscard]] static QString statusKey();
+        [[nodiscard]] bool baixarPresetActive() const;
         void applyBaixarPreset();
         void buildExecutadasReport(const QString& value, bool graphOnly = false);
         void finishExecutadasReport(std::uint64_t operationId);

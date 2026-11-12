@@ -1,6 +1,7 @@
 #include "presentation/AdvancedMacroFilterViewModel.h"
 
 #include "domain/ColumnCatalog.h"
+#include "domain/SsaDerivationMode.h"
 #include "domain/SsaTypes.h"
 #include "presentation/AsyncOperationErrorLog.h"
 
@@ -178,6 +179,13 @@ namespace ssa::presentation {
             stopReportOperations();
             latestReportOperationId_ = 0;
             clearReport();
+            // Clearing the macro removes what Baixar wrote, like the "x" of the other cards.
+            if (baixarPresetActive()) {
+                advancedState_.removeTextFilter(statusKey());
+                advancedState_.setDerivationMode(QString::fromUtf8(
+                    domain::derivationModeKey(domain::DerivationFilterMode::All)));
+                emit filterStateChanged();
+            }
             emit reportChanged();
         }
     }
@@ -219,14 +227,34 @@ namespace ssa::presentation {
         stopReportOperations();
     }
 
-    void AdvancedMacroFilterViewModel::refreshFromState() {}
+    // Baixar is the only macro that stays selected; it is read back from the filters, so clear,
+    // undo, saved filters and preferences move the combo with them.
+    void AdvancedMacroFilterViewModel::refreshFromState() {
+        const auto derived = baixarPresetActive() ? QString::fromLatin1(kBaixar) : QString{};
+        if (selectedMacro_ == derived) {
+            return;
+        }
+        selectedMacro_ = derived;
+        emit changed();
+    }
+
+    QString AdvancedMacroFilterViewModel::statusKey() {
+        return QString::fromUtf8(domain::ColumnCatalog::statusColumnKey());
+    }
+
+    bool AdvancedMacroFilterViewModel::baixarPresetActive() const {
+        return advancedState_.textFilter(statusKey()) ==
+                   QString::fromUtf8(domain::ColumnCatalog::downloadableStatusFilterExpression()) &&
+               advancedState_.derivationMode() == QString::fromUtf8(domain::derivationModeKey(
+                                                      domain::DerivationFilterMode::ClosedDerived));
+    }
 
     void AdvancedMacroFilterViewModel::applyBaixarPreset() {
         advancedState_.setTextFilter(
-            QString::fromStdString(std::string{domain::ColumnCatalog::statusColumnKey()}),
-            QString::fromStdString(
-                std::string{domain::ColumnCatalog::downloadableStatusFilterExpression()}));
-        advancedState_.setDerivationMode(QStringLiteral("closed"));
+            statusKey(),
+            QString::fromUtf8(domain::ColumnCatalog::downloadableStatusFilterExpression()));
+        advancedState_.setDerivationMode(QString::fromUtf8(
+            domain::derivationModeKey(domain::DerivationFilterMode::ClosedDerived)));
     }
 
     void AdvancedMacroFilterViewModel::buildExecutadasReport(const QString& value,

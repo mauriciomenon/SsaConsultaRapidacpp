@@ -37,6 +37,14 @@ FilterCard {
         return 0;
     }
 
+    function selectedLabel() {
+        for (var index = 0; index < root.macro.options.length; ++index) {
+            if (root.macro.options[index].value === root.macro.selectedMacro)
+                return root.macro.options[index].label;
+        }
+        return root.macro.selectedMacro;
+    }
+
     function openGraph() {
         if (root.reportRowCount > 0)
             executadasReportWindow.show();
@@ -115,7 +123,8 @@ FilterCard {
                 valueRole: "value"
                 model: root.macro.options
                 currentIndex: root.macroIndex()
-                displayText: root.macro.selectedMacro.length > 0 ? root.macro.selectedMacro : "Macro"
+                objectName: "macroSelector"
+                displayText: root.macro.selectedMacro.length > 0 ? root.selectedLabel() : "Macro"
                 onActivated: {
                     const selectedValue = currentValue;
                     root.macro.selectedMacro = selectedValue;
