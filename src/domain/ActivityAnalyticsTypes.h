@@ -85,6 +85,9 @@ namespace ssa::domain {
         Warning,
         Overdue,
         NotApplicableOrUnknown,
+        // Owner 2026-11-12: no deadline date, but SAM says "Dentro do Prazo"/"In Time". A best
+        // effort kept apart from OnTime, which comes from the date.
+        OnTimeByStatus,
     };
 
     struct AnalyticsRequest final {

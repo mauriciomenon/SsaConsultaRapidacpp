@@ -174,6 +174,12 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Analises, pendentes por prazo: o numero de dias ate o prazo vem de "Data Limite" (antes lia uma
+  coluna que nunca e preenchida e ficava sempre vazio, entao "No prazo" e "Alerta" nunca
+  apareciam). Sem data, "Dentro do Prazo"/"In Time" entra numa serie propria "No prazo (sem
+  data)"; "Exceed Time" conta como fora do prazo e "Nao Aplica" (com ou sem acento) como nao se
+  aplica. Com data, a data vale mais que o texto. A semana atual e recalculada na proxima
+  captura; semanas passadas mantem o que foi gravado.
 - Filtros avancados: o botao "Campos..." foi para o canto direito do cabecalho, com a mesma
   altura das abas "Por coluna" e "Avancados"; quando o texto nao cabe com folga (ex. janela de
   1180 px) ele vira um icone com a mesma dica. As abas encolhem ate o tamanho natural antes de o

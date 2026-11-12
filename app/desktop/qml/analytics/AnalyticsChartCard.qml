@@ -24,6 +24,7 @@ AnalyticsChart {
             "registered_before_period": qsTr("Cadastradas anteriormente"),
             "registration_unknown": qsTr("Cadastro sem data conhecida"),
             "on_time": qsTr("No prazo"),
+            "on_time_status": qsTr("No prazo (sem data)"),
             "warning": qsTr("Alerta"),
             "overdue": qsTr("Fora do prazo")
         };
@@ -36,6 +37,7 @@ AnalyticsChart {
             "registered_before_period": "#d95f5f",
             "registration_unknown": "#9aa0a6",
             "on_time": "#2e7d32",
+            "on_time_status": "#81c784",
             "warning": "#f9a825",
             "overdue": "#c62828"
         };

@@ -52,7 +52,7 @@ namespace {
                     "numero_ssa TEXT, situacao TEXT, setor_emissor TEXT, setor_executor TEXT, "
                     "semana_cadastro INTEGER, semana_programada INTEGER, semana_executada INTEGER, "
                     "solicitante TEXT, responsavel_programacao TEXT, responsavel_execucao TEXT, "
-                    "prazo_limite TEXT, status_execucao_prazo TEXT)");
+                    "data_limite TEXT, status_execucao_prazo TEXT)");
             execute(db, "INSERT INTO ssa_table VALUES"
                         "('001','SPG','EEE-OPS','AAA-MECH',202552,202553,202601,'Req A','Plan A',"
                         "'Exec A','2026-02-02','Dentro do Prazo'),"
@@ -367,6 +367,36 @@ TEST_CASE("analytics sqlite port classifies deadline quality explicitly") {
     CHECK(countFor(DeadlineClass::Overdue) == 1);
     CHECK(countFor(DeadlineClass::NotApplicableOrUnknown) == 1);
     CHECK(result.excludedForDataQuality == 1);
+}
+
+TEST_CASE("analytics sqlite port reads deadline state text when the SSA has no deadline date") {
+    // Owner 2026-11-12: without data_limite the SAM text is a best effort, in its own class.
+    AnalyticsFixture fixture;
+    fixture.executeSql("UPDATE ssa_table SET data_limite=NULL, status_execucao_prazo='In Time' "
+                       "WHERE numero_ssa='001';"
+                       "UPDATE ssa_table SET data_limite=NULL, status_execucao_prazo='Exceed Time' "
+                       "WHERE numero_ssa='002';"
+                       "UPDATE ssa_table SET status_execucao_prazo='N' || char(227) || 'o Aplica' "
+                       "WHERE numero_ssa='005';");
+    fixture.capture(202605, "2026-01-29", "r1");
+    const ssa::infra::sqlite::SqliteSsaAnalyticsPort port(fixture.dbPath());
+    auto request = requestFor(AnalyticsMetric::PendingDeadline);
+    request.period = {{2026, 5}, {2026, 5}};
+
+    const auto result = port.series(request);
+
+    const auto countFor = [&result](const DeadlineClass value) {
+        return std::accumulate(
+            result.points.begin(), result.points.end(), std::int64_t{0},
+            [value](const std::int64_t sum, const ssa::domain::AnalyticsPoint& point) {
+                return sum + (point.deadlineClass == value ? point.count : 0);
+            });
+    };
+    CHECK(countFor(DeadlineClass::OnTimeByStatus) == 1);
+    CHECK(countFor(DeadlineClass::OnTime) == 0);
+    CHECK(countFor(DeadlineClass::Overdue) == 1);
+    CHECK(countFor(DeadlineClass::NotApplicableOrUnknown) == 2);
+    CHECK(result.excludedForDataQuality == 2);
 }
 
 TEST_CASE("analytics sqlite port excludes an invalid ISO week 53 event") {

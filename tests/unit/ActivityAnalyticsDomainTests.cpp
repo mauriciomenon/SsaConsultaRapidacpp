@@ -89,6 +89,25 @@ TEST_CASE("activity analytics classifies pending deadlines") {
     CHECK(ssa::domain::classifyDeadline("", 20, 14) == DeadlineClass::OnTime);
     CHECK(ssa::domain::classifyDeadline("Nao Se Aplica", 5, 14) ==
           DeadlineClass::NotApplicableOrUnknown);
+    // Owner 2026-11-12 changed this assertion: without a date the SAM text is a best effort,
+    // kept apart from the date-based OnTime.
     CHECK(ssa::domain::classifyDeadline("Dentro do Prazo", std::nullopt, 14) ==
+          DeadlineClass::OnTimeByStatus);
+}
+
+TEST_CASE("activity analytics reads the deadline state in English and with the accent") {
+    using ssa::domain::DeadlineClass;
+
+    CHECK(ssa::domain::classifyDeadline("In Time", std::nullopt, 14) ==
+          DeadlineClass::OnTimeByStatus);
+    CHECK(ssa::domain::classifyDeadline(" in time ", 30, 14) == DeadlineClass::OnTime);
+    CHECK(ssa::domain::classifyDeadline("Exceed Time", std::nullopt, 14) == DeadlineClass::Overdue);
+    CHECK(ssa::domain::classifyDeadline("N\xC3\xA3o Aplica", 5, 14) ==
+          DeadlineClass::NotApplicableOrUnknown);
+    CHECK(ssa::domain::classifyDeadline("Nao Aplica", std::nullopt, 14) ==
+          DeadlineClass::NotApplicableOrUnknown);
+    // The date still wins over a stale "Dentro do Prazo".
+    CHECK(ssa::domain::classifyDeadline("Dentro do Prazo", -3, 14) == DeadlineClass::Overdue);
+    CHECK(ssa::domain::classifyDeadline("", std::nullopt, 14) ==
           DeadlineClass::NotApplicableOrUnknown);
 }
