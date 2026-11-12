@@ -3,6 +3,7 @@
 #include "DesktopSmokeObjectNames.h"
 
 #include "application/ActivityAnalyticsService.h"
+#include "domain/ColumnCatalog.h"
 #include "ports/IActivityAnalyticsPort.h"
 #include "presentation/MainViewModel.h"
 #include "presentation/RecentLogModel.h"
@@ -359,6 +360,87 @@ namespace {
             QCOMPARE(helpMenu->property("title").toString(), QStringLiteral("Ajuda"));
             QVERIFY(menuHolds(*maintenanceMenu, *logHistory));
             QVERIFY(!menuHolds(*helpMenu, *logHistory));
+        }
+
+        void saved_details_field_order_reaches_the_panel_the_window_and_the_settings() {
+            using ssa::presentation::DetailsFieldsModel;
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            ssa::ports::UserPreferencesSnapshot initial;
+            initial.detailsFieldOrder = {"descricao_ssa", "situacao", "numero_ssa"};
+            auto preferences =
+                std::make_shared<ssa::tests::presentation_smoke::FakePreferences>(initial);
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            SourceQmlUrlInterceptor sourceInterceptor;
+            QQmlEngine engine;
+            engine.addUrlInterceptor(&sourceInterceptor);
+            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
+            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
+                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
+            QVariantMap initialProperties;
+            initialProperties.insert(QStringLiteral("mainViewModel"),
+                                     QVariant::fromValue<QObject*>(&viewModel));
+            const auto mainWindow =
+                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
+            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
+            auto* window = qobject_cast<QQuickWindow*>(mainWindow.get());
+            QVERIFY(window != nullptr);
+            window->resize(1180, 760);
+            window->show();
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.browse()->totalRows(), 1, 1000);
+            const auto firstKey = [](DetailsFieldsModel* fields) {
+                return fields->data(fields->index(0, 0), DetailsFieldsModel::KeyRole).toString();
+            };
+
+            // Details panel of the main window: the selected row follows the saved order.
+            auto* panelFields = viewModel.browse()->details()->fields();
+            QTRY_COMPARE_WITH_TIMEOUT(panelFields->rowCount(), 3, 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(firstKey(panelFields), QStringLiteral("descricao_ssa"), 1000);
+
+            // Details window (double click): same saved order.
+            QVERIFY(QMetaObject::invokeMethod(mainWindow.get(), "openDetailsWindow"));
+            auto* detailsWindow = waitForVisibleWindow(QStringLiteral("Detalhes da SSA"));
+            QVERIFY(detailsWindow != nullptr);
+            auto* windowDetails = qobject_cast<ssa::presentation::DetailsViewModel*>(
+                detailsWindow->property("detailsViewModel").value<QObject*>());
+            QVERIFY(windowDetails != nullptr);
+            auto* windowFields = windowDetails->fields();
+            QVERIFY(windowFields != panelFields);
+            QTRY_COMPARE_WITH_TIMEOUT(windowFields->fieldOrder().value(0),
+                                      QStringLiteral("descricao_ssa"), 1000);
+            windowDetails->setRecord(ssa::domain::SsaRecord{
+                {{"numero_ssa", "202500009"}, {"situacao", "APV"}, {"descricao_ssa", "Janela"}}});
+            QCOMPARE(firstKey(windowFields), QStringLiteral("descricao_ssa"));
+
+            // Settings: the dialog lists every field and a change reaches both views at once.
+            auto* orderDialog =
+                mainWindow->findChild<QObject*>(QStringLiteral("detailsFieldOrderDialog"));
+            QVERIFY(orderDialog != nullptr);
+            QVERIFY(QMetaObject::invokeMethod(orderDialog, "open"));
+            QTRY_VERIFY_WITH_TIMEOUT(orderDialog->property("visible").toBool(), 1000);
+            auto* orderList =
+                orderDialog->findChild<QObject*>(QStringLiteral("detailsFieldOrderList"));
+            QVERIFY(orderList != nullptr);
+            auto* order = viewModel.ui()->detailsFieldOrder();
+            QCOMPARE(orderList->property("count").toInt(), order->rowCount());
+            viewModel.ui()->moveDetailsField(1, 0);
+            QTRY_COMPARE_WITH_TIMEOUT(firstKey(panelFields), QStringLiteral("situacao"), 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(firstKey(windowFields), QStringLiteral("situacao"), 1000);
+
+            // "Restaurar padrao" brings back the order the views always had, and saves it.
+            auto* resetButton =
+                orderDialog->findChild<QObject*>(QStringLiteral("detailsFieldOrderResetButton"));
+            QVERIFY(resetButton != nullptr);
+            QVERIFY(QMetaObject::invokeMethod(resetButton, "clicked"));
+            const auto defaults = ssa::domain::ColumnCatalog::defaultDetailsFieldKeys();
+            QCOMPARE(order->order(), defaults);
+            QTRY_COMPARE_WITH_TIMEOUT(firstKey(panelFields), QStringLiteral("numero_ssa"), 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(firstKey(windowFields), QStringLiteral("numero_ssa"), 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().detailsFieldOrder, defaults, 2000);
+            QVERIFY(QMetaObject::invokeMethod(orderDialog, "close"));
+            detailsWindow->close();
         }
 
         void column_name_filter_belongs_to_each_column_editor() {

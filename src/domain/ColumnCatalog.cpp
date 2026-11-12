@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace ssa::domain {
@@ -77,6 +78,37 @@ namespace ssa::domain {
             "semana_programada",
             "semana_executada",
             "descricao_execucao",
+        }};
+        constexpr std::array<std::string_view, 29> kDefaultDetailsFieldKeys{{
+            "numero_ssa",
+            "situacao",
+            "localizacao_codigo",
+            "setor_emissor",
+            "setor_executor",
+            "qtd_derivadas",
+            "derivada_de",
+            "data_cadastro",
+            "semana_cadastro",
+            "descricao_ssa",
+            "grau_prioridade_emissao",
+            "grau_prioridade_planejamento",
+            "solicitante",
+            "responsavel_programacao",
+            "responsavel_execucao",
+            "descricao_localizacao",
+            "equipamento",
+            "servico_origem",
+            "sistema_origem",
+            "arquivo_origem",
+            "execucao_simples",
+            "semana_programada",
+            "semana_executada",
+            "status_execucao_prazo",
+            "num_reprogramacoes",
+            "total_de_reprogramacoes",
+            "execucao_parcial",
+            "justificativa",
+            "parciais",
         }};
         constexpr std::array<std::string_view, 11> kAdvancedFilterKeys{{
             "setor_emissor",
@@ -267,6 +299,31 @@ namespace ssa::domain {
             throw std::invalid_argument("unknown column: " + *invalidKey);
         }
         return keys;
+    }
+
+    std::vector<std::string> ColumnCatalog::defaultDetailsFieldKeys() {
+        return normalizedDetailsFieldKeys({});
+    }
+
+    std::vector<std::string>
+    ColumnCatalog::normalizedDetailsFieldKeys(std::vector<std::string> keys) {
+        std::vector<std::string> result;
+        result.reserve(keys.size() + kDefaultDetailsFieldKeys.size());
+        const auto appendOnce = [&result](std::string key) {
+            if (std::ranges::find(result, key) == result.end()) {
+                result.push_back(std::move(key));
+            }
+        };
+        for (auto& key : keys) {
+            // The row id and valores_originais are never shown as details fields.
+            if (key != "id" && key != kOriginalValuesColumn.key && contains(key)) {
+                appendOnce(std::move(key));
+            }
+        }
+        for (const auto key : kDefaultDetailsFieldKeys) {
+            appendOnce(std::string{key});
+        }
+        return result;
     }
 
     std::vector<std::string> ColumnCatalog::generalSearchKeys() {

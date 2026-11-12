@@ -13,6 +13,8 @@ ApplicationWindow {
     objectName: DesktopSmokeObjectNames.detailsWindow
     property var detailsViewModel: null
     property string graphStatusMessage: ""
+    // Field keys in display order (user preference); null keeps the model default.
+    property var fieldOrder: null
     signal copyTextRequested(string text)
     title: detailsViewModel && detailsViewModel.selectedSsaNumber.length > 0 ? "Detalhes da SSA " + detailsViewModel.selectedSsaNumber : "Detalhes da SSA"
     width: Theme.clampedWindowDimension(Screen.desktopAvailableWidth, Theme.detailsWindowPreferredWidth, Theme.detailsWindowMinWidth)
@@ -26,6 +28,14 @@ ApplicationWindow {
     palette.toolTipBase: Theme.panelRaised
     palette.toolTipText: Theme.text
     onClosing: root.destroy()
+
+    Binding {
+        target: root.detailsViewModel ? root.detailsViewModel.fields : null
+        property: "fieldOrder"
+        value: root.fieldOrder
+        when: root.detailsViewModel !== null && root.fieldOrder !== null
+        restoreMode: Binding.RestoreNone
+    }
 
     function currentSsaNumber() {
         return root.detailsViewModel ? root.detailsViewModel.selectedSsaNumber : "";

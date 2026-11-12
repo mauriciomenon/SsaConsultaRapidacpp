@@ -3,6 +3,7 @@
 
 #include "application/ActivityAnalyticsService.h"
 #include "application/SsaWorkflowService.h"
+#include "domain/ColumnCatalog.h"
 #include "domain/SsaTypes.h"
 #include "ports/IActivityAnalyticsPort.h"
 #include "presentation/AdvancedDerivationFilterViewModel.h"
@@ -747,6 +748,93 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(preferences->saveCount(), 1, 1000);
             QCOMPARE(model.ui()->theme(), QString("tokyo-night"));
             QCOMPARE(QString::fromStdString(preferences->snapshot().theme), QString("tokyo-night"));
+        }
+
+        void details_fields_follow_the_field_order_given() {
+            const auto keys = [](ssa::presentation::DetailsFieldsModel* fields) {
+                QStringList result;
+                for (int row = 0; row < fields->rowCount(); ++row) {
+                    result.push_back(fields
+                                         ->data(fields->index(row, 0),
+                                                ssa::presentation::DetailsFieldsModel::KeyRole)
+                                         .toString());
+                }
+                return result;
+            };
+            ssa::presentation::DetailsViewModel details;
+            auto* fields = details.fields();
+            // anomalia and destino have no default position: record order, after the others.
+            details.setRecord(ssa::domain::SsaRecord{{{"anomalia", "A1"},
+                                                      {"destino", "D1"},
+                                                      {"numero_ssa", "202500003"},
+                                                      {"situacao", "APV"},
+                                                      {"solicitante", "CARLOS ORTIZ"}}});
+            const QStringList defaultRows{"numero_ssa", "situacao", "solicitante", "anomalia",
+                                          "destino"};
+            QCOMPARE(keys(fields), defaultRows);
+
+            // A new order is applied to the record already on screen.
+            fields->setFieldOrder({"destino", "solicitante", "numero_ssa", "situacao"});
+            const QStringList customRows{"destino", "solicitante", "numero_ssa", "situacao",
+                                         "anomalia"};
+            QCOMPARE(keys(fields), customRows);
+            details.setRecord(ssa::domain::SsaRecord{
+                {{"destino", "D2"}, {"numero_ssa", "202500004"}, {"situacao", "APG"}}});
+            const QStringList nextRecordRows{"destino", "numero_ssa", "situacao"};
+            QCOMPARE(keys(fields), nextRecordRows);
+        }
+
+        void details_field_order_setting_is_saved_and_restored() {
+            auto repository = std::make_shared<FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<FakeCommands>();
+            auto preferences = std::make_shared<FakePreferences>();
+            const auto defaults = ssa::domain::ColumnCatalog::defaultDetailsFieldKeys();
+            const auto defaultCount = static_cast<int>(defaults.size());
+            std::vector<std::string> edited;
+            {
+                ssa::presentation::MainViewModel model(service, commands, preferences);
+                auto* order = model.ui()->detailsFieldOrder();
+                QCOMPARE(order->order(), defaults);
+                QCOMPARE(order->orderedCount(), defaultCount);
+                // The other display columns are listed after the ordered ones, not ordered.
+                QVERIFY(order->rowCount() > defaultCount);
+                QVERIFY(!order
+                             ->data(order->index(defaultCount, 0),
+                                    ssa::presentation::DetailsFieldOrderModel::OrderedRole)
+                             .toBool());
+                QCOMPARE(order
+                             ->data(order->index(0, 0),
+                                    ssa::presentation::DetailsFieldOrderModel::LabelRole)
+                             .toString(),
+                         QString("No SSA"));
+
+                // Rejected moves change nothing and save nothing.
+                model.ui()->moveDetailsField(0, defaultCount);
+                model.ui()->moveDetailsField(-1, 0);
+                model.ui()->includeDetailsField(0);
+                QCOMPARE(order->order(), defaults);
+                QTest::qWait(400);
+                QCOMPARE(preferences->saveCount(), 0);
+
+                model.ui()->moveDetailsField(1, 0);
+                model.ui()->includeDetailsField(order->rowCount() - 1);
+                edited = order->order();
+                QCOMPARE(order->orderedCount(), defaultCount + 1);
+                QCOMPARE(edited.at(0), std::string("situacao"));
+                QCOMPARE(edited.at(1), std::string("numero_ssa"));
+                QVERIFY(std::ranges::find(defaults, edited.back()) == defaults.end());
+                QTRY_COMPARE_WITH_TIMEOUT(preferences->saveCount(), 1, 1000);
+                QCOMPARE(preferences->snapshot().detailsFieldOrder, edited);
+            }
+
+            ssa::presentation::MainViewModel restored(service, commands, preferences);
+            QCOMPARE(restored.ui()->detailsFieldOrder()->order(), edited);
+            const auto savesBeforeReset = preferences->saveCount();
+            restored.ui()->resetDetailsFieldOrder();
+            QCOMPARE(restored.ui()->detailsFieldOrder()->order(), defaults);
+            QTRY_VERIFY_WITH_TIMEOUT(preferences->saveCount() > savesBeforeReset, 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().detailsFieldOrder, defaults, 1000);
         }
 
         void saved_filter_apply_matches_name_case_insensitively() {

@@ -13,6 +13,10 @@ Current fields:
 - `density`: `compact`, `normal`, or `comfortable`.
 - `details_visible`: boolean controlling the right details panel.
 - `details_panel_width`: integer from 320 to 1200.
+- `details_field_order`: optional ordered list of column keys (added 2026-11-11, no schema
+  version change). Order of the SSA fields in the details panel and in the details window; one
+  list for both views, because both show the same field set. A field outside the list is shown
+  after the listed ones, in record order.
 - `sort_column_key`: column key used by the current table sort.
 - `sort_ascending`: boolean direction for the current table sort.
 - `visible_columns`: ordered list of column keys.
@@ -82,6 +86,11 @@ Current fields:
 - Empty `visible_columns` is treated as invalid and falls back to defaults because the table
   requires at least one visible column.
 - Future migrations require an ADR.
+- `details_field_order` is reconciled against `ColumnCatalog` on load and on save: unknown keys,
+  `id`, `valores_originais`, repeated keys and non-string entries are dropped; the default
+  fields (`ColumnCatalog::defaultDetailsFieldKeys`) missing from the saved list are appended in
+  default order. A missing key or a value that is not a list means the default order and never
+  invalidates the file. Older builds ignore the key.
 - `reprogramming_equals` is accepted only while reading legacy schema 12 documents. When
   `reprogramming_values` is empty, its value is migrated to that field. Values take priority over
   the legacy field and `only_reprogrammed`; new documents never write `reprogramming_equals`.
