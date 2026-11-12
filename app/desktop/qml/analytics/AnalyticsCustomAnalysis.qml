@@ -30,6 +30,7 @@ Item {
     property var selectedPeople: []
     property string divisionSearchText: ""
     property string sectorSearchText: ""
+    property string stateFilterText: ""
     property bool initialDimensionsRequested: false
     property bool metricInitialized: false
     property bool quickPresetWaitingForDimensions: false
@@ -44,6 +45,8 @@ Item {
     readonly property bool usesSectorSelection: breakdownIndex === 1 || breakdownIndex === 3
     readonly property bool usesPeopleSelection: requiresExplicitPeople
     readonly property bool requiresWarning: metricIndex === 8
+    // Only Cadastradas, Executadas and Emitidas read the SSA rows, where the state is.
+    readonly property bool supportsStateFilter: metricIndex === 0 || metricIndex === 1 || metricIndex === 7
     readonly property bool hasWarning: warningValue() !== undefined
     readonly property bool canAnalyze: !analyticsViewModel.loading && (!requiresExplicitPeople || selectedPeople.length > 0) && (!requiresWarning || hasWarning)
     readonly property real compactControlScale: root.width < 900 ? 0.92 : 1.0
@@ -154,6 +157,9 @@ Item {
         const warning = root.warningValue();
         if (warning !== undefined)
             selection.warningWindowDays = warning;
+        const states = root.supportsStateFilter ? root.stateFilterText.toUpperCase().split(/[\s,;]+/).filter(code => code.length > 0) : [];
+        if (states.length > 0)
+            selection.states = states;
         return selection;
     }
 
@@ -750,6 +756,8 @@ Item {
                     }
 
                     GridLayout {
+                        id: customOptionsGrid
+
                         Layout.fillWidth: true
                         columns: width >= 1040 ? 8 : 4
                         columnSpacing: Theme.gap
@@ -874,6 +882,24 @@ Item {
                             Layout.fillWidth: true
                             model: [qsTr("Ordem padrao"), qsTr("Setor alfabetico")]
                             onActivated: root.invalidateCustomChart()
+                        }
+                        Label {
+                            text: qsTr("Situacao atual")
+                            color: Theme.text
+                        }
+                        AppTextField {
+                            objectName: "analyticsStateFilter"
+                            // The wide grid leaves the rest of this row empty: the hint needs it.
+                            Layout.columnSpan: customOptionsGrid.columns === 8 ? 3 : 1
+                            Layout.fillWidth: true
+                            enabled: root.supportsStateFilter
+                            placeholderText: root.supportsStateFilter ? qsTr("Todas (ex.: ADM, AAD)") : qsTr("Indisponivel nesta metrica")
+                            text: root.stateFilterText
+                            Accessible.name: qsTr("Situacao atual das SSAs da analise customizada, codigos separados por virgula")
+                            onTextEdited: {
+                                root.stateFilterText = text;
+                                root.invalidateCustomChart();
+                            }
                         }
                     }
 

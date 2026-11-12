@@ -53,6 +53,30 @@ TEST_CASE("activity analytics year-to-date uses ISO reference month at year boun
     CHECK(selection->last == IsoWeek{2025, 1});
 }
 
+TEST_CASE("activity analytics accepts a state filter only for event metrics") {
+    using ssa::domain::AnalyticsMetric;
+
+    AnalyticsRequest request;
+    request.period = {{2026, 1}, {2026, 9}};
+    request.warningWindowDays = 7;
+    request.states = {"ADM"};
+    for (const auto metric :
+         {AnalyticsMetric::Registered, AnalyticsMetric::Executed, AnalyticsMetric::Issued}) {
+        request.metric = metric;
+        CHECK_FALSE(ssa::domain::validateAnalyticsRequest(request).has_value());
+    }
+    for (const auto metric :
+         {AnalyticsMetric::PartialAttention, AnalyticsMetric::Spg, AnalyticsMetric::Apg,
+          AnalyticsMetric::Apl, AnalyticsMetric::Pending, AnalyticsMetric::PendingDeadline}) {
+        request.metric = metric;
+        CHECK(ssa::domain::validateAnalyticsRequest(request) ==
+              "state filter is supported only for registered, executed and issued analytics");
+        request.states.clear();
+        CHECK_FALSE(ssa::domain::validateAnalyticsRequest(request).has_value());
+        request.states = {"ADM"};
+    }
+}
+
 TEST_CASE("activity analytics classifies pending deadlines") {
     using ssa::domain::DeadlineClass;
 

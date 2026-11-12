@@ -444,6 +444,11 @@ namespace ssa::domain {
         if (usesPeople(request.breakdown) && request.people.empty()) {
             return "person breakdown requires an explicit selection";
         }
+        if (!request.states.empty() && request.metric != AnalyticsMetric::Registered &&
+            request.metric != AnalyticsMetric::Executed &&
+            request.metric != AnalyticsMetric::Issued) {
+            return "state filter is supported only for registered, executed and issued analytics";
+        }
         return std::nullopt;
     }
 

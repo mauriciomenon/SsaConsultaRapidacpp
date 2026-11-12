@@ -978,6 +978,17 @@ not automatically a defect. QML clears selections that do not apply to the chose
 The remaining gap is an integration test proving behavior for a deliberately mismatched direct
 request.
 
+### 9.6 Current state filter (added 2026-11-12, control list item 8)
+
+`AnalyticsRequest.states` (custom analysis field "Situacao atual", codes separated by comma, space
+or semicolon) restricts an event metric (Registered, Executed, Issued) to SSAs whose `situacao` is
+one of the codes today, compared without case and trimmed. The period keeps the meaning of the
+metric: Registered plus ADM counts the SSAs registered in the period that are in ADM now, per
+division, sector or person, for the chosen areas. The database keeps only the current state, so
+there is no state history. Stock metrics (SPG, APG, APL, Pending, Pending deadline, Partial
+attention) refuse the filter: their weekly snapshots do not store the state. The dimension lists
+are not narrowed by the state. An empty filter changes nothing.
+
 ## 10. Current activity analytics behavior
 
 ### 10.1 Metrics and cards

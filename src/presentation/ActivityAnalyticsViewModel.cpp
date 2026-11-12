@@ -374,7 +374,8 @@ namespace ssa::presentation {
                     .divisions = selectionStrings(selection, QStringLiteral("divisions")),
                     .sectors = selectionStrings(selection, QStringLiteral("sectors")),
                     .people = selectionStrings(selection, QStringLiteral("people")),
-                    .warningWindowDays = warningWindow(selection)};
+                    .warningWindowDays = warningWindow(selection),
+                    .states = selectionStrings(selection, QStringLiteral("states"))};
         }
 
         QString exceptionMessage(const std::exception_ptr& error) {
@@ -451,10 +452,14 @@ namespace ssa::presentation {
             const auto periodText = firstWeek == lastWeek
                                         ? firstWeek
                                         : QStringLiteral("de %1 a %2").arg(firstWeek, lastWeek);
-            return QStringLiteral("%1 %2 em %3 (%4)")
-                .arg(metricTitleLabel(request.metric), periodText,
-                     breakdownTitleLabel(request.breakdown),
-                     personRoleTitleLabel(request.personRole));
+            const auto title = QStringLiteral("%1 %2 em %3 (%4)")
+                                   .arg(metricTitleLabel(request.metric), periodText,
+                                        breakdownTitleLabel(request.breakdown),
+                                        personRoleTitleLabel(request.personRole));
+            return request.states.empty()
+                       ? title
+                       : title + QStringLiteral(" - situacao atual: ") +
+                             stringList(request.states).join(QStringLiteral(", "));
         }
 
         std::string sectorSortKey(const std::string& category, const domain::Breakdown breakdown) {
