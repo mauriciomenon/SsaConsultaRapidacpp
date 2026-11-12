@@ -478,3 +478,17 @@ Tudo isto, mais as secoes B e D e o RECOVERY_BACKLOG.md, deve sobreviver ao merg
   Limite" - o C++ grava em `prazo_limite` (data) e tambem como texto em `status_execucao_prazo`
   (`SsaSpreadsheetHeaderCatalog.cpp:120`, `SsaSpreadsheetMapper.cpp:684-686, 847-850`); o
   Python grava so em `prazo_limite`. Nao ocorre nas 1854 planilhas. Decisao do dono qual vale.
+  CORRECAO 2026-11-12 manha (frase acima errada; apontado pela sessao Python e conferido): o C++
+  NAO grava em `prazo_limite`. `SsaSpreadsheetMapper.cpp:684-686` so poe a celula no mapa `raw`
+  (originais e avisos); a coluna vai para `status_execucao_prazo` como texto e o original fica em
+  `valores_originais.prazo_limite`. Nenhum cabecalho mapeia para `prazo_limite`: no banco
+  (copia, 102.397 SSAs) `prazo_limite` nao nulo = 0. O Python passou a fazer o mesmo (commit Python
+  678d5807, dono decidiu "igual ao C++"). Achado lateral, sem correcao: o deslocamento de prazo das
+  analises de estoque (`SqliteActivityAnalyticsProjection.cpp:256-261`) le `prazo_limite`, que nunca
+  vem preenchido, entao `deadline_offset_days` fica sempre NULL. Decisao do dono.
+- Teste de importacao com planilhas novas 2026-11-12 manha (copia do banco por `.backup`, apagada
+  depois): 4 planilhas de 11-11 (Executadas, Pendentes Geral, Reprogramacoes, Pendentes de
+  Aprovacao na Execucao), CLI dev Debug `--incremental-rescan`: 392 s, files=4 rows=21350
+  inserted=380 updated=1650 verified=19320 invalid_date=30 failed=0. Depois: `quick_check` ok,
+  `ssa_table` 102.017 -> 102.397 (380 novas, 0 sumiram), 482 mudaram de situacao (maior: SPG -> SEE
+  106), `ssa_source_files` 1484 -> 1488.
