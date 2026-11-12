@@ -64,6 +64,7 @@ Item {
 
         RowLayout {
             Layout.fillWidth: true
+            visible: root.rows.length > 0
 
             Label {
                 Layout.fillWidth: true
@@ -170,12 +171,11 @@ Item {
             }
         }
 
-        Label {
+        // Without rows only the message shows, at the top.
+        Item {
             Layout.fillWidth: true
-            text: "Cada data e a da primeira planilha diaria que mostrou a situacao; o tempo e entre essas planilhas, nao o horario exato do SAM."
-            color: Theme.mutedText
-            font.pixelSize: Theme.fontSizeMicro
-            wrapMode: Text.Wrap
+            Layout.fillHeight: true
+            visible: !flick.visible
         }
     }
 

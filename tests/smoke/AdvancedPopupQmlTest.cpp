@@ -433,6 +433,11 @@ namespace {
                                 "SsaConsultaRapida", 1, 0, "PagerQuickFilters") >= 0);
             QVERIFY(qmlRegisterType(QUrl::fromLocalFile(components.filePath("FilterTabButton.qml")),
                                     "SsaConsultaRapida", 1, 0, "FilterTabButton") >= 0);
+            QVERIFY(qmlRegisterType(QUrl::fromLocalFile(components.filePath("SsaTimelineView.qml")),
+                                    "SsaConsultaRapida", 1, 0, "SsaTimelineView") >= 0);
+            QVERIFY(qmlRegisterType(
+                        QUrl::fromLocalFile(components.filePath("SsaTransitionsDiagram.qml")),
+                        "SsaConsultaRapida", 1, 0, "SsaTransitionsDiagram") >= 0);
         }
 
         void combo_near_the_window_bottom_opens_upward() {
@@ -849,6 +854,85 @@ namespace {
             QVERIFY(remove != nullptr);
             QVERIFY(QMetaObject::invokeMethod(remove, "clicked"));
             QCOMPARE(bar->property("removedIndex").toInt(), 1);
+        }
+
+        void timeline_and_transitions_without_data_show_only_the_message_at_the_top() {
+            // Owner 2026-11-12: with no data nothing floats in the middle of the tab.
+            QQmlEngine engine;
+            QQmlComponent component(&engine);
+            component.setData(R"QML(
+                import QtQuick
+                import QtQuick.Layouts
+                import SsaConsultaRapida
+
+                Item {
+                    width: 600
+                    height: 400
+                    QtObject {
+                        id: emptyTimeline
+                        property var entries: []
+                        property var transitions: []
+                        property bool loading: false
+                        property string error: ""
+                        property string transitionsSvg: ""
+                        function load(number) {}
+                    }
+                    SsaTimelineView {
+                        objectName: "emptyTimeline"
+                        width: 600
+                        height: 400
+                        viewModel: emptyTimeline
+                    }
+                    SsaTransitionsDiagram {
+                        objectName: "emptyTransitions"
+                        width: 600
+                        height: 400
+                        viewModel: emptyTimeline
+                    }
+                }
+            )QML",
+                              QUrl(QStringLiteral("inmemory:/EmptyTimelineHarness.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            QQuickWindow window;
+            window.setGeometry(0, 0, 600, 400);
+            std::unique_ptr<QObject> harness(component.create());
+            QVERIFY2(harness != nullptr, qPrintable(component.errorString()));
+            qobject_cast<QQuickItem*>(harness.get())->setParentItem(window.contentItem());
+            window.show();
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+
+            const auto visibleItems = [](QQuickItem* root) {
+                QList<QQuickItem*> found;
+                QList<QQuickItem*> pending{root};
+                while (!pending.isEmpty()) {
+                    auto* item = pending.takeFirst();
+                    if (!item->isVisible()) {
+                        continue;
+                    }
+                    found.push_back(item);
+                    pending.append(item->childItems());
+                }
+                return found;
+            };
+            for (const auto* name : {"emptyTimeline", "emptyTransitions"}) {
+                auto* view = harness->findChild<QQuickItem*>(QString::fromLatin1(name));
+                QVERIFY(view != nullptr);
+                const auto shown = visibleItems(view);
+                const auto status = std::ranges::find_if(shown, [](QQuickItem* item) {
+                    return item->objectName() == QStringLiteral("timelineStatus") ||
+                           item->objectName() == QStringLiteral("transitionsStatus");
+                });
+                QVERIFY2(status != shown.end(), name);
+                QVERIFY2((*status)->mapToItem(view, QPointF{0, 0}).y() < 30, name);
+                // No button and no other text below the message.
+                for (auto* item : shown) {
+                    QVERIFY2(!item->inherits("QQuickAbstractButton"), name);
+                    if (item->inherits("QQuickText") && item != *status) {
+                        QVERIFY2(item->property("text").toString().isEmpty(), name);
+                    }
+                }
+            }
         }
 
         void macro_combo_shows_the_option_label_not_the_internal_key() {

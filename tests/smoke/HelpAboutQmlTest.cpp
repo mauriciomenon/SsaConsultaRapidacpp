@@ -561,6 +561,9 @@ namespace {
             QVERIFY(tabs->isVisible());
             QCOMPARE(tabs->property("count").toInt(), 3);
             QCOMPARE(tabs->property("currentIndex").toInt(), 0);
+            // Second review: the tabs belong to the SSA information, under the derivadas
+            // diagram (its pane is at least 210 px tall), not above it.
+            QVERIFY(tabs->mapToScene(QPointF{0, 0}).y() >= 210);
             QVERIFY(timeline->ssaNumber().isEmpty());
 
             // The Transicoes tab loads the window timeline and draws one row per change.
