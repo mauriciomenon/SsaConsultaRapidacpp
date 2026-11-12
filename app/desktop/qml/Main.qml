@@ -476,6 +476,7 @@ ApplicationWindow {
                         viewModel: root.activeBrowse.details
                         timelineViewModel: root.vm.timeline
                         density: root.vm.ui.density
+                        fieldOrder: root.vm.ui.detailsFieldOrder.orderedKeys
                         onGraphWindowRequested: root.openDetailsWindow()
                         onLoadRelationRequested: relationIndex => root.activeBrowse.details.requestLoadRelationAt(relationIndex)
                     }
@@ -709,6 +710,7 @@ ApplicationWindow {
         id: detailsWindowComponent
 
         SsaDetailsWindow {
+            fieldOrder: root.vm.ui.detailsFieldOrder.orderedKeys
             onCopyTextRequested: text => root.vm.copyTextToClipboard(text)
         }
     }

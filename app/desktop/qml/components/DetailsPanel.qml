@@ -11,6 +11,8 @@ Rectangle {
     // P102: when given, a "Linha do tempo" tab sits beside the fields.
     property var timelineViewModel: null
     property string density: "normal"
+    // Field keys in display order (user preference); null keeps the model default.
+    property var fieldOrder: null
     readonly property int labelTextSize: Theme.densityValue(root.density, 12, 13, 14)
     readonly property int valueTextSize: Theme.densityValue(root.density, 12, 13, 15)
     readonly property int detailsLabelWidth: Theme.densityValue(root.density, 104, 116, 132)
@@ -27,6 +29,14 @@ Rectangle {
     border.color: Theme.border
     radius: Theme.radius
     clip: true
+
+    Binding {
+        target: root.viewModel.fields
+        property: "fieldOrder"
+        value: root.fieldOrder
+        when: root.fieldOrder !== null
+        restoreMode: Binding.RestoreNone
+    }
 
     ColumnLayout {
         anchors.fill: parent

@@ -49,6 +49,13 @@ namespace ssa::domain {
         [[nodiscard]] static std::vector<std::string> defaultVisibleKeys();
         [[nodiscard]] static std::vector<std::string>
         visibleKeysOrDefault(std::vector<std::string> keys);
+        // Details panel and details window: the fields with a defined position, in display
+        // order. A field outside this list is shown after them, in record order.
+        [[nodiscard]] static std::vector<std::string> defaultDetailsFieldKeys();
+        // A saved details field order: unknown and repeated keys are dropped and the default
+        // fields missing from it are appended in default order.
+        [[nodiscard]] static std::vector<std::string>
+        normalizedDetailsFieldKeys(std::vector<std::string> keys);
         [[nodiscard]] static std::vector<std::string> generalSearchKeys();
         [[nodiscard]] static const std::vector<std::string>& orderedFilterColumnKeys();
         [[nodiscard]] static std::span<const std::string_view> advancedFilterKeys();

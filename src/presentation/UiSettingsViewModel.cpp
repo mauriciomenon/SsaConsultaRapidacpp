@@ -2,7 +2,8 @@
 
 namespace ssa::presentation {
 
-    UiSettingsViewModel::UiSettingsViewModel(QObject* parent) : QObject(parent) {
+    UiSettingsViewModel::UiSettingsViewModel(QObject* parent)
+        : QObject(parent), detailsFieldOrder_(this) {
         emitDetailsWidthLayoutChanged();
         preferencesSaveDebounce_.setSingleShot(true);
         preferencesSaveDebounce_.setInterval(250);
@@ -107,7 +108,32 @@ namespace ssa::presentation {
         return detailsLayoutGeometry().maximumWidth;
     }
 
+    DetailsFieldOrderModel* UiSettingsViewModel::detailsFieldOrder() {
+        return &detailsFieldOrder_;
+    }
+
+    void UiSettingsViewModel::moveDetailsField(const int fromRow, const int toRow) {
+        detailsFieldOrderEdited(detailsFieldOrder_.move(fromRow, toRow));
+    }
+
+    void UiSettingsViewModel::includeDetailsField(const int row) {
+        detailsFieldOrderEdited(detailsFieldOrder_.include(row));
+    }
+
+    void UiSettingsViewModel::resetDetailsFieldOrder() {
+        detailsFieldOrderEdited(detailsFieldOrder_.setOrder({}));
+    }
+
+    void UiSettingsViewModel::detailsFieldOrderEdited(const bool changed) {
+        if (!changed) {
+            return;
+        }
+        schedulePreferencesSave();
+        emit settingsChanged();
+    }
+
     void UiSettingsViewModel::applyPreferences(const ports::UserPreferencesSnapshot& snapshot) {
+        detailsFieldOrder_.setOrder(snapshot.detailsFieldOrder);
         const QString theme = QString::fromStdString(snapshot.theme);
         const bool themeWasUpdated = applyThemeValue(theme);
         const QString density = QString::fromStdString(snapshot.density);
@@ -132,6 +158,7 @@ namespace ssa::presentation {
         snapshot.density = density_.toStdString();
         snapshot.detailsVisible = detailsVisible_;
         snapshot.detailsPanelWidth = detailsPanelWidth_;
+        snapshot.detailsFieldOrder = detailsFieldOrder_.order();
     }
 
     details_layout::DetailsPanelGeometry UiSettingsViewModel::detailsLayoutGeometry() const {

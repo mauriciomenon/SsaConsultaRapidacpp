@@ -58,6 +58,12 @@ Window {
         }
     }
 
+    DetailsFieldOrderDialog {
+        id: detailsFieldOrderDialog
+        ui: root.viewModel.ui
+        transientParent: root
+    }
+
     Rectangle {
         anchors.fill: parent
         anchors.margins: 10
@@ -179,6 +185,17 @@ Window {
                         text: "Colunas visiveis e largura da tabela"
                         color: Theme.mutedText
                         elide: Text.ElideRight
+                    }
+
+                    // Fills the two cells left free at the end of the last row.
+                    ActionButton {
+                        objectName: "detailsFieldOrderButton"
+                        Layout.columnSpan: 2
+                        text: "Ordem dos campos..."
+                        implicitWidth: 150
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Ordem dos campos no painel e na janela de detalhes da SSA"
+                        onClicked: detailsFieldOrderDialog.open()
                     }
                 }
             }

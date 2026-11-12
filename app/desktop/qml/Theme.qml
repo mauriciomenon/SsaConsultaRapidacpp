@@ -1098,6 +1098,11 @@ QtObject {
     readonly property int themeDialogPreferredHeight: 460
     readonly property int themeDialogMinWidth: 520
     readonly property int themeDialogMinHeight: 420
+    readonly property int fieldOrderDialogPreferredWidth: 520
+    readonly property int fieldOrderDialogPreferredHeight: 640
+    readonly property int fieldOrderDialogMinWidth: 420
+    readonly property int fieldOrderDialogMinHeight: 420
+    readonly property int orderButtonWidth: 34 // "^" / "v" / "+" list buttons
 
     // Clamp a preferred dimension to the available desktop area, leaving room
     // for windowEdgeMargin on both sides.

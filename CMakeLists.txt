@@ -312,6 +312,7 @@ add_library(
   src/presentation/SsaTablePageFormatter.cpp
   src/presentation/SsaRecordValueFormatter.cpp
   src/presentation/DetailsFieldsModel.cpp
+  src/presentation/DetailsFieldOrderModel.cpp
   src/presentation/SsaTableModel.cpp)
 target_include_directories(ssa_presentation_tables PUBLIC src)
 target_link_libraries(
@@ -450,6 +451,7 @@ qt_add_qml_module(
   app/desktop/qml/components/AdvancedWeekEmissionCard.qml
   app/desktop/qml/components/AdvancedWeekExecutionCard.qml
   app/desktop/qml/components/DetailsPanel.qml
+  app/desktop/qml/components/DetailsFieldOrderDialog.qml
   app/desktop/qml/components/DetailsRelationNavigator.qml
   app/desktop/qml/components/SsaTimelineView.qml
   app/desktop/qml/components/DerivadasGraph.qml

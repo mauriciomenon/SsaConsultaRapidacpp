@@ -2,6 +2,7 @@
 
 #include "ports/IUserPreferencesStore.h"
 #include "ports/UserPreferenceDefaults.h"
+#include "presentation/DetailsFieldOrderModel.h"
 #include "presentation/UiDetailsPanelGeometry.h"
 
 #include <QObject>
@@ -29,6 +30,7 @@ namespace ssa::presentation {
             int detailsPreferredWidth READ detailsPreferredWidth NOTIFY detailsWidthLayoutChanged)
         Q_PROPERTY(
             int detailsMaximumWidth READ detailsMaximumWidth NOTIFY detailsWidthLayoutChanged)
+        Q_PROPERTY(DetailsFieldOrderModel* detailsFieldOrder READ detailsFieldOrder CONSTANT)
 
       public:
         explicit UiSettingsViewModel(QObject* parent = nullptr);
@@ -48,6 +50,11 @@ namespace ssa::presentation {
         [[nodiscard]] int detailsMinimumWidth() const;
         [[nodiscard]] int detailsPreferredWidth() const;
         [[nodiscard]] int detailsMaximumWidth() const;
+        [[nodiscard]] DetailsFieldOrderModel* detailsFieldOrder();
+        // Rows of detailsFieldOrder; every change is saved with the preferences.
+        Q_INVOKABLE void moveDetailsField(int fromRow, int toRow);
+        Q_INVOKABLE void includeDetailsField(int row);
+        Q_INVOKABLE void resetDetailsFieldOrder();
 
         void applyPreferences(const ports::UserPreferencesSnapshot& snapshot);
         void writePreferences(ports::UserPreferencesSnapshot& snapshot) const;
@@ -69,7 +76,9 @@ namespace ssa::presentation {
         bool applyDetailsPanelWidthValue(int value);
         void emitDetailsWidthLayoutChanged();
         void schedulePreferencesSave();
+        void detailsFieldOrderEdited(bool changed);
 
+        DetailsFieldOrderModel detailsFieldOrder_;
         QString theme_ = "ssa-dark";
         QString systemTheme_ = "light";
         QString density_ = "compact";
