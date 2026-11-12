@@ -26,10 +26,12 @@ namespace ssa::application {
             "registered_before_period",
             "registration_unknown",
         };
-        constexpr std::array<std::string_view, 3> kDeadlineNames{
+        // on_time_status (best effort without a date) is last and only shown when it has SSAs.
+        constexpr std::array<std::string_view, 4> kDeadlineNames{
             "on_time",
             "warning",
             "overdue",
+            "on_time_status",
         };
 
         std::string taggedSeriesName(const std::string_view name) {
@@ -411,6 +413,8 @@ namespace ssa::application {
                 return 1;
             case domain::DeadlineClass::Overdue:
                 return 2;
+            case domain::DeadlineClass::OnTimeByStatus:
+                return 3;
             case domain::DeadlineClass::NotApplicableOrUnknown:
                 break;
             }
@@ -495,8 +499,8 @@ namespace ssa::application {
                                                         model.categories.end());
             std::set<std::string> observedCategories;
             addObservedBuckets(request, result, knownCategories, observedCategories);
-            std::array<CountByCategory, 3> counts;
-            std::array<std::int64_t, 3> totals{};
+            std::array<CountByCategory, kDeadlineNames.size()> counts;
+            std::array<std::int64_t, kDeadlineNames.size()> totals{};
             std::int64_t total = 0;
             for (const auto& point : result.points) {
                 const auto key = axisKey(request, point);
@@ -513,6 +517,9 @@ namespace ssa::application {
 
             const bool known = totalIsKnown(request, result);
             for (std::size_t index = 0; index < counts.size(); ++index) {
+                if (kDeadlineNames[index] == "on_time_status" && counts[index].empty()) {
+                    continue;
+                }
                 model.series.push_back(makeSeries(
                     kDeadlineNames[index],
                     valuesFor(request, model.categories, counts[index], observedCategories),

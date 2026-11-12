@@ -112,6 +112,26 @@ TEST_CASE("cohort stacks use stable keys and reconcile every component") {
     CHECK(model.total == std::optional<double>{10.0});
 }
 
+TEST_CASE("deadline chart adds the on time by status series only when it has SSAs") {
+    auto analyticsRequest = request(AnalyticsMetric::PendingDeadline, TimeGrain::IsoWeek);
+    auto onTime = point("202601", "SMI", "SMIN", "Ana", 4);
+    onTime.deadlineClass = DeadlineClass::OnTime;
+    auto byStatus = point("202601", "SMI", "SMIN", "Ana", 6);
+    byStatus.deadlineClass = DeadlineClass::OnTimeByStatus;
+
+    const auto without = ActivityAnalyticsChartModelBuilder::build(
+        analyticsRequest, AnalyticsSeriesResult{.points = {onTime}},
+        AnalyticsChartMode::DeadlineStacked, AnalyticsChartScale::Quantity);
+    CHECK(without.series.size() == 3);
+
+    const auto with = ActivityAnalyticsChartModelBuilder::build(
+        analyticsRequest, AnalyticsSeriesResult{.points = {onTime, byStatus}},
+        AnalyticsChartMode::DeadlineStacked, AnalyticsChartScale::Percentage);
+    REQUIRE(with.series.size() == 4);
+    CHECK(valuesOf(with, "on_time_status").front() == Catch::Approx(60.0));
+    CHECK(valuesOf(with, "on_time").front() == Catch::Approx(40.0));
+}
+
 TEST_CASE("deadline percentage is normalized in the worker and quantity remains raw") {
     auto analyticsRequest = request(AnalyticsMetric::PendingDeadline, TimeGrain::IsoWeek);
     auto onTime = point("202601", "SMI", "SMIN", "Ana", 4);
