@@ -10,17 +10,21 @@ Rectangle {
     required property var filterViewModel
     required property string searchText
     property bool framed: true
+    // Labels of the search terms ("contem X", "exclui X"); text without any term keeps one tag.
+    property var searchTerms: []
     signal clearSearchRequested
+    signal removeSearchTermRequested(int index)
     signal clearAllRequested
 
     readonly property string trimmedSearchText: searchText.trim()
     readonly property bool hasSearch: trimmedSearchText.length > 0
+    readonly property int searchTagCount: searchTerms.length > 0 ? searchTerms.length : hasSearch ? 1 : 0
     readonly property bool hasFilterEntries: filterViewModel.activeFilterEntries.length > 0
     readonly property bool hasActiveExclusion: filterViewModel.excludeScaSesSte
     // Mirrors Python filtersSummaryFrame active_state: any search, chip, or SCA/SES/STE exclusion.
     readonly property bool hasAnyActive: hasSearch || hasFilterEntries || hasActiveExclusion
     readonly property bool hasExclusionFilter: filterViewModel.hasExclusionFilter
-    readonly property int activeTagCount: filterViewModel.activeFilterEntries.length + (hasSearch ? 1 : 0) + (hasActiveExclusion ? 1 : 0)
+    readonly property int activeTagCount: filterViewModel.activeFilterEntries.length + searchTagCount + (hasActiveExclusion ? 1 : 0)
     readonly property bool compact: activeTagCount >= 2
     readonly property int tagTextSize: compact ? 11 : 12
     readonly property color filterAccent: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.26)
@@ -123,8 +127,25 @@ Rectangle {
                 height: summaryScroller.availableHeight
                 spacing: Theme.summaryTagSpacing
 
+                Repeater {
+                    model: root.searchTerms
+
+                    delegate: SummaryTag {
+                        required property string modelData
+                        required property int index
+                        objectName: "searchTermTag"
+                        text: "Busca: " + modelData
+                        tooltipText: "Busca: " + modelData
+                        compact: root.compact
+                        tagTextSize: root.tagTextSize
+                        preferredTagWidth: root.preferredWidthForTag(naturalWidth)
+                        tagAccent: root.filterAccent
+                        onRemoveRequested: root.removeSearchTermRequested(index)
+                    }
+                }
+
                 SummaryTag {
-                    visible: root.hasSearch
+                    visible: root.hasSearch && root.searchTerms.length === 0
                     text: "Busca: '" + root.trimmedSearchText + "'"
                     tooltipText: root.trimmedSearchText
                     compact: root.compact

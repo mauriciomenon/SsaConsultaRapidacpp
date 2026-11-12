@@ -768,6 +768,89 @@ namespace {
             QCOMPARE(input->property("text").toString(), QStringLiteral("100"));
         }
 
+        void search_summary_shows_one_whole_tag_per_term_and_scrolls_when_full() {
+            QQmlEngine engine;
+            QQmlComponent component(&engine);
+            component.setData(R"QML(
+                import QtQuick
+                import SsaConsultaRapida
+
+                FilterSummaryBar {
+                    id: bar
+                    width: 420
+                    height: 40
+                    property int removedIndex: -1
+                    filterViewModel: QtObject {
+                        property var activeFilterEntries: []
+                        property bool excludeScaSesSte: false
+                        property bool hasExclusionFilter: false
+                        property string excludedStatusCodesText: ""
+                    }
+                    searchText: "TRAFO, ^IEE, !SCA"
+                    searchTerms: ["contem TRAFO", "comeca com IEE", "exclui SCA"]
+                    onRemoveSearchTermRequested: index => bar.removedIndex = index
+                }
+            )QML",
+                              QUrl(QStringLiteral("inmemory:/SearchSummaryHarness.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            QQuickWindow window;
+            window.setGeometry(0, 0, 420, 40);
+            std::unique_ptr<QObject> bar(component.create());
+            QVERIFY2(bar != nullptr, qPrintable(component.errorString()));
+            qobject_cast<QQuickItem*>(bar.get())->setParentItem(window.contentItem());
+            window.show();
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+
+            // Repeater delegates have a visual parent only, so walk the item tree.
+            const auto tags = [&bar] {
+                QList<QQuickItem*> found;
+                QList<QQuickItem*> pending{qobject_cast<QQuickItem*>(bar.get())};
+                while (!pending.isEmpty()) {
+                    auto* item = pending.takeFirst();
+                    if (item->objectName() == QStringLiteral("searchTermTag") &&
+                        item->isVisible()) {
+                        found.push_back(item);
+                    }
+                    pending.append(item->childItems());
+                }
+                return found;
+            };
+            QTRY_COMPARE_WITH_TIMEOUT(tags().size(), 3, 1000);
+            for (auto* tag : tags()) {
+                // A tag never shrinks below its text: the label is whole, the bar scrolls.
+                QVERIFY(tag->width() >= tag->property("naturalWidth").toReal());
+                QVERIFY(tag->property("text").toString().startsWith(QStringLiteral("Busca: ")));
+            }
+            QCOMPARE(bar->property("activeTagCount").toInt(), 3);
+            QVERIFY(bar->property("compact").toBool());
+
+            // With more terms than room the tags overflow into the horizontal scroll.
+            QVERIFY(bar->setProperty(
+                "searchTerms",
+                QStringList({"contem TRANSFORMADOR DE CORRENTE", "comeca com IEE3", "exclui SCA",
+                             "igual a APV", "termina com 01", "contem CAIXA, FILTRO"})));
+            QTRY_COMPARE_WITH_TIMEOUT(tags().size(), 6, 1000);
+            qreal total = 0;
+            for (auto* tag : tags()) {
+                QVERIFY(tag->width() >= tag->property("naturalWidth").toReal());
+                total += tag->width();
+            }
+            QVERIFY(total > bar->property("width").toReal());
+
+            // The "x" of a tag asks to remove that term only.
+            const auto all = tags();
+            const auto second = std::ranges::find_if(all, [](const QQuickItem* tag) {
+                return tag->property("text").toString() == QStringLiteral("Busca: comeca com IEE3");
+            });
+            QVERIFY(second != all.end());
+            auto* remove =
+                (*second)->findChild<QQuickItem*>(QStringLiteral("summaryTagRemoveButton"));
+            QVERIFY(remove != nullptr);
+            QVERIFY(QMetaObject::invokeMethod(remove, "clicked"));
+            QCOMPARE(bar->property("removedIndex").toInt(), 1);
+        }
+
         void macro_combo_shows_the_option_label_not_the_internal_key() {
             QQmlEngine engine;
             QQmlComponent component(&engine);
