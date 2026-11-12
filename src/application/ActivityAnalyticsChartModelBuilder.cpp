@@ -119,8 +119,12 @@ namespace ssa::application {
             throw std::invalid_argument("unknown analytics breakdown");
         }
 
-        std::set<std::string> selectedDimensionKeys(const domain::AnalyticsRequest& request) {
+        std::set<std::string> selectedDimensionKeys(const domain::AnalyticsRequest& request,
+                                                    const bool seedSelections) {
             std::set<std::string> keys;
+            if (!seedSelections) {
+                return keys;
+            }
             domain::AnalyticsPoint selected;
             switch (request.breakdown) {
             case domain::Breakdown::Division:
@@ -215,10 +219,10 @@ namespace ssa::application {
             return categories;
         }
 
-        std::vector<std::string>
-        wholePeriodCategories(const domain::AnalyticsRequest& request,
-                              const domain::AnalyticsSeriesResult& result) {
-            auto categories = selectedDimensionKeys(request);
+        std::vector<std::string> wholePeriodCategories(const domain::AnalyticsRequest& request,
+                                                       const domain::AnalyticsSeriesResult& result,
+                                                       const bool seedSelections) {
+            auto categories = selectedDimensionKeys(request, seedSelections);
             for (const auto& point : result.points) {
                 categories.insert(dimensionKey(request, point));
             }
@@ -229,9 +233,10 @@ namespace ssa::application {
         }
 
         std::vector<std::string> categories(const domain::AnalyticsRequest& request,
-                                            const domain::AnalyticsSeriesResult& result) {
+                                            const domain::AnalyticsSeriesResult& result,
+                                            const bool seedSelections) {
             if (request.grain == domain::TimeGrain::WholePeriod) {
-                return wholePeriodCategories(request, result);
+                return wholePeriodCategories(request, result, seedSelections);
             }
             return temporalCategories(request);
         }
@@ -414,9 +419,9 @@ namespace ssa::application {
 
         AnalyticsChartModel buildSingleSeries(const domain::AnalyticsRequest& request,
                                               const domain::AnalyticsSeriesResult& result,
-                                              const bool includeTrend) {
+                                              const bool includeTrend, const bool seedSelections) {
             AnalyticsChartModel model;
-            model.categories = categories(request, result);
+            model.categories = categories(request, result, seedSelections);
             const std::set<std::string> knownCategories(model.categories.begin(),
                                                         model.categories.end());
             std::set<std::string> observedCategories;
@@ -449,9 +454,10 @@ namespace ssa::application {
         }
 
         AnalyticsChartModel buildCohortStack(const domain::AnalyticsRequest& request,
-                                             const domain::AnalyticsSeriesResult& result) {
+                                             const domain::AnalyticsSeriesResult& result,
+                                             const bool seedSelections) {
             AnalyticsChartModel model;
-            model.categories = categories(request, result);
+            model.categories = categories(request, result, seedSelections);
             const std::set<std::string> knownCategories(model.categories.begin(),
                                                         model.categories.end());
             std::set<std::string> observedCategories;
@@ -481,9 +487,10 @@ namespace ssa::application {
         }
 
         AnalyticsChartModel buildDeadlineStack(const domain::AnalyticsRequest& request,
-                                               const domain::AnalyticsSeriesResult& result) {
+                                               const domain::AnalyticsSeriesResult& result,
+                                               const bool seedSelections) {
             AnalyticsChartModel model;
-            model.categories = categories(request, result);
+            model.categories = categories(request, result, seedSelections);
             const std::set<std::string> knownCategories(model.categories.begin(),
                                                         model.categories.end());
             std::set<std::string> observedCategories;
@@ -547,7 +554,8 @@ namespace ssa::application {
         }
 
         AnalyticsChartModel buildCustom(const domain::AnalyticsRequest& request,
-                                        const domain::AnalyticsSeriesResult& result) {
+                                        const domain::AnalyticsSeriesResult& result,
+                                        const bool seedSelections) {
             if (request.grain == domain::TimeGrain::WholePeriod) {
                 if (request.breakdown == domain::Breakdown::DivisionSectorPerson) {
                     AnalyticsChartModel model;
@@ -557,13 +565,15 @@ namespace ssa::application {
                     const auto category = [](const std::string& sector) {
                         return dimensionValue(sector);
                     };
-                    for (const auto& sector : request.sectors) {
-                        categorySet.insert(category(sector));
-                    }
-                    for (const auto& person : request.people) {
-                        const auto name = dimensionValue(person);
-                        counts.try_emplace(name);
-                        totals.try_emplace(name, 0);
+                    if (seedSelections) {
+                        for (const auto& sector : request.sectors) {
+                            categorySet.insert(category(sector));
+                        }
+                        for (const auto& person : request.people) {
+                            const auto name = dimensionValue(person);
+                            counts.try_emplace(name);
+                            totals.try_emplace(name, 0);
+                        }
                     }
                     for (const auto& point : result.points) {
                         categorySet.insert(category(point.sector));
@@ -590,15 +600,23 @@ namespace ssa::application {
 
                     const bool known = totalIsKnown(request, result);
                     for (const auto& [person, personCounts] : counts) {
-                        model.series.push_back(makeSeries(
-                            person,
-                            valuesFor(request, model.categories, personCounts, observedCategories),
-                            optionalTotal(known, totals.at(person))));
+                        auto values =
+                            valuesFor(request, model.categories, personCounts, observedCategories);
+                        if (!seedSelections) {
+                            // A person without rows in a sector is not in it: a gap, not a zero.
+                            for (std::size_t index = 0; index < values.size(); ++index) {
+                                if (!personCounts.contains(model.categories[index])) {
+                                    values[index].reset();
+                                }
+                            }
+                        }
+                        model.series.push_back(makeSeries(person, std::move(values),
+                                                          optionalTotal(known, totals.at(person))));
                     }
                     model.total = optionalTotal(known, total);
                     return model;
                 }
-                return buildSingleSeries(request, result, false);
+                return buildSingleSeries(request, result, false, seedSelections);
             }
 
             AnalyticsChartModel model;
@@ -610,7 +628,7 @@ namespace ssa::application {
             addObservedBuckets(request, result, knownCategories, observedCategories);
             std::map<std::string, std::int64_t> totals;
             std::int64_t total = 0;
-            for (const auto& seriesName : selectedDimensionKeys(request)) {
+            for (const auto& seriesName : selectedDimensionKeys(request, seedSelections)) {
                 counts.try_emplace(seriesName);
                 totals.try_emplace(seriesName, 0);
             }
@@ -656,8 +674,10 @@ namespace ssa::application {
 
     AnalyticsChartModel ActivityAnalyticsChartModelBuilder::build(
         const domain::AnalyticsRequest& request, const domain::AnalyticsSeriesResult& result,
-        const AnalyticsChartMode mode, const AnalyticsChartScale scale) {
+        const AnalyticsChartMode mode, const AnalyticsChartScale scale,
+        const bool keepEmptySelections) {
         validateChartRequest(request);
+        const bool seedSelections = keepEmptySelections || !usesPeople(request.breakdown);
         if (scale == AnalyticsChartScale::Percentage &&
             mode != AnalyticsChartMode::DeadlineStacked) {
             throw std::invalid_argument("percentage scale requires a deadline stack");
@@ -679,22 +699,22 @@ namespace ssa::application {
         const auto excluded = validateDeadlineQuality(request, result);
         switch (mode) {
         case AnalyticsChartMode::SimpleBar:
-            model = buildSingleSeries(request, result, false);
+            model = buildSingleSeries(request, result, false, seedSelections);
             break;
         case AnalyticsChartMode::CohortStacked:
-            model = buildCohortStack(request, result);
+            model = buildCohortStack(request, result, seedSelections);
             break;
         case AnalyticsChartMode::DeadlineStacked:
-            model = buildDeadlineStack(request, result);
+            model = buildDeadlineStack(request, result, seedSelections);
             if (scale == AnalyticsChartScale::Percentage) {
                 normalizeDeadlinePercentages(model);
             }
             break;
         case AnalyticsChartMode::LineTotal:
-            model = buildSingleSeries(request, result, true);
+            model = buildSingleSeries(request, result, true, seedSelections);
             break;
         case AnalyticsChartMode::Custom:
-            model = buildCustom(request, result);
+            model = buildCustom(request, result, seedSelections);
             break;
         }
 

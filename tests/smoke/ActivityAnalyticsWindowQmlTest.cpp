@@ -1120,6 +1120,142 @@ namespace {
                 QDir(QCoreApplication::applicationDirPath())
                     .filePath(QStringLiteral("activity-analytics-custom-report-1580x940.png"))));
         }
+
+        void custom_chart_hides_zero_series_from_bars_and_legend() {
+            QQmlEngine engine;
+            FakeAnalyticsViewModel viewModel;
+            QString error;
+            auto object = loadWindow(engine, viewModel, error);
+            QVERIFY2(object != nullptr, qPrintable(error));
+            QVERIFY(invoke(*object, "selectTab", 1));
+
+            viewModel.publishCustomSeries({
+                {QStringLiteral("categories"),
+                 QStringList{QStringLiteral("IEE2"), QStringLiteral("IEE3")}},
+                {QStringLiteral("series"),
+                 QVariantList{
+                     QVariantMap{{QStringLiteral("name"), QStringLiteral("Ana")},
+                                 {QStringLiteral("values"), QVariantList{3.0, 0.0}},
+                                 {QStringLiteral("trendValues"), QVariantList{1.0, 1.0}}},
+                     QVariantMap{{QStringLiteral("name"), QStringLiteral("Bia")},
+                                 {QStringLiteral("values"), QVariantList{0.0, 0.0}},
+                                 {QStringLiteral("trendValues"), QVariantList{2.0, 2.0}}},
+                     QVariantMap{{QStringLiteral("name"), QStringLiteral("Caio")},
+                                 {QStringLiteral("values"), QVariantList{QVariant{}, 2.0}},
+                                 {QStringLiteral("trendValues"), QVariantList{}}},
+                 }},
+                {QStringLiteral("trendValues"),
+                 QVariantList{QVariantList{1.0, 1.0}, QVariantList{2.0, 2.0}, QVariantList{}}},
+                {QStringLiteral("subtitle"), QString{}},
+                {QStringLiteral("qualityText"), QString{}},
+                {QStringLiteral("available"), true},
+            });
+
+            auto* custom = object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
+            auto* chart = object->findChild<QObject*>(QStringLiteral("customAnalysisChart"));
+            QVERIFY(custom != nullptr);
+            QVERIFY(chart != nullptr);
+            auto* canvas = chart->findChild<QObject*>(QStringLiteral("analyticsChartCanvas"));
+            QVERIFY(canvas != nullptr);
+            const auto names = [chart](const char* property) {
+                QStringList result;
+                for (const auto& entry : chart->property(property).toList()) {
+                    result.push_back(entry.toMap().value(QStringLiteral("name")).toString());
+                }
+                return result;
+            };
+            const QStringList everyone{QStringLiteral("Ana"), QStringLiteral("Bia"),
+                                       QStringLiteral("Caio")};
+            const QStringList withValues{QStringLiteral("Ana"), QStringLiteral("Caio")};
+            QCOMPARE(names("series"), everyone);
+            QCOMPARE(names("legendEntries"), everyone);
+
+            custom->setProperty("hideZeroCategories", true);
+
+            QTRY_COMPARE_WITH_TIMEOUT(names("series"), withValues, 1000);
+            QCOMPARE(names("legendEntries"), withValues);
+            QStringList headers;
+            for (const auto& header : chart->property("tableHeaders").toList()) {
+                headers.push_back(header.toString());
+            }
+            QCOMPARE(headers, withValues);
+            QCOMPARE(canvas->property("seriesCount").toInt(), 2);
+            QCOMPARE(chart->property("trendValues").toList().size(), 2);
+            // Both sectors still have a value, so no category leaves with the series.
+            QCOMPARE(chart->property("categories").toList().size(), 2);
+            const QVariantList rows = chart->property("tableRows").toList();
+            QCOMPARE(rows.size(), 2);
+            QCOMPARE(rows.at(0).toMap().value(QStringLiteral("values")).toStringList(),
+                     (QStringList{QStringLiteral("3"), QStringLiteral("Sem dado")}));
+
+            custom->setProperty("hideZeroCategories", false);
+            QTRY_COMPARE_WITH_TIMEOUT(names("legendEntries"), everyone, 1000);
+        }
+
+        void custom_chart_legend_with_many_people_fits_inside_the_card() {
+            QQmlEngine engine;
+            FakeAnalyticsViewModel viewModel;
+            QString error;
+            auto object = loadWindow(engine, viewModel, error);
+            QVERIFY2(object != nullptr, qPrintable(error));
+            QVERIFY(invoke(*object, "selectTab", 1));
+
+            QVariantList series;
+            for (int person = 1; person <= 12; ++person) {
+                // The first name is far longer than any real one, to force the elide.
+                const QString name =
+                    QStringLiteral("Pessoa Com Nome Bastante Comprido Numero %1").arg(person) +
+                    (person == 1 ? QString(600, QLatin1Char('x')) : QString{});
+                series.push_back(
+                    QVariantMap{{QStringLiteral("name"), name},
+                                {QStringLiteral("values"), QVariantList{person, QVariant{}}},
+                                {QStringLiteral("trendValues"), QVariantList{}}});
+            }
+            viewModel.publishCustomSeries({
+                {QStringLiteral("categories"),
+                 QStringList{QStringLiteral("IEE2"), QStringLiteral("IEE3")}},
+                {QStringLiteral("series"), series},
+                {QStringLiteral("subtitle"), QString{}},
+                {QStringLiteral("qualityText"), QString{}},
+                {QStringLiteral("available"), true},
+            });
+
+            auto* window = qobject_cast<QQuickWindow*>(object.get());
+            QVERIFY(window != nullptr);
+            window->setGeometry(0, 0, 1580, 940);
+            window->show();
+            QVERIFY(waitForRenderedFrames(*window));
+            auto* chart = object->findChild<QQuickItem*>(QStringLiteral("customAnalysisChart"));
+            QVERIFY(chart != nullptr);
+            auto* legend = findVisualChild(*chart, QStringLiteral("analyticsChartLegend"));
+            QVERIFY(legend != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(chart->property("legendOverflowHeight").toReal() > 0, 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(chart->height(), chart->implicitHeight(), 1000);
+
+            const qreal legendBottom = legend->mapToItem(chart, QPointF(0, legend->height())).y();
+            QStringList colors;
+            for (const auto& entry : chart->property("legendEntries").toList()) {
+                colors.push_back(entry.toMap().value(QStringLiteral("color")).toString());
+            }
+            colors.removeDuplicates();
+            qreal widestEntry = 0;
+            const auto flows = legend->childItems();
+            QVERIFY(!flows.isEmpty());
+            for (const auto* entry : flows.constFirst()->childItems()) {
+                widestEntry = std::max(widestEntry, entry->x() + entry->width());
+            }
+            qInfo() << "custom chart legend: card" << chart->width() << "x" << chart->height()
+                    << "legend" << legend->width() << "x" << legend->height() << "bottom"
+                    << legendBottom << "widest entry" << widestEntry << "colors" << colors.size();
+
+            QCOMPARE(chart->implicitHeight(),
+                     380 + chart->property("legendOverflowHeight").toReal());
+            QCOMPARE(legend->height(), legend->implicitHeight());
+            QVERIFY(legendBottom <= chart->height());
+            QVERIFY(widestEntry > 0);
+            QVERIFY(widestEntry <= legend->width());
+            QCOMPARE(colors.size(), 12);
+        }
     };
 
 } // namespace

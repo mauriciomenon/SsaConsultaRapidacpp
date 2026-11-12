@@ -8,13 +8,14 @@ AnalyticsChart {
     property bool hideZeroCategories: false
 
     readonly property var categoryIndexes: visibleCategoryIndexes()
+    readonly property var seriesIndexes: visibleSeriesIndexes()
     readonly property var presentedCategories: presentCategories()
     readonly property var presentedSeries: presentSeries()
     readonly property var presentedTrendValues: presentTrendValues()
     readonly property var zeroRows: collectZeroRows()
     readonly property int hiddenZeroCategoryCount: Math.max(0, sourceCategories().length - presentedCategories.length)
     readonly property bool unavailable: chartModel && chartModel.available === false
-    readonly property real preferredCardHeight: unavailable ? 140 : 380
+    readonly property real preferredCardHeight: unavailable ? 140 : 380 + legendOverflowHeight
 
     function seriesLabel(name) {
         const labels = {
@@ -67,6 +68,19 @@ AnalyticsChart {
         return indexes;
     }
 
+    // Hiding zeros also drops a series that has no value left to show, unless it is the only one.
+    function visibleSeriesIndexes() {
+        const series = root.sourceSeries();
+        const indexes = [];
+        for (let seriesIndex = 0; seriesIndex < series.length; ++seriesIndex) {
+            const entry = series[seriesIndex];
+            const values = root.filteredValues(entry && entry.values ? entry.values : []);
+            if (!root.hideZeroCategories || series.length < 2 || values.some(value => typeof value === "number" && Number.isFinite(value) && value !== 0))
+                indexes.push(seriesIndex);
+        }
+        return indexes;
+    }
+
     function filteredValues(values) {
         const output = [];
         for (let index = 0; index < root.categoryIndexes.length; ++index)
@@ -84,8 +98,8 @@ AnalyticsChart {
             return [];
         if (Array.isArray(input[0])) {
             const output = [];
-            for (let index = 0; index < input.length; ++index)
-                output.push(root.filteredValues(input[index]));
+            for (let index = 0; index < root.seriesIndexes.length; ++index)
+                output.push(root.filteredValues(input[root.seriesIndexes[index]] || []));
             return output;
         }
         return root.filteredValues(input);
@@ -115,8 +129,8 @@ AnalyticsChart {
     function presentSeries() {
         const input = root.sourceSeries();
         const output = [];
-        for (let index = 0; index < input.length; ++index) {
-            const item = input[index];
+        for (let index = 0; index < root.seriesIndexes.length; ++index) {
+            const item = input[root.seriesIndexes[index]];
             const name = item && item.name !== undefined ? String(item.name) : "";
             const presented = {
                 "key": name,

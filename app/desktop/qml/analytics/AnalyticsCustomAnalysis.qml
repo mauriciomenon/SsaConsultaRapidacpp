@@ -24,6 +24,7 @@ Item {
     property bool active: false
     property bool hideZeroCategories: false
     property bool listZeroValues: false
+    property bool includeEmptyPeople: false
     property var selectedDivisions: []
     property var selectedSectors: []
     property var selectedPeople: []
@@ -147,7 +148,8 @@ Item {
             // Division-only charts must not AND sector/person UI checks into the series.
             "sectors": root.usesSectorSelection ? root.selectedSectors : [],
             "people": root.usesPeopleSelection ? root.selectedPeople : [],
-            "categorySort": root.categorySortIndex
+            "categorySort": root.categorySortIndex,
+            "includeEmptySelections": root.includeEmptyPeople
         };
         const warning = root.warningValue();
         if (warning !== undefined)
@@ -983,6 +985,19 @@ Item {
                                 text: qsTr("Ocultar categorias sem ocorrencias")
                                 checked: root.hideZeroCategories
                                 onToggled: root.hideZeroCategories = hideZeroCheck.checked
+                            }
+                            AppCheckBox {
+                                id: includeEmptyPeopleCheck
+
+                                objectName: "analyticsIncludeEmptyPeople"
+                                width: Math.max(includeEmptyPeopleCheck.implicitWidth, 210 * root.compactControlScale)
+                                text: qsTr("Incluir pessoas sem ocorrencias")
+                                enabled: root.usesPeopleSelection
+                                checked: root.includeEmptyPeople
+                                onToggled: {
+                                    root.includeEmptyPeople = includeEmptyPeopleCheck.checked;
+                                    root.invalidateCustomChart();
+                                }
                             }
                             AppCheckBox {
                                 id: listZeroCheck

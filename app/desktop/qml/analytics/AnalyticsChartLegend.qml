@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import SsaConsultaRapida
 
@@ -6,10 +8,23 @@ Item {
 
     property var entries: []
 
+    readonly property real swatchSize: 12
+    readonly property real entryHeight: Math.max(swatchSize, Math.ceil(entryFont.height))
+    readonly property real maximumTextWidth: Math.max(0, Math.min(Theme.chartLegendTextMaxWidth, width - swatchSize - Theme.spacingSm))
+    // Height the legend needs beyond its first row, so the card can grow by exactly that much.
+    readonly property real overflowHeight: Math.max(0, implicitHeight - Math.max(18, entryHeight))
+
     implicitHeight: entries.length > 0 ? Math.max(18, legendFlow.childrenRect.height) : 0
     visible: entries.length > 0
     Accessible.role: Accessible.Pane
     Accessible.name: qsTr("Legenda do grafico")
+
+    FontMetrics {
+        id: entryFont
+
+        font.family: Theme.fontFamily
+        font.pixelSize: Theme.fontSizeCaption
+    }
 
     Flow {
         id: legendFlow
@@ -25,25 +40,28 @@ Item {
 
                 required property var modelData
 
+                height: root.entryHeight
                 spacing: Theme.spacingSm
                 Accessible.role: Accessible.StaticText
                 Accessible.name: modelData.name
 
                 Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 12
-                    height: 12
+                    width: root.swatchSize
+                    height: root.swatchSize
                     radius: 2
                     color: legendEntry.modelData.color
                     border.color: Theme.border
                 }
 
                 Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(implicitWidth, root.maximumTextWidth)
                     text: legendEntry.modelData.hasTrend ? legendEntry.modelData.name + qsTr(" (linha pontilhada: tendencia)") : legendEntry.modelData.name
                     textFormat: Text.PlainText
                     color: Theme.text
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontSizeCaption
+                    font: entryFont.font
+                    elide: Text.ElideRight
                 }
             }
         }
