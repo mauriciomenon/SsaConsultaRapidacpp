@@ -1,3 +1,14 @@
+# Owner 2026-11-12: short folder names keep the qmlcache object paths under CMAKE_OBJECT_PATH_MAX
+# (250); "build\windows\...\msvc2022_64\release" already reached 251. The arch is in the path,
+# so msvc2022_64 and msvc2022_arm64 both become msvc22; release becomes rel.
+function Get-ShortBuildName {
+    param([string]$QtKit, [string]$Preset)
+
+    $kit = $QtKit -replace '^msvc20(\d\d)_(64|arm64)$', 'msvc$1' -replace '^mingw_64$', 'mingw'
+    $presetName = if ($Preset -eq "release") { "rel" } else { $Preset }
+    return "$kit\$presetName"
+}
+
 function Resolve-WindowsArch {
     param([string]$RequestedArch = "")
 
@@ -97,6 +108,6 @@ function Resolve-WindowsBuildLayout {
         QtKit = $qtKit
         RequestedToolchain = $Toolchain
         EffectiveToolchain = $effectiveToolchain
-        BuildDir = Join-Path $RepoRoot "build\windows\$resolvedArch\$effectiveToolchain\$qtKit\$Preset"
+        BuildDir = Join-Path $RepoRoot "build\w\$resolvedArch\$effectiveToolchain\$(Get-ShortBuildName $qtKit $Preset)"
     }
 }

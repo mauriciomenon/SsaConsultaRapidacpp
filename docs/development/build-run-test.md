@@ -173,6 +173,12 @@ Os builds Windows ficam somente em
 distintos nao dividem cache entre si nem com `build/dev` ou `build/release`
 de Linux e macOS.
 
+Atualizacao 2026-11-12 (dono): os nomes ficaram curtos,
+`build/w/<arch>/<toolchain>/<kit curto>/<preset curto>` (`msvc2022_64` e `msvc2022_arm64` -> `msvc22`,
+`mingw_64` -> `mingw`, `release` -> `rel`), porque o objeto qmlcache mais longo passava de
+CMAKE_OBJECT_PATH_MAX (250). Exemplos: `build\w\amd64\msvc\msvc22\dev`,
+`build\w\amd64\llvm\msvc22\rel`, `build\w\amd64\mingw\mingw\dev`.
+
 Os kits `wasm_singlethread` e `wasm_multithread` geram WebAssembly para
 navegadores. Eles sao listados no diagnostico, mas nunca sao fallback para o
 aplicativo desktop; um alvo WASM exigiria preset e empacotamento proprios.
