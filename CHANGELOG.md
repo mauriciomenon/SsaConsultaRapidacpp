@@ -91,6 +91,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Alterado
 
+- Menu: "Historico de logs e erros" saiu de Ajuda e foi para Manutencao, em grupo proprio. Ele
+  fica acessivel mesmo com uma aba congelada ativa; os outros itens de Manutencao seguem
+  desabilitados nesse caso.
+- Barra de busca: os botoes de desfazer, limpar e aplicar (Enter) mostram o simbolo maior e
+  sem corte.
 - CLI: um comando de manutencao ou reescaneamento junto com opcao de busca (`--search`,
   `--page`, `--sort`, `--columns` e afins) ou com um argumento solto (ex. um caminho sem opcao)
   agora e recusado; antes a opcao era ignorada em silencio (`--clean-data --search STE` limpava

@@ -315,3 +315,18 @@ ordem em que o dono escreveu:
 
 Tudo isto, mais as secoes B e D e o RECOVERY_BACKLOG.md, deve sobreviver ao merge do `rev`
 (docs de controle, regra do handoff).
+
+### D3. Andamento no branch `dev` (aberto 2026-11-11 a partir da master `54fd883`)
+
+- Item 1 FEITO: undo/limpar/aplicar da barra de busca com glifo `Theme.fontSizeHeader` (16;
+  14 no compacto), padding `Theme.spacingSm`, largura cresce se o glifo pedir. Teste novo
+  `FrozenSearchQmlTest::search_bar_glyph_buttons_are_larger_than_body_text_and_fit`.
+  Proposta aberta (dono): trocar o glifo U+23CE por U+21B5 ou SVG; mesmo tratamento nos "x"/"..."
+  dos cards avancados (11 px). Botoes de texto "Aplicar" nao mudaram.
+- Item 5 FECHADO SEM MUDANCA (decisao do dono 2026-11-11, opcao D): os 13 temas "py" colidem
+  todos com o nativo de mesmo nome base, e o nome e a chave salva nas preferencias.
+- Item 7 FEITO: no app o item e "Historico de logs e erros"; foi para Manutencao (grupo
+  proprio antes de "Cancelar consulta"). Decisoes do dono: ajustar o trecho existente de
+  `HelpAboutQmlTest.cpp` (menu Ajuda -> Manutencao) e logs sempre acessiveis: o `enabled` saiu
+  do menu e "Cancelar consulta" ganhou `root.liveActive` (os outros itens ja tinham). Teste
+  novo `HelpAboutQmlTest::log_history_action_lives_in_the_maintenance_menu_not_in_help`.
