@@ -20,8 +20,10 @@
 #include <iterator>
 #include <stop_token>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 namespace {
 
@@ -540,6 +542,79 @@ TEST_CASE("json preferences store round-trips and reconciles the details field o
     REQUIRE(loaded.at(2) == "situacao");
     REQUIRE(std::ranges::find(loaded, "removed_field") == loaded.end());
     REQUIRE(loaded.back() == "justificativa");
+}
+
+TEST_CASE("json preferences without hidden advanced filter cards show every card") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+
+    // A file written before the key existed: everything else loads as saved.
+    writeObject(path, QJsonObject{{"schema_version", 14},
+                                  {"theme", "gruvbox"},
+                                  {"details_panel_width", 520},
+                                  {"visible_columns", QJsonArray{"numero_ssa", "situacao"}}});
+    const auto older = store.load();
+    REQUIRE(older.advancedFilterHiddenCards.empty());
+    REQUIRE(older.theme == "gruvbox");
+    REQUIRE(older.detailsPanelWidth == 520);
+    REQUIRE(older.visibleColumns == std::vector<std::string>{"numero_ssa", "situacao"});
+
+    // A value that is not a list of keys never discards the rest of the preferences.
+    for (const QJsonValue& invalid :
+         {QJsonValue{"macro"}, QJsonValue{7}, QJsonValue{QJsonArray{1, false, QJsonValue{}}}}) {
+        writeObject(path, QJsonObject{{"schema_version", 14},
+                                      {"theme", "gruvbox"},
+                                      {"advanced_filter_hidden_cards", invalid}});
+        const auto loaded = store.load();
+        REQUIRE(loaded.advancedFilterHiddenCards.empty());
+        REQUIRE(loaded.theme == "gruvbox");
+    }
+
+    // A snapshot that never hid a card writes an empty list and the same schema version.
+    store.save(ssa::ports::UserPreferencesSnapshot{});
+    const auto saved = QJsonDocument::fromJson(readBytes(path)).object();
+    REQUIRE(saved.value("advanced_filter_hidden_cards").isArray());
+    REQUIRE(saved.value("advanced_filter_hidden_cards").toArray().isEmpty());
+    REQUIRE(saved.value("schema_version").toInt() == 14);
+    REQUIRE(store.load().advancedFilterHiddenCards.empty());
+}
+
+TEST_CASE("json preferences store round-trips the hidden advanced filter cards and drops "
+          "unknown keys") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+
+    // The cards are the advanced text filter columns followed by the five fixed cards.
+    const auto cards = ssa::domain::ColumnCatalog::advancedFilterCardKeys();
+    const auto textKeys = ssa::domain::ColumnCatalog::advancedFilterKeys();
+    REQUIRE(cards.size() == textKeys.size() + 5);
+    REQUIRE(std::ranges::equal(cards.first(textKeys.size()), textKeys));
+    REQUIRE(std::ranges::equal(
+        cards.last(5), std::vector<std::string_view>{"macro", "reprogramming", "week_emission",
+                                                     "week_execution", "derivation"}));
+
+    // Saved in card order, whatever the order given; unknown and repeated keys are not written.
+    const std::vector<std::string> hidden{"anomalia", "macro", "week_execution"};
+    ssa::ports::UserPreferencesSnapshot snapshot;
+    snapshot.advancedFilterHiddenCards = {"week_execution", "numero_ssa", "macro",
+                                          "anomalia",       "macro",      "removed_card"};
+    store.save(snapshot);
+    REQUIRE(store.load().advancedFilterHiddenCards == hidden);
+    const auto saved = QJsonDocument::fromJson(readBytes(path)).object();
+    REQUIRE(saved.value("advanced_filter_hidden_cards").toArray() ==
+            QJsonArray{"anomalia", "macro", "week_execution"});
+
+    // The same reconciliation on read: a hand-edited or newer file loses only the bad entries.
+    writeObject(path, QJsonObject{{"schema_version", 14},
+                                  {"advanced_filter_hidden_cards",
+                                   QJsonArray{"derivation", "removed_card", 7, "situacao",
+                                              "derivation", "Situacao"}}});
+    REQUIRE(store.load().advancedFilterHiddenCards ==
+            std::vector<std::string>{"situacao", "derivation"});
 }
 
 TEST_CASE("json preferences store migrates legacy derived count visibility") {

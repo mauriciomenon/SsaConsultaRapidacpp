@@ -30,9 +30,11 @@
 #include <QtQml/qqml.h>
 #include <QtQuickTest/quicktest.h>
 
+#include <algorithm>
 #include <atomic>
 #include <memory>
 #include <stop_token>
+#include <string>
 #include <vector>
 
 namespace {
@@ -53,6 +55,19 @@ namespace {
                 QStringLiteral("app/desktop/qml/") + value.sliced(prefix.size())));
         }
     };
+
+    // Follows the visual tree, which also reaches Repeater delegates and popup contents.
+    QQuickItem* findVisualChild(const QQuickItem& parent, const QString& objectName) {
+        for (auto* child : parent.childItems()) {
+            if (child->objectName() == objectName) {
+                return child;
+            }
+            if (auto* match = findVisualChild(*child, objectName)) {
+                return match;
+            }
+        }
+        return nullptr;
+    }
 
     QWindow* waitForVisibleWindow(const QString& title) {
         QElapsedTimer timer;
@@ -511,6 +526,159 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(popup->property("visible").toBool(), 1000);
             QTest::qWait(300);
             QCOMPARE(columns->rowCount(), popupRows);
+        }
+
+        void advanced_card_selector_opens_under_its_button_and_hides_a_card() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            SourceQmlUrlInterceptor sourceInterceptor;
+            QQmlEngine engine;
+            engine.addUrlInterceptor(&sourceInterceptor);
+            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
+            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
+                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
+            QVariantMap initialProperties;
+            initialProperties.insert(QStringLiteral("mainViewModel"),
+                                     QVariant::fromValue<QObject*>(&viewModel));
+            const auto mainWindow =
+                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
+            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
+            auto* window = qobject_cast<QQuickWindow*>(mainWindow.get());
+            QVERIFY(window != nullptr);
+            window->resize(1180, 760);
+            window->show();
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
+            auto* button =
+                window->findChild<QQuickItem*>(QStringLiteral("advancedCardSelectorButton"));
+            auto* popup = window->findChild<QObject*>(QStringLiteral("advancedCardSelectorPopup"));
+            QVERIFY(button != nullptr && popup != nullptr);
+            const auto click = [window](const QQuickItem& item) {
+                QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                                  item.mapToScene(item.boundingRect().center()).toPoint());
+            };
+
+            // The header keeps its controls: tabs on the left, the button after them, the
+            // exclusion check box on the right, none overlapping.
+            QTRY_VERIFY_WITH_TIMEOUT(button->isVisible() && button->width() > 0, 1000);
+            qreal previousRight = 0;
+            for (const auto* control : button->parentItem()->childItems()) {
+                qInfo() << "filter header" << control->metaObject()->className() << "x"
+                        << control->x() << "width" << control->width() << "implicit width"
+                        << control->implicitWidth();
+                if (control->width() > 0) {
+                    QVERIFY(control->x() >= previousRight);
+                    previousRight = control->x() + control->width();
+                }
+            }
+            QVERIFY(previousRight <= button->parentItem()->width());
+
+            // The popup opens against the button, right edges aligned and inside the window, at
+            // the minimum and at the default window size. The panel is at the bottom of the
+            // window, so the list goes above the button unless it fits whole under it.
+            const qreal margin = 8;
+            const qreal gap = 2;
+            for (const QSize size : {QSize{1180, 760}, QSize{1580, 940}}) {
+                window->resize(size);
+                QTRY_COMPARE_WITH_TIMEOUT(window->contentItem()->size(), QSizeF{size}, 1000);
+                click(*button);
+                QTRY_VERIFY_WITH_TIMEOUT(popup->property("opened").toBool(), 1000);
+                const auto origin = button->mapToScene(QPointF{0, 0});
+                const QRectF popupRect{popup->property("x").toReal(), popup->property("y").toReal(),
+                                       popup->property("width").toReal(),
+                                       popup->property("height").toReal()};
+                const auto contentHeight = popup->property("implicitHeight").toReal();
+                qInfo() << "advanced card selector window" << size << "button x" << origin.x()
+                        << "y" << origin.y() << "width" << button->width() << "height"
+                        << button->height() << "popup" << popupRect << "content height"
+                        << contentHeight;
+                QVERIFY(popupRect.width() > 0 && popupRect.height() > 0);
+                QVERIFY(popupRect.left() >= margin && popupRect.top() >= margin);
+                QVERIFY(popupRect.right() <= size.width() - margin);
+                QVERIFY(popupRect.bottom() <= size.height() - margin);
+                QCOMPARE(popupRect.right(), origin.x() + button->width());
+                // As high as its content, or as the room on that side (the list scrolls).
+                const auto below = origin.y() + button->height() + gap;
+                const auto roomBelow = size.height() - below - margin;
+                const auto roomAbove = origin.y() - gap - margin;
+                if (contentHeight <= roomBelow || roomBelow >= roomAbove) {
+                    QCOMPARE(popupRect.top(), below);
+                    QCOMPARE(popupRect.height(), std::min(contentHeight, roomBelow));
+                } else {
+                    QCOMPARE(popupRect.bottom(), origin.y() - gap);
+                    QCOMPARE(popupRect.height(), std::min(contentHeight, roomAbove));
+                }
+                auto* showAllButton =
+                    findVisualChild(*popup->property("contentItem").value<QQuickItem*>(),
+                                    QStringLiteral("advancedCardShowAllButton"));
+                QVERIFY(showAllButton != nullptr);
+                QVERIFY(showAllButton->mapToScene(QPointF{0, showAllButton->height()}).y() <=
+                        popupRect.bottom());
+                QTest::keyClick(window, Qt::Key_Escape);
+                QTRY_VERIFY_WITH_TIMEOUT(!popup->property("visible").toBool(), 1000);
+            }
+
+            // One check box per card; unchecking one hides the card at once and saves it.
+            click(*button);
+            QTRY_VERIFY_WITH_TIMEOUT(popup->property("opened").toBool(), 1000);
+            auto* popupContent = popup->property("contentItem").value<QQuickItem*>();
+            QVERIFY(popupContent != nullptr);
+            for (const auto key : ssa::domain::ColumnCatalog::advancedFilterCardKeys()) {
+                const auto name = QStringLiteral("advancedCardChoice-") +
+                                  QString::fromUtf8(key.data(), qsizetype(key.size()));
+                auto* choice = findVisualChild(*popupContent, name);
+                QVERIFY2(choice != nullptr, qPrintable(name));
+                QVERIFY2(choice->property("checked").toBool(), qPrintable(name));
+            }
+            auto* anomaliaChoice =
+                findVisualChild(*popupContent, QStringLiteral("advancedCardChoice-anomalia"));
+            auto* anomaliaCard = findVisualChild(*window->contentItem(),
+                                                 QStringLiteral("advancedValueSelector_anomalia"));
+            QVERIFY(anomaliaChoice != nullptr && anomaliaCard != nullptr);
+            QVERIFY(anomaliaCard->isVisible());
+            click(*anomaliaChoice);
+            const QStringList hidden{QStringLiteral("anomalia")};
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.ui()->advancedFilterHiddenCards(), hidden, 1000);
+            QVERIFY(!anomaliaChoice->property("checked").toBool());
+            QTRY_VERIFY_WITH_TIMEOUT(!anomaliaCard->isVisible(), 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().advancedFilterHiddenCards,
+                                      std::vector<std::string>{"anomalia"}, 2000);
+
+            // A filter typed elsewhere on the hidden column brings the card back, and the
+            // selector says why.
+            auto* filters = viewModel.browse()->property("filters").value<QObject*>();
+            QVERIFY(filters != nullptr);
+            auto* advanced = filters->property("advanced").value<QObject*>();
+            QVERIFY(advanced != nullptr);
+            auto* text = advanced->property("text").value<QObject*>();
+            QVERIFY(text != nullptr);
+            QVERIFY(QMetaObject::invokeMethod(text, "setTextFilter",
+                                              Q_ARG(QString, QStringLiteral("anomalia")),
+                                              Q_ARG(QString, QStringLiteral("A1"))));
+            QTRY_VERIFY_WITH_TIMEOUT(anomaliaCard->isVisible(), 1000);
+            QVERIFY(anomaliaChoice->property("text").toString().endsWith(
+                QStringLiteral("(filtro ativo)")));
+            QVERIFY(QMetaObject::invokeMethod(text, "setTextFilter",
+                                              Q_ARG(QString, QStringLiteral("anomalia")),
+                                              Q_ARG(QString, QString())));
+            QTRY_VERIFY_WITH_TIMEOUT(!anomaliaCard->isVisible(), 1000);
+
+            // "Mostrar todos" brings every card back.
+            auto* showAll =
+                findVisualChild(*popupContent, QStringLiteral("advancedCardShowAllButton"));
+            QVERIFY(showAll != nullptr);
+            click(*showAll);
+            QTRY_VERIFY_WITH_TIMEOUT(viewModel.ui()->advancedFilterHiddenCards().isEmpty(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(anomaliaCard->isVisible(), 1000);
+            QVERIFY(anomaliaChoice->property("checked").toBool());
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY_WITH_TIMEOUT(!popup->property("visible").toBool(), 1000);
+
+            // The button belongs to the advanced tab only.
+            QVERIFY(QMetaObject::invokeMethod(popup->parent(), "showColumnFilters"));
+            QTRY_VERIFY_WITH_TIMEOUT(!button->isVisible(), 1000);
         }
 
         void column_selector_popup_tracks_trigger_and_clamps_to_overlay() {

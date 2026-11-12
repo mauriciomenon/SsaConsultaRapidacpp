@@ -339,6 +339,28 @@ namespace ssa::domain {
         return kAdvancedFilterKeys;
     }
 
+    std::span<const std::string_view> ColumnCatalog::advancedFilterCardKeys() {
+        static const auto keys = [] {
+            std::vector<std::string_view> cards(kAdvancedFilterKeys.begin(),
+                                                kAdvancedFilterKeys.end());
+            cards.insert(cards.end(), {"macro", "reprogramming", "week_emission", "week_execution",
+                                       "derivation"});
+            return cards;
+        }();
+        return keys;
+    }
+
+    std::vector<std::string>
+    ColumnCatalog::normalizedHiddenAdvancedFilterCards(const std::vector<std::string>& keys) {
+        std::vector<std::string> hidden;
+        for (const auto card : advancedFilterCardKeys()) {
+            if (std::ranges::find(keys, card) != keys.end()) {
+                hidden.emplace_back(card);
+            }
+        }
+        return hidden;
+    }
+
     std::string ColumnCatalog::defaultFilterColumnKey() {
         return "situacao";
     }

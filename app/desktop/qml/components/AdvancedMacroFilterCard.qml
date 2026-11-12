@@ -18,6 +18,10 @@ FilterCard {
     signal applyRequested
     readonly property bool graphOnly: root.macro.reportGraphOnly
     readonly property int reportRowCount: root.macro.reportRows.length
+    // Card id (ColumnCatalog::advancedFilterCardKeys) and title, as the card selector lists it.
+    readonly property string key: "macro"
+    readonly property string label: "Macro"
+    readonly property bool filterActive: root.macro.selectedMacro.length > 0
 
     width: cardWidth
     height: cardHeight
@@ -58,7 +62,7 @@ FilterCard {
 
             Label {
                 Layout.fillWidth: true
-                text: "Macro"
+                text: root.label
                 color: Theme.text
                 font.pixelSize: Theme.fontSizeBody
                 elide: Text.ElideRight

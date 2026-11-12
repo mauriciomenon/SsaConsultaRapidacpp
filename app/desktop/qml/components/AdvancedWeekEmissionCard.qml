@@ -18,6 +18,10 @@ FilterCard {
     signal applyRequested
     property string rangeStartDraft: root.week.issueWeekStartFilter
     property string rangeEndDraft: root.week.issueWeekEndFilter
+    // Card id (ColumnCatalog::advancedFilterCardKeys) and title, as the card selector lists it.
+    readonly property string key: "week_emission"
+    readonly property string label: "Emissao (AnoSemana)"
+    readonly property bool filterActive: root.week.issueWeekStartFilter.length > 0 || root.week.issueWeekEndFilter.length > 0
 
     width: cardWidth
     height: cardHeight
@@ -71,7 +75,7 @@ FilterCard {
 
             Label {
                 Layout.fillWidth: true
-                text: "Emissao (AnoSemana)"
+                text: root.label
                 color: Theme.text
                 font.pixelSize: Theme.fontSizeBody
                 elide: Text.ElideRight

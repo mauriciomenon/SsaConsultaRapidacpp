@@ -440,6 +440,7 @@ qt_add_qml_module(
   app/desktop/qml/components/AppSpinBox.qml
   app/desktop/qml/components/AppTextField.qml
   app/desktop/qml/components/AdvancedFilterPanel.qml
+  app/desktop/qml/components/AdvancedCardSelectorPopup.qml
   app/desktop/qml/components/AdvancedMacroFilterCard.qml
   app/desktop/qml/components/AdvancedReprogrammingFilterCard.qml
   app/desktop/qml/components/AdvancedDerivationFilterCard.qml

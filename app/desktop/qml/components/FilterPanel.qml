@@ -8,6 +8,7 @@ import SsaConsultaRapida
 Rectangle {
     id: root
     required property var filterViewModel
+    required property var ui
     property int selectedTabIndex: 1
     property int focusColumnRequest: filterViewModel.focusColumnRequest
     readonly property var advanced: filterViewModel.advanced
@@ -63,6 +64,18 @@ Rectangle {
                 }
             }
 
+            ActionButton {
+                id: cardSelectorButton
+                objectName: "advancedCardSelectorButton"
+                visible: root.selectedTabIndex === 1
+                secondary: true
+                text: "Campos..."
+                ToolTip.visible: hovered
+                ToolTip.text: "Escolher os filtros avancados exibidos"
+                ToolTip.delay: 0
+                onClicked: cardSelectorPopup.open()
+            }
+
             Item {
                 Layout.fillWidth: true
             }
@@ -90,9 +103,18 @@ Rectangle {
                 id: advancedPanel
                 filterViewModel: root.filterViewModel
                 advanced: root.advanced
+                hiddenCards: root.ui.advancedFilterHiddenCards
                 onApplyRequested: root.applyRequested()
             }
         }
+    }
+
+    AdvancedCardSelectorPopup {
+        id: cardSelectorPopup
+        ui: root.ui
+        trigger: cardSelectorButton
+        cards: advancedPanel.cardChoices
+        shownKeys: advancedPanel.shownKeys
     }
 
     onFocusColumnRequestChanged: {

@@ -1,3 +1,4 @@
+#include "domain/ColumnCatalog.h"
 #include "domain/SsaTypes.h"
 #include "ports/ISsaRepository.h"
 #include "presentation/AdvancedDerivationFilterViewModel.h"
@@ -235,6 +236,114 @@ namespace {
         }
     )QML";
 
+    // A QML "property var" read from C++: a JS array or object arrives wrapped in a QJSValue.
+    [[nodiscard]] QVariant jsProperty(const QObject& object, const char* name) {
+        const auto value = object.property(name);
+        return value.metaType() == QMetaType::fromType<QJSValue>()
+                   ? value.value<QJSValue>().toVariant()
+                   : value;
+    }
+
+    // The real text, week and derivation view models; the macro is a stand-in whose report
+    // section is on screen, so the macro row is taller than the others.
+    constexpr auto kAdvancedGridHarness = R"QML(
+        import QtQuick
+        import SsaConsultaRapida
+
+        Item {
+            id: harness
+            width: 1000
+            height: 600
+            property var hidden: []
+
+            QtObject {
+                id: macroStandIn
+                objectName: "macroStandIn"
+                property string selectedMacro: ""
+                property var options: []
+                property bool reportGraphOnly: false
+                property var reportRows: []
+                property bool reportLoading: false
+                property string reportError: "falha"
+                property string reportTitle: ""
+                property string reportText: ""
+                property var reportChart: ({})
+            }
+
+            QtObject {
+                id: advancedStandIn
+                property var text: testFilterViewModel.advanced.text
+                property var week: testFilterViewModel.advanced.week
+                property var derivation: testFilterViewModel.advanced.derivation
+                property var macro: macroStandIn
+            }
+
+            AdvancedTextFilterGrid {
+                objectName: "advancedGrid"
+                width: parent.width
+                filterViewModel: testFilterViewModel
+                textFilters: testFilterViewModel.advanced.text
+                advanced: advancedStandIn
+                hiddenCards: harness.hidden
+            }
+        }
+    )QML";
+
+    // The advanced filter grid on a window, with its cards in display order.
+    struct AdvancedGridFixture final {
+        std::shared_ptr<CountingRepository> repository = std::make_shared<CountingRepository>();
+        std::shared_ptr<ssa::query::SsaQueryService> service =
+            std::make_shared<ssa::query::SsaQueryService>(repository);
+        ssa::presentation::FilterPanelViewModel filters{service};
+        QQmlEngine engine;
+        QQuickWindow window;
+        std::unique_ptr<QObject> harness;
+        QQuickItem* grid = nullptr;
+        std::vector<QQuickItem*> cards;
+        QString error;
+
+        AdvancedGridFixture() {
+            engine.rootContext()->setContextProperty(QStringLiteral("testFilterViewModel"),
+                                                     &filters);
+            QQmlComponent component(&engine);
+            component.setData(kAdvancedGridHarness,
+                              QUrl(QStringLiteral("inmemory:/AdvancedGridHarness.qml")));
+            if (!QTest::qWaitFor([&] { return component.status() != QQmlComponent::Loading; },
+                                 1000) ||
+                !component.isReady()) {
+                error = component.errorString();
+                return;
+            }
+            window.setGeometry(0, 0, 1000, 600);
+            harness.reset(component.create());
+            auto* harnessItem = qobject_cast<QQuickItem*>(harness.get());
+            if (harnessItem == nullptr) {
+                error = component.errorString();
+                return;
+            }
+            harnessItem->setParentItem(window.contentItem());
+            window.show();
+            grid = harnessItem->findChild<QQuickItem*>(QStringLiteral("advancedGrid"));
+            if (grid == nullptr || grid->childItems().isEmpty()) {
+                error = QStringLiteral("advanced grid not found");
+                return;
+            }
+            for (auto* item : grid->childItems().constFirst()->childItems()) {
+                if (item->property("filterActive").isValid()) {
+                    cards.push_back(item);
+                }
+            }
+        }
+
+        [[nodiscard]] QStringList cardKeys() const {
+            QStringList keys;
+            for (const auto* card : cards) {
+                keys.push_back(card->property("key").toString());
+            }
+            return keys;
+        }
+    };
+
     class AdvancedPopupQmlTest final : public QObject {
         Q_OBJECT
 
@@ -440,6 +549,148 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(harness->property("applyCount").toInt(), 1, 1000);
             QCOMPARE(derivation->onlyReprogrammed(), true);
             QVERIFY(derivation->reprogrammingValues().isEmpty());
+        }
+
+        void hidden_advanced_card_leaves_the_grid_and_the_macro_row_keeps_its_height() {
+            AdvancedGridFixture fixture;
+            QVERIFY2(fixture.error.isEmpty(), qPrintable(fixture.error));
+            QTRY_VERIFY_WITH_TIMEOUT(fixture.window.isExposed(), 1000);
+            auto* grid = fixture.grid;
+            const auto& cards = fixture.cards;
+            const auto keys = fixture.cardKeys();
+            QStringList catalogKeys;
+            for (const auto key : ssa::domain::ColumnCatalog::advancedFilterCardKeys()) {
+                catalogKeys.push_back(QString::fromUtf8(key.data(), qsizetype(key.size())));
+            }
+            QCOMPARE(keys, catalogKeys);
+            QCOMPARE(jsProperty(*grid, "cardChoices").toList().size(), keys.size());
+            const auto compact = grid->property("textCellHeight").toReal() - 4;
+            const auto tall = grid->property("macroCellHeight").toReal();
+            QVERIFY(tall > compact);
+            QTRY_VERIFY_WITH_TIMEOUT(cards.at(1)->x() > 0, 1000);
+            const auto columns = static_cast<qsizetype>(std::ranges::count_if(
+                cards, [](const QQuickItem* card) { return qFuzzyIsNull(card->y()); }));
+            const auto cardWidth = cards.front()->width();
+            const auto spacing = cards.at(1)->x() - cardWidth;
+            const auto macroIndex = keys.indexOf(QStringLiteral("macro"));
+            QVERIFY(columns > 1 && macroIndex >= columns);
+
+            // Every card on screen sits in its cell among the visible ones; only the macro
+            // row is tall and the grid is exactly as high as its rows.
+            const auto verifyLayout = [&](const QStringList& hidden) {
+                QVERIFY(fixture.harness->setProperty("hidden", hidden));
+                QStringList shown;
+                for (const auto& key : keys) {
+                    if (!hidden.contains(key)) {
+                        shown.push_back(key);
+                    }
+                }
+                QTRY_COMPARE_WITH_TIMEOUT(jsProperty(*grid, "shownKeys").toStringList(), shown,
+                                          1000);
+                const auto macroCell = shown.indexOf(QStringLiteral("macro"));
+                const auto macroRow = macroCell < 0 ? -1 : macroCell / columns;
+                const auto rows = (shown.size() + columns - 1) / columns;
+                const auto rowTop = [&](const qsizetype row) {
+                    return static_cast<qreal>(row) * (compact + spacing) +
+                           (macroRow >= 0 && row > macroRow ? tall - compact : 0);
+                };
+                QTRY_COMPARE_WITH_TIMEOUT(grid->height(), rowTop(rows) - spacing, 1000);
+                for (qsizetype index = 0; index < keys.size(); ++index) {
+                    const auto* card = cards.at(static_cast<std::size_t>(index));
+                    const auto cell = shown.indexOf(keys.at(index));
+                    QVERIFY2(card->isVisible() == (cell >= 0), qPrintable(keys.at(index)));
+                    if (cell < 0) {
+                        continue;
+                    }
+                    const auto row = cell / columns;
+                    QVERIFY2(qFuzzyCompare(card->height(), row == macroRow ? tall : compact),
+                             qPrintable(QStringLiteral("%1 height %2 in row %3 (macro row %4)")
+                                            .arg(keys.at(index))
+                                            .arg(card->height())
+                                            .arg(row)
+                                            .arg(macroRow)));
+                    QCOMPARE(card->x(), static_cast<qreal>(cell % columns) * (cardWidth + spacing));
+                    QCOMPARE(card->y(), rowTop(row));
+                }
+                qInfo() << "advanced grid hidden" << hidden.size() << "columns" << columns << "rows"
+                        << rows << "macro row" << macroRow << "height" << grid->height();
+            };
+            verifyLayout({});
+            if (QTest::currentTestFailed()) {
+                return;
+            }
+
+            // Hiding the cards before it pulls the macro card to the end of the row above.
+            const auto hidden = keys.first(macroIndex % columns + 1);
+            verifyLayout(hidden);
+            if (QTest::currentTestFailed()) {
+                return;
+            }
+
+            // The last card and the macro card itself: no row is tall and no gap is left.
+            verifyLayout(hidden + QStringList{QStringLiteral("derivation")});
+            if (QTest::currentTestFailed()) {
+                return;
+            }
+            verifyLayout({QStringLiteral("macro"), QStringLiteral("situacao")});
+            if (QTest::currentTestFailed()) {
+                return;
+            }
+            verifyLayout({});
+        }
+
+        void advanced_card_with_an_active_filter_stays_visible_when_hidden() {
+            AdvancedGridFixture fixture;
+            QVERIFY2(fixture.error.isEmpty(), qPrintable(fixture.error));
+            QTRY_VERIFY_WITH_TIMEOUT(fixture.window.isExposed(), 1000);
+            auto* advanced = qobject_cast<ssa::presentation::FilterPanelAdvancedViewModel*>(
+                fixture.filters.advanced());
+            QVERIFY(advanced != nullptr);
+            auto* text =
+                qobject_cast<ssa::presentation::AdvancedTextFilterViewModel*>(advanced->text());
+            auto* macro = fixture.harness->findChild<QObject*>(QStringLiteral("macroStandIn"));
+            QVERIFY(text != nullptr && macro != nullptr);
+            const auto keys = fixture.cardKeys();
+            const auto visibleKeys = [&fixture] {
+                QStringList visible;
+                for (const auto* card : fixture.cards) {
+                    if (card->isVisible()) {
+                        visible.push_back(card->property("key").toString());
+                    }
+                }
+                return visible;
+            };
+
+            // Every card marked hidden and no filter: the grid is empty.
+            QVERIFY(fixture.harness->setProperty("hidden", keys));
+            QTRY_COMPARE_WITH_TIMEOUT(visibleKeys(), QStringList{}, 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(fixture.grid->height(), 0.0, 1000);
+
+            // A filter on a hidden card brings that card back, in card order.
+            text->setTextFilter(QStringLiteral("situacao"), QStringLiteral("APG"));
+            QTRY_COMPARE_WITH_TIMEOUT(visibleKeys(), QStringList{QStringLiteral("situacao")}, 1000);
+            QVERIFY(macro->setProperty("selectedMacro", QStringLiteral("ssas_para_baixar")));
+            QVERIFY(advanced->derivation()->setProperty("onlyReprogrammed", true));
+            QVERIFY(
+                advanced->week()->setProperty("issueWeekStartFilter", QStringLiteral("202601")));
+            QVERIFY(
+                advanced->week()->setProperty("executionWeekEndFilter", QStringLiteral("202610")));
+            QVERIFY(advanced->derivation()->setProperty("derivationMode", QStringLiteral("root")));
+            const QStringList active{
+                QStringLiteral("situacao"),       QStringLiteral("macro"),
+                QStringLiteral("reprogramming"),  QStringLiteral("week_emission"),
+                QStringLiteral("week_execution"), QStringLiteral("derivation")};
+            QTRY_COMPARE_WITH_TIMEOUT(visibleKeys(), active, 1000);
+            QCOMPARE(jsProperty(*fixture.grid, "shownKeys").toStringList(), active);
+
+            // Clearing the filter lets the card go again; the others stay.
+            QVERIFY(advanced->derivation()->setProperty("derivationMode", QStringLiteral("all")));
+            text->setTextFilter(QStringLiteral("situacao"), QString());
+            QTRY_COMPARE_WITH_TIMEOUT(visibleKeys(), active.mid(1, 4), 1000);
+
+            // Showing every card again does not depend on the filters.
+            QVERIFY(fixture.harness->setProperty("hidden", QStringList{}));
+            QTRY_COMPARE_WITH_TIMEOUT(visibleKeys(), keys, 1000);
         }
 
         void spin_box_shows_the_value_its_model_keeps_data() {

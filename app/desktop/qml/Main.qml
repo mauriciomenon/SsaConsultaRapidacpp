@@ -487,6 +487,7 @@ ApplicationWindow {
                     SplitView.minimumWidth: 520
                     SplitView.fillWidth: true
                     filterViewModel: root.activeBrowse.filters
+                    ui: root.vm.ui
                     onApplyRequested: root.activeBrowse.apply()
                 }
             }

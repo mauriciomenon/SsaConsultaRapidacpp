@@ -1,5 +1,9 @@
 #include "presentation/UiSettingsViewModel.h"
 
+#include "domain/ColumnCatalog.h"
+
+#include <utility>
+
 namespace ssa::presentation {
 
     UiSettingsViewModel::UiSettingsViewModel(QObject* parent)
@@ -132,8 +136,48 @@ namespace ssa::presentation {
         emit settingsChanged();
     }
 
+    QStringList UiSettingsViewModel::advancedFilterHiddenCards() const {
+        QStringList keys;
+        for (const auto& key : advancedFilterHiddenCards_) {
+            keys.push_back(QString::fromStdString(key));
+        }
+        return keys;
+    }
+
+    void UiSettingsViewModel::setAdvancedFilterCardShown(const QString& key, const bool shown) {
+        auto keys = advancedFilterHiddenCards_;
+        std::erase(keys, key.toStdString());
+        if (!shown) {
+            keys.push_back(key.toStdString());
+        }
+        saveAdvancedFilterHiddenCards(keys);
+    }
+
+    void UiSettingsViewModel::showAllAdvancedFilterCards() {
+        saveAdvancedFilterHiddenCards({});
+    }
+
+    bool UiSettingsViewModel::applyAdvancedFilterHiddenCards(const std::vector<std::string>& keys) {
+        auto normalized = domain::ColumnCatalog::normalizedHiddenAdvancedFilterCards(keys);
+        if (normalized == advancedFilterHiddenCards_) {
+            return false;
+        }
+        advancedFilterHiddenCards_ = std::move(normalized);
+        emit advancedFilterHiddenCardsChanged();
+        return true;
+    }
+
+    void UiSettingsViewModel::saveAdvancedFilterHiddenCards(const std::vector<std::string>& keys) {
+        if (!applyAdvancedFilterHiddenCards(keys)) {
+            return;
+        }
+        schedulePreferencesSave();
+        emit settingsChanged();
+    }
+
     void UiSettingsViewModel::applyPreferences(const ports::UserPreferencesSnapshot& snapshot) {
         detailsFieldOrder_.setOrder(snapshot.detailsFieldOrder);
+        applyAdvancedFilterHiddenCards(snapshot.advancedFilterHiddenCards);
         const QString theme = QString::fromStdString(snapshot.theme);
         const bool themeWasUpdated = applyThemeValue(theme);
         const QString density = QString::fromStdString(snapshot.density);
@@ -159,6 +203,7 @@ namespace ssa::presentation {
         snapshot.detailsVisible = detailsVisible_;
         snapshot.detailsPanelWidth = detailsPanelWidth_;
         snapshot.detailsFieldOrder = detailsFieldOrder_.order();
+        snapshot.advancedFilterHiddenCards = advancedFilterHiddenCards_;
     }
 
     details_layout::DetailsPanelGeometry UiSettingsViewModel::detailsLayoutGeometry() const {
