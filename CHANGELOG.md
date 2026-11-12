@@ -102,6 +102,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Tabela: botao direito numa celula oferece "Filtrar igual a <valor>" (troca o filtro daquela
   coluna) e "Filtrar diferente de <valor>" (acrescenta a exclusao). Vale tambem em aba
   congelada; desabilitado em celula vazia e na contagem de derivadas.
+- Janela de detalhes: o diagrama de derivadas fica na horizontal sempre que cabe no painel
+  (ex. 1 origem e ate 3 filhas no tamanho padrao); antes ficava sempre na vertical abaixo de
+  900 px de largura.
 - CLI: um comando de manutencao ou reescaneamento junto com opcao de busca (`--search`,
   `--page`, `--sort`, `--columns` e afins) ou com um argumento solto (ex. um caminho sem opcao)
   agora e recusado; antes a opcao era ignorada em silencio (`--clean-data --search STE` limpava
