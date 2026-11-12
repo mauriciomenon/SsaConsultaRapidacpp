@@ -1027,6 +1027,91 @@ namespace {
             QTest::qWait(2500);
             QCOMPARE(applied.size(), 2);
         }
+
+        // Control list item 17 (owner decisions Q2=A, Q3=A, Q4=A).
+        void cell_filter_equals_replaces_the_column_filter_and_applies_once() {
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::presentation::FilterPanelViewModel filters(service);
+            auto* columns =
+                qobject_cast<ssa::presentation::ColumnFilterViewModel*>(filters.columns());
+            QVERIFY(columns != nullptr);
+            auto* advanced =
+                qobject_cast<ssa::presentation::FilterPanelAdvancedViewModel*>(filters.advanced());
+            QVERIFY(advanced != nullptr);
+            auto* text =
+                qobject_cast<ssa::presentation::AdvancedTextFilterViewModel*>(advanced->text());
+            QVERIFY(text != nullptr);
+            columns->applyFilterFor("descricao_ssa", "bomba");
+            columns->applyFilterFor("situacao", "=STE");
+            text->setTextFilter("solicitante", "=Ana");
+            QSignalSpy applied(&filters, &ssa::presentation::FilterPanelViewModel::applyRequested);
+
+            QVERIFY(columns->filterByCellValue("descricao_ssa", "Bomba, motor", false));
+            QCOMPARE(applied.size(), 1);
+            QCOMPARE(QString::fromStdString(filters.columnFilters().at("descricao_ssa")),
+                     QString(R"(=Bomba\, motor)"));
+            QCOMPARE(QString::fromStdString(filters.columnFilters().at("situacao")),
+                     QString("=STE"));
+
+            // Same value again still applies (the table may show another query by then).
+            QVERIFY(columns->filterByCellValue("descricao_ssa", "Bomba, motor", false));
+            QCOMPARE(QString::fromStdString(filters.columnFilters().at("descricao_ssa")),
+                     QString(R"(=Bomba\, motor)"));
+
+            // The advanced text filter of the same column gives way, like any column filter.
+            QVERIFY(columns->filterByCellValue("solicitante", "Bia", false));
+            QCOMPARE(text->textFilter("solicitante"), QString(""));
+            QCOMPARE(QString::fromStdString(filters.columnFilters().at("solicitante")),
+                     QString("=Bia"));
+        }
+
+        void cell_filter_different_appends_to_the_column_filter() {
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::presentation::FilterPanelViewModel filters(service);
+            auto* columns =
+                qobject_cast<ssa::presentation::ColumnFilterViewModel*>(filters.columns());
+            QVERIFY(columns != nullptr);
+            QSignalSpy applied(&filters, &ssa::presentation::FilterPanelViewModel::applyRequested);
+
+            QVERIFY(columns->filterByCellValue("solicitante", "LEIVA, ANA", true));
+            QVERIFY(columns->filterByCellValue("solicitante", "Bia", true));
+            QCOMPARE(applied.size(), 2);
+            QCOMPARE(QString::fromStdString(filters.columnFilters().at("solicitante")),
+                     QString(R"(!=LEIVA\, ANA, !=Bia)"));
+
+            // A value with a comma already in the list is found and not added twice.
+            QVERIFY(!columns->filterByCellValue("solicitante", "LEIVA, ANA", true));
+            QCOMPARE(applied.size(), 2);
+            QCOMPARE(QString::fromStdString(filters.columnFilters().at("solicitante")),
+                     QString(R"(!=LEIVA\, ANA, !=Bia)"));
+        }
+
+        void cell_filter_rejects_empty_value_and_derived_count_column() {
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::presentation::FilterPanelViewModel filters(service);
+            auto* columns =
+                qobject_cast<ssa::presentation::ColumnFilterViewModel*>(filters.columns());
+            QVERIFY(columns != nullptr);
+            columns->applyFilterFor("situacao", "=STE");
+            QSignalSpy applied(&filters, &ssa::presentation::FilterPanelViewModel::applyRequested);
+
+            QVERIFY(columns->canFilterByCell("situacao"));
+            QVERIFY(columns->canFilterByCell("data_cadastro"));
+            for (const auto* key : {"qtd_derivadas", "id", "", "no_such_column"}) {
+                QVERIFY2(!columns->canFilterByCell(key), key);
+                QVERIFY2(!columns->filterByCellValue(key, "3", false), key);
+            }
+            // An empty cell never clears the filter the column already has.
+            QVERIFY(!columns->filterByCellValue("situacao", "", false));
+            QVERIFY(!columns->filterByCellValue("situacao", "   ", true));
+            QCOMPARE(applied.size(), 0);
+            QCOMPARE(filters.columnFilters().size(), std::size_t{1});
+            QCOMPARE(QString::fromStdString(filters.columnFilters().at("situacao")),
+                     QString("=STE"));
+        }
     };
 
 } // namespace

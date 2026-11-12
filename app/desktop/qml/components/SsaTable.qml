@@ -29,6 +29,10 @@ Rectangle {
     property string contextCellText: ""
     property string contextRowText: ""
     property string contextSsaNumber: ""
+    property string contextColumnKey: ""
+    // Menu label only: long values are cut and "&" is not a mnemonic. The filter gets the full value.
+    readonly property string contextCellLabel: (contextCellText.length > 30 ? contextCellText.substring(0, 30) + "..." : contextCellText).replace(/&/g, "&&")
+    readonly property bool contextCellFilterable: contextCellText.length > 0 && viewModel.filters.columns.canFilterByCell(contextColumnKey)
 
     function firstCellCenterForSmoke() {
         const cell = table.itemAtCell(Qt.point(0, 0));
@@ -104,6 +108,21 @@ Rectangle {
             text: "Copiar diagrama SVG"
             enabled: root.viewModel.details.graphModel.nodeCount > 0
             onTriggered: root.copyDerivationSvgRequested()
+        }
+        MenuSeparator {}
+        MenuItem {
+            objectName: "filterEqualsCellAction"
+            property string actionId: "filter_equals_cell"
+            text: "Filtrar igual a " + root.contextCellLabel
+            enabled: root.contextCellFilterable
+            onTriggered: root.viewModel.filters.columns.filterByCellValue(root.contextColumnKey, root.contextCellText, false)
+        }
+        MenuItem {
+            objectName: "filterDifferentCellAction"
+            property string actionId: "filter_different_cell"
+            text: "Filtrar diferente de " + root.contextCellLabel
+            enabled: root.contextCellFilterable
+            onTriggered: root.viewModel.filters.columns.filterByCellValue(root.contextColumnKey, root.contextCellText, true)
         }
         MenuSeparator {}
         MenuItem {
@@ -518,6 +537,7 @@ Rectangle {
                         root.viewModel.selectRow(cellDelegate.row);
                         if (mouse.button === Qt.RightButton) {
                             root.contextCellText = cellDelegate.cellText;
+                            root.contextColumnKey = cellDelegate.columnConfig.key !== undefined ? cellDelegate.columnConfig.key : "";
                             root.contextRowText = root.viewModel.tableModel.rowText(cellDelegate.row);
                             root.contextSsaNumber = root.viewModel.tableModel.ssaNumberAt(cellDelegate.row);
                             const menuParent = Overlay.overlay !== null ? Overlay.overlay : root;

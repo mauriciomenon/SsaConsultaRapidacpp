@@ -1,7 +1,10 @@
 #include "presentation/ColumnFilterViewModel.h"
 
 #include "domain/ColumnCatalog.h"
+#include "domain/TextFilterToken.h"
 #include "presentation/SsaColumnDisplayCatalog.h"
+
+#include <algorithm>
 
 namespace ssa::presentation {
 
@@ -38,6 +41,24 @@ namespace ssa::presentation {
         emit stateChanged();
         emit applyRequested();
         return true;
+    }
+
+    bool ColumnFilterViewModel::canFilterByCell(const QString& key) const {
+        return std::ranges::any_of(rowData_, [&key](const RowData& row) { return row.key == key; });
+    }
+
+    bool ColumnFilterViewModel::filterByCellValue(const QString& key, const QString& value,
+                                                  const bool different) {
+        const auto token = domain::makeTextFilterToken(
+            value.toStdString(),
+            different ? domain::TextFilterOperator::Different : domain::TextFilterOperator::Equals);
+        if (token.empty() || !canFilterByCell(key)) {
+            return false;
+        }
+        if (!different) {
+            state_.removeColumnFilter(key);
+        }
+        return applyFilterFor(key, QString::fromStdString(token));
     }
 
     void ColumnFilterViewModel::refreshFromState() {

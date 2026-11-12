@@ -1,4 +1,5 @@
 #include "domain/ColumnCatalog.h"
+#include "domain/TextFilterToken.h"
 #include "infra/import/LegacySpreadsheetConverter.h"
 #include "infra/sqlite/SqliteActivityAnalyticsProjection.h"
 #include "infra/sqlite/SqliteConnection.h"
@@ -220,6 +221,43 @@ TEST_CASE_METHOD(SqliteRepositoryFixture, "sqlite repository executes every type
         CAPTURE(operatorCase.expression);
         REQUIRE(page.totalRows == operatorCase.expectedRows);
         REQUIRE(page.rows.size() == operatorCase.expectedRows);
+    }
+}
+
+TEST_CASE_METHOD(SqliteRepositoryFixture,
+                 "sqlite repository matches a cell value token on text integer and date columns") {
+    // Control list item 17: the table cell menu filters the column by the value it shows.
+    executeSql(path, "UPDATE ssa_table SET semana_cadastro = 202510, "
+                     "descricao_ssa = 'Bomba, motor \\ \"B\"' WHERE numero_ssa = '202500002'");
+    struct CellCase final {
+        std::string key;
+        std::string shownValue;
+    };
+    const std::array cases{
+        CellCase{"semana_cadastro", "202510"},
+        CellCase{"data_cadastro", "02/01/2025"},
+        CellCase{"descricao_ssa", R"(Bomba, motor \ "B")"},
+    };
+
+    for (const auto& cellCase : cases) {
+        CAPTURE(cellCase.key);
+        ssa::domain::SsaPageRequest request;
+        request.pageSize = 10;
+        request.columnFilters = {
+            {cellCase.key, ssa::domain::makeTextFilterToken(
+                               cellCase.shownValue, ssa::domain::TextFilterOperator::Equals)}};
+        const auto equal = repository.page(request);
+        REQUIRE(equal.rows.size() == 1);
+        CHECK(equal.rows[0].valueOf("numero_ssa") == "202500002");
+
+        request.columnFilters = {
+            {cellCase.key, ssa::domain::makeTextFilterToken(
+                               cellCase.shownValue, ssa::domain::TextFilterOperator::Different)}};
+        const auto different = repository.page(request);
+        REQUIRE(different.rows.size() == 3);
+        CHECK(std::ranges::none_of(different.rows, [](const auto& row) {
+            return row.valueOf("numero_ssa") == "202500002";
+        }));
     }
 }
 
