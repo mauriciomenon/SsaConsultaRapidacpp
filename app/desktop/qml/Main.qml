@@ -12,6 +12,7 @@ ApplicationWindow {
     property var smokeController: null
     property string buildCompiler: "Compilador desconhecido"
     property string buildInformation: ""
+    property string helpText: ""
     property url logFileUrl
     property var vm: mainViewModel
     readonly property var tabs: root.vm.tabs
@@ -589,6 +590,7 @@ ApplicationWindow {
         active: false
         sourceComponent: HelpDialog {
             visible: true
+            helpText: root.helpText
             onClosing: helpDialogLoader.active = false
         }
     }

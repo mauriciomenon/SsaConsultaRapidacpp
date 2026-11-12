@@ -175,6 +175,39 @@ namespace {
             QVERIFY(qmlRegisterSingletonType(themeUrl, "SsaConsultaRapida", 1, 0, "Theme") >= 0);
         }
 
+        void help_dialog_shows_the_help_text_given_to_the_main_window() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            SourceQmlUrlInterceptor sourceInterceptor;
+            QQmlEngine engine;
+            engine.addUrlInterceptor(&sourceInterceptor);
+            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
+            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
+                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
+            const auto helpText = QStringLiteral("VISAO GERAL\n\nhelp text from the runtime");
+            QVariantMap initialProperties;
+            initialProperties.insert(QStringLiteral("mainViewModel"),
+                                     QVariant::fromValue<QObject*>(&viewModel));
+            initialProperties.insert(QStringLiteral("helpText"), helpText);
+            const auto mainWindow =
+                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
+            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
+
+            QVERIFY(QMetaObject::invokeMethod(mainWindow.get(), "openHelpDialog"));
+            auto* dialog =
+                qobject_cast<QQuickWindow*>(waitForVisibleWindow(QStringLiteral("Ajuda")));
+            QVERIFY(dialog != nullptr);
+            auto* textArea = dialog->findChild<QQuickItem*>(QStringLiteral("helpTextArea"));
+            QVERIFY(textArea != nullptr);
+            QCOMPARE(textArea->property("text").toString(), helpText);
+            QPointer<QWindow> guard(dialog);
+            dialog->close();
+            QVERIFY(waitForDestruction(guard));
+        }
+
         void closing_column_editors_without_applying_discards_the_draft() {
             auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);

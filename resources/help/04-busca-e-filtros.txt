@@ -1,0 +1,21 @@
+BUSCA E FILTROS
+
+Busca geral
+
+Virgula combina termos com E. Cada termo pode corresponder a qualquer coluna configurada para busca.
+!termo ou -termo exclui, ^termo exige inicio, termo$ ou $termo exige final e =termo exige igualdade.
+~expressao aplica um padrao seguro ao campo inteiro; o ponto representa um caractere.
+
+Filtros por coluna
+
+Virgula combina termos positivos com OU dentro da mesma coluna. Termos negativos removem correspondencias.
+Para uma virgula dentro do valor use \, (barra invertida e virgula); \\ e uma barra invertida.
+Botao direito numa celula da tabela: Filtrar igual a substitui o filtro da coluna pelo valor da celula; Filtrar diferente de acrescenta a exclusao desse valor.
+
+Filtros avancados
+
+Use semana e ano, derivacao, somente reprogramadas e textos avancados. A consulta e executada no banco e mostra somente a pagina atual.
+
+Historico
+
+Desfazer restaura apenas as condicoes de filtro. Os resultados sao consultados novamente.

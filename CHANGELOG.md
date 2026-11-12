@@ -6,6 +6,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Adicionado
 
+- Ajuda > Ajuda: texto novo para o usuario, em arquivos .txt dentro do programa: visao geral dos
+  menus, pastas e arquivos (onde salva), como importar, busca e filtros, significado de cada
+  situacao e divisoes com seus setores.
 - Filtros: um valor com virgula escolhido na lista (ex. "LEIVA CASCO, SEVERIANO", "79 - RISCO
   IMINENTE, ...") vira um valor so; antes a virgula partia o filtro em dois. Para digitar uma
   virgula dentro do valor use `\,`; `\\` e uma barra invertida (escrito tambem na Ajuda).

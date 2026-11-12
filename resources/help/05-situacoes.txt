@@ -1,0 +1,32 @@
+SITUACOES
+
+Codigo da coluna Situacao e o que ele significa no SAM:
+
+AAD - Aguardando Atualizacao de Desenhos
+AAT - Aguardando Atendimento de Terceiros
+ACC - Aguardando Condicoes Climaticas
+ACS - Aguardando Condicoes do Sistema
+ADI - Aguardando Aprovacao da Divisao na Emissao
+ADM - Aguardando Departamento de Manutencao
+AIM - Aguardando Departamento de Engenharia de Manutencao
+ALE - Aguardando Liberacao do Equipamento
+AMP - Aguardando Manutencao Periodica
+APG - Aguardando Programacao
+APL - Aguardando Planejamento
+APV - Aguardando Provisionamento
+ASE - Aguardando Aprovacao do Setor na Emissao
+ASL - Aguardando Servicos de Laboratorio
+ASO - Aguardando Servicos de Oficina
+SAD - Aguardando Aprovacao da Divisao na Execucao
+SAS - Aguardando Aprovacao do Setor na Execucao
+SCA - Servico Cancelado
+SCC - Cancelada no Cadastramento
+SCD - Cancelada Aguardando Aprovacao da Divisao
+SCS - Cancelada Aguardando Aprovacao do Setor
+SEE - Servico em Execucao
+SES - Servico com Execucao Simples
+SPG - Servico Programado
+SRP - Servico Reprogramado
+STE - Servico Terminado
+
+SSAs encerradas (filtro de derivacao): SCA, SCC, SES e STE.

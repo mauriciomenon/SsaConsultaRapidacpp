@@ -3,6 +3,7 @@
 #include "BuildInfo.h"
 #include "DesktopLogSink.h"
 #include "DesktopMainViewModelFactory.h"
+#include "HelpText.h"
 #include "diagnostics/StartupTrace.h"
 #include "platform/SupervisedProcess.h"
 #include "qt/FilesystemPath.h"
@@ -81,6 +82,7 @@ namespace ssa::app::desktop {
              {"smokeController", QVariant::fromValue(&smokeController_)},
              {"buildCompiler", ssa::app::buildCompilerDescription()},
              {"buildInformation", ssa::app::buildInformation()},
+             {"helpText", ssa::app::helpText()},
              {"logFileUrl", QUrl::fromLocalFile(qt::toQString(
                                 DesktopLogSink::logFilePath(paths_.configDirectoryPath())))}});
         QObject::connect(
