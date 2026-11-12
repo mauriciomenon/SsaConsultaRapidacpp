@@ -653,6 +653,68 @@ namespace {
             QCOMPARE(columns->rowCount(), popupRows);
         }
 
+        void advanced_card_selector_sits_right_as_tall_as_the_tabs_and_shrinks_to_an_icon() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            SourceQmlUrlInterceptor sourceInterceptor;
+            QQmlEngine engine;
+            engine.addUrlInterceptor(&sourceInterceptor);
+            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
+            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
+                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
+            QVariantMap initialProperties;
+            initialProperties.insert(QStringLiteral("mainViewModel"),
+                                     QVariant::fromValue<QObject*>(&viewModel));
+            const auto mainWindow =
+                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
+            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
+            auto* window = qobject_cast<QQuickWindow*>(mainWindow.get());
+            QVERIFY(window != nullptr);
+            window->show();
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
+            auto* button =
+                window->findChild<QQuickItem*>(QStringLiteral("advancedCardSelectorButton"));
+            QVERIFY(button != nullptr);
+            auto* header = button->parentItem();
+            QQuickItem* tabs = nullptr;
+            for (auto* control : header->childItems()) {
+                if (control->inherits("QQuickTabBar")) {
+                    tabs = control;
+                }
+            }
+            QVERIFY(tabs != nullptr);
+
+            // Owner 2026-11-12 (item 7): an option, not a tab: right corner, as tall as the tabs
+            // and on their line; an icon when the text would leave the header tight.
+            for (const QSize size : {QSize{1580, 940}, QSize{1180, 760}}) {
+                window->resize(size);
+                QTRY_COMPARE_WITH_TIMEOUT(window->contentItem()->size(), QSizeF{size}, 1000);
+                QTRY_VERIFY_WITH_TIMEOUT(button->isVisible() && button->width() > 0, 1000);
+                QCOMPARE(button->height(), tabs->height());
+                QCOMPARE(button->y(), tabs->y());
+                QCOMPARE(button->x() + button->width(), header->width());
+                const bool iconOnly = button->property("iconOnly").toBool();
+                qInfo() << "card selector" << size << "free with text"
+                        << button->property("freeWithText").toReal() << "icon" << iconOnly;
+                QCOMPARE(iconOnly, button->property("freeWithText").toReal() < tabs->height());
+                QCOMPARE(button->property("text").toString(),
+                         iconOnly ? QStringLiteral("☰") : QStringLiteral("Campos..."));
+                qreal previousRight = 0;
+                for (const auto* control : header->childItems()) {
+                    if (control->isVisible() && control->width() > 0) {
+                        QVERIFY(control->x() >= previousRight);
+                        previousRight = control->x() + control->width();
+                    }
+                }
+            }
+            QCOMPARE(button->property("iconOnly").toBool(), true);
+            window->resize(1580, 940);
+            QTRY_COMPARE_WITH_TIMEOUT(button->property("iconOnly").toBool(), false, 1000);
+        }
+
         void advanced_card_selector_opens_under_its_button_and_hides_a_card() {
             auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);

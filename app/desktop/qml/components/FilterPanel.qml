@@ -44,6 +44,7 @@ Rectangle {
         spacing: Theme.gap
 
         RowLayout {
+            id: filterHeader
             Layout.fillWidth: true
             spacing: Theme.gap
 
@@ -64,27 +65,42 @@ Rectangle {
                 }
             }
 
-            ActionButton {
-                id: cardSelectorButton
-                objectName: "advancedCardSelectorButton"
-                visible: root.selectedTabIndex === 1
-                secondary: true
-                text: "Campos..."
-                ToolTip.visible: hovered
-                ToolTip.text: "Escolher os filtros avancados exibidos"
-                ToolTip.delay: 0
-                onClicked: cardSelectorPopup.open()
-            }
-
             Item {
                 Layout.fillWidth: true
             }
 
             AppCheckBox {
+                id: excludeCheck
                 text: "Excluir " + root.filterViewModel.excludedStatusCodesText
                 checked: root.filterViewModel.excludeScaSesSte
                 onToggled: {
                     root.filterViewModel.excludeScaSesSte = checked;
+                }
+            }
+
+            // An option, not a tab: right corner, as tall as the tabs. Falls back to an icon
+            // when the text would leave less than Theme.controlHeight of free header space.
+            ActionButton {
+                id: cardSelectorButton
+                objectName: "advancedCardSelectorButton"
+                readonly property real textWidth: Math.max(100, Math.ceil(cardSelectorText.advanceWidth + leftPadding + rightPadding))
+                readonly property real freeWithText: filterHeader.width - filterTabs.width - excludeCheck.implicitWidth - textWidth - 3 * filterHeader.spacing
+                readonly property bool iconOnly: freeWithText < Theme.controlHeight
+                visible: root.selectedTabIndex === 1
+                secondary: true
+                text: iconOnly ? "☰" : "Campos..."
+                implicitWidth: iconOnly ? filterTabs.height : textWidth
+                Layout.preferredHeight: filterTabs.height
+                ToolTip.visible: hovered
+                ToolTip.text: "Campos: escolher os filtros avancados exibidos"
+                ToolTip.delay: 0
+                Accessible.name: "Campos..."
+                onClicked: cardSelectorPopup.open()
+
+                TextMetrics {
+                    id: cardSelectorText
+                    font: cardSelectorButton.font
+                    text: "Campos..."
                 }
             }
         }

@@ -6,6 +6,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Adicionado
 
+- Resumo dos filtros: a busca geral aparece com uma etiqueta por termo, do jeito que a consulta
+  le cada um ("Busca: contem TRAFO", "Busca: comeca com IEE", "Busca: exclui SCA", "igual a",
+  "diferente de", "termina com"); o "x" de uma etiqueta tira so aquele termo. A virgula
+  automatica depois de uma pausa nao foi feita (decisao do dono, item 18).
 - Ajuda > Ajuda: texto novo para o usuario, em arquivos .txt dentro do programa: visao geral dos
   menus, pastas e arquivos (onde salva), como importar, busca e filtros, significado de cada
   situacao e divisoes com seus setores.
@@ -158,6 +162,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Filtros avancados: o botao "Campos..." foi para o canto direito do cabecalho, com a mesma
+  altura das abas "Por coluna" e "Avancados"; quando o texto nao cabe com folga (ex. janela de
+  1180 px) ele vira um icone com a mesma dica.
 - Macros: "Baixar" seguido de "SSA Executadas Setor/Divisao" deixa de sair quase vazio (o
   relatorio ignora tambem o "derivadas encerradas" do Baixar, como ja ignorava a situacao).
   "Limpar tudo", desfazer, filtro salvo e preferencias agora movem o combo da macro junto; o
