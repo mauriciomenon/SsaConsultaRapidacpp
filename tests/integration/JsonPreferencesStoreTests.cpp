@@ -544,6 +544,38 @@ TEST_CASE("json preferences store round-trips and reconciles the details field o
     REQUIRE(loaded.back() == "justificativa");
 }
 
+TEST_CASE("json preferences store bounds the details panel width and defaults it when absent") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+
+    // A file without the key keeps the default width and everything else as saved.
+    writeObject(path, QJsonObject{{"schema_version", 14}, {"theme", "gruvbox"}});
+    const auto older = store.load();
+    REQUIRE(older.detailsPanelWidth == 560);
+    REQUIRE(older.theme == "gruvbox");
+
+    for (const auto& [stored, expected] :
+         {std::pair{10, 320}, std::pair{320, 320}, std::pair{700, 700}, std::pair{5000, 1200}}) {
+        writeObject(path, QJsonObject{{"schema_version", 14},
+                                      {"theme", "gruvbox"},
+                                      {"details_panel_width", stored}});
+        const auto loaded = store.load();
+        REQUIRE(loaded.detailsPanelWidth == expected);
+        REQUIRE(loaded.theme == "gruvbox");
+
+        ssa::ports::UserPreferencesSnapshot snapshot;
+        snapshot.detailsPanelWidth = stored;
+        store.save(snapshot);
+        REQUIRE(QJsonDocument::fromJson(readBytes(path))
+                    .object()
+                    .value("details_panel_width")
+                    .toInt() == expected);
+        REQUIRE(store.load().detailsPanelWidth == expected);
+    }
+}
+
 TEST_CASE("json preferences without hidden advanced filter cards show every card") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());

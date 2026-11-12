@@ -888,6 +888,50 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().detailsFieldOrder, defaults, 1000);
         }
 
+        void details_panel_width_setting_sets_the_details_width_and_is_saved_and_restored() {
+            auto repository = std::make_shared<FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<FakeCommands>();
+            auto preferences = std::make_shared<FakePreferences>();
+            {
+                ssa::presentation::MainViewModel model(service, commands, preferences);
+                auto* ui = model.ui();
+                ui->setDetailsViewportWidth(1580);
+                QCOMPARE(ui->detailsPanelWidth(), 560);
+                QCOMPARE(ui->detailsPreferredWidth(), 560);
+
+                QSignalSpy layoutChanged(
+                    ui, &ssa::presentation::UiSettingsViewModel::detailsWidthLayoutChanged);
+                ui->setDetailsPanelWidth(700);
+                QCOMPARE(layoutChanged.count(), 1);
+                QCOMPARE(ui->detailsPreferredWidth(), 700);
+
+                // The details never take more than half of the window; the chosen width is
+                // kept for when the window grows again.
+                ui->setDetailsViewportWidth(1180);
+                QCOMPARE(ui->detailsPreferredWidth(), 590);
+                QCOMPARE(ui->detailsPanelWidth(), 700);
+                ui->setDetailsViewportWidth(1580);
+                QCOMPARE(ui->detailsPreferredWidth(), 700);
+
+                // Out of range values are bounded, never rejected.
+                ui->setDetailsPanelWidth(5000);
+                QCOMPARE(ui->detailsPanelWidth(), 1200);
+                QCOMPARE(ui->detailsPreferredWidth(), 790);
+                ui->setDetailsPanelWidth(10);
+                QCOMPARE(ui->detailsPanelWidth(), 320);
+                QCOMPARE(ui->detailsPreferredWidth(), 320);
+
+                ui->setDetailsPanelWidth(700);
+                QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().detailsPanelWidth, 700, 1000);
+            }
+
+            ssa::presentation::MainViewModel restored(service, commands, preferences);
+            restored.ui()->setDetailsViewportWidth(1580);
+            QCOMPARE(restored.ui()->detailsPanelWidth(), 700);
+            QCOMPARE(restored.ui()->detailsPreferredWidth(), 700);
+        }
+
         void hidden_advanced_filter_cards_are_saved_and_restored() {
             auto repository = std::make_shared<FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);

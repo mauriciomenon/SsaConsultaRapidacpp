@@ -207,7 +207,8 @@ namespace ssa::presentation {
     }
 
     details_layout::DetailsPanelGeometry UiSettingsViewModel::detailsLayoutGeometry() const {
-        return details_layout::computeDetailsPanelGeometry(detailsViewportWidth_);
+        return details_layout::computeDetailsPanelGeometry(detailsViewportWidth_,
+                                                           detailsPanelWidth_);
     }
 
     void UiSettingsViewModel::emitDetailsWidthLayoutChanged() {

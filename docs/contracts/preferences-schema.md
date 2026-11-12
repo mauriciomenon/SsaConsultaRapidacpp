@@ -13,6 +13,10 @@ Current fields:
 - `density`: `compact`, `normal`, or `comfortable`.
 - `details_visible`: boolean controlling the right details panel.
 - `details_panel_width`: integer from 320 to 1200.
+  Since 2026-11-12 (control list item 15) it is again the width of the SSA details area in the
+  bottom pane, the rest of the row going to the filters: default 560, set by "Largura detalhes"
+  in Preferencias or by dragging the handle between the two areas. The layout bounds it to half
+  of the window width without changing the saved value. Same key and range, no schema change.
 - `details_field_order`: optional ordered list of column keys (added 2026-11-11, no schema
   version change). Order of the SSA fields in the details panel and in the details window; one
   list for both views, because both show the same field set. A field outside the list is shown
