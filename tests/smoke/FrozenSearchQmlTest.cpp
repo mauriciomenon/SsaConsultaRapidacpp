@@ -7,6 +7,7 @@
 #include "query/SsaQueryService.h"
 
 #include <QDir>
+#include <QFont>
 #include <QQmlAbstractUrlInterceptor>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -267,6 +268,38 @@ namespace {
             QCOMPARE(plus->isEnabled(), menu->property("enabled").toBool());
             viewModel.tabs()->close(1);
             QCOMPARE(viewModel.tabs()->entries().size(), 1);
+            window->hide();
+        }
+
+        // Control list D1: the glyph-only search buttons (undo, clear, apply) are drawn
+        // larger than body text and the glyph is never elided or taller than the button.
+        void search_bar_glyph_buttons_are_larger_than_body_text_and_fit() {
+            MainWindowHarness harness({{"width", 1180}, {"height", 760}});
+            QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
+            auto* window = harness.window;
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 5000);
+            auto* input = window->findChild<QQuickItem*>("mainSearchInput");
+            auto* group = window->findChild<QQuickItem*>("mainSearchGroup");
+            QVERIFY(input != nullptr);
+            QVERIFY(group != nullptr);
+            const int bodyPixelSize = qvariant_cast<QFont>(input->property("font")).pixelSize();
+            QVERIFY(bodyPixelSize > 0);
+
+            for (const auto* name : {"mainUndoButton", "mainClearButton", "mainApplyButton"}) {
+                auto* button = window->findChild<QQuickItem*>(name);
+                QVERIFY2(button != nullptr, name);
+                QVERIFY2(button->isVisible(), name);
+                auto* glyph = qvariant_cast<QQuickItem*>(button->property("contentItem"));
+                QVERIFY2(glyph != nullptr, name);
+                QVERIFY2(qvariant_cast<QFont>(glyph->property("font")).pixelSize() > bodyPixelSize,
+                         name);
+                QVERIFY2(!glyph->property("truncated").toBool(), name);
+                QVERIFY2(glyph->implicitWidth() <= button->property("availableWidth").toReal(),
+                         name);
+                QVERIFY2(glyph->implicitHeight() <= button->property("availableHeight").toReal(),
+                         name);
+                QVERIFY2(button->height() <= group->height(), name);
+            }
             window->hide();
         }
 
