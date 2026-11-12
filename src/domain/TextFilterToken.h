@@ -1,5 +1,7 @@
 #pragma once
 
+#include "domain/SsaTypes.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -35,6 +37,9 @@ namespace ssa::domain {
     // backslash; any other backslash is literal. Split keeps the escapes, unescape drops them.
     [[nodiscard]] std::vector<std::string_view> splitTextFilterList(std::string_view expression);
     [[nodiscard]] std::string unescapeTextFilterValue(std::string_view value);
+    // One term of the search bar: '!' or '-' negates; '^', '$', '=', '~' (or a trailing '$')
+    // pick the match mode. An empty text means the part carries no term.
+    [[nodiscard]] FilterTerm parseSearchTerm(std::string_view part);
 
     [[nodiscard]] std::optional<TextFilterOperator>
     textFilterOperatorFromMode(std::string_view mode);

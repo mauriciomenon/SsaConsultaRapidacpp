@@ -270,7 +270,9 @@ Rectangle {
                     framed: false
                     filterViewModel: root.filterViewModel
                     searchText: root.viewModel.search.text
+                    searchTerms: root.viewModel.search.termLabels ?? []
                     onClearSearchRequested: root.viewModel.search.clear()
+                    onRemoveSearchTermRequested: index => root.viewModel.search.removeTerm(index)
                     onClearAllRequested: {
                         root.viewModel.search.text = "";
                         root.filterViewModel.resetFilters();

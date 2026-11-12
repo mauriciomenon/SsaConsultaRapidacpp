@@ -2,6 +2,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QTimer>
 
 namespace ssa::presentation {
@@ -9,6 +10,8 @@ namespace ssa::presentation {
     class SearchViewModel final : public QObject {
         Q_OBJECT
         Q_PROPERTY(QString text READ text WRITE setText NOTIFY textChanged)
+        // One label per search term, as the query reads it: "contem X", "exclui X", ...
+        Q_PROPERTY(QStringList termLabels READ termLabels NOTIFY textChanged)
 
       public:
         // Typed text applies itself after this pause (owner decision 2026-11-11).
@@ -21,6 +24,9 @@ namespace ssa::presentation {
         void setText(const QString& value);
         // User typing: sets the text and applies it after kTypingApplyDelayMs without typing.
         Q_INVOKABLE void edit(const QString& value);
+        [[nodiscard]] QStringList termLabels() const;
+        // Drops the term at index (same order as termLabels) and applies the rest.
+        Q_INVOKABLE void removeTerm(int index);
 
       signals:
         void textChanged();

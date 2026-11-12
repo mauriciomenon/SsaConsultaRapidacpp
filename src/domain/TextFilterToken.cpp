@@ -103,6 +103,41 @@ namespace ssa::domain {
         return unescaped;
     }
 
+    FilterTerm parseSearchTerm(const std::string_view part) {
+        FilterTerm term;
+        term.text = trimWhitespace(part);
+
+        // Python GUI parity: a leading '!' negates, and so does '-' when text follows.
+        if (!term.text.empty() &&
+            (term.text.front() == '!' || (term.text.front() == '-' && term.text.size() > 1))) {
+            term.negated = true;
+            term.text = trimWhitespace(std::string_view(term.text).substr(1));
+        }
+
+        if (term.text.empty()) {
+            return term;
+        }
+
+        const char mode = term.text.front();
+        if (mode == '^') {
+            term.mode = MatchMode::StartsWith;
+            term.text = trimWhitespace(std::string_view(term.text).substr(1));
+        } else if (mode == '$') {
+            term.mode = MatchMode::EndsWith;
+            term.text = trimWhitespace(std::string_view(term.text).substr(1));
+        } else if (mode == '=' || mode == '~') {
+            // The '~' prefix is the explicit safe-pattern mode in the GUI contract.
+            term.mode = mode == '=' ? MatchMode::Equals : MatchMode::SafePattern;
+            term.text = trimWhitespace(std::string_view(term.text).substr(1));
+        } else if (term.text.back() == '$') {
+            term.mode = MatchMode::EndsWith;
+            term.text = trimWhitespace(std::string_view(term.text).substr(0, term.text.size() - 1));
+        }
+
+        term.text = unescapeTextFilterValue(term.text);
+        return term;
+    }
+
     std::optional<TextFilterOperator> textFilterOperatorFromMode(const std::string_view mode) {
         if (mode == "different") {
             return TextFilterOperator::Different;

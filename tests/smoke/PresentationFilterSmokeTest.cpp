@@ -1000,6 +1000,30 @@ namespace {
             QCOMPARE(QString::fromStdString(visibleColumns.at(1)), QString("situacao"));
         }
 
+        void search_term_labels_name_each_term_and_one_term_can_be_removed() {
+            // Owner decision 2026-11-12 (item 18, option b): no automatic comma; the summary
+            // names each term the way the query reads it.
+            ssa::presentation::SearchViewModel search;
+            QSignalSpy applied(&search, &ssa::presentation::SearchViewModel::applyRequested);
+            QSignalSpy cleared(&search, &ssa::presentation::SearchViewModel::textClearRequested);
+            search.setText(QStringLiteral("TRAFO, ^IEE,  !SCA ,=APV, CAIXA\\, FILTRO, !, $3"));
+            QCOMPARE(search.termLabels(),
+                     QStringList({"contem TRAFO", "comeca com IEE", "exclui SCA", "igual a APV",
+                                  "contem CAIXA, FILTRO", "termina com 3"}));
+
+            // Removing the third term keeps the others as typed (escape included) and applies.
+            search.removeTerm(2);
+            QCOMPARE(search.text(), QStringLiteral("TRAFO, ^IEE, =APV, CAIXA\\, FILTRO, $3"));
+            QCOMPARE(applied.size(), 1);
+
+            search.setText(QStringLiteral("!=STE"));
+            QCOMPARE(search.termLabels(), QStringList({"diferente de STE"}));
+            // The last term gone is the same as clearing the search.
+            search.removeTerm(0);
+            QCOMPARE(search.text(), QString());
+            QCOMPARE(cleared.size(), 1);
+        }
+
         void typed_search_applies_itself_after_a_two_second_pause() {
             // Owner decision E1 (2026-11-11): typed text becomes the applied search after a pause,
             // so paging or sorting never runs a search the table does not show.
