@@ -101,6 +101,10 @@ include(cmake/Dependencies.cmake)
 # After the fetched dependencies, so only project code gets the warning level.
 if(MSVC)
   add_compile_options(/W4)
+  # C4702 fires inside Qt headers (qjsengine.h, qvariant.h, qmetatype.h) after inlining, also in
+  # the Release qmlcache sources of the package; /external:W0 does not cover code-generation
+  # warnings. Debug already dropped it (1c37006); Release now too.
+  add_compile_options(/wd4702)
   # getenv is used for plain opt-in switches; the secure variant buys nothing here.
   add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
 else()
@@ -111,11 +115,6 @@ endif()
 # optimizer-only false positives. Opt out locally with `cmake --compile-no-warning-as-error`.
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
   set(CMAKE_COMPILE_WARNING_AS_ERROR ON)
-  if(MSVC)
-    # C4702 fires inside Qt headers (qjsengine.h, qvariant.h) after inlining; /external:W0 does
-    # not cover code-generation warnings.
-    add_compile_options(/wd4702)
-  endif()
 endif()
 
 qt_standard_project_setup(REQUIRES 6.6)
