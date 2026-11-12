@@ -48,9 +48,13 @@ Rectangle {
             Layout.fillWidth: true
             spacing: Theme.gap
 
+            // Up to 330 px; shrinks to its natural width before the header overflows the panel.
             TabBar {
                 id: filterTabs
+                Layout.fillWidth: true
                 Layout.preferredWidth: 330
+                Layout.maximumWidth: 330
+                Layout.minimumWidth: implicitWidth
                 Layout.preferredHeight: Theme.controlHeight
                 currentIndex: root.selectedTabIndex
                 onCurrentIndexChanged: root.selectedTabIndex = currentIndex
@@ -84,7 +88,8 @@ Rectangle {
                 id: cardSelectorButton
                 objectName: "advancedCardSelectorButton"
                 readonly property real textWidth: Math.max(100, Math.ceil(cardSelectorText.advanceWidth + leftPadding + rightPadding))
-                readonly property real freeWithText: filterHeader.width - filterTabs.width - excludeCheck.implicitWidth - textWidth - 3 * filterHeader.spacing
+                // Room of the panel (not of the header, which a layout can push past it).
+                readonly property real freeWithText: root.width - 16 - filterTabs.Layout.preferredWidth - excludeCheck.implicitWidth - textWidth - 3 * filterHeader.spacing
                 readonly property bool iconOnly: freeWithText < Theme.controlHeight
                 visible: root.selectedTabIndex === 1
                 secondary: true

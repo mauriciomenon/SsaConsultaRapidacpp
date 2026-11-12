@@ -79,6 +79,27 @@ Popup {
         if (visible)
             root.updatePopupPosition();
     }
+    // The width follows the content (a scroll bar comes and goes with the height): keep the
+    // right edge against the trigger.
+    onWidthChanged: {
+        if (visible)
+            root.updatePopupPosition();
+    }
+
+    // The trigger itself can move or change width (icon and text forms) while the list is open.
+    Connections {
+        target: root.trigger
+
+        function onWidthChanged() {
+            if (root.visible)
+                root.updatePopupPosition();
+        }
+
+        function onXChanged() {
+            if (root.visible)
+                root.updatePopupPosition();
+        }
+    }
 
     // A window resized while the list is open moves the trigger and the bounds.
     Connections {
