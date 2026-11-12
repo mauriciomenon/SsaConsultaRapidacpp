@@ -46,17 +46,16 @@ namespace ssa::presentation {
     DerivadasGraphModel::DerivadasGraphModel(QObject* parent) : QObject(parent) {}
 
     void DerivadasGraphModel::setViewportSize(const qreal width, const qreal height) {
-        const bool nextVertical = width > 0 && (width < kVerticalLayoutWidthThreshold ||
-                                                (height > 0 && height > width * 1.2));
-        if (nextVertical == verticalLayout_) {
+        if (width == viewportWidth_ && height == viewportHeight_) {
             return;
         }
-        verticalLayout_ = nextVertical;
-        if (nodes_.empty()) {
-            return;
-        }
+        viewportWidth_ = width;
+        viewportHeight_ = height;
+        const bool wasVertical = verticalLayout_;
         relayout();
-        emit graphChanged();
+        if (verticalLayout_ != wasVertical && !nodes_.empty()) {
+            emit graphChanged();
+        }
     }
 
     void DerivadasGraphModel::buildFromRelations(const QString& target,
@@ -197,6 +196,21 @@ namespace ssa::presentation {
     }
 
     void DerivadasGraphModel::relayout() {
+        // Intentional divergence from the Python app: the horizontal layout wins whenever it
+        // fits the viewport; the width threshold only decides when it overflows.
+        verticalLayout_ = false;
+        placeNodes();
+        const bool fits = graphWidth_ <= viewportWidth_ && graphHeight_ <= viewportHeight_;
+        const bool narrowOrTall =
+            viewportWidth_ > 0 && (viewportWidth_ < kVerticalLayoutWidthThreshold ||
+                                   (viewportHeight_ > 0 && viewportHeight_ > viewportWidth_ * 1.2));
+        if (!fits && narrowOrTall) {
+            verticalLayout_ = true;
+            placeNodes();
+        }
+    }
+
+    void DerivadasGraphModel::placeNodes() {
         if (nodes_.empty()) {
             graphWidth_ = 0;
             graphHeight_ = 0;
