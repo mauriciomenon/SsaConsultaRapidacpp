@@ -97,6 +97,9 @@ namespace ssa::domain {
         std::vector<std::string> sectors;
         std::vector<std::string> people;
         std::optional<int> warningWindowDays;
+        // Current situacao codes (ADM, AAD, ...), compared without case; empty keeps every
+        // state. Only event metrics accept it: stock snapshots do not keep the state.
+        std::vector<std::string> states;
     };
 
     struct AnalyticsPoint final {

@@ -236,6 +236,21 @@ namespace ssa::query {
             return where.str();
         }
 
+        // The source keeps only the current state of an SSA; codes compare without case.
+        void appendStateFilter(std::ostringstream& sql, const std::vector<std::string>& states,
+                               std::vector<std::string>& bindings) {
+            if (states.empty()) {
+                return;
+            }
+            sql << " AND UPPER(TRIM(COALESCE(" << quoteColumnIdentifier("situacao")
+                << ", ''))) IN (";
+            for (std::size_t index = 0; index < states.size(); ++index) {
+                sql << (index == 0 ? "" : ", ") << "UPPER(TRIM(?))";
+                bindings.push_back(states[index]);
+            }
+            sql << ')';
+        }
+
         std::string registrationCohortExpression() {
             return "CASE WHEN \"registration_iso_week\" IS NULL THEN 'unknown' "
                    "WHEN \"registration_iso_week\" < CAST(? AS INTEGER) THEN 'before' "
@@ -302,6 +317,7 @@ namespace ssa::query {
             }
             bindings.push_back(periodFirst);
             bindings.push_back(periodLast);
+            appendStateFilter(sql, request.states, bindings);
             sql << "), classified_rows AS (SELECT \"event_iso_week\", \"division\", \"sector\", "
                    "\"person\", \"registration_iso_week\", \"ssa_number\", ";
             if (collapseRegistrationCohorts) {

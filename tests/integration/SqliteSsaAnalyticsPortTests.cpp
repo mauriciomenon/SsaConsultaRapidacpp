@@ -220,6 +220,59 @@ TEST_CASE("analytics sqlite port uses emitter dimensions for issued events") {
     CHECK(fff->count == 2);
 }
 
+// Control list item 8: number of SSAs per division in a state, for one or more areas.
+TEST_CASE("analytics sqlite port counts SSAs per division in the chosen current states") {
+    AnalyticsFixture fixture;
+    fixture.executeSql(
+        "INSERT INTO ssa_table VALUES"
+        "('030','ADM','EEE-OPS','IEE1',202602,NULL,NULL,'Req A','Plan A','Exec A',NULL,"
+        "'Nao Se Aplica'),"
+        "('031',' adm ','EEE-OPS','IEE3',202603,NULL,NULL,'Req B','Plan B','Exec B',NULL,"
+        "'Nao Se Aplica'),"
+        "('032','AAD','EEE-OPS','MEL2',202603,NULL,NULL,'Req C','Plan C','Exec C',NULL,"
+        "'Nao Se Aplica'),"
+        "('033','SEE','EEE-OPS','MEL2',202603,NULL,NULL,'Req D','Plan D','Exec D',NULL,"
+        "'Nao Se Aplica'),"
+        "('034','ADM','EEE-OPS','MEL1',202604,NULL,NULL,'Req E','Plan E','Exec E',NULL,"
+        "'Nao Se Aplica'),"
+        "('035','ADM','EEE-OPS','IEE1',202540,NULL,NULL,'Req F','Plan F','Exec F',NULL,"
+        "'Nao Se Aplica')");
+    const ssa::infra::sqlite::SqliteSsaAnalyticsPort port(fixture.dbPath());
+    const auto countOf = [](const AnalyticsSeriesResult& result, const std::string& division) {
+        return std::accumulate(
+            result.points.begin(), result.points.end(), std::int64_t{0},
+            [&division](const std::int64_t sum, const ssa::domain::AnalyticsPoint& point) {
+                return sum + (point.division == division ? point.count : std::int64_t{0});
+            });
+    };
+    auto request = requestFor(AnalyticsMetric::Registered);
+
+    // One state, every area: 035 was registered before the period, 005 is the fixture ADM.
+    request.states = {"adm"};
+    const auto everyArea = port.series(request);
+    CHECK(countOf(everyArea, "SMIN") == 2);
+    CHECK(countOf(everyArea, "SMME") == 1);
+    CHECK(countOf(everyArea, "BBB") == 1);
+    CHECK(total(everyArea) == 4);
+
+    // Two states, two chosen areas.
+    request.states = {"ADM", "AAD"};
+    request.divisions = {"SMIN", "SMME"};
+    const auto chosenAreas = port.series(request);
+    CHECK(countOf(chosenAreas, "SMIN") == 2);
+    CHECK(countOf(chosenAreas, "SMME") == 2);
+    CHECK(total(chosenAreas) == 4);
+
+    // Without the state the same areas count every registered SSA.
+    request.states.clear();
+    CHECK(total(port.series(request)) == 5);
+
+    // A stock snapshot does not keep the state: the request is refused, never ignored.
+    auto stock = requestFor(AnalyticsMetric::Pending);
+    stock.states = {"ADM"};
+    CHECK_THROWS_AS(port.series(stock), std::invalid_argument);
+}
+
 TEST_CASE("analytics sqlite port keeps named divisions where their prefixes sorted") {
     AnalyticsFixture fixture;
     fixture.executeSql(

@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <array>
 #include <memory>
+#include <string_view>
 
 namespace {
 
@@ -1255,6 +1256,99 @@ namespace {
             QVERIFY(widestEntry > 0);
             QVERIFY(widestEntry <= legend->width());
             QCOMPARE(colors.size(), 12);
+        }
+
+        // Control list item 8: SSAs per division in a state, for one or more areas.
+        void custom_state_filter_is_typed_and_sent_only_for_event_metrics() {
+            QQmlEngine engine;
+            FakeAnalyticsViewModel viewModel;
+            QString error;
+            auto object = loadWindow(engine, viewModel, error);
+            QVERIFY2(object != nullptr, qPrintable(error));
+            auto* custom = object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
+            QVERIFY(custom != nullptr);
+            auto* window = qobject_cast<QQuickWindow*>(object.get());
+            QVERIFY(window != nullptr);
+            window->setGeometry(0, 0, 1180, 760);
+            QVERIFY(invoke(*object, "selectTab", 1));
+            window->show();
+            QVERIFY(waitForRenderedFrames(*window));
+            auto* field =
+                findVisualChild(*window->contentItem(), QStringLiteral("analyticsStateFilter"));
+            QVERIFY(field != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.loading(), 1000);
+            const qreal fieldLeft = field->mapToItem(window->contentItem(), QPointF{}).x();
+            qInfo() << "state filter field: x" << fieldLeft << "width" << field->width() << "window"
+                    << window->width();
+            QVERIFY(fieldLeft >= 0 && fieldLeft + field->width() <= window->width());
+            const auto hintFits = [field] {
+                qInfo() << "state filter hint" << field->property("placeholderText").toString()
+                        << field->property("smokeContentWidth").toReal() << "of"
+                        << field->property("smokeAvailableWidth").toReal();
+                return field->property("smokeContentWidth").toReal() <=
+                       field->property("smokeAvailableWidth").toReal();
+            };
+
+            // Without a typed state the request carries no state key.
+            QVERIFY(invoke(*custom, "setMetricIndex", 0));
+            QVERIFY(invoke(*custom, "selectDivision", QStringLiteral("SMI")));
+            QVERIFY(invoke(*custom, "selectDivision", QStringLiteral("SMM")));
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.loading(), 1000);
+            QVERIFY(invoke(*custom, "runAnalysis"));
+            QVERIFY(!viewModel.lastCustomSelection().contains(QStringLiteral("states")));
+
+            QVERIFY(field->isEnabled());
+            QVERIFY(hintFits());
+            viewModel.publishCustomSeries(chartModel());
+            window->requestActivate();
+            QTRY_VERIFY_WITH_TIMEOUT(window->isActive(), 1000);
+            field->forceActiveFocus();
+            QTRY_VERIFY_WITH_TIMEOUT(field->hasActiveFocus(), 1000);
+            for (const char typed : std::string_view{"adm, aad;see"}) {
+                QTest::keyClick(window, typed);
+            }
+
+            // Typing a state drops the chart of the previous selection.
+            QTRY_VERIFY_WITH_TIMEOUT(viewModel.property("customSeries").toMap().isEmpty(), 1000);
+            const QStringList expectedStates{QStringLiteral("ADM"), QStringLiteral("AAD"),
+                                             QStringLiteral("SEE")};
+            QVERIFY(invoke(*custom, "runAnalysis"));
+            const QVariantMap selection = viewModel.lastCustomSelection();
+            QCOMPARE(selection.value(QStringLiteral("states")).toStringList(), expectedStates);
+            QCOMPARE(selection.value(QStringLiteral("metric")).toInt(), 0);
+            QCOMPARE(selection.value(QStringLiteral("breakdown")).toInt(), 0);
+            QCOMPARE(selection.value(QStringLiteral("divisions")).toStringList(),
+                     (QStringList{QStringLiteral("SMI"), QStringLiteral("SMM")}));
+
+            // A stock metric (Pendentes) keeps the text but neither offers nor sends it.
+            QVERIFY(invoke(*custom, "setMetricIndex", 6));
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.loading(), 1000);
+            QVERIFY(!field->isEnabled());
+            QCOMPARE(field->property("text").toString(), QStringLiteral("adm, aad;see"));
+            QVERIFY(field->setProperty("text", QString{}));
+            QVERIFY(hintFits());
+            QVERIFY(field->setProperty("text", QStringLiteral("adm, aad;see")));
+            QVERIFY(invoke(*custom, "runAnalysis"));
+            QVERIFY(!viewModel.lastCustomSelection().contains(QStringLiteral("states")));
+
+            QVERIFY(invoke(*custom, "setMetricIndex", 7));
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.loading(), 1000);
+            QVERIFY(field->isEnabled());
+            QVERIFY(invoke(*custom, "runAnalysis"));
+            QCOMPARE(viewModel.lastCustomSelection().value(QStringLiteral("states")).toStringList(),
+                     expectedStates);
+
+            // The narrow grid (four columns) keeps the field inside the window.
+            window->setGeometry(0, 0, 900, 760);
+            QVERIFY(waitForRenderedFrames(*window));
+            QTRY_VERIFY_WITH_TIMEOUT(field->mapToItem(window->contentItem(), QPointF{}).x() +
+                                             field->width() <=
+                                         window->width(),
+                                     1000);
+            qInfo() << "state filter field at 900: x"
+                    << field->mapToItem(window->contentItem(), QPointF{}).x() << "width"
+                    << field->width();
+            QVERIFY(field->width() >= 117);
         }
     };
 

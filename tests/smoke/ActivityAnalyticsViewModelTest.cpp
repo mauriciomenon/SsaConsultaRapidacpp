@@ -496,6 +496,49 @@ namespace {
             QCOMPARE(seriesValues(0), (QVariantList{3.0, 0.0, 0.0}));
             QCOMPARE(seriesValues(2), (QVariantList{0.0, 0.0, 0.0}));
         }
+
+        // Control list item 8: SSAs per division in a state.
+        void customSeriesSendsTheStateFilterAndNamesItInTheTitle() {
+            struct Seen final {
+                std::mutex mutex;
+                std::vector<std::string> states;
+            };
+            const auto seen = std::make_shared<Seen>();
+            auto port = std::make_shared<FunctionalAnalyticsPort>();
+            port->seriesFunction = [seen](const AnalyticsRequest& request, const std::stop_token&) {
+                const std::scoped_lock lock(seen->mutex);
+                seen->states = request.states;
+                return seriesResult(4, "SMIN");
+            };
+            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
+            QVariantMap selection{
+                {QStringLiteral("metric"), 0},    {QStringLiteral("firstYear"), 2026},
+                {QStringLiteral("firstWeek"), 1}, {QStringLiteral("lastYear"), 2026},
+                {QStringLiteral("lastWeek"), 13}, {QStringLiteral("grain"), 0},
+                {QStringLiteral("breakdown"), 0}, {QStringLiteral("personRole"), 2},
+            };
+            const QString plainTitle = model.customChartTitle(selection);
+            QVERIFY(!plainTitle.contains(QStringLiteral("situacao")));
+
+            selection.insert(QStringLiteral("states"),
+                             QStringList{QStringLiteral("ADM"), QStringLiteral("AAD")});
+            QCOMPARE(model.customChartTitle(selection),
+                     plainTitle + QStringLiteral(" - situacao atual: ADM, AAD"));
+            QVERIFY(model.requestCustomSeries(selection));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading() && !model.customSeries().isEmpty(), 1000);
+            {
+                const std::scoped_lock lock(seen->mutex);
+                QVERIFY(seen->states == (std::vector<std::string>{"ADM", "AAD"}));
+            }
+            QCOMPARE(firstChartValue(model.customSeries()), 4.0);
+
+            // A stock metric cannot filter by state: the failure is shown, not ignored.
+            selection.insert(QStringLiteral("metric"), 6);
+            QVERIFY(model.requestCustomSeries(selection));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 1000);
+            QVERIFY2(model.errorMessage().contains(QStringLiteral("state filter")),
+                     qPrintable(model.errorMessage()));
+        }
     };
 
 } // namespace
