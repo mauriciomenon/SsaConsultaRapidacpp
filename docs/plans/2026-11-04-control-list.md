@@ -454,3 +454,12 @@ Tudo isto, mais as secoes B e D e o RECOVERY_BACKLOG.md, deve sobreviver ao merg
   18: recomendacao nao fazer virgula por tempo; fazer etiqueta por termo no resumo (A1).
   19: 9 inconsistencias nas macros; M1 ALTA (Baixar -> Executadas Setor conta quase nada por
   herdar a derivacao "encerradas"), M2-M5 medias. Decisao do dono: opcoes (a)-(e) no documento.
+- Lacuna de teste (achado da sessao Python, conferido 2026-11-12): o contrato
+  `docs/contracts/sqlite-schema.md:101-103` cita o teste "SSA merge keeps originals per matching
+  source and removes stale keys", apagado no corte `2a8e157`. A regra ainda vale ponta a ponta:
+  `SqliteSsaImportWriter.cpp:1121-1127` apaga do `valores_originais` toda chave fora do
+  catalogo antes de gravar (o `SsaRankedMerge` sozinho nao apaga, `SsaRankedMerge.cpp:83,138-143`),
+  e o `campos_rank` e codificado depois (:1156). Nenhum teste atual prova esse filtro. Proposta:
+  TEST_CASE novo de integracao (linha com original de coluna fora do catalogo + update => chave
+  removida, rank aceito). Paridade: o Python remove so o original obsoleto; o C++ remove todos
+  fora do catalogo (decisao do dono qual vale).
