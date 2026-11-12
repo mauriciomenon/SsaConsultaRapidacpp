@@ -350,3 +350,19 @@ Tudo isto, mais as secoes B e D e o RECOVERY_BACKLOG.md, deve sobreviver ao merg
   habilitado em aba congelada (com teste). TODO: (a) gravar no filtro avancado nas 11 colunas
   avancadas em vez de apagar o avancado da coluna (`FilterPanelState.cpp:104`); (b) rever o
   modo de combinar (substituir/acrescentar).
+- Item 17 FEITO: `ColumnFilterViewModel::filterByCellValue/canFilterByCell` (termo por
+  `domain::makeTextFilterToken`), menu da celula em `SsaTable.qml`, frase na ajuda. Corrigido junto:
+  `hasFilterValue` cortava na virgula crua e duplicava valores com `\,`. Provado no SQLite real:
+  inteiro (`semana_cadastro`), data dd/MM/yyyy (`data_cadastro`) e texto com virgula/barra/aspas.
+  Testes novos: SearchParserTests `search parser reads a cell value token back as one exact
+  term`; SqliteRepositoryTests `sqlite repository matches a cell value token on text integer
+  and date columns`; PresentationFilterSmokeTest `cell_filter_equals_replaces_the_column_filter_and_applies_once`,
+  `cell_filter_different_appends_to_the_column_filter`, `cell_filter_rejects_empty_value_and_derived_count_column`;
+  FrozenSearchQmlTest `cell_context_menu_filters_by_cell_value`, `cell_filter_applies_inside_a_frozen_tab`.
+  Nao provado: rotulo longo cabendo na largura do menu na tela real; texto digitado e nao
+  aplicado na barra entra junto na consulta.
+- Decisoes adiantadas pelo dono 2026-11-12 para a noite: item 20 usa as duas fontes de forma
+  complementar (relatorio de membros SAM para a area atual, base de SSAs para historico e
+  mudanca de setor); itens 12 e 14 podem criar chaves opcionais novas nas preferencias; teste
+  existente so pode ter ajustada a assercao que contradiz o pedido (registrar arquivo:linha);
+  sem push durante a noite.

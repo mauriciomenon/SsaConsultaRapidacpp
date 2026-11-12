@@ -99,6 +99,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Preferencias: "Ordem dos campos..." escolhe a ordem dos campos da SSA no painel inferior
   esquerdo e na janela de detalhes (uma ordem para os dois). Aplica e salva na hora;
   "Restaurar padrao" volta a ordem de antes. Campos sem posicao entram na ordem pelo "+".
+- Tabela: botao direito numa celula oferece "Filtrar igual a <valor>" (troca o filtro daquela
+  coluna) e "Filtrar diferente de <valor>" (acrescenta a exclusao). Vale tambem em aba
+  congelada; desabilitado em celula vazia e na contagem de derivadas.
 - CLI: um comando de manutencao ou reescaneamento junto com opcao de busca (`--search`,
   `--page`, `--sort`, `--columns` e afins) ou com um argumento solto (ex. um caminho sem opcao)
   agora e recusado; antes a opcao era ignorada em silencio (`--clean-data --search STE` limpava
