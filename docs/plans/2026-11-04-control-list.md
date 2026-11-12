@@ -450,3 +450,7 @@ Tudo isto, mais as secoes B e D e o RECOVERY_BACKLOG.md, deve sobreviver ao merg
   Ambiente: um subagente da sessao Python rodou o CLI do NOSSO build dev (`run_cmp.sh`),
   travando o link (LNK1168) por um tempo; nao foi encerrado. Combinar com a sessao Python
   copiar o CLI para a pasta dela antes de usar.
+- Itens 18 e 19 AVALIADOS (sem implementar, como pedido): `docs/audits/2026-11-12-items-18-19-evaluation.md`.
+  18: recomendacao nao fazer virgula por tempo; fazer etiqueta por termo no resumo (A1).
+  19: 9 inconsistencias nas macros; M1 ALTA (Baixar -> Executadas Setor conta quase nada por
+  herdar a derivacao "encerradas"), M2-M5 medias. Decisao do dono: opcoes (a)-(e) no documento.
