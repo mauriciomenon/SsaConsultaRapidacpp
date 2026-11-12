@@ -330,3 +330,23 @@ Tudo isto, mais as secoes B e D e o RECOVERY_BACKLOG.md, deve sobreviver ao merg
   `HelpAboutQmlTest.cpp` (menu Ajuda -> Manutencao) e logs sempre acessiveis: o `enabled` saiu
   do menu e "Cancelar consulta" ganhou `root.liveActive` (os outros itens ja tinham). Teste
   novo `HelpAboutQmlTest::log_history_action_lives_in_the_maintenance_menu_not_in_help`.
+- Itens 4/11 FEITOS: preferencia `details_field_order` (uma para painel e janela: mesmo modelo
+  `DetailsFieldsModel`), default = as 29 posicoes de antes (lista movida para
+  `ColumnCatalog::defaultDetailsFieldKeys`), schema de preferencias segue 14 (chave opcional).
+  Dialogo `DetailsFieldOrderDialog` (Preferencias > "Ordem dos campos..."): subir/descer, "+"
+  para campos sem posicao, "Restaurar padrao". Testes novos: DomainTests `details field order
+  keeps the default and reconciles a saved list`; JsonPreferencesStoreTests `json preferences
+  without a details field order load unchanged with the default` e `json preferences store
+  round-trips and reconciles the details field order`; PresentationSmokeTest
+  `details_fields_follow_the_field_order_given` e `details_field_order_setting_is_saved_and_restored`;
+  HelpAboutQmlTest `saved_details_field_order_reaches_the_panel_the_window_and_the_settings`.
+  TODO (refinar depois, decisao do dono "implementar e refinar"): (a) listar as ~83 colunas
+  no default em vez de so 29; (b) tirar um campo da ordem individualmente (hoje so "Restaurar
+  padrao"); (c) Aplicar/Reverter em vez de salvar na hora; (d) clicar nos botoes por mouse
+  no teste QML (hoje chama os invocaveis).
+- Item 17 decidido (dono 2026-11-11): filtro da coluna clicada (nao a barra geral, que casa
+  `=valor` nas 39 colunas gerais); "igual a" substitui o filtro da coluna e "diferente de"
+  acrescenta; celula vazia e `qtd_derivadas` desabilitados; rotulo encurta valor longo;
+  habilitado em aba congelada (com teste). TODO: (a) gravar no filtro avancado nas 11 colunas
+  avancadas em vez de apagar o avancado da coluna (`FilterPanelState.cpp:104`); (b) rever o
+  modo de combinar (substituir/acrescentar).
