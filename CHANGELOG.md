@@ -105,6 +105,12 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Janela de detalhes: o diagrama de derivadas fica na horizontal sempre que cabe no painel
   (ex. 1 origem e ate 3 filhas no tamanho padrao); antes ficava sempre na vertical abaixo de
   900 px de largura.
+- Analise customizada com pessoas: cada pessoa so aparece nas divisoes e setores onde tem SSA
+  (e entra sozinha no setor novo quando muda). A caixa "Incluir pessoas sem ocorrencias" volta
+  a mostrar todas as combinacoes. "Ocultar categorias sem ocorrencias" tambem esconde series
+  so com zero (barras, tabela e legenda); barras agrupadas so reservam espaco para quem tem
+  valor; legendas com muitas linhas aumentam o card em vez de vazar, nomes longos sao
+  encurtados e ha 12 cores distintas (antes 6, repetindo).
 - CLI: um comando de manutencao ou reescaneamento junto com opcao de busca (`--search`,
   `--page`, `--sort`, `--columns` e afins) ou com um argumento solto (ex. um caminho sem opcao)
   agora e recusado; antes a opcao era ignorada em silencio (`--clean-data --search STE` limpava

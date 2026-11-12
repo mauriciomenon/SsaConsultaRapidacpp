@@ -374,3 +374,26 @@ Tudo isto, mais as secoes B e D e o RECOVERY_BACKLOG.md, deve sobreviver ao merg
   regra antiga), `derivadas_graph_keeps_the_vertical_layout_when_the_horizontal_one_overflows`.
   Nao medido na tela: viewport real da janela (~850 x 226 pela leitura). TODO: (b) limiar
   configuravel; (c) escala automatica; (d) painel mais alto. Com 4+ filhas segue o scroll.
+- Item 20 FEITO (cobre parte de P51/P52): causa no `ActivityAnalyticsChartModelBuilder`
+  (produto cartesiano pessoas x setores/divisoes e 0.0 para par ausente), o SQL ja estava
+  certo. `build(..., keepEmptySelections = true)` preserva os testes antigos; o VM manda
+  `includeEmptySelections` (ausente = false) e a GUI tem "Incluir pessoas sem ocorrencias".
+  Area da pessoa vem so dos dados (setor das SSAs dela); o relatorio de membros do SAM NAO foi
+  usado para lotacao (pessoas mudam de setor ao longo dos anos; ele segue so para nomes de
+  divisao e logins). Ocultar zeros tambem tira series zeradas; barras sem slot para valor
+  ausente; legenda: card cresce pelo excedente (1 linha = 380 como antes), elide com
+  `Theme.chartLegendTextMaxWidth`, paleta `Theme.chartSeriesColors` (12 cores). Medido
+  offscreen: 14 series vazavam 130 px do card, agora cabem; cores distintas 5/14 -> 12/14.
+  Testes novos (todos vistos falhando antes): ActivityAnalyticsChartModelBuilderTests
+  `custom sector-person chart leaves a person out of the sectors where they have no SSA`,
+  `custom person charts omit selected people and combinations without occurrences`,
+  `custom temporal person chart adds the new sector series when a person changes sector`;
+  ActivityAnalyticsViewModelTest `customSeriesOmitsEmptyPersonCombinationsUnlessAsked`;
+  ActivityAnalyticsWindowQmlTest `custom_chart_hides_zero_series_from_bars_and_legend`,
+  `custom_chart_legend_with_many_people_fits_inside_the_card`; tst_AnalyticsCharts
+  `test_grouped_bars_give_missing_values_no_slot`, `test_multi_row_legend_grows_the_card`.
+  Nenhuma assercao existente ajustada. TODO: (a) serie unica "Total" no periodo inteiro (L3);
+  (b) par real sem linhas num periodo temporal segue 0 (alternativa nulo); (c) rotulo
+  "Ocultar categorias..." agora tambem oculta series; (d) >12 series repetem cor; (e) a paleta
+  nova muda as cores padrao de graficos customizados com 2+ series; (f) dono conferir se
+  quer o relatorio SAM tambem como lotacao (decisao de 2026-11-12 "ambos, complementar").
