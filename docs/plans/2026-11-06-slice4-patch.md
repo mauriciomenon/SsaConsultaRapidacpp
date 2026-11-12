@@ -194,6 +194,8 @@ Implementada junto com a 4B; onde o codigo ja existe o arquivo e citado.
 - Formato: TEXTO, nao JSON (`SsaFieldRanks::encode/decode`, `src/domain/SsaFieldRanks.cpp`): linha
   `v1<TAB><hash>`, linhas `o<TAB>idx<TAB>precedencia<TAB>fonte`, linhas `e<TAB>campo<TAB>idx`
   (so os campos cuja dona nao e a observacao 0, a mais frequente). Escape de `\`, TAB, LF, CR.
+  Correcao 2026-11-12 (revisao cruzada com o porte Python): o codigo grava a linha `o` com 3
+  partes, `o<TAB>idx<TAB>precedencia`, sem `fonte` (`SsaFieldRanks.cpp:190`). Vale o codigo.
 - Achado 25 (estrutura): `decode` valida cabecalho, versao, hash, indices sequenciais de `o`,
   indice de `e` entre 1 e o numero de observacoes, campo de `e` presente na linha com valor e
   ranqueavel, sem campo duplicado, texto terminado em LF; qualquer falha = rank invalido.
