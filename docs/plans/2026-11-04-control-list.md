@@ -463,3 +463,13 @@ Tudo isto, mais as secoes B e D e o RECOVERY_BACKLOG.md, deve sobreviver ao merg
   TEST_CASE novo de integracao (linha com original de coluna fora do catalogo + update => chave
   removida, rank aceito). Paridade: o Python remove so o original obsoleto; o C++ remove todos
   fora do catalogo (decisao do dono qual vale).
+  Depois: Python alinhou ao C++ (remove todos, commit Python ed77e5ce).
+- Conferencia cruzada COMPLETA 2026-11-12 (copias locais, apagadas depois): banco do Python
+  (43913705, 1854 planilhas de processadas) x C++ Release `--reset-db` + `--rescan` (1576 s;
+  Python 2557 s). Iguais: `ssa_source_files` 1484, `ssa_situacao_observations` 2.034.108,
+  `ssa_source_values` 4.066.345 (EXCEPT nos dois sentidos = 0), `ssa_table` 102.017 linhas e
+  84 de 86 colunas, incluindo `valores_originais`. Diferente: 526 SSAs em
+  `status_execucao_prazo` (+ `campos_rank` pelo hash), todas de planilhas do SAM em ingles: o C++
+  grava o valor mais novo como chegou ("In Time"/"Exceed Time"); o Python ignora esses valores na
+  projecao (ex. SSA 202219668: C++ "In Time" de 2026-07-28, Python "Dentro do Prazo" de
+  2026-07-24). Enviado a sessao Python. Decisao do dono se quiser traducao: so na exibicao.
