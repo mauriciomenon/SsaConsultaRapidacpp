@@ -584,3 +584,9 @@ estabilizar; 10 com as capturas do SAM (Historico de Alteracoes e Transicoes) e 
   'on_time' nem 'warning'); "In Time"/"Exceed Time" e "Nao Aplica" com acento nao sao
   reconhecidos. Decisao do dono (sem codigo).
 - LNK1235 (`ssa_domain.lib` corrompido) apareceu de novo; resolvido apagando o .lib.
+- 2026-11-12 meio-dia: dono aprovou o prazo opcao (a) e manter as transicoes com a mais antiga em
+  cima; push liberado (GitHub `dev` = a4ac337; GitLab recusou a credencial HTTPS). A opcao (a)
+  NAO foi aplicada ainda: contradiz `ActivityAnalyticsDomainTests.cpp:84` ("Dentro do Prazo", -1
+  => vencida) e `:91-92` ("Dentro do Prazo" sem deslocamento => desconhecido), e a projecao le
+  `prazo_limite` (`ActivityAnalyticsProjectionTests.cpp:57, 108, 124`). Fica para sessao propria,
+  com as assercoes que mudam mostradas ao dono antes (detalhes no handoff).
