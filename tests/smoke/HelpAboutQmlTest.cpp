@@ -315,6 +315,52 @@ namespace {
             QVERIFY(configureData->property("enabled").toBool());
         }
 
+        void log_history_action_lives_in_the_maintenance_menu_not_in_help() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            SourceQmlUrlInterceptor sourceInterceptor;
+            QQmlEngine engine;
+            engine.addUrlInterceptor(&sourceInterceptor);
+            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
+            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
+                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
+            QVariantMap initialProperties;
+            initialProperties.insert(QStringLiteral("mainViewModel"),
+                                     QVariant::fromValue<QObject*>(&viewModel));
+            const auto mainWindow =
+                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
+            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
+            auto* logHistory =
+                mainWindow->findChild<QQuickItem*>(QStringLiteral("openLogHistoryMenuItem"));
+            auto* maintenanceMenu =
+                mainWindow->findChild<QObject*>(QStringLiteral("maintenanceMenu"));
+            auto* helpMenu = mainWindow->findChild<QObject*>(QStringLiteral("helpMenu"));
+            QVERIFY(logHistory != nullptr);
+            QVERIFY(maintenanceMenu != nullptr);
+            QVERIFY(helpMenu != nullptr);
+            QCOMPARE(logHistory->property("text").toString(),
+                     QStringLiteral("Historico de logs e erros"));
+
+            const auto menuHolds = [](QObject& menu, const QQuickItem& wanted) {
+                for (int index = 0; index < menu.property("count").toInt(); ++index) {
+                    QQuickItem* item = nullptr;
+                    QMetaObject::invokeMethod(&menu, "itemAt", Q_RETURN_ARG(QQuickItem*, item),
+                                              Q_ARG(int, index));
+                    if (item == &wanted) {
+                        return true;
+                    }
+                }
+                return false;
+            };
+            QCOMPARE(maintenanceMenu->property("title").toString(), QStringLiteral("Manutencao"));
+            QCOMPARE(helpMenu->property("title").toString(), QStringLiteral("Ajuda"));
+            QVERIFY(menuHolds(*maintenanceMenu, *logHistory));
+            QVERIFY(!menuHolds(*helpMenu, *logHistory));
+        }
+
         void column_name_filter_belongs_to_each_column_editor() {
             auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
@@ -750,12 +796,13 @@ namespace {
                 QStringLiteral("Error"), QStringLiteral("Workflow"),
                 QStringLiteral("Falha de importacao"),
                 QStringLiteral("invalid integer value for column numero_desvios"));
-            auto* helpMenu = mainWindow->findChild<QObject*>(QStringLiteral("helpMenu"));
+            auto* maintenanceMenu =
+                mainWindow->findChild<QObject*>(QStringLiteral("maintenanceMenu"));
             auto* openLogHistory =
                 mainWindow->findChild<QQuickItem*>(QStringLiteral("openLogHistoryMenuItem"));
-            QVERIFY(helpMenu != nullptr);
+            QVERIFY(maintenanceMenu != nullptr);
             QVERIFY(openLogHistory != nullptr);
-            QVERIFY(QMetaObject::invokeMethod(helpMenu, "popup"));
+            QVERIFY(QMetaObject::invokeMethod(maintenanceMenu, "popup"));
             QTRY_VERIFY_WITH_TIMEOUT(openLogHistory->isVisible(), 1000);
             const auto logActionCenter = openLogHistory->mapToItem(
                 quickWindow->contentItem(),

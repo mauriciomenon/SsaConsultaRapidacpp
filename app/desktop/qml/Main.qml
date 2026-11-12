@@ -287,8 +287,8 @@ ApplicationWindow {
         }
 
         Menu {
+            objectName: "maintenanceMenu"
             title: "Manutencao"
-            enabled: root.liveActive
 
             MenuItem {
                 text: "Atualizar dados"
@@ -314,9 +314,15 @@ ApplicationWindow {
             }
             MenuSeparator {}
             MenuItem {
+                objectName: "openLogHistoryMenuItem"
+                text: "Historico de logs e erros"
+                onTriggered: root.openLogHistoryDialog()
+            }
+            MenuSeparator {}
+            MenuItem {
                 objectName: "cancelAllMenuItem"
                 text: "Cancelar consulta"
-                enabled: root.vm.canCancelActivity
+                enabled: root.liveActive && root.vm.canCancelActivity
                 onTriggered: root.vm.requestCancelAll()
             }
         }
@@ -334,12 +340,6 @@ ApplicationWindow {
                 text: "Guia de instalacao"
                 enabled: root.liveActive && !root.vm.actions.commands.running
                 onTriggered: root.vm.actions.commands.openInstallationGuide()
-            }
-            MenuSeparator {}
-            MenuItem {
-                objectName: "openLogHistoryMenuItem"
-                text: "Historico de logs e erros"
-                onTriggered: root.openLogHistoryDialog()
             }
             MenuSeparator {}
             MenuItem {
