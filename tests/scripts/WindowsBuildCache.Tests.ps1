@@ -5,8 +5,8 @@ Describe "Windows build cache ownership" {
         $testRoot = (Get-PSDrive -Name TestDrive).Root
         $script:repoRoot = Join-Path $testRoot "repo"
         $script:toolsDir = Join-Path $script:repoRoot "tools"
-        $script:buildDir = Join-Path $script:repoRoot "build/windows/amd64/msvc/msvc2022_64/dev"
-        $script:llvmBuildDir = Join-Path $script:repoRoot "build/windows/amd64/llvm/msvc2022_64/dev"
+        $script:buildDir = Join-Path $script:repoRoot "build/w/amd64/msvc/msvc22/dev"
+        $script:llvmBuildDir = Join-Path $script:repoRoot "build/w/amd64/llvm/msvc22/dev"
         $script:fakeBin = Join-Path $testRoot "bin"
         # Owner decision 2026-11-11 (A): cached Qt prefixes live in TestDrive, so the reuse cases do not
         # depend on C:\Qt\6.11.1 existing on the machine running the tests (the build now reconfigures
@@ -298,7 +298,7 @@ exit /b 23
     }
 
     It "uses the canonical amd64 build directory" {
-        $expectedBuildDir = Join-Path $script:repoRoot "build/windows/amd64/msvc/msvc2022_64/dev"
+        $expectedBuildDir = Join-Path $script:repoRoot "build/w/amd64/msvc/msvc22/dev"
 
         & $script:buildScript -ProjectRoot $script:repoRoot
 
@@ -308,7 +308,7 @@ exit /b 23
     }
 
     It "uses the arm64 Qt kit, triplet, and canonical build directory" {
-        $expectedBuildDir = Join-Path $script:repoRoot "build/windows/arm64/msvc/msvc2022_arm64/dev"
+        $expectedBuildDir = Join-Path $script:repoRoot "build/w/arm64/msvc/msvc22/dev"
 
         & $script:lazyBuildScript -ProjectRoot $script:repoRoot -Arch arm64
 
@@ -318,7 +318,7 @@ exit /b 23
     }
 
     It "refreshes an arm64 cache with an x64 vcpkg triplet" {
-        $armBuildDir = Join-Path $script:repoRoot "build/windows/arm64/msvc/msvc2022_arm64/dev"
+        $armBuildDir = Join-Path $script:repoRoot "build/w/arm64/msvc/msvc22/dev"
         $windowsBuildDir = $armBuildDir.Replace('\', '/')
         New-Item -ItemType Directory -Path (Join-Path $armBuildDir "CMakeFiles") -Force | Out-Null
         New-Item -ItemType File -Path (Join-Path $armBuildDir "build.ninja"), (Join-Path $armBuildDir "CMakeFiles/rules.ninja") | Out-Null

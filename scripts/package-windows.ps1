@@ -32,7 +32,8 @@ Defaults:
   Preset: release
   Architecture: amd64 (x64-windows) or arm64
   Artifact dir: dist\windows\<arch>\<toolchain>\
-  Required build output: build\windows\<arch>\<toolchain>\<qt-kit>\<preset>\SsaConsultaRapida must exist.
+  Required build output: build\w\<arch>\<toolchain>\<short qt-kit>\<short preset>\SsaConsultaRapida must exist
+  (for example build\w\amd64\msvc\msvc22\rel).
   Optional parameters: -Preset, -ProjectRoot, -Arch, -DistDir, -Version,
     -Toolchain, -QtDir, -QtRoot, -QtSubdir
   Optional switch: -SkipTests

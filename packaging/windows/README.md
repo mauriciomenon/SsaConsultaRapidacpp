@@ -76,6 +76,10 @@ Configuracao explicita, quando necessaria:
 ctest --test-dir .\build\windows\amd64\msvc\msvc2022_64\dev --output-on-failure
 ```
 
+Atualizacao 2026-11-12: a pasta passou a ter nomes curtos, `build\w\<arch>\<toolchain>\<kit>\<preset>`
+com `msvc2022_64` -> `msvc22` e `release` -> `rel` (caminho de objeto abaixo de 250 caracteres). O
+comando acima fica `ctest --test-dir .\build\w\amd64\msvc\msvc22\dev --output-on-failure`.
+
 Nao e necessario abrir Developer PowerShell manualmente. Quando MSVC e
 selecionado, o script localiza o modulo do Visual Studio e inicializa host x64 e
 target x64.

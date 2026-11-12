@@ -179,6 +179,11 @@ Aplicar a TODO popup/dropdown do projeto:
   `build\windows\<arch>\<toolchain>\<kit>\dev`. Validar com
   `ctest --test-dir build\windows\amd64\msvc\msvc2022_64\dev --output-on-failure --no-tests=error`.
   Os presets de teste falham quando nao acham testes (`noTestsAction: error`): antes passavam vazios.
+- Windows (2026-11-12, dono): pasta de build encurtada para `build\w\<arch>\<toolchain>\<kit curto>\<preset
+  curto>` (`msvc2022_64`/`msvc2022_arm64` -> `msvc22`, `mingw_64` -> `mingw`, `release` -> `rel`), porque o
+  objeto qmlcache mais longo passava de CMAKE_OBJECT_PATH_MAX (250). Validar com
+  `ctest --test-dir build\w\amd64\msvc\msvc22\dev --output-on-failure --no-tests=error`. As pastas
+  `build\windows\...` antigas ficam orfas e podem ser apagadas.
 - `clang-format --dry-run --Werror`
 - `clang-tidy` nos targets principais
 - `cmake --build --preset dev --target all_qmllint`
