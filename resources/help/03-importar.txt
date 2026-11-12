@@ -1,0 +1,24 @@
+COMO IMPORTAR
+
+1. Exporte do SAM os relatorios de SSA em Excel (.xlsx).
+2. Coloque os arquivos na pasta de entrada (Arquivo > Abrir pasta de entrada).
+3. Use Importacao > Atualizar dados. O programa le so os arquivos novos.
+4. Acompanhe em Importacao > Relatorio da importacao: arquivos lidos, SSAs novas, atualizadas e
+   avisos.
+
+Depois da importacao
+- Planilhas com linhas validas vao para docs_entrada\processadas.
+- Planilhas sem nenhuma linha valida vao para docs_entrada\processadas\nosurvivor.
+- Arquivos com erro ou nao aplicados ficam na pasta de entrada, visiveis para nova tentativa.
+- Nenhum arquivo existente e sobrescrito.
+
+Outras formas
+- Importacao > Importar XLSX externo: escolhe planilhas em qualquer pasta.
+- Importacao > Reescaneamento completo: le de novo a pasta de entrada e a de processados inteiras.
+  Demora mais; use quando quiser reconstruir os dados a partir de todas as planilhas.
+- Importacao > Importar derivadas: importa a relacao entre SSAs e suas derivadas.
+
+Observacoes
+- So arquivos .xlsx sao importados. Arquivos .xls antigos ficam pendentes e nao sao convertidos.
+- Uma mesma SSA pode aparecer em varias planilhas: o programa junta as informacoes numa linha so
+  e guarda os valores de origem de cada planilha.

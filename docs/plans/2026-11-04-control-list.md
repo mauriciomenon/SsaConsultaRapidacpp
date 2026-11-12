@@ -492,3 +492,18 @@ Tudo isto, mais as secoes B e D e o RECOVERY_BACKLOG.md, deve sobreviver ao merg
   inserted=380 updated=1650 verified=19320 invalid_date=30 failed=0. Depois: `quick_check` ok,
   `ssa_table` 102.017 -> 102.397 (380 novas, 0 sumiram), 482 mudaram de situacao (maior: SPG -> SEE
   106), `ssa_source_files` 1484 -> 1488.
+- Item 6 FEITO (2026-11-12 manha, dono pediu trabalho em paralelo): ajuda em
+  `resources/help/01..06-*.txt` (visao geral dos menus, pastas e arquivos, como importar, busca e
+  filtros com o texto antigo do HelpDialog sem mudanca, situacoes, divisoes e setores), compilada
+  no binario (`qt_add_resources` em `ssa_build_info`) e lida em ordem de nome por
+  `app/HelpText.cpp`; o runtime passa `helpText` ao Main.qml como `buildInformation`. Nada
+  inventado: situacoes de `ColumnCatalog::statusShortcutCodes`, setores de
+  `kSamOrganizationalUnits`, divisoes de `kDivisionPrefixes`, pastas de `AppPaths`/`StartupOptions`,
+  menus de `Main.qml`. Testes novos: `HelpTextTests.cpp` (ordem das secoes; cada situacao, divisao
+  e setor do codigo aparece com o mesmo texto, entao a ajuda nao fica desatualizada em silencio) e
+  slot `help_dialog_shows_the_help_text_given_to_the_main_window`. README continua intacto.
+  TODOs/perguntas: (a) "Guia de instalacao" ainda abre o README.md (`AppPaths.cpp:40-49`, scripts
+  de pacote copiam o README); o dono disse que o README nao e ajuda do app: trocar por um
+  `instalacao.txt` mexe nos 5 scripts de pacote e em `PackageWindows.Tests.ps1`; (b) os .txt nao
+  saem soltos no pacote, so dentro do programa; (c) titulo do dialogo mudou de "Como usar busca e
+  filtros" para "Ajuda do SSA Consulta Rapida"; (d) nao validado em tela real.

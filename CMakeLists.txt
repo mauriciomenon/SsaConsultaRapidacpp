@@ -257,7 +257,22 @@ target_include_directories(ssa_infra PUBLIC src)
 target_link_libraries(ssa_infra PUBLIC ssa_domain ssa_ports ssa_query
                                        ${SSA_SQLITE_TARGET} Qt6::Core miniz)
 
-add_library(ssa_build_info STATIC app/BuildInfo.cpp)
+add_library(ssa_build_info STATIC app/BuildInfo.cpp app/HelpText.cpp)
+# User help shown by Ajuda > Ajuda: plain .txt files, compiled in and read in name order.
+qt_add_resources(
+  ssa_build_info
+  "ssa_help"
+  PREFIX
+  "/help"
+  BASE
+  resources/help
+  FILES
+  resources/help/01-visao-geral.txt
+  resources/help/02-pastas-e-arquivos.txt
+  resources/help/03-importar.txt
+  resources/help/04-busca-e-filtros.txt
+  resources/help/05-situacoes.txt
+  resources/help/06-divisoes-e-setores.txt)
 target_include_directories(ssa_build_info PUBLIC app
                            PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_definitions(ssa_build_info PRIVATE SSA_BUILD_TYPE="$<CONFIG>")
@@ -680,6 +695,7 @@ if(SSA_BUILD_TESTS)
     tests/unit/CliControllerTests.cpp
     tests/unit/DerivationGraphTests.cpp
     tests/unit/DomainTests.cpp
+    tests/unit/HelpTextTests.cpp
     tests/unit/SsaEventRecordsTests.cpp
     tests/unit/SsaTimelineTests.cpp
     tests/unit/SsaImportGroupTests.cpp
@@ -690,7 +706,7 @@ if(SSA_BUILD_TESTS)
     tests/unit/SqlQueryBuilderTests.cpp
     tests/unit/StartupOptionsTests.cpp
     tests/unit/TextFilterTokenTests.cpp)
-  target_link_libraries(ssa_unit_tests PRIVATE ssa_cli ssa_core ssa_platform
+  target_link_libraries(ssa_unit_tests PRIVATE ssa_cli ssa_core ssa_platform ssa_build_info
                                                Catch2::Catch2WithMain)
   add_library(ssa_theme_lab_core STATIC tools/theme_lab/ThemePaletteLab.cpp)
   target_include_directories(ssa_theme_lab_core
@@ -772,6 +788,7 @@ if(SSA_BUILD_TESTS)
           "application|analytics|ActivityAnalyticsChartModelBuilderTests"
           "application|analytics|ActivityAnalyticsServiceTests"
           "cli||CliControllerTests"
+          "cli|help|HelpTextTests"
           "domain||DomainTests"
           "domain||SsaEventRecordsTests"
           "domain||SsaTimelineTests"

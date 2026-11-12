@@ -1,0 +1,30 @@
+VISAO GERAL
+
+O SSA Consulta Rapida le as planilhas de SSA exportadas do SAM, guarda tudo num banco local e
+permite pesquisar, filtrar, comparar e analisar as SSAs sem abrir o SAM.
+
+Tela principal
+- Barra de busca geral no topo, tabela de SSAs no centro, detalhes da SSA selecionada ao lado e
+  filtros na parte de baixo.
+- Duplo clique numa SSA abre a janela de detalhes, com o diagrama das SSAs derivadas.
+- Clique no numero da SSA abre a SSA no SAM; clique em "derivada de" vai para a SSA de origem;
+  clique na quantidade de derivadas abre a janela de detalhes.
+- Parar o mouse sobre a situacao mostra a descricao do codigo (ver Situacoes).
+- Botao direito numa celula da tabela: Filtrar igual a / Filtrar diferente de esse valor.
+
+Menus
+- Arquivo: abrir a pesquisa atual em nova aba, recarregar os dados, configurar a pasta de dados,
+  carregar outro banco, exportar os resultados e abrir as pastas de entrada, de processados e de
+  redundantes.
+- Importacao: relatorio da ultima importacao, importar planilhas de outra pasta, importar
+  derivadas, atualizar dados (so arquivos novos), reescaneamento completo e contar referencias
+  orfas de derivadas.
+- SAM: abrir o SAM, abrir no SAM a SSA selecionada e configurar a atualizacao direta pelo SAM
+  (desligada por padrao).
+- Filtros: desfazer ou voltar filtros, copiar o historico de filtros, aplicar, abrir os filtros
+  avancados, exportar a lista, exportar e importar filtros e salvar as preferencias.
+- Exibir: preferencias, mostrar ou esconder os detalhes e abrir a janela de detalhes.
+- Analises: graficos e relatorios por divisao, setor, pessoa e semana.
+- Manutencao: atualizar dados, reescaneamento completo, contar referencias orfas, compactar o
+  banco, historico de logs e erros e cancelar a consulta em andamento.
+- Ajuda: esta ajuda, o guia de instalacao e a janela Sobre (versao e dados do build).
