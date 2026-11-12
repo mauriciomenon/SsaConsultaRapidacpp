@@ -17,6 +17,8 @@ Rectangle {
     property bool preferencesEnabled: true
     readonly property var filterViewModel: viewModel.filters
     readonly property int compactControlHeight: Theme.densityValue(root.density, 24, 28, 32)
+    // Undo, clear and apply are glyph-only: body size made the Enter arrow look short.
+    readonly property int glyphButtonTextSize: Theme.densityValue(root.density, Theme.fontSizeTitle, Theme.fontSizeHeader, Theme.fontSizeHeader)
     signal newSearchRequested
     signal importRequested
     signal preferencesRequested
@@ -78,8 +80,11 @@ Rectangle {
                         objectName: "mainUndoButton"
                         text: "↶"
                         enabled: root.viewModel.canUndoFilters
-                        implicitWidth: 32
+                        // The glyph comes from a fallback font whose width varies by platform.
+                        implicitWidth: Math.max(32, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
                         Layout.minimumWidth: implicitWidth
+                        padding: Theme.spacingSm
+                        font.pixelSize: root.glyphButtonTextSize
                         implicitHeight: root.compactControlHeight - 2
                         Accessible.name: "Desfazer"
                         ToolTip.visible: hovered
@@ -107,10 +112,10 @@ Rectangle {
                     ActionButton {
                         objectName: "mainClearButton"
                         text: "⌫"
-                        implicitWidth: 32
+                        implicitWidth: Math.max(32, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
                         Layout.minimumWidth: implicitWidth
-                        leftPadding: 7
-                        rightPadding: 7
+                        padding: Theme.spacingSm
+                        font.pixelSize: root.glyphButtonTextSize
                         implicitHeight: root.compactControlHeight - 2
                         Accessible.name: "Limpar"
                         ToolTip.visible: hovered
@@ -124,6 +129,8 @@ Rectangle {
                         // The glyph comes from a fallback font whose width varies by platform.
                         implicitWidth: Math.max(32, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
                         Layout.minimumWidth: implicitWidth
+                        padding: Theme.spacingSm
+                        font.pixelSize: root.glyphButtonTextSize
                         implicitHeight: root.compactControlHeight - 2
                         Accessible.name: "Aplicar"
                         ToolTip.visible: hovered
