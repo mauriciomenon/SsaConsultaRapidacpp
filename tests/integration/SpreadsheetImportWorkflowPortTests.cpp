@@ -1785,6 +1785,46 @@ TEST_CASE("slice 4 an incremental import refuses a damaged rank and takes a miss
     REQUIRE(storedRow(dbPath).starts_with("ADM|Description|2026-06-02||2026-05-03|v1\t"));
 }
 
+TEST_CASE("ssa import update drops originals of columns outside the catalog and keeps the rank "
+          "valid") {
+    TempDir tempDir;
+    const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
+    const auto first = fileRows(ssaRow("ADM", "2026-05-01",
+                                       {{"justificativa", "Reason"},
+                                        {"valores_originais", R"({"justificativa":" Reason "})"}}),
+                                "a.xlsx");
+    REQUIRE(writer.write(first, 1, 0, false).rowsWritten == 1);
+
+    // Another program (the Python app) stored the original of a column the C++ catalog lacks.
+    sqlite3* db = openDatabase(dbPath);
+    REQUIRE(sqlite3_exec(db,
+                         "UPDATE ssa_table SET valores_originais = "
+                         R"('{"campo_livre":" x ","justificativa":" Reason "}')",
+                         nullptr, nullptr, nullptr) == SQLITE_OK);
+    REQUIRE(sqlite3_changes(db) == 1);
+
+    // A newer file really changes the SSA, so the row is rewritten.
+    const auto incoming =
+        fileRows(ssaRow("ADM", "2026-05-02", {{"prazo_limite", "2026-06-01"}}), "b.xlsx");
+    const auto updated = writer.write(incoming, 1, 0, false);
+    REQUIRE(updated.rowsWritten == 1);
+    REQUIRE(updated.rowsUpdated == 1);
+    REQUIRE(storedRow(dbPath).starts_with("ADM|Description|2026-06-01||2026-05-02|v1\t"));
+    // The original of the catalog column still applies and stays; the stray key is gone.
+    REQUIRE(scalarText(db, "SELECT justificativa FROM ssa_table") == "Reason");
+    REQUIRE(scalarText(db, "SELECT valores_originais FROM ssa_table") ==
+            R"({"justificativa":" Reason "})");
+
+    // The stored rank describes the row as written: the same data is unchanged, not refused.
+    const auto before = storedRow(dbPath);
+    const auto repeated = writer.write(incoming, 1, 0, false);
+    REQUIRE(repeated.rowsWritten == 0);
+    REQUIRE(repeated.rowsUnchanged == 1);
+    REQUIRE(storedRow(dbPath) == before);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
 TEST_CASE("sqlite import rejects semantic SSA collisions before mutation") {
     TempDir tempDir;
 
