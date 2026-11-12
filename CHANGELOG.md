@@ -98,6 +98,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Alterado
 
+- Ajuda > Guia de instalacao abre o novo `docs/instalacao.txt` (como instalar no Windows, macOS
+  e Linux, primeira abertura, atualizar), que os pacotes levam em `doc/`. O README do
+  repositorio virou uma descricao do programa para quem usa (tela, busca e filtros, importacao,
+  analises, pastas); as notas de desenvolvimento sairam dele.
+
 - Menu: "Historico de logs e erros" saiu de Ajuda e foi para Manutencao, em grupo proprio. Ele
   fica acessivel mesmo com uma aba congelada ativa; os outros itens de Manutencao seguem
   desabilitados nesse caso.
