@@ -353,7 +353,7 @@ Copy-Item (Join-Path $repoRoot "THIRD_PARTY_NOTICES.md") $artifactDir
 # Help > Guia de instalacao opens this copy (AppPaths::installationGuidePath).
 $guideDir = Join-Path $artifactDir "doc"
 New-Item -ItemType Directory -Path $guideDir -Force | Out-Null
-Copy-Item (Join-Path $repoRoot "README.md") $guideDir
+Copy-Item (Join-Path $repoRoot "docs/instalacao.txt") $guideDir
 Copy-Item (Join-Path $repoRoot "third_party\tinted-themes\LICENSE") (Join-Path $artifactDir "TINTED_SCHEMES_LICENSE.txt")
 # No database in the package, as on macOS and Debian: a data\ssas.db beside the
 # executable would make its folder the project root, and the portable EXE deletes

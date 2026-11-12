@@ -38,14 +38,14 @@ namespace ssa::platform {
 
     std::filesystem::path
     AppPaths::installationGuidePath(const std::filesystem::path& applicationDirectory) const {
-        auto projectGuide = projectRootPath() / "README.md";
+        auto projectGuide = projectRootPath() / "docs" / "instalacao.txt";
         if (std::filesystem::exists(projectGuide)) {
             return projectGuide;
         }
 #ifdef __APPLE__
-        return applicationDirectory.parent_path() / "Resources" / "doc" / "README.md";
+        return applicationDirectory.parent_path() / "Resources" / "doc" / "instalacao.txt";
 #else
-        return applicationDirectory / "doc" / "README.md";
+        return applicationDirectory / "doc" / "instalacao.txt";
 #endif
     }
 

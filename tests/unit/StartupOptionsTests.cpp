@@ -137,6 +137,33 @@ TEST_CASE("startup options discover project root from current directory database
                 std::filesystem::weakly_canonical(dataDirectory / "ssas.db").string()));
 }
 
+TEST_CASE("installation guide is docs/instalacao.txt of a clone and the packaged copy otherwise") {
+    // Owner 2026-11-12 (item 6): the guide is a user text, not the repository README.
+    const auto repositoryGuide =
+        std::filesystem::path{__FILE__}.parent_path().parent_path().parent_path() / "docs" /
+        "instalacao.txt";
+    REQUIRE(std::filesystem::is_regular_file(repositoryGuide));
+
+    const TemporaryDirectoryPair directories;
+    const ssa::platform::AppPaths paths{QString::fromStdString(directories.root.string()),
+                                        QString::fromStdString(directories.root.string())};
+    const auto applicationDirectory = directories.root / "app" / "bin";
+#ifdef __APPLE__
+    const auto packaged =
+        applicationDirectory.parent_path() / "Resources" / "doc" / "instalacao.txt";
+#else
+    const auto packaged = applicationDirectory / "doc" / "instalacao.txt";
+#endif
+    REQUIRE(paths.installationGuidePath(applicationDirectory) == packaged);
+
+    std::filesystem::create_directories(directories.root / "docs");
+    {
+        std::ofstream guide{directories.root / "docs" / "instalacao.txt"};
+    }
+    REQUIRE(paths.installationGuidePath(applicationDirectory) ==
+            directories.root / "docs" / "instalacao.txt");
+}
+
 TEST_CASE("startup options reject non web SAM URL schemes") {
     QCommandLineParser parser;
     addStartupOptions(parser);
