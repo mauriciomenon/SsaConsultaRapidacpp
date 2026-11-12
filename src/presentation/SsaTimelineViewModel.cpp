@@ -1,12 +1,14 @@
 #include "presentation/SsaTimelineViewModel.h"
 
+#include "domain/ColumnCatalog.h"
+
 #include <QDebug>
 #include <QStringList>
 #include <QVariantMap>
 #include <QtConcurrent/QtConcurrentRun>
 
-#include <array>
 #include <exception>
+#include <ranges>
 #include <string_view>
 #include <utility>
 
@@ -24,16 +26,16 @@ namespace ssa::presentation {
                    text.mid(11, 5);
         }
 
-        QString seenText(const domain::SsaTimelineEntry& entry) {
-            const auto first = displayTime(entry.firstSeen).left(10);
-            const auto last = displayTime(entry.lastSeen).left(10);
-            return first == last ? QStringLiteral("visto em %1").arg(first)
-                                 : QStringLiteral("visto de %1 a %2").arg(first, last);
-        }
-
         QString field(const domain::SsaTimelineEntry& entry, const char* key) {
             const auto value = entry.fields.find(key);
-            return value == entry.fields.end() ? QString{} : QString::fromStdString(value->second);
+            if (value == entry.fields.end()) {
+                return {};
+            }
+            // Report dates come as "dd/MM/yyyy HH:mm:ss"; the timeline shows minutes only.
+            const auto text = QString::fromStdString(value->second);
+            const bool reportTime = text.size() == 19 && text.at(2) == u'/' &&
+                                    text.at(13) == u':' && text.at(16) == u':';
+            return reportTime ? text.left(16) : text;
         }
 
         // What the state of the event is: its period, its own situation and responsible, and
@@ -50,11 +52,11 @@ namespace ssa::presentation {
                              .arg(rescheduled, field(entry, "data_inicio_programada"),
                                   field(entry, "data_inicio_reprogramada"));
             }
+            // Owner 2026-11-12: values only, without the "situacao:"/"responsavel:" tags.
             QStringList facts;
             for (const auto& [key, value] : entry.fields) {
                 if (key.starts_with("situacao") || key.starts_with("responsavel")) {
-                    facts << QString::fromStdString(key).section(u'_', 0, 0) + u": " +
-                                 QString::fromStdString(value);
+                    facts << QString::fromStdString(value);
                 }
             }
             if (!facts.isEmpty()) {
@@ -66,6 +68,42 @@ namespace ssa::presentation {
                 }
             }
             return lines.join(u'\n');
+        }
+
+        QString statusName(const std::string& code) {
+            const auto upper = QString::fromStdString(code).trimmed().toUpper().toStdString();
+            const auto description = domain::ColumnCatalog::statusDescription(upper);
+            return QString::fromUtf8(description.data(),
+                                     static_cast<qsizetype>(description.size()));
+        }
+
+        QString elapsedText(const long long seconds) {
+            if (seconds < 0) {
+                return {};
+            }
+            const auto days = seconds / 86400;
+            const auto hours = seconds % 86400 / 3600;
+            const auto minutes = seconds % 3600 / 60;
+            if (days > 0) {
+                return QStringLiteral("%1 d %2 h").arg(days).arg(hours);
+            }
+            return hours > 0 ? QStringLiteral("%1 h %2 min").arg(hours).arg(minutes)
+                             : QStringLiteral("%1 min").arg(minutes);
+        }
+
+        QVariantList transitionRows(const std::vector<domain::SsaTimelineEntry>& timeline) {
+            QVariantList rows;
+            for (const auto& transition : domain::situationTransitions(timeline)) {
+                rows.push_back(QVariantMap{
+                    {QStringLiteral("fromCode"), QString::fromStdString(transition.fromSituacao)},
+                    {QStringLiteral("fromName"), statusName(transition.fromSituacao)},
+                    {QStringLiteral("fromWhen"), displayTime(transition.fromSeen)},
+                    {QStringLiteral("toCode"), QString::fromStdString(transition.toSituacao)},
+                    {QStringLiteral("toName"), statusName(transition.toSituacao)},
+                    {QStringLiteral("toWhen"), displayTime(transition.toSeen)},
+                    {QStringLiteral("elapsed"), elapsedText(transition.seconds)}});
+            }
+            return rows;
         }
 
     } // namespace
@@ -83,7 +121,10 @@ namespace ssa::presentation {
             }
             loading_ = false;
             error_ = loaded.error;
-            entries_ = displayRows(loaded.data);
+            const auto timeline =
+                domain::buildSsaTimeline(loaded.data.situations, loaded.data.events);
+            entries_ = displayRows(timeline);
+            transitions_ = transitionRows(timeline);
             emit changed();
         });
     }
@@ -111,6 +152,10 @@ namespace ssa::presentation {
         return entries_;
     }
 
+    QVariantList SsaTimelineViewModel::transitions() const {
+        return transitions_;
+    }
+
     bool SsaTimelineViewModel::loading() const {
         return loading_;
     }
@@ -129,6 +174,7 @@ namespace ssa::presentation {
         stopSource_ = {};
         ssaNumber_ = trimmed;
         entries_.clear();
+        transitions_.clear();
         error_.clear();
         loading_ = false;
         if (trimmed.isEmpty() || !port_) {
@@ -150,9 +196,15 @@ namespace ssa::presentation {
             }));
     }
 
-    QVariantList SsaTimelineViewModel::displayRows(const ports::SsaTimelineData& data) {
+    SsaTimelineViewModel* SsaTimelineViewModel::createForWindow(QObject* window) const {
+        return new SsaTimelineViewModel(port_, window);
+    }
+
+    QVariantList
+    SsaTimelineViewModel::displayRows(const std::vector<domain::SsaTimelineEntry>& timeline) {
         QVariantList rows;
-        for (const auto& entry : domain::buildSsaTimeline(data.situations, data.events)) {
+        // Owner 2026-11-12: newest first, so a small window shows the current state on top.
+        for (const auto& entry : std::views::reverse(timeline)) {
             const bool situation = entry.kind == domain::SsaTimelineEntry::Kind::Situation;
             QVariantMap row;
             row.insert(QStringLiteral("kind"),
@@ -162,9 +214,8 @@ namespace ssa::presentation {
                 QStringLiteral("title"),
                 situation
                     ? QStringLiteral("Situacao %1").arg(QString::fromStdString(entry.situacao))
-                    : QString::fromStdString(entry.label));
+                    : QString::fromStdString(entry.label).remove(u'#'));
             row.insert(QStringLiteral("detail"), situation ? QString{} : eventDetail(entry));
-            row.insert(QStringLiteral("seen"), seenText(entry));
             row.insert(
                 QStringLiteral("version"),
                 entry.versionCount > 1
@@ -173,6 +224,67 @@ namespace ssa::presentation {
             rows.push_back(row);
         }
         return rows;
+    }
+
+    QString SsaTimelineViewModel::transitionsSvg() const {
+        constexpr int kCardWidth = 300;
+        constexpr int kCardHeight = 52;
+        constexpr int kRowStep = 64;
+        constexpr int kToX = 460;
+        constexpr int kWidth = kToX + kCardWidth + 10;
+        const int height = 10 + static_cast<int>(transitions_.size()) * kRowStep;
+        QString svg = QStringLiteral("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%1\" "
+                                     "height=\"%2\" viewBox=\"0 0 %1 %2\">\n"
+                                     "  <rect width=\"100%\" height=\"100%\" fill=\"#2f2a27\"/>\n")
+                          .arg(kWidth)
+                          .arg(height);
+        const auto card = [&svg](const int x, const int y, const QString& code, const QString& name,
+                                 const QString& when) {
+            svg += QStringLiteral("  <rect x=\"%1\" y=\"%2\" width=\"%3\" height=\"%4\" rx=\"7\" "
+                                  "fill=\"#151a1a\" stroke=\"#7b6f66\" stroke-width=\"1.5\"/>\n")
+                       .arg(x)
+                       .arg(y)
+                       .arg(kCardWidth)
+                       .arg(kCardHeight);
+            svg += QStringLiteral("  <text x=\"%1\" y=\"%2\" font-family=\"sans-serif\" "
+                                  "font-size=\"14\" font-weight=\"700\" fill=\"#ffbf00\">%3 "
+                                  "<tspan font-weight=\"400\" fill=\"#f5deb3\">%4</tspan></text>\n")
+                       .arg(x + 10)
+                       .arg(y + 21)
+                       .arg(code.toHtmlEscaped(), name.toHtmlEscaped());
+            svg += QStringLiteral("  <text x=\"%1\" y=\"%2\" font-family=\"sans-serif\" "
+                                  "font-size=\"12\" fill=\"#bfb3a5\">%3</text>\n")
+                       .arg(x + 10)
+                       .arg(y + 41)
+                       .arg(when.toHtmlEscaped());
+        };
+        int y = 10;
+        for (const auto& value : transitions_) {
+            const auto row = value.toMap();
+            card(10, y, row.value(QStringLiteral("fromCode")).toString(),
+                 row.value(QStringLiteral("fromName")).toString(),
+                 row.value(QStringLiteral("fromWhen")).toString());
+            card(kToX, y, row.value(QStringLiteral("toCode")).toString(),
+                 row.value(QStringLiteral("toName")).toString(),
+                 row.value(QStringLiteral("toWhen")).toString());
+            const int middle = y + kCardHeight / 2;
+            svg += QStringLiteral("  <path d=\"M %1 %2 H %3 M %3 %2 L %4 %5 M %3 %2 L %4 %6\" "
+                                  "fill=\"none\" stroke=\"#ffbf00\" stroke-width=\"2\"/>\n")
+                       .arg(10 + kCardWidth + 12)
+                       .arg(middle)
+                       .arg(kToX - 12)
+                       .arg(kToX - 20)
+                       .arg(middle - 6)
+                       .arg(middle + 6);
+            svg += QStringLiteral("  <text x=\"%1\" y=\"%2\" text-anchor=\"middle\" "
+                                  "font-family=\"sans-serif\" font-size=\"12\" "
+                                  "font-weight=\"700\" fill=\"#f5deb3\">%3</text>\n")
+                       .arg((10 + kCardWidth + kToX) / 2)
+                       .arg(middle - 8)
+                       .arg(row.value(QStringLiteral("elapsed")).toString().toHtmlEscaped());
+            y += kRowStep;
+        }
+        return svg + QStringLiteral("</svg>\n");
     }
 
 } // namespace ssa::presentation

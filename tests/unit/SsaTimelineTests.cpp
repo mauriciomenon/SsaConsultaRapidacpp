@@ -95,6 +95,32 @@ TEST_CASE("P102 timeline turns snapshots into situation bands and keeps a return
     CHECK(timeline[2].when == "2026-08-03T09:00:00");
 }
 
+TEST_CASE("situation transitions pair consecutive bands with the time between first sightings") {
+    const auto timeline =
+        ssa::domain::buildSsaTimeline({{"2026-07-29 09:00:00", "SEE"},
+                                       {"2026-07-28 09:28:00", "SPG"},
+                                       {"2026-07-27 09:00:00", "SPG"},
+                                       {"2026-08-03 10:30:15", "SPG"}},
+                                      {{"parciais", 1, "Parcial #1", {}, "2026-07-30T08:00:00"}});
+
+    const auto transitions = ssa::domain::situationTransitions(timeline);
+
+    // Events are not situations; a return to SPG is a transition of its own.
+    REQUIRE(transitions.size() == 2);
+    CHECK(transitions[0].fromSituacao == "SPG");
+    CHECK(transitions[0].fromSeen == "2026-07-27T09:00:00");
+    CHECK(transitions[0].toSituacao == "SEE");
+    CHECK(transitions[0].toSeen == "2026-07-29T09:00:00");
+    CHECK(transitions[0].seconds == 2 * 86400);
+    CHECK(transitions[1].fromSituacao == "SEE");
+    CHECK(transitions[1].toSituacao == "SPG");
+    CHECK(transitions[1].seconds == 5 * 86400 + 3600 + 30 * 60 + 15);
+
+    CHECK(ssa::domain::situationTransitions(
+              ssa::domain::buildSsaTimeline({{"2026-07-27 09:00:00", "SPG"}}, {}))
+              .empty());
+}
+
 TEST_CASE("timeline keeps one band when SAM changes only the letter case of a status") {
     // Scan 2026-11-11: "ste" then "STE" showed a false change of state.
     const auto timeline = ssa::domain::buildSsaTimeline(

@@ -686,6 +686,8 @@ ApplicationWindow {
         if (window === null)
             return;
         window.detailsViewModel = root.activeBrowse.createDetailsWindowModel(ssaNumber, window);
+        if (root.vm.timeline !== null)
+            window.timelineViewModel = root.vm.timeline.createForWindow(window);
         window.visible = true;
     }
 

@@ -340,20 +340,59 @@ namespace {
             QVERIFY(model.error().isEmpty());
             const auto rows = model.entries();
             QCOMPARE(rows.size(), 3);
-            QCOMPARE(rows[0].toMap().value("title").toString(), QStringLiteral("Situacao SEE"));
-            QCOMPARE(rows[0].toMap().value("when").toString(), QStringLiteral("01/07/2026 08:00"));
+            // Owner request 2026-11-12 (item 10) changed these assertions: newest first, no
+            // "#" in the label, no seconds, no "situacao:" tag and no "visto em" line.
+            QCOMPARE(rows[2].toMap().value("title").toString(), QStringLiteral("Situacao SEE"));
+            QCOMPARE(rows[2].toMap().value("when").toString(), QStringLiteral("01/07/2026 08:00"));
             const auto open = rows[1].toMap();
-            QCOMPARE(open.value("title").toString(), QStringLiteral("Parcial #14"));
+            QCOMPARE(open.value("title").toString(), QStringLiteral("Parcial 14"));
             QCOMPARE(open.value("version").toString(), QStringLiteral("estado 1 de 2"));
             QVERIFY(open.value("detail").toString().startsWith(
-                QStringLiteral("de 09/07/2026 11:07:52 ate 09/07/2029 11:07:52")));
-            QVERIFY(open.value("detail").toString().contains(QStringLiteral("situacao: APP")));
-            QCOMPARE(open.value("seen").toString(), QStringLiteral("visto em 10/07/2026"));
-            QCOMPARE(rows[2].toMap().value("version").toString(), QStringLiteral("estado 2 de 2"));
+                QStringLiteral("de 09/07/2026 11:07 ate 09/07/2029 11:07\nAPP")));
+            QVERIFY(!open.contains(QStringLiteral("seen")));
+            QCOMPARE(rows[0].toMap().value("version").toString(), QStringLiteral("estado 2 de 2"));
 
             ssa::presentation::SsaTimelineViewModel unavailable(nullptr);
             unavailable.load(QStringLiteral("202505410"));
             QCOMPARE(unavailable.error(), QStringLiteral("Linha do tempo indisponivel"));
+        }
+
+        void timeline_transitions_pair_situation_changes_with_the_time_between() {
+            class TransitionsPort final : public ssa::ports::ISsaTimelinePort {
+              public:
+                [[nodiscard]] ssa::ports::SsaTimelineData timeline(const std::string&,
+                                                                   std::stop_token) const override {
+                    return {{{"2026-07-27 09:00:00", "SPG"},
+                             {"2026-07-28 09:00:00", "spg"},
+                             {"2026-07-29 09:40:00", "SEE"},
+                             {"2026-07-29 10:05:00", "STE"}},
+                            {}};
+                }
+            };
+            ssa::presentation::SsaTimelineViewModel model(std::make_shared<TransitionsPort>());
+
+            model.load(QStringLiteral("202600001"));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 3000);
+
+            // Oldest first, like the SAM Transicoes tab; the time drops the seconds.
+            const auto rows = model.transitions();
+            QCOMPARE(rows.size(), 2);
+            const auto first = rows[0].toMap();
+            QCOMPARE(first.value("fromCode").toString(), QStringLiteral("SPG"));
+            QCOMPARE(first.value("fromName").toString(), QStringLiteral("Servico Programado"));
+            QCOMPARE(first.value("fromWhen").toString(), QStringLiteral("27/07/2026 09:00"));
+            QCOMPARE(first.value("toCode").toString(), QStringLiteral("SEE"));
+            QCOMPARE(first.value("toWhen").toString(), QStringLiteral("29/07/2026 09:40"));
+            QCOMPARE(first.value("elapsed").toString(), QStringLiteral("2 d 0 h"));
+            QCOMPARE(rows[1].toMap().value("elapsed").toString(), QStringLiteral("25 min"));
+            const auto svg = model.transitionsSvg();
+            QVERIFY(svg.startsWith(QStringLiteral("<svg ")));
+            QCOMPARE(svg.count(QStringLiteral("<rect x=")), 4);
+            QVERIFY(svg.contains(QStringLiteral(">25 min</text>")));
+
+            // A cleared SSA leaves no transitions behind.
+            model.load({});
+            QVERIFY(model.transitions().isEmpty());
         }
 
         void timeline_cleared_before_the_query_ends_stays_empty() {

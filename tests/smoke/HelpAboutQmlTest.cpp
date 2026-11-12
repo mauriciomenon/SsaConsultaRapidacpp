@@ -502,6 +502,89 @@ namespace {
             QVERIFY(!menuHolds(*helpMenu, *logHistory));
         }
 
+        void details_window_opens_with_timeline_and_transition_tabs() {
+            class TimelinePort final : public ssa::ports::ISsaTimelinePort {
+              public:
+                [[nodiscard]] ssa::ports::SsaTimelineData timeline(const std::string&,
+                                                                   std::stop_token) const override {
+                    return {{{"2026-07-27 09:00:00", "SPG"},
+                             {"2026-07-29 09:40:00", "SEE"},
+                             {"2026-07-29 10:05:00", "STE"}},
+                            {}};
+                }
+            };
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            ssa::presentation::MainViewModel viewModel(
+                service, std::make_shared<ssa::tests::presentation_smoke::FakeCommands>(),
+                std::make_shared<ssa::tests::presentation_smoke::FakePreferences>(), nullptr,
+                nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, {}, true, nullptr,
+                std::make_shared<TimelinePort>());
+            SourceQmlUrlInterceptor sourceInterceptor;
+            QQmlEngine engine;
+            engine.addUrlInterceptor(&sourceInterceptor);
+            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
+            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
+                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
+            QVariantMap initialProperties;
+            initialProperties.insert(QStringLiteral("mainViewModel"),
+                                     QVariant::fromValue<QObject*>(&viewModel));
+            const auto mainWindow =
+                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
+            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
+            auto* window = qobject_cast<QQuickWindow*>(mainWindow.get());
+            QVERIFY(window != nullptr);
+            window->resize(1180, 760);
+            window->show();
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.browse()->totalRows(), 1, 1000);
+
+            // Owner 2026-11-12 (item 10): the window opens with Detalhes, Linha do tempo and
+            // Transicoes tabs; the window has a timeline of its own, not the panel one.
+            QVERIFY(QMetaObject::invokeMethod(mainWindow.get(), "openDetailsWindow"));
+            auto* detailsWindow = qobject_cast<QQuickWindow*>(
+                waitForVisibleWindow(QStringLiteral("Detalhes da SSA")));
+            QVERIFY(detailsWindow != nullptr);
+            const auto closeWindow =
+                qScopeGuard([detailsWindow] { QMetaObject::invokeMethod(detailsWindow, "close"); });
+            auto* timeline = qobject_cast<ssa::presentation::SsaTimelineViewModel*>(
+                detailsWindow->property("timelineViewModel").value<QObject*>());
+            QVERIFY(timeline != nullptr);
+            QVERIFY(timeline != viewModel.timeline());
+            auto* windowDetails = qobject_cast<ssa::presentation::DetailsViewModel*>(
+                detailsWindow->property("detailsViewModel").value<QObject*>());
+            QVERIFY(windowDetails != nullptr);
+            windowDetails->setRecord(
+                ssa::domain::SsaRecord{{{"numero_ssa", "202600001"}, {"situacao", "STE"}}});
+            auto* tabs = detailsWindow->findChild<QQuickItem*>(QStringLiteral("detailsWindowTabs"));
+            QVERIFY(tabs != nullptr);
+            QVERIFY(tabs->isVisible());
+            QCOMPARE(tabs->property("count").toInt(), 3);
+            QCOMPARE(tabs->property("currentIndex").toInt(), 0);
+            QVERIFY(timeline->ssaNumber().isEmpty());
+
+            // The Transicoes tab loads the window timeline and draws one row per change.
+            QVERIFY(tabs->setProperty("currentIndex", 2));
+            QTRY_COMPARE_WITH_TIMEOUT(timeline->transitions().size(), 2, 3000);
+            QCOMPARE(timeline->entries().value(0).toMap().value("title").toString(),
+                     QStringLiteral("Situacao STE"));
+            const auto transitionRows = [detailsWindow] {
+                int count = 0;
+                QList<QQuickItem*> pending{detailsWindow->contentItem()};
+                while (!pending.isEmpty()) {
+                    auto* item = pending.takeFirst();
+                    if (item->objectName() == QStringLiteral("transitionRow") &&
+                        item->isVisible()) {
+                        ++count;
+                    }
+                    pending.append(item->childItems());
+                }
+                return count;
+            };
+            QTRY_COMPARE_WITH_TIMEOUT(transitionRows(), 2, 1000);
+            QCOMPARE(timeline->ssaNumber(), QStringLiteral("202600001"));
+        }
+
         void saved_details_field_order_reaches_the_panel_the_window_and_the_settings() {
             using ssa::presentation::DetailsFieldsModel;
             auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
@@ -696,6 +779,11 @@ namespace {
                 QCOMPARE(button->height(), tabs->height());
                 QCOMPARE(button->y(), tabs->y());
                 QCOMPARE(button->x() + button->width(), header->width());
+                // The header stays inside the filter panel (which clips): the button is
+                // reachable, not drawn past the panel edge.
+                const auto* panel = header->parentItem()->parentItem();
+                QVERIFY(header->mapToItem(panel, QPointF{header->width(), 0}).x() <=
+                        panel->width());
                 const bool iconOnly = button->property("iconOnly").toBool();
                 qInfo() << "card selector" << size << "free with text"
                         << button->property("freeWithText").toReal() << "icon" << iconOnly;
