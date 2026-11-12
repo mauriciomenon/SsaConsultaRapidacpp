@@ -413,3 +413,20 @@ Tudo isto, mais as secoes B e D e o RECOVERY_BACKLOG.md, deve sobreviver ao merg
   largo ja nao cabia antes. TODO: (a) seletor tambem em Preferencias; (b) menu no card;
   (c) se apertar, texto mais curto ou icone. Ambiente: LNK1235 (ssa_domain.lib corrompido)
   resolvido apagando o .lib e o .obj; causa nao investigada.
+- Item 15 FEITO como correcao (sem chave nova): o painel inferior ja era SplitView arrastavel e
+  "Largura detalhes" (`details_panel_width`, 320..1200) existia, mas estava MORTA desde
+  `cd18481` (2026-07-12, removeu `detailsEffectiveWidth`). Religada em
+  `computeDetailsPanelGeometry` (clamp a [320, min(1200, metade da janela)], valor salvo
+  intacto) e o arrasto da divisoria grava a largura ao soltar. ATENCAO dono: o seu arquivo de
+  preferencias tem `details_panel_width=650`; no proximo inicio o painel passa de 560 para 650
+  (590 em janela 1180). Testes novos: JsonPreferencesStoreTests `json preferences store bounds
+  the details panel width and defaults it when absent` (caracterizacao); PresentationSmokeTest
+  `details_panel_width_setting_sets_the_details_width_and_is_saved_and_restored` e
+  HelpAboutQmlTest `details_pane_width_follows_the_saved_width_and_the_split_handle` (os dois
+  falharam antes). Medido offscreen: default 560 igual antes/depois em 1180 e 1580. TODO:
+  (a) proporcao percentual que escala com a janela (chave nova); (b) teto 50% e minimo 520
+  dos filtros sao constantes antigas; (c) tooltip em "Largura detalhes".
+- Revisao cruzada do porte Python (`092fd69`, branch import-paridade-cpp do repo Python):
+  formato/hash do `campos_rank` iguais byte a byte; 5 divergencias de comportamento (M1 media:
+  total/desvio invalido derruba o Python) enviadas a sessao Python. Doc
+  `2026-11-06-slice4-patch.md` corrigido por acrescimo (linha `o` tem 3 partes).

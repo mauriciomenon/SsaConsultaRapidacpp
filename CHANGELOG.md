@@ -151,6 +151,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Preferencias: "Largura detalhes" voltou a valer (desde julho o valor era gravado e ignorado;
+  o painel ficava sempre em 560 px). Arrastar a divisoria entre detalhes e filtros tambem
+  grava essa largura e ela nao volta mais ao padrao ao redimensionar a janela. Quem tinha
+  outro valor salvo vera o painel nessa largura no proximo inicio (limitada a metade da janela).
 - Filtros avancados: as semanas de emissao e execucao digitadas e ainda nao aplicadas numa aba
   nao passam mais para outra aba (antes, Enter na outra aba aplicava a faixa errada).
 - Linha do tempo: uma situacao que o SAM manda ora em minusculas, ora em maiusculas ("ste" e
