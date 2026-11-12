@@ -434,3 +434,19 @@ Tudo isto, mais as secoes B e D e o RECOVERY_BACKLOG.md, deve sobreviver ao merg
   `--incremental-rescan` do C++ = 18.858 inalteradas, 0 rank danificado; banco zerado com
   `--reset-db` + `--rescan` do C++ = 0 diferencas em todas as 85 colunas contra o banco do
   Python (incluindo `campos_rank` e `valores_originais`). Essas planilhas nao exercitam M1-M5.
+- Item 8 FEITO (lacuna real): divisao e multi-selecao de areas ja existiam; estado so os fixos
+  de estoque (SPG, APG, APL, Pendentes). Novo `AnalyticsRequest.states` (filtro por
+  `situacao` ATUAL, sem caixa, com bindings) so em metricas de evento; estoque + estado e
+  RECUSADO na validacao. Campo "Situacao atual" (`analyticsStateFilter`) na grade de opcoes da
+  analise customizada; contrato em `sam-ssa-analytics.md` secao 9.6. Testes novos (todos
+  vistos falhando): ActivityAnalyticsDomainTests `activity analytics accepts a state filter
+  only for event metrics`; SqliteSsaAnalyticsPortTests `analytics sqlite port counts SSAs per
+  division in the chosen current states`; ActivityAnalyticsViewModelTest
+  `customSeriesSendsTheStateFilterAndNamesItInTheTitle`; ActivityAnalyticsWindowQmlTest
+  `custom_state_filter_is_typed_and_sent_only_for_event_metrics`. TODO: (a) lista com os 26
+  codigos em vez de texto; (b) metrica "estoque de hoje por estado" que ignora o periodo;
+  (c) historico por estado (exige situacao nos snapshots: mudanca de esquema do sidecar);
+  (d) listas de areas filtradas pelo estado; (e) validar codigo digitado; (f) texto de ajuda.
+  Ambiente: um subagente da sessao Python rodou o CLI do NOSSO build dev (`run_cmp.sh`),
+  travando o link (LNK1168) por um tempo; nao foi encerrado. Combinar com a sessao Python
+  copiar o CLI para a pasta dela antes de usar.
