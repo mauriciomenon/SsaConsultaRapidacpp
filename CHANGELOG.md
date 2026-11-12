@@ -158,6 +158,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Macros: "Baixar" seguido de "SSA Executadas Setor/Divisao" deixa de sair quase vazio (o
+  relatorio ignora tambem o "derivadas encerradas" do Baixar, como ja ignorava a situacao).
+  "Limpar tudo", desfazer, filtro salvo e preferencias agora movem o combo da macro junto; o
+  "x" da macro tira os filtros que o Baixar gravou; o combo mostra "Baixar" e nao a chave
+  interna "ssas_para_baixar".
 - Preferencias: "Largura detalhes" voltou a valer (desde julho o valor era gravado e ignorado;
   o painel ficava sempre em 560 px). Arrastar a divisoria entre detalhes e filtros tambem
   grava essa largura e ela nao volta mais ao padrao ao redimensionar a janela. Quem tinha

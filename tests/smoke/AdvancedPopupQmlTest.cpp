@@ -768,6 +768,39 @@ namespace {
             QCOMPARE(input->property("text").toString(), QStringLiteral("100"));
         }
 
+        void macro_combo_shows_the_option_label_not_the_internal_key() {
+            QQmlEngine engine;
+            QQmlComponent component(&engine);
+            component.setData(R"QML(
+                import QtQuick
+                import SsaConsultaRapida
+
+                AdvancedMacroFilterCard {
+                    cardWidth: 400
+                    cardHeight: 60
+                    macro: QtObject {
+                        property string selectedMacro: "ssas_para_baixar"
+                        property var options: [{ "label": "Baixar", "value": "ssas_para_baixar" }]
+                        property bool reportGraphOnly: false
+                        property var reportRows: []
+                        property bool reportLoading: false
+                        property string reportError: ""
+                        property string reportTitle: ""
+                        property string reportText: ""
+                        property var reportChart: ({})
+                    }
+                }
+            )QML",
+                              QUrl(QStringLiteral("inmemory:/MacroLabelHarness.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            std::unique_ptr<QObject> card(component.create());
+            QVERIFY2(card != nullptr, qPrintable(component.errorString()));
+            auto* combo = card->findChild<QObject*>(QStringLiteral("macroSelector"));
+            QVERIFY(combo != nullptr);
+            QCOMPARE(combo->property("displayText").toString(), QStringLiteral("Baixar"));
+        }
+
         void week_cards_apply_both_typed_bounds() {
             auto repository = std::make_shared<CountingRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);

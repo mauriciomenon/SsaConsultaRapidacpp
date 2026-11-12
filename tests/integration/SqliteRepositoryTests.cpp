@@ -514,6 +514,35 @@ TEST_CASE_METHOD(SqliteRepositoryFixture,
 }
 
 TEST_CASE_METHOD(SqliteRepositoryFixture,
+                 "sqlite repository executadas report ignores the closed derived half of Baixar") {
+    executeSql(path, R"SQL(
+        INSERT INTO ssa_table VALUES
+            ('202500003','STE','','LOC-6','Casa de forca','EQ-F',202501,'2025-01-06','A','A','SEM','SMM','Ana','Bruno','Caio','SAM','SYS','f.xlsx','2025-01-06','A','B',202502,202503,0,0,NULL,NULL,NULL);
+    )SQL");
+    ssa::domain::SsaPageRequest request;
+    request.advancedFilters.executionWeekStart = 202503;
+    request.advancedFilters.executionWeekEnd = 202503;
+    // What the "Baixar" macro writes: status filter plus "derivadas encerradas".
+    request.advancedFilters.textFilters["situacao"] = "!SCA,!SCC,!SES,!STE";
+    request.advancedFilters.derivationMode = ssa::domain::DerivationFilterMode::ClosedDerived;
+
+    const auto caioInSmm = [](const auto& rows) {
+        return std::ranges::find_if(rows, [](const auto& row) {
+            return row.group == "SMM" && row.week == "202503" && row.person == "Caio";
+        });
+    };
+    const auto rows = repository.executadasReport(request, false);
+    const auto found = caioInSmm(rows);
+    REQUIRE(found != rows.end());
+    CHECK(found->count == 1);
+
+    // Other derivation choices still narrow the report: 202500003 is not a derived SSA.
+    request.advancedFilters.derivationMode = ssa::domain::DerivationFilterMode::DerivedOnly;
+    const auto derivedOnly = repository.executadasReport(request, false);
+    CHECK(caioInSmm(derivedOnly) == derivedOnly.end());
+}
+
+TEST_CASE_METHOD(SqliteRepositoryFixture,
                  "sqlite repository filters parents with derived and with closed derived ssas") {
     // 202500000 is the parent of 202500002 (STE) and 202500001 (lowercase scc): all closed.
     // 202500002 is the parent of 202500003 (APV): not all closed.
