@@ -940,6 +940,8 @@ QtObject {
     readonly property color dangerStrong: palette.dangerStrong
     readonly property color rowAlt: palette.rowAlt
     readonly property color rowSelected: palette.rowSelected
+    // Categorical colors for chart series without a color of their own; the same on every theme.
+    readonly property var chartSeriesColors: ["#4c78a8", "#f58518", "#54a24b", "#e45756", "#72b7b2", "#b279a2", "#eeca3b", "#9d755d", "#ff9da6", "#17becf", "#2f4b7c", "#8c6d31"]
     readonly property string fontFamily: Qt.platform.os === "windows" ? "Segoe UI" : Qt.platform.os === "linux" ? "DejaVu Sans" : "Arial"
     readonly property string fontFamilyMonospace: Qt.platform.os === "windows" ? "Consolas" : Qt.platform.os === "linux" ? "DejaVu Sans Mono" : "Menlo"
     readonly property int radius: 4
@@ -1007,6 +1009,8 @@ QtObject {
     // Average glyph width for fontSizeMicro (11px). Measured from the SSA
     // data: a 43-char name renders ~284px wide, so ~6.6px/char at this font.
     readonly property real popupGlyphWidthPx: 6.6
+    // A chart legend entry shows the longest measured person name (43 chars) before eliding.
+    readonly property int chartLegendTextMaxWidth: Math.ceil(43 * popupGlyphWidthPx)
     // Minimum width of the multi-select popup so its fixed content always fits:
     // value label (~90) + Incluir column (choiceColumnWidth) + Excluir column
     // (choiceColumnWidth) + spacing (3 gaps) + popup padding (2*10).

@@ -449,4 +449,79 @@ TestCase {
         tryCompare(item, "axisMaximum", 9);
         compare(item.tableRows[0].values[0], "9");
     }
+
+    Component {
+        id: partlyMissingGroupedBarComponent
+
+        SimpleBarChart {
+            categories: ["Both", "One"]
+            series: [
+                {
+                    "name": "Ana",
+                    "values": [5, null]
+                },
+                {
+                    "name": "Bia",
+                    "values": [3, 4]
+                }
+            ]
+        }
+    }
+
+    Component {
+        id: manyPeopleBarComponent
+
+        SimpleBarChart {
+            categories: ["IEE2", "IEE3"]
+            series: testCase.peopleSeries(14)
+        }
+    }
+
+    function peopleSeries(count) {
+        const series = [];
+        for (let index = 0; index < count; ++index)
+            series.push({
+                "name": "Pessoa Com Nome Comprido Numero " + (index + 1),
+                "values": [index + 1, null]
+            });
+        return series;
+    }
+
+    function test_grouped_bars_give_missing_values_no_slot() {
+        const item = createChart(partlyMissingGroupedBarComponent);
+        const canvas = findChildByObjectName(item, "analyticsChartCanvas");
+        verify(canvas !== null);
+        tryVerify(() => canvas.hitRegions.length === 3);
+
+        const both = canvas.hitRegions.filter(region => region.categoryIndex === 0);
+        const one = canvas.hitRegions.filter(region => region.categoryIndex === 1);
+        console.info("grouped bar slots: both=" + both.map(region => region.width).join("/") + " one=" + one.map(region => region.width).join("/"));
+        compare(both.length, 2);
+        compare(one.length, 1);
+        compare(one[0].seriesIndex, 1);
+        // Bia is alone in the second category, so her bar takes the whole group.
+        fuzzyCompare(one[0].width, both[0].width * 2, 0.5);
+    }
+
+    function test_multi_row_legend_grows_the_card() {
+        const oneRow = createChart(stackedBarComponent);
+        const oneRowLegend = findChildByObjectName(oneRow, "analyticsChartLegend");
+        verify(oneRowLegend !== null);
+        console.info("one-row legend: implicitHeight=" + oneRowLegend.implicitHeight + " card implicitHeight=" + oneRow.implicitHeight);
+        compare(oneRow.implicitHeight, 380);
+
+        const item = createChart(manyPeopleBarComponent);
+        const legend = findChildByObjectName(item, "analyticsChartLegend");
+        verify(legend !== null);
+        tryVerify(() => legend.implicitHeight > oneRowLegend.implicitHeight);
+        item.height = item.implicitHeight;
+        waitForRendering(item);
+        const legendBottom = legend.mapToItem(item, 0, legend.implicitHeight).y;
+        const colors = item.legendEntries.map(entry => String(entry.color));
+        const distinctColors = colors.filter((color, index) => colors.indexOf(color) === index).length;
+        console.info("multi-row legend: width=" + legend.width + " implicitHeight=" + legend.implicitHeight + " card implicitHeight=" + item.implicitHeight + " legendBottom=" + legendBottom + " cardHeight=" + item.height + " distinctColors=" + distinctColors + "/" + colors.length);
+
+        compare(item.implicitHeight, 380 + legend.implicitHeight - oneRowLegend.implicitHeight);
+        verify(legendBottom <= item.height, "legend ends at " + legendBottom + " in a card of " + item.height);
+    }
 }

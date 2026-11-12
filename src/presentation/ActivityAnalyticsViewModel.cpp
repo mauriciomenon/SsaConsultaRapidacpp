@@ -627,18 +627,20 @@ namespace ssa::presentation {
     }
 
     void ActivityAnalyticsViewModel::loadCustomSeries(domain::AnalyticsRequest request,
-                                                      const int categorySort) {
+                                                      const int categorySort,
+                                                      const bool includeEmptySelections) {
         const auto service = service_;
         const auto breakdown = request.breakdown;
         start(RequestKind::CustomSeries,
-              [service, request = std::move(request), categorySort,
+              [service, request = std::move(request), categorySort, includeEmptySelections,
                breakdown](const std::stop_token& stopToken) -> TaskResult {
                   auto result = service->series(request, stopToken);
                   const auto mode = request.metric == domain::AnalyticsMetric::PendingDeadline
                                         ? application::AnalyticsChartMode::DeadlineStacked
                                         : application::AnalyticsChartMode::Custom;
-                  auto chart =
-                      application::ActivityAnalyticsChartModelBuilder::build(request, result, mode);
+                  auto chart = application::ActivityAnalyticsChartModelBuilder::build(
+                      request, result, mode, application::AnalyticsChartScale::Quantity,
+                      includeEmptySelections);
                   sortChartModelCategories(chart, breakdown, categorySort);
                   return CustomSeriesPayload{
                       .model = chartReadySeriesMap(result, request.metric, chart),
@@ -887,7 +889,9 @@ namespace ssa::presentation {
 
     bool ActivityAnalyticsViewModel::requestCustomSeries(const QVariantMap& selection) {
         try {
-            loadCustomSeries(analyticsRequest(selection), selectionCategorySort(selection));
+            // An absent key charts people only where they have rows.
+            loadCustomSeries(analyticsRequest(selection), selectionCategorySort(selection),
+                             selection.value(QStringLiteral("includeEmptySelections")).toBool());
             return true;
         } catch (const std::exception& error) {
             qWarning() << "ActivityAnalyticsViewModel::requestCustomSeries" << selection

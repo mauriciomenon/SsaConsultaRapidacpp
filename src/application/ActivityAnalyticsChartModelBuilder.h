@@ -64,9 +64,12 @@ namespace ssa::application {
 
     class ActivityAnalyticsChartModelBuilder final {
       public:
+        // keepEmptySelections only matters for person breakdowns: when false, a person is charted
+        // only in the divisions and sectors where the result has rows for them.
         [[nodiscard]] static AnalyticsChartModel
         build(const domain::AnalyticsRequest& request, const domain::AnalyticsSeriesResult& result,
-              AnalyticsChartMode mode, AnalyticsChartScale scale = AnalyticsChartScale::Quantity);
+              AnalyticsChartMode mode, AnalyticsChartScale scale = AnalyticsChartScale::Quantity,
+              bool keepEmptySelections = true);
 
         [[nodiscard]] static ActivityAnalyticsDashboardCharts
         buildDashboard(const domain::AnalyticsPeriod& reportPeriod,

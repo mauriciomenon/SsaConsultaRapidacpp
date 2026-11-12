@@ -42,6 +42,8 @@ Rectangle {
     readonly property var tableRows: chartCanvas.modelRevision >= 0 ? chartCanvas.tableRows(emptyCategoryText, missingValueText) : []
     readonly property var tableHeaders: chartCanvas.modelRevision >= 0 ? chartCanvas.legendEntries().map(entry => entry.name) : []
     readonly property var legendEntries: chartCanvas.modelRevision >= 0 ? chartCanvas.legendEntries() : []
+    // A legend that wraps makes the card taller instead of running over its bottom edge.
+    readonly property real legendOverflowHeight: compact ? 0 : chartLegend.overflowHeight
 
     property string tooltipText: ""
     property real tooltipX: 0
@@ -223,7 +225,7 @@ Rectangle {
     }
 
     implicitWidth: 520
-    implicitHeight: compact ? 140 : (tableVisible ? 560 : 380)
+    implicitHeight: compact ? 140 : (tableVisible ? 560 : 380) + legendOverflowHeight
     color: Theme.panel
     border.color: Theme.border
     radius: Theme.radiusSoft
@@ -344,6 +346,9 @@ Rectangle {
                 }
 
                 AnalyticsChartLegend {
+                    id: chartLegend
+
+                    objectName: "analyticsChartLegend"
                     Layout.fillWidth: true
                     Layout.preferredHeight: implicitHeight
                     visible: !root.compact
