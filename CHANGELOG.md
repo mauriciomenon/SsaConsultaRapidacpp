@@ -114,6 +114,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Filtros avancados: botao "Campos..." (so na aba Avancados) escolhe quais cards aparecem;
   "Mostrar todos" volta ao padrao. A escolha fica salva. Um card com filtro ativo continua
   na tela mesmo desmarcado, marcado "(filtro ativo)" na lista.
+- Analise customizada: campo "Situacao atual" (ex. `ADM` ou `ADM, AAD`) conta as SSAs por
+  divisao/setor/pessoa so nesses estados, nas metricas Cadastradas, Executadas e Emitidas. O
+  banco guarda so o estado atual: "Cadastradas + ADM" sao as cadastradas no periodo que estao
+  em ADM hoje. Nas metricas de estoque o campo fica desabilitado.
 - CLI: um comando de manutencao ou reescaneamento junto com opcao de busca (`--search`,
   `--page`, `--sort`, `--columns` e afins) ou com um argumento solto (ex. um caminho sem opcao)
   agora e recusado; antes a opcao era ignorada em silencio (`--clean-data --search STE` limpava
