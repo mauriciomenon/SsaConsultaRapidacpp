@@ -345,12 +345,16 @@ namespace {
             QCOMPARE(rows[2].toMap().value("title").toString(), QStringLiteral("Situacao SEE"));
             QCOMPARE(rows[2].toMap().value("when").toString(), QStringLiteral("01/07/2026 08:00"));
             const auto open = rows[1].toMap();
+            // Owner 2026-11-12 (second review): "1 de 2" without "estado"; the partial's own
+            // situation goes after the date (state), not in the detail.
             QCOMPARE(open.value("title").toString(), QStringLiteral("Parcial 14"));
-            QCOMPARE(open.value("version").toString(), QStringLiteral("estado 1 de 2"));
-            QVERIFY(open.value("detail").toString().startsWith(
-                QStringLiteral("de 09/07/2026 11:07 ate 09/07/2029 11:07\nAPP")));
+            QCOMPARE(open.value("version").toString(), QStringLiteral("1 de 2"));
+            QCOMPARE(open.value("state").toString(), QStringLiteral("APP"));
+            QCOMPARE(open.value("detail").toString(),
+                     QStringLiteral("de 09/07/2026 11:07 ate 09/07/2029 11:07"));
             QVERIFY(!open.contains(QStringLiteral("seen")));
-            QCOMPARE(rows[0].toMap().value("version").toString(), QStringLiteral("estado 2 de 2"));
+            QCOMPARE(rows[0].toMap().value("version").toString(), QStringLiteral("2 de 2"));
+            QCOMPARE(rows[2].toMap().value("state").toString(), QString());
 
             ssa::presentation::SsaTimelineViewModel unavailable(nullptr);
             unavailable.load(QStringLiteral("202505410"));

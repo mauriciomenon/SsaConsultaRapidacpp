@@ -68,6 +68,16 @@ Item {
                         font.pixelSize: root.textSize - 1
                         Layout.alignment: Qt.AlignTop
                     }
+                    // The state of a partial execution, highlighted like a change of situation.
+                    Label {
+                        objectName: "timelineEventState"
+                        visible: text.length > 0
+                        text: entryDelegate.modelData.state
+                        color: Theme.accent
+                        font.pixelSize: root.textSize
+                        font.bold: true
+                        Layout.alignment: Qt.AlignTop
+                    }
                     Label {
                         Layout.fillWidth: true
                         text: entryDelegate.modelData.title + (entryDelegate.modelData.version.length > 0 ? " (" + entryDelegate.modelData.version + ")" : "")
@@ -99,12 +109,11 @@ Item {
             }
         }
 
-        Label {
+        // Without rows the message stays at the top instead of the layout spreading it out.
+        Item {
             Layout.fillWidth: true
-            text: "Datas vem das planilhas diarias: um dia sem planilha nao tem observacao."
-            color: Theme.mutedText
-            font.pixelSize: root.textSize - 2
-            wrapMode: Text.Wrap
+            Layout.fillHeight: true
+            visible: !timelineList.visible
         }
     }
 }

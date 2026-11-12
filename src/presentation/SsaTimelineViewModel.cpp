@@ -7,6 +7,7 @@
 #include <QVariantMap>
 #include <QtConcurrent/QtConcurrentRun>
 
+#include <algorithm>
 #include <exception>
 #include <ranges>
 #include <string_view>
@@ -52,10 +53,11 @@ namespace ssa::presentation {
                              .arg(rescheduled, field(entry, "data_inicio_programada"),
                                   field(entry, "data_inicio_reprogramada"));
             }
-            // Owner 2026-11-12: values only, without the "situacao:"/"responsavel:" tags.
+            // Owner 2026-11-12: values only, without the "responsavel:" tag; the situation of the
+            // event is shown after its date (eventState), not here.
             QStringList facts;
             for (const auto& [key, value] : entry.fields) {
-                if (key.starts_with("situacao") || key.starts_with("responsavel")) {
+                if (key.starts_with("responsavel")) {
                     facts << QString::fromStdString(value);
                 }
             }
@@ -68,6 +70,14 @@ namespace ssa::presentation {
                 }
             }
             return lines.join(u'\n');
+        }
+
+        // The event's own situation (e.g. situacao_da_parcial = APP); empty when the report has
+        // none.
+        QString eventState(const domain::SsaTimelineEntry& entry) {
+            const auto found = std::ranges::find_if(
+                entry.fields, [](const auto& item) { return item.first.starts_with("situacao"); });
+            return found == entry.fields.end() ? QString{} : QString::fromStdString(found->second);
         }
 
         QString statusName(const std::string& code) {
@@ -216,11 +226,11 @@ namespace ssa::presentation {
                     ? QStringLiteral("Situacao %1").arg(QString::fromStdString(entry.situacao))
                     : QString::fromStdString(entry.label).remove(u'#'));
             row.insert(QStringLiteral("detail"), situation ? QString{} : eventDetail(entry));
-            row.insert(
-                QStringLiteral("version"),
-                entry.versionCount > 1
-                    ? QStringLiteral("estado %1 de %2").arg(entry.version).arg(entry.versionCount)
-                    : QString{});
+            row.insert(QStringLiteral("state"), situation ? QString{} : eventState(entry));
+            row.insert(QStringLiteral("version"),
+                       entry.versionCount > 1
+                           ? QStringLiteral("%1 de %2").arg(entry.version).arg(entry.versionCount)
+                           : QString{});
             rows.push_back(row);
         }
         return rows;
