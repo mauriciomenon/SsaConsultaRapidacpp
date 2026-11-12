@@ -366,3 +366,11 @@ Tudo isto, mais as secoes B e D e o RECOVERY_BACKLOG.md, deve sobreviver ao merg
   mudanca de setor); itens 12 e 14 podem criar chaves opcionais novas nas preferencias; teste
   existente so pode ter ajustada a assercao que contradiz o pedido (registrar arquivo:linha);
   sem push durante a noite.
+- Item 12 FEITO (opcao A, sem preferencia nova): `DerivadasGraphModel::relayout` usa o layout
+  horizontal quando ele cabe no viewport; senao vale a regra antiga (900 / altura > 1,2 x
+  largura). Reavalia tambem ao trocar as relacoes. Testes novos (PresentationSmokeTest):
+  `derivadas_graph_uses_the_horizontal_layout_when_it_fits_the_viewport` e
+  `derivadas_graph_reevaluates_the_layout_when_the_relations_change` (os dois falharam com a
+  regra antiga), `derivadas_graph_keeps_the_vertical_layout_when_the_horizontal_one_overflows`.
+  Nao medido na tela: viewport real da janela (~850 x 226 pela leitura). TODO: (b) limiar
+  configuravel; (c) escala automatica; (d) painel mais alto. Com 4+ filhas segue o scroll.
