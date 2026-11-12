@@ -111,6 +111,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   so com zero (barras, tabela e legenda); barras agrupadas so reservam espaco para quem tem
   valor; legendas com muitas linhas aumentam o card em vez de vazar, nomes longos sao
   encurtados e ha 12 cores distintas (antes 6, repetindo).
+- Filtros avancados: botao "Campos..." (so na aba Avancados) escolhe quais cards aparecem;
+  "Mostrar todos" volta ao padrao. A escolha fica salva. Um card com filtro ativo continua
+  na tela mesmo desmarcado, marcado "(filtro ativo)" na lista.
 - CLI: um comando de manutencao ou reescaneamento junto com opcao de busca (`--search`,
   `--page`, `--sort`, `--columns` e afins) ou com um argumento solto (ex. um caminho sem opcao)
   agora e recusado; antes a opcao era ignorada em silencio (`--clean-data --search STE` limpava

@@ -397,3 +397,19 @@ Tudo isto, mais as secoes B e D e o RECOVERY_BACKLOG.md, deve sobreviver ao merg
   "Ocultar categorias..." agora tambem oculta series; (d) >12 series repetem cor; (e) a paleta
   nova muda as cores padrao de graficos customizados com 2+ series; (f) dono conferir se
   quer o relatorio SAM tambem como lotacao (decisao de 2026-11-12 "ambos, complementar").
+- Item 14 FEITO: chave opcional `advanced_filter_hidden_cards` (schema 14), normalizada em
+  `ColumnCatalog::advancedFilterCardKeys/normalizedHiddenAdvancedFilterCards`; sao 16 cards
+  (11 de texto + macro, reprogramming, week_emission, week_execution, derivation). Botao
+  "Campos..." no cabecalho do FilterPanel (aba Avancados) abre `AdvancedCardSelectorPopup`
+  (abaixo se couber, senao o lado com mais espaco; medido offscreen 1180x760 e 1580x940).
+  Card com filtro ativo fica visivel. Grid conta altura so entre cards visiveis. Testes
+  novos: JsonPreferencesStoreTests `json preferences without hidden advanced filter cards show
+  every card`, `json preferences store round-trips the hidden advanced filter cards and drops
+  unknown keys`; PresentationSmokeTest `hidden_advanced_filter_cards_are_saved_and_restored`;
+  AdvancedPopupQmlTest `hidden_advanced_card_leaves_the_grid_and_the_macro_row_keeps_its_height`
+  (falhou com o indice fixo antigo), `advanced_card_with_an_active_filter_stays_visible_when_hidden`;
+  HelpAboutQmlTest `advanced_card_selector_opens_under_its_button_and_hides_a_card`.
+  RISCO: cabecalho do FilterPanel cabe exato em 1180x760 (sem folga); com painel de detalhes
+  largo ja nao cabia antes. TODO: (a) seletor tambem em Preferencias; (b) menu no card;
+  (c) se apertar, texto mais curto ou icone. Ambiente: LNK1235 (ssa_domain.lib corrompido)
+  resolvido apagando o .lib e o .obj; causa nao investigada.
