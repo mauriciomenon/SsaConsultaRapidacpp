@@ -430,3 +430,7 @@ Tudo isto, mais as secoes B e D e o RECOVERY_BACKLOG.md, deve sobreviver ao merg
   formato/hash do `campos_rank` iguais byte a byte; 5 divergencias de comportamento (M1 media:
   total/desvio invalido derruba o Python) enviadas a sessao Python. Doc
   `2026-11-06-slice4-patch.md` corrigido por acrescimo (linha `o` tem 3 partes).
+  Execucao (copias locais, CLI dev): banco gravado pelo Python com 60 planilhas (18.858 SSAs);
+  `--incremental-rescan` do C++ = 18.858 inalteradas, 0 rank danificado; banco zerado com
+  `--reset-db` + `--rescan` do C++ = 0 diferencas em todas as 85 colunas contra o banco do
+  Python (incluindo `campos_rank` e `valores_originais`). Essas planilhas nao exercitam M1-M5.
