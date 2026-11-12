@@ -473,3 +473,8 @@ Tudo isto, mais as secoes B e D e o RECOVERY_BACKLOG.md, deve sobreviver ao merg
   grava o valor mais novo como chegou ("In Time"/"Exceed Time"); o Python ignora esses valores na
   projecao (ex. SSA 202219668: C++ "In Time" de 2026-07-28, Python "Dentro do Prazo" de
   2026-07-24). Enviado a sessao Python. Decisao do dono se quiser traducao: so na exibicao.
+  Python corrigiu (commit Python 975c1e13: todo texto nao-data de "Prazo Limite" vai ao status
+  como chegou; nao reconferido ainda). Diferenca conhecida restante: DATA na coluna "Prazo
+  Limite" - o C++ grava em `prazo_limite` (data) e tambem como texto em `status_execucao_prazo`
+  (`SsaSpreadsheetHeaderCatalog.cpp:120`, `SsaSpreadsheetMapper.cpp:684-686, 847-850`); o
+  Python grava so em `prazo_limite`. Nao ocorre nas 1854 planilhas. Decisao do dono qual vale.
