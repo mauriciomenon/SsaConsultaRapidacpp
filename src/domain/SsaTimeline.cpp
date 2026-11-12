@@ -4,6 +4,9 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
+#include <chrono>
+#include <optional>
 #include <string_view>
 #include <tuple>
 #include <utility>
@@ -132,6 +135,54 @@ namespace ssa::domain {
             return key;
         }
         return {};
+    }
+
+    namespace {
+
+        // Seconds since the epoch of a "yyyy-MM-ddTHH:mm:ss" key; nullopt when not one.
+        std::optional<long long> keySeconds(const std::string& key) {
+            int values[6]{};
+            const std::array<std::pair<std::size_t, std::size_t>, 6> parts{
+                {{0, 4}, {5, 2}, {8, 2}, {11, 2}, {14, 2}, {17, 2}}};
+            if (key.size() < 19) {
+                return std::nullopt;
+            }
+            for (std::size_t index = 0; index < parts.size(); ++index) {
+                const auto [offset, length] = parts[index];
+                const auto* first = key.data() + offset;
+                if (std::from_chars(first, first + length, values[index]).ptr != first + length) {
+                    return std::nullopt;
+                }
+            }
+            const std::chrono::year_month_day date{
+                std::chrono::year{values[0]}, std::chrono::month{static_cast<unsigned>(values[1])},
+                std::chrono::day{static_cast<unsigned>(values[2])}};
+            if (!date.ok()) {
+                return std::nullopt;
+            }
+            const auto days = std::chrono::sys_days{date}.time_since_epoch().count();
+            return days * 86400LL + values[3] * 3600LL + values[4] * 60LL + values[5];
+        }
+
+    } // namespace
+
+    std::vector<SsaSituationTransition>
+    situationTransitions(const std::vector<SsaTimelineEntry>& timeline) {
+        std::vector<SsaSituationTransition> transitions;
+        const SsaTimelineEntry* previous = nullptr;
+        for (const auto& entry : timeline) {
+            if (entry.kind != SsaTimelineEntry::Kind::Situation) {
+                continue;
+            }
+            if (previous != nullptr) {
+                const auto from = keySeconds(previous->firstSeen);
+                const auto to = keySeconds(entry.firstSeen);
+                transitions.push_back({previous->situacao, previous->firstSeen, entry.situacao,
+                                       entry.firstSeen, from && to ? *to - *from : -1});
+            }
+            previous = &entry;
+        }
+        return transitions;
     }
 
     std::vector<SsaTimelineEntry> buildSsaTimeline(std::vector<SsaSituationObservation> situations,

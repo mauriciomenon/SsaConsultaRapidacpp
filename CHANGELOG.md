@@ -6,6 +6,13 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Adicionado
 
+- Janela de detalhes (duplo clique): abas Detalhes, Linha do tempo e Transicoes. Transicoes
+  mostra cada mudanca de situacao da SSA como um diagrama (de uma situacao para a seguinte, com o
+  tempo entre as planilhas que mostraram cada uma), com Copiar (SVG) e PNG como o grafo de
+  derivadas. As datas sao as da primeira planilha diaria que mostrou a situacao, nao o horario
+  exato do SAM.
+- Linha do tempo: a mais nova em cima; sem a linha "visto em", sem os rotulos "situacao:" e
+  "responsavel:" (fica so o valor), sem "#" no nome do evento e sem segundos nas datas.
 - Resumo dos filtros: a busca geral aparece com uma etiqueta por termo, do jeito que a consulta
   le cada um ("Busca: contem TRAFO", "Busca: comeca com IEE", "Busca: exclui SCA", "igual a",
   "diferente de", "termina com"); o "x" de uma etiqueta tira so aquele termo. A virgula
@@ -169,7 +176,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 - Filtros avancados: o botao "Campos..." foi para o canto direito do cabecalho, com a mesma
   altura das abas "Por coluna" e "Avancados"; quando o texto nao cabe com folga (ex. janela de
-  1180 px) ele vira um icone com a mesma dica.
+  1180 px) ele vira um icone com a mesma dica. As abas encolhem ate o tamanho natural antes de o
+  cabecalho passar da borda do painel (em 1180 px o botao ficava fora da area visivel), e a lista
+  de campos fica sempre encostada no botao, mesmo quando a barra de rolagem dela some.
 - Macros: "Baixar" seguido de "SSA Executadas Setor/Divisao" deixa de sair quase vazio (o
   relatorio ignora tambem o "derivadas encerradas" do Baixar, como ja ignorava a situacao).
   "Limpar tudo", desfazer, filtro salvo e preferencias agora movem o combo da macro junto; o

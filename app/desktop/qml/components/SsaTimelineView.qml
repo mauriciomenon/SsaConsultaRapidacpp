@@ -5,7 +5,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import SsaConsultaRapida
 
-// P102: situation bands and event states of one SSA, oldest first. Loads only while shown.
+// P102: situation bands and event states of one SSA, newest first. Loads only while shown.
 Item {
     id: root
     required property var viewModel
@@ -89,11 +89,6 @@ Item {
                     wrapMode: TextEdit.Wrap
                     color: Theme.text
                     font.pixelSize: root.textSize - 1
-                }
-                Label {
-                    text: entryDelegate.modelData.seen
-                    color: Theme.mutedText
-                    font.pixelSize: root.textSize - 2
                 }
                 Rectangle {
                     width: parent.width

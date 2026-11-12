@@ -470,6 +470,7 @@ qt_add_qml_module(
   app/desktop/qml/components/DetailsFieldOrderDialog.qml
   app/desktop/qml/components/DetailsRelationNavigator.qml
   app/desktop/qml/components/SsaTimelineView.qml
+  app/desktop/qml/components/SsaTransitionsDiagram.qml
   app/desktop/qml/components/DerivadasGraph.qml
   app/desktop/qml/components/ColumnFilterPanel.qml
   app/desktop/qml/components/ColumnFilterRow.qml
