@@ -3,6 +3,7 @@
 #include "domain/ColumnCatalog.h"
 #include "domain/SsaDerivationMode.h"
 #include "domain/SsaTypes.h"
+#include "domain/TextFilterToken.h"
 #include "presentation/AsyncOperationErrorLog.h"
 
 #include <QDate>
@@ -301,9 +302,14 @@ namespace ssa::presentation {
         return QString::fromUtf8(domain::ColumnCatalog::statusColumnKey());
     }
 
+    // Compared as parsed terms: "!SCA" (written before M6, still in saved filters and
+    // preferences) and "!=SCA" are the same "diferente de" term.
     bool AdvancedMacroFilterViewModel::baixarPresetActive() const {
-        return advancedState_.textFilter(statusKey()) ==
-                   QString::fromUtf8(domain::ColumnCatalog::downloadableStatusFilterExpression()) &&
+        return domain::sameTextFilterTokens(
+                   domain::parseTextFilterTokens(
+                       advancedState_.textFilter(statusKey()).toStdString()),
+                   domain::parseTextFilterTokens(
+                       domain::ColumnCatalog::downloadableStatusFilterExpression())) &&
                advancedState_.derivationMode() == QString::fromUtf8(domain::derivationModeKey(
                                                       domain::DerivationFilterMode::ClosedDerived));
     }

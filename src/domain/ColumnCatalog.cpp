@@ -54,7 +54,8 @@ namespace ssa::domain {
             {"SRP", "Servico Reprogramado"},
             {"STE", "Servico Terminado"},
         }};
-        constexpr std::string_view kDownloadableStatusFilterExpression = "!SCA,!SCC,!SES,!STE";
+        // M6: the "diferente de" form the rest of the panel writes ("!=COD").
+        constexpr std::string_view kDownloadableStatusFilterExpression = "!=SCA,!=SCC,!=SES,!=STE";
         constexpr std::array<std::string_view, 3> kExcludedStatusCodes{"SCA", "SES", "STE"};
         // Closed statuses for the derivation filter, as in the Python GUI (SSA_ENCERRADAS).
         constexpr std::array<std::string_view, 4> kClosedStatusCodes{"SCA", "SCC", "SES", "STE"};
