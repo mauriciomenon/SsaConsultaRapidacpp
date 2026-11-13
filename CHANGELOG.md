@@ -178,6 +178,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Macros "SSA Executadas" e grafico: com uma faixa de semana de execucao no painel, o relatorio
+  usa essa faixa (antes trocava pelo mes vigente e o resumo continuava mostrando a faixa); sem
+  faixa segue o mes vigente. O texto e o subtitulo do grafico dizem o periodo usado.
 - Janela de detalhes: as abas Detalhes, Linha do tempo e Transicoes ficam abaixo do grafo de
   derivadas, na area de informacoes. Sem dados, a linha do tempo e as transicoes mostram so a
   mensagem no topo (antes os botoes e textos ficavam espalhados pela tela). Execucao parcial: a
