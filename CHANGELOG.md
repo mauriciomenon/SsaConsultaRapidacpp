@@ -10,6 +10,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   ordem dos campos), Tabela (colunas e larguras), Filtros avancados (quais campos a aba Avancados
   mostra, o mesmo do botao "Campos...") e Importar planilhas (linhas por lote, espera SQLite).
   Nenhuma opcao mudou de nome ou de efeito.
+- Preferencias: "Linhas por pagina" na aba Tabela (o mesmo valor do paginador da aba de busca
+  aberta) e aba "Atualizacao SAM" com as mesmas opcoes do dialogo do menu SAM. "Atualizar agora"
+  continua no dialogo do menu SAM.
 - Janela de detalhes (duplo clique): abas Detalhes, Linha do tempo e Transicoes. Transicoes
   mostra cada mudanca de situacao da SSA como um diagrama (de uma situacao para a seguinte, com o
   tempo entre as planilhas que mostraram cada uma), com Copiar (SVG) e PNG como o grafo de

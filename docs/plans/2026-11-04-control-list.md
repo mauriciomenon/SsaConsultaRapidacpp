@@ -650,3 +650,14 @@ chegarem.
   as preferencias reais do dono (2026-11-13) tem o Baixar ativo na forma antiga. Assercao
   ajustada com ok do dono: `FilterPanelSmokeTest.cpp:443` (string gravada). A linha 473 ficou
   intacta e agora prova que a forma antiga marca o Baixar. Suite 434/434.
+- TODO (a) do D5 FEITO (dono aprovou todas as proximas atividades em 2026-11-13; descricoes de
+  16, 2/13 e 3 ainda nao chegaram, nada aberto delas): aba Tabela ganha "Linhas por pagina"
+  (`PageSizeSpinBox.qml`, usado tambem pelo paginador; liga na aba de busca na tela,
+  `root.activeBrowse`) e aba nova "Atualizacao SAM" (`SamRefreshSettings.qml`, usado tambem pelo
+  `SamRefreshDialog`; mesmo modelo `actions.workflows`). Nome "Atualizacao SAM" e nao "SAM" pelo
+  mesmo motivo do "Importar planilhas". Assercao ajustada: HelpAboutQmlTest
+  `preferences_tabs_include_the_advanced_filter_cards` conta 6 abas em vez de 5 (teste criado
+  nesta mesma sessao, `1074708`). Teste novo: HelpAboutQmlTest
+  `preferences_hold_the_rows_per_page_and_the_sam_refresh_options` (seta de cima soma 5 na
+  aba de busca; valor mudado no modelo aparece nas duas abas). TODO: "Atualizar agora" tambem
+  na aba (hoje so no dialogo do menu SAM); nao visto em tela real.
