@@ -988,10 +988,10 @@ namespace {
             QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
             QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
 
-            // Every option sits in one of five tabs; the advanced cards have their own.
+            // Every option sits in one of six tabs; the advanced cards have their own.
             auto* tabs = findVisualChild(*dialog->contentItem(), QStringLiteral("preferencesTabs"));
             QVERIFY(tabs != nullptr);
-            QCOMPARE(tabs->property("count").toInt(), 5);
+            QCOMPARE(tabs->property("count").toInt(), 6);
             QVERIFY(tabs->setProperty("currentIndex", 3));
             auto* list = findVisualChild(*dialog->contentItem(),
                                          QStringLiteral("preferencesAdvancedCardChoices"));
@@ -1029,6 +1029,72 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(viewModel.ui()->advancedFilterHiddenCards().isEmpty(), 1000);
             QTRY_VERIFY_WITH_TIMEOUT(anomaliaCard->isVisible(), 1000);
             QVERIFY(anomaliaChoice->property("checked").toBool());
+            QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        }
+
+        void preferences_hold_the_rows_per_page_and_the_sam_refresh_options() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            SourceQmlUrlInterceptor sourceInterceptor;
+            QQmlEngine engine;
+            engine.addUrlInterceptor(&sourceInterceptor);
+            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
+            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
+                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
+            QVariantMap initialProperties;
+            initialProperties.insert(QStringLiteral("mainViewModel"),
+                                     QVariant::fromValue<QObject*>(&viewModel));
+            const auto mainWindow =
+                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
+            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
+            auto* window = qobject_cast<QQuickWindow*>(mainWindow.get());
+            QVERIFY(window != nullptr);
+            window->resize(1180, 760);
+            window->show();
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
+            auto* dialog =
+                mainWindow->findChild<QQuickWindow*>(QStringLiteral("ssaSmokePreferencesDialog"));
+            QVERIFY(dialog != nullptr);
+            QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
+            auto* tabs = findVisualChild(*dialog->contentItem(), QStringLiteral("preferencesTabs"));
+            QVERIFY(tabs != nullptr);
+            const auto clickAt = [dialog](const QQuickItem& item, const QPointF& point) {
+                QTest::mouseClick(dialog, Qt::LeftButton, Qt::NoModifier,
+                                  item.mapToScene(point).toPoint());
+            };
+
+            // Tabela: the rows per page of the search tab on screen, the pager's value.
+            QVERIFY(tabs->setProperty("currentIndex", 2));
+            auto* pageSize =
+                findVisualChild(*dialog->contentItem(), QStringLiteral("preferencesPageSize"));
+            QVERIFY(pageSize != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(pageSize->isVisible() && pageSize->width() > 0, 1000);
+            auto* browse = viewModel.browse();
+            QCOMPARE(pageSize->property("value").toInt(), browse->pageSize());
+            const int before = browse->pageSize();
+            // The up arrow sits in the top right corner of the spin box.
+            clickAt(*pageSize, QPointF{pageSize->width() - 8, 4});
+            QTRY_COMPARE_WITH_TIMEOUT(browse->pageSize(), before + 5, 1000);
+            browse->setPageSize(100);
+            QTRY_COMPARE_WITH_TIMEOUT(pageSize->property("value").toInt(), 100, 1000);
+
+            // Atualizacao SAM: the same options as the SAM dialog, on the same model.
+            QVERIFY(tabs->setProperty("currentIndex", 5));
+            auto* sam = findVisualChild(*dialog->contentItem(),
+                                        QStringLiteral("preferencesSamRefreshSettings"));
+            QVERIFY(sam != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(sam->isVisible() && sam->height() > 0, 1000);
+            auto* workflows = viewModel.actions()->workflows();
+            auto* interval = findVisualChild(*sam, QStringLiteral("samIntervalSpinBox"));
+            QVERIFY(interval != nullptr);
+            QCOMPARE(interval->property("value").toInt(),
+                     workflows->property("samIntervalMinutes").toInt());
+            QVERIFY(workflows->setProperty("samIntervalMinutes", 45));
+            QTRY_COMPARE_WITH_TIMEOUT(interval->property("value").toInt(), 45, 1000);
             QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
         }
 

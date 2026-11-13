@@ -30,16 +30,9 @@ RowLayout {
         enabled: root.viewModel.pageNumber < root.viewModel.pageCount
         onClicked: root.viewModel.nextPage()
     }
-    AppSpinBox {
-        id: pageSizeSpin
-        from: 10
-        to: 500
-        stepSize: 5
-        modelValue: root.viewModel.pageSize
+    PageSizeSpinBox {
+        browse: root.viewModel
         Layout.preferredWidth: 58
-        onValueModified: {
-            root.viewModel.pageSize = pageSizeSpin.value;
-        }
     }
     Item {
         Layout.fillWidth: true

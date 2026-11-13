@@ -11,6 +11,8 @@ Window {
     objectName: DesktopSmokeObjectNames.preferencesDialog
 
     required property var viewModel
+    // The search tab on screen: its rows per page, the same value the pager shows.
+    required property var browse
     property var themeDialog: null
     // Cards of the advanced filter panel ([{key, label}]) and the keys it shows now.
     property var advancedCardChoices: []
@@ -126,6 +128,10 @@ Window {
                 FilterTabButton {
                     text: "Importar planilhas"
                 }
+                // Not "SAM": the menu bar already has that title.
+                FilterTabButton {
+                    text: "Atualizacao SAM"
+                }
             }
 
             StackLayout {
@@ -208,6 +214,19 @@ Window {
 
                 ColumnLayout {
                     spacing: Theme.cardGap
+
+                    RowLayout {
+                        spacing: Theme.gap
+
+                        SettingsLabel {
+                            text: "Linhas por pagina"
+                        }
+                        PageSizeSpinBox {
+                            objectName: "preferencesPageSize"
+                            browse: root.browse
+                            Layout.preferredWidth: 120
+                        }
+                    }
 
                     Label {
                         Layout.fillWidth: true
@@ -307,6 +326,21 @@ Window {
                         stepSize: 5
                         Layout.preferredWidth: 120
                         onValueModified: root.viewModel.actions.workflows.importSqliteBusyWaitMs = value
+                    }
+                }
+
+                Rectangle {
+                    color: Theme.surface
+                    border.color: Theme.border
+                    radius: Theme.radius
+
+                    SamRefreshSettings {
+                        objectName: "preferencesSamRefreshSettings"
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 12
+                        workflowViewModel: root.viewModel.actions.workflows
                     }
                 }
             }

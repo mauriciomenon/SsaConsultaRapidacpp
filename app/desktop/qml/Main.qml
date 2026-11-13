@@ -517,6 +517,7 @@ ApplicationWindow {
     PreferencesDialog {
         id: preferencesDialog
         viewModel: root.vm
+        browse: root.activeBrowse
         themeDialog: themeDialog
         advancedCardChoices: filterPanel.advancedCardChoices
         advancedShownKeys: filterPanel.advancedShownKeys
