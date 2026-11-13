@@ -590,3 +590,11 @@ estabilizar; 10 com as capturas do SAM (Historico de Alteracoes e Transicoes) e 
   => vencida) e `:91-92` ("Dentro do Prazo" sem deslocamento => desconhecido), e a projecao le
   `prazo_limite` (`ActivityAnalyticsProjectionTests.cpp:57, 108, 124`). Fica para sessao propria,
   com as assercoes que mudam mostradas ao dono antes (detalhes no handoff).
+- 2026-11-12 tarde: prazo opcao (a) feito em `167cc44`. Depois, na `dev`: `7f17e5b` (C4702 de
+  cabecalho Qt fora tambem no Release), `55de778` (pasta curta `build\w\<arch>\<toolchain>\msvc22\<preset>`),
+  `df9e6d5` (revisao do dono da janela de detalhes: abas abaixo do grafo, sem dados so a mensagem,
+  situacao da execucao parcial depois da data, "1 de 3" sem "estado", sem a linha "Datas vem das
+  planilhas diarias") e `ed12185` (CHANGELOG).
+- 2026-11-13: `dev` = `ed12185` no GitHub e no GitLab (conferido com `git ls-remote origin` e
+  `git ls-remote github`). O Mac nao tinha as correcoes porque o push do GitLab falhou em 12/11
+  (credencial); falta o dono puxar a `dev` no Mac e rever a linha do tempo la.
