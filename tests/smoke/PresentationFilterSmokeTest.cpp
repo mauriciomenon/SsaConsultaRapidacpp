@@ -559,6 +559,63 @@ namespace {
                      QStringLiteral("1 linhas agrupadas na faixa de execucao desde 202640."));
         }
 
+        void macro_report_counts_the_grid_search_and_says_when_the_grid_changed() {
+            struct CapturingReportPort final : ssa::ports::IExecutadasReportPort {
+                mutable std::mutex mutex;
+                mutable std::vector<std::string> searches;
+                std::vector<ssa::domain::SsaExecutadasReportRow>
+                executadasReport(const ssa::domain::SsaPageRequest& request, bool,
+                                 std::stop_token) const override {
+                    const std::scoped_lock lock(mutex);
+                    searches.push_back(request.searchText);
+                    return {{"MEG2", "202641", "ANA", 3}};
+                }
+                [[nodiscard]] std::vector<std::string> seen() const {
+                    const std::scoped_lock lock(mutex);
+                    return searches;
+                }
+            };
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto port = std::make_shared<CapturingReportPort>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository, port);
+            auto commands = std::make_shared<FakeCommands>();
+            ssa::presentation::MainViewModel model(service, commands);
+            auto* browse = model.browse();
+            auto& macro = browse->filters()->macroReport();
+            const auto showSearch = [browse](const QString& text) {
+                browse->search()->setText(text);
+                browse->apply();
+                QTRY_COMPARE_WITH_TIMEOUT(browse->status()->loading(), false, 1000);
+            };
+            const auto runReport = [&macro] {
+                macro.setSelectedMacro(QStringLiteral("ssas_executadas_setor"));
+                QTRY_VERIFY_WITH_TIMEOUT(!macro.reportLoading(), 1000);
+            };
+            showSearch(QStringLiteral("TRAFO"));
+            QTRY_VERIFY_WITH_TIMEOUT(!repository->requests().empty(), 1000);
+
+            // M2: the report counts the search the grid shows, not a draft still being typed.
+            browse->search()->setText(QStringLiteral("RASCUNHO"));
+            runReport();
+            QCOMPARE(port->seen(), std::vector<std::string>{"TRAFO"});
+            QVERIFY(!macro.reportStale());
+            QCOMPARE(macro.reportText(), QStringLiteral("1 linhas agrupadas no mes vigente."));
+
+            // M8: once the grid shows another search the report says it is out of date.
+            const auto shownRequests = repository->requests().size();
+            showSearch(QStringLiteral("BOMBA"));
+            QTRY_VERIFY_WITH_TIMEOUT(repository->requests().size() > shownRequests, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(macro.reportStale(), 1000);
+            QCOMPARE(macro.reportText(),
+                     QStringLiteral("Desatualizado (a grade mudou depois do relatorio): 1 linhas "
+                                    "agrupadas no mes vigente."));
+
+            // Running the macro again counts the new search and is current again.
+            runReport();
+            QCOMPARE(port->seen(), (std::vector<std::string>{"TRAFO", "BOMBA"}));
+            QVERIFY(!macro.reportStale());
+        }
+
         void successful_workflow_invalidates_cached_distinct_values() {
             auto repository = std::make_shared<MutableDistinctRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);

@@ -632,3 +632,14 @@ chegarem.
   de 2026-11-12), alem da linha 443 aprovada; preferencias e filtros salvos com "!SCA,..." deixam
   de marcar o Baixar no combo (o filtro continua igual). Opcoes: (a) trocar e ajustar a 473;
   (b) trocar e aceitar as duas formas no `baixarPresetActive`; (c) nao trocar.
+- Item 19 M2 e M8 FEITOS: o relatorio parte da requisicao que a grade mostra
+  (`BrowseOrchestrator::displayedRequest`, a mesma da exportacao): busca aplicada (nao o rascunho
+  digitado), colunas, setor, exclusao e avancados; pagina, ordem e colunas da grade nao entram.
+  Painel sozinho (sem grade, testes) continua lendo o estado do painel, sem busca. M8: o
+  relatorio guarda a requisicao que contou; a cada `pageChanged` da grade compara de novo e, se
+  mudou, `reportStale` vira true e o texto ganha "Desatualizado (a grade mudou depois do
+  relatorio): ". Sem mudanca de QML nem de altura do card. Ligacao em `BrowseViewModel` via
+  `FilterPanelViewModel::macroReport()`. Teste novo: PresentationFilterSmokeTest
+  `macro_report_counts_the_grid_search_and_says_when_the_grid_changed`. TODO: (a) marcar
+  desatualizado ja na edicao do painel, antes de aplicar; (b) botao "Atualizar" no card;
+  (c) nao visto em tela real.

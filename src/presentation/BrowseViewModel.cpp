@@ -49,6 +49,11 @@ namespace ssa::presentation {
                 &BrowseViewModel::backgroundActivityChanged);
         connect(&orchestrator_, &BrowseOrchestrator::activeOperationsChanged, this,
                 &BrowseViewModel::backgroundActivityChanged);
+        // The macro report counts what the grid shows (search included), as the export does.
+        auto& macroReport = filters_.macroReport();
+        macroReport.setShownRequestSource([this] { return orchestrator_.displayedRequest(); });
+        connect(&orchestrator_, &BrowseOrchestrator::pageChanged, &macroReport,
+                &AdvancedMacroFilterViewModel::checkReportFreshness);
     }
 
     SearchViewModel* BrowseViewModel::search() {
