@@ -6,6 +6,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Adicionado
 
+- Preferencias em abas: Aparencia (tema, densidade, personalizar), Detalhes (mostrar, largura,
+  ordem dos campos), Tabela (colunas e larguras), Filtros avancados (quais campos a aba Avancados
+  mostra, o mesmo do botao "Campos...") e Importar planilhas (linhas por lote, espera SQLite).
+  Nenhuma opcao mudou de nome ou de efeito.
 - Janela de detalhes (duplo clique): abas Detalhes, Linha do tempo e Transicoes. Transicoes
   mostra cada mudanca de situacao da SSA como um diagrama (de uma situacao para a seguinte, com o
   tempo entre as planilhas que mostraram cada uma), com Copiar (SVG) e PNG como o grafo de

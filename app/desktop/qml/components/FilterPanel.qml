@@ -14,6 +14,9 @@ Rectangle {
     readonly property var advanced: filterViewModel.advanced
     readonly property string columnTabText: "Por coluna"
     readonly property string advancedTabText: "Avancados"
+    // For the Filtros tab of Preferencias.
+    readonly property alias advancedCardChoices: advancedPanel.cardChoices
+    readonly property alias advancedShownKeys: advancedPanel.shownKeys
     signal applyRequested
 
     function showAdvancedFilters() {

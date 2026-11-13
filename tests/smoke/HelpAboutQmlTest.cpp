@@ -959,6 +959,79 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(!button->isVisible(), 1000);
         }
 
+        void preferences_tabs_include_the_advanced_filter_cards() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            SourceQmlUrlInterceptor sourceInterceptor;
+            QQmlEngine engine;
+            engine.addUrlInterceptor(&sourceInterceptor);
+            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
+            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
+                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
+            QVariantMap initialProperties;
+            initialProperties.insert(QStringLiteral("mainViewModel"),
+                                     QVariant::fromValue<QObject*>(&viewModel));
+            const auto mainWindow =
+                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
+            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
+            auto* window = qobject_cast<QQuickWindow*>(mainWindow.get());
+            QVERIFY(window != nullptr);
+            window->resize(1180, 760);
+            window->show();
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
+            auto* dialog =
+                mainWindow->findChild<QQuickWindow*>(QStringLiteral("ssaSmokePreferencesDialog"));
+            QVERIFY(dialog != nullptr);
+            QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
+
+            // Every option sits in one of five tabs; the advanced cards have their own.
+            auto* tabs = findVisualChild(*dialog->contentItem(), QStringLiteral("preferencesTabs"));
+            QVERIFY(tabs != nullptr);
+            QCOMPARE(tabs->property("count").toInt(), 5);
+            QVERIFY(tabs->setProperty("currentIndex", 3));
+            auto* list = findVisualChild(*dialog->contentItem(),
+                                         QStringLiteral("preferencesAdvancedCardChoices"));
+            QVERIFY(list != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(list->isVisible() && list->height() > 0, 1000);
+            for (const auto key : ssa::domain::ColumnCatalog::advancedFilterCardKeys()) {
+                const auto name = QStringLiteral("advancedCardChoice-") +
+                                  QString::fromUtf8(key.data(), qsizetype(key.size()));
+                auto* choice = findVisualChild(*list, name);
+                QVERIFY2(choice != nullptr, qPrintable(name));
+                QVERIFY2(choice->property("checked").toBool(), qPrintable(name));
+            }
+            const auto click = [dialog](const QQuickItem& item) {
+                QTest::mouseClick(dialog, Qt::LeftButton, Qt::NoModifier,
+                                  item.mapToScene(item.boundingRect().center()).toPoint());
+            };
+
+            // Unchecking a card here hides it in the filter panel and saves it, as the popup does.
+            auto* anomaliaChoice =
+                findVisualChild(*list, QStringLiteral("advancedCardChoice-anomalia"));
+            auto* anomaliaCard = findVisualChild(*window->contentItem(),
+                                                 QStringLiteral("advancedValueSelector_anomalia"));
+            QVERIFY(anomaliaChoice != nullptr && anomaliaCard != nullptr);
+            QVERIFY(anomaliaCard->isVisible());
+            click(*anomaliaChoice);
+            const QStringList hidden{QStringLiteral("anomalia")};
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.ui()->advancedFilterHiddenCards(), hidden, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(!anomaliaCard->isVisible(), 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().advancedFilterHiddenCards,
+                                      std::vector<std::string>{"anomalia"}, 2000);
+
+            auto* showAll = findVisualChild(*list, QStringLiteral("advancedCardShowAllButton"));
+            QVERIFY(showAll != nullptr);
+            click(*showAll);
+            QTRY_VERIFY_WITH_TIMEOUT(viewModel.ui()->advancedFilterHiddenCards().isEmpty(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(anomaliaCard->isVisible(), 1000);
+            QVERIFY(anomaliaChoice->property("checked").toBool());
+            QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        }
+
         void column_selector_popup_tracks_trigger_and_clamps_to_overlay() {
             auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
