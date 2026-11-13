@@ -35,9 +35,12 @@ namespace ssa::presentation {
         Q_PROPERTY(bool reportGraphOnly READ reportGraphOnly NOTIFY reportChanged)
         Q_PROPERTY(bool reportLoading READ reportLoading NOTIFY reportChanged)
         Q_PROPERTY(QString reportError READ reportError NOTIFY reportChanged)
+        Q_PROPERTY(bool reportStale READ reportStale NOTIFY reportChanged)
 
       public:
         using CurrentDate = std::function<QDate()>;
+        // The request of the grid on screen: the report counts the same search and filters.
+        using ShownRequest = std::function<domain::SsaPageRequest()>;
 
         AdvancedMacroFilterViewModel(
             filterpanel::FilterPanelAdvancedState& advancedState,
@@ -56,9 +59,14 @@ namespace ssa::presentation {
         [[nodiscard]] bool reportGraphOnly() const;
         [[nodiscard]] bool reportLoading() const;
         [[nodiscard]] QString reportError() const;
+        [[nodiscard]] bool reportStale() const;
         [[nodiscard]] bool hasActiveOperations() const;
         void refreshFromState();
         void cancel();
+        // Without a source (a panel on its own) the report reads the panel state, without search.
+        void setShownRequestSource(ShownRequest source);
+        // Marks the report out of date once the grid shows other filters than it counted.
+        void checkReportFreshness();
 
       signals:
         void changed();
@@ -87,6 +95,7 @@ namespace ssa::presentation {
         };
 
         [[nodiscard]] static QString statusKey();
+        [[nodiscard]] domain::SsaPageRequest shownRequest() const;
         [[nodiscard]] bool baixarPresetActive() const;
         void applyBaixarPreset();
         void buildExecutadasReport(const QString& value, bool graphOnly = false);
@@ -99,6 +108,10 @@ namespace ssa::presentation {
         const filterpanel::FilterPanelState& filterState_;
         std::shared_ptr<application::SsaExecutadasReportService> reportService_;
         CurrentDate currentDate_;
+        ShownRequest shownRequestSource_;
+        // Request of the report on screen, compared with the grid to tell it is out of date.
+        std::optional<domain::SsaPageRequest> reportRequest_;
+        bool reportStale_{false};
         QVariantList options_;
         QString selectedMacro_;
         QString reportTitle_;

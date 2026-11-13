@@ -120,15 +120,18 @@ namespace ssa::presentation {
                     {QStringLiteral("available"), true}};
         }
 
-        domain::SsaPageRequest reportRequestFromState(const filterpanel::FilterPanelState& state,
-                                                      const QDate& currentDate) {
+        // M2: the filters of the grid on screen (search included), without its page, sort and
+        // columns.
+        domain::SsaPageRequest reportRequestFor(const domain::SsaPageRequest& shown,
+                                                const QDate& currentDate) {
             domain::SsaPageRequest request;
             request.visibleColumns = {"numero_ssa", "setor_executor", "semana_executada",
                                       "responsavel_execucao"};
-            request.quickSector = state.quickSector().trimmed().toStdString();
-            request.excludeScaSesSte = state.excludeScaSesSte();
-            request.columnFilters = state.columnFilters();
-            request.advancedFilters = state.advancedFilters();
+            request.searchText = shown.searchText;
+            request.quickSector = shown.quickSector;
+            request.excludeScaSesSte = shown.excludeScaSesSte;
+            request.columnFilters = shown.columnFilters;
+            request.advancedFilters = shown.advancedFilters;
             // M3: the user's execution range wins (open ends stay open; SqlQueryBuilder bounds
             // them); without one the scan is narrowed to the current month at the database level.
             if (!request.advancedFilters.executionWeekStart &&
@@ -220,7 +223,38 @@ namespace ssa::presentation {
     }
 
     QString AdvancedMacroFilterViewModel::reportText() const {
-        return reportText_;
+        return reportStale_
+                   ? tr("Desatualizado (a grade mudou depois do relatorio): %1").arg(reportText_)
+                   : reportText_;
+    }
+
+    bool AdvancedMacroFilterViewModel::reportStale() const {
+        return reportStale_;
+    }
+
+    void AdvancedMacroFilterViewModel::setShownRequestSource(ShownRequest source) {
+        shownRequestSource_ = std::move(source);
+    }
+
+    void AdvancedMacroFilterViewModel::checkReportFreshness() {
+        if (!reportRequest_ || reportStale_ ||
+            reportRequestFor(shownRequest(), currentDate_()) == *reportRequest_) {
+            return;
+        }
+        reportStale_ = true;
+        emit reportChanged();
+    }
+
+    domain::SsaPageRequest AdvancedMacroFilterViewModel::shownRequest() const {
+        if (shownRequestSource_) {
+            return shownRequestSource_();
+        }
+        domain::SsaPageRequest shown;
+        shown.quickSector = filterState_.quickSector().trimmed().toStdString();
+        shown.excludeScaSesSte = filterState_.excludeScaSesSte();
+        shown.columnFilters = filterState_.columnFilters();
+        shown.advancedFilters = filterState_.advancedFilters();
+        return shown;
     }
 
     const QVariantList& AdvancedMacroFilterViewModel::reportRows() const {
@@ -296,9 +330,11 @@ namespace ssa::presentation {
         reportLoading_ = true;
         reportGraphOnly_ = graphOnly;
 
-        const auto currentDate = currentDate_();
-        auto request = reportRequestFromState(filterState_, currentDate);
-        auto period = reportPeriod(filterState_.advancedFilters());
+        const auto shown = shownRequest();
+        auto request = reportRequestFor(shown, currentDate_());
+        auto period = reportPeriod(shown.advancedFilters);
+        reportRequest_ = request;
+        reportStale_ = false;
         auto operation = std::make_unique<ReportOperation>();
         operation->id = ++nextReportOperationId_;
         operation->byDivision = byDivision;
@@ -436,6 +472,8 @@ namespace ssa::presentation {
         reportError_.clear();
         reportLoading_ = false;
         reportGraphOnly_ = false;
+        reportRequest_.reset();
+        reportStale_ = false;
     }
 
 } // namespace ssa::presentation

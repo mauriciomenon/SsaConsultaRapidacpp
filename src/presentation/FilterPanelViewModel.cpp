@@ -237,6 +237,10 @@ namespace ssa::presentation {
         return advanced_;
     }
 
+    AdvancedMacroFilterViewModel& FilterPanelViewModel::macroReport() const {
+        return *static_cast<AdvancedMacroFilterViewModel*>(advanced_->macro());
+    }
+
     QObject* FilterPanelViewModel::columns() {
         return &columns_;
     }
