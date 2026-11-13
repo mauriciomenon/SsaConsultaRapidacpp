@@ -77,6 +77,9 @@ namespace ssa::presentation {
         struct ReportOperation final {
             std::uint64_t id{0};
             bool byDivision{false};
+            // Period the report covers, for the chart subtitle and the summary sentence.
+            QString periodSubtitle;
+            QString periodSentence;
             QFutureWatcher<void> watcher;
             std::shared_ptr<ReportTaskState> state;
             std::stop_source stopSource;

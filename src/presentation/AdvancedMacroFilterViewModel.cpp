@@ -56,7 +56,28 @@ namespace ssa::presentation {
             return QString::fromStdString(value);
         }
 
-        QVariantMap reportChartMap(const std::vector<application::ExecutadasReportRow>& rows) {
+        // The report covers the execution week range typed in the panel, or the current month
+        // without one; the texts say which, so the report never claims a period it did not use.
+        struct ReportPeriod {
+            QString chartSubtitle;
+            QString sentence;
+        };
+
+        ReportPeriod reportPeriod(const domain::AdvancedFilterSpec& filters) {
+            const auto& start = filters.executionWeekStart;
+            const auto& end = filters.executionWeekEnd;
+            if (!start && !end) {
+                return {QObject::tr("Mes atual"), QObject::tr("no mes vigente")};
+            }
+            const QString range = start && end ? QStringLiteral("%1-%2").arg(*start).arg(*end)
+                                  : start      ? QObject::tr("desde %1").arg(*start)
+                                               : QObject::tr("ate %1").arg(*end);
+            return {QObject::tr("Execucao %1").arg(range),
+                    QObject::tr("na faixa de execucao %1").arg(range)};
+        }
+
+        QVariantMap reportChartMap(const std::vector<application::ExecutadasReportRow>& rows,
+                                   const QString& subtitle) {
             std::set<QString> categories;
             std::set<QString> groups;
             for (const auto& row : rows) {
@@ -94,7 +115,7 @@ namespace ssa::presentation {
             }
             return {{QStringLiteral("categories"), categoryList},
                     {QStringLiteral("series"), series},
-                    {QStringLiteral("subtitle"), QObject::tr("Mes atual")},
+                    {QStringLiteral("subtitle"), subtitle},
                     {QStringLiteral("qualityText"), QString{}},
                     {QStringLiteral("available"), true}};
         }
@@ -108,10 +129,14 @@ namespace ssa::presentation {
             request.excludeScaSesSte = state.excludeScaSesSte();
             request.columnFilters = state.columnFilters();
             request.advancedFilters = state.advancedFilters();
-            // Narrow the scan to the current month at the database level.
-            const auto weekRange = executionWeekRangeForCurrentMonth(currentDate);
-            request.advancedFilters.executionWeekStart = weekRange.start;
-            request.advancedFilters.executionWeekEnd = weekRange.end;
+            // M3: the user's execution range wins (open ends stay open; SqlQueryBuilder bounds
+            // them); without one the scan is narrowed to the current month at the database level.
+            if (!request.advancedFilters.executionWeekStart &&
+                !request.advancedFilters.executionWeekEnd) {
+                const auto weekRange = executionWeekRangeForCurrentMonth(currentDate);
+                request.advancedFilters.executionWeekStart = weekRange.start;
+                request.advancedFilters.executionWeekEnd = weekRange.end;
+            }
             request.pageSize = 0;
             return request;
         }
@@ -273,9 +298,12 @@ namespace ssa::presentation {
 
         const auto currentDate = currentDate_();
         auto request = reportRequestFromState(filterState_, currentDate);
+        auto period = reportPeriod(filterState_.advancedFilters());
         auto operation = std::make_unique<ReportOperation>();
         operation->id = ++nextReportOperationId_;
         operation->byDivision = byDivision;
+        operation->periodSubtitle = std::move(period.chartSubtitle);
+        operation->periodSentence = std::move(period.sentence);
         operation->state = std::make_shared<ReportTaskState>();
         const auto operationId = operation->id;
         const auto service = reportService_;
@@ -362,7 +390,7 @@ namespace ssa::presentation {
                     reportError_ = QString::fromStdString(result->error);
                     qWarning().noquote() << "Macro report failed:" << reportError_;
                 } else {
-                    reportChart_ = reportChartMap(result->rows);
+                    reportChart_ = reportChartMap(result->rows, operation.periodSubtitle);
                     reportRows_.reserve(static_cast<int>(result->rows.size()));
                     for (const auto& row : result->rows) {
                         reportRows_.push_back(reportRowMap(row));
@@ -373,10 +401,12 @@ namespace ssa::presentation {
                 if (!reportError_.isEmpty()) {
                     reportText_ = reportError_;
                 } else {
-                    reportText_ =
-                        reportRows_.empty()
-                            ? tr("Nenhuma SSA baixada no mes vigente para o recorte atual.")
-                            : tr("%1 linhas agrupadas no mes vigente.").arg(reportRows_.size());
+                    reportText_ = reportRows_.empty()
+                                      ? tr("Nenhuma SSA baixada %1 para o recorte atual.")
+                                            .arg(operation.periodSentence)
+                                      : tr("%1 linhas agrupadas %2.")
+                                            .arg(reportRows_.size())
+                                            .arg(operation.periodSentence);
                 }
             }
             emit reportChanged();

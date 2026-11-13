@@ -621,3 +621,14 @@ chegarem.
   (b) nao visto em tela real. Ambiente: o PATH da maquina agora tem Qt 6.12.0 e o build `dev`
   usa 6.11.3; rodar o executavel de teste direto mistura as DLLs (rodar com
   `C:\Qt\6.11.3\msvc2022_64\bin` na frente do PATH).
+- Item 19 M3 FEITO: `reportRequestFromState` so poe o mes vigente quando o painel nao tem faixa de
+  execucao; ponta aberta continua aberta (o `SqlQueryBuilder::buildExecutadasReport` limita).
+  Texto "N linhas agrupadas na faixa de execucao 202640-202645." / "desde" / "ate" e subtitulo
+  "Execucao ..." (sem faixa: "no mes vigente" e "Mes atual", como antes). Teste novo:
+  PresentationFilterSmokeTest `macro_report_covers_the_execution_range_typed_in_the_panel`
+  (falharia no codigo antigo, que sobrescrevia a faixa: conferido pela leitura, nao executado).
+- Item 19 M6 NAO FEITO (espera o dono): trocar o Baixar para "!=COD" muda tambem
+  `FilterPanelSmokeTest.cpp:473` (fixture de preferencias com a string antiga, teste do item 19
+  de 2026-11-12), alem da linha 443 aprovada; preferencias e filtros salvos com "!SCA,..." deixam
+  de marcar o Baixar no combo (o filtro continua igual). Opcoes: (a) trocar e ajustar a 473;
+  (b) trocar e aceitar as duas formas no `baixarPresetActive`; (c) nao trocar.
