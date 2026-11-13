@@ -505,6 +505,60 @@ namespace {
             QCOMPARE(filterStateSpy.count(), 0);
         }
 
+        void macro_report_covers_the_execution_range_typed_in_the_panel() {
+            struct CapturingReportPort final : ssa::ports::IExecutadasReportPort {
+                mutable std::mutex mutex;
+                mutable std::vector<ssa::domain::SsaPageRequest> requests;
+                std::vector<ssa::domain::SsaExecutadasReportRow>
+                executadasReport(const ssa::domain::SsaPageRequest& request, bool,
+                                 std::stop_token) const override {
+                    const std::scoped_lock lock(mutex);
+                    requests.push_back(request);
+                    return {{"MEG2", "202641", "ANA", 3}};
+                }
+                [[nodiscard]] ssa::domain::AdvancedFilterSpec lastFilters() const {
+                    const std::scoped_lock lock(mutex);
+                    return requests.back().advancedFilters;
+                }
+            };
+            auto port = std::make_shared<CapturingReportPort>();
+            ssa::presentation::filterpanel::FilterPanelState state;
+            ssa::presentation::AdvancedMacroFilterViewModel macro(
+                state.advanced(), state, port, nullptr, [] { return QDate(2026, 7, 31); });
+            const auto run = [&macro] {
+                macro.setSelectedMacro(QStringLiteral("ssas_executadas_setor"));
+                QTRY_VERIFY_WITH_TIMEOUT(!macro.reportLoading(), 1000);
+            };
+            const auto subtitle = [&macro] {
+                return macro.reportChart().value(QStringLiteral("subtitle")).toString();
+            };
+
+            // No range typed: the current month, ISO weeks 27 to 31 of 2026.
+            run();
+            QCOMPARE(port->lastFilters().executionWeekStart, std::optional<int>{202627});
+            QCOMPARE(port->lastFilters().executionWeekEnd, std::optional<int>{202631});
+            QCOMPARE(macro.reportText(), QStringLiteral("1 linhas agrupadas no mes vigente."));
+            QCOMPARE(subtitle(), QStringLiteral("Mes atual"));
+
+            // M3: the range typed in the panel replaces the month, and the texts name it.
+            QVERIFY(state.advanced().setExecutionWeekStart(QStringLiteral("202640")));
+            QVERIFY(state.advanced().setExecutionWeekEnd(QStringLiteral("202645")));
+            run();
+            QCOMPARE(port->lastFilters().executionWeekStart, std::optional<int>{202640});
+            QCOMPARE(port->lastFilters().executionWeekEnd, std::optional<int>{202645});
+            QCOMPARE(macro.reportText(),
+                     QStringLiteral("1 linhas agrupadas na faixa de execucao 202640-202645."));
+            QCOMPARE(subtitle(), QStringLiteral("Execucao 202640-202645"));
+
+            // An open end stays open, as in the grid.
+            QVERIFY(state.advanced().setExecutionWeekEnd(QString()));
+            run();
+            QCOMPARE(port->lastFilters().executionWeekStart, std::optional<int>{202640});
+            QCOMPARE(port->lastFilters().executionWeekEnd, std::optional<int>{});
+            QCOMPARE(macro.reportText(),
+                     QStringLiteral("1 linhas agrupadas na faixa de execucao desde 202640."));
+        }
+
         void successful_workflow_invalidates_cached_distinct_values() {
             auto repository = std::make_shared<MutableDistinctRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
