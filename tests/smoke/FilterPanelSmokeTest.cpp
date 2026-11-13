@@ -440,7 +440,7 @@ namespace {
             QCOMPARE(request.advancedFilters.textFilters.at("setor_executor"),
                      std::string("=IEE3"));
             QCOMPARE(request.columnFilters.at("localizacao_codigo"), std::string("=LOC-A"));
-            QCOMPARE(text->textFilter("situacao"), QString("!SCA,!SCC,!SES,!STE"));
+            QCOMPARE(text->textFilter("situacao"), QString("!=SCA,!=SCC,!=SES,!=STE"));
             QCOMPARE(derivation->derivationMode(), QString("closed"));
         }
 

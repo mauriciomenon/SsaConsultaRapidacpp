@@ -643,3 +643,10 @@ chegarem.
   `macro_report_counts_the_grid_search_and_says_when_the_grid_changed`. TODO: (a) marcar
   desatualizado ja na edicao do painel, antes de aplicar; (b) botao "Atualizar" no card;
   (c) nao visto em tela real.
+- Item 19 M6 FEITO (dono 2026-11-13: opcao (a), "sem deixar nada dubio nem quebrar"):
+  `kDownloadableStatusFilterExpression` = "!=SCA,!=SCC,!=SES,!=STE"; `baixarPresetActive` compara
+  os termos lidos por `domain::parseTextFilterTokens` (o parser ja le "!SCA" e "!=SCA" como o
+  mesmo termo "diferente de"), entao a forma antiga continua reconhecida sem alias novo. Motivo:
+  as preferencias reais do dono (2026-11-13) tem o Baixar ativo na forma antiga. Assercao
+  ajustada com ok do dono: `FilterPanelSmokeTest.cpp:443` (string gravada). A linha 473 ficou
+  intacta e agora prova que a forma antiga marca o Baixar. Suite 434/434.

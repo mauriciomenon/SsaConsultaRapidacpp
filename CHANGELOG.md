@@ -185,6 +185,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   agora incluindo a busca geral (antes a ignorava e contava tudo). Quando a grade passa a mostrar
   outro recorte, o texto do relatorio comeca com "Desatualizado (a grade mudou depois do
   relatorio)"; escolher a macro de novo atualiza.
+- Macro "Baixar": grava a situacao como "diferente de" (`!=SCA,!=SCC,!=SES,!=STE`), igual ao resto
+  do painel. O resultado nao muda. Preferencias e filtros salvos com a forma antiga (`!SCA,...`)
+  continuam marcando "Baixar" no combo.
 - Janela de detalhes: as abas Detalhes, Linha do tempo e Transicoes ficam abaixo do grafo de
   derivadas, na area de informacoes. Sem dados, a linha do tempo e as transicoes mostram so a
   mensagem no topo (antes os botoes e textos ficavam espalhados pela tela). Execucao parcial: a
