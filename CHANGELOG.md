@@ -189,8 +189,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   outro recorte, o texto do relatorio comeca com "Desatualizado (a grade mudou depois do
   relatorio)"; escolher a macro de novo atualiza.
 - Macro "Baixar": grava a situacao como "diferente de" (`!=SCA,!=SCC,!=SES,!=STE`), igual ao resto
-  do painel. O resultado nao muda. Preferencias e filtros salvos com a forma antiga (`!SCA,...`)
-  continuam marcando "Baixar" no combo.
+  do painel. A forma nova compara o codigo exato (sem diferenca de maiusculas), como o Python; a
+  antiga era "nao contem". No banco atual o resultado e o mesmo (todas as situacoes sao codigos
+  de 3 letras). Preferencias e filtros salvos com a forma antiga (`!SCA,...`) continuam marcando
+  "Baixar" no combo.
 - Janela de detalhes: as abas Detalhes, Linha do tempo e Transicoes ficam abaixo do grafo de
   derivadas, na area de informacoes. Sem dados, a linha do tempo e as transicoes mostram so a
   mensagem no topo (antes os botoes e textos ficavam espalhados pela tela). Execucao parcial: a

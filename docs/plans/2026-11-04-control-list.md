@@ -661,3 +661,22 @@ chegarem.
   `preferences_hold_the_rows_per_page_and_the_sam_refresh_options` (seta de cima soma 5 na
   aba de busca; valor mudado no modelo aparece nas duas abas). TODO: "Atualizar agora" tambem
   na aba (hoje so no dialogo do menu SAM); nao visto em tela real.
+- Revisao da M6 pedida pelo dono (2026-11-13), so leitura:
+  (1) SQL muda de fato: "!SCA" compila como `NOT (situacao LIKE '%SCA%')` (nao contem) e
+  "!=SCA" como `NOT (situacao = 'SCA' COLLATE NOCASE)` (`TextFilterSqlCompiler.cpp:85-99`,
+  `:238-262`). NULL igual nas duas (`NOT COALESCE(..., 0)` mantem a linha).
+  (2) Banco real (leitura, sqlite3 -readonly): 103.330 SSAs, 0 situacao nula, vazia, com
+  tamanho diferente de 3 ou fora de maiuscula/trim; 0 linhas em que "nao contem" e "igual"
+  divergem para SCA/SCC/SES/STE. Resultado identico hoje; com valor sujo (espaco em volta) a
+  forma nova manteria a linha.
+  (3) O painel ja lia o filtro avancado de situacao como exato: `statusFilterTerms`
+  (`FilterPanelViewModel.cpp:321-331`) usa `parseTextFilterTokens` e `applyStatusFilterTerms`
+  regrava com `joinTextFilterTokens` ("!=X"); antes da M6 um clique num atalho de situacao
+  trocava o Baixar de "nao contem" para "exato" sem aviso. A M6 elimina essa diferenca.
+  (4) Python (leitura): `MACRO_BAIXAR_STATUS_EXCLUSIONS = tuple(sorted(SSA_ENCERRADAS))`
+  (`gui/ssa/filter_domain_rules.py:22`), exclusao por codigo; a forma exata fica mais perto.
+  (5) Testes: forma nova gravada (`FilterPanelSmokeTest.cpp:443`), resultados DEC-02 iguais com a
+  forma nova (`baixar_macro_dec02`, `baixar_macro_matches_python_parent_rule_on_sqlite_fixture`),
+  forma antiga reconhecida e limpa pelo "x" (`:471-485`), forma antiga no SQLite
+  (`SqliteRepositoryTests.cpp:526`). Frase do CHANGELOG corrigida ("o resultado nao muda" virou
+  "no banco atual o resultado e o mesmo", com o motivo).
