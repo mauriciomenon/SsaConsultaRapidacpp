@@ -598,3 +598,26 @@ estabilizar; 10 com as capturas do SAM (Historico de Alteracoes e Transicoes) e 
 - 2026-11-13: `dev` = `ed12185` no GitHub e no GitLab (conferido com `git ls-remote origin` e
   `git ls-remote github`). O Mac nao tinha as correcoes porque o push do GitLab falhou em 12/11
   (credencial); falta o dono puxar a `dev` no Mac e rever a linha do tempo la.
+
+### D5. Decisoes do dono 2026-11-13 e o que foi feito na `dev`
+
+Aprovado pelo dono: Preferencias em abas com o seletor de campos dos filtros avancados (TODO (a)
+do item 14; regra do dono: toda opcao interna tambem aparece nas Preferencias, organizada, com
+abas se preciso); item 19 M8 e as recomendacoes de M2 (relatorio respeita a busca), M3 (faixa de
+execucao do usuario vale e o texto diz o periodo) e M6; item 9 (P50-P52) fica para depois.
+Opiniao pedida pelo dono: um branch por feature para 2/13 e 3 (em sequencia, mesmo espaco da
+tela) e para 16 se for grande; cada branch so com autorizacao dedicada, quando as descricoes
+chegarem.
+
+- Preferencias em abas FEITO: Aparencia, Detalhes, Tabela, Filtros avancados, Importar
+  planilhas. A lista de campos dos filtros avancados virou `AdvancedCardChoiceList.qml`, usada
+  pelo popup "Campos..." e pela aba (mesmos objectName). Aba "Importar planilhas" e nao
+  "Importacao": o helper `menuBarItemFor` de `HelpAboutQmlTest` acha qualquer item visivel com o
+  texto do menu e o teste `main_window_menus_dialogs_and_cancel_with_running_work` falhou com o
+  nome igual (A/B com stash: passa sem a mudanca, falha com ela; teste existente intacto).
+  Teste novo: HelpAboutQmlTest `preferences_tabs_include_the_advanced_filter_cards`.
+  Inventario das opcoes fora das Preferencias: atualizacao SAM (dialogo proprio em SAM) e
+  "linhas por pagina" (paginador). TODO: (a) levar as duas para abas das Preferencias;
+  (b) nao visto em tela real. Ambiente: o PATH da maquina agora tem Qt 6.12.0 e o build `dev`
+  usa 6.11.3; rodar o executavel de teste direto mistura as DLLs (rodar com
+  `C:\Qt\6.11.3\msvc2022_64\bin` na frente do PATH).

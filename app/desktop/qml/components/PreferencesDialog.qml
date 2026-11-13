@@ -12,6 +12,9 @@ Window {
 
     required property var viewModel
     property var themeDialog: null
+    // Cards of the advanced filter panel ([{key, label}]) and the keys it shows now.
+    property var advancedCardChoices: []
+    property var advancedShownKeys: []
     readonly property int detailsCurrentWidth: root.viewModel.ui.detailsPanelWidth
     readonly property int detailsWidthMin: root.viewModel.ui.detailsMinimumWidth
     readonly property int detailsWidthMax: root.viewModel.ui.detailsMaximumWidth
@@ -58,6 +61,31 @@ Window {
         }
     }
 
+    // A tab of label/control rows at the top of a surface card.
+    component SettingsPage: Rectangle {
+        default property alias content: pageGrid.data
+
+        color: Theme.surface
+        border.color: Theme.border
+        radius: Theme.radius
+
+        GridLayout {
+            id: pageGrid
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 12
+            columns: 2
+            columnSpacing: Theme.gap
+            rowSpacing: Theme.gap
+        }
+    }
+
+    component SettingsLabel: Label {
+        color: Theme.text
+        font.bold: true
+    }
+
     DetailsFieldOrderDialog {
         id: detailsFieldOrderDialog
         ui: root.viewModel.ui
@@ -77,24 +105,37 @@ Window {
             anchors.margins: 14
             spacing: Theme.cardGap
 
-            Rectangle {
+            TabBar {
+                id: preferencesTabs
+                objectName: "preferencesTabs"
+                Layout.preferredHeight: Theme.controlHeight
+
+                FilterTabButton {
+                    text: "Aparencia"
+                }
+                FilterTabButton {
+                    text: "Detalhes"
+                }
+                FilterTabButton {
+                    text: "Tabela"
+                }
+                FilterTabButton {
+                    text: "Filtros avancados"
+                }
+                // Not "Importacao": the menu bar already has that title.
+                FilterTabButton {
+                    text: "Importar planilhas"
+                }
+            }
+
+            StackLayout {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 142
-                color: Theme.surface
-                border.color: Theme.border
-                radius: Theme.radius
+                Layout.fillHeight: true
+                currentIndex: preferencesTabs.currentIndex
 
-                GridLayout {
-                    anchors.fill: parent
-                    anchors.margins: 12
-                    columns: 6
-                    columnSpacing: Theme.gap
-                    rowSpacing: Theme.gap
-
-                    Label {
+                SettingsPage {
+                    SettingsLabel {
                         text: "Tema"
-                        color: Theme.text
-                        font.bold: true
                     }
                     AppComboBox {
                         Layout.preferredWidth: 150
@@ -105,10 +146,8 @@ Window {
                         }
                     }
 
-                    Label {
+                    SettingsLabel {
                         text: "Densidade"
-                        color: Theme.text
-                        font.bold: true
                     }
                     AppComboBox {
                         readonly property var densityOptions: ["compact", "normal", "comfortable"]
@@ -122,18 +161,27 @@ Window {
                         }
                     }
 
+                    SettingsLabel {
+                        text: "Cores"
+                    }
+                    ActionButton {
+                        text: "Personalizar tema..."
+                        implicitWidth: 150
+                        enabled: root.themeDialog !== null
+                        onClicked: root.themeDialog.open()
+                    }
+                }
+
+                SettingsPage {
                     AppCheckBox {
                         Layout.columnSpan: 2
-                        Layout.fillWidth: true
                         text: "Mostrar detalhes"
                         checked: root.viewModel.ui.detailsVisible
                         onToggled: root.viewModel.ui.detailsVisible = checked
                     }
 
-                    Label {
+                    SettingsLabel {
                         text: "Largura detalhes"
-                        color: Theme.text
-                        font.bold: true
                     }
                     AppSpinBox {
                         id: detailsWidthInput
@@ -144,17 +192,101 @@ Window {
                         Layout.preferredWidth: 120
                         onValueModified: root.viewModel.ui.detailsPanelWidth = value
                     }
-                    ActionButton {
-                        text: "Personalizar tema..."
-                        implicitWidth: 150
-                        enabled: root.themeDialog !== null
-                        onClicked: root.themeDialog.open()
+
+                    SettingsLabel {
+                        text: "Campos"
                     }
+                    ActionButton {
+                        objectName: "detailsFieldOrderButton"
+                        text: "Ordem dos campos..."
+                        implicitWidth: 150
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Ordem dos campos no painel e na janela de detalhes da SSA"
+                        onClicked: detailsFieldOrderDialog.open()
+                    }
+                }
+
+                ColumnLayout {
+                    spacing: Theme.cardGap
 
                     Label {
+                        Layout.fillWidth: true
+                        text: "Colunas visiveis e largura da tabela"
+                        color: Theme.mutedText
+                        elide: Text.ElideRight
+                    }
+
+                    ColumnConfigList {
+                        id: preferencesColumnList
+
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        viewModel: root.viewModel.columns
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Theme.gap
+
+                        ActionButton {
+                            text: "Selecionar tudo"
+                            implicitWidth: 132
+                            onClicked: root.viewModel.columns.selectAll()
+                        }
+                        ActionButton {
+                            text: "Restaurar padrao"
+                            implicitWidth: 140
+                            onClicked: root.viewModel.columnFlow.resetColumnSettings()
+                        }
+
+                        Item {
+                            Layout.fillWidth: true
+                        }
+
+                        ActionButton {
+                            text: "Aplicar colunas"
+                            implicitWidth: 140
+                            onClicked: root.applyColumnChanges()
+                        }
+                        ActionButton {
+                            text: "Reverter colunas"
+                            implicitWidth: 148
+                            onClicked: root.discardColumnChanges()
+                        }
+                    }
+                }
+
+                Rectangle {
+                    color: Theme.surface
+                    border.color: Theme.border
+                    radius: Theme.radius
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        spacing: Theme.gap
+
+                        Label {
+                            Layout.fillWidth: true
+                            text: "Filtros exibidos na aba Avancados (o mesmo que o botao Campos... do painel de filtros)"
+                            color: Theme.mutedText
+                            elide: Text.ElideRight
+                        }
+
+                        AdvancedCardChoiceList {
+                            objectName: "preferencesAdvancedCardChoices"
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            ui: root.viewModel.ui
+                            cards: root.advancedCardChoices
+                            shownKeys: root.advancedShownKeys
+                        }
+                    }
+                }
+
+                SettingsPage {
+                    SettingsLabel {
                         text: "Linhas por lote"
-                        color: Theme.text
-                        font.bold: true
                     }
                     AppSpinBox {
                         from: 1
@@ -165,10 +297,8 @@ Window {
                         onValueModified: root.viewModel.actions.workflows.importRowsPerChunk = value
                     }
 
-                    Label {
+                    SettingsLabel {
                         text: "Espera SQLite (ms)"
-                        color: Theme.text
-                        font.bold: true
                     }
                     AppSpinBox {
                         from: 0
@@ -178,79 +308,20 @@ Window {
                         Layout.preferredWidth: 120
                         onValueModified: root.viewModel.actions.workflows.importSqliteBusyWaitMs = value
                     }
-
-                    Label {
-                        Layout.columnSpan: 3
-                        Layout.fillWidth: true
-                        text: "Colunas visiveis e largura da tabela"
-                        color: Theme.mutedText
-                        elide: Text.ElideRight
-                    }
-
-                    // Fills the two cells left free at the end of the last row.
-                    ActionButton {
-                        objectName: "detailsFieldOrderButton"
-                        Layout.columnSpan: 2
-                        text: "Ordem dos campos..."
-                        implicitWidth: 150
-                        ToolTip.visible: hovered
-                        ToolTip.text: "Ordem dos campos no painel e na janela de detalhes da SSA"
-                        onClicked: detailsFieldOrderDialog.open()
-                    }
                 }
             }
 
-            ColumnConfigList {
-                id: preferencesColumnList
-
+            RowLayout {
                 Layout.fillWidth: true
-                Layout.fillHeight: true
-                viewModel: root.viewModel.columns
-            }
 
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 52
-                color: Theme.surface
-                border.color: Theme.border
-                radius: Theme.radius
+                Item {
+                    Layout.fillWidth: true
+                }
 
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 12
-                    anchors.rightMargin: 12
-                    spacing: Theme.gap
-
-                    ActionButton {
-                        text: "Selecionar tudo"
-                        implicitWidth: 132
-                        onClicked: root.viewModel.columns.selectAll()
-                    }
-                    ActionButton {
-                        text: "Restaurar padrao"
-                        implicitWidth: 140
-                        onClicked: root.viewModel.columnFlow.resetColumnSettings()
-                    }
-
-                    Item {
-                        Layout.fillWidth: true
-                    }
-
-                    ActionButton {
-                        text: "Aplicar colunas"
-                        implicitWidth: 140
-                        onClicked: root.applyColumnChanges()
-                    }
-                    ActionButton {
-                        text: "Reverter colunas"
-                        implicitWidth: 148
-                        onClicked: root.discardColumnChanges()
-                    }
-                    ActionButton {
-                        text: "Fechar"
-                        implicitWidth: 104
-                        onClicked: root.close()
-                    }
+                ActionButton {
+                    text: "Fechar"
+                    implicitWidth: 104
+                    onClicked: root.close()
                 }
             }
         }

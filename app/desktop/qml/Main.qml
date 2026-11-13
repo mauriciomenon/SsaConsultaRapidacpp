@@ -518,6 +518,8 @@ ApplicationWindow {
         id: preferencesDialog
         viewModel: root.vm
         themeDialog: themeDialog
+        advancedCardChoices: filterPanel.advancedCardChoices
+        advancedShownKeys: filterPanel.advancedShownKeys
     }
 
     ThemeDialog {
