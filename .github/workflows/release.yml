@@ -177,7 +177,7 @@ jobs:
       matrix:
         include:
           - artifact: amd64
-            runner: windows-latest
+            runner: windows-2025
             msvc_arch: x64
             vcpkg_triplet: x64-windows
             qt_arch: win64_msvc2022_64

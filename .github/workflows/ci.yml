@@ -167,7 +167,7 @@ jobs:
             --max-footprint-delta-kb 2048
 
   windows:
-    runs-on: windows-latest
+    runs-on: windows-2025
     timeout-minutes: 75
     env:
       QT_QPA_PLATFORM: offscreen

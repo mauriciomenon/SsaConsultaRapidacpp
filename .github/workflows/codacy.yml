@@ -35,7 +35,7 @@ jobs:
   codacy-security-scan:
     timeout-minutes: 30
     name: Codacy Security Scan
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       # Checkout the repository to the GitHub Actions runner
       - name: Checkout code
