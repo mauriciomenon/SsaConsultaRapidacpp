@@ -685,6 +685,11 @@ chegarem.
   em `PresentationFilterSmokeTest.cpp` (antes 540, 550, 559, 602, 610). Teste novo:
   `macro_report_period_buttons_rerun_the_report_without_touching_the_panel`. O clique nos botoes
   QML nao e exercitado por teste; nao visto em tela real.
+  Depois (mesmo dia): semana ISO passa a vir de `AdvancedWeekFilterViewModel::isoYearWeek` (o
+  helper local repetia o calculo). Teste QML novo: AdvancedPopupQmlTest
+  `macro_chart_window_period_buttons_call_the_view_model` (os tres botoes chamam
+  `showReportPeriod` com "semana", "mes", "ano"; desabilitados durante o carregamento). Ainda nao
+  visto em tela real: a captura do app so pega a janela principal.
 - Revisao da M6 pedida pelo dono (2026-11-13), so leitura:
   (1) SQL muda de fato: "!SCA" compila como `NOT (situacao LIKE '%SCA%')` (nao contem) e
   "!=SCA" como `NOT (situacao = 'SCA' COLLATE NOCASE)` (`TextFilterSqlCompiler.cpp:85-99`,

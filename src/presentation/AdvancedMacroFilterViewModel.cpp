@@ -4,6 +4,7 @@
 #include "domain/SsaDerivationMode.h"
 #include "domain/SsaTypes.h"
 #include "domain/TextFilterToken.h"
+#include "presentation/AdvancedWeekFilterViewModel.h"
 #include "presentation/AsyncOperationErrorLog.h"
 
 #include <QDate>
@@ -25,13 +26,6 @@ namespace ssa::presentation {
         constexpr auto kExecutadasSetor = "ssas_executadas_setor";
         constexpr auto kExecutadasDivisao = "ssas_executadas_divisao";
 
-        // ISO year-week (YYYYWW) of a date.
-        int yearWeek(const QDate& date) {
-            int isoYear = 0;
-            const int week = date.weekNumber(&isoYear);
-            return isoYear * domain::kYearWeekMultiplier + week;
-        }
-
         // Execution weeks (semana_executada only) the report counts. Analytics restricts
         // Executed rows by STE/SES membership and this range, so the macro report never loads
         // the full table just to filter it in memory. The label names the period on the card
@@ -44,8 +38,9 @@ namespace ssa::presentation {
 
         // ISO weeks overlapping the month of today (a week across two months counts whole).
         ReportPeriod currentMonthPeriod(const QDate& today) {
-            return {yearWeek(QDate(today.year(), today.month(), 1)),
-                    yearWeek(QDate(today.year(), today.month(), today.daysInMonth())),
+            return {AdvancedWeekFilterViewModel::isoYearWeek(QDate(today.year(), today.month(), 1)),
+                    AdvancedWeekFilterViewModel::isoYearWeek(
+                        QDate(today.year(), today.month(), today.daysInMonth())),
                     QObject::tr("Mes atual")};
         }
 
@@ -53,14 +48,14 @@ namespace ssa::presentation {
                                   const domain::AdvancedFilterSpec& filters, const QDate& today) {
             switch (choice) {
             case MacroReportPeriod::Week: {
-                const int week = yearWeek(today);
+                const int week = AdvancedWeekFilterViewModel::isoYearWeek(today);
                 return {week, week, QObject::tr("Semana %1").arg(week)};
             }
             case MacroReportPeriod::Month:
                 return currentMonthPeriod(today);
             case MacroReportPeriod::Year: {
-                int isoYear = 0;
-                today.weekNumber(&isoYear);
+                const int isoYear =
+                    AdvancedWeekFilterViewModel::isoYearWeek(today) / domain::kYearWeekMultiplier;
                 // December 28 always falls in the last ISO week of its year (52 or 53).
                 const int lastWeek = QDate(isoYear, 12, 28).weekNumber();
                 const int base = isoYear * domain::kYearWeekMultiplier;

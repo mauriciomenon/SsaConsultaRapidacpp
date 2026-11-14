@@ -968,6 +968,63 @@ namespace {
             QCOMPARE(combo->property("displayText").toString(), QStringLiteral("Baixar"));
         }
 
+        void macro_chart_window_period_buttons_call_the_view_model() {
+            QQmlEngine engine;
+            QQmlComponent component(&engine);
+            component.setData(R"QML(
+                import QtQuick
+                import SsaConsultaRapida
+
+                AdvancedMacroFilterCard {
+                    cardWidth: 400
+                    cardHeight: 60
+                    macro: QtObject {
+                        property string selectedMacro: ""
+                        property var options: []
+                        property bool reportGraphOnly: false
+                        property var reportRows: []
+                        property bool reportLoading: false
+                        property string reportError: ""
+                        property string reportTitle: "SSA Executadas Setor"
+                        property string reportText: "Mes atual"
+                        property var reportChart: ({})
+                        property var periods: []
+                        function showReportPeriod(period) { periods = periods.concat([period]); }
+                    }
+                }
+            )QML",
+                              QUrl(QStringLiteral("inmemory:/MacroPeriodHarness.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            std::unique_ptr<QObject> card(component.create());
+            QVERIFY2(card != nullptr, qPrintable(component.errorString()));
+            auto* macro = card->property("macro").value<QObject*>();
+            QVERIFY(macro != nullptr);
+            auto* chartWindow =
+                card->findChild<QQuickWindow*>(QStringLiteral("executadasReportWindow"));
+            QVERIFY(chartWindow != nullptr);
+            const auto periodButton = [chartWindow](const QString& name) {
+                return findQuickItemByProperty(chartWindow->contentItem(), "objectName", name);
+            };
+
+            for (const auto* period : {"semana", "mes", "ano"}) {
+                const auto name = QStringLiteral("macroReportPeriod_") + QLatin1String(period);
+                auto* button = periodButton(name);
+                QVERIFY2(button != nullptr, qPrintable(name));
+                QVERIFY(button->property("enabled").toBool());
+                QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+            }
+            QCOMPARE(macro->property("periods").toStringList(),
+                     (QStringList{QStringLiteral("semana"), QStringLiteral("mes"),
+                                  QStringLiteral("ano")}));
+
+            // While a report loads the buttons wait for it.
+            QVERIFY(macro->setProperty("reportLoading", true));
+            auto* week = periodButton(QStringLiteral("macroReportPeriod_semana"));
+            QVERIFY(week != nullptr);
+            QVERIFY(!week->property("enabled").toBool());
+        }
+
         void week_cards_apply_both_typed_bounds() {
             auto repository = std::make_shared<CountingRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
