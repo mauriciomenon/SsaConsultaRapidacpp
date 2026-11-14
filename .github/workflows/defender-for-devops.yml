@@ -35,8 +35,8 @@ permissions:
 
 jobs:
   MSDO:
-    # currently only windows latest is supported
-    runs-on: windows-latest
+    # the action only supports Windows runners; windows-2025 is what windows-latest resolved to on 2026-11-13
+    runs-on: windows-2025
     timeout-minutes: 30
 
     steps:
