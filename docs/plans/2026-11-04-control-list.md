@@ -661,6 +661,20 @@ chegarem.
   `preferences_hold_the_rows_per_page_and_the_sam_refresh_options` (seta de cima soma 5 na
   aba de busca; valor mudado no modelo aparece nas duas abas). TODO: "Atualizar agora" tambem
   na aba (hoje so no dialogo do menu SAM); nao visto em tela real.
+- TODOs restantes do D5 (dono 2026-11-13, "de acordo" com a recomendacao):
+  (1) "Atualizar agora" na aba Atualizacao SAM FEITO: `ActionButton`
+  `preferencesSamRefreshNowButton` no canto de baixo da aba, mesma condicao e mesma chamada do
+  `SamRefreshDialog` (`refreshSamNow`); dialogo e menu intactos. Teste novo: HelpAboutQmlTest
+  `preferences_sam_tab_runs_the_refresh_only_when_enabled` (botao existe, nao cobre as opcoes,
+  segue `samRefreshEnabled`; o clique nao e exercitado). Suite 434/434 (3 skips de ambiente).
+  (2) Marcar desatualizado na edicao do painel DESCARTADO: antes de aplicar a grade nao mudou e
+  o relatorio ainda bate com ela; o aviso seria falso.
+  (3) Botao "Atualizar" no card NAO FEITO, espera o dono: refazer ja existe, escolher de novo
+  "Executadas por setor/divisao" no combo do card (`setSelectedMacro` limpa o combo depois de
+  gerar, `AdvancedMacroFilterViewModel.cpp:202-206`). O botao seria so um atalho e teria de
+  guardar qual macro gerou o relatorio. Alternativa menor: o texto de desatualizado dizer como
+  refazer (muda texto fixado em teste, precisa ok).
+  Ainda nao visto em tela real.
 - Revisao da M6 pedida pelo dono (2026-11-13), so leitura:
   (1) SQL muda de fato: "!SCA" compila como `NOT (situacao LIKE '%SCA%')` (nao contem) e
   "!=SCA" como `NOT (situacao = 'SCA' COLLATE NOCASE)` (`TextFilterSqlCompiler.cpp:85-99`,

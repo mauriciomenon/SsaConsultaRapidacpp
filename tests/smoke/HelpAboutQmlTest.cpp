@@ -1098,6 +1098,56 @@ namespace {
             QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
         }
 
+        void preferences_sam_tab_runs_the_refresh_only_when_enabled() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            SourceQmlUrlInterceptor sourceInterceptor;
+            QQmlEngine engine;
+            engine.addUrlInterceptor(&sourceInterceptor);
+            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
+            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
+                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
+            QVariantMap initialProperties;
+            initialProperties.insert(QStringLiteral("mainViewModel"),
+                                     QVariant::fromValue<QObject*>(&viewModel));
+            const auto mainWindow =
+                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
+            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
+            auto* window = qobject_cast<QQuickWindow*>(mainWindow.get());
+            QVERIFY(window != nullptr);
+            window->resize(1180, 760);
+            window->show();
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
+            auto* dialog =
+                mainWindow->findChild<QQuickWindow*>(QStringLiteral("ssaSmokePreferencesDialog"));
+            QVERIFY(dialog != nullptr);
+            QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
+            auto* tabs = findVisualChild(*dialog->contentItem(), QStringLiteral("preferencesTabs"));
+            QVERIFY(tabs != nullptr);
+            QVERIFY(tabs->setProperty("currentIndex", 5));
+
+            // "Atualizar agora" sits in the tab, as in the SAM dialog, and follows the same switch.
+            auto* refreshNow = findVisualChild(*dialog->contentItem(),
+                                               QStringLiteral("preferencesSamRefreshNowButton"));
+            QVERIFY(refreshNow != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(refreshNow->isVisible() && refreshNow->width() > 0, 1000);
+            auto* sam = findVisualChild(*dialog->contentItem(),
+                                        QStringLiteral("preferencesSamRefreshSettings"));
+            QVERIFY(sam != nullptr);
+            QVERIFY2(refreshNow->mapToScene({0, 0}).y() >= sam->mapToScene({0, sam->height()}).y(),
+                     "button overlaps the SAM options");
+            auto* workflows = viewModel.actions()->workflows();
+            QVERIFY(workflows->setProperty("samRefreshEnabled", false));
+            QTRY_VERIFY_WITH_TIMEOUT(!refreshNow->isEnabled(), 1000);
+            QVERIFY(workflows->setProperty("samRefreshEnabled", true));
+            QTRY_VERIFY_WITH_TIMEOUT(refreshNow->isEnabled(), 1000);
+            QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        }
+
         void column_selector_popup_tracks_trigger_and_clamps_to_overlay() {
             auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);

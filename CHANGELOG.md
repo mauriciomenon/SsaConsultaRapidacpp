@@ -13,6 +13,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Preferencias: "Linhas por pagina" na aba Tabela (o mesmo valor do paginador da aba de busca
   aberta) e aba "Atualizacao SAM" com as mesmas opcoes do dialogo do menu SAM. "Atualizar agora"
   continua no dialogo do menu SAM.
+- Preferencias, aba "Atualizacao SAM": botao "Atualizar agora", o mesmo do dialogo do menu SAM
+  (que continua la), habilitado so com a atualizacao SAM ligada e sem outra tarefa rodando.
 - Janela de detalhes (duplo clique): abas Detalhes, Linha do tempo e Transicoes. Transicoes
   mostra cada mudanca de situacao da SSA como um diagrama (de uma situacao para a seguinte, com o
   tempo entre as planilhas que mostraram cada uma), com Copiar (SVG) e PNG como o grafo de

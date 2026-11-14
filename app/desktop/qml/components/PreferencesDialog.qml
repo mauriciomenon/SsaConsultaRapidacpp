@@ -342,6 +342,16 @@ Window {
                         anchors.margins: 12
                         workflowViewModel: root.viewModel.actions.workflows
                     }
+                    ActionButton {
+                        objectName: "preferencesSamRefreshNowButton"
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        anchors.margins: 12
+                        text: "Atualizar agora"
+                        enabled: root.viewModel.actions.workflows.samRefreshEnabled && !root.viewModel.actions.workflows.running
+                        implicitWidth: 140
+                        onClicked: root.viewModel.actions.workflows.refreshSamNow()
+                    }
                 }
             }
 
