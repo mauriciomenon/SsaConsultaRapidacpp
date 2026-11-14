@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           persist-credentials: false
       - name: Test project QML policies
@@ -72,7 +72,7 @@ jobs:
       # Code scanning is off for this private repository (owner decision 2026-11-11).
       - name: Upload SARIF artifact
         if: always() && (hashFiles('semgrep-cpp.sarif') != '' || hashFiles('semgrep-qml.sarif') != '')
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: semgrep-sarif
           path: semgrep-*.sarif

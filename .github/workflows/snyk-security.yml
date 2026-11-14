@@ -34,13 +34,13 @@ jobs:
           else
             echo "::notice::Snyk Code is disabled because SNYK_TOKEN is not configured."
           fi
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         if: env.TRUSTED_EVENT == 'true' && env.SNYK_TOKEN != ''
         with:
           persist-credentials: false
       - name: Set up Snyk CLI
         if: env.TRUSTED_EVENT == 'true' && env.SNYK_TOKEN != ''
-        uses: snyk/actions/setup@806182742461562b67788a64410098c9d9b96adb
+        uses: snyk/actions/setup@806182742461562b67788a64410098c9d9b96adb # untagged master commit of 2023-02-08
       - name: Run Snyk Code
         id: snyk-code
         if: env.TRUSTED_EVENT == 'true' && env.SNYK_TOKEN != ''
@@ -49,7 +49,7 @@ jobs:
       # Code scanning is off for this private repository (owner decision 2026-11-11).
       - name: Upload SARIF artifact
         if: always() && env.TRUSTED_EVENT == 'true' && env.SNYK_TOKEN != '' && hashFiles('snyk-code.sarif') != ''
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: snyk-code-sarif
           path: snyk-code.sarif
