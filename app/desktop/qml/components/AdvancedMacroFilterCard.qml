@@ -285,10 +285,40 @@ FilterCard {
                 tableVisible: true
             }
 
-            ActionButton {
+            RowLayout {
                 Layout.alignment: Qt.AlignRight
-                text: "Fechar"
-                onClicked: executadasReportWindow.close()
+                spacing: Theme.gap
+
+                // Quick periods: rerun the report only; the grid filters stay as they are.
+                Repeater {
+                    model: [
+                        {
+                            label: "Semana",
+                            period: "semana"
+                        },
+                        {
+                            label: "Mes",
+                            period: "mes"
+                        },
+                        {
+                            label: "Ano",
+                            period: "ano"
+                        }
+                    ]
+
+                    ActionButton {
+                        required property var modelData
+                        objectName: "macroReportPeriod_" + modelData.period
+                        text: modelData.label
+                        enabled: !root.macro.reportLoading
+                        onClicked: root.macro.showReportPeriod(modelData.period)
+                    }
+                }
+
+                ActionButton {
+                    text: "Fechar"
+                    onClicked: executadasReportWindow.close()
+                }
             }
         }
     }

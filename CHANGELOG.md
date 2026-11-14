@@ -15,6 +15,13 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   continua no dialogo do menu SAM.
 - Preferencias, aba "Atualizacao SAM": botao "Atualizar agora", o mesmo do dialogo do menu SAM
   (que continua la), habilitado so com a atualizacao SAM ligada e sem outra tarefa rodando.
+- Macro, janela do grafico de executadas: botoes "Semana" (semana ISO atual), "Mes" (semanas do
+  mes atual) e "Ano" (semanas do ano ISO atual) refazem o relatorio com esse periodo, sem mudar
+  os filtros da grade. Escolher a macro de novo no combo volta ao periodo do card "Semana
+  execucao" (ou ao mes atual sem ele). A opcao "Exibir o grafico e somente o grafico" passou a se
+  chamar "Grafico SSA Executadas". O card Macro mostra so o periodo ("Mes atual", "Semana
+  202646", "Ano 2026", "Execucao 202640-202645") em vez de "N linhas agrupadas ...", e so
+  "Desatualizado" quando a grade mudou depois do relatorio.
 - Janela de detalhes (duplo clique): abas Detalhes, Linha do tempo e Transicoes. Transicoes
   mostra cada mudanca de situacao da SSA como um diagrama (de uma situacao para a seguinte, com o
   tempo entre as planilhas que mostraram cada uma), com Copiar (SVG) e PNG como o grafo de

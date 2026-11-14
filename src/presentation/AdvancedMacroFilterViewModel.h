@@ -24,6 +24,10 @@
 
 namespace ssa::presentation {
 
+    // Execution weeks the macro report counts: the panel's range (current month without one), or
+    // a quick period picked in the chart window, which leaves the grid filters alone.
+    enum class MacroReportPeriod { Panel, Week, Month, Year };
+
     class AdvancedMacroFilterViewModel final : public QObject {
         Q_OBJECT
         Q_PROPERTY(QVariantList options READ options CONSTANT)
@@ -67,6 +71,9 @@ namespace ssa::presentation {
         void setShownRequestSource(ShownRequest source);
         // Marks the report out of date once the grid shows other filters than it counted.
         void checkReportFreshness();
+        // Reruns the last report for "semana", "mes" or "ano" (current ISO week, weeks of the
+        // current month, current ISO year).
+        Q_INVOKABLE void showReportPeriod(const QString& period);
 
       signals:
         void changed();
@@ -85,9 +92,8 @@ namespace ssa::presentation {
         struct ReportOperation final {
             std::uint64_t id{0};
             bool byDivision{false};
-            // Period the report covers, for the chart subtitle and the summary sentence.
-            QString periodSubtitle;
-            QString periodSentence;
+            // Period the report covers, for the chart subtitle and the card summary.
+            QString periodLabel;
             QFutureWatcher<void> watcher;
             std::shared_ptr<ReportTaskState> state;
             std::stop_source stopSource;
@@ -98,7 +104,8 @@ namespace ssa::presentation {
         [[nodiscard]] domain::SsaPageRequest shownRequest() const;
         [[nodiscard]] bool baixarPresetActive() const;
         void applyBaixarPreset();
-        void buildExecutadasReport(const QString& value, bool graphOnly = false);
+        void buildExecutadasReport(const QString& value, bool graphOnly,
+                                   MacroReportPeriod period = MacroReportPeriod::Panel);
         void finishExecutadasReport(std::uint64_t operationId);
         void stopReportOperations();
         void pruneCompletedReports();
@@ -112,6 +119,9 @@ namespace ssa::presentation {
         // Request of the report on screen, compared with the grid to tell it is out of date.
         std::optional<domain::SsaPageRequest> reportRequest_;
         bool reportStale_{false};
+        // Macro and period of the report on screen, so a period button can rerun it.
+        QString reportMacro_;
+        MacroReportPeriod reportPeriod_{MacroReportPeriod::Panel};
         QVariantList options_;
         QString selectedMacro_;
         QString reportTitle_;

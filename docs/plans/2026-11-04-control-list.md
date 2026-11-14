@@ -675,6 +675,16 @@ chegarem.
   guardar qual macro gerou o relatorio. Alternativa menor: o texto de desatualizado dizer como
   refazer (muda texto fixado em teste, precisa ok).
   Ainda nao visto em tela real.
+  (3) RESOLVIDO 2026-11-14 pela ideia do dono (opcao 1a, so o relatorio): a janela do grafico
+  ganha "Semana" (semana ISO atual), "Mes" (semanas ISO que tocam o mes atual) e "Ano" (YYYY01
+  ate a ultima semana ISO do ano, 52 ou 53), que refazem a ultima macro com esse periodo
+  (`showReportPeriod`); o painel e a grade nao mudam. Escolher a macro de novo no combo volta ao
+  periodo do card "Semana execucao" (mes atual sem ele). Combo: "Exibir o grafico e somente o
+  grafico" vira "Grafico SSA Executadas". Card: sai "N linhas agrupadas ...", fica so o rotulo
+  do periodo; desatualizado vira so "Desatualizado". Assercoes de texto ajustadas com ok do dono
+  em `PresentationFilterSmokeTest.cpp` (antes 540, 550, 559, 602, 610). Teste novo:
+  `macro_report_period_buttons_rerun_the_report_without_touching_the_panel`. O clique nos botoes
+  QML nao e exercitado por teste; nao visto em tela real.
 - Revisao da M6 pedida pelo dono (2026-11-13), so leitura:
   (1) SQL muda de fato: "!SCA" compila como `NOT (situacao LIKE '%SCA%')` (nao contem) e
   "!=SCA" como `NOT (situacao = 'SCA' COLLATE NOCASE)` (`TextFilterSqlCompiler.cpp:85-99`,

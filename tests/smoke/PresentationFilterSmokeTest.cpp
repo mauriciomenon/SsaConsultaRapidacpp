@@ -537,7 +537,7 @@ namespace {
             run();
             QCOMPARE(port->lastFilters().executionWeekStart, std::optional<int>{202627});
             QCOMPARE(port->lastFilters().executionWeekEnd, std::optional<int>{202631});
-            QCOMPARE(macro.reportText(), QStringLiteral("1 linhas agrupadas no mes vigente."));
+            QCOMPARE(macro.reportText(), QStringLiteral("Mes atual"));
             QCOMPARE(subtitle(), QStringLiteral("Mes atual"));
 
             // M3: the range typed in the panel replaces the month, and the texts name it.
@@ -546,8 +546,7 @@ namespace {
             run();
             QCOMPARE(port->lastFilters().executionWeekStart, std::optional<int>{202640});
             QCOMPARE(port->lastFilters().executionWeekEnd, std::optional<int>{202645});
-            QCOMPARE(macro.reportText(),
-                     QStringLiteral("1 linhas agrupadas na faixa de execucao 202640-202645."));
+            QCOMPARE(macro.reportText(), QStringLiteral("Execucao 202640-202645"));
             QCOMPARE(subtitle(), QStringLiteral("Execucao 202640-202645"));
 
             // An open end stays open, as in the grid.
@@ -555,8 +554,89 @@ namespace {
             run();
             QCOMPARE(port->lastFilters().executionWeekStart, std::optional<int>{202640});
             QCOMPARE(port->lastFilters().executionWeekEnd, std::optional<int>{});
-            QCOMPARE(macro.reportText(),
-                     QStringLiteral("1 linhas agrupadas na faixa de execucao desde 202640."));
+            QCOMPARE(macro.reportText(), QStringLiteral("Execucao desde 202640"));
+        }
+
+        void macro_report_period_buttons_rerun_the_report_without_touching_the_panel() {
+            struct CapturingReportPort final : ssa::ports::IExecutadasReportPort {
+                mutable std::mutex mutex;
+                mutable std::vector<std::pair<ssa::domain::AdvancedFilterSpec, bool>> calls;
+                std::vector<ssa::domain::SsaExecutadasReportRow>
+                executadasReport(const ssa::domain::SsaPageRequest& request, bool byDivision,
+                                 std::stop_token) const override {
+                    const std::scoped_lock lock(mutex);
+                    calls.emplace_back(request.advancedFilters, byDivision);
+                    return {{"MEG2", "202631", "ANA", 3}};
+                }
+                [[nodiscard]] std::pair<ssa::domain::AdvancedFilterSpec, bool> last() const {
+                    const std::scoped_lock lock(mutex);
+                    return calls.back();
+                }
+                [[nodiscard]] std::size_t count() const {
+                    const std::scoped_lock lock(mutex);
+                    return calls.size();
+                }
+            };
+            auto port = std::make_shared<CapturingReportPort>();
+            ssa::presentation::filterpanel::FilterPanelState state;
+            ssa::presentation::AdvancedMacroFilterViewModel macro(
+                state.advanced(), state, port, nullptr, [] { return QDate(2026, 7, 31); });
+            const auto period = [&macro](const QString& key) {
+                macro.showReportPeriod(key);
+                QTRY_VERIFY_WITH_TIMEOUT(!macro.reportLoading(), 1000);
+            };
+            const auto subtitle = [&macro] {
+                return macro.reportChart().value(QStringLiteral("subtitle")).toString();
+            };
+
+            // No report yet: nothing to rerun.
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("showReportPeriod ignored"));
+            macro.showReportPeriod(QStringLiteral("semana"));
+            QCOMPARE(port->count(), std::size_t{0});
+
+            // A panel range is typed; the buttons override it for the report only.
+            QVERIFY(state.advanced().setExecutionWeekStart(QStringLiteral("202640")));
+            QVERIFY(state.advanced().setExecutionWeekEnd(QStringLiteral("202645")));
+            macro.setSelectedMacro(QStringLiteral("ssas_executadas_divisao"));
+            QTRY_VERIFY_WITH_TIMEOUT(!macro.reportLoading(), 1000);
+
+            // 2026-07-31 is in ISO week 31; the same macro (by division) reruns.
+            period(QStringLiteral("semana"));
+            QCOMPARE(port->last().first.executionWeekStart, std::optional<int>{202631});
+            QCOMPARE(port->last().first.executionWeekEnd, std::optional<int>{202631});
+            QVERIFY(port->last().second);
+            QCOMPARE(macro.reportText(), QStringLiteral("Semana 202631"));
+            QCOMPARE(subtitle(), QStringLiteral("Semana 202631"));
+
+            period(QStringLiteral("mes"));
+            QCOMPARE(port->last().first.executionWeekStart, std::optional<int>{202627});
+            QCOMPARE(port->last().first.executionWeekEnd, std::optional<int>{202631});
+            QCOMPARE(macro.reportText(), QStringLiteral("Mes atual"));
+
+            // ISO 2026 starts on a Thursday, so it has 53 weeks.
+            period(QStringLiteral("ano"));
+            QCOMPARE(port->last().first.executionWeekStart, std::optional<int>{202601});
+            QCOMPARE(port->last().first.executionWeekEnd, std::optional<int>{202653});
+            QCOMPARE(macro.reportText(), QStringLiteral("Ano 2026"));
+
+            // The panel keeps its range and the report is not out of date for it.
+            QCOMPARE(state.advanced().executionWeekStart(), QStringLiteral("202640"));
+            QCOMPARE(state.advanced().executionWeekEnd(), QStringLiteral("202645"));
+            macro.checkReportFreshness();
+            QVERIFY(!macro.reportStale());
+
+            // Picking the macro again goes back to the panel range.
+            macro.setSelectedMacro(QStringLiteral("ssas_executadas_setor"));
+            QTRY_VERIFY_WITH_TIMEOUT(!macro.reportLoading(), 1000);
+            QCOMPARE(port->last().first.executionWeekStart, std::optional<int>{202640});
+            QVERIFY(!port->last().second);
+            QCOMPARE(macro.reportText(), QStringLiteral("Execucao 202640-202645"));
+
+            // An unknown period changes nothing.
+            const auto calls = port->count();
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("showReportPeriod ignored"));
+            macro.showReportPeriod(QStringLiteral("dia"));
+            QCOMPARE(port->count(), calls);
         }
 
         void macro_report_counts_the_grid_search_and_says_when_the_grid_changed() {
@@ -599,16 +679,14 @@ namespace {
             runReport();
             QCOMPARE(port->seen(), std::vector<std::string>{"TRAFO"});
             QVERIFY(!macro.reportStale());
-            QCOMPARE(macro.reportText(), QStringLiteral("1 linhas agrupadas no mes vigente."));
+            QCOMPARE(macro.reportText(), QStringLiteral("Mes atual"));
 
             // M8: once the grid shows another search the report says it is out of date.
             const auto shownRequests = repository->requests().size();
             showSearch(QStringLiteral("BOMBA"));
             QTRY_VERIFY_WITH_TIMEOUT(repository->requests().size() > shownRequests, 1000);
             QTRY_VERIFY_WITH_TIMEOUT(macro.reportStale(), 1000);
-            QCOMPARE(macro.reportText(),
-                     QStringLiteral("Desatualizado (a grade mudou depois do relatorio): 1 linhas "
-                                    "agrupadas no mes vigente."));
+            QCOMPARE(macro.reportText(), QStringLiteral("Desatualizado"));
 
             // Running the macro again counts the new search and is current again.
             runReport();
