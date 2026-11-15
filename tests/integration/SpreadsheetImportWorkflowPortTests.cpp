@@ -659,6 +659,36 @@ TEST_CASE("a pending consolidation whose spreadsheet was deleted or changed is d
     }
 }
 
+TEST_CASE("P63 a source already archived with the same bytes is removed and nothing is left") {
+    // POSIX removes it by renaming it aside first and checking the renamed file (P63).
+    TempDir tempDir;
+    const auto inputDirectory = std::filesystem::path{tempDir.path().toStdString()} / "in";
+    const auto processedDirectory = inputDirectory / "processadas";
+    std::filesystem::create_directories(processedDirectory);
+    const auto source = inputDirectory / "same.xlsx";
+    const auto archived = processedDirectory / "same.xlsx";
+    std::ofstream{source, std::ios::binary} << "same bytes";
+    std::filesystem::copy_file(source, archived);
+
+    const ssa::infra::importing::ImportFileConsolidator consolidator(inputDirectory);
+    const auto plan = consolidator.plan({{{source}, true}});
+    REQUIRE(plan.error.empty());
+    REQUIRE(plan.entries.front().moves.size() == 1);
+    REQUIRE_FALSE(plan.entries.front().moves.front().archivedIdentity.empty());
+
+    const auto result = consolidator.consolidate(plan);
+
+    INFO(result.error);
+    REQUIRE(result.failed == 0);
+    REQUIRE(result.entries.front().completed == 1);
+    REQUIRE(readFile(archived) == "same bytes");
+    std::vector<std::string> inputEntries;
+    for (const auto& entry : std::filesystem::directory_iterator(inputDirectory)) {
+        inputEntries.push_back(entry.path().filename().string());
+    }
+    REQUIRE(inputEntries == std::vector<std::string>{"processadas"});
+}
+
 TEST_CASE("spreadsheet import workflow rolls analytics failure back before commit") {
     TempDir tempDir;
 

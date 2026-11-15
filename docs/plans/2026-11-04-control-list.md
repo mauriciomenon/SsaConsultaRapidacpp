@@ -44,9 +44,9 @@ externa). Nao lido: estado do PR #10 e dos comentarios (token do `gh` invalido).
 | ID | Sev. | Resumo | Status |
 |---|---|---|---|
 | R9 / F1 | alta | cancelar + invalidar + reload deixa `loading=true`; pedido durante Canceling e descartado | FEITO `b82904f` (terminal publicado; teste `page_query_cancel_then_invalidate_still_publishes_one_terminal`). O pedido durante Canceling continua descartado por contrato (P73 g); estado anterior, mantido: ABERTO |
-| R12 | alta | duplicata removida por caminho apos troca do arquivo pode apagar planilha nova | ABERTO |
-| R2 / qodo 1 / greptile | alta | rescan publica sidecar de analises antes do banco; cancelamento diverge | ABERTO |
-| R10 | alta | importacao > 64 arquivos pode desativar derivadas aceitas | ABERTO |
+| R12 | alta | duplicata removida por caminho apos troca do arquivo pode apagar planilha nova | FEITO (P63: Windows 2026-11-09; POSIX 2026-11-15, renomeia a parte e confere antes de apagar); estado anterior, mantido: ABERTO |
+| R2 / qodo 1 / greptile | alta | rescan publica sidecar de analises antes do banco; cancelamento diverge | FEITO 2026-11-09 (P64, ver RECOVERY_BACKLOG); estado anterior, mantido: ABERTO |
+| R10 | alta | importacao > 64 arquivos pode desativar derivadas aceitas | FEITO 2026-11-09 (P65, ver RECOVERY_BACKLOG); estado anterior, mantido: ABERTO |
 | R3 | alta | migracao v2 depende de CLI ou GUI abrir primeiro | ABERTO |
 | R1 | alta | referencia aceita torna o banco nao importavel | ABERTO |
 | R13 / R14 | alta | closure do grafo explode; verificacao no-op sem stop token | ABERTO |
