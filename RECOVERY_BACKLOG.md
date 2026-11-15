@@ -300,6 +300,12 @@ Notas P2 (2026-11-01):
 - [RESOLVED] `tests/scripts/NativeHostGuard.Tests.sh`, `qt-detection-tests.sh`
   e `BuildPackagingContracts.Tests.sh` rodam no ctest em hosts POSIX como
   `ssa_script_*` (`2ab65b8`); a metade de pacote exige `dpkg`.
+- [RESOLVED 2026-11-15] `ssa_script_qt_detection` falhava em todo build no WSL (pacote Debian
+  parava nele): o teste troca `HOME` e a trava WSL esperava o clone em `$HOME/gitlab_repo`. O
+  fixture agora e um clone em `$HOME/gitlab_repo/ssa_consulta_rapida_cpp` do HOME do teste (no
+  WSL dentro de `build/`, ext4, porque `/tmp` e tmpfs) e todas as chamadas usam essa copia; no
+  WSL o teste exige tambem que a trava bloqueie o clone real visto desse HOME. Nao rodado no
+  macOS nem em Debian nativo nesta data.
 - [RESOLVED] O teste `sqlite repository keeps reads available while streaming
   export` falhava no Windows CI por prazo de 1 s ate a primeira linha; o prazo
   passou a 10 s (retorno imediato no caso verde; um leitor bloqueado ainda

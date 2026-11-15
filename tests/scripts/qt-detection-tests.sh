@@ -3,8 +3,32 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 configure_script="${repo_root}/tools/configure-dev.sh"
-fixture_root="$(mktemp -d)"
+# Same WSL detection as scripts/lib/native_host_guard.sh.
+is_wsl=false
+if [[ -r /proc/sys/kernel/osrelease ]] && grep -qi microsoft /proc/sys/kernel/osrelease; then
+  is_wsl=true
+fi
+# The fixture HOME hides the host ~/Qt. On WSL the guard admits only an ext4 clone at
+# $HOME/gitlab_repo/ssa_consulta_rapida_cpp and WSL /tmp is tmpfs, so the fixture lives in the
+# ext4 build tree there.
+if [[ "${is_wsl}" == true ]]; then
+  mkdir -p "${repo_root}/build"
+  fixture_root="$(cd "$(mktemp -d "${repo_root}/build/qt-detection.XXXXXX")" && pwd -P)"
+else
+  fixture_root="$(mktemp -d)"
+fi
 trap 'rm -rf "${fixture_root}"' EXIT
+
+# Every run uses a copy of configure-dev.sh in a clone at the canonical place for the fixture
+# HOME, so the host guard really runs and passes on every host, and the host's own build
+# cache never leaks into the test.
+fixture_repo="${fixture_root}/gitlab_repo/ssa_consulta_rapida_cpp"
+fixture_configure="${fixture_repo}/tools/configure-dev.sh"
+mkdir -p "${fixture_repo}/tools" "${fixture_repo}/build/dev" "${fixture_repo}/scripts/lib"
+cp "${configure_script}" "${fixture_configure}"
+cp "${repo_root}/tools/qt-detect.conf" "${fixture_repo}/tools/qt-detect.conf"
+# configure-dev.sh refuses to run without the native host guard next to it.
+cp "${repo_root}/scripts/lib/native_host_guard.sh" "${fixture_repo}/scripts/lib/"
 
 create_qt_prefix() {
   local version="$1"
@@ -25,13 +49,23 @@ create_qt_prefix 6.11.0 macos
 create_qt_prefix 6.11.1 macos
 create_qt_prefix 6.12.0 macos
 
+# On WSL the guard must still refuse a clone outside $HOME/gitlab_repo (here the real clone,
+# seen from the fixture HOME); natively it does not check the clone location.
+if [[ "${is_wsl}" == true ]]; then
+  if guard_output="$(HOME="${fixture_root}" "${configure_script}" --print-qt-prefix 2>&1)"; then
+    fail "WSL guard must block a clone outside \$HOME/gitlab_repo"
+  fi
+  grep -q 'clone WSL invalido' <<<"${guard_output}" || \
+    fail "WSL guard must name the invalid clone: ${guard_output}"
+fi
+
 selected="$(
   HOME="${fixture_root}" \
     QT_INSTALL_ROOT="${fixture_root}/Qt" \
     QT_DIR='' \
     Qt6_DIR='' \
     CMAKE_PREFIX_PATH='' \
-    "${configure_script}" --print-qt-prefix
+    "${fixture_configure}" --print-qt-prefix
 )"
 [[ "${selected}" == "${fixture_root}/Qt/6.11.1/macos" ]] || \
   fail "expected latest Qt 6.11.x, got ${selected}"
@@ -43,7 +77,7 @@ selected="$(
     QT_DIR='' \
     Qt6_DIR='' \
     CMAKE_PREFIX_PATH='' \
-    "${configure_script}" --print-qt-prefix
+    "${fixture_configure}" --print-qt-prefix
 )"
 [[ "${selected}" == "${fixture_root}/Qt/6.11.0/macos" ]] || \
   fail "expected fallback to Qt 6.11.0, got ${selected}"
@@ -81,7 +115,7 @@ HOME="${fixture_root}" \
   CMAKE_PREFIX_PATH='' \
   QT_TEST_CMAKE_ARGS="${cmake_args}" \
   PATH="${mock_bin}:/usr/bin:/bin" \
-  "${configure_script}" dev >/dev/null 2>&1
+  "${fixture_configure}" dev >/dev/null 2>&1
 grep -Fxq -- "-DQt6_DIR=${selected}/lib/cmake/Qt6" "${cmake_args}" || \
   fail "configure must replace a cached Qt6_DIR with the selected prefix"
 grep -Fxq -- '-UQt6*_DIR' "${cmake_args}" || \
@@ -89,13 +123,6 @@ grep -Fxq -- '-UQt6*_DIR' "${cmake_args}" || \
 grep -Fxq -- '-U*DEPLOYQT_EXECUTABLE' "${cmake_args}" || \
   fail "configure must invalidate cached Qt deployment tools"
 
-fixture_repo="${fixture_root}/repo"
-fixture_configure="${fixture_repo}/tools/configure-dev.sh"
-mkdir -p "${fixture_repo}/tools" "${fixture_repo}/build/dev" "${fixture_repo}/scripts/lib"
-cp "${configure_script}" "${fixture_configure}"
-cp "${repo_root}/tools/qt-detect.conf" "${fixture_repo}/tools/qt-detect.conf"
-# configure-dev.sh refuses to run without the native host guard next to it.
-cp "${repo_root}/scripts/lib/native_host_guard.sh" "${fixture_repo}/scripts/lib/"
 cat >"${fixture_repo}/build/dev/CMakeCache.txt" <<'EOF'
 CMAKE_CACHEFILE_DIR:INTERNAL=C:/foreign/project/build/dev
 CMAKE_GENERATOR:INTERNAL=Ninja
@@ -118,7 +145,7 @@ if HOME="${fixture_root}" \
   QT_DIR="${fixture_root}/Qt/6.12.0/macos" \
   Qt6_DIR='' \
   CMAKE_PREFIX_PATH='' \
-  "${configure_script}" --print-qt-prefix >"${fixture_root}/stdout" 2>"${fixture_root}/stderr"; then
+  "${fixture_configure}" --print-qt-prefix >"${fixture_root}/stdout" 2>"${fixture_root}/stderr"; then
   fail "explicit Qt 6.12.0 must be rejected by the 6.11 family contract"
 fi
 grep -q '6\.11' "${fixture_root}/stderr" || \
