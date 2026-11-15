@@ -48,4 +48,25 @@ Describe "Windows release publication" {
         Get-Content -LiteralPath (Join-Path $script:dist "current.json") | Should -Be '{"release":"old"}'
         Test-Path (Join-Path $script:dist "final/app.exe") | Should -BeFalse
     }
+
+    It "puts the previous delivery back when previous cannot be replaced after the swap" {
+        # The new set is already in final\ when the old previous\ refuses to move: undo the swap.
+        New-Item -ItemType Directory -Path (Join-Path $script:dist "previous") | Out-Null
+        Set-Content -LiteralPath (Join-Path $script:dist "previous/older.txt") -Value "older text"
+        Set-Content -LiteralPath (Join-Path $script:dist "previous.json") -Value '{"release":"older"}'
+        $held = [System.IO.File]::Open((Join-Path $script:dist "previous/older.txt"), 'Open', 'Read', 'Read')
+        try {
+            { Publish-WindowsReleaseSet @script:publish } | Should -Throw
+        }
+        finally {
+            $held.Dispose()
+        }
+
+        Get-Content -LiteralPath (Join-Path $script:dist "final/old.txt") | Should -Be "old text"
+        Get-Content -LiteralPath (Join-Path $script:dist "current.json") | Should -Be '{"release":"old"}'
+        Test-Path (Join-Path $script:dist "final/app.exe") | Should -BeFalse
+        Get-Content -LiteralPath (Join-Path $script:dist "previous/older.txt") | Should -Be "older text"
+        Get-Content -LiteralPath (Join-Path $script:dist "previous.json") | Should -Be '{"release":"older"}'
+        @(Get-ChildItem -LiteralPath $script:dist -Force -Filter ".*-prior*").Count | Should -Be 0
+    }
 }
