@@ -49,7 +49,7 @@ externa). Nao lido: estado do PR #10 e dos comentarios (token do `gh` invalido).
 | R10 | alta | importacao > 64 arquivos pode desativar derivadas aceitas | FEITO 2026-11-09 (P65, ver RECOVERY_BACKLOG); estado anterior, mantido: ABERTO |
 | R3 | alta | migracao v2 depende de CLI ou GUI abrir primeiro | FEITO `1836ebe` (P66, ver RECOVERY_BACKLOG); estado anterior, mantido: ABERTO |
 | R1 | alta | referencia aceita torna o banco nao importavel | FEITO `eb195b1` (P67, ver RECOVERY_BACKLOG); estado anterior, mantido: ABERTO |
-| R13 / R14 | alta | closure do grafo explode; verificacao no-op sem stop token | ABERTO |
+| R13 / R14 | alta | closure do grafo explode; verificacao no-op sem stop token | FEITO 2026-11-15 (P68: teto de 1.000.000 linhas e stop token na verificacao); estado anterior, mantido: ABERTO |
 | R18 | alta | shared strings XLSX sem limite de memoria expandida | ABERTO |
 | R4 / R5 | media | encerramento e tempo de vida das pesquisas em aba | R4 FEITO `b82904f` (`closeAll` nao espera; teste `close_all_returns_while_a_capture_is_still_running`); R5 ABERTO (P73 e); estado anterior de R4/R5, mantido: ABERTO |
 | R6 | media | veto de workbook diverge do Python | ABERTO |

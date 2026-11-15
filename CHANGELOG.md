@@ -193,6 +193,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Importacao no Linux e no macOS: uma planilha ja arquivada com o mesmo conteudo so e apagada de
   `docs_entrada` depois de conferida pelo proprio arquivo; uma planilha nova salva no mesmo nome
   nesse instante fica intacta (antes podia ser apagada sem nunca ter sido importada).
+- Derivadas: cancelar a importacao agora interrompe tambem a conferencia "nada mudou" do grafo; um
+  grafo cujo fecho passaria de 1 milhao de linhas falha com mensagem clara, sem alterar arestas,
+  em vez de consumir memoria ate travar.
 - Macros "SSA Executadas" e grafico: com uma faixa de semana de execucao no painel, o relatorio
   usa essa faixa (antes trocava pelo mes vigente e o resumo continuava mostrando a faixa); sem
   faixa segue o mes vigente. O texto e o subtitulo do grafico dizem o periodo usado.
