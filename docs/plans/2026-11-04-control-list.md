@@ -80,7 +80,7 @@ externa). Nao lido: estado do PR #10 e dos comentarios (token do `gh` invalido).
 | CodeQL local: 75 observacoes de qualidade, 0 high/critical real; extrator falhou em 57/462 | - | `.clawness/work/codex_round2_report.md` secao 7 | ABERTO (triagem por arquivo) |
 | CI: Analysis, CodeQL remoto, Codacy, DeepSource, Devin Review, Flawfinder vermelhos | - | servicos externos / configuracao | ABERTO (conferir) |
 | Corte no topo dos rotulos da 1a linha dos filtros avancados (captura 2026-11-04 112358) | - | nao reproduzido | ABERTO |
-| Rollback do pacote apaga `final\` sem promover o novo (`scripts/lib/package_common.ps1:250`) | alta | autorizado; Pester | ABERTO |
+| Rollback do pacote apaga `final\` sem promover o novo (`scripts/lib/package_common.ps1:250`) | alta | autorizado; Pester | FEITO `ff3f985` (2026-11-11, P76; teste `keeps the previous delivery whole when final cannot be moved aside`). 2026-11-15: teste novo `puts the previous delivery back when previous cannot be replaced after the swap` (falha depois da troca; sabotagem do rollback derruba so ele); estado anterior, mantido: ABERTO |
 | Acelerar `ssa_qml_help_about_tests` (~70 s) e advanced_popup (P44) | - | - | ABERTO |
 
 ## P49 - prioridade 1 para 2026-11-05 (cedo)
