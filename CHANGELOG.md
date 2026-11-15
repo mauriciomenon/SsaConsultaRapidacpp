@@ -196,6 +196,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Derivadas: cancelar a importacao agora interrompe tambem a conferencia "nada mudou" do grafo; um
   grafo cujo fecho passaria de 1 milhao de linhas falha com mensagem clara, sem alterar arestas,
   em vez de consumir memoria ate travar.
+- Importacao XLSX: uma planilha cujo texto, com as shared strings expandidas, passaria de 512 MiB
+  e recusada como danificada (no rescan fica onde esta e as demais seguem), em vez de esgotar a
+  memoria; uma celula sem
+  referencia depois da coluna 512 e ignorada, como ja era a celula com referencia.
 - Macros "SSA Executadas" e grafico: com uma faixa de semana de execucao no painel, o relatorio
   usa essa faixa (antes trocava pelo mes vigente e o resumo continuava mostrando a faixa); sem
   faixa segue o mes vigente. O texto e o subtitulo do grafico dizem o periodo usado.
