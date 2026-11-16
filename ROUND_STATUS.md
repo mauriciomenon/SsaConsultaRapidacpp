@@ -23,6 +23,10 @@
   antes de apagar: `ci/windows-job`, `cli/log-level-and-sort`, `gui/column-reorder`,
   `gui/details-navigation`, `gui/theme-dialog`, `fix/remediation-3375e3aa-6201fc`. Recuperar:
   `git push origin archive/branch/<nome>^{commit}:refs/heads/<nome>`.
+- 2026-11-16, segunda limpeza (dono: "quero um master limpo"): `dev` apagada (era igual a
+  `master`); `archive/gitlab/20260831/master`, `archive/github-original/20260831/master` e o
+  backup local `backup/master-20261025-2343` viraram tags `archive/branch/...`. Fica so a `master`
+  nos dois remotes. Handoff versionado em `docs/handoff/`.
 
 ## Branch `dev` (sprint de produto depois do PR 10) - 2026-11-13
 
