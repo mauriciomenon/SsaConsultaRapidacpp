@@ -4,6 +4,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+## 0.9.99 - 2026-11-15 (sem tag; pacotes locais Windows e Debian; notas em `docs/release-notes-v0.9.99.md`)
+
 ### Adicionado
 
 - Preferencias em abas: Aparencia (tema, densidade, personalizar), Detalhes (mostrar, largura,

@@ -13,6 +13,8 @@ instalacao dentro do programa).
   filtros na parte de baixo.
 - Duplo clique numa SSA abre a janela de detalhes, com o diagrama das SSAs derivadas e a linha
   do tempo da SSA.
+- A janela de detalhes tem as abas Detalhes, Linha do tempo e Transicoes (cada mudanca de
+  situacao da SSA num diagrama, com Copiar e PNG).
 - Clique no numero da SSA abre a SSA no SAM; clique em "derivada de" vai para a SSA de origem;
   clique na quantidade de derivadas abre a janela de detalhes.
 - Parar o mouse sobre a situacao mostra a descricao do codigo.
@@ -30,6 +32,9 @@ instalacao dentro do programa).
 - Filtros avancados: semanas de emissao e de execucao, derivacao, reprogramadas, textos por
   campo e macros ("Baixar", relatorios de SSAs executadas por setor e por divisao). O botao
   Campos escolhe quais filtros avancados aparecem.
+- Macros de executadas: contam o mesmo recorte da grade, na faixa "Semana execucao" do painel ou,
+  sem ela, no mes atual (da primeira semana ISO do mes ate a semana atual). "Grafico SSA
+  Executadas" abre o grafico; nele, Semana, Mes e Ano refazem o relatorio sem mudar os filtros.
 - Atalhos de situacao, setor rapido e "Excluir SCA, SES, STE".
 - Desfazer volta os filtros anteriores; filtros podem ser salvos, exportados e importados.
 
@@ -59,6 +64,9 @@ Por padrao na pasta `.ssaconsultarapida` dentro da pasta do usuario:
 
 Arquivo > Configurar dados... escolhe outra pasta; Arquivo > Carregar outro banco abre outro
 banco.
+
+Exibir > Preferencias: abas Aparencia, Detalhes (campos, largura e ordem), Tabela (colunas,
+larguras e linhas por pagina), Filtros avancados, Importar planilhas e Atualizacao SAM.
 
 ## Ajuda dentro do programa
 
