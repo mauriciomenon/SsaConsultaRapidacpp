@@ -36,7 +36,8 @@ sem marca = como esta na fonte, nao reconferido.
   por versao de linha), P59/P84 (velocidade da importacao: 26 min para 2.076 planilhas).
 - Release publico: tag e pacotes macOS e Arch (P5, P11, P30) no Mac do dono. Atualizacao
   2026-11-16: tag `v0.9.99` feita a pedido do dono; o CI gera macOS, Windows e Debian; falta Arch
-  (P11) e conferir os pacotes nativos (P30).
+  (P11) e conferir os pacotes nativos (P30). Depois: a `v0.9.99` ficou sem release (macOS Intel);
+  o release saiu como `v0.9.100`.
 - Politica de log (cubic "dados sensiveis em log"); catalogo AIP/ASI x ALE/ASL (C-06).
 
 ## 3. Codigo sem decisao pendente (risco medio ou baixo)

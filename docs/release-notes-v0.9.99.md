@@ -9,6 +9,10 @@ Atualizacao 2026-11-16: o dono pediu tambem a tag. `v0.9.99` (anotada) aponta pa
 traz esta frase; o `release.yml` gera os pacotes macOS, Windows e Debian e o release publico do
 GitHub (texto gerado dos commits). Arch continua fora do workflow (P11).
 
+Atualizacao 2026-11-16 (depois): o release da `v0.9.99` nao saiu; o macOS Intel parou no
+`std::from_chars` com `double`, que a Apple so oferece a partir do macOS 26. A tag ficou sem
+release (nao foi movida) e a publicacao saiu como `v0.9.100` (`docs/release-notes-v0.9.100.md`).
+
 ## Entregas desde 0.9.98
 
 - Janela de detalhes com as abas Detalhes, Linha do tempo (faixas de situacao, a mais nova em
