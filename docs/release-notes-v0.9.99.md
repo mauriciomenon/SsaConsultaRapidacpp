@@ -5,6 +5,10 @@ Versao de `PROJECT_VERSION` em `CMakeLists.txt`, 2026-11-15. Sem tag e sem relea
 para o usuario esta no `CHANGELOG.md`, secao 0.9.99. O que ficou de fora:
 `docs/plans/2026-11-15-pendencias-pos-0.9.99.md`.
 
+Atualizacao 2026-11-16: o dono pediu tambem a tag. `v0.9.99` (anotada) aponta para o commit que
+traz esta frase; o `release.yml` gera os pacotes macOS, Windows e Debian e o release publico do
+GitHub (texto gerado dos commits). Arch continua fora do workflow (P11).
+
 ## Entregas desde 0.9.98
 
 - Janela de detalhes com as abas Detalhes, Linha do tempo (faixas de situacao, a mais nova em

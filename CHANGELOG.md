@@ -4,7 +4,7 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
-## 0.9.99 - 2026-11-15 (sem tag; pacotes locais Windows e Debian; notas em `docs/release-notes-v0.9.99.md`)
+## 0.9.99 - 2026-11-15 (tag `v0.9.99` em 2026-11-16, release publico gerado pelo CI; antes da tag: sem tag, pacotes locais Windows e Debian; notas em `docs/release-notes-v0.9.99.md`)
 
 ### Adicionado
 
