@@ -6,6 +6,10 @@
 - Merge `dev` -> `master` autorizado pelo dono; a master trazia so 2 commits de CI.
 - Suites: Windows 438/438 (3 pulados de ambiente) em `ef7d389`; Debian 447/447 em `a28939a`.
 - Pendencias fora do release: `docs/plans/2026-11-15-pendencias-pos-0.9.99.md`.
+- 2026-11-16: merge publicado (`dcf8102` em master e dev nos dois remotes); o dono pediu a tag:
+  `v0.9.99` no commit de docs seguinte, release pelo `release.yml`. O pacote Windows local em
+  `dcf8102` falhou no `windeployqt` ("Process operation timed out", CPU a 100%) depois de 438/438
+  testes Release; refeito no commit da tag.
 
 ## Branch `dev` (sprint de produto depois do PR 10) - 2026-11-13
 

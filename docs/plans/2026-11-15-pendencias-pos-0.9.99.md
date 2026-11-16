@@ -34,7 +34,9 @@ sem marca = como esta na fonte, nao reconferido.
 - Produto maior: P78 (gates D-02 a D-16 do plano SAM), P53 (calendario SOM 2026/2027), P58
   (copia parcial do banco durante importacao longa, sem especificacao), P103 (valores de origem
   por versao de linha), P59/P84 (velocidade da importacao: 26 min para 2.076 planilhas).
-- Release publico: tag e pacotes macOS e Arch (P5, P11, P30) no Mac do dono.
+- Release publico: tag e pacotes macOS e Arch (P5, P11, P30) no Mac do dono. Atualizacao
+  2026-11-16: tag `v0.9.99` feita a pedido do dono; o CI gera macOS, Windows e Debian; falta Arch
+  (P11) e conferir os pacotes nativos (P30).
 - Politica de log (cubic "dados sensiveis em log"); catalogo AIP/ASI x ALE/ASL (C-06).
 
 ## 3. Codigo sem decisao pendente (risco medio ou baixo)
