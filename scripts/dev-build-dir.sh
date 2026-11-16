@@ -5,7 +5,7 @@
 set -euo pipefail
 
 case "$(uname -s)" in
-MINGW* | MSYS* | CYGWIN*) host=windows ;;
+MINGW* | MSYS* | CYGWIN*) host=w ;;
 Darwin) host=darwin ;;
 Linux) host=linux ;;
 *)
@@ -15,7 +15,7 @@ Linux) host=linux ;;
 esac
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# build/windows/amd64/msvc/msvc2022_64/dev (scripts/build-windows.ps1) or
+# build/w/amd64/msvc/msvc22/dev (scripts/build-windows.ps1, short names since 2026-11-12) or
 # build/<Host>/native/dev (CMakePresets.json).
 database="$(find "${root}/build" -type f -ipath "${root}/build/${host}/*/dev/compile_commands.json" 2>/dev/null | head -n 1)"
 if [[ -z "${database}" ]]; then

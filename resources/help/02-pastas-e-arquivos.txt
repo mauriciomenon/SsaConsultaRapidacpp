@@ -1,0 +1,18 @@
+PASTAS E ARQUIVOS
+
+Pasta de dados
+- Por padrao o programa usa a pasta .ssaconsultarapida dentro da pasta do usuario
+  (no Windows: C:\Users\<usuario>\.ssaconsultarapida).
+- Arquivo > Configurar dados... escolhe outra pasta de dados.
+
+Dentro da pasta de dados
+- data\ssas.db: banco principal com as SSAs. Ao lado ficam ssas.search.db (indice de busca) e
+  ssas.analytics.db (dados das analises).
+- config\ssa_cpp_preferences.json: preferencias (colunas, filtros, tema, tamanhos).
+- config\logs\ssa.log: registro de mensagens e erros (Manutencao > Historico de logs e erros).
+- docs_entrada: pasta de entrada. Coloque aqui as planilhas .xlsx exportadas do SAM.
+- docs_entrada\processadas: planilhas ja importadas com linhas validas.
+- docs_entrada\processadas\nosurvivor: planilhas importadas sem nenhuma linha valida (redundantes).
+
+As pastas de entrada, de processados e de redundantes abrem pelo menu Arquivo.
+Arquivo > Carregar outro banco confere o arquivo escolhido e reinicia o programa com esse banco.

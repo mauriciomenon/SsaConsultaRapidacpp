@@ -64,7 +64,7 @@ namespace ssa::infra::sqlite {
             "numero_ssa",     "semana_cadastro",         "semana_executada",
             "setor_executor", "setor_emissor",           "situacao",
             "solicitante",    "responsavel_programacao", "responsavel_execucao",
-            "prazo_limite",   "status_execucao_prazo",
+            "data_limite",    "status_execucao_prazo",
         };
 
         std::string formatFingerprint(const std::uint64_t hash) {
@@ -255,8 +255,10 @@ namespace ssa::infra::sqlite {
                 metric.deadline ? "TRIM(COALESCE(status_execucao_prazo, ''))" : "''";
             const std::string deadlineOffset =
                 metric.deadline
-                    ? "CASE WHEN julianday(NULLIF(TRIM(COALESCE(prazo_limite, '')), '')) "
-                      "IS NULL THEN NULL ELSE CAST(julianday(TRIM(prazo_limite)) - julianday(?) "
+                    // Owner 2026-11-12: prazo_limite is never filled (the import sends that
+                    // column to status_execucao_prazo); the SAM deadline date is data_limite.
+                    ? "CASE WHEN julianday(NULLIF(TRIM(COALESCE(data_limite, '')), '')) "
+                      "IS NULL THEN NULL ELSE CAST(julianday(TRIM(data_limite)) - julianday(?) "
                       "AS INTEGER) END"
                     : "NULL";
             const auto registrationWeek = query::canonicalIsoWeekSqlExpression("semana_cadastro");
@@ -529,7 +531,7 @@ namespace ssa::infra::sqlite {
                 appendByte(value[index]);
             }
         };
-        constexpr std::string_view kFingerprintVersion = "ssa-analytics-canonical-v2";
+        constexpr std::string_view kFingerprintVersion = "ssa-analytics-canonical-v3";
         appendValue(SQLITE_TEXT, reinterpret_cast<const unsigned char*>(kFingerprintVersion.data()),
                     kFingerprintVersion.size());
 

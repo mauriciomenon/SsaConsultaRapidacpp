@@ -154,3 +154,18 @@ TEST_CASE("derivation closure stops when cancellation is requested") {
     CHECK_THROWS_AS(derivation::buildClosure(edges, derivation::kClosureDepthCap, stop.get_token()),
                     std::runtime_error);
 }
+
+TEST_CASE("P68 derivation closure fails instead of passing its row cap") {
+    const auto sources = goldenSources();
+    const auto edges = derivation::mergeSources(sources);
+
+    // The golden graph closes in exactly 20 rows.
+    CHECK(derivation::buildClosure(edges, derivation::kClosureDepthCap, {}, 20).rows.size() == 20);
+    try {
+        (void)derivation::buildClosure(edges, derivation::kClosureDepthCap, {}, 19);
+        FAIL("a closure above the cap must throw");
+    } catch (const std::runtime_error& error) {
+        CHECK(std::string{error.what()} ==
+              "Fecho de derivadas passa de 19 linhas; nenhuma aresta foi alterada.");
+    }
+}

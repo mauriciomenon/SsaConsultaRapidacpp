@@ -14,6 +14,7 @@
 #include <iterator>
 #include <span>
 #include <stdexcept>
+#include <utility>
 
 namespace ssa::infra::preferences {
 
@@ -339,6 +340,23 @@ namespace ssa::infra::preferences {
             snapshot.sortAscending = root.value("sort_ascending").toBool(snapshot.sortAscending);
         }
 
+        // A missing key or a value that is not a list reads as empty; other entries are skipped.
+        std::vector<std::string> readKeyList(const QJsonObject& root, const QLatin1StringView key) {
+            std::vector<std::string> keys;
+            for (const auto& value : root.value(key).toArray()) {
+                if (value.isString()) {
+                    keys.push_back(value.toString().toStdString());
+                }
+            }
+            return keys;
+        }
+
+        // A file without the key, or with a value that is not a list, keeps the default order.
+        std::vector<std::string> readDetailsFieldOrder(const QJsonObject& root) {
+            return domain::ColumnCatalog::normalizedDetailsFieldKeys(
+                readKeyList(root, QLatin1StringView{"details_field_order"}));
+        }
+
         QJsonArray visibleColumnsToJson(const std::vector<std::string>& columns) {
             QJsonArray visibleColumns;
             for (const std::string& key : columns) {
@@ -488,6 +506,10 @@ namespace ssa::infra::preferences {
             root.insert("details_visible", snapshot.detailsVisible);
             root.insert("details_panel_width",
                         ports::clampDetailsPanelWidth(snapshot.detailsPanelWidth));
+            root.insert(
+                "advanced_filter_hidden_cards",
+                visibleColumnsToJson(domain::ColumnCatalog::normalizedHiddenAdvancedFilterCards(
+                    snapshot.advancedFilterHiddenCards)));
         }
 
         void writeColumnPreferences(QJsonObject& root,
@@ -496,6 +518,9 @@ namespace ssa::infra::preferences {
             root.insert("sort_ascending", snapshot.sortAscending);
             root.insert("visible_columns", visibleColumnsToJson(snapshot.visibleColumns));
             root.insert("column_widths", columnWidthsToJson(snapshot.columnWidths));
+            root.insert("details_field_order",
+                        visibleColumnsToJson(domain::ColumnCatalog::normalizedDetailsFieldKeys(
+                            snapshot.detailsFieldOrder)));
             root.insert("saved_filters", savedFiltersToJson(snapshot.savedFilters));
         }
 
@@ -527,6 +552,10 @@ namespace ssa::infra::preferences {
         migrateDerivedCountColumn(snapshot);
         migrateDefaultQuickSector(snapshot);
         snapshot.columnWidths = readColumnWidths(root);
+        snapshot.detailsFieldOrder = readDetailsFieldOrder(root);
+        snapshot.advancedFilterHiddenCards =
+            domain::ColumnCatalog::normalizedHiddenAdvancedFilterCards(
+                readKeyList(root, QLatin1StringView{"advanced_filter_hidden_cards"}));
         snapshot.savedFilters = readSavedFilters(root);
         snapshot.samRefresh = readSamRefreshPreferences(root);
         snapshot.importExecution = readImportExecutionPreferences(root);

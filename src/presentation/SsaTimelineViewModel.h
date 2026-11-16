@@ -9,6 +9,7 @@
 
 #include <memory>
 #include <stop_token>
+#include <vector>
 
 namespace ssa::presentation {
 
@@ -17,6 +18,9 @@ namespace ssa::presentation {
     class SsaTimelineViewModel final : public QObject {
         Q_OBJECT
         Q_PROPERTY(QVariantList entries READ entries NOTIFY changed)
+        // Changes of situation, oldest first: fromCode/fromName/fromWhen, toCode/..., elapsed.
+        Q_PROPERTY(QVariantList transitions READ transitions NOTIFY changed)
+        Q_PROPERTY(QString transitionsSvg READ transitionsSvg NOTIFY changed)
         Q_PROPERTY(bool loading READ loading NOTIFY changed)
         Q_PROPERTY(QString error READ error NOTIFY changed)
         Q_PROPERTY(QString ssaNumber READ ssaNumber NOTIFY changed)
@@ -27,18 +31,24 @@ namespace ssa::presentation {
         ~SsaTimelineViewModel() override;
 
         [[nodiscard]] QVariantList entries() const;
+        [[nodiscard]] QVariantList transitions() const;
+        [[nodiscard]] QString transitionsSvg() const;
         [[nodiscard]] bool loading() const;
         [[nodiscard]] QString error() const;
         [[nodiscard]] QString ssaNumber() const;
 
         Q_INVOKABLE void load(const QString& ssaNumber);
+        // A timeline of its own for a details window, on the same port; the window owns it and
+        // its destruction stops and waits for the query.
+        Q_INVOKABLE ssa::presentation::SsaTimelineViewModel* createForWindow(QObject* window) const;
         // Cancel All and shutdown: stops the query; its late result is never published.
         void cancel();
         // The worker is still running, even after cancel (shutdown waits for it).
         [[nodiscard]] bool running() const;
 
-        // Display rows of one SSA (kind, when, title, detail, seen), oldest first.
-        [[nodiscard]] static QVariantList displayRows(const ports::SsaTimelineData& data);
+        // Display rows of one SSA (kind, when, title, detail, version), newest first.
+        [[nodiscard]] static QVariantList
+        displayRows(const std::vector<domain::SsaTimelineEntry>& timeline);
 
       signals:
         void changed();
@@ -56,6 +66,7 @@ namespace ssa::presentation {
         QFutureWatcher<Loaded> watcher_;
         std::stop_source stopSource_;
         QVariantList entries_;
+        QVariantList transitions_;
         QString error_;
         QString ssaNumber_;
         bool loading_ = false;

@@ -15,7 +15,6 @@ namespace ssa::presentation::filterpanel {
 
     namespace {
 
-        constexpr std::string_view kValueSeparator = ",";
         constexpr std::string_view kSpaceChars = " \t\r\n";
 
         struct RangeSummaryRequest {
@@ -255,24 +254,11 @@ namespace ssa::presentation::filterpanel {
         if (normalizedCandidate.empty()) {
             return false;
         }
-        if (currentFilter.empty()) {
-            return false;
-        }
-
-        std::size_t index = 0;
-        while (index < currentFilter.size()) {
-            const auto next = currentFilter.find(kValueSeparator, index);
-            const auto limit = (next == std::string::npos) ? currentFilter.size() : next;
-            if (trimCopy(std::string_view{currentFilter}.substr(index, limit - index)) ==
-                normalizedCandidate) {
-                return true;
-            }
-            if (next == std::string::npos) {
-                break;
-            }
-            index = next + kValueSeparator.size();
-        }
-        return false;
+        // Split on unescaped commas only: a value with "\," is one value.
+        return std::ranges::any_of(domain::splitTextFilterList(currentFilter),
+                                   [normalizedCandidate](const std::string_view part) {
+                                       return trimCopy(part) == normalizedCandidate;
+                                   });
     }
 
     std::string joinFilterSummary(const std::vector<std::string>& parts,

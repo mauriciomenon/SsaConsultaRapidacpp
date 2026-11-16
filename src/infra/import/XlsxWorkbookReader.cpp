@@ -31,6 +31,11 @@ namespace ssa::infra::importing {
         constexpr std::size_t kMaxWorksheetCells = 5'000'000;
         constexpr std::size_t kMaxWorksheets = 256;
         constexpr std::size_t kMaxSharedStrings = 1'000'000;
+        constexpr int kMaxImportedColumns = 512;
+        // P69: decoded text of one worksheet, shared strings expanded. The largest real SAM
+        // export (2.1 million cells, all shared strings) decodes to 56 million characters; a
+        // short shared string repeated in every cell could otherwise reach 5 million x 32 KiB.
+        constexpr std::size_t kMaxWorksheetDecodedBytes = 512ULL * 1024ULL * 1024ULL;
         constexpr int kSpreadsheetColumnBase = 26;
         constexpr qsizetype kDefaultSharedStringReserve = 256;
 
@@ -50,7 +55,6 @@ namespace ssa::infra::importing {
         }
 
         std::optional<int> columnIndexFromCellRef(const QStringView ref) {
-            constexpr int kMaxImportedColumns = 512;
             int index = 0;
             bool hasLetters = false;
             for (const auto character : ref) {
@@ -608,7 +612,10 @@ namespace ssa::infra::importing {
                     throw XlsxFormatError("xlsx formula cell has no cached value");
                 }
                 const auto columnIndex = columnIndexFromCellRef(cellRef_);
-                if (!columnIndex && !cellRef_.isEmpty()) {
+                // A cell past the last imported column is skipped, with or without "r" (P69).
+                if (!columnIndex &&
+                    (!cellRef_.isEmpty() ||
+                     nextColumnIndex_ >= static_cast<std::size_t>(kMaxImportedColumns))) {
                     inCell_ = false;
                     return;
                 }
@@ -625,6 +632,10 @@ namespace ssa::infra::importing {
                     durationStyle ? excelDurationValue(cellValue_.text)
                                   : decodeCellValue(cellValue_.text, cellType_, sharedStrings_,
                                                     dateStyle, date1904_);
+                decodedBytes_ += currentRow_[resolvedColumn].size();
+                if (decodedBytes_ > kMaxWorksheetDecodedBytes) {
+                    throw XlsxFormatError("xlsx worksheet expands to too much text");
+                }
                 currentRawRow_.resize(currentRow_.size(), RawCell{RawCell::Kind::String, {}});
                 currentRawRow_[resolvedColumn] =
                     durationStyle
@@ -703,6 +714,7 @@ namespace ssa::infra::importing {
             std::size_t nextColumnIndex_ = 0;
             std::size_t expectedColumns_ = 0;
             std::size_t totalCells_ = 0;
+            std::size_t decodedBytes_ = 0;
             std::size_t nextRowIndex_ = 0;
             unsigned int cellStyleIndex_ = 0;
             bool emittedChunk_ = false;

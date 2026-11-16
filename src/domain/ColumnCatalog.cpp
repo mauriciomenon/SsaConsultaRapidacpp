@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace ssa::domain {
@@ -53,7 +54,8 @@ namespace ssa::domain {
             {"SRP", "Servico Reprogramado"},
             {"STE", "Servico Terminado"},
         }};
-        constexpr std::string_view kDownloadableStatusFilterExpression = "!SCA,!SCC,!SES,!STE";
+        // M6: the "diferente de" form the rest of the panel writes ("!=COD").
+        constexpr std::string_view kDownloadableStatusFilterExpression = "!=SCA,!=SCC,!=SES,!=STE";
         constexpr std::array<std::string_view, 3> kExcludedStatusCodes{"SCA", "SES", "STE"};
         // Closed statuses for the derivation filter, as in the Python GUI (SSA_ENCERRADAS).
         constexpr std::array<std::string_view, 4> kClosedStatusCodes{"SCA", "SCC", "SES", "STE"};
@@ -77,6 +79,37 @@ namespace ssa::domain {
             "semana_programada",
             "semana_executada",
             "descricao_execucao",
+        }};
+        constexpr std::array<std::string_view, 29> kDefaultDetailsFieldKeys{{
+            "numero_ssa",
+            "situacao",
+            "localizacao_codigo",
+            "setor_emissor",
+            "setor_executor",
+            "qtd_derivadas",
+            "derivada_de",
+            "data_cadastro",
+            "semana_cadastro",
+            "descricao_ssa",
+            "grau_prioridade_emissao",
+            "grau_prioridade_planejamento",
+            "solicitante",
+            "responsavel_programacao",
+            "responsavel_execucao",
+            "descricao_localizacao",
+            "equipamento",
+            "servico_origem",
+            "sistema_origem",
+            "arquivo_origem",
+            "execucao_simples",
+            "semana_programada",
+            "semana_executada",
+            "status_execucao_prazo",
+            "num_reprogramacoes",
+            "total_de_reprogramacoes",
+            "execucao_parcial",
+            "justificativa",
+            "parciais",
         }};
         constexpr std::array<std::string_view, 11> kAdvancedFilterKeys{{
             "setor_emissor",
@@ -269,6 +302,31 @@ namespace ssa::domain {
         return keys;
     }
 
+    std::vector<std::string> ColumnCatalog::defaultDetailsFieldKeys() {
+        return normalizedDetailsFieldKeys({});
+    }
+
+    std::vector<std::string>
+    ColumnCatalog::normalizedDetailsFieldKeys(std::vector<std::string> keys) {
+        std::vector<std::string> result;
+        result.reserve(keys.size() + kDefaultDetailsFieldKeys.size());
+        const auto appendOnce = [&result](std::string key) {
+            if (std::ranges::find(result, key) == result.end()) {
+                result.push_back(std::move(key));
+            }
+        };
+        for (auto& key : keys) {
+            // The row id and valores_originais are never shown as details fields.
+            if (key != "id" && key != kOriginalValuesColumn.key && contains(key)) {
+                appendOnce(std::move(key));
+            }
+        }
+        for (const auto key : kDefaultDetailsFieldKeys) {
+            appendOnce(std::string{key});
+        }
+        return result;
+    }
+
     std::vector<std::string> ColumnCatalog::generalSearchKeys() {
         return keysMatching([](const ColumnDef& column) { return column.generalSearch; });
     }
@@ -280,6 +338,28 @@ namespace ssa::domain {
 
     std::span<const std::string_view> ColumnCatalog::advancedFilterKeys() {
         return kAdvancedFilterKeys;
+    }
+
+    std::span<const std::string_view> ColumnCatalog::advancedFilterCardKeys() {
+        static const auto keys = [] {
+            std::vector<std::string_view> cards(kAdvancedFilterKeys.begin(),
+                                                kAdvancedFilterKeys.end());
+            cards.insert(cards.end(), {"macro", "reprogramming", "week_emission", "week_execution",
+                                       "derivation"});
+            return cards;
+        }();
+        return keys;
+    }
+
+    std::vector<std::string>
+    ColumnCatalog::normalizedHiddenAdvancedFilterCards(const std::vector<std::string>& keys) {
+        std::vector<std::string> hidden;
+        for (const auto card : advancedFilterCardKeys()) {
+            if (std::ranges::find(keys, card) != keys.end()) {
+                hidden.emplace_back(card);
+            }
+        }
+        return hidden;
     }
 
     std::string ColumnCatalog::defaultFilterColumnKey() {

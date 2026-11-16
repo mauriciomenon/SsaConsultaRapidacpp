@@ -1,0 +1,112 @@
+DIVISOES E SETORES
+
+Cada setor pertence a divisao do seu prefixo de tres letras (IEE1 e da divisao SMIN). Os nomes das
+divisoes sao os do Relatorio de Membros de Setores do SAM, sem o ".DT".
+
+Departamento de Engenharia de Manutencao (SMI.DT)
+
+SMIN (setores IEE)
+  IEE0 - Engenharia de Manutencao Eletronica
+  IEE1 - Engenharia de Manutencao Eletronica - Protecao
+  IEE2 - Engenharia de Manutencao Eletronica - Regulacao
+  IEE3 - Engenharia de Manutencao Eletronica - Comunicacao
+  IEE4 - Engenharia de Manutencao Eletronica - Sistemas Digitais
+SMIE (setores IEQ)
+  IEQ0 - Engenharia de Manutencao Eletrica
+  IEQ1 - Engenharia de Manutencao Eletrica - Geradores
+  IEQ2 - Engenharia de Manutencao Eletrica - Servicos Auxiliares
+  IEQ3 - Engenharia de Manutencao Eletrica - Alta Tensao
+SMIL (setores ILA)
+  ILA0 - Engenharia de Manutencao Laboratorio
+  ILA1 - Engenharia de Manutencao Laboratorio - Ensaios
+  ILA2 - Engenharia de Manutencao Laboratorio - Instrumentacao
+  ILA3 - Engenharia de Manutencao Laboratorio - Padroes
+  ILA4 - Engenharia de Manutencao Laboratorio - Quimica
+SMIT (setores IMA)
+  IMA0 - Engenharia de Manutencao Materiais
+SMIM (setores IME)
+  IME0 - Engenharia de Manutencao Mecanica
+  IME1 - Engenharia de Manutencao Mecanica - Regulador de Velocidade / Hidromecanicos
+  IME2 - Engenharia de Manutencao Mecanica - Turbinas / Auxiliares
+  IME3 - Engenharia de Manutencao Mecanica - Geradores / Equipamentos de Elevacao e Transporte
+SMIS (setores ISI)
+  ISI0 - Engenharia de Manutencao Sistematizacao
+  ISI1 - Engenharia de Manutencao Civil
+
+Departamento de Manutencao (SMM.DT)
+
+SMMA (setores MAM)
+  MAM0 - Manutencao Auxiliares Mecanicos - Programacao
+  MAM1 - Manutencao Auxiliares Mecanicos - Estacoes de Bombeamento / Redes de Agua / Anti-Incendio
+  MAM2 - Manutencao Auxiliares Mecanicos - Vertedouro / Rede de Ar / Diesel / Equipamentos de Elevacao e Transporte
+  MAM3 - Manutencao Auxiliares Mecanicos - Ventilacao / Ar-Condicionado
+SMMC (setores MCI)
+  MCI0 - Manutencao Civil Industrial - Programacao
+  MCI1 - Manutencao Civil Industrial - Manutencao Civil
+  MCI2 - Manutencao Civil Industrial - Apoio a Manutencao
+  MCI3 - Manutencao Civil Industrial - Contratos e Planejamento
+  MCI4 - Manutencao Civil Industrial - Protecao Anticorrosiva
+SMMG (setores MEG)
+  MEG0 - Manutencao Equipamentos de Geracao - Programacao
+  MEG1 - Manutencao Equipamentos de Geracao - Gerador e Agregados
+  MEG2 - Manutencao Equipamentos de Geracao - Equipamentos de Baixa Tensao
+  MEG3 - Manutencao Equipamentos de Geracao - Servicos Auxiliares
+SMME (setores MEL)
+  MEL0 - Manutencao Eletronica - Programacao
+  MEL1 - Manutencao Eletronica - Protecao e Controle
+  MEL2 - Manutencao Eletronica - Regulacao
+  MEL3 - Manutencao Eletronica - Comunicacoes
+  MEL4 - Manutencao Eletronica - Sistemas Digitais
+SMMT (setores MET)
+  MET0 - Manutencao Equipamentos de Transmissao - Programacao
+  MET1 - Manutencao Equipamentos de Transmissao - Transformadores
+  MET2 - Manutencao Equipamentos de Transmissao - Equipamentos de Manobra e Linhas
+  MET3 - Manutencao Equipamentos de Transmissao - GIS
+SMMU (setores MMU)
+  MMU0 - Manutencao Mecanica de Unidades - Programacao
+  MMU1 - Manutencao Mecanica de Unidades - Gerador e Agregados
+  MMU2 - Manutencao Mecanica de Unidades - Turbina / Equipamentos Hidromecanicos
+  MMU3 - Manutencao Mecanica de Unidades - Oficina Eletromecanica
+
+Superintendencia de Operacao (OP.DT)
+
+OP (setores SOA)
+  SOA0 - Superintendencia de Operacao - Assessoria
+
+Operacao do Sistema (OPS.DT)
+
+OPS (setores OSA)
+  OSA0 - Operacao do Sistema - Assessoria
+OPSE (setores OSE)
+  OSE0 - Operacao do Sistema - Estudos Eletricos
+OPSH (setores OSH)
+  OSH0 - Operacao do Sistema - Hidrologia
+  OSH1 - Operacao do Sistema - Hidrologia de Campo
+OPSO (setores OSO)
+  OSO0 - Operacao do Sistema - Operacao
+  OSO1 - Operacao do Sistema - Despacho de Carga
+OPSP (setores OPS)
+  OPS0 - Operacao do Sistema - Programacao e Estatistica
+
+Operacao da Usina e Subestacoes (OPU.DT)
+
+OPUE (setores OUE)
+  OUE0 - Estudos / Normas / Programacao / Estatistica - Operacao
+  OUE1 - Estudos / Normas / Programacao / Estatistica - Pre-operacao
+  OUE2 - Estudos / Normas / Programacao / Estatistica - Pos-operacao
+  OUE3 - Estudos / Normas / Programacao / Estatistica - Normas e Estudos
+  OUE4 - Estudos / Normas / Programacao / Estatistica - ETA / Comunicacao
+OPUO (setores OUO)
+  OUO0 - Operacao da Usina e Subestacoes - Operacao
+  OUO1 - Operacao da Usina e Subestacoes - Assessoria Turno 50 Hz
+  OUO2 - Operacao da Usina e Subestacoes - Assessoria Turno 60 Hz
+  OUO3 - Operacao da Usina e Subestacoes - Revisao / Ensaios de Unidades Geradoras
+  OUO4 - Operacao da Usina e Subestacoes - Operacao em Tempo Real
+  OUO5 - Operacao da Usina e Subestacoes - Turno Setor 50 Hz
+  OUO6 - Operacao da Usina e Subestacoes - Turno Setor 60 Hz
+  OUO7 - Operacao da Usina e Subestacoes - Turno SEMD
+
+Setores de departamento e de superintendencia (nao sao divisoes)
+  SMA0 - Superintendencia de Manutencao
+  IDE0 - Engenharia de Manutencao - Departamento
+  MAS0 - Departamento de Manutencao - Assessoria

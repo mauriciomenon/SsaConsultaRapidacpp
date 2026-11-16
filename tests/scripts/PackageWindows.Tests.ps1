@@ -25,7 +25,7 @@ Describe "Windows package build failure" {
         $distDir = Join-Path $testRoot "dist"
         $artifactDir = Join-Path $distDir "amd64/repo-windows-amd64-1.2.3"
         $sentinel = Join-Path $artifactDir "previous-release.txt"
-        $buildDir = Join-Path $repoRoot "build/windows/amd64/msvc/msvc2022_64/release"
+        $buildDir = Join-Path $repoRoot "build/w/amd64/msvc/msvc22/rel"
         $nsisDir = Join-Path $testRoot "nsis"
         $packageScript = Join-Path (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path "scripts/package-windows.ps1"
         $originalNsisHome = $env:NSIS_HOME
@@ -69,8 +69,8 @@ placeholder
         $testRoot = (Get-PSDrive -Name TestDrive).Root
         $repoRoot = Join-Path $testRoot "repo"
         $scriptsDir = Join-Path $repoRoot "scripts"
-        $buildDir = Join-Path $repoRoot "build/windows/amd64/msvc/msvc2022_64/release"
-        $llvmBuildDir = Join-Path $repoRoot "build/windows/amd64/llvm/msvc2022_64/release"
+        $buildDir = Join-Path $repoRoot "build/w/amd64/msvc/msvc22/rel"
+        $llvmBuildDir = Join-Path $repoRoot "build/w/amd64/llvm/msvc22/rel"
         $qtPrefix = Join-Path $testRoot "Qt/6.11.1/msvc2022_64"
         $qtCmakeDir = Join-Path $qtPrefix "lib/cmake/Qt6"
         $qtBinDir = Join-Path $qtPrefix "bin"
@@ -177,7 +177,7 @@ public static class PackageTool
         $env:PATHEXT = [Environment]::GetEnvironmentVariable("PATHEXT", "Machine")
         $env:Path = "$fakeBin;$originalPath"
         New-Item -ItemType File -Path (Join-Path $buildDir "ssa_consulta_rapida.exe"), (Join-Path $buildDir "sqlite3.dll"), (Join-Path $repoRoot "data/ssas.db"),
-            (Join-Path $repoRoot "resources/app_icon.ico"), (Join-Path $repoRoot "THIRD_PARTY_NOTICES.md"), (Join-Path $repoRoot "README.md"),
+            (Join-Path $repoRoot "resources/app_icon.ico"), (Join-Path $repoRoot "THIRD_PARTY_NOTICES.md"), (Join-Path $repoRoot "docs/instalacao.txt"),
             (Join-Path $repoRoot "third_party/tinted-themes/LICENSE") -Force | Out-Null
         foreach ($runtimeFile in @("MSVCP140.dll", "MSVCP140_ATOMIC_WAIT.dll", "VCRUNTIME140.dll", "VCRUNTIME140_1.dll")) {
             New-Item -ItemType File -Path (Join-Path $runtimeDir $runtimeFile) | Out-Null
@@ -280,7 +280,7 @@ exit /b 0
             $llvmFailure | Should -BeNullOrEmpty
             ((Get-Content -LiteralPath (Join-Path $testRoot "llvm/amd64/llvm/current.json") -Raw | ConvertFrom-Json).compiler) | Should -Match "clang-cl.exe$"
 
-            $arm64BuildDir = Join-Path $repoRoot "build/windows/arm64/msvc/msvc2022_arm64/release"
+            $arm64BuildDir = Join-Path $repoRoot "build/w/arm64/msvc/msvc22/rel"
             $arm64QtPrefix = Join-Path $testRoot "Qt/6.11.1/msvc2022_arm64"
             $arm64RuntimeDir = Join-Path $testRoot "Visual Studio/VC/Redist/MSVC/$toolsetVersion/arm64/Microsoft.VC145.CRT"
             $arm64DumpbinDir = Join-Path $toolsetRoot "bin/Hostx64/arm64"
@@ -338,7 +338,7 @@ exit /b 0
         $testRoot = (Get-PSDrive -Name TestDrive).Root
         $repoRoot = Join-Path $testRoot "repo"
         $scriptsDir = Join-Path $repoRoot "scripts"
-        $buildDir = Join-Path $repoRoot "build/windows/amd64/msvc/msvc2022_64/release"
+        $buildDir = Join-Path $repoRoot "build/w/amd64/msvc/msvc22/rel"
         $qtPrefix = Join-Path $testRoot "Qt/6.11.1/msvc2022_64"
         $qtCmakeDir = Join-Path $qtPrefix "lib/cmake/Qt6"
         $qtBinDir = Join-Path $qtPrefix "bin"
@@ -383,7 +383,7 @@ public static class QtDeployMock
         $env:PATHEXT = [Environment]::GetEnvironmentVariable("PATHEXT", "Machine")
         $env:Path = "$fakeBin;$originalPath"
         New-Item -ItemType File -Path (Join-Path $buildDir "ssa_consulta_rapida.exe"), (Join-Path $buildDir "sqlite3.dll"), (Join-Path $repoRoot "data/ssas.db"),
-            (Join-Path $repoRoot "resources/app_icon.ico"), (Join-Path $repoRoot "THIRD_PARTY_NOTICES.md"), (Join-Path $repoRoot "README.md"),
+            (Join-Path $repoRoot "resources/app_icon.ico"), (Join-Path $repoRoot "THIRD_PARTY_NOTICES.md"), (Join-Path $repoRoot "docs/instalacao.txt"),
             (Join-Path $repoRoot "third_party/tinted-themes/LICENSE") -Force | Out-Null
         @(
             "Qt6_DIR:PATH=$($qtCmakeDir.Replace('\', '/'))"

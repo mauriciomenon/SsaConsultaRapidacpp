@@ -26,6 +26,10 @@ namespace ssa::domain::derivation {
     inline constexpr int kRelationSheet = 2;
     inline constexpr int kClosureDepthCap = 32;
     inline constexpr std::int64_t kPathCountCap = 1'000'000;
+    // P68: the real graph (21.719 edges) closes in 25.070 rows; a pathological one would reach
+    // millions (about 100 bytes each, held twice by the unchanged check), so past the cap the
+    // sync fails instead of exhausting memory.
+    inline constexpr std::size_t kClosureRowCap = 1'000'000;
 
     // Higher priority wins the relation type and label of a pair (db 10, sheet 20).
     [[nodiscard]] int sourcePriority(std::string_view sourceName);
@@ -97,10 +101,12 @@ namespace ssa::domain::derivation {
     [[nodiscard]] std::set<std::string> cycleNodes(std::span<const MatrixEdge> edges);
 
     // Per ancestor: shortest distance and number of shortest paths (BFS), and the longest
-    // depth found within the cap. Throws std::runtime_error when stop is requested.
+    // depth found within the cap. Throws std::runtime_error when stop is requested or the
+    // closure would pass `rowCap` rows.
     [[nodiscard]] Closure buildClosure(std::span<const MatrixEdge> edges,
                                        int depthCap = kClosureDepthCap,
-                                       const std::stop_token& stopToken = {});
+                                       const std::stop_token& stopToken = {},
+                                       std::size_t rowCap = kClosureRowCap);
 
     // One row per SSA present in an edge, sorted by SSA number.
     [[nodiscard]] std::vector<SummaryRow> buildSummary(std::span<const MatrixEdge> edges,

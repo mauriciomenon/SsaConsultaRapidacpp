@@ -54,7 +54,7 @@ namespace {
                     "numero_ssa TEXT, situacao TEXT, setor_executor TEXT, "
                     "semana_cadastro INTEGER, solicitante TEXT, "
                     "responsavel_programacao TEXT, responsavel_execucao TEXT, "
-                    "prazo_limite TEXT, status_execucao_prazo TEXT, setor_emissor TEXT)");
+                    "data_limite TEXT, status_execucao_prazo TEXT, setor_emissor TEXT)");
         execute(db, "INSERT INTO ssa_table VALUES"
                     "('202600001','SPG','SMIN-A',202601,'Sol A','Plan A','Exec A',"
                     "'2026-02-05','Dentro do Prazo','EMI1'),"
@@ -262,7 +262,7 @@ TEST_CASE("canonical analytics fingerprint is stable with duplicate SSA numbers"
     sqlite3* db = openFixture(std::filesystem::path{directory.path().toStdString()} / "ssas.db");
     execute(db, "ALTER TABLE ssa_table ADD COLUMN semana_executada INTEGER");
     execute(db, "INSERT INTO ssa_table(numero_ssa, situacao, setor_executor, semana_cadastro, "
-                "solicitante, responsavel_programacao, responsavel_execucao, prazo_limite, "
+                "solicitante, responsavel_programacao, responsavel_execucao, data_limite, "
                 "status_execucao_prazo, semana_executada, setor_emissor) VALUES"
                 "('202600001','APG','SMIN-Z',202604,'Sol Z','Plan Z','Exec Z',"
                 "'2026-02-20','Dentro do Prazo',202605,'SMIN')");

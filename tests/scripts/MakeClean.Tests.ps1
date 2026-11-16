@@ -5,7 +5,7 @@ Describe "make_clean and running builds" {
     BeforeEach {
         $testRoot = (Get-PSDrive -Name TestDrive).Root
         $script:repoRoot = Join-Path $testRoot ([guid]::NewGuid().ToString("N"))
-        $script:buildDir = Join-Path $script:repoRoot "build/windows/amd64/msvc/msvc2022_64/dev"
+        $script:buildDir = Join-Path $script:repoRoot "build/w/amd64/msvc/msvc22/dev"
         New-Item -ItemType Directory -Path $script:buildDir, (Join-Path $script:repoRoot "scripts") -Force | Out-Null
         Set-Content -LiteralPath (Join-Path $script:repoRoot "CMakePresets.json") -Value "{}"
         Set-Content -LiteralPath (Join-Path $script:repoRoot "scripts/make_clean.ps1") -Value ""

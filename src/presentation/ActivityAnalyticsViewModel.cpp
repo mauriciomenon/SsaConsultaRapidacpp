@@ -374,7 +374,8 @@ namespace ssa::presentation {
                     .divisions = selectionStrings(selection, QStringLiteral("divisions")),
                     .sectors = selectionStrings(selection, QStringLiteral("sectors")),
                     .people = selectionStrings(selection, QStringLiteral("people")),
-                    .warningWindowDays = warningWindow(selection)};
+                    .warningWindowDays = warningWindow(selection),
+                    .states = selectionStrings(selection, QStringLiteral("states"))};
         }
 
         QString exceptionMessage(const std::exception_ptr& error) {
@@ -451,10 +452,14 @@ namespace ssa::presentation {
             const auto periodText = firstWeek == lastWeek
                                         ? firstWeek
                                         : QStringLiteral("de %1 a %2").arg(firstWeek, lastWeek);
-            return QStringLiteral("%1 %2 em %3 (%4)")
-                .arg(metricTitleLabel(request.metric), periodText,
-                     breakdownTitleLabel(request.breakdown),
-                     personRoleTitleLabel(request.personRole));
+            const auto title = QStringLiteral("%1 %2 em %3 (%4)")
+                                   .arg(metricTitleLabel(request.metric), periodText,
+                                        breakdownTitleLabel(request.breakdown),
+                                        personRoleTitleLabel(request.personRole));
+            return request.states.empty()
+                       ? title
+                       : title + QStringLiteral(" - situacao atual: ") +
+                             stringList(request.states).join(QStringLiteral(", "));
         }
 
         std::string sectorSortKey(const std::string& category, const domain::Breakdown breakdown) {
@@ -627,18 +632,20 @@ namespace ssa::presentation {
     }
 
     void ActivityAnalyticsViewModel::loadCustomSeries(domain::AnalyticsRequest request,
-                                                      const int categorySort) {
+                                                      const int categorySort,
+                                                      const bool includeEmptySelections) {
         const auto service = service_;
         const auto breakdown = request.breakdown;
         start(RequestKind::CustomSeries,
-              [service, request = std::move(request), categorySort,
+              [service, request = std::move(request), categorySort, includeEmptySelections,
                breakdown](const std::stop_token& stopToken) -> TaskResult {
                   auto result = service->series(request, stopToken);
                   const auto mode = request.metric == domain::AnalyticsMetric::PendingDeadline
                                         ? application::AnalyticsChartMode::DeadlineStacked
                                         : application::AnalyticsChartMode::Custom;
-                  auto chart =
-                      application::ActivityAnalyticsChartModelBuilder::build(request, result, mode);
+                  auto chart = application::ActivityAnalyticsChartModelBuilder::build(
+                      request, result, mode, application::AnalyticsChartScale::Quantity,
+                      includeEmptySelections);
                   sortChartModelCategories(chart, breakdown, categorySort);
                   return CustomSeriesPayload{
                       .model = chartReadySeriesMap(result, request.metric, chart),
@@ -887,7 +894,9 @@ namespace ssa::presentation {
 
     bool ActivityAnalyticsViewModel::requestCustomSeries(const QVariantMap& selection) {
         try {
-            loadCustomSeries(analyticsRequest(selection), selectionCategorySort(selection));
+            // An absent key charts people only where they have rows.
+            loadCustomSeries(analyticsRequest(selection), selectionCategorySort(selection),
+                             selection.value(QStringLiteral("includeEmptySelections")).toBool());
             return true;
         } catch (const std::exception& error) {
             qWarning() << "ActivityAnalyticsViewModel::requestCustomSeries" << selection

@@ -1,0 +1,40 @@
+GUIA DE INSTALACAO - SSA CONSULTA RAPIDA
+
+O programa nao precisa de banco de dados instalado nem de outro programa: tudo o que ele usa
+vem no pacote. O pacote nao traz SSAs; os dados vem das planilhas exportadas do SAM.
+
+Windows
+- Instalador (...-installer.exe): instala o programa e cria o atalho. Recomendado para uso
+  diario.
+- Pasta pronta (...-standalone): copie a pasta e abra ssa_consulta_rapida.exe de dentro dela.
+  Tambem indicado para uso diario.
+- Arquivo .zip: extraia numa pasta e abra ssa_consulta_rapida.exe.
+- Executavel unico (.exe portatil): abre sem instalar, mas descompacta o programa numa pasta
+  temporaria a cada abertura e por isso demora mais para abrir. Use so quando precisar levar
+  o programa num arquivo unico.
+
+macOS
+- Arquivo .dmg: abra e arraste o aplicativo para a pasta Aplicativos.
+- Arquivo .zip: extraia e abra o aplicativo.
+
+Linux
+- Pacote .deb (Debian e derivados): instale com o gerenciador de pacotes do sistema.
+- Arquivo .tar.gz: extraia numa pasta e abra pelo lancador ssa_consulta_rapida que vem na
+  pasta (nao pelo binario de dentro de bin, que depende do lancador).
+
+Primeira abertura
+1. O programa usa a pasta .ssaconsultarapida dentro da pasta do usuario (no Windows:
+   C:\Users\<usuario>\.ssaconsultarapida).
+2. Sem banco, o assistente Configurar dados abre e cria o banco e as pastas.
+3. Coloque as planilhas .xlsx exportadas do SAM na pasta de entrada (Arquivo > Abrir pasta de
+   entrada) e use Importacao > Atualizar dados.
+4. Para usar outra pasta de dados ou outro banco: Arquivo > Configurar dados... ou
+   Arquivo > Carregar outro banco.
+
+Atualizar o programa
+- Instale ou extraia a versao nova por cima da antiga. A pasta de dados (banco, preferencias e
+  planilhas) fica fora da pasta do programa e nao e apagada.
+
+Mais informacoes
+- Ajuda > Ajuda: menus, busca e filtros, importacao, significado das situacoes e divisoes.
+- Ajuda > Sobre: versao e dados do build.

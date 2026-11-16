@@ -505,6 +505,250 @@ namespace {
             QCOMPARE(filterStateSpy.count(), 0);
         }
 
+        void macro_report_covers_the_execution_range_typed_in_the_panel() {
+            struct CapturingReportPort final : ssa::ports::IExecutadasReportPort {
+                mutable std::mutex mutex;
+                mutable std::vector<ssa::domain::SsaPageRequest> requests;
+                std::vector<ssa::domain::SsaExecutadasReportRow>
+                executadasReport(const ssa::domain::SsaPageRequest& request, bool,
+                                 std::stop_token) const override {
+                    const std::scoped_lock lock(mutex);
+                    requests.push_back(request);
+                    return {{"MEG2", "202641", "ANA", 3}};
+                }
+                [[nodiscard]] ssa::domain::AdvancedFilterSpec lastFilters() const {
+                    const std::scoped_lock lock(mutex);
+                    return requests.back().advancedFilters;
+                }
+            };
+            auto port = std::make_shared<CapturingReportPort>();
+            ssa::presentation::filterpanel::FilterPanelState state;
+            ssa::presentation::AdvancedMacroFilterViewModel macro(
+                state.advanced(), state, port, nullptr, [] { return QDate(2026, 7, 31); });
+            const auto run = [&macro] {
+                macro.setSelectedMacro(QStringLiteral("ssas_executadas_setor"));
+                QTRY_VERIFY_WITH_TIMEOUT(!macro.reportLoading(), 1000);
+            };
+            const auto subtitle = [&macro] {
+                return macro.reportChart().value(QStringLiteral("subtitle")).toString();
+            };
+
+            // No range typed: the current month, ISO weeks 27 to 31 of 2026.
+            run();
+            QCOMPARE(port->lastFilters().executionWeekStart, std::optional<int>{202627});
+            QCOMPARE(port->lastFilters().executionWeekEnd, std::optional<int>{202631});
+            QCOMPARE(macro.reportText(), QStringLiteral("Mes atual"));
+            QCOMPARE(subtitle(), QStringLiteral("Mes atual"));
+
+            // M3: the range typed in the panel replaces the month, and the texts name it.
+            QVERIFY(state.advanced().setExecutionWeekStart(QStringLiteral("202640")));
+            QVERIFY(state.advanced().setExecutionWeekEnd(QStringLiteral("202645")));
+            run();
+            QCOMPARE(port->lastFilters().executionWeekStart, std::optional<int>{202640});
+            QCOMPARE(port->lastFilters().executionWeekEnd, std::optional<int>{202645});
+            QCOMPARE(macro.reportText(), QStringLiteral("Execucao 202640-202645"));
+            QCOMPARE(subtitle(), QStringLiteral("Execucao 202640-202645"));
+
+            // An open end stays open, as in the grid.
+            QVERIFY(state.advanced().setExecutionWeekEnd(QString()));
+            run();
+            QCOMPARE(port->lastFilters().executionWeekStart, std::optional<int>{202640});
+            QCOMPARE(port->lastFilters().executionWeekEnd, std::optional<int>{});
+            QCOMPARE(macro.reportText(), QStringLiteral("Execucao desde 202640"));
+        }
+
+        void macro_report_period_buttons_rerun_the_report_without_touching_the_panel() {
+            struct CapturingReportPort final : ssa::ports::IExecutadasReportPort {
+                mutable std::mutex mutex;
+                mutable std::vector<std::pair<ssa::domain::AdvancedFilterSpec, bool>> calls;
+                std::vector<ssa::domain::SsaExecutadasReportRow>
+                executadasReport(const ssa::domain::SsaPageRequest& request, bool byDivision,
+                                 std::stop_token) const override {
+                    const std::scoped_lock lock(mutex);
+                    calls.emplace_back(request.advancedFilters, byDivision);
+                    return {{"MEG2", "202631", "ANA", 3}};
+                }
+                [[nodiscard]] std::pair<ssa::domain::AdvancedFilterSpec, bool> last() const {
+                    const std::scoped_lock lock(mutex);
+                    return calls.back();
+                }
+                [[nodiscard]] std::size_t count() const {
+                    const std::scoped_lock lock(mutex);
+                    return calls.size();
+                }
+            };
+            auto port = std::make_shared<CapturingReportPort>();
+            ssa::presentation::filterpanel::FilterPanelState state;
+            ssa::presentation::AdvancedMacroFilterViewModel macro(
+                state.advanced(), state, port, nullptr, [] { return QDate(2026, 7, 31); });
+            const auto period = [&macro](const QString& key) {
+                macro.showReportPeriod(key);
+                QTRY_VERIFY_WITH_TIMEOUT(!macro.reportLoading(), 1000);
+            };
+            const auto subtitle = [&macro] {
+                return macro.reportChart().value(QStringLiteral("subtitle")).toString();
+            };
+
+            // No report yet: nothing to rerun.
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("showReportPeriod ignored"));
+            macro.showReportPeriod(QStringLiteral("semana"));
+            QCOMPARE(port->count(), std::size_t{0});
+
+            // A panel range is typed; the buttons override it for the report only.
+            QVERIFY(state.advanced().setExecutionWeekStart(QStringLiteral("202640")));
+            QVERIFY(state.advanced().setExecutionWeekEnd(QStringLiteral("202645")));
+            macro.setSelectedMacro(QStringLiteral("ssas_executadas_divisao"));
+            QTRY_VERIFY_WITH_TIMEOUT(!macro.reportLoading(), 1000);
+
+            // 2026-07-31 is in ISO week 31; the same macro (by division) reruns.
+            period(QStringLiteral("semana"));
+            QCOMPARE(port->last().first.executionWeekStart, std::optional<int>{202631});
+            QCOMPARE(port->last().first.executionWeekEnd, std::optional<int>{202631});
+            QVERIFY(port->last().second);
+            QCOMPARE(macro.reportText(), QStringLiteral("Semana 202631"));
+            QCOMPARE(subtitle(), QStringLiteral("Semana 202631"));
+
+            period(QStringLiteral("mes"));
+            QCOMPARE(port->last().first.executionWeekStart, std::optional<int>{202627});
+            QCOMPARE(port->last().first.executionWeekEnd, std::optional<int>{202631});
+            QCOMPARE(macro.reportText(), QStringLiteral("Mes atual"));
+
+            // ISO 2026 starts on a Thursday, so it has 53 weeks.
+            period(QStringLiteral("ano"));
+            QCOMPARE(port->last().first.executionWeekStart, std::optional<int>{202601});
+            QCOMPARE(port->last().first.executionWeekEnd, std::optional<int>{202653});
+            QCOMPARE(macro.reportText(), QStringLiteral("Ano 2026"));
+
+            // The panel keeps its range and the report is not out of date for it.
+            QCOMPARE(state.advanced().executionWeekStart(), QStringLiteral("202640"));
+            QCOMPARE(state.advanced().executionWeekEnd(), QStringLiteral("202645"));
+            macro.checkReportFreshness();
+            QVERIFY(!macro.reportStale());
+
+            // Picking the macro again goes back to the panel range.
+            macro.setSelectedMacro(QStringLiteral("ssas_executadas_setor"));
+            QTRY_VERIFY_WITH_TIMEOUT(!macro.reportLoading(), 1000);
+            QCOMPARE(port->last().first.executionWeekStart, std::optional<int>{202640});
+            QVERIFY(!port->last().second);
+            QCOMPARE(macro.reportText(), QStringLiteral("Execucao 202640-202645"));
+
+            // An unknown period changes nothing.
+            const auto calls = port->count();
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("showReportPeriod ignored"));
+            macro.showReportPeriod(QStringLiteral("dia"));
+            QCOMPARE(port->count(), calls);
+        }
+
+        void macro_current_month_runs_from_its_first_iso_week_to_the_current_week() {
+            // November 2026 starts on a Sunday: ISO week 44 (26/10-01/11) belongs to October and
+            // weeks 47-49 had not happened on 15/11; both used to enter the "Mes atual" report.
+            struct CapturingReportPort final : ssa::ports::IExecutadasReportPort {
+                mutable std::mutex mutex;
+                mutable std::optional<ssa::domain::AdvancedFilterSpec> lastFilters;
+                std::vector<ssa::domain::SsaExecutadasReportRow>
+                executadasReport(const ssa::domain::SsaPageRequest& request, bool,
+                                 std::stop_token) const override {
+                    const std::scoped_lock lock(mutex);
+                    lastFilters = request.advancedFilters;
+                    return {{"MEG2", "202646", "ANA", 3}};
+                }
+                [[nodiscard]] std::pair<std::optional<int>, std::optional<int>> weeks() const {
+                    const std::scoped_lock lock(mutex);
+                    return {lastFilters->executionWeekStart, lastFilters->executionWeekEnd};
+                }
+            };
+            auto port = std::make_shared<CapturingReportPort>();
+            ssa::presentation::filterpanel::FilterPanelState state;
+            QDate today(2026, 11, 15);
+            ssa::presentation::AdvancedMacroFilterViewModel macro(
+                state.advanced(), state, port, nullptr, [&today] { return today; });
+            using Weeks = std::pair<std::optional<int>, std::optional<int>>;
+
+            // Mid month: weeks 45 (02/11-08/11) and 46, the current one.
+            macro.setSelectedMacro(QStringLiteral("ssas_executadas_setor"));
+            QTRY_VERIFY_WITH_TIMEOUT(!macro.reportLoading(), 1000);
+            QCOMPARE(port->weeks(), (Weeks{202645, 202646}));
+            QCOMPARE(macro.reportText(), QStringLiteral("Mes atual"));
+
+            // The "Mes" button of the chart window uses the same period.
+            macro.showReportPeriod(QStringLiteral("mes"));
+            QTRY_VERIFY_WITH_TIMEOUT(!macro.reportLoading(), 1000);
+            QCOMPARE(port->weeks(), (Weeks{202645, 202646}));
+
+            // 01/11 (Sunday) is in week 44, whose Thursday is in October: October up to it.
+            today = QDate(2026, 11, 1);
+            macro.showReportPeriod(QStringLiteral("mes"));
+            QTRY_VERIFY_WITH_TIMEOUT(!macro.reportLoading(), 1000);
+            QCOMPARE(port->weeks(), (Weeks{202640, 202644}));
+
+            // 30/11 (Monday) is in week 49, whose Thursday is 03/12: December, one week so far.
+            today = QDate(2026, 11, 30);
+            macro.showReportPeriod(QStringLiteral("mes"));
+            QTRY_VERIFY_WITH_TIMEOUT(!macro.reportLoading(), 1000);
+            QCOMPARE(port->weeks(), (Weeks{202649, 202649}));
+
+            // A month that starts on a Thursday: 01/10/2026 is the first day of week 40.
+            today = QDate(2026, 10, 1);
+            macro.showReportPeriod(QStringLiteral("mes"));
+            QTRY_VERIFY_WITH_TIMEOUT(!macro.reportLoading(), 1000);
+            QCOMPARE(port->weeks(), (Weeks{202640, 202640}));
+        }
+
+        void macro_report_counts_the_grid_search_and_says_when_the_grid_changed() {
+            struct CapturingReportPort final : ssa::ports::IExecutadasReportPort {
+                mutable std::mutex mutex;
+                mutable std::vector<std::string> searches;
+                std::vector<ssa::domain::SsaExecutadasReportRow>
+                executadasReport(const ssa::domain::SsaPageRequest& request, bool,
+                                 std::stop_token) const override {
+                    const std::scoped_lock lock(mutex);
+                    searches.push_back(request.searchText);
+                    return {{"MEG2", "202641", "ANA", 3}};
+                }
+                [[nodiscard]] std::vector<std::string> seen() const {
+                    const std::scoped_lock lock(mutex);
+                    return searches;
+                }
+            };
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto port = std::make_shared<CapturingReportPort>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository, port);
+            auto commands = std::make_shared<FakeCommands>();
+            ssa::presentation::MainViewModel model(service, commands);
+            auto* browse = model.browse();
+            auto& macro = browse->filters()->macroReport();
+            const auto showSearch = [browse](const QString& text) {
+                browse->search()->setText(text);
+                browse->apply();
+                QTRY_COMPARE_WITH_TIMEOUT(browse->status()->loading(), false, 1000);
+            };
+            const auto runReport = [&macro] {
+                macro.setSelectedMacro(QStringLiteral("ssas_executadas_setor"));
+                QTRY_VERIFY_WITH_TIMEOUT(!macro.reportLoading(), 1000);
+            };
+            showSearch(QStringLiteral("TRAFO"));
+            QTRY_VERIFY_WITH_TIMEOUT(!repository->requests().empty(), 1000);
+
+            // M2: the report counts the search the grid shows, not a draft still being typed.
+            browse->search()->setText(QStringLiteral("RASCUNHO"));
+            runReport();
+            QCOMPARE(port->seen(), std::vector<std::string>{"TRAFO"});
+            QVERIFY(!macro.reportStale());
+            QCOMPARE(macro.reportText(), QStringLiteral("Mes atual"));
+
+            // M8: once the grid shows another search the report says it is out of date.
+            const auto shownRequests = repository->requests().size();
+            showSearch(QStringLiteral("BOMBA"));
+            QTRY_VERIFY_WITH_TIMEOUT(repository->requests().size() > shownRequests, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(macro.reportStale(), 1000);
+            QCOMPARE(macro.reportText(), QStringLiteral("Desatualizado"));
+
+            // Running the macro again counts the new search and is current again.
+            runReport();
+            QCOMPARE(port->seen(), (std::vector<std::string>{"TRAFO", "BOMBA"}));
+            QVERIFY(!macro.reportStale());
+        }
+
         void successful_workflow_invalidates_cached_distinct_values() {
             auto repository = std::make_shared<MutableDistinctRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
@@ -1000,6 +1244,30 @@ namespace {
             QCOMPARE(QString::fromStdString(visibleColumns.at(1)), QString("situacao"));
         }
 
+        void search_term_labels_name_each_term_and_one_term_can_be_removed() {
+            // Owner decision 2026-11-12 (item 18, option b): no automatic comma; the summary
+            // names each term the way the query reads it.
+            ssa::presentation::SearchViewModel search;
+            QSignalSpy applied(&search, &ssa::presentation::SearchViewModel::applyRequested);
+            QSignalSpy cleared(&search, &ssa::presentation::SearchViewModel::textClearRequested);
+            search.setText(QStringLiteral("TRAFO, ^IEE,  !SCA ,=APV, CAIXA\\, FILTRO, !, $3"));
+            QCOMPARE(search.termLabels(),
+                     QStringList({"contem TRAFO", "comeca com IEE", "exclui SCA", "igual a APV",
+                                  "contem CAIXA, FILTRO", "termina com 3"}));
+
+            // Removing the third term keeps the others as typed (escape included) and applies.
+            search.removeTerm(2);
+            QCOMPARE(search.text(), QStringLiteral("TRAFO, ^IEE, =APV, CAIXA\\, FILTRO, $3"));
+            QCOMPARE(applied.size(), 1);
+
+            search.setText(QStringLiteral("!=STE"));
+            QCOMPARE(search.termLabels(), QStringList({"diferente de STE"}));
+            // The last term gone is the same as clearing the search.
+            search.removeTerm(0);
+            QCOMPARE(search.text(), QString());
+            QCOMPARE(cleared.size(), 1);
+        }
+
         void typed_search_applies_itself_after_a_two_second_pause() {
             // Owner decision E1 (2026-11-11): typed text becomes the applied search after a pause,
             // so paging or sorting never runs a search the table does not show.
@@ -1026,6 +1294,91 @@ namespace {
             QCOMPARE(applied.size(), 2);
             QTest::qWait(2500);
             QCOMPARE(applied.size(), 2);
+        }
+
+        // Control list item 17 (owner decisions Q2=A, Q3=A, Q4=A).
+        void cell_filter_equals_replaces_the_column_filter_and_applies_once() {
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::presentation::FilterPanelViewModel filters(service);
+            auto* columns =
+                qobject_cast<ssa::presentation::ColumnFilterViewModel*>(filters.columns());
+            QVERIFY(columns != nullptr);
+            auto* advanced =
+                qobject_cast<ssa::presentation::FilterPanelAdvancedViewModel*>(filters.advanced());
+            QVERIFY(advanced != nullptr);
+            auto* text =
+                qobject_cast<ssa::presentation::AdvancedTextFilterViewModel*>(advanced->text());
+            QVERIFY(text != nullptr);
+            columns->applyFilterFor("descricao_ssa", "bomba");
+            columns->applyFilterFor("situacao", "=STE");
+            text->setTextFilter("solicitante", "=Ana");
+            QSignalSpy applied(&filters, &ssa::presentation::FilterPanelViewModel::applyRequested);
+
+            QVERIFY(columns->filterByCellValue("descricao_ssa", "Bomba, motor", false));
+            QCOMPARE(applied.size(), 1);
+            QCOMPARE(QString::fromStdString(filters.columnFilters().at("descricao_ssa")),
+                     QString(R"(=Bomba\, motor)"));
+            QCOMPARE(QString::fromStdString(filters.columnFilters().at("situacao")),
+                     QString("=STE"));
+
+            // Same value again still applies (the table may show another query by then).
+            QVERIFY(columns->filterByCellValue("descricao_ssa", "Bomba, motor", false));
+            QCOMPARE(QString::fromStdString(filters.columnFilters().at("descricao_ssa")),
+                     QString(R"(=Bomba\, motor)"));
+
+            // The advanced text filter of the same column gives way, like any column filter.
+            QVERIFY(columns->filterByCellValue("solicitante", "Bia", false));
+            QCOMPARE(text->textFilter("solicitante"), QString(""));
+            QCOMPARE(QString::fromStdString(filters.columnFilters().at("solicitante")),
+                     QString("=Bia"));
+        }
+
+        void cell_filter_different_appends_to_the_column_filter() {
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::presentation::FilterPanelViewModel filters(service);
+            auto* columns =
+                qobject_cast<ssa::presentation::ColumnFilterViewModel*>(filters.columns());
+            QVERIFY(columns != nullptr);
+            QSignalSpy applied(&filters, &ssa::presentation::FilterPanelViewModel::applyRequested);
+
+            QVERIFY(columns->filterByCellValue("solicitante", "LEIVA, ANA", true));
+            QVERIFY(columns->filterByCellValue("solicitante", "Bia", true));
+            QCOMPARE(applied.size(), 2);
+            QCOMPARE(QString::fromStdString(filters.columnFilters().at("solicitante")),
+                     QString(R"(!=LEIVA\, ANA, !=Bia)"));
+
+            // A value with a comma already in the list is found and not added twice.
+            QVERIFY(!columns->filterByCellValue("solicitante", "LEIVA, ANA", true));
+            QCOMPARE(applied.size(), 2);
+            QCOMPARE(QString::fromStdString(filters.columnFilters().at("solicitante")),
+                     QString(R"(!=LEIVA\, ANA, !=Bia)"));
+        }
+
+        void cell_filter_rejects_empty_value_and_derived_count_column() {
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::presentation::FilterPanelViewModel filters(service);
+            auto* columns =
+                qobject_cast<ssa::presentation::ColumnFilterViewModel*>(filters.columns());
+            QVERIFY(columns != nullptr);
+            columns->applyFilterFor("situacao", "=STE");
+            QSignalSpy applied(&filters, &ssa::presentation::FilterPanelViewModel::applyRequested);
+
+            QVERIFY(columns->canFilterByCell("situacao"));
+            QVERIFY(columns->canFilterByCell("data_cadastro"));
+            for (const auto* key : {"qtd_derivadas", "id", "", "no_such_column"}) {
+                QVERIFY2(!columns->canFilterByCell(key), key);
+                QVERIFY2(!columns->filterByCellValue(key, "3", false), key);
+            }
+            // An empty cell never clears the filter the column already has.
+            QVERIFY(!columns->filterByCellValue("situacao", "", false));
+            QVERIFY(!columns->filterByCellValue("situacao", "   ", true));
+            QCOMPARE(applied.size(), 0);
+            QCOMPARE(filters.columnFilters().size(), std::size_t{1});
+            QCOMPARE(QString::fromStdString(filters.columnFilters().at("situacao")),
+                     QString("=STE"));
         }
     };
 

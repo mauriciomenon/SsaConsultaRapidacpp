@@ -4,9 +4,12 @@
 #include "domain/SsaTypes.h"
 
 #include <QAbstractListModel>
+#include <QString>
+#include <QStringList>
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -14,6 +17,9 @@ namespace ssa::presentation {
 
     class DetailsFieldsModel final : public QAbstractListModel {
         Q_OBJECT
+        // Keys in display order; a field outside the list comes after them, in record order.
+        Q_PROPERTY(
+            QStringList fieldOrder READ fieldOrder WRITE setFieldOrder NOTIFY fieldOrderChanged)
 
       public:
         enum Role : std::uint16_t { LabelRole = Qt::UserRole + 1, ValueRole, KeyRole };
@@ -24,8 +30,14 @@ namespace ssa::presentation {
         [[nodiscard]] QVariant data(const QModelIndex& index, int role) const override;
         [[nodiscard]] QHash<int, QByteArray> roleNames() const override;
 
+        [[nodiscard]] static QString labelFor(std::string_view key);
+        [[nodiscard]] QStringList fieldOrder() const;
+        void setFieldOrder(const QStringList& order);
         void setRecord(const domain::SsaRecord& record);
         void clear();
+
+      signals:
+        void fieldOrderChanged();
 
       private:
         struct FieldEntry {
@@ -34,11 +46,15 @@ namespace ssa::presentation {
         };
         using RecordFields = std::vector<domain::SsaRecord::FieldView>;
 
-        [[nodiscard]] static RecordFields orderedNonEmptyFields(const RecordFields& recordFields);
+        [[nodiscard]] RecordFields orderedNonEmptyFields(const RecordFields& recordFields) const;
         [[nodiscard]] static std::vector<FieldEntry> buildEntries(const RecordFields& recordFields);
         [[nodiscard]] bool hasSameSchema(const RecordFields& recordFields) const;
         void updateValues(const RecordFields& recordFields);
+        void showRecord();
 
+        std::vector<std::string> fieldOrder_ = domain::ColumnCatalog::defaultDetailsFieldKeys();
+        // Kept so a new field order can be applied to the record on screen.
+        domain::SsaRecord record_;
         std::vector<FieldEntry> fields_;
         std::unordered_map<std::string, domain::ColumnDef> columnsByKey_;
     };

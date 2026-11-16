@@ -8,6 +8,9 @@ Rectangle {
     id: root
     required property var filterViewModel
     required property var advanced
+    required property var hiddenCards
+    readonly property alias cardChoices: textFilterGrid.cardChoices
+    readonly property alias shownKeys: textFilterGrid.shownKeys
     signal applyRequested
 
     color: Theme.panel
@@ -34,6 +37,7 @@ Rectangle {
             filterViewModel: root.filterViewModel
             textFilters: root.advanced.text
             advanced: root.advanced
+            hiddenCards: root.hiddenCards
             onApplyRequested: root.applyRequested()
         }
     }

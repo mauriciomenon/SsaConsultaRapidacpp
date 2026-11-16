@@ -26,6 +26,10 @@ FilterCard {
 
     readonly property string reprogrammingColumnKey: "num_reprogramacoes"
     readonly property string allWithReprogLabel: "Todas com Reprog."
+    // Card id (ColumnCatalog::advancedFilterCardKeys) and title, as the card selector lists it.
+    readonly property string key: "reprogramming"
+    readonly property string label: "Reprogramacoes"
+    readonly property bool filterActive: root.derivation.onlyReprogrammed || root.derivation.reprogrammingValues.length > 0
     property var reprogrammingValueOptions: []
     property bool reprogrammingValueOptionsLoading: false
     property string reprogrammingValueOptionsError: ""
@@ -78,7 +82,7 @@ FilterCard {
 
             Label {
                 Layout.fillWidth: true
-                text: "Reprogramacoes"
+                text: root.label
                 color: Theme.text
                 font.pixelSize: Theme.fontSizeBody
                 elide: Text.ElideRight

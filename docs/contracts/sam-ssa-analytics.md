@@ -978,6 +978,32 @@ not automatically a defect. QML clears selections that do not apply to the chose
 The remaining gap is an integration test proving behavior for a deliberately mismatched direct
 request.
 
+### 9.6 Current state filter (added 2026-11-12, control list item 8)
+
+`AnalyticsRequest.states` (custom analysis field "Situacao atual", codes separated by comma, space
+or semicolon) restricts an event metric (Registered, Executed, Issued) to SSAs whose `situacao` is
+one of the codes today, compared without case and trimmed. The period keeps the meaning of the
+metric: Registered plus ADM counts the SSAs registered in the period that are in ADM now, per
+division, sector or person, for the chosen areas. The database keeps only the current state, so
+there is no state history. Stock metrics (SPG, APG, APL, Pending, Pending deadline, Partial
+attention) refuse the filter: their weekly snapshots do not store the state. The dimension lists
+are not narrowed by the state. An empty filter changes nothing.
+
+### 9.7 Pending deadline classes (added 2026-11-12, owner decision)
+
+The deadline offset of a stock point is `data_limite - observed date` in days (before: from
+`prazo_limite`, which the import never fills, so the offset was always NULL). Classes, in order
+(`domain::classifyDeadline` and the SQL in `ActivityAnalyticsSqlBuilder` follow the same rule):
+1. state "Fora de Prazo" or "Exceed Time": overdue;
+2. state "Nao Se Aplica", "Nao Aplica" or "Nao Aplica" with the accented A: not applicable;
+3. with an offset: below 0 overdue, up to the warning window "warning", above it on time (the
+   date wins over a stale "Dentro do Prazo");
+4. without an offset: "Dentro do Prazo" or "In Time" is `on_time_status` ("No prazo (sem data)"),
+   a best effort shown as its own series only when it has SSAs; any other state is not applicable
+   or unknown.
+States compare trimmed and without ASCII case. The canonical fingerprint reads `data_limite`
+(version v3), so the current week is captured again; past weekly points keep their stored offset.
+
 ## 10. Current activity analytics behavior
 
 ### 10.1 Metrics and cards

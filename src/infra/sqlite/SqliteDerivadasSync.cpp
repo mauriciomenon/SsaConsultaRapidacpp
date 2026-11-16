@@ -130,7 +130,8 @@ namespace ssa::infra::sqlite {
         bool materializationUnchanged(sqlite3* db,
                                       const std::vector<derivation::SourceEdge>& sources,
                                       const std::set<std::string>& managed,
-                                      const std::atomic_bool* busy) {
+                                      const std::atomic_bool* busy,
+                                      const std::stop_token& stopToken) {
             SqliteStatement latest(db,
                                    "SELECT status, graph_fingerprint FROM ssa_derivada_sync_run "
                                    "ORDER BY sync_run_id DESC LIMIT 1",
@@ -170,7 +171,9 @@ namespace ssa::infra::sqlite {
                 lastFingerprint != fingerprint) {
                 return false;
             }
-            const auto closure = derivation::buildClosure(matrix);
+            // P68: this check runs on every import; it must stop on cancel like the sync.
+            const auto closure =
+                derivation::buildClosure(matrix, derivation::kClosureDepthCap, stopToken);
             return readStoredClosure(db, busy) == closure.rows &&
                    readStoredSummary(db, busy) == derivation::buildSummary(matrix, closure);
         }
@@ -418,7 +421,8 @@ namespace ssa::infra::sqlite {
             managed.emplace(derivation::kSourceSheet);
         }
         DerivadasSyncReport report{false, dbEdges, input.sheetEdges.size(), 0};
-        if (syncTablesExist(db, busy) && materializationUnchanged(db, sources, managed, busy)) {
+        if (syncTablesExist(db, busy) &&
+            materializationUnchanged(db, sources, managed, busy, stopToken)) {
             report.unchanged = true;
             return report;
         }

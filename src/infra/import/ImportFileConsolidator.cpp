@@ -389,33 +389,6 @@ namespace ssa::infra::importing {
             return DirectoryEntryState::Error;
         }
 
-        // shortcut: POSIX cannot unlink by descriptor, so the "device:inode" check right before
-        // unlinkat narrows the P63 window without closing it; Windows deletes by handle.
-        bool removeAnchored(const DirectoryHandle& sourceDirectory,
-                            const std::filesystem::path& source,
-                            const std::string_view expectedFile, std::error_code& error) {
-            if (!expectedFile.empty()) {
-                struct stat status{};
-                if (fstatat(sourceDirectory.native(), source.filename().c_str(), &status,
-                            AT_SYMLINK_NOFOLLOW) != 0) {
-                    error = {errno, std::generic_category()};
-                    return false;
-                }
-                if (std::to_string(static_cast<std::uintmax_t>(status.st_dev)) + ':' +
-                        std::to_string(static_cast<std::uintmax_t>(status.st_ino)) !=
-                    expectedFile) {
-                    error = std::make_error_code(std::errc::operation_not_permitted);
-                    return false;
-                }
-            }
-            if (unlinkat(sourceDirectory.native(), source.filename().c_str(), 0) == 0) {
-                error.clear();
-                return true;
-            }
-            error = {errno, std::generic_category()};
-            return false;
-        }
-
         bool renameNoReplace(const DirectoryHandle& sourceDirectory,
                              const DirectoryHandle& destinationDirectory,
                              const std::filesystem::path& source,
@@ -436,6 +409,48 @@ namespace ssa::infra::importing {
                 return true;
             }
             error = {errno, std::generic_category()};
+            return false;
+        }
+
+        // P63: POSIX cannot unlink by descriptor, so the entry is first renamed aside (atomic) and
+        // the renamed file is checked; a workbook swapped in at the path is renamed back, never
+        // unlinked. Windows checks and deletes on one handle.
+        bool removeAnchored(const DirectoryHandle& sourceDirectory,
+                            const std::filesystem::path& source,
+                            const std::string_view expectedFile, std::error_code& error) {
+            const auto unlinkName = [&](const std::filesystem::path& name) {
+                if (unlinkat(sourceDirectory.native(), name.c_str(), 0) == 0) {
+                    error.clear();
+                    return true;
+                }
+                error = {errno, std::generic_category()};
+                return false;
+            };
+            if (expectedFile.empty()) {
+                return unlinkName(source.filename());
+            }
+            const std::filesystem::path aside =
+                "." + source.filename().string() + ".ssa-removing-" + std::to_string(getpid());
+            if (!renameNoReplace(sourceDirectory, sourceDirectory, source, aside, error)) {
+                return false;
+            }
+            struct stat status{};
+            if (fstatat(sourceDirectory.native(), aside.c_str(), &status, AT_SYMLINK_NOFOLLOW) !=
+                0) {
+                error = {errno, std::generic_category()};
+            } else if (std::to_string(static_cast<std::uintmax_t>(status.st_dev)) + ':' +
+                           std::to_string(static_cast<std::uintmax_t>(status.st_ino)) !=
+                       expectedFile) {
+                error = std::make_error_code(std::errc::operation_not_permitted);
+            } else if (unlinkName(aside)) {
+                return true;
+            }
+            std::error_code restoreError;
+            if (!renameNoReplace(sourceDirectory, sourceDirectory, aside, source, restoreError)) {
+                qWarning().noquote() << "Arquivo mantido com nome provisorio:"
+                                     << qt::toQString(source.parent_path() / aside) << "("
+                                     << QString::fromStdString(restoreError.message()) << ")";
+            }
             return false;
         }
 #endif

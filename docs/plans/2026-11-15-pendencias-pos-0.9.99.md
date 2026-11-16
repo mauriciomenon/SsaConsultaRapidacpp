@@ -1,0 +1,85 @@
+# Pendencias depois da 0.9.99 (2026-11-15)
+
+Lista unica do que ficou fora do release 0.9.99. Fontes: `RECOVERY_BACKLOG.md` (tabela "Plano
+ativo"), `docs/plans/2026-11-04-control-list.md` (secoes B e D) e o handoff. Nenhuma fonte foi
+apagada; esta lista so junta o que esta aberto nelas.
+
+Aviso: as listas estavam defasadas. Em 2026-11-15, de 8 itens marcados ABERTO, 5 ja estavam
+corrigidos (rollback do pacote, R2/P64, R10/P65, R1/P67, R3/P66), e P54 e P76 tambem. Antes de
+trabalhar num item, conferir no codigo e no `git log -S` se ele ainda existe.
+
+Legenda: (V) conferido no codigo em 2026-11-15; (C) o `CHANGELOG.md` cita a correcao, conferir;
+sem marca = como esta na fonte, nao reconferido.
+
+## 1. Feito em 2026-11-15 (para referencia)
+
+- P76 rollback do pacote (`ff3f985` + Pester novo `5eb18cd`); P63/R12 POSIX (`b6b9a0b`); P68
+  R13/R14 (`9bd8895`); P69 R18 (`a28939a`); mes atual das macros (`ac42ac9`).
+- Registros corrigidos: R1/P67, R2/P64, R3/P66, R10/P65, P54 (o `rev` ja esta na `master`).
+
+## 2. Depende do dono (decisao, descricao ou tela)
+
+- Conferencia em tela real do que entrou na `dev` desde 2026-11-11 (janela de detalhes com
+  abas, Preferencias em abas, macros e grafico com Semana/Mes/Ano, botao direito "Filtrar igual a").
+- Pedidos da lista D sem descricao: 2 e 13 (comparar SSAs e multijanelas no lugar dos
+  filtros), 3 (painel de status), 16 (tamanho de fonte por conjunto).
+- Pedido 9 = P50 (etiqueta de pessoa pelo login SOM), P51 (series zeradas na analise
+  customizada), P52 (regressoes de analises; janela externa do grafico).
+- Macros: P57 (contagem visivel de STE/SES sem semana executada); P75 (faixa do painel ainda
+  aceita semana futura; o "Mes atual" ja nao aceita desde `ac42ac9`); periodo "Ano" vai ate a
+  semana 52/53 mesmo com o ano em curso (sem efeito nos numeros: semana futura nao tem dado;
+  mudar exige alterar a assercao `PresentationFilterSmokeTest.cpp:619`).
+- Decisoes herdadas: P62 (D1, D2, D3, D4, D6, D7, H13), P82 (F2 e demais itens B), P70 (R6 veto
+  de workbook e R17 prioridade de data, paridade com o Python), P24 (importar "SSAs Legadas").
+- Produto maior: P78 (gates D-02 a D-16 do plano SAM), P53 (calendario SOM 2026/2027), P58
+  (copia parcial do banco durante importacao longa, sem especificacao), P103 (valores de origem
+  por versao de linha), P59/P84 (velocidade da importacao: 26 min para 2.076 planilhas).
+- Release publico: tag e pacotes macOS e Arch (P5, P11, P30) no Mac do dono.
+- Politica de log (cubic "dados sensiveis em log"); catalogo AIP/ASI x ALE/ASL (C-06).
+
+## 3. Codigo sem decisao pendente (risco medio ou baixo)
+
+- Importacao e banco: P71 (R11 igualdade Unicode, R15 `.db` e `.sqlite` com o mesmo sidecar,
+  R16 avisos pelo nome do arquivo, qodo 7 e 9); P72 (derivadas e SQLite); F3 (tabela sem
+  `derivada_de` gera SQL invalido); F4 (commit unico x busy_timeout, medir); F5-F8; P18 (WAL do
+  analytics); P20 (desempate de linhas equivalentes); P19 (aviso de SSA reaberta antes de
+  rollback); P100 (memoria do import de 250 mil linhas); P21 (controle antigo do writer).
+- Derivadas: cubic `SqliteDerivadasSync.h:38/43` (checagem so por contagem; o "0 derivacoes
+  ativas" ja saiu (C)); cubic `DerivationGraph.h:93` (prioridade por par).
+- App: P74 (defeitos da reverificacao, um a um); P89 (achados de analises §10.3); P13 (L6, L7,
+  linhas grossas); P28 (CLI sempre por LIKE); P29 (tamanho do indice de busca); cubic
+  `DetailsViewModel.cpp:456` (C: "recarregar a SSA ... devolve a navegacao de relacoes");
+  Copilot `AppSpinBox.qml:19`; cubic `SsaTable.qml:409`; cubic `AppComboBox.qml:148` e
+  `SearchAndPager.qml:186`; R7/R8/D4 (C: "Copiar e Exportar ... ja ficam ativos"); corte no
+  topo dos rotulos dos filtros avancados (nao reproduzido).
+- Limpeza: P36 (14 handlers com catch quase iguais); cubic `tools/mem_stress.cpp:219` e
+  `app/cli/main.cpp:19`.
+- Em andamento: P96 (erros na entrada do banco), P114 (escaneamento profundo de 2026-11-10).
+- Sem teste proprio (2026-11-15): stop token da verificacao "sem mudanca" das derivadas (P68) e a
+  corrida real do P63 no POSIX (so a volta do nome foi provada por sabotagem).
+
+## 4. Testes
+
+- P81 e cubic: testes que faltam (`BrowseQueryState`, `BrowseRequestCoordinator`,
+  `SqliteMaintenancePort`, `SqlPredicateBuilder`, `SqliteDatabaseBackup`,
+  `SqliteDatabaseValidator`, `AnalyticsWindow`, tooltips).
+- Lentidao e instabilidade: P32 e P44 (QML lento), P22 (QML encerra sem saida no CI Windows),
+  P98 (suite sob CPU saturada), P33 (SAM com 8 nucleos ocupados).
+- P39 (erro do FTS depois do stop), P25 (profiling do prefetch), P12 (paridade Python x C++ no
+  CI), P113 (contraste AA em tela).
+
+## 5. Documentacao
+
+- P77 (contratos atras das fatias 4-5), P90 (remotes em `ROUND_STATUS.md`), P91 (todos `pending`
+  no plano de rotulos ja feitos), P92 (notas de versao ausentes 0.9.13 a 0.9.20), P93 (paridade
+  de 2026-07-12 desatualizada), P94 (`docs/local/architecture/codebase-deep-dive.md`).
+
+## 6. Externo (outro host ou servico)
+
+- P23 (share UNC/SMB), P26 (pipeline GitLab aceito), P27 (DPI real e HiDPI), P37 (janela de
+  importacao em multi-monitor e macOS/Linux/arm), P30 (FTS5 nos pacotes Debian e macOS nativos),
+  P80 (token do `gh`), P112 (paginacao SAM acima de 200 SSAs: bloqueado), P38 (scanners no
+  Windows), CI de terceiros vermelho (Codacy, DeepSource, Devin Review, Flawfinder), triagem das
+  75 observacoes do CodeQL local.
+- Nao lidos nesta lista: `~\gitlab\ssa_consulta_rapida_pyqt6\.clawness\pendencias.md` (Python)
+  e o handoff do clone antigo `~\git\SSA_Consulta_Rapida_Cpp`.

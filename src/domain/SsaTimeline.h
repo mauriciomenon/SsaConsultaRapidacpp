@@ -48,4 +48,18 @@ namespace ssa::domain {
     // "dd/MM/yyyy HH:mm:ss" or "yyyy-MM-dd HH:mm:ss" to "yyyy-MM-ddTHH:mm:ss"; empty if neither.
     [[nodiscard]] std::string timelineSortKey(const std::string& text);
 
+    // One change of situation: from a band to the next one, each at the first snapshot that
+    // showed it. seconds is the time between those snapshots (-1 when a time is unreadable).
+    struct SsaSituationTransition {
+        std::string fromSituacao;
+        std::string fromSeen;
+        std::string toSituacao;
+        std::string toSeen;
+        long long seconds = -1;
+    };
+
+    // Consecutive situation bands of a timeline (events ignored), oldest first.
+    [[nodiscard]] std::vector<SsaSituationTransition>
+    situationTransitions(const std::vector<SsaTimelineEntry>& timeline);
+
 } // namespace ssa::domain

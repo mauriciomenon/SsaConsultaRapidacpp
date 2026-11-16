@@ -12,7 +12,11 @@ ApplicationWindow {
     id: root
     objectName: DesktopSmokeObjectNames.detailsWindow
     property var detailsViewModel: null
+    // A timeline of this window (Linha do tempo and Transicoes tabs); null hides both tabs.
+    property var timelineViewModel: null
     property string graphStatusMessage: ""
+    // Field keys in display order (user preference); null keeps the model default.
+    property var fieldOrder: null
     signal copyTextRequested(string text)
     title: detailsViewModel && detailsViewModel.selectedSsaNumber.length > 0 ? "Detalhes da SSA " + detailsViewModel.selectedSsaNumber : "Detalhes da SSA"
     width: Theme.clampedWindowDimension(Screen.desktopAvailableWidth, Theme.detailsWindowPreferredWidth, Theme.detailsWindowMinWidth)
@@ -26,6 +30,14 @@ ApplicationWindow {
     palette.toolTipBase: Theme.panelRaised
     palette.toolTipText: Theme.text
     onClosing: root.destroy()
+
+    Binding {
+        target: root.detailsViewModel ? root.detailsViewModel.fields : null
+        property: "fieldOrder"
+        value: root.fieldOrder
+        when: root.detailsViewModel !== null && root.fieldOrder !== null
+        restoreMode: Binding.RestoreNone
+    }
 
     function currentSsaNumber() {
         return root.detailsViewModel ? root.detailsViewModel.selectedSsaNumber : "";
@@ -132,6 +144,7 @@ ApplicationWindow {
                 }
             }
 
+            // SSA information: fields, timeline and transitions as tabs under the diagram.
             Rectangle {
                 SplitView.fillHeight: true
                 SplitView.minimumHeight: 180
@@ -140,73 +153,127 @@ ApplicationWindow {
                 radius: Theme.radius
                 clip: true
 
-                ListView {
-                    id: detailsList
+                ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: 10
-                    clip: true
-                    interactive: true
-                    model: root.detailsViewModel ? root.detailsViewModel.fields : null
-                    spacing: 0
-                    boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: ScrollBar {}
+                    anchors.margins: 6
+                    spacing: 4
 
-                    delegate: Column {
-                        id: fieldDelegate
-                        required property string label
-                        required property var value
-                        property string rowValue: value === undefined || value === null ? "" : String(value)
+                    TabBar {
+                        id: windowTabs
+                        objectName: "detailsWindowTabs"
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Theme.controlHeight
+                        visible: root.timelineViewModel !== null
 
-                        width: detailsList.width
-                        spacing: 2
-
-                        RowLayout {
-                            width: parent.width
-                            spacing: Theme.gap
-
-                            Label {
-                                Layout.preferredWidth: Theme.detailsLabelWidth
-                                font.pixelSize: Theme.fontSizeLabel
-                                font.bold: false
-                                text: fieldDelegate.label + ":"
-                                color: Theme.text
-                                elide: Text.ElideRight
-                            }
-
-                            TextEdit {
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: Math.max(18, contentHeight)
-                                text: fieldDelegate.rowValue
-                                textFormat: TextEdit.PlainText
-                                color: Theme.text
-                                readOnly: true
-                                selectByMouse: true
-                                selectedTextColor: Theme.accentText
-                                selectionColor: Theme.accent
-                                wrapMode: TextEdit.Wrap
-                                font.pixelSize: Theme.fontSizeLabel
-                                font.bold: false
-                            }
+                        FilterTabButton {
+                            text: "Detalhes"
                         }
-
-                        Rectangle {
-                            width: parent.width
-                            height: 1
-                            color: Theme.border
-                            opacity: 0.8
+                        FilterTabButton {
+                            objectName: "detailsWindowTimelineTab"
+                            text: "Linha do tempo"
+                        }
+                        FilterTabButton {
+                            objectName: "detailsWindowTransitionsTab"
+                            text: "Transicoes"
                         }
                     }
-                }
 
-                Label {
-                    anchors.fill: parent
-                    anchors.margins: 10
-                    visible: root.detailsViewModel && root.detailsViewModel.fieldCount === 0
-                    text: "Selecione uma linha da tabela para ver os detalhes"
-                    color: Theme.mutedText
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                    wrapMode: Text.Wrap
+                    StackLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        currentIndex: windowTabs.currentIndex
+
+                        Item {
+                            ListView {
+                                id: detailsList
+                                anchors.fill: parent
+                                anchors.margins: 4
+                                clip: true
+                                interactive: true
+                                model: root.detailsViewModel ? root.detailsViewModel.fields : null
+                                spacing: 0
+                                boundsBehavior: Flickable.StopAtBounds
+                                ScrollBar.vertical: ScrollBar {}
+
+                                delegate: Column {
+                                    id: fieldDelegate
+                                    required property string label
+                                    required property var value
+                                    property string rowValue: value === undefined || value === null ? "" : String(value)
+
+                                    width: detailsList.width
+                                    spacing: 2
+
+                                    RowLayout {
+                                        width: parent.width
+                                        spacing: Theme.gap
+
+                                        Label {
+                                            Layout.preferredWidth: Theme.detailsLabelWidth
+                                            font.pixelSize: Theme.fontSizeLabel
+                                            font.bold: false
+                                            text: fieldDelegate.label + ":"
+                                            color: Theme.text
+                                            elide: Text.ElideRight
+                                        }
+
+                                        TextEdit {
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: Math.max(18, contentHeight)
+                                            text: fieldDelegate.rowValue
+                                            textFormat: TextEdit.PlainText
+                                            color: Theme.text
+                                            readOnly: true
+                                            selectByMouse: true
+                                            selectedTextColor: Theme.accentText
+                                            selectionColor: Theme.accent
+                                            wrapMode: TextEdit.Wrap
+                                            font.pixelSize: Theme.fontSizeLabel
+                                            font.bold: false
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        width: parent.width
+                                        height: 1
+                                        color: Theme.border
+                                        opacity: 0.8
+                                    }
+                                }
+                            }
+
+                            Label {
+                                anchors.fill: parent
+                                anchors.margins: 10
+                                visible: root.detailsViewModel && root.detailsViewModel.fieldCount === 0
+                                text: "Selecione uma linha da tabela para ver os detalhes"
+                                color: Theme.mutedText
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                wrapMode: Text.Wrap
+                            }
+                        }
+
+                        // One load serves both tabs: the timeline view loads while either is shown.
+                        Loader {
+                            active: root.timelineViewModel !== null
+                            sourceComponent: SsaTimelineView {
+                                objectName: "detailsWindowTimeline"
+                                viewModel: root.timelineViewModel
+                                ssaNumber: root.currentSsaNumber()
+                                shown: windowTabs.currentIndex > 0
+                            }
+                        }
+
+                        Loader {
+                            active: root.timelineViewModel !== null
+                            sourceComponent: SsaTransitionsDiagram {
+                                objectName: "detailsWindowTransitions"
+                                viewModel: root.timelineViewModel
+                                onCopyTextRequested: text => root.copyTextRequested(text)
+                            }
+                        }
+                    }
                 }
             }
         }

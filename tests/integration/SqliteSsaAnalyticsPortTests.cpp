@@ -52,7 +52,7 @@ namespace {
                     "numero_ssa TEXT, situacao TEXT, setor_emissor TEXT, setor_executor TEXT, "
                     "semana_cadastro INTEGER, semana_programada INTEGER, semana_executada INTEGER, "
                     "solicitante TEXT, responsavel_programacao TEXT, responsavel_execucao TEXT, "
-                    "prazo_limite TEXT, status_execucao_prazo TEXT)");
+                    "data_limite TEXT, status_execucao_prazo TEXT)");
             execute(db, "INSERT INTO ssa_table VALUES"
                         "('001','SPG','EEE-OPS','AAA-MECH',202552,202553,202601,'Req A','Plan A',"
                         "'Exec A','2026-02-02','Dentro do Prazo'),"
@@ -220,6 +220,59 @@ TEST_CASE("analytics sqlite port uses emitter dimensions for issued events") {
     CHECK(fff->count == 2);
 }
 
+// Control list item 8: number of SSAs per division in a state, for one or more areas.
+TEST_CASE("analytics sqlite port counts SSAs per division in the chosen current states") {
+    AnalyticsFixture fixture;
+    fixture.executeSql(
+        "INSERT INTO ssa_table VALUES"
+        "('030','ADM','EEE-OPS','IEE1',202602,NULL,NULL,'Req A','Plan A','Exec A',NULL,"
+        "'Nao Se Aplica'),"
+        "('031',' adm ','EEE-OPS','IEE3',202603,NULL,NULL,'Req B','Plan B','Exec B',NULL,"
+        "'Nao Se Aplica'),"
+        "('032','AAD','EEE-OPS','MEL2',202603,NULL,NULL,'Req C','Plan C','Exec C',NULL,"
+        "'Nao Se Aplica'),"
+        "('033','SEE','EEE-OPS','MEL2',202603,NULL,NULL,'Req D','Plan D','Exec D',NULL,"
+        "'Nao Se Aplica'),"
+        "('034','ADM','EEE-OPS','MEL1',202604,NULL,NULL,'Req E','Plan E','Exec E',NULL,"
+        "'Nao Se Aplica'),"
+        "('035','ADM','EEE-OPS','IEE1',202540,NULL,NULL,'Req F','Plan F','Exec F',NULL,"
+        "'Nao Se Aplica')");
+    const ssa::infra::sqlite::SqliteSsaAnalyticsPort port(fixture.dbPath());
+    const auto countOf = [](const AnalyticsSeriesResult& result, const std::string& division) {
+        return std::accumulate(
+            result.points.begin(), result.points.end(), std::int64_t{0},
+            [&division](const std::int64_t sum, const ssa::domain::AnalyticsPoint& point) {
+                return sum + (point.division == division ? point.count : std::int64_t{0});
+            });
+    };
+    auto request = requestFor(AnalyticsMetric::Registered);
+
+    // One state, every area: 035 was registered before the period, 005 is the fixture ADM.
+    request.states = {"adm"};
+    const auto everyArea = port.series(request);
+    CHECK(countOf(everyArea, "SMIN") == 2);
+    CHECK(countOf(everyArea, "SMME") == 1);
+    CHECK(countOf(everyArea, "BBB") == 1);
+    CHECK(total(everyArea) == 4);
+
+    // Two states, two chosen areas.
+    request.states = {"ADM", "AAD"};
+    request.divisions = {"SMIN", "SMME"};
+    const auto chosenAreas = port.series(request);
+    CHECK(countOf(chosenAreas, "SMIN") == 2);
+    CHECK(countOf(chosenAreas, "SMME") == 2);
+    CHECK(total(chosenAreas) == 4);
+
+    // Without the state the same areas count every registered SSA.
+    request.states.clear();
+    CHECK(total(port.series(request)) == 5);
+
+    // A stock snapshot does not keep the state: the request is refused, never ignored.
+    auto stock = requestFor(AnalyticsMetric::Pending);
+    stock.states = {"ADM"};
+    CHECK_THROWS_AS(port.series(stock), std::invalid_argument);
+}
+
 TEST_CASE("analytics sqlite port keeps named divisions where their prefixes sorted") {
     AnalyticsFixture fixture;
     fixture.executeSql(
@@ -314,6 +367,36 @@ TEST_CASE("analytics sqlite port classifies deadline quality explicitly") {
     CHECK(countFor(DeadlineClass::Overdue) == 1);
     CHECK(countFor(DeadlineClass::NotApplicableOrUnknown) == 1);
     CHECK(result.excludedForDataQuality == 1);
+}
+
+TEST_CASE("analytics sqlite port reads deadline state text when the SSA has no deadline date") {
+    // Owner 2026-11-12: without data_limite the SAM text is a best effort, in its own class.
+    AnalyticsFixture fixture;
+    fixture.executeSql("UPDATE ssa_table SET data_limite=NULL, status_execucao_prazo='In Time' "
+                       "WHERE numero_ssa='001';"
+                       "UPDATE ssa_table SET data_limite=NULL, status_execucao_prazo='Exceed Time' "
+                       "WHERE numero_ssa='002';"
+                       "UPDATE ssa_table SET status_execucao_prazo='N' || char(227) || 'o Aplica' "
+                       "WHERE numero_ssa='005';");
+    fixture.capture(202605, "2026-01-29", "r1");
+    const ssa::infra::sqlite::SqliteSsaAnalyticsPort port(fixture.dbPath());
+    auto request = requestFor(AnalyticsMetric::PendingDeadline);
+    request.period = {{2026, 5}, {2026, 5}};
+
+    const auto result = port.series(request);
+
+    const auto countFor = [&result](const DeadlineClass value) {
+        return std::accumulate(
+            result.points.begin(), result.points.end(), std::int64_t{0},
+            [value](const std::int64_t sum, const ssa::domain::AnalyticsPoint& point) {
+                return sum + (point.deadlineClass == value ? point.count : 0);
+            });
+    };
+    CHECK(countFor(DeadlineClass::OnTimeByStatus) == 1);
+    CHECK(countFor(DeadlineClass::OnTime) == 0);
+    CHECK(countFor(DeadlineClass::Overdue) == 1);
+    CHECK(countFor(DeadlineClass::NotApplicableOrUnknown) == 2);
+    CHECK(result.excludedForDataQuality == 2);
 }
 
 TEST_CASE("analytics sqlite port excludes an invalid ISO week 53 event") {

@@ -3,6 +3,7 @@
 
 #include "application/ActivityAnalyticsService.h"
 #include "application/SsaWorkflowService.h"
+#include "domain/ColumnCatalog.h"
 #include "domain/SsaTypes.h"
 #include "ports/IActivityAnalyticsPort.h"
 #include "presentation/AdvancedDerivationFilterViewModel.h"
@@ -275,10 +276,61 @@ namespace {
         mutable std::stop_token token_;
     };
 
+    // One parent plus childCount children of the target "T".
+    QVariantList derivadasRelations(const int childCount) {
+        QVariantList relations{QVariantMap{{QStringLiteral("ssa"), QStringLiteral("P")},
+                                           {QStringLiteral("role"), QStringLiteral("parent")}}};
+        for (int index = 0; index < childCount; ++index) {
+            relations.push_back(
+                QVariantMap{{QStringLiteral("ssa"), QStringLiteral("C%1").arg(index)},
+                            {QStringLiteral("role"), QStringLiteral("child")}});
+        }
+        return relations;
+    }
+
     class PresentationSmokeTest final : public QObject {
         Q_OBJECT
 
       private slots:
+        // The details window opens near 885 px wide with a 226 px tall graph panel.
+        void derivadas_graph_uses_the_horizontal_layout_when_it_fits_the_viewport() {
+            ssa::presentation::DerivadasGraphModel model;
+            model.setViewportSize(850, 226);
+            model.buildFromRelations(QStringLiteral("T"), derivadasRelations(2));
+
+            QCOMPARE(model.orientation(), QStringLiteral("horizontal"));
+            QVERIFY(model.graphWidth() <= 850);
+            QVERIFY(model.graphHeight() <= 226);
+        }
+
+        void derivadas_graph_keeps_the_vertical_layout_when_the_horizontal_one_overflows() {
+            ssa::presentation::DerivadasGraphModel model;
+            model.buildFromRelations(QStringLiteral("T"), derivadasRelations(5));
+            QSignalSpy changed(&model, &ssa::presentation::DerivadasGraphModel::graphChanged);
+
+            model.setViewportSize(850, 226);
+            QCOMPARE(model.orientation(), QStringLiteral("vertical"));
+            QCOMPARE(changed.count(), 1);
+
+            // Above the width threshold the old rule still picks horizontal, even overflowing.
+            model.setViewportSize(950, 100);
+            QCOMPARE(model.orientation(), QStringLiteral("horizontal"));
+            QVERIFY(model.graphHeight() > 100);
+            QCOMPARE(changed.count(), 2);
+        }
+
+        void derivadas_graph_reevaluates_the_layout_when_the_relations_change() {
+            ssa::presentation::DerivadasGraphModel model;
+            model.setViewportSize(850, 226);
+
+            model.buildFromRelations(QStringLiteral("T"), derivadasRelations(5));
+            QCOMPARE(model.orientation(), QStringLiteral("vertical"));
+            model.buildFromRelations(QStringLiteral("T"), derivadasRelations(2));
+            QCOMPARE(model.orientation(), QStringLiteral("horizontal"));
+            model.buildFromRelations(QStringLiteral("T"), derivadasRelations(5));
+            QCOMPARE(model.orientation(), QStringLiteral("vertical"));
+        }
+
         void timeline_tab_lists_situations_and_every_state_of_an_event() {
             ssa::presentation::SsaTimelineViewModel model(std::make_shared<FakeTimelinePort>());
 
@@ -288,20 +340,63 @@ namespace {
             QVERIFY(model.error().isEmpty());
             const auto rows = model.entries();
             QCOMPARE(rows.size(), 3);
-            QCOMPARE(rows[0].toMap().value("title").toString(), QStringLiteral("Situacao SEE"));
-            QCOMPARE(rows[0].toMap().value("when").toString(), QStringLiteral("01/07/2026 08:00"));
+            // Owner request 2026-11-12 (item 10) changed these assertions: newest first, no
+            // "#" in the label, no seconds, no "situacao:" tag and no "visto em" line.
+            QCOMPARE(rows[2].toMap().value("title").toString(), QStringLiteral("Situacao SEE"));
+            QCOMPARE(rows[2].toMap().value("when").toString(), QStringLiteral("01/07/2026 08:00"));
             const auto open = rows[1].toMap();
-            QCOMPARE(open.value("title").toString(), QStringLiteral("Parcial #14"));
-            QCOMPARE(open.value("version").toString(), QStringLiteral("estado 1 de 2"));
-            QVERIFY(open.value("detail").toString().startsWith(
-                QStringLiteral("de 09/07/2026 11:07:52 ate 09/07/2029 11:07:52")));
-            QVERIFY(open.value("detail").toString().contains(QStringLiteral("situacao: APP")));
-            QCOMPARE(open.value("seen").toString(), QStringLiteral("visto em 10/07/2026"));
-            QCOMPARE(rows[2].toMap().value("version").toString(), QStringLiteral("estado 2 de 2"));
+            // Owner 2026-11-12 (second review): "1 de 2" without "estado"; the partial's own
+            // situation goes after the date (state), not in the detail.
+            QCOMPARE(open.value("title").toString(), QStringLiteral("Parcial 14"));
+            QCOMPARE(open.value("version").toString(), QStringLiteral("1 de 2"));
+            QCOMPARE(open.value("state").toString(), QStringLiteral("APP"));
+            QCOMPARE(open.value("detail").toString(),
+                     QStringLiteral("de 09/07/2026 11:07 ate 09/07/2029 11:07"));
+            QVERIFY(!open.contains(QStringLiteral("seen")));
+            QCOMPARE(rows[0].toMap().value("version").toString(), QStringLiteral("2 de 2"));
+            QCOMPARE(rows[2].toMap().value("state").toString(), QString());
 
             ssa::presentation::SsaTimelineViewModel unavailable(nullptr);
             unavailable.load(QStringLiteral("202505410"));
             QCOMPARE(unavailable.error(), QStringLiteral("Linha do tempo indisponivel"));
+        }
+
+        void timeline_transitions_pair_situation_changes_with_the_time_between() {
+            class TransitionsPort final : public ssa::ports::ISsaTimelinePort {
+              public:
+                [[nodiscard]] ssa::ports::SsaTimelineData timeline(const std::string&,
+                                                                   std::stop_token) const override {
+                    return {{{"2026-07-27 09:00:00", "SPG"},
+                             {"2026-07-28 09:00:00", "spg"},
+                             {"2026-07-29 09:40:00", "SEE"},
+                             {"2026-07-29 10:05:00", "STE"}},
+                            {}};
+                }
+            };
+            ssa::presentation::SsaTimelineViewModel model(std::make_shared<TransitionsPort>());
+
+            model.load(QStringLiteral("202600001"));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 3000);
+
+            // Oldest first, like the SAM Transicoes tab; the time drops the seconds.
+            const auto rows = model.transitions();
+            QCOMPARE(rows.size(), 2);
+            const auto first = rows[0].toMap();
+            QCOMPARE(first.value("fromCode").toString(), QStringLiteral("SPG"));
+            QCOMPARE(first.value("fromName").toString(), QStringLiteral("Servico Programado"));
+            QCOMPARE(first.value("fromWhen").toString(), QStringLiteral("27/07/2026 09:00"));
+            QCOMPARE(first.value("toCode").toString(), QStringLiteral("SEE"));
+            QCOMPARE(first.value("toWhen").toString(), QStringLiteral("29/07/2026 09:40"));
+            QCOMPARE(first.value("elapsed").toString(), QStringLiteral("2 d 0 h"));
+            QCOMPARE(rows[1].toMap().value("elapsed").toString(), QStringLiteral("25 min"));
+            const auto svg = model.transitionsSvg();
+            QVERIFY(svg.startsWith(QStringLiteral("<svg ")));
+            QCOMPARE(svg.count(QStringLiteral("<rect x=")), 4);
+            QVERIFY(svg.contains(QStringLiteral(">25 min</text>")));
+
+            // A cleared SSA leaves no transitions behind.
+            model.load({});
+            QVERIFY(model.transitions().isEmpty());
         }
 
         void timeline_cleared_before_the_query_ends_stays_empty() {
@@ -747,6 +842,184 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(preferences->saveCount(), 1, 1000);
             QCOMPARE(model.ui()->theme(), QString("tokyo-night"));
             QCOMPARE(QString::fromStdString(preferences->snapshot().theme), QString("tokyo-night"));
+        }
+
+        void details_fields_follow_the_field_order_given() {
+            const auto keys = [](ssa::presentation::DetailsFieldsModel* fields) {
+                QStringList result;
+                for (int row = 0; row < fields->rowCount(); ++row) {
+                    result.push_back(fields
+                                         ->data(fields->index(row, 0),
+                                                ssa::presentation::DetailsFieldsModel::KeyRole)
+                                         .toString());
+                }
+                return result;
+            };
+            ssa::presentation::DetailsViewModel details;
+            auto* fields = details.fields();
+            // anomalia and destino have no default position: record order, after the others.
+            details.setRecord(ssa::domain::SsaRecord{{{"anomalia", "A1"},
+                                                      {"destino", "D1"},
+                                                      {"numero_ssa", "202500003"},
+                                                      {"situacao", "APV"},
+                                                      {"solicitante", "CARLOS ORTIZ"}}});
+            const QStringList defaultRows{"numero_ssa", "situacao", "solicitante", "anomalia",
+                                          "destino"};
+            QCOMPARE(keys(fields), defaultRows);
+
+            // A new order is applied to the record already on screen.
+            fields->setFieldOrder({"destino", "solicitante", "numero_ssa", "situacao"});
+            const QStringList customRows{"destino", "solicitante", "numero_ssa", "situacao",
+                                         "anomalia"};
+            QCOMPARE(keys(fields), customRows);
+            details.setRecord(ssa::domain::SsaRecord{
+                {{"destino", "D2"}, {"numero_ssa", "202500004"}, {"situacao", "APG"}}});
+            const QStringList nextRecordRows{"destino", "numero_ssa", "situacao"};
+            QCOMPARE(keys(fields), nextRecordRows);
+        }
+
+        void details_field_order_setting_is_saved_and_restored() {
+            auto repository = std::make_shared<FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<FakeCommands>();
+            auto preferences = std::make_shared<FakePreferences>();
+            const auto defaults = ssa::domain::ColumnCatalog::defaultDetailsFieldKeys();
+            const auto defaultCount = static_cast<int>(defaults.size());
+            std::vector<std::string> edited;
+            {
+                ssa::presentation::MainViewModel model(service, commands, preferences);
+                auto* order = model.ui()->detailsFieldOrder();
+                QCOMPARE(order->order(), defaults);
+                QCOMPARE(order->orderedCount(), defaultCount);
+                // The other display columns are listed after the ordered ones, not ordered.
+                QVERIFY(order->rowCount() > defaultCount);
+                QVERIFY(!order
+                             ->data(order->index(defaultCount, 0),
+                                    ssa::presentation::DetailsFieldOrderModel::OrderedRole)
+                             .toBool());
+                QCOMPARE(order
+                             ->data(order->index(0, 0),
+                                    ssa::presentation::DetailsFieldOrderModel::LabelRole)
+                             .toString(),
+                         QString("No SSA"));
+
+                // Rejected moves change nothing and save nothing.
+                model.ui()->moveDetailsField(0, defaultCount);
+                model.ui()->moveDetailsField(-1, 0);
+                model.ui()->includeDetailsField(0);
+                QCOMPARE(order->order(), defaults);
+                QTest::qWait(400);
+                QCOMPARE(preferences->saveCount(), 0);
+
+                model.ui()->moveDetailsField(1, 0);
+                model.ui()->includeDetailsField(order->rowCount() - 1);
+                edited = order->order();
+                QCOMPARE(order->orderedCount(), defaultCount + 1);
+                QCOMPARE(edited.at(0), std::string("situacao"));
+                QCOMPARE(edited.at(1), std::string("numero_ssa"));
+                QVERIFY(std::ranges::find(defaults, edited.back()) == defaults.end());
+                QTRY_COMPARE_WITH_TIMEOUT(preferences->saveCount(), 1, 1000);
+                QCOMPARE(preferences->snapshot().detailsFieldOrder, edited);
+            }
+
+            ssa::presentation::MainViewModel restored(service, commands, preferences);
+            QCOMPARE(restored.ui()->detailsFieldOrder()->order(), edited);
+            const auto savesBeforeReset = preferences->saveCount();
+            restored.ui()->resetDetailsFieldOrder();
+            QCOMPARE(restored.ui()->detailsFieldOrder()->order(), defaults);
+            QTRY_VERIFY_WITH_TIMEOUT(preferences->saveCount() > savesBeforeReset, 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().detailsFieldOrder, defaults, 1000);
+        }
+
+        void details_panel_width_setting_sets_the_details_width_and_is_saved_and_restored() {
+            auto repository = std::make_shared<FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<FakeCommands>();
+            auto preferences = std::make_shared<FakePreferences>();
+            {
+                ssa::presentation::MainViewModel model(service, commands, preferences);
+                auto* ui = model.ui();
+                ui->setDetailsViewportWidth(1580);
+                QCOMPARE(ui->detailsPanelWidth(), 560);
+                QCOMPARE(ui->detailsPreferredWidth(), 560);
+
+                QSignalSpy layoutChanged(
+                    ui, &ssa::presentation::UiSettingsViewModel::detailsWidthLayoutChanged);
+                ui->setDetailsPanelWidth(700);
+                QCOMPARE(layoutChanged.count(), 1);
+                QCOMPARE(ui->detailsPreferredWidth(), 700);
+
+                // The details never take more than half of the window; the chosen width is
+                // kept for when the window grows again.
+                ui->setDetailsViewportWidth(1180);
+                QCOMPARE(ui->detailsPreferredWidth(), 590);
+                QCOMPARE(ui->detailsPanelWidth(), 700);
+                ui->setDetailsViewportWidth(1580);
+                QCOMPARE(ui->detailsPreferredWidth(), 700);
+
+                // Out of range values are bounded, never rejected.
+                ui->setDetailsPanelWidth(5000);
+                QCOMPARE(ui->detailsPanelWidth(), 1200);
+                QCOMPARE(ui->detailsPreferredWidth(), 790);
+                ui->setDetailsPanelWidth(10);
+                QCOMPARE(ui->detailsPanelWidth(), 320);
+                QCOMPARE(ui->detailsPreferredWidth(), 320);
+
+                ui->setDetailsPanelWidth(700);
+                QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().detailsPanelWidth, 700, 1000);
+            }
+
+            ssa::presentation::MainViewModel restored(service, commands, preferences);
+            restored.ui()->setDetailsViewportWidth(1580);
+            QCOMPARE(restored.ui()->detailsPanelWidth(), 700);
+            QCOMPARE(restored.ui()->detailsPreferredWidth(), 700);
+        }
+
+        void hidden_advanced_filter_cards_are_saved_and_restored() {
+            auto repository = std::make_shared<FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<FakeCommands>();
+            auto preferences = std::make_shared<FakePreferences>();
+            const QStringList hidden{"situacao", "macro", "derivation"};
+            const std::vector<std::string> savedHidden{"situacao", "macro", "derivation"};
+            {
+                ssa::presentation::MainViewModel model(service, commands, preferences);
+                auto* ui = model.ui();
+                QSignalSpy changed(
+                    ui, &ssa::presentation::UiSettingsViewModel::advancedFilterHiddenCardsChanged);
+                QVERIFY(ui->advancedFilterHiddenCards().isEmpty());
+
+                // Unknown cards and changes that change nothing are ignored and save nothing.
+                ui->setAdvancedFilterCardShown("numero_ssa", false);
+                ui->setAdvancedFilterCardShown("situacao", true);
+                ui->showAllAdvancedFilterCards();
+                QVERIFY(ui->advancedFilterHiddenCards().isEmpty());
+                QCOMPARE(changed.count(), 0);
+                QTest::qWait(400);
+                QCOMPARE(preferences->saveCount(), 0);
+
+                // The list follows the card order, not the order of the clicks.
+                ui->setAdvancedFilterCardShown("derivation", false);
+                ui->setAdvancedFilterCardShown("situacao", false);
+                ui->setAdvancedFilterCardShown("macro", false);
+                ui->setAdvancedFilterCardShown("macro", false);
+                ui->setAdvancedFilterCardShown("anomalia", false);
+                ui->setAdvancedFilterCardShown("anomalia", true);
+                QCOMPARE(ui->advancedFilterHiddenCards(), hidden);
+                QCOMPARE(changed.count(), 5);
+                QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().advancedFilterHiddenCards,
+                                          savedHidden, 1000);
+            }
+
+            ssa::presentation::MainViewModel restored(service, commands, preferences);
+            QCOMPARE(restored.ui()->advancedFilterHiddenCards(), hidden);
+            QCOMPARE(restored.ui()->property("advancedFilterHiddenCards").toStringList(), hidden);
+            const auto savesBeforeShowAll = preferences->saveCount();
+            restored.ui()->showAllAdvancedFilterCards();
+            QVERIFY(restored.ui()->advancedFilterHiddenCards().isEmpty());
+            QTRY_VERIFY_WITH_TIMEOUT(preferences->saveCount() > savesBeforeShowAll, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(preferences->snapshot().advancedFilterHiddenCards.empty(),
+                                     1000);
         }
 
         void saved_filter_apply_matches_name_case_insensitively() {

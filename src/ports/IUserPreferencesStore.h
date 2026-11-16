@@ -76,6 +76,10 @@ namespace ssa::ports {
         std::vector<std::string> visibleColumns;
         std::map<std::string, int> columnWidths;
         std::vector<SavedFilterSnapshot> savedFilters;
+        // Order of the SSA details fields (panel and window); empty means the default order.
+        std::vector<std::string> detailsFieldOrder;
+        // Advanced filter cards the user chose not to show; empty shows every card.
+        std::vector<std::string> advancedFilterHiddenCards;
         std::string theme{"ssa-dark"};
         std::string density{"compact"};
         std::string sortColumnKey{"numero_ssa"};
