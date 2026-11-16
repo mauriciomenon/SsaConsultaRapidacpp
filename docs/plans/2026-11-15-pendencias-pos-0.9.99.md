@@ -58,6 +58,11 @@ sem marca = como esta na fonte, nao reconferido.
   Copilot `AppSpinBox.qml:19`; cubic `SsaTable.qml:409`; cubic `AppComboBox.qml:148` e
   `SearchAndPager.qml:186`; R7/R8/D4 (C: "Copiar e Exportar ... ja ficam ativos"); corte no
   topo dos rotulos dos filtros avancados (nao reproduzido).
+- Log da importacao (V, 2026-11-16): `SpreadsheetImportWorkflowPort.cpp:2104-2146` grava todas as
+  linhas de aviso sem limite, e "SSA(s) sem data_cadastro" conta so as linhas que tem a coluna
+  (`SsaSpreadsheetMapper.cpp:827-832`), menos que `invalidDateRows`. Proposta antiga na tag
+  `archive/branch/fix/remediation-3375e3aa-6201fc` (commit `8dbad87`): limitar as amostras e
+  mostrar o total real ("... e mais N"). So texto de log; dados nao afetados.
 - Limpeza: P36 (14 handlers com catch quase iguais); cubic `tools/mem_stress.cpp:219` e
   `app/cli/main.cpp:19`.
 - Em andamento: P96 (erros na entrada do banco), P114 (escaneamento profundo de 2026-11-10).

@@ -27,6 +27,10 @@
   `master`); `archive/gitlab/20260831/master`, `archive/github-original/20260831/master` e o
   backup local `backup/master-20261025-2343` viraram tags `archive/branch/...`. Fica so a `master`
   nos dois remotes. Handoff versionado em `docs/handoff/`.
+- 2026-11-16, depois (dono: "sim pode apagar"): essas 3 tags foram apagadas por serem redundantes:
+  as duas `archive-*-20260831-master` tinham 0 commits fora da master, e o backup de 25/10 tinha a
+  mesma arvore de arquivos da master daquela data (so diferia nos `Co-authored-by`). Ficam 6 tags
+  `archive/branch/...` (5 branches de 21/06 e `fix/remediation-3375e3aa-6201fc` de 04/11).
 
 ## Branch `dev` (sprint de produto depois do PR 10) - 2026-11-13
 
