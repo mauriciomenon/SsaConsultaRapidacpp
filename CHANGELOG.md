@@ -190,6 +190,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Macros de executadas, "Mes atual" (sem faixa no painel e botao "Mes" do grafico): vai da
+  primeira semana ISO do mes ate a semana atual. Antes entrava a semana do dia 1 mesmo quando
+  ela e do mes anterior (em novembro de 2026, a 202644 com execucoes de outubro) e semanas que
+  ainda nao aconteceram. A semana pertence ao mes da sua quinta-feira, como no grao mensal das
+  analises.
 - Importacao no Linux e no macOS: uma planilha ja arquivada com o mesmo conteudo so e apagada de
   `docs_entrada` depois de conferida pelo proprio arquivo; uma planilha nova salva no mesmo nome
   nesse instante fica intacta (antes podia ser apagada sem nunca ter sido importada).

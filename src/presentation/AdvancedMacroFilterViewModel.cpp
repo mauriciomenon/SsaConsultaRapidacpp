@@ -36,12 +36,17 @@ namespace ssa::presentation {
             QString label;
         };
 
-        // ISO weeks overlapping the month of today (a week across two months counts whole).
+        // The month of the current ISO week (the month of its Thursday, as the analytics month
+        // grain), from its first ISO week up to the current week: no week of the previous month
+        // and no future week while the month is still running.
         ReportPeriod currentMonthPeriod(const QDate& today) {
-            return {AdvancedWeekFilterViewModel::isoYearWeek(QDate(today.year(), today.month(), 1)),
-                    AdvancedWeekFilterViewModel::isoYearWeek(
-                        QDate(today.year(), today.month(), today.daysInMonth())),
-                    QObject::tr("Mes atual")};
+            constexpr int kThursday = 4;
+            const QDate thursday = today.addDays(kThursday - today.dayOfWeek());
+            const QDate firstDay(thursday.year(), thursday.month(), 1);
+            const QDate firstThursday =
+                firstDay.addDays((kThursday - firstDay.dayOfWeek() + 7) % 7);
+            return {AdvancedWeekFilterViewModel::isoYearWeek(firstThursday),
+                    AdvancedWeekFilterViewModel::isoYearWeek(today), QObject::tr("Mes atual")};
         }
 
         ReportPeriod reportPeriod(const MacroReportPeriod choice,
