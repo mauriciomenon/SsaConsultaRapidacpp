@@ -15,6 +15,14 @@
   `7344640`, dono escolheu publicar como `v0.9.100` (a `v0.9.99` fica sem release, nao movida).
 - 2026-11-16: release `v0.9.100` publicado (run 43855098381, 8 jobs verdes, 10 pacotes). Pacotes
   locais 0.9.100 em `90aaa97`: Windows 439/439, Debian 448/448.
+- 2026-11-16, branches arrumados com autorizacao do dono: nos dois remotes ficam so `master`,
+  `dev` e os `archive/*` antigos. Apagados por ja estarem na master: `rev` (o texto acima sobre a
+  `rev` em `a97ab78` vale como historico), `codex/*`, `optimize/qml-memory-overhead`,
+  `fix/flaky-open-path-policy-tests`, `gui/sort-indicator-cycle`. Com trabalho fora da master
+  (refeito depois por outro caminho), guardados como tag `archive/branch/<nome>` nos dois remotes
+  antes de apagar: `ci/windows-job`, `cli/log-level-and-sort`, `gui/column-reorder`,
+  `gui/details-navigation`, `gui/theme-dialog`, `fix/remediation-3375e3aa-6201fc`. Recuperar:
+  `git push origin archive/branch/<nome>^{commit}:refs/heads/<nome>`.
 
 ## Branch `dev` (sprint de produto depois do PR 10) - 2026-11-13
 
