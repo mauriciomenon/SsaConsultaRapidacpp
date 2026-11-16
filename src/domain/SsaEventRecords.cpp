@@ -4,7 +4,6 @@
 #include "domain/SsaImportPolicy.h"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <stdexcept>
 #include <tuple>
@@ -47,9 +46,7 @@ namespace ssa::domain {
         // pd.to_numeric(errors="coerce").astype("Int64").astype("string") of one SSA number.
         std::optional<std::string> parentNumber(const std::string_view text) {
             double value = 0;
-            const auto* end = text.data() + text.size();
-            const auto [parsed, error] = std::from_chars(text.data(), end, value);
-            if (error != std::errc{} || parsed != end || std::isnan(value)) {
+            if (!SsaImportPolicy::parseDouble(text, value) || std::isnan(value)) {
                 return std::nullopt;
             }
             if (std::abs(value) >= 0x1p63 || value != std::trunc(value)) {

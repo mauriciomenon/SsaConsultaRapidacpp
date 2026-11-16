@@ -118,6 +118,11 @@ namespace ssa::domain {
         static void dropNullValues(Values& row);
         // The whole value is a base-10 64-bit integer.
         [[nodiscard]] static bool parseInteger(std::string_view value, long long& parsed);
+        // The whole value is a decimal number as std::from_chars reads a double: no leading
+        // '+' or whitespace, "inf", "infinity" and "nan" in any case. Apple libc++ only ships the
+        // floating-point from_chars from macOS 26, so it is read with the classic locale (Qt
+        // sets LC_NUMERIC from the user locale on Unix, so strtod would want a comma).
+        [[nodiscard]] static bool parseDouble(std::string_view value, double& parsed);
         [[nodiscard]] static bool isValidRow(const Values& row);
         [[nodiscard]] static MergeResult merge(const Values& existing, const Values& incoming);
         // One-line log text for a conflicting or discarded-repeat merge; values are clipped to
