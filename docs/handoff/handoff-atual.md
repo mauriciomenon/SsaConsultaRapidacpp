@@ -1,6 +1,20 @@
 # Handoff (atualizado 2026-11-14 tarde), branch `dev` (criada da master 54fd883 com autorizacao do dono)
 
-## ESTADO 2026-11-16 final (mais novo) - so a master
+## ESTADO 2026-11-16 noite (mais novo) - remotes de todos os projetos e revisao Codex
+- Convencao aplicada em 37 clones (2026-11-16, ok do dono): `~\git\<p>` busca no GitHub e envia para GitHub +
+  GitLab; `~\gitlab\<p>` busca no GitLab e envia para GitLab + GitHub. Bitbucket removido dos 14 que tinham.
+  Pares conferidos pelo commit raiz (nomes diferem: `SSA_Consulta_Rapida` = `ssa_consulta_rapida_pyqt6`,
+  `RawCountsBIASscale` = `rawcounts_bias_scale`, `SCRAP_SAM` = `scrap_sam`...). Excecao: `slopmeter-extended`
+  (terceiros, sem origin). Configs antigas: `.clawness/backups/git-configs-20261116/`.
+- Sincronizacao de heads: 6 pushes ao GitLab e 11 `pull --ff-only` feitos (sem forcar). Conferencia final:
+  so `mdb2sql` difere: outra sessao empurrou commits ao GitHub hoje 14:37-14:55 (`10efc22`); GitLab em
+  `08e7583` (ancestral, ff). Nao empurrei: e trabalho em andamento de outra sessao (`git-0f`).
+- Tags `archive/branch/*` todas apagadas (local, GitHub, GitLab, WSL, clone antigo). Branch unico: `master`.
+- Revisao Codex dos commits da sessao: parecer REVISE, 3 achados, detalhados e avaliados em
+  `docs/plans/2026-11-15-pendencias-pos-0.9.99.md` (secao 3). Nada corrigido; v0.9.100 segue publicada.
+- Proximo: dono decide se corrige os achados 1 e 2 numa 0.9.101; conferencia em tela; Arch no Mac.
+
+## ESTADO 2026-11-16 final (anterior) - so a master
 - Branch unico: `master` (local, WSL, GitHub e GitLab). A `dev` (igual a master) foi apagada a pedido do dono;
   no Mac: `git fetch --prune` e `git switch master` (ou `git checkout master`) e `git pull --ff-only`.
 - Branches antigos viraram tags `archive/branch/<nome>` (nos dois remotes) antes de apagar: 6 de trabalho

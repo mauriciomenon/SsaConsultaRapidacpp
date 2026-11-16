@@ -65,6 +65,26 @@ sem marca = como esta na fonte, nao reconferido.
   mostrar o total real ("... e mais N"). So texto de log; dados nao afetados.
 - Limpeza: P36 (14 handlers com catch quase iguais); cubic `tools/mem_stress.cpp:219` e
   `app/cli/main.cpp:19`.
+- Revisao do Codex (2026-11-16) sobre `9256869..HEAD`, so do diff (o sandbox dele nao leu o repositorio;
+  a 1a tentativa nao revisou nada). Parecer REVISE com 3 achados; conferi cada um no codigo:
+  (1) `ImportFileConsolidator.cpp` POSIX `removeAnchored`: ainda ha janela entre `fstatat` e `unlinkat`
+  no nome provisorio `.<arquivo>.ssa-removing-<pid>`; o Codex deu CRITICAL. Minha avaliacao (nao
+  testada): menor que antes, porque o nome e oculto e nenhum sincronizador ou exportador o conhece;
+  o cenario do P63 (planilha nova salva no nome original) fica coberto. Corrigir de vez exige pasta
+  de staging privada com descritor; limite residual a documentar, nao a esconder. Comentario do
+  codigo diz "never unlinked" e e forte demais para este caso.
+  (2) `XlsxWorkbookReader.cpp:614-621` CONFIRMADO lendo o codigo: celula com `r` acima da coluna 512
+  (ex. `SS1`) retorna sem avancar `nextColumnIndex_`; a celula seguinte sem `r` entra na coluna A.
+  O trecho "retorna sem avancar" ja existia antes do P69; o P69 nao cobriu esta combinacao. Excel
+  sempre grava `r`; mistura com e sem `r` na mesma linha nao apareceu nas planilhas reais. Falta
+  teste com `SS1` seguido de celula sem `r`.
+  (3) `SsaImportPolicy.cpp` `parseDouble` nao aceita `nan(...)` e `SsaSpreadsheetMapper.cpp:106-111`
+  ignora o retorno (valor fica 0). NAO ALCANCAVEL hoje: `XlsxWorkbookReader.cpp:429-432` rejeita
+  numero nao finito antes (`invalid xlsx original number`), entao o mapper so recebe numeros finitos.
+  Higiene: checar o retorno de `parseDouble` no mapper. Antes do P69 o retorno de `from_chars` ja era
+  ignorado do mesmo jeito.
+  Nao verificado pelo Codex: callers de `removeAnchored`, branch Windows, maquina de estados completa
+  do leitor XLSX, `isoYearWeek`, build e testes.
 - Em andamento: P96 (erros na entrada do banco), P114 (escaneamento profundo de 2026-11-10).
 - Sem teste proprio (2026-11-15): stop token da verificacao "sem mudanca" das derivadas (P68) e a
   corrida real do P63 no POSIX (so a volta do nome foi provada por sabotagem).
