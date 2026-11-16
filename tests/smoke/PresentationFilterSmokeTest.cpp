@@ -639,6 +639,61 @@ namespace {
             QCOMPARE(port->count(), calls);
         }
 
+        void macro_current_month_runs_from_its_first_iso_week_to_the_current_week() {
+            // November 2026 starts on a Sunday: ISO week 44 (26/10-01/11) belongs to October and
+            // weeks 47-49 had not happened on 15/11; both used to enter the "Mes atual" report.
+            struct CapturingReportPort final : ssa::ports::IExecutadasReportPort {
+                mutable std::mutex mutex;
+                mutable std::optional<ssa::domain::AdvancedFilterSpec> lastFilters;
+                std::vector<ssa::domain::SsaExecutadasReportRow>
+                executadasReport(const ssa::domain::SsaPageRequest& request, bool,
+                                 std::stop_token) const override {
+                    const std::scoped_lock lock(mutex);
+                    lastFilters = request.advancedFilters;
+                    return {{"MEG2", "202646", "ANA", 3}};
+                }
+                [[nodiscard]] std::pair<std::optional<int>, std::optional<int>> weeks() const {
+                    const std::scoped_lock lock(mutex);
+                    return {lastFilters->executionWeekStart, lastFilters->executionWeekEnd};
+                }
+            };
+            auto port = std::make_shared<CapturingReportPort>();
+            ssa::presentation::filterpanel::FilterPanelState state;
+            QDate today(2026, 11, 15);
+            ssa::presentation::AdvancedMacroFilterViewModel macro(
+                state.advanced(), state, port, nullptr, [&today] { return today; });
+            using Weeks = std::pair<std::optional<int>, std::optional<int>>;
+
+            // Mid month: weeks 45 (02/11-08/11) and 46, the current one.
+            macro.setSelectedMacro(QStringLiteral("ssas_executadas_setor"));
+            QTRY_VERIFY_WITH_TIMEOUT(!macro.reportLoading(), 1000);
+            QCOMPARE(port->weeks(), (Weeks{202645, 202646}));
+            QCOMPARE(macro.reportText(), QStringLiteral("Mes atual"));
+
+            // The "Mes" button of the chart window uses the same period.
+            macro.showReportPeriod(QStringLiteral("mes"));
+            QTRY_VERIFY_WITH_TIMEOUT(!macro.reportLoading(), 1000);
+            QCOMPARE(port->weeks(), (Weeks{202645, 202646}));
+
+            // 01/11 (Sunday) is in week 44, whose Thursday is in October: October up to it.
+            today = QDate(2026, 11, 1);
+            macro.showReportPeriod(QStringLiteral("mes"));
+            QTRY_VERIFY_WITH_TIMEOUT(!macro.reportLoading(), 1000);
+            QCOMPARE(port->weeks(), (Weeks{202640, 202644}));
+
+            // 30/11 (Monday) is in week 49, whose Thursday is 03/12: December, one week so far.
+            today = QDate(2026, 11, 30);
+            macro.showReportPeriod(QStringLiteral("mes"));
+            QTRY_VERIFY_WITH_TIMEOUT(!macro.reportLoading(), 1000);
+            QCOMPARE(port->weeks(), (Weeks{202649, 202649}));
+
+            // A month that starts on a Thursday: 01/10/2026 is the first day of week 40.
+            today = QDate(2026, 10, 1);
+            macro.showReportPeriod(QStringLiteral("mes"));
+            QTRY_VERIFY_WITH_TIMEOUT(!macro.reportLoading(), 1000);
+            QCOMPARE(port->weeks(), (Weeks{202640, 202640}));
+        }
+
         void macro_report_counts_the_grid_search_and_says_when_the_grid_changed() {
             struct CapturingReportPort final : ssa::ports::IExecutadasReportPort {
                 mutable std::mutex mutex;
