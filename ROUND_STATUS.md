@@ -10,6 +10,9 @@
   `v0.9.99` no commit de docs seguinte, release pelo `release.yml`. O pacote Windows local em
   `dcf8102` falhou no `windeployqt` ("Process operation timed out", CPU a 100%) depois de 438/438
   testes Release; refeito no commit da tag.
+- 2026-11-16: pacotes locais 0.9.99 em `6ec504b`: Windows 438/438, Debian 447/447. O release da
+  `v0.9.99` falhou so no macOS Intel (`from_chars` com `double` exige macOS 26); correcao
+  `7344640`, dono escolheu publicar como `v0.9.100` (a `v0.9.99` fica sem release, nao movida).
 
 ## Branch `dev` (sprint de produto depois do PR 10) - 2026-11-13
 

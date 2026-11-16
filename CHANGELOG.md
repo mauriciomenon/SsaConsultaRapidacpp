@@ -4,6 +4,14 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+## 0.9.100 - 2026-11-16 (tag `v0.9.100`; notas em `docs/release-notes-v0.9.100.md`)
+
+### Corrigido
+
+- macOS Intel: o pacote volta a ser gerado. A 0.9.99 usava uma leitura de numero decimal que a
+  Apple so oferece a partir do macOS 26, e o build Intel parava; a tag `v0.9.99` ficou sem
+  release. Mesmo conteudo da 0.9.99 em todos os sistemas.
+
 ## 0.9.99 - 2026-11-15 (tag `v0.9.99` em 2026-11-16, release publico gerado pelo CI; antes da tag: sem tag, pacotes locais Windows e Debian; notas em `docs/release-notes-v0.9.99.md`)
 
 ### Adicionado
