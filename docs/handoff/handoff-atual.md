@@ -6,6 +6,9 @@
 - Branches antigos viraram tags `archive/branch/<nome>` (nos dois remotes) antes de apagar: 6 de trabalho
   antigo, os 2 `archive/*` de 2026-08-31 e o backup local `backup/master-20261025-2343`. Recuperar:
   `git push origin archive/branch/<nome>^{commit}:refs/heads/<nome>`.
+- Depois, com ok do dono: as 3 tags redundantes (2 `archive-*-20260831-master` e `backup-master-20261025-2343`)
+  foram apagadas; ficam 6 tags `archive/branch/...`. Conferido lendo o codigo: o trabalho delas ja esta na
+  master, exceto o limite de amostras no log da importacao (anotado nas pendencias).
 - Release publico `v0.9.100` com 10 pacotes; pacotes locais em `dist\windows\amd64\msvc\final\` e no WSL.
 - Copia versionada deste handoff e do historico: `docs/handoff/` (o original continua em `.clawness/`).
 - Proximo: conferencia em tela do dono; pendencias em `docs/plans/2026-11-15-pendencias-pos-0.9.99.md`.
