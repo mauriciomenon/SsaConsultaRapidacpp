@@ -354,6 +354,12 @@ namespace ssa::query {
         filteredRequest.excludeScaSesSte = false;
         filteredRequest.columnFilters.erase(statusColumn);
         filteredRequest.advancedFilters.textFilters.erase(statusColumn);
+        // "Baixar" pairs its status filter with "derivadas encerradas", a filter on the status
+        // of the children; kept alone it leaves the report almost empty.
+        if (filteredRequest.advancedFilters.derivationMode ==
+            domain::DerivationFilterMode::ClosedDerived) {
+            filteredRequest.advancedFilters.derivationMode = domain::DerivationFilterMode::All;
+        }
         const auto where = whereClauseFromRequest(filteredRequest, parser_, predicateBuilder_);
         const domain::AnalyticsRequest analyticsRequest{
             .metric = domain::AnalyticsMetric::Executed,

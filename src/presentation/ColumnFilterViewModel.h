@@ -25,6 +25,10 @@ namespace ssa::presentation {
         [[nodiscard]] int activeFilterCount() const;
         Q_INVOKABLE bool applyFilterFor(const QString& key, const QString& value);
         Q_INVOKABLE bool clearFilterFor(const QString& key);
+        // Table cell menu: "equal to" replaces the column filter, "different from" adds to it.
+        Q_INVOKABLE [[nodiscard]] bool canFilterByCell(const QString& key) const;
+        Q_INVOKABLE bool filterByCellValue(const QString& key, const QString& value,
+                                           bool different);
         void refreshFromState();
 
       signals:

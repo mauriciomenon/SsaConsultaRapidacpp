@@ -85,6 +85,9 @@ namespace ssa::domain {
         Warning,
         Overdue,
         NotApplicableOrUnknown,
+        // Owner 2026-11-12: no deadline date, but SAM says "Dentro do Prazo"/"In Time". A best
+        // effort kept apart from OnTime, which comes from the date.
+        OnTimeByStatus,
     };
 
     struct AnalyticsRequest final {
@@ -97,6 +100,9 @@ namespace ssa::domain {
         std::vector<std::string> sectors;
         std::vector<std::string> people;
         std::optional<int> warningWindowDays;
+        // Current situacao codes (ADM, AAD, ...), compared without case; empty keeps every
+        // state. Only event metrics accept it: stock snapshots do not keep the state.
+        std::vector<std::string> states;
     };
 
     struct AnalyticsPoint final {

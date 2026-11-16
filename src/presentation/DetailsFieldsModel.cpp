@@ -6,55 +6,11 @@
 #include <QString>
 
 #include <algorithm>
-#include <array>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace ssa::presentation {
-
-    namespace {
-
-        constexpr std::array<std::string_view, 29> kDetailsFieldOrder{{
-            "numero_ssa",
-            "situacao",
-            "localizacao_codigo",
-            "setor_emissor",
-            "setor_executor",
-            "qtd_derivadas",
-            "derivada_de",
-            "data_cadastro",
-            "semana_cadastro",
-            "descricao_ssa",
-            "grau_prioridade_emissao",
-            "grau_prioridade_planejamento",
-            "solicitante",
-            "responsavel_programacao",
-            "responsavel_execucao",
-            "descricao_localizacao",
-            "equipamento",
-            "servico_origem",
-            "sistema_origem",
-            "arquivo_origem",
-            "execucao_simples",
-            "semana_programada",
-            "semana_executada",
-            "status_execucao_prazo",
-            "num_reprogramacoes",
-            "total_de_reprogramacoes",
-            "execucao_parcial",
-            "justificativa",
-            "parciais",
-        }};
-
-        std::size_t detailsFieldRank(const std::string_view key) {
-            const auto it = std::find(kDetailsFieldOrder.begin(), kDetailsFieldOrder.end(), key);
-            return it == kDetailsFieldOrder.end()
-                       ? kDetailsFieldOrder.size()
-                       : static_cast<std::size_t>(std::distance(kDetailsFieldOrder.begin(), it));
-        }
-
-    } // namespace
 
     DetailsFieldsModel::DetailsFieldsModel(QObject* parent) : QAbstractListModel(parent) {
         for (const auto& column : domain::ColumnCatalog::all()) {
@@ -77,19 +33,7 @@ namespace ssa::presentation {
         const auto& field = fields_.at(row);
         const auto column = columnsByKey_.find(field.key);
         if (role == LabelRole) {
-            if (field.key == "servico_origem") {
-                return QStringLiteral("Servico");
-            }
-            if (field.key == "sistema_origem") {
-                return QStringLiteral("Sistema");
-            }
-            if (field.key == "arquivo_origem") {
-                return QStringLiteral("Arquivo");
-            }
-            if (field.key == "origem") {
-                return QStringLiteral("Fonte");
-            }
-            return QString::fromStdString(SsaColumnDisplayCatalog{}.resolve(field.key).label);
+            return labelFor(field.key);
         }
         if (role == ValueRole) {
             return SsaRecordValueFormatter::valueFor(field.value, column == columnsByKey_.end()
@@ -106,8 +50,52 @@ namespace ssa::presentation {
         return {{LabelRole, "label"}, {ValueRole, "value"}, {KeyRole, "key"}};
     }
 
+    QString DetailsFieldsModel::labelFor(const std::string_view key) {
+        if (key == "servico_origem") {
+            return QStringLiteral("Servico");
+        }
+        if (key == "sistema_origem") {
+            return QStringLiteral("Sistema");
+        }
+        if (key == "arquivo_origem") {
+            return QStringLiteral("Arquivo");
+        }
+        if (key == "origem") {
+            return QStringLiteral("Fonte");
+        }
+        return QString::fromStdString(SsaColumnDisplayCatalog{}.resolve(std::string{key}).label);
+    }
+
+    QStringList DetailsFieldsModel::fieldOrder() const {
+        QStringList order;
+        order.reserve(static_cast<qsizetype>(fieldOrder_.size()));
+        for (const auto& key : fieldOrder_) {
+            order.push_back(QString::fromStdString(key));
+        }
+        return order;
+    }
+
+    void DetailsFieldsModel::setFieldOrder(const QStringList& order) {
+        std::vector<std::string> next;
+        next.reserve(static_cast<std::size_t>(order.size()));
+        for (const auto& key : order) {
+            next.push_back(key.toStdString());
+        }
+        if (next == fieldOrder_) {
+            return;
+        }
+        fieldOrder_ = std::move(next);
+        emit fieldOrderChanged();
+        showRecord();
+    }
+
     void DetailsFieldsModel::setRecord(const domain::SsaRecord& record) {
-        const auto recordFields = orderedNonEmptyFields(record.fields());
+        record_ = record;
+        showRecord();
+    }
+
+    void DetailsFieldsModel::showRecord() {
+        const auto recordFields = orderedNonEmptyFields(record_.fields());
         if (hasSameSchema(recordFields)) {
             updateValues(recordFields);
             if (!fields_.empty()) {
@@ -123,7 +111,7 @@ namespace ssa::presentation {
     }
 
     DetailsFieldsModel::RecordFields
-    DetailsFieldsModel::orderedNonEmptyFields(const RecordFields& recordFields) {
+    DetailsFieldsModel::orderedNonEmptyFields(const RecordFields& recordFields) const {
         RecordFields result;
         result.reserve(recordFields.size());
         const auto columns = domain::ColumnCatalog::all();
@@ -138,9 +126,14 @@ namespace ssa::presentation {
                 result.push_back(field);
             }
         }
-        std::stable_sort(result.begin(), result.end(), [](const auto& left, const auto& right) {
-            return detailsFieldRank(left.key) < detailsFieldRank(right.key);
-        });
+        // A field outside the order ranks last; the stable sort keeps those in record order.
+        const auto rank = [this](const std::string_view key) {
+            return std::ranges::find(fieldOrder_, key) - fieldOrder_.begin();
+        };
+        std::stable_sort(result.begin(), result.end(),
+                         [&rank](const auto& left, const auto& right) {
+                             return rank(left.key) < rank(right.key);
+                         });
         return result;
     }
 
@@ -175,6 +168,7 @@ namespace ssa::presentation {
     }
 
     void DetailsFieldsModel::clear() {
+        record_ = {};
         beginResetModel();
         fields_.clear();
         endResetModel();

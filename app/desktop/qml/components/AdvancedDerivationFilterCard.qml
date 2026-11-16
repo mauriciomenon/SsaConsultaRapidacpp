@@ -14,6 +14,10 @@ FilterCard {
     required property real cardWidth
     required property real cardHeight
     signal applyRequested
+    // Card id (ColumnCatalog::advancedFilterCardKeys) and title, as the card selector lists it.
+    readonly property string key: "derivation"
+    readonly property string label: "Derivacao"
+    readonly property bool filterActive: root.derivation.derivationMode !== "all"
 
     width: cardWidth
     height: cardHeight
@@ -40,7 +44,7 @@ FilterCard {
 
             Label {
                 Layout.fillWidth: true
-                text: "Derivacao"
+                text: root.label
                 color: Theme.text
                 font.pixelSize: Theme.fontSizeBody
                 elide: Text.ElideRight

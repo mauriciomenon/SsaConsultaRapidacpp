@@ -137,6 +137,9 @@ namespace ssa::infra::sqlite {
             if (key == "on_time") {
                 return domain::DeadlineClass::OnTime;
             }
+            if (key == "on_time_status") {
+                return domain::DeadlineClass::OnTimeByStatus;
+            }
             if (key == "warning") {
                 return domain::DeadlineClass::Warning;
             }

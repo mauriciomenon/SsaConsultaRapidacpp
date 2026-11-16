@@ -7,6 +7,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <ranges>
@@ -77,6 +78,62 @@ TEST_CASE("original values belong to storage only") {
     REQUIRE(Catalog::visibleKeysOrDefault({"valores_originais", "numero_ssa"}) ==
             std::vector<std::string>{"numero_ssa"});
     REQUIRE(Catalog::visibleKeysOrDefault({"valores_originais"}) == Catalog::defaultVisibleKeys());
+}
+
+TEST_CASE("details field order keeps the default and reconciles a saved list") {
+    using Catalog = ssa::domain::ColumnCatalog;
+    const auto defaults = Catalog::defaultDetailsFieldKeys();
+
+    // The order the details views showed before it became a preference.
+    REQUIRE(defaults == std::vector<std::string>{"numero_ssa",
+                                                 "situacao",
+                                                 "localizacao_codigo",
+                                                 "setor_emissor",
+                                                 "setor_executor",
+                                                 "qtd_derivadas",
+                                                 "derivada_de",
+                                                 "data_cadastro",
+                                                 "semana_cadastro",
+                                                 "descricao_ssa",
+                                                 "grau_prioridade_emissao",
+                                                 "grau_prioridade_planejamento",
+                                                 "solicitante",
+                                                 "responsavel_programacao",
+                                                 "responsavel_execucao",
+                                                 "descricao_localizacao",
+                                                 "equipamento",
+                                                 "servico_origem",
+                                                 "sistema_origem",
+                                                 "arquivo_origem",
+                                                 "execucao_simples",
+                                                 "semana_programada",
+                                                 "semana_executada",
+                                                 "status_execucao_prazo",
+                                                 "num_reprogramacoes",
+                                                 "total_de_reprogramacoes",
+                                                 "execucao_parcial",
+                                                 "justificativa",
+                                                 "parciais"});
+    REQUIRE(std::ranges::all_of(defaults,
+                                [](const std::string& key) { return Catalog::contains(key); }));
+    REQUIRE(Catalog::normalizedDetailsFieldKeys({}) == defaults);
+    REQUIRE(Catalog::normalizedDetailsFieldKeys(defaults) == defaults);
+
+    // Unknown, internal and repeated keys are dropped; the saved positions are kept, a display
+    // column outside the default list may be given a position, and the default fields the
+    // saved list lacks follow in default order.
+    const auto merged =
+        Catalog::normalizedDetailsFieldKeys({"situacao", "removed_field", "descricao_execucao",
+                                             "id", "valores_originais", "situacao", "numero_ssa"});
+    REQUIRE(merged.size() == defaults.size() + 1);
+    REQUIRE(merged.at(0) == "situacao");
+    REQUIRE(merged.at(1) == "descricao_execucao");
+    REQUIRE(merged.at(2) == "numero_ssa");
+    std::vector<std::string> expectedTail;
+    std::ranges::copy_if(defaults, std::back_inserter(expectedTail), [](const std::string& key) {
+        return key != "situacao" && key != "numero_ssa";
+    });
+    REQUIRE(std::vector<std::string>(merged.begin() + 3, merged.end()) == expectedTail);
 }
 
 TEST_CASE("column value priority policy recognizes SMIN and SMME prefixes") {

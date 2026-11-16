@@ -99,6 +99,31 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><s
         REQUIRE(mz_zip_writer_end(&zip) != 0);
     }
 
+    // One sheet whose rows reference `sharedString` (index 0) as SAM exports do.
+    void writeSharedStringWorkbook(const std::filesystem::path& path,
+                                   const std::string& sharedString, const std::string& rows) {
+        mz_zip_archive zip{};
+        REQUIRE(mz_zip_writer_init_file(&zip, path.string().c_str(), 0) != 0);
+        addEntry(zip, "xl/workbook.xml", R"xml(<?xml version="1.0" encoding="UTF-8"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets></workbook>)xml");
+        addEntry(zip, "xl/_rels/workbook.xml.rels", R"xml(<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+</Relationships>)xml");
+        addEntry(zip, "xl/sharedStrings.xml",
+                 R"xml(<?xml version="1.0" encoding="UTF-8"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="1" uniqueCount="1"><si><t>)xml" +
+                     sharedString + "</t></si></sst>");
+        addEntry(zip, "xl/worksheets/sheet1.xml",
+                 R"xml(<?xml version="1.0" encoding="UTF-8"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>)xml" +
+                     rows + "</sheetData></worksheet>");
+        REQUIRE(mz_zip_writer_finalize_archive(&zip) != 0);
+        REQUIRE(mz_zip_writer_end(&zip) != 0);
+    }
+
     const std::string builtInDateStyles = R"xml(<?xml version="1.0" encoding="UTF-8"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14" applyNumberFormat="1"/></cellXfs>
@@ -394,6 +419,51 @@ TEST_CASE("xlsx reader streams a worksheet XML entry larger than the buffered en
         });
 
     REQUIRE(rowCount == 1);
+}
+
+TEST_CASE("P69 a cell without reference past the last imported column is skipped") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto path = std::filesystem::path{tempDir.path().toStdString()} / "wide.xlsx";
+    std::string row = "<row r=\"1\">";
+    for (int cell = 0; cell < 600; ++cell) {
+        row += "<c t=\"s\"><v>0</v></c>";
+    }
+    writeSharedStringWorkbook(path, "x", row + "</row>");
+
+    const auto table = ssa::infra::importing::XlsxWorkbookReader::readFirstSheet(path);
+
+    REQUIRE(table.rows.size() == 1);
+    REQUIRE(table.rows.front().size() == 512);
+}
+
+TEST_CASE("P69 a shared string repeated past the decoded text cap fails the worksheet") {
+    // 17.000 cells of a 32.768 character shared string decode to 557 million bytes, past the
+    // 512 MiB cap; one-row chunks keep the test itself small.
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto path = std::filesystem::path{tempDir.path().toStdString()} / "amplified.xlsx";
+    std::string rows;
+    for (int rowIndex = 1; rowIndex <= 34; ++rowIndex) {
+        rows += "<row r=\"" + std::to_string(rowIndex) + "\">";
+        for (int cell = 0; cell < 500; ++cell) {
+            rows += "<c t=\"s\"><v>0</v></c>";
+        }
+        rows += "</row>";
+    }
+    writeSharedStringWorkbook(path, std::string(32'768, 'x'), rows);
+    std::size_t rowCount = 0;
+    const auto read = [&] {
+        ssa::infra::importing::XlsxWorkbookReader::readSheetChunks(
+            path, 1, [&](ssa::infra::importing::SpreadsheetTable chunk, const bool, const bool) {
+                rowCount += chunk.rows.size();
+            });
+    };
+
+    REQUIRE_THROWS_WITH(read(), "xlsx worksheet expands to too much text");
+    // 512 MiB / (500 x 32.768) = 32.8: the cap trips inside row 33, while row 32 still waits
+    // for the next row to be flushed.
+    REQUIRE(rowCount == 31);
 }
 
 TEST_CASE("source snapshot gives back the exact file mtime for the staged copy") {

@@ -1,4 +1,5 @@
 #include "domain/ColumnCatalog.h"
+#include "domain/TextFilterToken.h"
 #include "infra/import/LegacySpreadsheetConverter.h"
 #include "infra/sqlite/SqliteActivityAnalyticsProjection.h"
 #include "infra/sqlite/SqliteConnection.h"
@@ -220,6 +221,43 @@ TEST_CASE_METHOD(SqliteRepositoryFixture, "sqlite repository executes every type
         CAPTURE(operatorCase.expression);
         REQUIRE(page.totalRows == operatorCase.expectedRows);
         REQUIRE(page.rows.size() == operatorCase.expectedRows);
+    }
+}
+
+TEST_CASE_METHOD(SqliteRepositoryFixture,
+                 "sqlite repository matches a cell value token on text integer and date columns") {
+    // Control list item 17: the table cell menu filters the column by the value it shows.
+    executeSql(path, "UPDATE ssa_table SET semana_cadastro = 202510, "
+                     "descricao_ssa = 'Bomba, motor \\ \"B\"' WHERE numero_ssa = '202500002'");
+    struct CellCase final {
+        std::string key;
+        std::string shownValue;
+    };
+    const std::array cases{
+        CellCase{"semana_cadastro", "202510"},
+        CellCase{"data_cadastro", "02/01/2025"},
+        CellCase{"descricao_ssa", R"(Bomba, motor \ "B")"},
+    };
+
+    for (const auto& cellCase : cases) {
+        CAPTURE(cellCase.key);
+        ssa::domain::SsaPageRequest request;
+        request.pageSize = 10;
+        request.columnFilters = {
+            {cellCase.key, ssa::domain::makeTextFilterToken(
+                               cellCase.shownValue, ssa::domain::TextFilterOperator::Equals)}};
+        const auto equal = repository.page(request);
+        REQUIRE(equal.rows.size() == 1);
+        CHECK(equal.rows[0].valueOf("numero_ssa") == "202500002");
+
+        request.columnFilters = {
+            {cellCase.key, ssa::domain::makeTextFilterToken(
+                               cellCase.shownValue, ssa::domain::TextFilterOperator::Different)}};
+        const auto different = repository.page(request);
+        REQUIRE(different.rows.size() == 3);
+        CHECK(std::ranges::none_of(different.rows, [](const auto& row) {
+            return row.valueOf("numero_ssa") == "202500002";
+        }));
     }
 }
 
@@ -473,6 +511,35 @@ TEST_CASE_METHOD(SqliteRepositoryFixture,
     CHECK(withStatusFilters.front().group == "SMM");
     CHECK(withStatusFilters.front().person == "Caio");
     CHECK(withStatusFilters.front().count == 1);
+}
+
+TEST_CASE_METHOD(SqliteRepositoryFixture,
+                 "sqlite repository executadas report ignores the closed derived half of Baixar") {
+    executeSql(path, R"SQL(
+        INSERT INTO ssa_table VALUES
+            ('202500003','STE','','LOC-6','Casa de forca','EQ-F',202501,'2025-01-06','A','A','SEM','SMM','Ana','Bruno','Caio','SAM','SYS','f.xlsx','2025-01-06','A','B',202502,202503,0,0,NULL,NULL,NULL);
+    )SQL");
+    ssa::domain::SsaPageRequest request;
+    request.advancedFilters.executionWeekStart = 202503;
+    request.advancedFilters.executionWeekEnd = 202503;
+    // What the "Baixar" macro writes: status filter plus "derivadas encerradas".
+    request.advancedFilters.textFilters["situacao"] = "!SCA,!SCC,!SES,!STE";
+    request.advancedFilters.derivationMode = ssa::domain::DerivationFilterMode::ClosedDerived;
+
+    const auto caioInSmm = [](const auto& rows) {
+        return std::ranges::find_if(rows, [](const auto& row) {
+            return row.group == "SMM" && row.week == "202503" && row.person == "Caio";
+        });
+    };
+    const auto rows = repository.executadasReport(request, false);
+    const auto found = caioInSmm(rows);
+    REQUIRE(found != rows.end());
+    CHECK(found->count == 1);
+
+    // Other derivation choices still narrow the report: 202500003 is not a derived SSA.
+    request.advancedFilters.derivationMode = ssa::domain::DerivationFilterMode::DerivedOnly;
+    const auto derivedOnly = repository.executadasReport(request, false);
+    CHECK(caioInSmm(derivedOnly) == derivedOnly.end());
 }
 
 TEST_CASE_METHOD(SqliteRepositoryFixture,

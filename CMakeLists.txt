@@ -11,7 +11,7 @@ endif()
 
 project(
   SSAConsultaRapidaCpp
-  VERSION 0.9.98
+  VERSION 0.9.99
   LANGUAGES CXX)
 
 if(MSVC
@@ -101,6 +101,10 @@ include(cmake/Dependencies.cmake)
 # After the fetched dependencies, so only project code gets the warning level.
 if(MSVC)
   add_compile_options(/W4)
+  # C4702 fires inside Qt headers (qjsengine.h, qvariant.h, qmetatype.h) after inlining, also in
+  # the Release qmlcache sources of the package; /external:W0 does not cover code-generation
+  # warnings. Debug already dropped it (1c37006); Release now too.
+  add_compile_options(/wd4702)
   # getenv is used for plain opt-in switches; the secure variant buys nothing here.
   add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
 else()
@@ -111,11 +115,6 @@ endif()
 # optimizer-only false positives. Opt out locally with `cmake --compile-no-warning-as-error`.
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
   set(CMAKE_COMPILE_WARNING_AS_ERROR ON)
-  if(MSVC)
-    # C4702 fires inside Qt headers (qjsengine.h, qvariant.h) after inlining; /external:W0 does
-    # not cover code-generation warnings.
-    add_compile_options(/wd4702)
-  endif()
 endif()
 
 qt_standard_project_setup(REQUIRES 6.6)
@@ -257,7 +256,22 @@ target_include_directories(ssa_infra PUBLIC src)
 target_link_libraries(ssa_infra PUBLIC ssa_domain ssa_ports ssa_query
                                        ${SSA_SQLITE_TARGET} Qt6::Core miniz)
 
-add_library(ssa_build_info STATIC app/BuildInfo.cpp)
+add_library(ssa_build_info STATIC app/BuildInfo.cpp app/HelpText.cpp)
+# User help shown by Ajuda > Ajuda: plain .txt files, compiled in and read in name order.
+qt_add_resources(
+  ssa_build_info
+  "ssa_help"
+  PREFIX
+  "/help"
+  BASE
+  resources/help
+  FILES
+  resources/help/01-visao-geral.txt
+  resources/help/02-pastas-e-arquivos.txt
+  resources/help/03-importar.txt
+  resources/help/04-busca-e-filtros.txt
+  resources/help/05-situacoes.txt
+  resources/help/06-divisoes-e-setores.txt)
 target_include_directories(ssa_build_info PUBLIC app
                            PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_definitions(ssa_build_info PRIVATE SSA_BUILD_TYPE="$<CONFIG>")
@@ -312,6 +326,7 @@ add_library(
   src/presentation/SsaTablePageFormatter.cpp
   src/presentation/SsaRecordValueFormatter.cpp
   src/presentation/DetailsFieldsModel.cpp
+  src/presentation/DetailsFieldOrderModel.cpp
   src/presentation/SsaTableModel.cpp)
 target_include_directories(ssa_presentation_tables PUBLIC src)
 target_link_libraries(
@@ -439,6 +454,10 @@ qt_add_qml_module(
   app/desktop/qml/components/AppSpinBox.qml
   app/desktop/qml/components/AppTextField.qml
   app/desktop/qml/components/AdvancedFilterPanel.qml
+  app/desktop/qml/components/AdvancedCardSelectorPopup.qml
+  app/desktop/qml/components/AdvancedCardChoiceList.qml
+  app/desktop/qml/components/PageSizeSpinBox.qml
+  app/desktop/qml/components/SamRefreshSettings.qml
   app/desktop/qml/components/AdvancedMacroFilterCard.qml
   app/desktop/qml/components/AdvancedReprogrammingFilterCard.qml
   app/desktop/qml/components/AdvancedDerivationFilterCard.qml
@@ -450,8 +469,10 @@ qt_add_qml_module(
   app/desktop/qml/components/AdvancedWeekEmissionCard.qml
   app/desktop/qml/components/AdvancedWeekExecutionCard.qml
   app/desktop/qml/components/DetailsPanel.qml
+  app/desktop/qml/components/DetailsFieldOrderDialog.qml
   app/desktop/qml/components/DetailsRelationNavigator.qml
   app/desktop/qml/components/SsaTimelineView.qml
+  app/desktop/qml/components/SsaTransitionsDiagram.qml
   app/desktop/qml/components/DerivadasGraph.qml
   app/desktop/qml/components/ColumnFilterPanel.qml
   app/desktop/qml/components/ColumnFilterRow.qml
@@ -677,6 +698,7 @@ if(SSA_BUILD_TESTS)
     tests/unit/CliControllerTests.cpp
     tests/unit/DerivationGraphTests.cpp
     tests/unit/DomainTests.cpp
+    tests/unit/HelpTextTests.cpp
     tests/unit/SsaEventRecordsTests.cpp
     tests/unit/SsaTimelineTests.cpp
     tests/unit/SsaImportGroupTests.cpp
@@ -687,7 +709,7 @@ if(SSA_BUILD_TESTS)
     tests/unit/SqlQueryBuilderTests.cpp
     tests/unit/StartupOptionsTests.cpp
     tests/unit/TextFilterTokenTests.cpp)
-  target_link_libraries(ssa_unit_tests PRIVATE ssa_cli ssa_core ssa_platform
+  target_link_libraries(ssa_unit_tests PRIVATE ssa_cli ssa_core ssa_platform ssa_build_info
                                                Catch2::Catch2WithMain)
   add_library(ssa_theme_lab_core STATIC tools/theme_lab/ThemePaletteLab.cpp)
   target_include_directories(ssa_theme_lab_core
@@ -769,6 +791,7 @@ if(SSA_BUILD_TESTS)
           "application|analytics|ActivityAnalyticsChartModelBuilderTests"
           "application|analytics|ActivityAnalyticsServiceTests"
           "cli||CliControllerTests"
+          "cli|help|HelpTextTests"
           "domain||DomainTests"
           "domain||SsaEventRecordsTests"
           "domain||SsaTimelineTests"

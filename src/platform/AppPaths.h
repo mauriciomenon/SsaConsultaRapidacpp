@@ -16,7 +16,7 @@ namespace ssa::platform {
         [[nodiscard]] std::filesystem::path inputFolderPath() const;
         [[nodiscard]] std::filesystem::path processedFolderPath() const;
         [[nodiscard]] std::filesystem::path redundantFolderPath() const;
-        // README.md of the project root (a development clone) wins; an installed package ships
+        // docs/instalacao.txt of the project root (a development clone) wins; a package ships
         // it in a documents-only folder beside the executable (Contents/Resources/doc in a
         // macOS bundle), as the Python GUI also looks in its bundled root.
         [[nodiscard]] std::filesystem::path

@@ -27,7 +27,8 @@ Item {
     readonly property real rightMargin: 16
     readonly property real topMargin: 18
     readonly property real bottomMargin: xAxisTitle.length > 0 ? 58 : 46
-    readonly property var defaultColors: [Theme.accent, Theme.danger, Theme.accentStrong, Theme.link, Theme.mutedText, Theme.border]
+    // A lone series keeps the theme accent; several need colors that tell them apart.
+    readonly property var defaultColors: seriesCount === 1 ? [Theme.accent] : Theme.chartSeriesColors
     property var hitRegions: []
 
     signal hovered(int categoryIndex, int seriesIndex, real pointerX, real pointerY)
@@ -545,14 +546,20 @@ Item {
             return;
         const slotWidth = root.plotWidth / root.categoryCount;
         const groupWidth = slotWidth * 0.72;
-        const barWidth = Math.max(1, groupWidth / root.seriesCount);
         for (let categoryIndex = 0; categoryIndex < root.categoryCount; ++categoryIndex) {
             const groupX = root.leftMargin + categoryIndex * slotWidth + (slotWidth - groupWidth) / 2;
+            // Only the series with a value here share the group, so a missing one leaves no gap.
+            const drawn = [];
             for (let seriesIndex = 0; seriesIndex < root.seriesCount; ++seriesIndex) {
                 const value = valueAt(seriesIndex, categoryIndex);
-                if (value === null || value < 0)
-                    continue;
-                const x = groupX + seriesIndex * barWidth;
+                if (value !== null && value >= 0)
+                    drawn.push(seriesIndex);
+            }
+            const barWidth = Math.max(1, groupWidth / Math.max(1, drawn.length));
+            for (let slot = 0; slot < drawn.length; ++slot) {
+                const seriesIndex = drawn[slot];
+                const value = valueAt(seriesIndex, categoryIndex);
+                const x = groupX + slot * barWidth;
                 const y = yFor(value, minimum, maximum);
                 const bottom = yFor(0, minimum, maximum);
                 context.fillStyle = seriesColor(seriesIndex);

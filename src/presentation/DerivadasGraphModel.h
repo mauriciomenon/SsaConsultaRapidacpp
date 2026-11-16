@@ -61,6 +61,7 @@ namespace ssa::presentation {
 
       private:
         void relayout();
+        void placeNodes();
         [[nodiscard]] qreal verticalRouteY(qreal fromY, qreal toY,
                                            const QString& destination) const;
 
@@ -84,6 +85,8 @@ namespace ssa::presentation {
         QString target_;
         qreal graphWidth_ = 0;
         qreal graphHeight_ = 0;
+        qreal viewportWidth_ = 0;
+        qreal viewportHeight_ = 0;
         bool verticalLayout_ = false;
     };
 

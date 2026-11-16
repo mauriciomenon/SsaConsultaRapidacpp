@@ -8,11 +8,15 @@ import SsaConsultaRapida
 Rectangle {
     id: root
     required property var filterViewModel
+    required property var ui
     property int selectedTabIndex: 1
     property int focusColumnRequest: filterViewModel.focusColumnRequest
     readonly property var advanced: filterViewModel.advanced
     readonly property string columnTabText: "Por coluna"
     readonly property string advancedTabText: "Avancados"
+    // For the Filtros tab of Preferencias.
+    readonly property alias advancedCardChoices: advancedPanel.cardChoices
+    readonly property alias advancedShownKeys: advancedPanel.shownKeys
     signal applyRequested
 
     function showAdvancedFilters() {
@@ -43,12 +47,17 @@ Rectangle {
         spacing: Theme.gap
 
         RowLayout {
+            id: filterHeader
             Layout.fillWidth: true
             spacing: Theme.gap
 
+            // Up to 330 px; shrinks to its natural width before the header overflows the panel.
             TabBar {
                 id: filterTabs
+                Layout.fillWidth: true
                 Layout.preferredWidth: 330
+                Layout.maximumWidth: 330
+                Layout.minimumWidth: implicitWidth
                 Layout.preferredHeight: Theme.controlHeight
                 currentIndex: root.selectedTabIndex
                 onCurrentIndexChanged: root.selectedTabIndex = currentIndex
@@ -68,10 +77,38 @@ Rectangle {
             }
 
             AppCheckBox {
+                id: excludeCheck
                 text: "Excluir " + root.filterViewModel.excludedStatusCodesText
                 checked: root.filterViewModel.excludeScaSesSte
                 onToggled: {
                     root.filterViewModel.excludeScaSesSte = checked;
+                }
+            }
+
+            // An option, not a tab: right corner, as tall as the tabs. Falls back to an icon
+            // when the text would leave less than Theme.controlHeight of free header space.
+            ActionButton {
+                id: cardSelectorButton
+                objectName: "advancedCardSelectorButton"
+                readonly property real textWidth: Math.max(100, Math.ceil(cardSelectorText.advanceWidth + leftPadding + rightPadding))
+                // Room of the panel (not of the header, which a layout can push past it).
+                readonly property real freeWithText: root.width - 16 - filterTabs.Layout.preferredWidth - excludeCheck.implicitWidth - textWidth - 3 * filterHeader.spacing
+                readonly property bool iconOnly: freeWithText < Theme.controlHeight
+                visible: root.selectedTabIndex === 1
+                secondary: true
+                text: iconOnly ? "☰" : "Campos..."
+                implicitWidth: iconOnly ? filterTabs.height : textWidth
+                Layout.preferredHeight: filterTabs.height
+                ToolTip.visible: hovered
+                ToolTip.text: "Campos: escolher os filtros avancados exibidos"
+                ToolTip.delay: 0
+                Accessible.name: "Campos..."
+                onClicked: cardSelectorPopup.open()
+
+                TextMetrics {
+                    id: cardSelectorText
+                    font: cardSelectorButton.font
+                    text: "Campos..."
                 }
             }
         }
@@ -90,9 +127,18 @@ Rectangle {
                 id: advancedPanel
                 filterViewModel: root.filterViewModel
                 advanced: root.advanced
+                hiddenCards: root.ui.advancedFilterHiddenCards
                 onApplyRequested: root.applyRequested()
             }
         }
+    }
+
+    AdvancedCardSelectorPopup {
+        id: cardSelectorPopup
+        ui: root.ui
+        trigger: cardSelectorButton
+        cards: advancedPanel.cardChoices
+        shownKeys: advancedPanel.shownKeys
     }
 
     onFocusColumnRequestChanged: {

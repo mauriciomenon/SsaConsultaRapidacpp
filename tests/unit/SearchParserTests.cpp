@@ -1,6 +1,39 @@
+#include "domain/TextFilterToken.h"
 #include "query/SearchParser.h"
 
 #include <catch2/catch_test_macros.hpp>
+
+#include <array>
+#include <string>
+
+TEST_CASE("search parser reads a cell value token back as one exact term") {
+    // Control list item 17: any cell text becomes one equals/different term of its column.
+    const std::array<std::string, 8> values{
+        "APV",
+        "LEIVA CASCO, SEVERIANO",
+        R"(C:\temp\x,y)",
+        R"(say "hi")",
+        "-flag",
+        "=sum",
+        "!not",
+        "^start$",
+    };
+    for (const auto& value : values) {
+        CAPTURE(value);
+        for (const bool different : {false, true}) {
+            const auto token = ssa::domain::makeTextFilterToken(
+                value, different ? ssa::domain::TextFilterOperator::Different
+                                 : ssa::domain::TextFilterOperator::Equals);
+            const auto terms = ssa::query::SearchParser{}.parseTerms(token);
+
+            REQUIRE(terms.size() == 1);
+            CHECK(terms[0].text == value);
+            CHECK(terms[0].mode == ssa::domain::MatchMode::Equals);
+            CHECK(terms[0].negated == different);
+        }
+    }
+    CHECK(ssa::domain::makeTextFilterToken("  ", ssa::domain::TextFilterOperator::Equals).empty());
+}
 
 TEST_CASE("search parser supports modes and negation") {
     const auto expression = ssa::query::SearchParser{}.parse("!^adm,=STE,foo$,~a.*b");

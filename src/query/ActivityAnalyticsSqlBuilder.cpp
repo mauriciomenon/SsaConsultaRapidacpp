@@ -236,6 +236,21 @@ namespace ssa::query {
             return where.str();
         }
 
+        // The source keeps only the current state of an SSA; codes compare without case.
+        void appendStateFilter(std::ostringstream& sql, const std::vector<std::string>& states,
+                               std::vector<std::string>& bindings) {
+            if (states.empty()) {
+                return;
+            }
+            sql << " AND UPPER(TRIM(COALESCE(" << quoteColumnIdentifier("situacao")
+                << ", ''))) IN (";
+            for (std::size_t index = 0; index < states.size(); ++index) {
+                sql << (index == 0 ? "" : ", ") << "UPPER(TRIM(?))";
+                bindings.push_back(states[index]);
+            }
+            sql << ')';
+        }
+
         std::string registrationCohortExpression() {
             return "CASE WHEN \"registration_iso_week\" IS NULL THEN 'unknown' "
                    "WHEN \"registration_iso_week\" < CAST(? AS INTEGER) THEN 'before' "
@@ -247,12 +262,21 @@ namespace ssa::query {
             if (metric != domain::AnalyticsMetric::PendingDeadline) {
                 return "'not_applicable_or_unknown'";
             }
-            return "CASE WHEN UPPER(TRIM(COALESCE(\"deadline_source_state\", ''))) = "
-                   "'NAO SE APLICA' THEN 'not_applicable_or_unknown' "
-                   "WHEN UPPER(TRIM(COALESCE(\"deadline_source_state\", ''))) = "
-                   "'FORA DE PRAZO' OR \"deadline_offset_days\" < 0 THEN 'overdue' "
+            // Same rule as domain::classifyDeadline; char(227) and char(195) are the accented A of
+            // "Nao Aplica" (UPPER only folds ASCII).
+            const std::string state = "UPPER(TRIM(COALESCE(\"deadline_source_state\", '')))";
+            return "CASE WHEN " + state +
+                   " IN ('FORA DE PRAZO', 'EXCEED TIME') THEN 'overdue' "
+                   "WHEN " +
+                   state +
+                   " IN ('NAO SE APLICA', 'NAO APLICA', 'N' || char(227) || 'O APLICA', "
+                   "'N' || char(195) || 'O APLICA') THEN 'not_applicable_or_unknown' "
+                   "WHEN \"deadline_offset_days\" < 0 THEN 'overdue' "
                    "WHEN \"deadline_offset_days\" BETWEEN 0 AND ? THEN 'warning' "
                    "WHEN \"deadline_offset_days\" > ? THEN 'on_time' "
+                   "WHEN \"deadline_offset_days\" IS NULL AND " +
+                   state +
+                   " IN ('DENTRO DO PRAZO', 'IN TIME') THEN 'on_time_status' "
                    "ELSE 'not_applicable_or_unknown' END";
         }
 
@@ -302,6 +326,7 @@ namespace ssa::query {
             }
             bindings.push_back(periodFirst);
             bindings.push_back(periodLast);
+            appendStateFilter(sql, request.states, bindings);
             sql << "), classified_rows AS (SELECT \"event_iso_week\", \"division\", \"sector\", "
                    "\"person\", \"registration_iso_week\", \"ssa_number\", ";
             if (collapseRegistrationCohorts) {

@@ -53,7 +53,7 @@ namespace {
                     "setor_emissor TEXT, semana_cadastro INTEGER, semana_executada INTEGER, "
                     "solicitante TEXT, "
                     "responsavel_programacao TEXT, responsavel_execucao TEXT, "
-                    "prazo_limite TEXT, status_execucao_prazo TEXT)");
+                    "data_limite TEXT, status_execucao_prazo TEXT)");
         execute(db, "INSERT INTO ssa_table VALUES"
                     "('202600001','SPG','SMIN-A','SMIN',202601,202602,'Sol A','Plan A','Exec A',"
                     "'2026-02-05','Dentro do Prazo'),"

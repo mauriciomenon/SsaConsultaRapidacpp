@@ -43,6 +43,8 @@ host do `AGENTS.md` continua valendo: nada de Windows a partir do WSL.
 
 ## Limpeza no fim da rodada
 
+- (Desde 2026-11-12 a pasta de release e `build\w\<arch>\<toolchain>\msvc22\rel`; a antiga abaixo
+  so existe em clones anteriores.)
 - Remover `dist\`, `build\windows\<arch>\<toolchain>\<kit>\release`, o fixture em
   `data\ssas.db`, `%TEMP%\ssa_*`, o Pester temporario e o
   `%USERPROFILE%\.ssaconsultarapida` criado pelos smokes (no host de validacao ele

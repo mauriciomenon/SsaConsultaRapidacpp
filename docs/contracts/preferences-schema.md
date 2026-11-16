@@ -13,6 +13,18 @@ Current fields:
 - `density`: `compact`, `normal`, or `comfortable`.
 - `details_visible`: boolean controlling the right details panel.
 - `details_panel_width`: integer from 320 to 1200.
+  Since 2026-11-12 (control list item 15) it is again the width of the SSA details area in the
+  bottom pane, the rest of the row going to the filters: default 560, set by "Largura detalhes"
+  in Preferencias or by dragging the handle between the two areas. The layout bounds it to half
+  of the window width without changing the saved value. Same key and range, no schema change.
+- `details_field_order`: optional ordered list of column keys (added 2026-11-11, no schema
+  version change). Order of the SSA fields in the details panel and in the details window; one
+  list for both views, because both show the same field set. A field outside the list is shown
+  after the listed ones, in record order.
+- `advanced_filter_hidden_cards`: optional list of advanced filter card keys the user chose not
+  to show (added 2026-11-12, no schema version change). One list for every search tab; it is a
+  display preference and is not part of the filter state or of saved filters. Empty or missing
+  shows every card.
 - `sort_column_key`: column key used by the current table sort.
 - `sort_ascending`: boolean direction for the current table sort.
 - `visible_columns`: ordered list of column keys.
@@ -82,6 +94,19 @@ Current fields:
 - Empty `visible_columns` is treated as invalid and falls back to defaults because the table
   requires at least one visible column.
 - Future migrations require an ADR.
+- `details_field_order` is reconciled against `ColumnCatalog` on load and on save: unknown keys,
+  `id`, `valores_originais`, repeated keys and non-string entries are dropped; the default
+  fields (`ColumnCatalog::defaultDetailsFieldKeys`) missing from the saved list are appended in
+  default order. A missing key or a value that is not a list means the default order and never
+  invalidates the file. Older builds ignore the key.
+- `advanced_filter_hidden_cards` is reconciled against `ColumnCatalog::advancedFilterCardKeys`
+  on load and on save: the valid keys are the advanced text filter columns
+  (`ColumnCatalog::advancedFilterKeys`) followed by `macro`, `reprogramming`, `week_emission`,
+  `week_execution` and `derivation`. Unknown keys, repeated keys and non-string entries are
+  dropped and the list is written in card order. A missing key or a value that is not a list
+  means no hidden card and never invalidates the file. Older builds ignore the key. A card with
+  an active filter is shown even when listed, so a hidden card never filters unseen; the list
+  itself is kept.
 - `reprogramming_equals` is accepted only while reading legacy schema 12 documents. When
   `reprogramming_values` is empty, its value is migrated to that field. Values take priority over
   the legacy field and `only_reprogrammed`; new documents never write `reprogramming_equals`.

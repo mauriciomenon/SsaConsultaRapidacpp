@@ -1,5 +1,25 @@
 # Status Da Rodada
 
+## Release 0.9.99 (`dev` -> `master`) - 2026-11-15
+
+- Versao 0.9.99, notas `docs/release-notes-v0.9.99.md`; sem tag e sem release publico (dono).
+- Merge `dev` -> `master` autorizado pelo dono; a master trazia so 2 commits de CI.
+- Suites: Windows 438/438 (3 pulados de ambiente) em `ef7d389`; Debian 447/447 em `a28939a`.
+- Pendencias fora do release: `docs/plans/2026-11-15-pendencias-pos-0.9.99.md`.
+
+## Branch `dev` (sprint de produto depois do PR 10) - 2026-11-13
+
+- PR 10 (`rev` -> `master`) e MR !1 mergeados em 2026-11-11 20:22 com autorizacao do dono (merge `54fd883`,
+  CI verde nos 3 SO). `rev` parada em `a97ab78` nos dois remotos, contida na master.
+- `dev` criada em 2026-11-11 22:43 da master `54fd883`, autorizada pelo dono. Itens da lista de controle
+  (`docs/plans/2026-11-04-control-list.md` secoes D3 e D4) feitos ali.
+- Sincronizacao em 2026-11-13: `dev` = `ed12185` no GitHub e no GitLab (conferido com `git ls-remote origin` e
+  `git ls-remote github`). Ultimos commits: `7f17e5b` (C4702 no Release), `55de778` (pasta curta
+  `build\w\...`), `df9e6d5` (revisao da janela de detalhes), `ed12185` (CHANGELOG).
+- Push na `dev` nao dispara workflow (GitHub e GitLab so em `rev`/`master`/MR); nao ha CI desta branch.
+- O GitLab recusou a credencial HTTPS em 12/11 duas vezes; o push saiu depois. Se o Mac puxar do GitLab e nao
+  vir um commit, conferir primeiro o `ls-remote` dos dois.
+
 ## P103 pendencias, escaneamento profundo P114 e preparo para fechar o PR 10 (branch `rev`) - 2026-11-10 noite
 
 - Sincronizacao: `rev` em `d43ec52` no GitHub e no GitLab (conferido com `git ls-remote origin` e `git ls-remote

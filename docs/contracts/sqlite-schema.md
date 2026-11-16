@@ -101,6 +101,10 @@ Regras:
 - `valores_originais` em `ssa_table` nao muda nesta fatia: chave fora do catalogo C++ continua
   removida no update (contrato do teste "SSA merge keeps originals per matching source and
   removes stale keys"); o valor como chegou fica em `ssa_source_values`.
+  Nota 2026-11-12: o teste acima foi apagado no corte `2a8e157`; o contrato hoje e provado pelo
+  TEST_CASE "ssa import update drops originals of columns outside the catalog and keeps the rank
+  valid" (`tests/integration/SpreadsheetImportWorkflowPortTests.cpp`), sobre o filtro de
+  `SqliteSsaImportWriter.cpp:1121-1127`.
 
 `ssa_situacao_observations` (2026-11-09) - uma linha por (SSA, data da planilha, situacao), na
 mesma gravacao e com as mesmas regras de `ssa_source_values` (savepoint do arquivo, nunca

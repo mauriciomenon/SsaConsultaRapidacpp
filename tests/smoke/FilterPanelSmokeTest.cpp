@@ -440,8 +440,49 @@ namespace {
             QCOMPARE(request.advancedFilters.textFilters.at("setor_executor"),
                      std::string("=IEE3"));
             QCOMPARE(request.columnFilters.at("localizacao_codigo"), std::string("=LOC-A"));
-            QCOMPARE(text->textFilter("situacao"), QString("!SCA,!SCC,!SES,!STE"));
+            QCOMPARE(text->textFilter("situacao"), QString("!=SCA,!=SCC,!=SES,!=STE"));
             QCOMPARE(derivation->derivationMode(), QString("closed"));
+        }
+
+        void baixar_macro_follows_the_filters_and_its_clear_button_removes_the_preset() {
+            auto repository = std::make_shared<FilterPanelRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            ssa::presentation::FilterPanelViewModel filters(service);
+            auto* advanced =
+                qobject_cast<ssa::presentation::FilterPanelAdvancedViewModel*>(filters.advanced());
+            QVERIFY(advanced != nullptr);
+            auto* text =
+                qobject_cast<ssa::presentation::AdvancedTextFilterViewModel*>(advanced->text());
+            auto* derivation = qobject_cast<ssa::presentation::AdvancedDerivationFilterViewModel*>(
+                advanced->derivation());
+            auto* macro =
+                qobject_cast<ssa::presentation::AdvancedMacroFilterViewModel*>(advanced->macro());
+            QVERIFY(text != nullptr);
+            QVERIFY(derivation != nullptr);
+            QVERIFY(macro != nullptr);
+            const QString baixar = QStringLiteral("ssas_para_baixar");
+
+            macro->setSelectedMacro(baixar);
+            QCOMPARE(macro->selectedMacro(), baixar);
+            // M4: clearing every filter clears the macro too.
+            filters.resetFilters();
+            QCOMPARE(macro->selectedMacro(), QString());
+
+            // Preferences (or a saved filter) carrying the Baixar filters select it again.
+            ssa::ports::UserPreferencesSnapshot snapshot;
+            snapshot.filters.advancedTextFilters = {{"situacao", "!SCA,!SCC,!SES,!STE"}};
+            snapshot.filters.derivationMode = "closed";
+            filters.applyPreferences(snapshot);
+            QCOMPARE(macro->selectedMacro(), baixar);
+
+            // M5: the macro "x" removes what Baixar wrote and keeps the other filters.
+            text->setTextFilter("setor_executor", "=IEE3");
+            macro->setSelectedMacro(QString());
+            QCOMPARE(macro->selectedMacro(), QString());
+            QCOMPARE(text->textFilter("situacao"), QString());
+            QCOMPARE(derivation->derivationMode(), QStringLiteral("all"));
+            QCOMPARE(text->textFilter("setor_executor"), QStringLiteral("=IEE3"));
+            QVERIFY(!filters.advancedFilters().textFilters.contains("situacao"));
         }
 
         void baixar_macro_dec02_data() {

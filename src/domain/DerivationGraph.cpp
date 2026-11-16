@@ -243,7 +243,7 @@ namespace ssa::domain::derivation {
     }
 
     Closure buildClosure(const std::span<const MatrixEdge> edges, const int depthCap,
-                         const std::stop_token& stopToken) {
+                         const std::stop_token& stopToken, const std::size_t rowCap) {
         const auto graph = indexGraph(edges);
         const auto size = graph.names.size();
         Closure closure;
@@ -316,6 +316,10 @@ namespace ssa::domain::derivation {
             }
 
             std::vector<int> descendants(reached.begin() + 1, reached.end());
+            if (closure.rows.size() + descendants.size() > rowCap) {
+                throw std::runtime_error("Fecho de derivadas passa de " + std::to_string(rowCap) +
+                                         " linhas; nenhuma aresta foi alterada.");
+            }
             std::ranges::sort(descendants);
             for (const int descendant : descendants) {
                 const auto at = static_cast<std::size_t>(descendant);

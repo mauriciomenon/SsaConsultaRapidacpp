@@ -1,7 +1,10 @@
 #include "presentation/AdvancedMacroFilterViewModel.h"
 
 #include "domain/ColumnCatalog.h"
+#include "domain/SsaDerivationMode.h"
 #include "domain/SsaTypes.h"
+#include "domain/TextFilterToken.h"
+#include "presentation/AdvancedWeekFilterViewModel.h"
 #include "presentation/AsyncOperationErrorLog.h"
 
 #include <QDate>
@@ -10,6 +13,7 @@
 
 #include <algorithm>
 #include <map>
+#include <optional>
 #include <set>
 #include <system_error>
 #include <utility>
@@ -22,26 +26,58 @@ namespace ssa::presentation {
         constexpr auto kExecutadasSetor = "ssas_executadas_setor";
         constexpr auto kExecutadasDivisao = "ssas_executadas_divisao";
 
-        // Range of ISO year-weeks (YYYYWW) overlapping the month of currentDate.
-        // Analytics restricts Executed rows by STE/SES membership and the period week
-        // (semana_executada only), so the macro report never loads the full table just to
-        // filter it in memory.
-        struct YearWeekRange {
-            int start{0};
-            int end{0};
+        // Execution weeks (semana_executada only) the report counts. Analytics restricts
+        // Executed rows by STE/SES membership and this range, so the macro report never loads
+        // the full table just to filter it in memory. The label names the period on the card
+        // and the chart, so the report never claims a period it did not use.
+        struct ReportPeriod {
+            std::optional<int> start;
+            std::optional<int> end;
+            QString label;
         };
 
-        YearWeekRange executionWeekRangeForCurrentMonth(const QDate& currentDate) {
-            const QDate firstOfMonth(currentDate.year(), currentDate.month(), 1);
-            const QDate lastOfMonth(currentDate.year(), currentDate.month(),
-                                    currentDate.daysInMonth());
-            int startIsoYear = 0;
-            const int startWeek = firstOfMonth.weekNumber(&startIsoYear);
-            int endIsoYear = 0;
-            const int endWeek = lastOfMonth.weekNumber(&endIsoYear);
-            const int first = startIsoYear * domain::kYearWeekMultiplier + startWeek;
-            const int last = endIsoYear * domain::kYearWeekMultiplier + endWeek;
-            return {(std::min)(first, last), (std::max)(first, last)};
+        // The month of the current ISO week (the month of its Thursday, as the analytics month
+        // grain), from its first ISO week up to the current week: no week of the previous month
+        // and no future week while the month is still running.
+        ReportPeriod currentMonthPeriod(const QDate& today) {
+            constexpr int kThursday = 4;
+            const QDate thursday = today.addDays(kThursday - today.dayOfWeek());
+            const QDate firstDay(thursday.year(), thursday.month(), 1);
+            const QDate firstThursday =
+                firstDay.addDays((kThursday - firstDay.dayOfWeek() + 7) % 7);
+            return {AdvancedWeekFilterViewModel::isoYearWeek(firstThursday),
+                    AdvancedWeekFilterViewModel::isoYearWeek(today), QObject::tr("Mes atual")};
+        }
+
+        ReportPeriod reportPeriod(const MacroReportPeriod choice,
+                                  const domain::AdvancedFilterSpec& filters, const QDate& today) {
+            switch (choice) {
+            case MacroReportPeriod::Week: {
+                const int week = AdvancedWeekFilterViewModel::isoYearWeek(today);
+                return {week, week, QObject::tr("Semana %1").arg(week)};
+            }
+            case MacroReportPeriod::Month:
+                return currentMonthPeriod(today);
+            case MacroReportPeriod::Year: {
+                const int isoYear =
+                    AdvancedWeekFilterViewModel::isoYearWeek(today) / domain::kYearWeekMultiplier;
+                // December 28 always falls in the last ISO week of its year (52 or 53).
+                const int lastWeek = QDate(isoYear, 12, 28).weekNumber();
+                const int base = isoYear * domain::kYearWeekMultiplier;
+                return {base + 1, base + lastWeek, QObject::tr("Ano %1").arg(isoYear)};
+            }
+            case MacroReportPeriod::Panel:
+                break;
+            }
+            const auto& start = filters.executionWeekStart;
+            const auto& end = filters.executionWeekEnd;
+            if (!start && !end) {
+                return currentMonthPeriod(today);
+            }
+            const QString range = start && end ? QStringLiteral("%1-%2").arg(*start).arg(*end)
+                                  : start      ? QObject::tr("desde %1").arg(*start)
+                                               : QObject::tr("ate %1").arg(*end);
+            return {start, end, QObject::tr("Execucao %1").arg(range)};
         }
 
         QVariantMap reportRowMap(const application::ExecutadasReportRow& row) {
@@ -55,7 +91,8 @@ namespace ssa::presentation {
             return QString::fromStdString(value);
         }
 
-        QVariantMap reportChartMap(const std::vector<application::ExecutadasReportRow>& rows) {
+        QVariantMap reportChartMap(const std::vector<application::ExecutadasReportRow>& rows,
+                                   const QString& subtitle) {
             std::set<QString> categories;
             std::set<QString> groups;
             for (const auto& row : rows) {
@@ -93,24 +130,26 @@ namespace ssa::presentation {
             }
             return {{QStringLiteral("categories"), categoryList},
                     {QStringLiteral("series"), series},
-                    {QStringLiteral("subtitle"), QObject::tr("Mes atual")},
+                    {QStringLiteral("subtitle"), subtitle},
                     {QStringLiteral("qualityText"), QString{}},
                     {QStringLiteral("available"), true}};
         }
 
-        domain::SsaPageRequest reportRequestFromState(const filterpanel::FilterPanelState& state,
-                                                      const QDate& currentDate) {
+        // M2: the filters of the grid on screen (search included), without its page, sort and
+        // columns; M3: the execution weeks are the report period (open ends stay open, as in the
+        // grid; SqlQueryBuilder bounds them).
+        domain::SsaPageRequest reportRequestFor(const domain::SsaPageRequest& shown,
+                                                const ReportPeriod& period) {
             domain::SsaPageRequest request;
             request.visibleColumns = {"numero_ssa", "setor_executor", "semana_executada",
                                       "responsavel_execucao"};
-            request.quickSector = state.quickSector().trimmed().toStdString();
-            request.excludeScaSesSte = state.excludeScaSesSte();
-            request.columnFilters = state.columnFilters();
-            request.advancedFilters = state.advancedFilters();
-            // Narrow the scan to the current month at the database level.
-            const auto weekRange = executionWeekRangeForCurrentMonth(currentDate);
-            request.advancedFilters.executionWeekStart = weekRange.start;
-            request.advancedFilters.executionWeekEnd = weekRange.end;
+            request.searchText = shown.searchText;
+            request.quickSector = shown.quickSector;
+            request.excludeScaSesSte = shown.excludeScaSesSte;
+            request.columnFilters = shown.columnFilters;
+            request.advancedFilters = shown.advancedFilters;
+            request.advancedFilters.executionWeekStart = period.start;
+            request.advancedFilters.executionWeekEnd = period.end;
             request.pageSize = 0;
             return request;
         }
@@ -126,7 +165,7 @@ namespace ssa::presentation {
               std::make_shared<application::SsaExecutadasReportService>(std::move(reportPort))),
           currentDate_(std::move(currentDate)),
           options_{
-              QVariantMap{{"label", tr("Exibir o grafico e somente o grafico")},
+              QVariantMap{{"label", tr("Grafico SSA Executadas")},
                           {"value", QString::fromLatin1(kGraph)}},
               QVariantMap{{"label", tr("Baixar")}, {"value", QString::fromLatin1(kBaixar)}},
               QVariantMap{{"label", tr("SSA Executadas Setor")},
@@ -171,13 +210,20 @@ namespace ssa::presentation {
             emit changed();
         } else if (selectedMacro_ == QString::fromLatin1(kExecutadasSetor) ||
                    selectedMacro_ == QString::fromLatin1(kExecutadasDivisao)) {
-            buildExecutadasReport(selectedMacro_);
+            buildExecutadasReport(selectedMacro_, false);
             selectedMacro_.clear();
             emit changed();
         } else {
             stopReportOperations();
             latestReportOperationId_ = 0;
             clearReport();
+            // Clearing the macro removes what Baixar wrote, like the "x" of the other cards.
+            if (baixarPresetActive()) {
+                advancedState_.removeTextFilter(statusKey());
+                advancedState_.setDerivationMode(QString::fromUtf8(
+                    domain::derivationModeKey(domain::DerivationFilterMode::All)));
+                emit filterStateChanged();
+            }
             emit reportChanged();
         }
     }
@@ -187,7 +233,54 @@ namespace ssa::presentation {
     }
 
     QString AdvancedMacroFilterViewModel::reportText() const {
-        return reportText_;
+        return reportStale_ ? tr("Desatualizado") : reportText_;
+    }
+
+    bool AdvancedMacroFilterViewModel::reportStale() const {
+        return reportStale_;
+    }
+
+    void AdvancedMacroFilterViewModel::setShownRequestSource(ShownRequest source) {
+        shownRequestSource_ = std::move(source);
+    }
+
+    void AdvancedMacroFilterViewModel::checkReportFreshness() {
+        if (!reportRequest_ || reportStale_) {
+            return;
+        }
+        const auto shown = shownRequest();
+        if (reportRequestFor(shown, reportPeriod(reportPeriod_, shown.advancedFilters,
+                                                 currentDate_())) == *reportRequest_) {
+            return;
+        }
+        reportStale_ = true;
+        emit reportChanged();
+    }
+
+    void AdvancedMacroFilterViewModel::showReportPeriod(const QString& period) {
+        static const std::map<QString, MacroReportPeriod> periods{
+            {QStringLiteral("semana"), MacroReportPeriod::Week},
+            {QStringLiteral("mes"), MacroReportPeriod::Month},
+            {QStringLiteral("ano"), MacroReportPeriod::Year}};
+        const auto found = periods.find(period);
+        if (found == periods.end() || reportMacro_.isEmpty()) {
+            qWarning() << "AdvancedMacroFilterViewModel::showReportPeriod ignored" << period
+                       << "for macro" << reportMacro_;
+            return;
+        }
+        buildExecutadasReport(reportMacro_, reportGraphOnly_, found->second);
+    }
+
+    domain::SsaPageRequest AdvancedMacroFilterViewModel::shownRequest() const {
+        if (shownRequestSource_) {
+            return shownRequestSource_();
+        }
+        domain::SsaPageRequest shown;
+        shown.quickSector = filterState_.quickSector().trimmed().toStdString();
+        shown.excludeScaSesSte = filterState_.excludeScaSesSte();
+        shown.columnFilters = filterState_.columnFilters();
+        shown.advancedFilters = filterState_.advancedFilters();
+        return shown;
     }
 
     const QVariantList& AdvancedMacroFilterViewModel::reportRows() const {
@@ -219,18 +312,44 @@ namespace ssa::presentation {
         stopReportOperations();
     }
 
-    void AdvancedMacroFilterViewModel::refreshFromState() {}
+    // Baixar is the only macro that stays selected; it is read back from the filters, so clear,
+    // undo, saved filters and preferences move the combo with them.
+    void AdvancedMacroFilterViewModel::refreshFromState() {
+        const auto derived = baixarPresetActive() ? QString::fromLatin1(kBaixar) : QString{};
+        if (selectedMacro_ == derived) {
+            return;
+        }
+        selectedMacro_ = derived;
+        emit changed();
+    }
+
+    QString AdvancedMacroFilterViewModel::statusKey() {
+        return QString::fromUtf8(domain::ColumnCatalog::statusColumnKey());
+    }
+
+    // Compared as parsed terms: "!SCA" (written before M6, still in saved filters and
+    // preferences) and "!=SCA" are the same "diferente de" term.
+    bool AdvancedMacroFilterViewModel::baixarPresetActive() const {
+        return domain::sameTextFilterTokens(
+                   domain::parseTextFilterTokens(
+                       advancedState_.textFilter(statusKey()).toStdString()),
+                   domain::parseTextFilterTokens(
+                       domain::ColumnCatalog::downloadableStatusFilterExpression())) &&
+               advancedState_.derivationMode() == QString::fromUtf8(domain::derivationModeKey(
+                                                      domain::DerivationFilterMode::ClosedDerived));
+    }
 
     void AdvancedMacroFilterViewModel::applyBaixarPreset() {
         advancedState_.setTextFilter(
-            QString::fromStdString(std::string{domain::ColumnCatalog::statusColumnKey()}),
-            QString::fromStdString(
-                std::string{domain::ColumnCatalog::downloadableStatusFilterExpression()}));
-        advancedState_.setDerivationMode(QStringLiteral("closed"));
+            statusKey(),
+            QString::fromUtf8(domain::ColumnCatalog::downloadableStatusFilterExpression()));
+        advancedState_.setDerivationMode(QString::fromUtf8(
+            domain::derivationModeKey(domain::DerivationFilterMode::ClosedDerived)));
     }
 
     void AdvancedMacroFilterViewModel::buildExecutadasReport(const QString& value,
-                                                             const bool graphOnly) try {
+                                                             const bool graphOnly,
+                                                             const MacroReportPeriod period) try {
         const bool byDivision = value == QString::fromLatin1(kExecutadasDivisao);
         stopReportOperations();
         reportTitle_ = graphOnly    ? tr("SSA Executadas por Setor")
@@ -242,12 +361,18 @@ namespace ssa::presentation {
         reportError_.clear();
         reportLoading_ = true;
         reportGraphOnly_ = graphOnly;
+        reportMacro_ = value;
+        reportPeriod_ = period;
 
-        const auto currentDate = currentDate_();
-        auto request = reportRequestFromState(filterState_, currentDate);
+        const auto shown = shownRequest();
+        auto weeks = reportPeriod(period, shown.advancedFilters, currentDate_());
+        auto request = reportRequestFor(shown, weeks);
+        reportRequest_ = request;
+        reportStale_ = false;
         auto operation = std::make_unique<ReportOperation>();
         operation->id = ++nextReportOperationId_;
         operation->byDivision = byDivision;
+        operation->periodLabel = std::move(weeks.label);
         operation->state = std::make_shared<ReportTaskState>();
         const auto operationId = operation->id;
         const auto service = reportService_;
@@ -334,7 +459,7 @@ namespace ssa::presentation {
                     reportError_ = QString::fromStdString(result->error);
                     qWarning().noquote() << "Macro report failed:" << reportError_;
                 } else {
-                    reportChart_ = reportChartMap(result->rows);
+                    reportChart_ = reportChartMap(result->rows, operation.periodLabel);
                     reportRows_.reserve(static_cast<int>(result->rows.size()));
                     for (const auto& row : result->rows) {
                         reportRows_.push_back(reportRowMap(row));
@@ -345,10 +470,10 @@ namespace ssa::presentation {
                 if (!reportError_.isEmpty()) {
                     reportText_ = reportError_;
                 } else {
-                    reportText_ =
-                        reportRows_.empty()
-                            ? tr("Nenhuma SSA baixada no mes vigente para o recorte atual.")
-                            : tr("%1 linhas agrupadas no mes vigente.").arg(reportRows_.size());
+                    // The card shows only the period; the table and the chart carry the counts.
+                    reportText_ = reportRows_.empty()
+                                      ? tr("Nenhuma SSA: %1").arg(operation.periodLabel)
+                                      : operation.periodLabel;
                 }
             }
             emit reportChanged();
@@ -378,6 +503,10 @@ namespace ssa::presentation {
         reportError_.clear();
         reportLoading_ = false;
         reportGraphOnly_ = false;
+        reportRequest_.reset();
+        reportStale_ = false;
+        reportMacro_.clear();
+        reportPeriod_ = MacroReportPeriod::Panel;
     }
 
 } // namespace ssa::presentation

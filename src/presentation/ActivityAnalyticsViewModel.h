@@ -67,7 +67,8 @@ namespace ssa::presentation {
         void loadDashboard(const domain::AnalyticsPeriod& reportPeriod,
                            const domain::AnalyticsPeriod& historyPeriod,
                            std::optional<int> warningWindowDays);
-        void loadCustomSeries(domain::AnalyticsRequest request, int categorySort = 0);
+        void loadCustomSeries(domain::AnalyticsRequest request, int categorySort = 0,
+                              bool includeEmptySelections = false);
         void loadDimensionValues(domain::AnalyticsRequest request);
         Q_INVOKABLE [[nodiscard]] QVariantMap currentMonthSelection() const;
         Q_INVOKABLE [[nodiscard]] QVariantMap calendarMonthSelection(int year, int month);

@@ -7,6 +7,7 @@
 #include "query/SsaQueryService.h"
 
 #include <QDir>
+#include <QFont>
 #include <QQmlAbstractUrlInterceptor>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -15,7 +16,9 @@
 #include <QSignalSpy>
 #include <QTest>
 
+#include <map>
 #include <memory>
+#include <string>
 
 namespace {
     using namespace ssa::tests::presentation_smoke;
@@ -49,6 +52,16 @@ namespace {
     void clickItem(QQuickWindow& window, QQuickItem& item) {
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
                           item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint());
+    }
+
+    void rightClickFirstCell(QQuickWindow& window, QQuickItem& table) {
+        QVariant center;
+        QTRY_VERIFY_WITH_TIMEOUT(QMetaObject::invokeMethod(&table, "firstCellCenterForSmoke",
+                                                           Q_RETURN_ARG(QVariant, center)) &&
+                                     center.toPointF().x() >= 0.0,
+                                 5000);
+        QTest::mouseClick(&window, Qt::RightButton, Qt::NoModifier,
+                          table.mapToScene(center.toPointF()).toPoint());
     }
 
     QQuickItem* visualItem(QQuickItem& root, const QString& name) {
@@ -267,6 +280,135 @@ namespace {
             QCOMPARE(plus->isEnabled(), menu->property("enabled").toBool());
             viewModel.tabs()->close(1);
             QCOMPARE(viewModel.tabs()->entries().size(), 1);
+            window->hide();
+        }
+
+        // Control list item 17: right click on a cell filters its column by the cell value.
+        void cell_context_menu_filters_by_cell_value() {
+            MainWindowHarness harness({{"width", 1180}, {"height", 760}});
+            QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
+            auto& viewModel = harness.viewModel;
+            auto* window = harness.window;
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 5000);
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.browse()->tableModel()->rowCount(), 1, 5000);
+            auto* table = window->findChild<QQuickItem*>("mainSsaTable");
+            auto* menu = window->findChild<QObject*>("cellContextMenu");
+            auto* equals = window->findChild<QQuickItem*>("filterEqualsCellAction");
+            auto* different = window->findChild<QQuickItem*>("filterDifferentCellAction");
+            QVERIFY(table != nullptr);
+            QVERIFY(menu != nullptr);
+            QVERIFY(equals != nullptr);
+            QVERIFY(different != nullptr);
+            QCOMPARE(equals->property("actionId").toString(), QString("filter_equals_cell"));
+            QCOMPARE(different->property("actionId").toString(), QString("filter_different_cell"));
+            QVERIFY(!equals->isEnabled());
+            QVERIFY(!different->isEnabled());
+
+            rightClickFirstCell(*window, *table);
+            QTRY_VERIFY_WITH_TIMEOUT(menu->property("visible").toBool(), 5000);
+            QCOMPARE(table->property("contextColumnKey").toString(), QString("numero_ssa"));
+            QCOMPARE(equals->property("text").toString(), QString("Filtrar igual a 202500001"));
+            QCOMPARE(different->property("text").toString(),
+                     QString("Filtrar diferente de 202500001"));
+            QVERIFY(different->isEnabled());
+            QTRY_VERIFY_WITH_TIMEOUT(equals->isVisible() && equals->isEnabled(), 5000);
+            clickItem(*window, *equals);
+            QTRY_COMPARE_WITH_TIMEOUT(
+                viewModel.browse()->displayedRequest().columnFilters,
+                (std::map<std::string, std::string>{{"numero_ssa", "=202500001"}}), 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(!menu->property("visible").toBool(), 5000);
+
+            // The label shortens a long value and shows "&"; the filter keeps the whole value.
+            const QString longValue = QStringLiteral("BOMBA & MOTOR, CASA DE FORCA UNIDADE 01");
+            table->setProperty("contextColumnKey", QStringLiteral("descricao_ssa"));
+            table->setProperty("contextCellText", longValue);
+            QCOMPARE(different->property("text").toString(),
+                     QString("Filtrar diferente de BOMBA && MOTOR, CASA DE FORCA U..."));
+            QVERIFY(QMetaObject::invokeMethod(menu, "popup"));
+            QTRY_VERIFY_WITH_TIMEOUT(different->isVisible() && different->isEnabled(), 5000);
+            clickItem(*window, *different);
+            QTRY_COMPARE_WITH_TIMEOUT(
+                viewModel.browse()->displayedRequest().columnFilters,
+                (std::map<std::string, std::string>{
+                    {"descricao_ssa", R"(!=BOMBA & MOTOR\, CASA DE FORCA UNIDADE 01)"},
+                    {"numero_ssa", "=202500001"}}),
+                5000);
+
+            // Owner decision Q4=A: nothing to filter on an empty cell or a column without filter.
+            table->setProperty("contextCellText", QString());
+            QVERIFY(!equals->isEnabled());
+            QVERIFY(!different->isEnabled());
+            table->setProperty("contextCellText", QStringLiteral("3"));
+            QVERIFY(equals->isEnabled());
+            table->setProperty("contextColumnKey", QStringLiteral("qtd_derivadas"));
+            QVERIFY(!equals->isEnabled());
+            QVERIFY(!different->isEnabled());
+            window->hide();
+        }
+
+        // Owner decision Q5=A: the cell filter works on a frozen tab and stays inside it.
+        void cell_filter_applies_inside_a_frozen_tab() {
+            MainWindowHarness harness({{"width", 1180}, {"height", 760}});
+            QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
+            auto& viewModel = harness.viewModel;
+            auto* window = harness.window;
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(viewModel.tabs()->canFreeze(), 5000);
+            viewModel.tabs()->freeze();
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.tabs()->activeIndex(), 1, 5000);
+            auto* frozen = viewModel.tabs()->activeBrowse();
+            QVERIFY(frozen != viewModel.browse());
+            QTRY_COMPARE_WITH_TIMEOUT(frozen->tableModel()->rowCount(), 1, 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(!frozen->status()->loading(), 5000);
+            auto* table = window->findChild<QQuickItem*>("mainSsaTable");
+            auto* menu = window->findChild<QObject*>("cellContextMenu");
+            auto* equals = window->findChild<QQuickItem*>("filterEqualsCellAction");
+            QVERIFY(table != nullptr);
+            QVERIFY(menu != nullptr);
+            QVERIFY(equals != nullptr);
+
+            rightClickFirstCell(*window, *table);
+            QTRY_VERIFY_WITH_TIMEOUT(menu->property("visible").toBool(), 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(equals->isVisible() && equals->isEnabled(), 5000);
+            clickItem(*window, *equals);
+            QTRY_COMPARE_WITH_TIMEOUT(
+                frozen->displayedRequest().columnFilters,
+                (std::map<std::string, std::string>{{"numero_ssa", "=202500001"}}), 5000);
+            QVERIFY(viewModel.browse()->filters()->columnFilters().empty());
+            QVERIFY(viewModel.browse()->displayedRequest().columnFilters.empty());
+            QCOMPARE(viewModel.tabs()->activeIndex(), 1);
+            window->hide();
+        }
+
+        // Control list D1: the glyph-only search buttons (undo, clear, apply) are drawn
+        // larger than body text and the glyph is never elided or taller than the button.
+        void search_bar_glyph_buttons_are_larger_than_body_text_and_fit() {
+            MainWindowHarness harness({{"width", 1180}, {"height", 760}});
+            QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
+            auto* window = harness.window;
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 5000);
+            auto* input = window->findChild<QQuickItem*>("mainSearchInput");
+            auto* group = window->findChild<QQuickItem*>("mainSearchGroup");
+            QVERIFY(input != nullptr);
+            QVERIFY(group != nullptr);
+            const int bodyPixelSize = qvariant_cast<QFont>(input->property("font")).pixelSize();
+            QVERIFY(bodyPixelSize > 0);
+
+            for (const auto* name : {"mainUndoButton", "mainClearButton", "mainApplyButton"}) {
+                auto* button = window->findChild<QQuickItem*>(name);
+                QVERIFY2(button != nullptr, name);
+                QVERIFY2(button->isVisible(), name);
+                auto* glyph = qvariant_cast<QQuickItem*>(button->property("contentItem"));
+                QVERIFY2(glyph != nullptr, name);
+                QVERIFY2(qvariant_cast<QFont>(glyph->property("font")).pixelSize() > bodyPixelSize,
+                         name);
+                QVERIFY2(!glyph->property("truncated").toBool(), name);
+                QVERIFY2(glyph->implicitWidth() <= button->property("availableWidth").toReal(),
+                         name);
+                QVERIFY2(glyph->implicitHeight() <= button->property("availableHeight").toReal(),
+                         name);
+                QVERIFY2(button->height() <= group->height(), name);
+            }
             window->hide();
         }
 

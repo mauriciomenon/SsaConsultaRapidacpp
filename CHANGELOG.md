@@ -4,8 +4,40 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+## 0.9.99 - 2026-11-15 (sem tag; pacotes locais Windows e Debian; notas em `docs/release-notes-v0.9.99.md`)
+
 ### Adicionado
 
+- Preferencias em abas: Aparencia (tema, densidade, personalizar), Detalhes (mostrar, largura,
+  ordem dos campos), Tabela (colunas e larguras), Filtros avancados (quais campos a aba Avancados
+  mostra, o mesmo do botao "Campos...") e Importar planilhas (linhas por lote, espera SQLite).
+  Nenhuma opcao mudou de nome ou de efeito.
+- Preferencias: "Linhas por pagina" na aba Tabela (o mesmo valor do paginador da aba de busca
+  aberta) e aba "Atualizacao SAM" com as mesmas opcoes do dialogo do menu SAM. "Atualizar agora"
+  continua no dialogo do menu SAM.
+- Preferencias, aba "Atualizacao SAM": botao "Atualizar agora", o mesmo do dialogo do menu SAM
+  (que continua la), habilitado so com a atualizacao SAM ligada e sem outra tarefa rodando.
+- Macro, janela do grafico de executadas: botoes "Semana" (semana ISO atual), "Mes" (semanas do
+  mes atual) e "Ano" (semanas do ano ISO atual) refazem o relatorio com esse periodo, sem mudar
+  os filtros da grade. Escolher a macro de novo no combo volta ao periodo do card "Semana
+  execucao" (ou ao mes atual sem ele). A opcao "Exibir o grafico e somente o grafico" passou a se
+  chamar "Grafico SSA Executadas". O card Macro mostra so o periodo ("Mes atual", "Semana
+  202646", "Ano 2026", "Execucao 202640-202645") em vez de "N linhas agrupadas ...", e so
+  "Desatualizado" quando a grade mudou depois do relatorio.
+- Janela de detalhes (duplo clique): abas Detalhes, Linha do tempo e Transicoes. Transicoes
+  mostra cada mudanca de situacao da SSA como um diagrama (de uma situacao para a seguinte, com o
+  tempo entre as planilhas que mostraram cada uma), com Copiar (SVG) e PNG como o grafo de
+  derivadas. As datas sao as da primeira planilha diaria que mostrou a situacao, nao o horario
+  exato do SAM.
+- Linha do tempo: a mais nova em cima; sem a linha "visto em", sem os rotulos "situacao:" e
+  "responsavel:" (fica so o valor), sem "#" no nome do evento e sem segundos nas datas.
+- Resumo dos filtros: a busca geral aparece com uma etiqueta por termo, do jeito que a consulta
+  le cada um ("Busca: contem TRAFO", "Busca: comeca com IEE", "Busca: exclui SCA", "igual a",
+  "diferente de", "termina com"); o "x" de uma etiqueta tira so aquele termo. A virgula
+  automatica depois de uma pausa nao foi feita (decisao do dono, item 18).
+- Ajuda > Ajuda: texto novo para o usuario, em arquivos .txt dentro do programa: visao geral dos
+  menus, pastas e arquivos (onde salva), como importar, busca e filtros, significado de cada
+  situacao e divisoes com seus setores.
 - Filtros: um valor com virgula escolhido na lista (ex. "LEIVA CASCO, SEVERIANO", "79 - RISCO
   IMINENTE, ...") vira um valor so; antes a virgula partia o filtro em dois. Para digitar uma
   virgula dentro do valor use `\,`; `\\` e uma barra invertida (escrito tambem na Ajuda).
@@ -91,6 +123,38 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Alterado
 
+- Ajuda > Guia de instalacao abre o novo `docs/instalacao.txt` (como instalar no Windows, macOS
+  e Linux, primeira abertura, atualizar), que os pacotes levam em `doc/`. O README do
+  repositorio virou uma descricao do programa para quem usa (tela, busca e filtros, importacao,
+  analises, pastas); as notas de desenvolvimento sairam dele.
+
+- Menu: "Historico de logs e erros" saiu de Ajuda e foi para Manutencao, em grupo proprio. Ele
+  fica acessivel mesmo com uma aba congelada ativa; os outros itens de Manutencao seguem
+  desabilitados nesse caso.
+- Barra de busca: os botoes de desfazer, limpar e aplicar (Enter) mostram o simbolo maior e
+  sem corte.
+- Preferencias: "Ordem dos campos..." escolhe a ordem dos campos da SSA no painel inferior
+  esquerdo e na janela de detalhes (uma ordem para os dois). Aplica e salva na hora;
+  "Restaurar padrao" volta a ordem de antes. Campos sem posicao entram na ordem pelo "+".
+- Tabela: botao direito numa celula oferece "Filtrar igual a <valor>" (troca o filtro daquela
+  coluna) e "Filtrar diferente de <valor>" (acrescenta a exclusao). Vale tambem em aba
+  congelada; desabilitado em celula vazia e na contagem de derivadas.
+- Janela de detalhes: o diagrama de derivadas fica na horizontal sempre que cabe no painel
+  (ex. 1 origem e ate 3 filhas no tamanho padrao); antes ficava sempre na vertical abaixo de
+  900 px de largura.
+- Analise customizada com pessoas: cada pessoa so aparece nas divisoes e setores onde tem SSA
+  (e entra sozinha no setor novo quando muda). A caixa "Incluir pessoas sem ocorrencias" volta
+  a mostrar todas as combinacoes. "Ocultar categorias sem ocorrencias" tambem esconde series
+  so com zero (barras, tabela e legenda); barras agrupadas so reservam espaco para quem tem
+  valor; legendas com muitas linhas aumentam o card em vez de vazar, nomes longos sao
+  encurtados e ha 12 cores distintas (antes 6, repetindo).
+- Filtros avancados: botao "Campos..." (so na aba Avancados) escolhe quais cards aparecem;
+  "Mostrar todos" volta ao padrao. A escolha fica salva. Um card com filtro ativo continua
+  na tela mesmo desmarcado, marcado "(filtro ativo)" na lista.
+- Analise customizada: campo "Situacao atual" (ex. `ADM` ou `ADM, AAD`) conta as SSAs por
+  divisao/setor/pessoa so nesses estados, nas metricas Cadastradas, Executadas e Emitidas. O
+  banco guarda so o estado atual: "Cadastradas + ADM" sao as cadastradas no periodo que estao
+  em ADM hoje. Nas metricas de estoque o campo fica desabilitado.
 - CLI: um comando de manutencao ou reescaneamento junto com opcao de busca (`--search`,
   `--page`, `--sort`, `--columns` e afins) ou com um argumento solto (ex. um caminho sem opcao)
   agora e recusado; antes a opcao era ignorada em silencio (`--clean-data --search STE` limpava
@@ -128,6 +192,58 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Macros de executadas, "Mes atual" (sem faixa no painel e botao "Mes" do grafico): vai da
+  primeira semana ISO do mes ate a semana atual. Antes entrava a semana do dia 1 mesmo quando
+  ela e do mes anterior (em novembro de 2026, a 202644 com execucoes de outubro) e semanas que
+  ainda nao aconteceram. A semana pertence ao mes da sua quinta-feira, como no grao mensal das
+  analises.
+- Importacao no Linux e no macOS: uma planilha ja arquivada com o mesmo conteudo so e apagada de
+  `docs_entrada` depois de conferida pelo proprio arquivo; uma planilha nova salva no mesmo nome
+  nesse instante fica intacta (antes podia ser apagada sem nunca ter sido importada).
+- Derivadas: cancelar a importacao agora interrompe tambem a conferencia "nada mudou" do grafo; um
+  grafo cujo fecho passaria de 1 milhao de linhas falha com mensagem clara, sem alterar arestas,
+  em vez de consumir memoria ate travar.
+- Importacao XLSX: uma planilha cujo texto, com as shared strings expandidas, passaria de 512 MiB
+  e recusada como danificada (no rescan fica onde esta e as demais seguem), em vez de esgotar a
+  memoria; uma celula sem
+  referencia depois da coluna 512 e ignorada, como ja era a celula com referencia.
+- Macros "SSA Executadas" e grafico: com uma faixa de semana de execucao no painel, o relatorio
+  usa essa faixa (antes trocava pelo mes vigente e o resumo continuava mostrando a faixa); sem
+  faixa segue o mes vigente. O texto e o subtitulo do grafico dizem o periodo usado.
+- Macros "SSA Executadas" e grafico: o relatorio conta o mesmo recorte que a grade mostra,
+  agora incluindo a busca geral (antes a ignorava e contava tudo). Quando a grade passa a mostrar
+  outro recorte, o texto do relatorio comeca com "Desatualizado (a grade mudou depois do
+  relatorio)"; escolher a macro de novo atualiza.
+- Macro "Baixar": grava a situacao como "diferente de" (`!=SCA,!=SCC,!=SES,!=STE`), igual ao resto
+  do painel. A forma nova compara o codigo exato (sem diferenca de maiusculas), como o Python; a
+  antiga era "nao contem". No banco atual o resultado e o mesmo (todas as situacoes sao codigos
+  de 3 letras). Preferencias e filtros salvos com a forma antiga (`!SCA,...`) continuam marcando
+  "Baixar" no combo.
+- Janela de detalhes: as abas Detalhes, Linha do tempo e Transicoes ficam abaixo do grafo de
+  derivadas, na area de informacoes. Sem dados, a linha do tempo e as transicoes mostram so a
+  mensagem no topo (antes os botoes e textos ficavam espalhados pela tela). Execucao parcial: a
+  situacao dela aparece logo depois da data, em destaque, e a versao fica "1 de 3"; saiu a linha
+  "Datas vem das planilhas diarias".
+- Analises, pendentes por prazo: o numero de dias ate o prazo vem de "Data Limite" (antes lia uma
+  coluna que nunca e preenchida e ficava sempre vazio, entao "No prazo" e "Alerta" nunca
+  apareciam). Sem data, "Dentro do Prazo"/"In Time" entra numa serie propria "No prazo (sem
+  data)"; "Exceed Time" conta como fora do prazo e "Nao Aplica" (com ou sem acento) como nao se
+  aplica. Com data, a data vale mais que o texto. A semana atual e recalculada na proxima
+  captura; semanas passadas mantem o que foi gravado.
+- Filtros avancados: o botao "Campos..." foi para o canto direito do cabecalho, com a mesma
+  altura das abas "Por coluna" e "Avancados"; quando o texto nao cabe com folga (ex. janela de
+  1180 px) ele vira um icone com a mesma dica. As abas encolhem ate o tamanho natural antes de o
+  cabecalho passar da borda do painel (em 1180 px o botao ficava fora da area visivel), e a lista
+  de campos fica sempre encostada no botao, mesmo quando a barra de rolagem dela some.
+- Macros: "Baixar" seguido de "SSA Executadas Setor/Divisao" deixa de sair quase vazio (o
+  relatorio ignora tambem o "derivadas encerradas" do Baixar, como ja ignorava a situacao).
+  "Limpar tudo", desfazer, filtro salvo e preferencias agora movem o combo da macro junto; o
+  "x" da macro tira os filtros que o Baixar gravou; o combo mostra "Baixar" e nao a chave
+  interna "ssas_para_baixar".
+- Preferencias: "Largura detalhes" voltou a valer (desde julho o valor era gravado e ignorado;
+  o painel ficava sempre em 560 px). Arrastar a divisoria entre detalhes e filtros tambem
+  grava essa largura e ela nao volta mais ao padrao ao redimensionar a janela. Quem tinha
+  outro valor salvo vera o painel nessa largura no proximo inicio (limitada a metade da janela).
 - Filtros avancados: as semanas de emissao e execucao digitadas e ainda nao aplicadas numa aba
   nao passam mais para outra aba (antes, Enter na outra aba aplicava a faixa errada).
 - Linha do tempo: uma situacao que o SAM manda ora em minusculas, ora em maiusculas ("ste" e

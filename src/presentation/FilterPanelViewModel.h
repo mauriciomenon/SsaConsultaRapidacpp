@@ -63,6 +63,8 @@ namespace ssa::presentation {
         void setColumnValue(const QString& value);
         [[nodiscard]] QStringList weekColumnKeys() const;
         [[nodiscard]] QObject* advanced() const;
+        // The macro card, wired by the browse view to the grid it reports on.
+        [[nodiscard]] AdvancedMacroFilterViewModel& macroReport() const;
         [[nodiscard]] QObject* columns();
         [[nodiscard]] QObject* sector();
         [[nodiscard]] int focusColumnRequest() const;

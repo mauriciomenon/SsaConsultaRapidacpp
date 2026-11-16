@@ -12,6 +12,7 @@ ApplicationWindow {
     property var smokeController: null
     property string buildCompiler: "Compilador desconhecido"
     property string buildInformation: ""
+    property string helpText: ""
     property url logFileUrl
     property var vm: mainViewModel
     readonly property var tabs: root.vm.tabs
@@ -287,8 +288,8 @@ ApplicationWindow {
         }
 
         Menu {
+            objectName: "maintenanceMenu"
             title: "Manutencao"
-            enabled: root.liveActive
 
             MenuItem {
                 text: "Atualizar dados"
@@ -314,9 +315,15 @@ ApplicationWindow {
             }
             MenuSeparator {}
             MenuItem {
+                objectName: "openLogHistoryMenuItem"
+                text: "Historico de logs e erros"
+                onTriggered: root.openLogHistoryDialog()
+            }
+            MenuSeparator {}
+            MenuItem {
                 objectName: "cancelAllMenuItem"
                 text: "Cancelar consulta"
-                enabled: root.vm.canCancelActivity
+                enabled: root.liveActive && root.vm.canCancelActivity
                 onTriggered: root.vm.requestCancelAll()
             }
         }
@@ -334,12 +341,6 @@ ApplicationWindow {
                 text: "Guia de instalacao"
                 enabled: root.liveActive && !root.vm.actions.commands.running
                 onTriggered: root.vm.actions.commands.openInstallationGuide()
-            }
-            MenuSeparator {}
-            MenuItem {
-                objectName: "openLogHistoryMenuItem"
-                text: "Historico de logs e erros"
-                onTriggered: root.openLogHistoryDialog()
             }
             MenuSeparator {}
             MenuItem {
@@ -462,9 +463,17 @@ ApplicationWindow {
                     color: SplitHandle.pressed ? Theme.accent : SplitHandle.hovered ? Theme.accentSoft : Theme.borderSoft
                     border.color: SplitHandle.pressed || SplitHandle.hovered ? Theme.accentStrong : Theme.border
                     border.width: 1
+                    // The width left by a drag is saved as "Largura detalhes" (details_panel_width);
+                    // a click that moves nothing keeps the saved width.
+                    SplitHandle.onPressedChanged: {
+                        if (!SplitHandle.pressed && root.vm.ui.detailsVisible && detailsPane.width !== root.vm.ui.detailsPreferredWidth)
+                            root.vm.ui.detailsPanelWidth = detailsPane.width;
+                    }
                 }
 
                 Loader {
+                    id: detailsPane
+                    objectName: "mainDetailsPane"
                     SplitView.minimumWidth: root.vm.ui.detailsVisible ? root.vm.ui.detailsMinimumWidth : 0
                     SplitView.preferredWidth: root.vm.ui.detailsVisible ? root.vm.ui.detailsPreferredWidth : 0
                     SplitView.maximumWidth: root.vm.ui.detailsVisible ? root.vm.ui.detailsMaximumWidth : 0
@@ -476,6 +485,7 @@ ApplicationWindow {
                         viewModel: root.activeBrowse.details
                         timelineViewModel: root.vm.timeline
                         density: root.vm.ui.density
+                        fieldOrder: root.vm.ui.detailsFieldOrder.orderedKeys
                         onGraphWindowRequested: root.openDetailsWindow()
                         onLoadRelationRequested: relationIndex => root.activeBrowse.details.requestLoadRelationAt(relationIndex)
                     }
@@ -486,6 +496,7 @@ ApplicationWindow {
                     SplitView.minimumWidth: 520
                     SplitView.fillWidth: true
                     filterViewModel: root.activeBrowse.filters
+                    ui: root.vm.ui
                     onApplyRequested: root.activeBrowse.apply()
                 }
             }
@@ -506,7 +517,10 @@ ApplicationWindow {
     PreferencesDialog {
         id: preferencesDialog
         viewModel: root.vm
+        browse: root.activeBrowse
         themeDialog: themeDialog
+        advancedCardChoices: filterPanel.advancedCardChoices
+        advancedShownKeys: filterPanel.advancedShownKeys
     }
 
     ThemeDialog {
@@ -579,6 +593,7 @@ ApplicationWindow {
         active: false
         sourceComponent: HelpDialog {
             visible: true
+            helpText: root.helpText
             onClosing: helpDialogLoader.active = false
         }
     }
@@ -674,6 +689,8 @@ ApplicationWindow {
         if (window === null)
             return;
         window.detailsViewModel = root.activeBrowse.createDetailsWindowModel(ssaNumber, window);
+        if (root.vm.timeline !== null)
+            window.timelineViewModel = root.vm.timeline.createForWindow(window);
         window.visible = true;
     }
 
@@ -709,6 +726,7 @@ ApplicationWindow {
         id: detailsWindowComponent
 
         SsaDetailsWindow {
+            fieldOrder: root.vm.ui.detailsFieldOrder.orderedKeys
             onCopyTextRequested: text => root.vm.copyTextToClipboard(text)
         }
     }

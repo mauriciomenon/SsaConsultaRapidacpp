@@ -18,6 +18,10 @@ FilterCard {
     signal applyRequested
     readonly property bool graphOnly: root.macro.reportGraphOnly
     readonly property int reportRowCount: root.macro.reportRows.length
+    // Card id (ColumnCatalog::advancedFilterCardKeys) and title, as the card selector lists it.
+    readonly property string key: "macro"
+    readonly property string label: "Macro"
+    readonly property bool filterActive: root.macro.selectedMacro.length > 0
 
     width: cardWidth
     height: cardHeight
@@ -31,6 +35,14 @@ FilterCard {
                 return index;
         }
         return 0;
+    }
+
+    function selectedLabel() {
+        for (var index = 0; index < root.macro.options.length; ++index) {
+            if (root.macro.options[index].value === root.macro.selectedMacro)
+                return root.macro.options[index].label;
+        }
+        return root.macro.selectedMacro;
     }
 
     function openGraph() {
@@ -58,7 +70,7 @@ FilterCard {
 
             Label {
                 Layout.fillWidth: true
-                text: "Macro"
+                text: root.label
                 color: Theme.text
                 font.pixelSize: Theme.fontSizeBody
                 elide: Text.ElideRight
@@ -111,7 +123,8 @@ FilterCard {
                 valueRole: "value"
                 model: root.macro.options
                 currentIndex: root.macroIndex()
-                displayText: root.macro.selectedMacro.length > 0 ? root.macro.selectedMacro : "Macro"
+                objectName: "macroSelector"
+                displayText: root.macro.selectedMacro.length > 0 ? root.selectedLabel() : "Macro"
                 onActivated: {
                     const selectedValue = currentValue;
                     root.macro.selectedMacro = selectedValue;
@@ -272,10 +285,40 @@ FilterCard {
                 tableVisible: true
             }
 
-            ActionButton {
+            RowLayout {
                 Layout.alignment: Qt.AlignRight
-                text: "Fechar"
-                onClicked: executadasReportWindow.close()
+                spacing: Theme.gap
+
+                // Quick periods: rerun the report only; the grid filters stay as they are.
+                Repeater {
+                    model: [
+                        {
+                            label: "Semana",
+                            period: "semana"
+                        },
+                        {
+                            label: "Mes",
+                            period: "mes"
+                        },
+                        {
+                            label: "Ano",
+                            period: "ano"
+                        }
+                    ]
+
+                    ActionButton {
+                        required property var modelData
+                        objectName: "macroReportPeriod_" + modelData.period
+                        text: modelData.label
+                        enabled: !root.macro.reportLoading
+                        onClicked: root.macro.showReportPeriod(modelData.period)
+                    }
+                }
+
+                ActionButton {
+                    text: "Fechar"
+                    onClicked: executadasReportWindow.close()
+                }
             }
         }
     }

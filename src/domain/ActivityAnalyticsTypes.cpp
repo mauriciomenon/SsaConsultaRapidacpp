@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <initializer_list>
 #include <numeric>
 #include <stdexcept>
 
@@ -144,6 +145,7 @@ namespace ssa::domain {
                 "registered_before_period",
                 "registration_unknown",
                 "on_time",
+                "on_time_status",
                 "warning",
                 "overdue",
             };
@@ -444,6 +446,11 @@ namespace ssa::domain {
         if (usesPeople(request.breakdown) && request.people.empty()) {
             return "person breakdown requires an explicit selection";
         }
+        if (!request.states.empty() && request.metric != AnalyticsMetric::Registered &&
+            request.metric != AnalyticsMetric::Executed &&
+            request.metric != AnalyticsMetric::Issued) {
+            return "state filter is supported only for registered, executed and issued analytics";
+        }
         return std::nullopt;
     }
 
@@ -467,12 +474,22 @@ namespace ssa::domain {
                                    const std::optional<int>& deadlineOffsetDays,
                                    const int warningWindowDays) noexcept {
         const auto normalizedState = normalizedDeadlineState(sourceState);
-        if (equalsAsciiCaseInsensitive(normalizedState, "FORA DE PRAZO")) {
+        const auto stateIs = [normalizedState](std::initializer_list<std::string_view> names) {
+            return std::ranges::any_of(names, [normalizedState](const std::string_view name) {
+                return equalsAsciiCaseInsensitive(normalizedState, name);
+            });
+        };
+        // SAM writes the state in Portuguese or English; "Nao Aplica" also comes with the accent.
+        if (stateIs({"FORA DE PRAZO", "EXCEED TIME"})) {
             return DeadlineClass::Overdue;
         }
-        if (equalsAsciiCaseInsensitive(normalizedState, "NAO SE APLICA") ||
-            !deadlineOffsetDays.has_value() || warningWindowDays < 0 || warningWindowDays > 365) {
+        if (stateIs({"NAO SE APLICA", "NAO APLICA", "N\xC3\xA3O APLICA", "N\xC3\x83O APLICA"}) ||
+            warningWindowDays < 0 || warningWindowDays > 365) {
             return DeadlineClass::NotApplicableOrUnknown;
+        }
+        if (!deadlineOffsetDays.has_value()) {
+            return stateIs({"DENTRO DO PRAZO", "IN TIME"}) ? DeadlineClass::OnTimeByStatus
+                                                           : DeadlineClass::NotApplicableOrUnknown;
         }
         if (*deadlineOffsetDays < 0) {
             return DeadlineClass::Overdue;
