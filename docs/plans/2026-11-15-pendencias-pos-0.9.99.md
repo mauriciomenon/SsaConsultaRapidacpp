@@ -8,6 +8,9 @@ Aviso: as listas estavam defasadas. Em 2026-11-15, de 8 itens marcados ABERTO, 5
 corrigidos (rollback do pacote, R2/P64, R10/P65, R1/P67, R3/P66), e P54 e P76 tambem. Antes de
 trabalhar num item, conferir no codigo e no `git log -S` se ele ainda existe.
 
+Atualizacao 2026-11-16: release publico `v0.9.100` (a `v0.9.99` ficou sem release); repositorio
+com um branch so, `master`; handoff e historico versionados em `docs/handoff/`.
+
 Legenda: (V) conferido no codigo em 2026-11-15; (C) o `CHANGELOG.md` cita a correcao, conferir;
 sem marca = como esta na fonte, nao reconferido.
 

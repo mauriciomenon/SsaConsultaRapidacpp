@@ -1,0 +1,236 @@
+# Handoff (atualizado 2026-11-14 tarde), branch `dev` (criada da master 54fd883 com autorizacao do dono)
+
+## ESTADO 2026-11-16 final (mais novo) - so a master
+- Branch unico: `master` (local, WSL, GitHub e GitLab). A `dev` (igual a master) foi apagada a pedido do dono;
+  no Mac: `git fetch --prune` e `git switch master` (ou `git checkout master`) e `git pull --ff-only`.
+- Branches antigos viraram tags `archive/branch/<nome>` (nos dois remotes) antes de apagar: 6 de trabalho
+  antigo, os 2 `archive/*` de 2026-08-31 e o backup local `backup/master-20261025-2343`. Recuperar:
+  `git push origin archive/branch/<nome>^{commit}:refs/heads/<nome>`.
+- Release publico `v0.9.100` com 10 pacotes; pacotes locais em `dist\windows\amd64\msvc\final\` e no WSL.
+- Copia versionada deste handoff e do historico: `docs/handoff/` (o original continua em `.clawness/`).
+- Proximo: conferencia em tela do dono; pendencias em `docs/plans/2026-11-15-pendencias-pos-0.9.99.md`.
+
+## ESTADO 2026-11-16 (anterior) - release 0.9.100
+- Dono pediu tag e release. `v0.9.99` (em `6ec504b`) publicada, mas o release.yml falhou so no macOS Intel:
+  `std::from_chars` com double exige macOS 26 (`SsaEventRecords.cpp`, `SsaSpreadsheetMapper.cpp`). Fix `7344640`
+  (`SsaImportPolicy::parseDouble`, locale classico, regras do from_chars, sem hex; teste Catch2). Dono escolheu
+  `v0.9.100` (a v0.9.99 fica sem release, nao movida). master = dev = `90aaa97`; tag `v0.9.100` nos dois remotes.
+- CI release run 43855098381: os 8 jobs verdes; release publicado
+  https://github.com/mauriciomenon/SsaConsultaRapidacpp/releases/tag/v0.9.100 (10 pacotes + SHA256SUMS).
+  Docs do resultado em `6a5d939` (master = dev nos dois remotes; o tag continua em `90aaa97`).
+- Pacotes locais 0.9.100 em `90aaa97`: Windows 439/439 em `dist\windows\amd64\msvc\final\` (instalador, portatil,
+  zip, standalone); Debian 448/448 em `dist/linux/amd64/gcc/final/` do clone WSL. Pacotes 0.9.99 de `6ec504b`
+  ficaram em `releases\` / `previous\`.
+- FALTA: conferencia em tela do dono; Arch no Mac (fora do CI); clone WSL ainda em `90aaa97` (pull ff quando precisar).
+- Pendencias: `docs/plans/2026-11-15-pendencias-pos-0.9.99.md`.
+
+## ESTADO 2026-11-15 fim (anterior) - release 0.9.99
+- master = dev = `dcf8102` nos dois remotes (merge autorizado pelo dono; sem tag, dono: so pacotes locais).
+- Feito: bug "Mes atual" (`ac42ac9`), versao 0.9.99 + README/CHANGELOG/backlog (`ef7d389`), notas
+  `docs/release-notes-v0.9.99.md`, pendencias em `docs/plans/2026-11-15-pendencias-pos-0.9.99.md`.
+- Suites: Windows 438/438 (help_about estourou tempo 1x sob carga, passou ao repetir), Debian 447/447.
+- Limpeza: Windows 4,74 GB (build\windows, build\runtime, dist\linux, logs, junction .codegraph do OMO);
+  %TEMP% 98 pastas ssa_test_runtime; WSL build/dev 1,5 GB; backups da raiz em .clawness\backups\raiz-cmakelists.
+- FALTA: (1) pacotes Windows (`./scripts/package-windows.ps1`) e Debian (no WSL: `git pull --ff-only
+  https://github.com/mauriciomenon/SsaConsultaRapidacpp.git dev` e `./scripts/package-debian.sh`) em
+  `dcf8102`; acrescentar hashes nas notas 0.9.99. (2) Conferencia em tela do dono. (3) Mac: pull + pacotes.
+
+## ESTADO 2026-11-15 noite (anterior)
+- Dono pediu: push + resolver 2a (rollback pacote) e os riscos altos R12, R10, R1, R2, R3, R13/R14, R18.
+- Achado: varios ja estavam FEITO e a lista de controle nao sabia: rollback `ff3f985`, R2/P64, R10/P65
+  (2026-11-09), R1/P67 `eb195b1`, R3/P66 `1836ebe` (2026-11-11). Testes deles rodados de novo: passam.
+- Feito nesta rodada (push liberado e feito; ls-remote origin e github = `a28939a`):
+  `5eb18cd` Pester novo do rollback depois da troca; `b6b9a0b` P63 POSIX renomeia a parte e confere antes
+  de apagar; `9bd8895` P68 teto 1.000.000 linhas no fecho + stop token na verificacao; `a28939a` P69 teto
+  512 MiB de texto decodificado por planilha + teto de colunas sem `r`. Cada teste novo conferido por sabotagem.
+- Suites: Windows completa 438/438 (3 skips de ambiente); Linux `build/debian/amd64/dev` 447/447 (1 skip).
+- Clone WSL limpo em `a28939a`. Pacotes NAO regerados depois destes commits.
+- Sem teste proprio: stop token da verificacao "sem mudanca" (P68) e corrida real do P63 (so a volta do
+  nome foi provada por sabotagem).
+
+## ESTADO 2026-11-15 (anterior, preservado)
+- Build limpo Windows (656/656) e Debian WSL (667/667) em `5d79b9c`. Pacote Windows 0.9.98 `5d79b9c` em
+  `dist\windows\amd64\msvc\final` (suite release 434/434). Pacote Debian NAO gerado ainda.
+- Commit LOCAL sem push `9256869`: `qt-detection-tests.sh` (fixture vira clone em HOME/gitlab_repo; WSL fixture
+  em build/ ext4; WSL exige trava bloqueando clone real). Push foi negado pela permissao automatica; pedir ok.
+- Clone WSL: branch `dev` local criada com ok do dono a partir do GitHub (`git fetch <url github> dev`; o glab
+  credential do WSL quebra com `parsing time "null"`). Esta em `5d79b9c` COM o patch do teste aplicado sem
+  commit. Depois do push: `git restore tests/scripts/qt-detection-tests.sh` e `git pull --ff-only
+  https://github.com/mauriciomenon/SsaConsultaRapidacpp.git dev`, entao `./scripts/package-debian.sh`.
+- Limpeza `.clawness\work` aprovada pelo dono: 42,5 -> 1,66 GB; manifesto `.clawness\work\LIMPEZA-2026-11-15.md`.
+- ATUALIZACAO: push de `9256869` liberado pelo dono e feito (ls-remote origin e github = `9256869`). Clone WSL
+  limpo em `9256869` (restore + pull ff-only). `./scripts/package-debian.sh` OK: suite release 443/443
+  (1 skip de ambiente, 332), `ssa_script_qt_detection` Passed, sem fixture sobrando em build/. Pacote
+  0.9.98 `925686932e76` (zip, executavel, standalone, .deb) em `dist/linux/amd64/gcc/final` do clone WSL;
+  log `$HOME/package-debian-9256869.log`. Falta: conferencia visual do dono (Windows/Debian) e `git pull` no Mac.
+
+## ESTADO 2026-11-14 tarde (o bloco abaixo e o anterior, preservado)
+- PC reiniciou; nada perdido. Push de `e2e354b` feito com ok do dono (ls-remote origin e github = `e2e354b`).
+  `master` remoto andou 54fd883 -> 56c03c5 fora desta sessao (provavelmente Mac); `dev` nao afetada.
+- D5 item (3) RESOLVIDO pela ideia do dono (1a, so o relatorio): janela do grafico com "Semana", "Mes",
+  "Ano" (`showReportPeriod`), combo "Grafico SSA Executadas", card mostra so o periodo ou "Desatualizado".
+  Assercoes de texto ajustadas com ok do dono (`PresentationFilterSmokeTest.cpp`); slot novo
+  `macro_report_period_buttons_rerun_the_report_without_touching_the_panel`. Detalhes: control-list D5.
+- Commits LOCAIS sem push: `688cf5d` (feature) e `5d79b9c` (teste QML do clique + reuso de
+  `AdvancedWeekFilterViewModel::isoYearWeek`). Suite 434/434 (3 skips de ambiente). Nada visto em tela real.
+- Push FEITO com ok do dono: `dev` = `5d79b9c` no GitHub e no GitLab (ls-remote conferido). Push na `dev`
+  nao dispara CI em nenhum dos dois (ultimos runs GitHub: master 56c03c5; GitLab: `rev`).
+- PROXIMA ACAO: dono olha em tela real: card Macro, combo "Grafico SSA Executadas", janela do grafico com
+  Semana/Mes/Ano. Mac: `git pull` na `dev`.
+
+## ESTADO ATUAL (ler primeiro; historico completo abaixo, copia em `handoffs/done/2026-11-14-000731.md`)
+- Working tree limpo. HEAD local `e2e354b`. Remoto `dev` (GitHub e GitLab, ls-remote 2026-11-14) = `c1feba9`.
+  1 commit LOCAL sem push: `e2e354b` (botao "Atualizar agora" na aba Atualizacao SAM das Preferencias).
+- PROXIMA ACAO: quando o dono liberar: `git fetch --all`, `git push origin dev`, conferir
+  `git ls-remote origin` e `git ls-remote github` (esperado `e2e354b` nos dois).
+- Perguntas abertas ao dono (nenhuma bloqueia):
+  (1) D5 item (3) botao "Atualizar" no card da macro: (a) nada, refazer ja e escolher a macro de novo no
+  combo; (b) RECOMENDADA: texto de desatualizado diz como refazer (muda a assercao
+  `PresentationFilterSmokeTest.cpp:610`, precisa ok); (c) botao (card guarda qual macro gerou).
+  (2) Descricoes de 16, 2/13 e 3: dono disse em 2026-11-13 que nao tem condicoes agora; nada aberto.
+  Cada uma vira branch propria, em sequencia, so com autorizacao dedicada.
+  (3) Item 9 (P50-P52) adiado. (4) Nada visto em tela real (abas das Preferencias, botao novo, card).
+  (5) Mac: `git pull` na `dev`. (6) Laptop ainda LIDACTION AC=0 e standby AC=0 (voltar: LIDACTION 1,
+  standby-timeout-ac 30).
+- D5 item (2) (stale na edicao do painel) DESCARTADO pelo dono. Detalhes: control-list secao D5.
+- Testes: suite 434/434 (3 skips de ambiente 166, 237, 332) em `e2e354b`. Rodar com
+  `C:\Qt\6.11.3\msvc2022_64\bin` na frente do PATH; QtTest direto so mostra saida com `-o arquivo,txt`;
+  HelpAboutQmlTest e o ctest `ssa_qml_help_about_tests`.
+
+## Historico (preservado inteiro)
+
+Regras do dono e procedimentos: `.clawness/handoffs/done/2026-11-11-merge-pr10-rev.md` secao "Regras do dono"
+(build so por PowerShell, sem `>`; temp em .clawness/work; docs so acrescentar; nunca editar teste existente sem ok).
+Regra 2026-11-11: escolhas de UI reversiveis -> opcao recomendada + teste + alternativa como TODO.
+
+Estado: remoto `dev` em `422721b`. Commits LOCAIS sem push (working tree limpo): itens 17, 12, 20, 14, 15, 8,
+avaliacao 18/19, conferencia cruzada Python e teste de contrato de valores_originais; ultimo `6f3e362`.
+Suite 425/425 (3 skips de ambiente).
+Detalhes, testes e TODOs: `docs/plans/2026-11-04-control-list.md` secao D3; avaliacao 18/19 em
+`docs/audits/2026-11-12-items-18-19-evaluation.md`.
+
+Atualizacao 2026-11-12 manha: push feito com liberacao do dono; remoto `dev` em `e068381` no GitLab e no GitHub
+(conferido com ls-remote). CI ainda nao lido.
+Depois: teste de importacao com 4 planilhas novas de 11-11 numa copia do banco (ok, detalhes no control-list) e
+correcao da nota do Prazo Limite (C++ nunca grava prazo_limite); commit local `57a0bb7` sem push. Achado lateral:
+deadline_offset_days das analises de estoque sempre NULL (le prazo_limite vazio), decisao do dono.
+Item 6 (ajuda em .txt) FEITO e commitado local `0aff84c` (suite 428: 425 ok + 3 skips; scanners limpos).
+Sem push desde e068381. CI: push na dev nao dispara workflow (GitHub e GitLab so rev/master/MR).
+M7 do item 19 conferido no banco real: 0 situacoes com espaco ou minuscula.
+Proxima acao (antiga): dono ler o relatorio da manha e liberar push (`git fetch --all`, `git push origin dev`, conferir
+`git ls-remote origin` e `git ls-remote github`, ler o CI depois sem esperar).
+Laptop: powercfg LIDACTION AC=0 e standby AC=0 setados a pedido; voltar com LIDACTION 1 e standby-timeout-ac 30.
+Sessao Python (ssa-consulta-rapida-pyqt6-e9): fatias 1 e 2 conferidas; fatia 3 (M1-M6, ssa_import_link opcao a) vem
+para conferencia com banco das 1855 planilhas.
+
+Perguntas abertas (decisoes do dono, nao bloqueiam): item 19 opcoes (a)-(e), M1 ALTA; item 18 opcao (b) recomendada;
+item 20 TODO (f) relatorio SAM como lotacao; item 15 o painel dele passa a 650 px (pref salva); cabecalho do
+FilterPanel sem folga em 1180x760; serial de data fora da faixa (paridade Python); itens 2/13, 3 (layout grande),
+10 (arquivos de referencia), 16 (descricao do dono), 6, 9 ainda nao feitos. Nada validado em tela real.
+
+Atualizacao 2026-11-12 fim da manha (decisoes do dono no control-list secao D4):
+- Commits LOCAIS sem push depois de e068381: 57a0bb7, 0aff84c, c4d4aaa (item 19), 6882dd0 (18),
+  01a30ee + af3bc5a (7), fb06d5d (6), 40cdb92 (10), mais o commit de docs desta atualizacao.
+- Feito: 19 (M1, M4, M5, M9), 18 (etiqueta por termo), 7 (Campos no canto, icone), 6
+  (docs/instalacao.txt, README do usuario; README antigo em docs/local/README-desenvolvimento.md,
+  ignorado pelo Git), 10 (abas Linha do tempo e Transicoes na janela de detalhes, diagrama com
+  SVG/PNG, linha do tempo mais nova em cima sem "visto em", rotulos, "#" e segundos).
+- Assercao existente ajustada (contradizia o pedido): PresentationSmokeTest
+  `timeline_tab_lists_situations_and_every_state_of_an_event`.
+- Item 5: Python nao tem a conta; achado de classificacao de prazo (D4) espera decisao do dono.
+- Pendentes do dono: push; 16 e 2/13 em sprint proprio; item 20 relatorio SAM (TODO baixa);
+  M2/M3/M6/M8 do item 19; item 9; prazo das analises (D4).
+- Nada validado em tela real.
+
+Atualizacao 2026-11-12 meio-dia (dono: transicoes mais antiga em cima = manter; push liberado;
+prazo opcao (a) aprovada):
+- Push: GitHub `dev` = a4ac337 (conferido com ls-remote). GitLab RECUSOU: "HTTP Basic: Access
+  denied" no fetch/push HTTPS de https://gitlab.com/mauricio.menon/ssa_consulta_rapida_cpp.git
+  (credencial expirada). Depois que o dono autenticar: `git push origin dev` e conferir
+  `git ls-remote origin` e `git ls-remote github`.
+- PROXIMA ACAO (sessao nova): prazo opcao (a) = texto decide no prazo/vencida ("Dentro do Prazo"
+  e "In Time" = no prazo; "Fora de Prazo" e "Exceed Time" = vencida; "Nao Aplica" com ou sem
+  acento = nao se aplica) e `data_limite` so para "perto de vencer". Pontos a tocar:
+  `domain::classifyDeadline` (ActivityAnalyticsTypes.cpp:471), `deadlineClassExpression`
+  (ActivityAnalyticsSqlBuilder.cpp:261), deslocamento da projecao le `prazo_limite`
+  (SqliteActivityAnalyticsProjection.cpp:256-261) -> `data_limite`, subir `kSchemaVersion` para
+  reprojetar, contrato `docs/contracts/sam-ssa-analytics.md`. CONFLITO com teste existente:
+  ActivityAnalyticsDomainTests.cpp:84 ("Dentro do Prazo", -1 => Overdue) e :91-92 ("Dentro do
+  Prazo", sem deslocamento => NotApplicableOrUnknown); ActivityAnalyticsProjectionTests.cpp:57,
+  108, 124 usam `prazo_limite` numa tabela sem `data_limite`. Mostrar ao dono quais assercoes
+  mudam (e por que) antes de editar, como pede o AGENTS.md.
+
+Atualizacao 2026-11-12 tarde: GitLab reautenticado; `dev` = aa6360b nos dois remotos. Depois,
+prazo FEITO no commit LOCAL 167cc44 (regra do dono: com data a data vence; sem data o texto vira
+`on_time_status` "No prazo (sem data)"; deslocamento por `data_limite`; impressao digital v3;
+contrato sam-ssa-analytics.md secao 9.7). Assercao ajustada com ok do dono:
+ActivityAnalyticsDomainTests.cpp "Dentro do Prazo" sem data. Fixtures das analises trocaram a
+coluna `prazo_limite` por `data_limite`. Suite completa verde. Push do 167cc44 bloqueado pelo
+classificador do modo auto: o dono roda `git push origin dev`.
+
+Atualizacao 2026-11-12 tarde/noite (sessao 671ee72c): mais 4 commits na `dev` depois do 167cc44:
+`7f17e5b` (C4702 de cabecalho Qt fora tambem no Release), `55de778` (pasta curta `build\w\...\msvc22\rel`,
+qmlcache abaixo de 250 caracteres), `df9e6d5` (janela de detalhes: abas abaixo do grafo, sem dados so a
+mensagem, situacao da execucao parcial depois da data e "1 de 3" sem a palavra estado, sem a linha "Datas vem
+das planilhas diarias"; teste novo falha sem a correcao), `ed12185` (CHANGELOG). Push: GitHub em `ed12185` em
+12/11 ~16:26; GitLab recusou a credencial de novo naquela hora (Mac sem as correcoes, puxa do GitLab).
+Conferido 2026-11-13: `git ls-remote origin` e `git ls-remote github` = `ed12185`, igual ao local; o push do
+GitLab saiu depois da sessao. Dono: banco do Mac e anterior (sem historico, esperado).
+
+Atualizacao 2026-11-13: o computador travou e fechou as sessoes. Conferido: working tree limpo, sem stash,
+reflog normal, nenhum -wal/-shm/-journal em `~/.ssaconsultarapida` nem em `data`. `rev` em `a97ab78` nos dois
+remotos, contida na master `54fd883` (PR 10 mergeado 11/11 20:22) e na `dev` (criada 11/11 22:43 da master,
+autorizada pelo dono). Proxima acao: no Mac `git pull` na `dev` (esperado `ed12185`) e conferir a linha do
+tempo; depois seguir os pendentes do dono (16, 2/13, M2/M3/M6/M8 do item 19, item 9, nada visto em tela real).
+Laptop ainda com LIDACTION AC=0 e standby AC=0.
+
+Atualizacao 2026-11-13 tarde/noite (sessao bdce0139): push liberado e feito (`f6d6e22` nos dois remotos,
+ls-remote conferido). Dono aprovou: Preferencias em abas com seletor de campos dos avancados (regra: toda
+opcao interna tambem nas Preferencias, organizada), M8 e recomendacoes de M2/M3/M6; item 9 depois; 2/13 e 3
+(e 16 se grande) em branches por feature, em sequencia, so com autorizacao dedicada quando ele mandar as
+descricoes. Commits LOCAIS sem push: `1074708` (abas), `f9ae38a` + `582f85c` (M3), M2+M8 (commit depois da
+suite). M6 NAO feito: pergunta ao dono (control-list D5, opcoes a/b/c; muda tambem FilterPanelSmokeTest:473).
+Suite 434/434 depois das abas. Ambiente: PATH com Qt 6.12.0, build dev com 6.11.3: rodar testes com
+`C:\Qt\6.11.3\msvc2022_64\bin` na frente do PATH; executavel de teste so mostra saida com `-o arquivo,txt`.
+TODO do D5: SAM refresh e linhas por pagina nas Preferencias; nada visto em tela real.
+M2+M8 commitado `d72373f` (suite 434/434, 3 skips de ambiente). `dev` 4 commits a frente do remoto, sem push.
+Proxima acao: dono responde M6 (a/b/c), libera push, manda descricoes de 16, 2/13 e 3.
+Depois (mesma noite): push de `d72373f` feito (dois remotos conferidos). Dono escolheu M6 (a) "sem deixar nada
+dubio": feito em `f5ffa07` com comparacao por termos (forma antiga das preferencias reais segue marcando
+Baixar). Linhas por pagina + aba Atualizacao SAM: `fa73639`. Suite 434/434; help_about 17/17. Commits
+`f5ffa07` e `fa73639` LOCAIS sem push. Dono: "somente as descricoes, aguarde ainda" = nao abrir 16, 2/13, 3.
+
+## Fechamento 2026-11-13 noite (creditos acabando; dono pediu handoff)
+- Branch `dev`. Remoto (GitHub e GitLab) em `d72373f`. LOCAIS sem push: `f5ffa07` (M6), `fa73639`
+  (linhas por pagina + aba Atualizacao SAM), `c1feba9` (revisao da M6 em docs). Push so com ok do dono:
+  `git fetch --all`, `git push origin dev`, conferir `git ls-remote origin` e `git ls-remote github`.
+- Feito nesta sessao (detalhes em `docs/plans/2026-11-04-control-list.md` secao D5): Preferencias em 6 abas
+  (Aparencia, Detalhes, Tabela com linhas por pagina, Filtros avancados, Importar planilhas, Atualizacao SAM);
+  item 19 M2, M3, M6, M8. Componentes compartilhados novos: `AdvancedCardChoiceList.qml`,
+  `PageSizeSpinBox.qml`, `SamRefreshSettings.qml`.
+- Testes novos: HelpAboutQmlTest `preferences_tabs_include_the_advanced_filter_cards` (conta 6 abas; era 5
+  no proprio commit 1074708), `preferences_hold_the_rows_per_page_and_the_sam_refresh_options`;
+  PresentationFilterSmokeTest `macro_report_covers_the_execution_range_typed_in_the_panel`,
+  `macro_report_counts_the_grid_search_and_says_when_the_grid_changed`. Assercao existente ajustada com ok
+  do dono: FilterPanelSmokeTest:443 (string do Baixar).
+- Revisao M6: SQL muda de "nao contem" para "exato" (NOCASE); banco real 103.330 SSAs limpas, 0 diferencas;
+  o painel ja regravava como exato ao clicar em atalho; Python exclui por codigo. Nao conferido se a
+  importacao faz trim da situacao.
+- Pendentes do dono: descricoes de 16, 2/13 e 3 (branch por feature, em sequencia, so com autorizacao
+  dedicada; dono disse "aguarde ainda"); item 9 (P50-P52) depois; TODOs D5: "Atualizar agora" na aba SAM,
+  stale ja na edicao do painel, botao Atualizar no card; nada visto em tela real; Mac: `git pull` na `dev`.
+- Ambiente: PATH com Qt 6.12.0, build dev 6.11.3 (prepend `C:\Qt\6.11.3\msvc2022_64\bin`; executavel de teste
+  so mostra saida com `-o arquivo,txt`). Laptop ainda LIDACTION AC=0 e standby AC=0.
+- Retestes finais no HEAD `c1feba9` (2026-11-13 noite): build completo sem erro; suite 434/434 (3 skips de
+  ambiente: 166, 237, 332), 180,8 s. Working tree limpo.
+- PROXIMA ACAO: dono libera push dos 3 commits locais e manda as descricoes de 16, 2/13 e 3.
+- Push feito com ok do dono: `dev` = `c1feba9` no GitHub e no GitLab (ls-remote conferido). Nada local
+  pendente. Proxima acao: descricoes de 16, 2/13 e 3; TODOs D5 se o dono pedir.
+- 2026-11-13 noite, dono "de acordo" com: fazer (1), descartar (2), decidir (3) depois da leitura.
+  (1) FEITO, commit LOCAL `e2e354b` sem push: botao "Atualizar agora" na aba Atualizacao SAM; teste novo
+  HelpAboutQmlTest `preferences_sam_tab_runs_the_refresh_only_when_enabled`; suite 434/434 (3 skips);
+  clang-format, qmlformat, qmllint, detect-secrets e trufflehog limpos. (2) DESCARTADO. (3) espera o dono:
+  refazer ja existe escolhendo a macro de novo no combo; opcoes no control-list D5. Dono nao tem as
+  descricoes de 16, 2/13 e 3 agora. PROXIMA ACAO: dono decide (3) e libera o push de `e2e354b`.
+
+**Autostart:** no
