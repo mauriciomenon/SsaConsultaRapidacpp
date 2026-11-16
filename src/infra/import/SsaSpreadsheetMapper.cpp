@@ -104,8 +104,7 @@ namespace ssa::infra::importing {
                 cell.value.find_first_of(".eE") != std::string::npos) {
                 // The reader already validated this number.
                 double value = 0;
-                static_cast<void>(std::from_chars(cell.value.data(),
-                                                  cell.value.data() + cell.value.size(), value));
+                static_cast<void>(domain::SsaImportPolicy::parseDouble(cell.value, value));
                 if (value == std::trunc(value)) {
                     std::array<char, 400> buffer{};
                     const auto written = std::to_chars(buffer.data(), buffer.data() + buffer.size(),

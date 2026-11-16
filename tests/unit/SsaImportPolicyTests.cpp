@@ -563,3 +563,33 @@ TEST_CASE("SSA import journals a differing repeat of a frozen terminal row") {
     REQUIRE(result.repeatDiscarded);
     REQUIRE(result.conflictField == "descricao_ssa");
 }
+
+TEST_CASE("parseDouble reads a whole decimal number like from_chars, on every macOS") {
+    // macOS Intel release build (v0.9.99): std::from_chars(double) needs macOS 26.
+    using ssa::domain::SsaImportPolicy;
+    const std::vector<std::pair<std::string, double>> accepted{
+        {"202512345.0", 202512345.0},
+        {"1.5", 1.5},
+        {"-2e3", -2000.0},
+        {".5", 0.5},
+        {"1.", 1.0},
+        {"1E-2", 0.01},
+        {"0", 0.0},
+    };
+    for (const auto& [text, expected] : accepted) {
+        INFO(text);
+        double value = -1;
+        REQUIRE(SsaImportPolicy::parseDouble(text, value));
+        REQUIRE(value == expected);
+    }
+    double value = 7;
+    for (const std::string text : {"", "+1", " 1", "1 ", "1,5", "abc", "1e", "--1", "0x10", "-"}) {
+        INFO(text);
+        REQUIRE_FALSE(SsaImportPolicy::parseDouble(text, value));
+    }
+    REQUIRE(value == 7);
+    REQUIRE(SsaImportPolicy::parseDouble("-INF", value));
+    REQUIRE(value == -std::numeric_limits<double>::infinity());
+    REQUIRE(SsaImportPolicy::parseDouble("nan", value));
+    REQUIRE(value != value);
+}

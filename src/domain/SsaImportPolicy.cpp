@@ -9,11 +9,14 @@
 #include <charconv>
 #include <chrono>
 #include <cstdio>
+#include <iterator>
 #include <limits>
+#include <locale>
 #include <map>
 #include <optional>
 #include <ranges>
 #include <regex>
+#include <sstream>
 #include <stdexcept>
 #include <string_view>
 
@@ -1206,6 +1209,33 @@ namespace ssa::domain {
         const auto* end = value.data() + value.size();
         const auto [ptr, ec] = std::from_chars(value.data(), end, parsed);
         return ec == std::errc{} && ptr == end;
+    }
+
+    bool SsaImportPolicy::parseDouble(const std::string_view value, double& parsed) {
+        const bool negative = !value.empty() && value.front() == '-';
+        const auto body = value.substr(negative ? 1 : 0);
+        std::string lower;
+        std::ranges::transform(body, std::back_inserter(lower), ascii::toLower);
+        if (lower == "inf" || lower == "infinity" || lower == "nan") {
+            const double special = lower == "nan" ? std::numeric_limits<double>::quiet_NaN()
+                                                  : std::numeric_limits<double>::infinity();
+            parsed = negative ? -special : special;
+            return true;
+        }
+        // Only decimal characters: MSVC's stream would also read hex ("0x10" as 16).
+        if (body.empty() || !(ascii::isDigit(body.front()) || body.front() == '.') ||
+            body.find_first_not_of("0123456789.eE+-") != std::string_view::npos) {
+            return false;
+        }
+        std::istringstream stream{std::string{value}};
+        stream.imbue(std::locale::classic());
+        double read = 0;
+        stream >> std::noskipws >> read;
+        if (stream.fail() || stream.peek() != std::char_traits<char>::eof()) {
+            return false;
+        }
+        parsed = read;
+        return true;
     }
 
     bool SsaImportPolicy::isValidRow(const Values& row) {
