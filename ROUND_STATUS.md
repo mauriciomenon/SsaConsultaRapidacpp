@@ -1,5 +1,12 @@
 # Status Da Rodada
 
+## Release 0.9.99 (`dev` -> `master`) - 2026-11-15
+
+- Versao 0.9.99, notas `docs/release-notes-v0.9.99.md`; sem tag e sem release publico (dono).
+- Merge `dev` -> `master` autorizado pelo dono; a master trazia so 2 commits de CI.
+- Suites: Windows 438/438 (3 pulados de ambiente) em `ef7d389`; Debian 447/447 em `a28939a`.
+- Pendencias fora do release: `docs/plans/2026-11-15-pendencias-pos-0.9.99.md`.
+
 ## Branch `dev` (sprint de produto depois do PR 10) - 2026-11-13
 
 - PR 10 (`rev` -> `master`) e MR !1 mergeados em 2026-11-11 20:22 com autorizacao do dono (merge `54fd883`,
