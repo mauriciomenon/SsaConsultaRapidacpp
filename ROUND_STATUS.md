@@ -5,6 +5,9 @@
 - Correcoes: janela de importacao vazia com so planilha de derivadas (`9d31639`) e os 3 achados da
   revisao do Codex (`5bd1734`). Notas: `docs/release-notes-v0.9.101.md`.
 - Remotes de todos os projetos na convencao do dono (ver handoff); so `master` neste repositorio.
+- 2026-11-17: tag `v0.9.101` em `f3d96f0` nos dois remotes; release CI run 44003750197 em andamento.
+  Pacotes locais (regra do dono: sempre locais, CI e extra) gerados em `f3d96f0`: Windows e depois
+  Debian, resultado registrado no handoff. Pendentes: sobreposicao no grafico e suspeita de P49.
 
 ## Release 0.9.99 (`dev` -> `master`) - 2026-11-15
 

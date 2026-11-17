@@ -89,6 +89,10 @@ sem marca = como esta na fonte, nao reconferido.
   escrito no codigo (pasta de staging privada continua como melhoria futura, so se for preciso);
   (2) corrigido com teste `P69 a cell without reference after a reference past column 512 is skipped
   too`; (3) retorno checado, sem teste por ser inalcancavel.
+- P49 (programa vivo sem janela depois de fechado), SUSPEITA DE REGRESSAO (2026-11-17): o app 0.9.100
+  rodou de `dist\windows\amd64\msvc\final\` (PID 8068) de 10:36 ate depois das 23:03 de 2026-11-16 e o
+  dono diz que nao havia nada aberto. Nao provado (o processo ja tinha saido). Verificar: abrir o
+  pacote 0.9.101, fechar pela janela e conferir se sobra processo.
 - Grafico de analises (dono, 2026-11-16): ainda ha sobreposicao entre etiquetas/legendas e tags.
   ABERTO, falta captura do dono. Casos possiveis em `AnalyticsChartCanvas.qml`: tag abaixo da barra
   sobre os rotulos do eixo X (`:366-367` x `:523`); barras empilhadas com tag e valor cruzando
