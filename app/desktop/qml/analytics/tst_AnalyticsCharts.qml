@@ -503,6 +503,19 @@ TestCase {
         fuzzyCompare(one[0].width, both[0].width * 2, 0.5);
     }
 
+    // Owner 2026-11-16: the legend showed only the color; it now carries the bar tag (initials).
+    function test_legend_entries_carry_the_bar_tags() {
+        const tagged = createChart(taggedStackedBarComponent).legendEntries;
+        compare(tagged.length, 4);
+        compare(tagged[0].tag, "JSS");
+        compare(tagged[1].tag, "M");
+        compare(tagged[2].tag, "IEE2");
+        compare(tagged[3].tag, "AC");
+
+        const total = createChart(totalOnlyBarComponent).legendEntries;
+        compare(total[0].tag, "");
+    }
+
     function test_multi_row_legend_grows_the_card() {
         const oneRow = createChart(stackedBarComponent);
         const oneRowLegend = findChildByObjectName(oneRow, "analyticsChartLegend");
