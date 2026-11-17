@@ -612,7 +612,12 @@ namespace ssa::infra::importing {
                     throw XlsxFormatError("xlsx formula cell has no cached value");
                 }
                 const auto columnIndex = columnIndexFromCellRef(cellRef_);
-                // A cell past the last imported column is skipped, with or without "r" (P69).
+                // A cell past the last imported column is skipped, with or without "r" (P69). A
+                // valid reference past it (letters, as "SS1") also places the next cells without
+                // "r" past it; a malformed reference only skips its own cell (Codex review).
+                if (!columnIndex && !cellRef_.isEmpty() && cellRef_.front().isLetter()) {
+                    nextColumnIndex_ = static_cast<std::size_t>(kMaxImportedColumns);
+                }
                 if (!columnIndex &&
                     (!cellRef_.isEmpty() ||
                      nextColumnIndex_ >= static_cast<std::size_t>(kMaxImportedColumns))) {

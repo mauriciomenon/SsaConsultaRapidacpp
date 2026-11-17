@@ -103,9 +103,10 @@ namespace ssa::infra::importing {
             if (cell.kind == RawCell::Kind::Number &&
                 cell.value.find_first_of(".eE") != std::string::npos) {
                 // The reader already validated this number.
+                // A value parseDouble does not read keeps its text instead of becoming "0".
                 double value = 0;
-                static_cast<void>(domain::SsaImportPolicy::parseDouble(cell.value, value));
-                if (value == std::trunc(value)) {
+                if (domain::SsaImportPolicy::parseDouble(cell.value, value) &&
+                    value == std::trunc(value)) {
                     std::array<char, 400> buffer{};
                     const auto written = std::to_chars(buffer.data(), buffer.data() + buffer.size(),
                                                        value + 0.0, std::chars_format::fixed, 0);

@@ -11,8 +11,11 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <charconv>
+#include <cstdint>
 #include <cstring>
 #include <optional>
+#include <random>
 #include <set>
 #include <string_view>
 #include <system_error>
@@ -413,8 +416,11 @@ namespace ssa::infra::importing {
         }
 
         // P63: POSIX cannot unlink by descriptor, so the entry is first renamed aside (atomic) and
-        // the renamed file is checked; a workbook swapped in at the path is renamed back, never
-        // unlinked. Windows checks and deletes on one handle.
+        // the renamed file is checked; a workbook swapped in at the original path is renamed back,
+        // never unlinked. Windows checks and deletes on one handle.
+        // shortcut: between fstatat and unlinkat a process that lists the folder and replaces the
+        // random aside name could still lose its file; no sync client or exporter writes that
+        // name (Codex review 2026-11-16). Upgrade to a private staging folder if that ever matters.
         bool removeAnchored(const DirectoryHandle& sourceDirectory,
                             const std::filesystem::path& source,
                             const std::string_view expectedFile, std::error_code& error) {
@@ -429,8 +435,13 @@ namespace ssa::infra::importing {
             if (expectedFile.empty()) {
                 return unlinkName(source.filename());
             }
-            const std::filesystem::path aside =
-                "." + source.filename().string() + ".ssa-removing-" + std::to_string(getpid());
+            std::random_device entropy;
+            const auto token = (static_cast<std::uint64_t>(entropy()) << 32U) |
+                               static_cast<std::uint64_t>(entropy());
+            std::array<char, 16> hex{};
+            const auto written = std::to_chars(hex.data(), hex.data() + hex.size(), token, 16).ptr;
+            const std::filesystem::path aside = "." + source.filename().string() +
+                                                ".ssa-removing-" + std::string{hex.data(), written};
             if (!renameNoReplace(sourceDirectory, sourceDirectory, source, aside, error)) {
                 return false;
             }
