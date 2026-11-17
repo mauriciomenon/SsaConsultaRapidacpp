@@ -18,6 +18,15 @@ recurso novo. Pendencias: `docs/plans/2026-11-15-pendencias-pos-0.9.99.md`.
   - `SsaSpreadsheetMapper.cpp`: o retorno de `parseDouble` passa a ser checado. Nao alcancavel
     hoje (o leitor recusa numero nao finito antes); sem teste proprio por isso.
 
+- Pacote Windows (`scripts/lib/package_common.ps1`), achado ao gerar esta versao: com o app 0.9.100
+  aberto a partir de `final\`, a troca falhou e o PowerShell 7 `Move-Item` moveu antes os itens que
+  vinham antes do executavel em uso; a limpeza apagou a pasta temporaria com o instalador,
+  `release.json` e `SHA256SUMS`. Nada se perdeu de vez: a copia imutavel em `releases\` foi usada
+  para devolver os 3 arquivos (1.573 hashes conferidos). Correcao: as pastas mudam com
+  `[System.IO.Directory]::Move`, que falha inteiro. Teste Pester novo `keeps every file of final
+  when the busy file sorts after the others` (com o `Move-Item` antigo, so ele falha). O teste
+  antigo passava por acaso: o arquivo travado era o primeiro da lista.
+
 ## Validacao local
 
 - Testes novos: `derivadas import reports one row per sheet and the active derivations`,

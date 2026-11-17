@@ -49,6 +49,24 @@ Describe "Windows release publication" {
         Test-Path (Join-Path $script:dist "final/app.exe") | Should -BeFalse
     }
 
+    It "keeps every file of final when the busy file sorts after the others" {
+        # 2026-11-16: an app running from final\ made the rename fail; PowerShell Move-Item then
+        # moved the files sorted before it and the cleanup deleted them (installer, release.json).
+        Set-Content -LiteralPath (Join-Path $script:dist "final/zz-running.exe") -Value "running app"
+        $held = [System.IO.File]::Open((Join-Path $script:dist "final/zz-running.exe"), 'Open', 'Read', 'Read')
+        try {
+            { Publish-WindowsReleaseSet @script:publish } | Should -Throw
+        }
+        finally {
+            $held.Dispose()
+        }
+
+        Get-Content -LiteralPath (Join-Path $script:dist "final/old.dll") | Should -Be "old dll"
+        Get-Content -LiteralPath (Join-Path $script:dist "final/old.txt") | Should -Be "old text"
+        Get-Content -LiteralPath (Join-Path $script:dist "current.json") | Should -Be '{"release":"old"}'
+        Test-Path (Join-Path $script:dist "final/app.exe") | Should -BeFalse
+    }
+
     It "puts the previous delivery back when previous cannot be replaced after the swap" {
         # The new set is already in final\ when the old previous\ refuses to move: undo the swap.
         New-Item -ItemType Directory -Path (Join-Path $script:dist "previous") | Out-Null

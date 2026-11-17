@@ -16,6 +16,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   essas celulas eram gravadas na coluna A; agora sao ignoradas como a primeira.
 - Importacao no Linux e no macOS: o nome provisorio usado para apagar uma planilha ja arquivada
   passa a ser aleatorio (antes era o numero do processo).
+- Pacote Windows: com o programa aberto a partir de `final\`, gerar um pacote novo apagava parte
+  da entrega anterior (instalador, `release.json`, `SHA256SUMS`). Agora a troca falha inteira e
+  `final\` fica intacta; feche o programa e gere de novo.
 
 ## 0.9.100 - 2026-11-16 (tag `v0.9.100`; notas em `docs/release-notes-v0.9.100.md`)
 
