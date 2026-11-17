@@ -127,6 +127,10 @@ ApplicationWindow {
             text: "Quantidade de SSAs no banco no inicio e no fim da importacao."
         },
         {
+            term: "Derivacoes ativas",
+            text: "Importacao so de planilhas de derivadas: relacoes entre SSAs ativas no banco depois dela."
+        },
+        {
             term: "Tempo total",
             text: "Duracao da importacao inteira."
         }
