@@ -1,6 +1,39 @@
 # Handoff (atualizado 2026-11-14 tarde), branch `dev` (criada da master 54fd883 com autorizacao do dono)
 
-## ESTADO 2026-11-16 noite (mais novo) - remotes de todos os projetos e revisao Codex
+## ESTADO 2026-11-17 final (mais novo) - tag v0.9.101 publicada pelo dono, sobreposicao pendente
+- Dono mandou publicar sem a sobreposicao (fica anotada abaixo e em `docs/plans/2026-11-15-pendencias-pos-0.9.99.md`).
+- Proximo: conferir o run do release `v0.9.101` (gh run list --workflow release.yml); pacote local Windows
+  so depois de fechar o app aberto de `dist\windows\amd64\msvc\final\`; pacote Debian no WSL; pedir ao dono
+  a captura da sobreposicao e corrigir numa 0.9.102.
+
+## ESTADO 2026-11-17 (anterior) - 0.9.101 AINDA NAO PUBLICADA, falta 1 item do dono
+- Commits LOCAIS sem push na `master` (Windows clone): `5bd1734` (Codex), `9d31639` (janela de derivadas),
+  `d34ead8` (versao 0.9.101 + docs), `9255f5d` (pacote: Directory.Move; perda parcial de final\ reproduzida e
+  corrigida, teste Pester novo), `a098fc0` (analise: "Mes atual ate agora", mes futuro/atual atualiza semanas e
+  combo, ano apos "Ano ate agora", legenda com iniciais). Testes: analytics 49/49; Pester 4/4 + PackageWindows
+  11/11 no WinPS 5.1; suite release 442/442 em `d34ead8`.
+- FALTA (dono pediu antes do release): sobreposicao entre legendas/etiquetas e tags no grafico. Sem captura nao
+  sei qual caso. Candidatos lidos no codigo (`AnalyticsChartCanvas.qml`): (a) tag "below" (`:366-367`) cai nos
+  rotulos do eixo X (`:523`, plotHeight+8); (b) barras empilhadas: tag below de um segmento sobre o valor
+  inside do de baixo, e valor above sobre a tag do de cima; (c) valores presos em topMargin (`:301`);
+  (d) legenda empurrada sobre os botoes quando titulo/subtitulo quebram (`AnalyticsChart.qml:228`, `:348`).
+  ATENCAO: `tst_AnalyticsCharts.qml:231` fixa tag "below" para barra muito curta: mudar exige ok do dono.
+- Depois: CHANGELOG/notas 0.9.101 com os itens de `a098fc0` e do item 3; suite completa; fechar o app 0.9.100
+  aberto de `dist\windows\amd64\msvc\final\` (PID 8068 hoje) e gerar pacote Windows; push; tag `v0.9.101`; CI;
+  pacote Debian. Clone WSL tem diff de `5bd1734`+`9d31639` SEM commit: `git restore` + `pull --ff-only github master`.
+- `final\` (0.9.100) foi reparada a partir de `releases\0.9.100-...` (1573 hashes ok).
+
+## ESTADO 2026-11-16 madrugada (anterior) - release 0.9.101
+- Pedido do dono: corrigir os 3 achados do Codex, a janela de importacao vazia com so planilha de derivadas,
+  atualizar docs e publicar 0.9.101. Commits: `5bd1734` (Codex), `9d31639` (janela de derivadas), commit de
+  versao/docs logo depois. Planilha real usada: `C:\Users\mauri\Downloads\Telegram Desktop\Pendentes de
+  Programar_16-11-2026_0228PM (2)\` (316 relacoes no arquivo de 08:51; o relatorio das 14:25 tinha 333,
+  arquivo provavelmente outro, nao conferido). Teste opcional: `SSA_DERIVADAS_REAL_SHEET=<xlsx>`.
+- Em curso: pacote Windows (suite release), depois push, tag `v0.9.101`, release CI, pacote Debian.
+- Clone WSL tem o diff de `5bd1734`+`9d31639` aplicado SEM commit: depois do push, `git restore` dos 10
+  arquivos e `git pull --ff-only github master`.
+
+## ESTADO 2026-11-16 noite (anterior) - remotes de todos os projetos e revisao Codex
 - Convencao aplicada em 37 clones (2026-11-16, ok do dono): `~\git\<p>` busca no GitHub e envia para GitHub +
   GitLab; `~\gitlab\<p>` busca no GitLab e envia para GitLab + GitHub. Bitbucket removido dos 14 que tinham.
   Pares conferidos pelo commit raiz (nomes diferem: `SSA_Consulta_Rapida` = `ssa_consulta_rapida_pyqt6`,

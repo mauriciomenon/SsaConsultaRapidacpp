@@ -89,6 +89,12 @@ sem marca = como esta na fonte, nao reconferido.
   escrito no codigo (pasta de staging privada continua como melhoria futura, so se for preciso);
   (2) corrigido com teste `P69 a cell without reference after a reference past column 512 is skipped
   too`; (3) retorno checado, sem teste por ser inalcancavel.
+- Grafico de analises (dono, 2026-11-16): ainda ha sobreposicao entre etiquetas/legendas e tags.
+  ABERTO, falta captura do dono. Casos possiveis em `AnalyticsChartCanvas.qml`: tag abaixo da barra
+  sobre os rotulos do eixo X (`:366-367` x `:523`); barras empilhadas com tag e valor cruzando
+  segmentos; valores presos no topo (`:301`); legenda empurrada sobre os botoes quando o titulo
+  quebra (`AnalyticsChart.qml:228`). `tst_AnalyticsCharts.qml:231` fixa a tag abaixo da barra
+  curta: mudar exige ok do dono.
 - Janela de importacao vazia ao importar so a planilha de derivadas (dono, 2026-11-16): FEITO na
   0.9.101 (`9d31639`); resumo, linha por planilha e "Derivacoes ativas".
 - Em andamento: P96 (erros na entrada do banco), P114 (escaneamento profundo de 2026-11-10).
