@@ -102,6 +102,10 @@ function Publish-WindowsReleaseSet {
     )
     # Every move and delete below must stop the swap on failure, whatever the caller's preference.
     $ErrorActionPreference = "Stop"
+    # Folders move with [System.IO.Directory]::Move, a single rename that fails whole. When the
+    # rename fails (an app running from final\), PowerShell 7 Move-Item moves the items one by one
+    # and stops at the busy one: the 0.9.101 package run on 2026-11-16 left final\ split and the
+    # cleanup deleted the installer, release.json and SHA256SUMS. All folders are under $DistRoot.
 
     if (-not (Test-Path -LiteralPath $StageDir -PathType Container)) {
         throw "Windows release set is incomplete: stage directory not found."
@@ -208,7 +212,7 @@ function Publish-WindowsReleaseSet {
             }
             $publicationSource = $releaseDir
         } elseif ($TaggedRelease) {
-            Move-Item -LiteralPath $StageDir -Destination $releaseDir
+            [System.IO.Directory]::Move($StageDir, $releaseDir)
             $publicationSource = $releaseDir
         }
 
@@ -232,28 +236,28 @@ function Publish-WindowsReleaseSet {
 
         try {
             if (Test-Path -LiteralPath $finalDir -PathType Container) {
-                Move-Item -LiteralPath $finalDir -Destination $priorFinalDir
+                [System.IO.Directory]::Move($finalDir, $priorFinalDir)
                 $finalMoved = $true
                 if (Test-Path -LiteralPath $currentPath -PathType Leaf) {
                     Move-Item -LiteralPath $currentPath -Destination $priorCurrentPath
                     $currentMoved = $true
                 }
             }
-            Move-Item -LiteralPath $nextFinalDir -Destination $finalDir
+            [System.IO.Directory]::Move($nextFinalDir, $finalDir)
             $newFinalPlaced = $true
             Move-Item -LiteralPath $nextCurrentPath -Destination $currentPath -Force
             $newCurrentPlaced = $true
             if ($finalMoved -and (Test-Path -LiteralPath $nextPreviousDir -PathType Container) -and
                 (Test-Path -LiteralPath $nextPreviousPath -PathType Leaf)) {
                 if (Test-Path -LiteralPath $previousDir -PathType Container) {
-                    Move-Item -LiteralPath $previousDir -Destination $priorPreviousDir
+                    [System.IO.Directory]::Move($previousDir, $priorPreviousDir)
                     $previousMoved = $true
                 }
                 if (Test-Path -LiteralPath $previousPath -PathType Leaf) {
                     Move-Item -LiteralPath $previousPath -Destination $priorPreviousPath
                     $previousRecordMoved = $true
                 }
-                Move-Item -LiteralPath $nextPreviousDir -Destination $previousDir
+                [System.IO.Directory]::Move($nextPreviousDir, $previousDir)
                 $previousPromoted = $true
                 Move-Item -LiteralPath $nextPreviousPath -Destination $previousPath
                 $previousRecordPromoted = $true
@@ -271,7 +275,7 @@ function Publish-WindowsReleaseSet {
                     Remove-Item -Force
             }
             if ($finalMoved -and (Test-Path -LiteralPath $priorFinalDir -PathType Container)) {
-                Move-Item -LiteralPath $priorFinalDir -Destination $finalDir
+                [System.IO.Directory]::Move($priorFinalDir, $finalDir)
                 $finalMoved = $false
             }
             if ($currentMoved -and (Test-Path -LiteralPath $priorCurrentPath -PathType Leaf)) {
@@ -287,7 +291,7 @@ function Publish-WindowsReleaseSet {
                     Remove-Item -Force
             }
             if ($previousMoved -and (Test-Path -LiteralPath $priorPreviousDir -PathType Container)) {
-                Move-Item -LiteralPath $priorPreviousDir -Destination $previousDir
+                [System.IO.Directory]::Move($priorPreviousDir, $previousDir)
                 $previousMoved = $false
             }
             if ($previousRecordMoved -and (Test-Path -LiteralPath $priorPreviousPath -PathType Leaf)) {
