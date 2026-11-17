@@ -16,6 +16,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   essas celulas eram gravadas na coluna A; agora sao ignoradas como a primeira.
 - Importacao no Linux e no macOS: o nome provisorio usado para apagar uma planilha ja arquivada
   passa a ser aleatorio (antes era o numero do processo).
+- Analise customizada: botao "Mes atual ate agora" (da primeira semana ISO do mes ate a semana
+  atual). Escolher o mes atual ou um mes futuro no combo atualiza as semanas e o combo mostra o mes
+  aplicado (antes ficavam as semanas do ultimo mes completo); depois de "Ano ate agora", mudar o
+  ano ou usar "<" nao da mais erro. A legenda do grafico mostra as iniciais (ou o setor) das barras.
+  Ainda aberto: sobreposicao entre etiquetas e valores no grafico (ver pendencias).
 - Pacote Windows: com o programa aberto a partir de `final\`, gerar um pacote novo apagava parte
   da entrega anterior (instalador, `release.json`, `SHA256SUMS`). Agora a troca falha inteira e
   `final\` fica intacta; feche o programa e gere de novo.

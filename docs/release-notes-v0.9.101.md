@@ -27,6 +27,15 @@ recurso novo. Pendencias: `docs/plans/2026-11-15-pendencias-pos-0.9.99.md`.
   when the busy file sorts after the others` (com o `Move-Item` antigo, so ele falha). O teste
   antigo passava por acaso: o arquivo travado era o primeiro da lista.
 
+- Analise customizada (dono, 2026-11-16), commit `a098fc0`: "Mes atual ate agora"; mes atual ou
+  futuro no combo atualiza as semanas e o combo; ano apos "Ano ate agora" sem erro; legenda com as
+  iniciais das barras. Testes `custom_current_month_to_date_and_month_pick_update_the_weeks` e
+  `test_legend_entries_carry_the_bar_tags`; analytics 49/49.
+- Fora desta versao: sobreposicao entre etiquetas e valores no grafico (espera captura do dono;
+  4 casos no handoff; `tst_AnalyticsCharts.qml:231` fixa a etiqueta abaixo da barra curta).
+- Pacote local Windows NAO gerado nesta versao: a troca falhou com o app 0.9.100 aberto de
+  `final\` (que motivou a correcao do script); os pacotes saem do release do CI.
+
 ## Validacao local
 
 - Testes novos: `derivadas import reports one row per sheet and the active derivations`,
