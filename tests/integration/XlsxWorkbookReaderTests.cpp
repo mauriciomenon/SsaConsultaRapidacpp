@@ -437,6 +437,25 @@ TEST_CASE("P69 a cell without reference past the last imported column is skipped
     REQUIRE(table.rows.front().size() == 512);
 }
 
+TEST_CASE("P69 a cell without reference after a reference past column 512 is skipped too") {
+    // Codex review 2026-11-16: SS is column 513, so the next cell without "r" is column 514.
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto path = std::filesystem::path{tempDir.path().toStdString()} / "past.xlsx";
+    writeSharedStringWorkbook(path, "x",
+                              "<row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c>"
+                              "<c r=\"SS1\" t=\"s\"><v>0</v></c><c t=\"s\"><v>0</v></c></row>"
+                              "<row r=\"2\"><c r=\"1\" t=\"s\"><v>0</v></c>"
+                              "<c t=\"s\"><v>0</v></c></row>");
+
+    const auto table = ssa::infra::importing::XlsxWorkbookReader::readFirstSheet(path);
+
+    REQUIRE(table.rows.size() == 2);
+    REQUIRE(table.rows[0] == std::vector<std::string>{"x"});
+    // A malformed reference ("1") skips only its own cell, as before.
+    REQUIRE(table.rows[1] == std::vector<std::string>{"x"});
+}
+
 TEST_CASE("P69 a shared string repeated past the decoded text cap fails the worksheet") {
     // 17.000 cells of a 32.768 character shared string decode to 557 million bytes, past the
     // 512 MiB cap; one-row chunks keep the test itself small.
