@@ -4,6 +4,19 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+## 0.9.101 - 2026-11-16 (tag `v0.9.101`; notas em `docs/release-notes-v0.9.101.md`)
+
+### Corrigido
+
+- Importar planilhas so com a planilha "SSAs Derivadas e Relacionadas": a janela da importacao
+  mostra o resumo (arquivos examinados e aplicados, derivacoes ativas), a linha da planilha com
+  as ligacoes aceitas e descartadas e os avisos. Antes ficava vazia, so com o log de 3 linhas, e o
+  relatorio exportado saia com as secoes sem conteudo.
+- Planilha XLSX com uma celula alem da coluna 512 seguida de celulas sem referencia de coluna:
+  essas celulas eram gravadas na coluna A; agora sao ignoradas como a primeira.
+- Importacao no Linux e no macOS: o nome provisorio usado para apagar uma planilha ja arquivada
+  passa a ser aleatorio (antes era o numero do processo).
+
 ## 0.9.100 - 2026-11-16 (tag `v0.9.100`; notas em `docs/release-notes-v0.9.100.md`)
 
 ### Corrigido

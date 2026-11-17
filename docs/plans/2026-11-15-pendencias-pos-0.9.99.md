@@ -85,6 +85,12 @@ sem marca = como esta na fonte, nao reconferido.
   ignorado do mesmo jeito.
   Nao verificado pelo Codex: callers de `removeAnchored`, branch Windows, maquina de estados completa
   do leitor XLSX, `isoYearWeek`, build e testes.
+  FEITO na 0.9.101 (`5bd1734`, pedido do dono "corrija tudo"): (1) nome provisorio aleatorio e limite
+  escrito no codigo (pasta de staging privada continua como melhoria futura, so se for preciso);
+  (2) corrigido com teste `P69 a cell without reference after a reference past column 512 is skipped
+  too`; (3) retorno checado, sem teste por ser inalcancavel.
+- Janela de importacao vazia ao importar so a planilha de derivadas (dono, 2026-11-16): FEITO na
+  0.9.101 (`9d31639`); resumo, linha por planilha e "Derivacoes ativas".
 - Em andamento: P96 (erros na entrada do banco), P114 (escaneamento profundo de 2026-11-10).
 - Sem teste proprio (2026-11-15): stop token da verificacao "sem mudanca" das derivadas (P68) e a
   corrida real do P63 no POSIX (so a volta do nome foi provada por sabotagem).
