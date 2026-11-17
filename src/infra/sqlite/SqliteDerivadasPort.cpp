@@ -19,6 +19,8 @@
 #include <optional>
 #include <string>
 #include <system_error>
+#include <utility>
+#include <vector>
 
 namespace ssa::infra::sqlite {
 
@@ -58,6 +60,25 @@ namespace ssa::infra::sqlite {
                 break;
             }
             return importFailed("invalid derivadas source result");
+        }
+
+        // One report row per sheet, as the regular import shows a derivadas sheet: the import
+        // window had no summary and no file row for an import of derivadas sheets only.
+        ports::ImportSummary derivadasSummary(
+            const DerivadasSyncReport& report, const std::size_t activeDerivations,
+            const std::vector<std::pair<std::string, ports::ImportDerivadasResult>>& files) {
+            ports::ImportSummary summary;
+            summary.discovered = files.size();
+            summary.accepted = files.size();
+            summary.activeDerivations = activeDerivations;
+            for (const auto& [source, counts] : files) {
+                summary.files.push_back({.source = source,
+                                         .status = report.unchanged
+                                                       ? ports::ImportFileStatus::NoChanges
+                                                       : ports::ImportFileStatus::Applied,
+                                         .derivadas = counts});
+            }
+            return summary;
         }
 
         ports::WorkflowResult importSucceeded(const DerivadasSyncReport& report,
@@ -179,6 +200,7 @@ namespace ssa::infra::sqlite {
             }
 
             DerivadasSyncInput input;
+            std::vector<std::pair<std::string, ports::ImportDerivadasResult>> fileCounts;
             std::size_t sourcesWithoutEdges = 0;
             for (std::size_t index = 0; index < request.files.size(); ++index) {
                 const auto& source = request.files[index];
@@ -197,6 +219,9 @@ namespace ssa::infra::sqlite {
                     return sourceFailure(sourceResult);
                 }
                 input.add(sourceResult, fileName);
+                fileCounts.emplace_back(
+                    fileName, ports::ImportDerivadasResult{sourceResult.edges.size(),
+                                                           sourceResult.droppedEdges.size()});
                 const bool sourceWithoutEdges = sourceResult.edges.empty();
                 if (sourceWithoutEdges) {
                     ++sourcesWithoutEdges;
@@ -239,6 +264,15 @@ namespace ssa::infra::sqlite {
             const auto report = synchronizeDerivadas(connection.handle(), input,
                                                      busy.cancellationObserved(), stopToken);
             auto result = importSucceeded(report, sourcesWithoutEdges);
+            // The unchanged sync returns before counting; the stored matrix has the same count.
+            std::size_t activeDerivations = report.activeEdges;
+            if (report.unchanged) {
+                SqliteStatement active(connection.handle(),
+                                       "SELECT COUNT(*) FROM ssa_derivada_matrix WHERE active = 1");
+                activeDerivations = active.step() ? static_cast<std::size_t>(active.columnInt64(0))
+                                                  : std::size_t{0};
+            }
+            result.importSummary = derivadasSummary(report, activeDerivations, fileCounts);
             reportProgress(
                 request, ports::WorkflowProgressStage::Completed,
                 result.warning ? ports::WorkflowProgressLevel::Warning

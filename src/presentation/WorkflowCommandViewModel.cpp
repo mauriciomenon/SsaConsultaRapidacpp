@@ -295,6 +295,10 @@ namespace ssa::presentation {
                 add(QStringLiteral("SSAs no banco depois"),
                     localizedNumber(*summary.databaseSsasAfter), true);
             }
+            if (summary.activeDerivations) {
+                add(QStringLiteral("Derivacoes ativas"),
+                    localizedNumber(*summary.activeDerivations), true);
+            }
             add(QStringLiteral("Tempo total"), seconds(elapsedMs), true);
             return rows;
         }

@@ -9,10 +9,13 @@
 #include <catch2/catch_test_macros.hpp>
 #include <miniz.h>
 
+#include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <future>
 #include <memory>
+#include <optional>
 #include <semaphore>
 #include <stop_token>
 #include <string>
@@ -404,6 +407,75 @@ TEST_CASE("derivadas import writes no new run when the graph is already stored")
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::NoChanges);
     REQUIRE(fixture.rows("SELECT COUNT(*) FROM ssa_derivada_sync_run") == Rows{"1"});
+}
+
+TEST_CASE("derivadas import reports one row per sheet and the active derivations") {
+    // 2026-11-16: an import of a derivadas sheet only left the import window empty (no summary,
+    // no file row, no errors section) because this result had no import summary.
+    const Fixture fixture;
+    const auto source = fixture.path("relations.csv");
+    writeText(source, "parent_ssa,child_ssa\n202600001,202600002\n202600003,202600003\n"
+                      "abc,202600004\n202600002,202600004\n");
+    ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
+                                                 unavailableLegacyConverter());
+
+    const auto first = port.importDerivations(requestFor(source));
+
+    REQUIRE(first.status == ssa::ports::WorkflowStatus::Succeeded);
+    REQUIRE(first.importSummary.has_value());
+    REQUIRE(first.importSummary->discovered == 1);
+    REQUIRE(first.importSummary->accepted == 1);
+    REQUIRE(first.importSummary->activeDerivations == std::optional<std::size_t>{2});
+    REQUIRE(first.importSummary->files.size() == 1);
+    const auto& file = first.importSummary->files.front();
+    REQUIRE(file.source == "relations.csv");
+    REQUIRE(file.status == ssa::ports::ImportFileStatus::Applied);
+    REQUIRE(file.derivadas.has_value());
+    REQUIRE(file.derivadas->acceptedEdges == 2);
+    REQUIRE(file.derivadas->droppedEdges == 2);
+
+    // The same graph again: nothing written, the stored count is still reported.
+    const auto second = port.importDerivations(requestFor(source));
+
+    REQUIRE(second.status == ssa::ports::WorkflowStatus::NoChanges);
+    REQUIRE(second.importSummary.has_value());
+    REQUIRE(second.importSummary->activeDerivations == std::optional<std::size_t>{2});
+    REQUIRE(second.importSummary->files.front().status == ssa::ports::ImportFileStatus::NoChanges);
+}
+
+TEST_CASE("derivadas import of a real SAM sheet reports its rows and active derivations") {
+    // Local validation with a real "SSAs Derivadas e Relacionadas" export (not in Git).
+    const char* sheetPath = std::getenv("SSA_DERIVADAS_REAL_SHEET");
+    if (sheetPath == nullptr || *sheetPath == '\0') {
+        SKIP("SSA_DERIVADAS_REAL_SHEET is not set");
+    }
+    const Fixture fixture;
+    const std::filesystem::path sheet{
+        std::u8string{reinterpret_cast<const char8_t*>(sheetPath),
+                      reinterpret_cast<const char8_t*>(sheetPath) + std::strlen(sheetPath)}};
+    ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
+                                                 unavailableLegacyConverter());
+
+    const auto first = port.importDerivations(requestFor(sheet));
+
+    INFO(first.message);
+    INFO(first.diagnostic);
+    REQUIRE(first.ok());
+    REQUIRE(first.importSummary.has_value());
+    REQUIRE(first.importSummary->files.size() == 1);
+    const auto& file = first.importSummary->files.front();
+    REQUIRE(file.derivadas.has_value());
+    REQUIRE(file.derivadas->acceptedEdges > 0);
+    REQUIRE(first.importSummary->activeDerivations.has_value());
+    REQUIRE(*first.importSummary->activeDerivations > 0);
+    WARN("real sheet: " << file.derivadas->acceptedEdges << " accepted, "
+                        << file.derivadas->droppedEdges << " dropped, "
+                        << *first.importSummary->activeDerivations << " active");
+
+    const auto second = port.importDerivations(requestFor(sheet));
+
+    REQUIRE(second.status == ssa::ports::WorkflowStatus::NoChanges);
+    REQUIRE(second.importSummary->activeDerivations == first.importSummary->activeDerivations);
 }
 
 TEST_CASE("derivadas import cancels at a parsing checkpoint and leaves the database reusable") {

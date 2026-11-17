@@ -89,6 +89,9 @@ namespace ssa::ports {
         // SSAs in the database when the run started and ended; empty when counting failed.
         std::optional<std::size_t> databaseSsasBefore;
         std::optional<std::size_t> databaseSsasAfter;
+        // Active derivation relations after an import of derivadas sheets only; empty when the
+        // graph was already stored (the unchanged sync does not count) or no sync ran.
+        std::optional<std::size_t> activeDerivations;
         std::vector<ImportFileResult> files;
     };
 

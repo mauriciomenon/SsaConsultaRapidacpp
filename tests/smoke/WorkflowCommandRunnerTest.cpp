@@ -516,6 +516,36 @@ namespace {
                                   QStringLiteral("Tempo total")}));
         }
 
+        // 2026-11-16: an import of derivadas sheets only shows the active derivations, last before
+        // the total time, and its sheet row; before, the window was empty.
+        void view_model_shows_active_derivations_of_a_derivadas_import() {
+            auto importPort = std::make_shared<ReportImportPort>();
+            importPort->summary.discovered = 1;
+            importPort->summary.accepted = 1;
+            importPort->summary.activeDerivations = 21719;
+            ssa::ports::ImportFileResult sheet;
+            sheet.source = "SSAs Derivadas e Relacionadas.xlsx";
+            sheet.status = ssa::ports::ImportFileStatus::Applied;
+            sheet.derivadas = ssa::ports::ImportDerivadasResult{333, 0};
+            importPort->summary.files.push_back(sheet);
+            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(importPort);
+            ssa::presentation::WorkflowCommandViewModel model(workflows);
+            QSignalSpy finished(
+                &model, &ssa::presentation::WorkflowCommandViewModel::progressSessionFinished);
+            model.importExternalFiles({QUrl::fromLocalFile("/tmp/import.xlsx")});
+            QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 1000);
+            const auto rows = model.importSummaryRows();
+            QVERIFY(rows.size() >= 2);
+            const auto derivations = rows.at(rows.size() - 2).toMap();
+            QCOMPARE(derivations.value("label").toString(), QStringLiteral("Derivacoes ativas"));
+            QCOMPARE(derivations.value("value").toString(), QStringLiteral("21.719"));
+            QVERIFY(derivations.value("key").toBool());
+            QCOMPARE(rows.back().toMap().value("label").toString(), QStringLiteral("Tempo total"));
+            QCOMPARE(model.fileReportRows().size(), 1);
+            QVERIFY(model.fileReportRows().front().toMap().value("detail").toString().contains(
+                QStringLiteral("333 ligacoes aceitas")));
+        }
+
         void destructor_requests_stop_without_callback() {
             auto importPort = std::make_shared<BlockingImportPort>();
             const auto releaseTerminal = qScopeGuard([&] { importPort->releaseTerminal(); });
