@@ -1,7 +1,25 @@
 # Handoff (atualizado 2026-11-14 tarde), branch `dev` (criada da master 54fd883 com autorizacao do dono)
 
-## ESTADO 2026-11-17 final (mais novo) - tag v0.9.101 publicada pelo dono, sobreposicao pendente
+## PROXIMA SESSAO (2026-11-17) - comecar aqui
+- Git: `master` = tag `v0.9.101` = `f3d96f0` + commit de docs seguinte, GitHub e GitLab; `~\gitlab`, `~\git` e WSL
+  sincronizados. So existe a branch `master`.
+- 1o: conferir pacotes LOCAIS v0.9.101 (disparados na sessao anterior): Windows em
+  `dist\windows\amd64\msvc\final\` (instalador, portatil, zip, avulso; `SHA256SUMS`) e Debian no WSL
+  `~/gitlab_repo/ssa_consulta_rapida_cpp/dist/linux/amd64/gcc/final/` (log `~/package-debian-v0.9.101.log`). Se algum
+  faltar, gerar de novo (Windows: `./scripts/package-windows.ps1`; WSL: `./scripts/package-debian.sh`) e informar
+  caminhos e total de testes. Depois puxar o WSL (`git pull --ff-only github master`).
+- 2o: conferir release CI run 44003750197 (`gh run view 44003750197 --repo mauriciomenon/SsaConsultaRapidacpp`).
+- 3o: suspeita P49 (abrir pacote, fechar pela janela, ver se sobra processo) e sobreposicao no grafico (pedir
+  captura ao dono; casos em `docs/plans/2026-11-15-pendencias-pos-0.9.99.md`); corrigir numa 0.9.102.
+- Regras novas: pacotes locais sempre (CI e extra); nunca heredoc; dizer "nao verifiquei" em vez de afirmar.
+
+## ESTADO 2026-11-17 final (anterior) - tag v0.9.101 publicada pelo dono, sobreposicao pendente
 - Dono mandou publicar sem a sobreposicao (fica anotada abaixo e em `docs/plans/2026-11-15-pendencias-pos-0.9.99.md`).
+- REGRA (dono, 2026-11-17): todo release gera os pacotes LOCAIS (Windows e Debian) por mim; CI e so extra.
+  Pacotes locais v0.9.101 em `f3d96f0` disparados (Windows depois Debian); conferir resultado e caminhos.
+- SUSPEITA P49 (programa vivo sem janela): app 0.9.100 PID 8068 rodou de `dist\windows\amd64\msvc\final\` de
+  10:36 a depois das 23:03 de 2026-11-16 e o dono diz que nao havia nada aberto. O processo ja tinha saido
+  quando conferi; nao provado. Investigar: abrir o pacote, fechar pela janela, checar processo restante.
 - Proximo: conferir o run do release `v0.9.101` (gh run list --workflow release.yml); pacote local Windows
   so depois de fechar o app aberto de `dist\windows\amd64\msvc\final\`; pacote Debian no WSL; pedir ao dono
   a captura da sobreposicao e corrigir numa 0.9.102.
