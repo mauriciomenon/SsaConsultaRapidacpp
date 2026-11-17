@@ -1259,6 +1259,63 @@ namespace {
         }
 
         // Control list item 8: SSAs per division in a state, for one or more areas.
+        // Owner 2026-11-16: "Mes atual ate agora" is offered; picking the running or a later
+        // month shows its weeks up to the current week and the combo shows the month applied;
+        // after "Ano ate agora" (month 0) a year change no longer fails.
+        void custom_current_month_to_date_and_month_pick_update_the_weeks() {
+            QQmlEngine engine;
+            FakeAnalyticsViewModel viewModel;
+            QString error;
+            auto object = loadWindow(engine, viewModel, error);
+            QVERIFY2(object != nullptr, qPrintable(error));
+            auto* custom = object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
+            auto* button =
+                object->findChild<QObject*>(QStringLiteral("analyticsCustomCurrentMonthToDate"));
+            auto* combo = object->findChild<QObject*>(QStringLiteral("analyticsCustomMonthCombo"));
+            QVERIFY(custom != nullptr);
+            QVERIFY(button != nullptr);
+            QVERIFY(combo != nullptr);
+            QVERIFY(invoke(*object, "open"));
+            const auto current = viewModel.currentIsoWeekSelection();
+            const auto currentMonth =
+                viewModel.isoMonthSelection(current.value(QStringLiteral("year")).toInt(),
+                                            current.value(QStringLiteral("month")).toInt());
+            const auto checkCurrentMonthToDate = [&] {
+                QCOMPARE(custom->property("periodMonth").toInt(),
+                         current.value(QStringLiteral("month")).toInt());
+                QCOMPARE(custom->property("firstWeek").toInt(),
+                         currentMonth.value(QStringLiteral("firstWeek")).toInt());
+                QCOMPARE(custom->property("lastWeek").toInt(),
+                         current.value(QStringLiteral("lastWeek")).toInt());
+                QCOMPARE(custom->property("periodScope").toInt(), 2);
+            };
+
+            QVERIFY(QMetaObject::invokeMethod(button, "click", Qt::DirectConnection));
+            checkCurrentMonthToDate();
+
+            // December of the running year is the running month or a later one.
+            QVERIFY(combo->setProperty("currentIndex", 11));
+            QVERIFY(QMetaObject::invokeMethod(combo, "activated", Qt::DirectConnection,
+                                              Q_ARG(int, 11)));
+            checkCurrentMonthToDate();
+            QCOMPARE(combo->property("currentIndex").toInt(),
+                     current.value(QStringLiteral("month")).toInt() - 1);
+
+            // Ano ate agora leaves month 0; a past year then starts at its January.
+            QVERIFY(invoke(*custom, "applyYearToDate"));
+            QCOMPARE(custom->property("periodMonth").toInt(), 0);
+            const int pastYear = current.value(QStringLiteral("year")).toInt() - 1;
+            QVERIFY(QMetaObject::invokeMethod(custom, "applySelectedMonth", Qt::DirectConnection,
+                                              Q_ARG(QVariant, pastYear), Q_ARG(QVariant, 0)));
+            const auto january = viewModel.isoMonthSelection(pastYear, 1);
+            QCOMPARE(custom->property("periodYear").toInt(), pastYear);
+            QCOMPARE(custom->property("periodMonth").toInt(), 1);
+            QCOMPARE(custom->property("firstWeek").toInt(),
+                     january.value(QStringLiteral("firstWeek")).toInt());
+            QCOMPARE(custom->property("lastWeek").toInt(),
+                     january.value(QStringLiteral("lastWeek")).toInt());
+        }
+
         void custom_state_filter_is_typed_and_sent_only_for_event_metrics() {
             QQmlEngine engine;
             FakeAnalyticsViewModel viewModel;

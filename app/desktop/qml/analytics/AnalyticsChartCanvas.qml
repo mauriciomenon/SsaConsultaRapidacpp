@@ -370,10 +370,12 @@ Item {
     function legendEntries() {
         const entries = [];
         for (let seriesIndex = 0; seriesIndex < root.seriesCount; ++seriesIndex) {
+            // The tag the bars show (initials or sector code), only where the bars show it.
             entries.push({
                 "name": seriesName(seriesIndex),
                 "color": seriesColor(seriesIndex),
-                "hasTrend": hasTrend(seriesIndex)
+                "hasTrend": hasTrend(seriesIndex),
+                "tag": root.showSeriesTags && root.seriesCount >= 2 ? seriesTag(seriesIndex) : ""
             });
         }
         return entries;

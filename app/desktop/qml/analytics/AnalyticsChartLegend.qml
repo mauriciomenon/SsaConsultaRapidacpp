@@ -40,10 +40,12 @@ Item {
 
                 required property var modelData
 
+                readonly property string tag: modelData.tag === undefined ? "" : String(modelData.tag)
+
                 height: root.entryHeight
                 spacing: Theme.spacingSm
                 Accessible.role: Accessible.StaticText
-                Accessible.name: modelData.name
+                Accessible.name: tag.length > 0 ? tag + " " + modelData.name : modelData.name
 
                 Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
@@ -52,6 +54,18 @@ Item {
                     radius: 2
                     color: legendEntry.modelData.color
                     border.color: Theme.border
+                }
+
+                Text {
+                    objectName: "analyticsChartLegendTag"
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: legendEntry.tag.length > 0
+                    text: legendEntry.tag
+                    textFormat: Text.PlainText
+                    color: Theme.readableText(Theme.panel, legendEntry.modelData.color)
+                    font.family: entryFont.font.family
+                    font.pixelSize: entryFont.font.pixelSize
+                    font.bold: true
                 }
 
                 Text {

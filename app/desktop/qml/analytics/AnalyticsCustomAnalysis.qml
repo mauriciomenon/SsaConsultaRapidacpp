@@ -275,20 +275,47 @@ Item {
         root.invalidateCustomAnalysisIfActive();
     }
 
+    // The ISO reference month of the current week, from its first ISO week (the week of its first
+    // Thursday) up to the current week.
+    function currentMonthToDate() {
+        const current = root.analyticsViewModel.currentIsoWeekSelection();
+        const month = root.analyticsViewModel.isoMonthSelection(current.year, current.month);
+        return {
+            year: month.year,
+            month: month.month,
+            firstYear: month.firstYear,
+            firstWeek: month.firstWeek,
+            lastYear: current.lastYear,
+            lastWeek: current.lastWeek
+        };
+    }
+
+    // The running month and any later one show the running month up to the current week; before,
+    // they silently became the last complete month while the combo kept the picked month.
     function applyIsoReferenceMonth(year, month) {
-        if (year * 12 + month > root.lastCompleteIsoPeriod.year * 12 + root.lastCompleteIsoPeriod.month) {
-            root.applyPeriod(root.lastCompleteIsoPeriod, 2);
+        const current = root.currentMonthToDate();
+        if (year * 12 + month >= current.year * 12 + current.month) {
+            root.applyPeriod(current, 2);
             return;
         }
         root.applyPeriod(root.analyticsViewModel.isoMonthSelection(year, month), 2);
     }
 
+    // "Ano ate agora" leaves month 0: a year change then starts at January instead of failing.
     function applySelectedMonth(year, month) {
-        root.applyIsoReferenceMonth(year, month);
+        root.applyIsoReferenceMonth(year, month >= 1 ? month : 1);
+    }
+
+    function applyCurrentMonthToDate() {
+        root.applyPeriod(root.currentMonthToDate(), 2);
     }
 
     function previousMonth() {
-        const previous = new Date(root.periodYear, root.periodMonth - 2, 1);
+        const base = root.periodMonth >= 1 ? {
+            year: root.periodYear,
+            month: root.periodMonth
+        } : root.currentMonthToDate();
+        const previous = new Date(base.year, base.month - 2, 1);
         root.applySelectedMonth(previous.getFullYear(), previous.getMonth() + 1);
     }
 
@@ -592,11 +619,16 @@ Item {
                             AppComboBox {
                                 id: monthCombo
 
+                                objectName: "analyticsCustomMonthCombo"
                                 Layout.preferredWidth: 150 * root.compactControlScale
                                 model: root.monthModel
                                 currentIndex: root.monthComboIndex
                                 enabled: root.periodScope !== 1
-                                onActivated: root.applySelectedMonth(root.periodYear, currentIndex + 1)
+                                onActivated: {
+                                    root.applySelectedMonth(root.periodYear, currentIndex + 1);
+                                    // A pick replaces the binding; show the month actually applied.
+                                    currentIndex = Qt.binding(() => root.monthComboIndex);
+                                }
                             }
                             AppSpinBox {
                                 Layout.preferredWidth: 88 * root.compactControlScale
@@ -618,6 +650,12 @@ Item {
                                 Layout.preferredWidth: 160 * root.compactControlScale
                                 text: qsTr("Ultimo mes")
                                 onClicked: root.applyLastMonth()
+                            }
+                            ActionButton {
+                                objectName: "analyticsCustomCurrentMonthToDate"
+                                Layout.preferredWidth: 190 * root.compactControlScale
+                                text: qsTr("Mes atual ate agora")
+                                onClicked: root.applyCurrentMonthToDate()
                             }
                             ActionButton {
                                 objectName: "analyticsCustomYearToDate"

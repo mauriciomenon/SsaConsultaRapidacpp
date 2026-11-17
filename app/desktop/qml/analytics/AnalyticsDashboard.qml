@@ -327,7 +327,11 @@ Item {
                                 model: root.monthModel
                                 currentIndex: root.monthComboIndex
                                 enabled: root.periodScope !== 1
-                                onActivated: root.applyCalendarMonth(root.periodYear, currentIndex + 1)
+                                onActivated: {
+                                    root.applyCalendarMonth(root.periodYear, currentIndex + 1);
+                                    // A later month is clamped: show the month actually applied.
+                                    currentIndex = Qt.binding(() => root.monthComboIndex);
+                                }
                             }
                             AppSpinBox {
                                 Layout.preferredWidth: 88 * root.compactControlScale
