@@ -1,5 +1,11 @@
 # Status Da Rodada
 
+## Release 0.9.101 - 2026-11-16 noite
+
+- Correcoes: janela de importacao vazia com so planilha de derivadas (`9d31639`) e os 3 achados da
+  revisao do Codex (`5bd1734`). Notas: `docs/release-notes-v0.9.101.md`.
+- Remotes de todos os projetos na convencao do dono (ver handoff); so `master` neste repositorio.
+
 ## Release 0.9.99 (`dev` -> `master`) - 2026-11-15
 
 - Versao 0.9.99, notas `docs/release-notes-v0.9.99.md`; sem tag e sem release publico (dono).
