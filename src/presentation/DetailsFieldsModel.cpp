@@ -63,7 +63,23 @@ namespace ssa::presentation {
         if (key == "origem") {
             return QStringLiteral("Fonte");
         }
-        return QString::fromStdString(SsaColumnDisplayCatalog{}.resolve(std::string{key}).label);
+        // The details have room for the full name; the short one is for table headers.
+        const auto column = SsaColumnDisplayCatalog{}.resolve(std::string{key});
+        auto label =
+            QString::fromStdString(column.labelFull.empty() ? column.label : column.labelFull);
+        if (label.endsWith(u':')) {
+            label.chop(1); // "Derivada da SSA:"; the views add the colon
+        }
+        return label;
+    }
+
+    QStringList DetailsFieldsModel::labels() const {
+        QStringList labels;
+        labels.reserve(static_cast<qsizetype>(fields_.size()));
+        for (const auto& field : fields_) {
+            labels.push_back(labelFor(field.key));
+        }
+        return labels;
     }
 
     QStringList DetailsFieldsModel::fieldOrder() const {
@@ -108,6 +124,7 @@ namespace ssa::presentation {
         beginResetModel();
         fields_ = std::move(nextFields);
         endResetModel();
+        emit labelsChanged();
     }
 
     DetailsFieldsModel::RecordFields
@@ -126,9 +143,20 @@ namespace ssa::presentation {
                 result.push_back(field);
             }
         }
-        // A field outside the order ranks last; the stable sort keeps those in record order.
-        const auto rank = [this](const std::string_view key) {
-            return std::ranges::find(fieldOrder_, key) - fieldOrder_.begin();
+        // A field outside the order ranks after the ordered ones, in record order (stable sort),
+        // but before the sheet date and source file that close the order.
+        auto tail = fieldOrder_.size();
+        while (tail > 0 && (fieldOrder_[tail - 1] == "data_planilha" ||
+                            fieldOrder_[tail - 1] == "arquivo_origem")) {
+            --tail;
+        }
+        const auto rank = [this, tail](const std::string_view key) {
+            const auto position =
+                static_cast<std::size_t>(std::ranges::find(fieldOrder_, key) - fieldOrder_.begin());
+            if (position == fieldOrder_.size()) {
+                return tail;
+            }
+            return position < tail ? position : position + 1;
         };
         std::stable_sort(result.begin(), result.end(),
                          [&rank](const auto& left, const auto& right) {
@@ -172,6 +200,7 @@ namespace ssa::presentation {
         beginResetModel();
         fields_.clear();
         endResetModel();
+        emit labelsChanged();
     }
 
 } // namespace ssa::presentation

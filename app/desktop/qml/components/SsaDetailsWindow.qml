@@ -184,8 +184,15 @@ ApplicationWindow {
                         currentIndex: windowTabs.currentIndex
 
                         Item {
+                            FontMetrics {
+                                id: windowLabelMetrics
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeLabel
+                            }
+
                             ListView {
                                 id: detailsList
+                                readonly property int labelColumnWidth: Theme.detailsLabelColumnWidth(windowLabelMetrics, model ? model.labels : [], width)
                                 anchors.fill: parent
                                 anchors.margins: 4
                                 clip: true
@@ -209,12 +216,13 @@ ApplicationWindow {
                                         spacing: Theme.gap
 
                                         Label {
-                                            Layout.preferredWidth: Theme.detailsLabelWidth
+                                            objectName: "detailsWindowFieldLabel"
+                                            Layout.preferredWidth: detailsList.labelColumnWidth
                                             font.pixelSize: Theme.fontSizeLabel
                                             font.bold: false
                                             text: fieldDelegate.label + ":"
                                             color: Theme.text
-                                            elide: Text.ElideRight
+                                            wrapMode: Text.Wrap
                                         }
 
                                         TextEdit {

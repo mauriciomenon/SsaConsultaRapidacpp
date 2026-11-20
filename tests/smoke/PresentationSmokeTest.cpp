@@ -535,23 +535,23 @@ namespace {
             QCOMPARE(
                 fields->data(fields->index(1, 0), ssa::presentation::DetailsFieldsModel::LabelRole)
                     .toString(),
-                QString("Sit."));
+                QString("Situacao"));
             QCOMPARE(
                 fields->data(fields->index(2, 0), ssa::presentation::DetailsFieldsModel::LabelRole)
                     .toString(),
-                QString("Loc."));
+                QString("Localizacao"));
             QCOMPARE(
                 fields->data(fields->index(3, 0), ssa::presentation::DetailsFieldsModel::LabelRole)
                     .toString(),
-                QString("Emis."));
+                QString("Emissao"));
             QCOMPARE(
                 fields->data(fields->index(4, 0), ssa::presentation::DetailsFieldsModel::LabelRole)
                     .toString(),
-                QString("Exec."));
+                QString("Executor"));
             QCOMPARE(
                 fields->data(fields->index(5, 0), ssa::presentation::DetailsFieldsModel::LabelRole)
                     .toString(),
-                QString("Qtd Der."));
+                QString("Qtd Derivadas"));
             QCOMPARE(
                 fields->data(fields->index(5, 0), ssa::presentation::DetailsFieldsModel::KeyRole)
                     .toString(),
@@ -570,6 +570,36 @@ namespace {
                                    ssa::presentation::DetailsFieldsModel::LabelRole)
                             .toString() != QString("ID"));
             }
+        }
+
+        void details_fields_end_with_sheet_date_and_file_and_use_full_labels() {
+            ssa::presentation::DetailsViewModel details;
+            details.setRecord(ssa::domain::SsaRecord{{{"arquivo_origem", "SSAs.xlsx"},
+                                                      {"data_planilha", "2026-11-20"},
+                                                      {"anomalia", "A1"},
+                                                      {"descricao_execucao", "REALIZADO"},
+                                                      {"responsavel_execucao", "DANILO"},
+                                                      {"derivada_de", "202500001"},
+                                                      {"numero_ssa", "202500003"}}});
+            auto* fields = details.fields();
+            QStringList keys;
+            for (int row = 0; row < fields->rowCount(); ++row) {
+                keys.push_back(fields
+                                   ->data(fields->index(row, 0),
+                                          ssa::presentation::DetailsFieldsModel::KeyRole)
+                                   .toString());
+            }
+            // A field outside the order (anomalia) still goes before the sheet date and file.
+            QCOMPARE(keys, QStringList({"numero_ssa", "derivada_de", "responsavel_execucao",
+                                        "descricao_execucao", "anomalia", "data_planilha",
+                                        "arquivo_origem"}));
+            QCOMPARE(fields->labels(),
+                     QStringList({"No SSA", "Derivada da SSA", "Resp. Execucao",
+                                  "Descricao Execucao", "Anomalia", "Data Planilha", "Arquivo"}));
+            QSignalSpy labelsSpy(fields, &ssa::presentation::DetailsFieldsModel::labelsChanged);
+            details.setRecord(ssa::domain::SsaRecord{{{"numero_ssa", "202500004"}}});
+            QCOMPARE(labelsSpy.count(), 1);
+            QCOMPARE(fields->labels(), QStringList({"No SSA"}));
         }
 
         void details_relation_query_is_async_latest_wins_and_discards_stale_result() {

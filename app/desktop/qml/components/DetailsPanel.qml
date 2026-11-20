@@ -15,7 +15,7 @@ Rectangle {
     property var fieldOrder: null
     readonly property int labelTextSize: Theme.densityValue(root.density, 12, 13, 14)
     readonly property int valueTextSize: Theme.densityValue(root.density, 12, 13, 15)
-    readonly property int detailsLabelWidth: Theme.densityValue(root.density, 104, 116, 132)
+    readonly property int detailsLabelWidth: Theme.detailsLabelColumnWidth(labelMetrics, root.viewModel.fields.labels, root.width)
     signal graphWindowRequested
     // Emitted when the user clicks a relation node: the main view loads that
     // SSA into the details panel (not open SAM).
@@ -29,6 +29,12 @@ Rectangle {
     border.color: Theme.border
     radius: Theme.radius
     clip: true
+
+    FontMetrics {
+        id: labelMetrics
+        font.family: Theme.fontFamily
+        font.pixelSize: root.labelTextSize
+    }
 
     Binding {
         target: root.viewModel.fields
@@ -113,13 +119,14 @@ Rectangle {
                     spacing: 5
 
                     Label {
+                        objectName: "detailsFieldLabel"
                         Layout.preferredWidth: root.detailsLabelWidth
                         Layout.alignment: Qt.AlignTop
                         font.pixelSize: root.labelTextSize
                         font.bold: false
                         text: fieldDelegate.label + ":"
                         color: Theme.text
-                        elide: Text.ElideRight
+                        wrapMode: Text.Wrap
                     }
 
                     TextEdit {
