@@ -669,6 +669,87 @@ namespace {
             detailsWindow->close();
         }
 
+        void details_labels_are_never_cut_in_the_panel_or_the_window() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            // The owner's panel width (924 px saved); the label column may take 40% of it.
+            ssa::ports::UserPreferencesSnapshot initial;
+            initial.detailsPanelWidth = 900;
+            // Compact (12 px, old fixed column 104 px): offscreen FreeType text is narrower than
+            // on the Windows screen, where "normal" already cut at 116 px.
+            initial.density = "compact";
+            auto preferences =
+                std::make_shared<ssa::tests::presentation_smoke::FakePreferences>(initial);
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            SourceQmlUrlInterceptor sourceInterceptor;
+            QQmlEngine engine;
+            engine.addUrlInterceptor(&sourceInterceptor);
+            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
+            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
+                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
+            QVariantMap initialProperties;
+            initialProperties.insert(QStringLiteral("mainViewModel"),
+                                     QVariant::fromValue<QObject*>(&viewModel));
+            const auto mainWindow =
+                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
+            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
+            auto* window = qobject_cast<QQuickWindow*>(mainWindow.get());
+            QVERIFY(window != nullptr);
+            window->resize(1600, 900);
+            window->show();
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.browse()->totalRows(), 1, 1000);
+            const ssa::domain::SsaRecord record{{{"numero_ssa", "202500003"},
+                                                 {"responsavel_programacao", "DANILO NADAL"},
+                                                 {"responsavel_execucao", "DANILO NADAL"},
+                                                 {"descricao_execucao", "REALIZADO"},
+                                                 {"grau_prioridade_planejamento", "Programavel"},
+                                                 {"data_planilha", "2026-11-20"},
+                                                 {"arquivo_origem", "SSAs.xlsx"}}};
+            // Every visible label on one line at its full width (the 0.9.101 panel cut
+            // "Resp. Programacao" and "Descricao Execucao" at a fixed 116 px).
+            const auto cutLabels = [](QQuickItem* root, const QString& name) {
+                QStringList cut;
+                int seen = 0;
+                QList<QQuickItem*> pending{root};
+                while (!pending.isEmpty()) {
+                    auto* item = pending.takeFirst();
+                    if (item->objectName() == name && item->isVisible()) {
+                        ++seen;
+                        if (item->property("lineCount").toInt() != 1 ||
+                            item->property("implicitWidth").toReal() > item->width() + 0.5) {
+                            cut.push_back(QStringLiteral("%1 lines=%2 implicit=%3 width=%4")
+                                              .arg(item->property("text").toString())
+                                              .arg(item->property("lineCount").toInt())
+                                              .arg(item->property("implicitWidth").toReal())
+                                              .arg(item->width()));
+                        }
+                    }
+                    pending.append(item->childItems());
+                }
+                return seen == 7 ? cut.join(u'|') : QStringLiteral("seen %1").arg(seen);
+            };
+
+            viewModel.browse()->details()->setRecord(record);
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.browse()->details()->fields()->rowCount(), 7, 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(cutLabels(window->contentItem(), "detailsFieldLabel"),
+                                      QString{}, 1000);
+
+            QVERIFY(QMetaObject::invokeMethod(mainWindow.get(), "openDetailsWindow"));
+            auto* detailsWindow = qobject_cast<QQuickWindow*>(
+                waitForVisibleWindow(QStringLiteral("Detalhes da SSA")));
+            QVERIFY(detailsWindow != nullptr);
+            auto* windowDetails = qobject_cast<ssa::presentation::DetailsViewModel*>(
+                detailsWindow->property("detailsViewModel").value<QObject*>());
+            QVERIFY(windowDetails != nullptr);
+            windowDetails->setRecord(record);
+            QTRY_COMPARE_WITH_TIMEOUT(
+                cutLabels(detailsWindow->contentItem(), "detailsWindowFieldLabel"), QString{},
+                1000);
+            detailsWindow->close();
+        }
+
         void column_name_filter_belongs_to_each_column_editor() {
             auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);

@@ -520,7 +520,7 @@ TEST_CASE("json preferences store round-trips and reconciles the details field o
 
     auto reordered = defaults;
     std::swap(reordered.at(0), reordered.at(1));
-    reordered.insert(reordered.begin() + 2, "descricao_execucao");
+    reordered.insert(reordered.begin() + 2, "anomalia");
     ssa::ports::UserPreferencesSnapshot snapshot;
     snapshot.detailsFieldOrder = reordered;
     store.save(snapshot);
@@ -541,7 +541,60 @@ TEST_CASE("json preferences store round-trips and reconciles the details field o
     REQUIRE(loaded.at(1) == "numero_ssa");
     REQUIRE(loaded.at(2) == "situacao");
     REQUIRE(std::ranges::find(loaded, "removed_field") == loaded.end());
-    REQUIRE(loaded.back() == "justificativa");
+    REQUIRE(loaded.back() == "arquivo_origem");
+}
+
+TEST_CASE("json preferences move the old default details order to the current default") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+    const auto defaults = ssa::domain::ColumnCatalog::defaultDetailsFieldKeys();
+    // Default order saved by 0.9.101 and earlier (written with every preference change).
+    const QJsonArray oldDefault{"numero_ssa",
+                                "situacao",
+                                "localizacao_codigo",
+                                "setor_emissor",
+                                "setor_executor",
+                                "qtd_derivadas",
+                                "derivada_de",
+                                "data_cadastro",
+                                "semana_cadastro",
+                                "descricao_ssa",
+                                "grau_prioridade_emissao",
+                                "grau_prioridade_planejamento",
+                                "solicitante",
+                                "responsavel_programacao",
+                                "responsavel_execucao",
+                                "descricao_localizacao",
+                                "equipamento",
+                                "servico_origem",
+                                "sistema_origem",
+                                "arquivo_origem",
+                                "execucao_simples",
+                                "semana_programada",
+                                "semana_executada",
+                                "status_execucao_prazo",
+                                "num_reprogramacoes",
+                                "total_de_reprogramacoes",
+                                "execucao_parcial",
+                                "justificativa",
+                                "parciais"};
+    writeObject(path, QJsonObject{{"schema_version", 14}, {"details_field_order", oldDefault}});
+    REQUIRE(store.load().detailsFieldOrder == defaults);
+    store.save(store.load());
+    const auto saved = QJsonDocument::fromJson(readBytes(path)).object();
+    REQUIRE(saved.value("details_field_order").toArray().last().toString() == "arquivo_origem");
+    REQUIRE(store.load().detailsFieldOrder == defaults);
+
+    // An order the user changed is kept, even when it differs from the old default by one move.
+    auto custom = oldDefault;
+    custom.replace(0, QStringLiteral("situacao"));
+    custom.replace(1, QStringLiteral("numero_ssa"));
+    writeObject(path, QJsonObject{{"schema_version", 14}, {"details_field_order", custom}});
+    const auto loaded = store.load().detailsFieldOrder;
+    REQUIRE(loaded.at(0) == "situacao");
+    REQUIRE(loaded.at(19) == "arquivo_origem");
 }
 
 TEST_CASE("json preferences store bounds the details panel width and defaults it when absent") {

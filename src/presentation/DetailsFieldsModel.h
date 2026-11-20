@@ -17,9 +17,12 @@ namespace ssa::presentation {
 
     class DetailsFieldsModel final : public QAbstractListModel {
         Q_OBJECT
-        // Keys in display order; a field outside the list comes after them, in record order.
+        // Keys in display order; a field outside the list comes after them, in record order,
+        // except that data_planilha/arquivo_origem closing the list stay last.
         Q_PROPERTY(
             QStringList fieldOrder READ fieldOrder WRITE setFieldOrder NOTIFY fieldOrderChanged)
+        // Labels of the rows on screen, so the views can size the label column to the widest.
+        Q_PROPERTY(QStringList labels READ labels NOTIFY labelsChanged)
 
       public:
         enum Role : std::uint16_t { LabelRole = Qt::UserRole + 1, ValueRole, KeyRole };
@@ -31,6 +34,7 @@ namespace ssa::presentation {
         [[nodiscard]] QHash<int, QByteArray> roleNames() const override;
 
         [[nodiscard]] static QString labelFor(std::string_view key);
+        [[nodiscard]] QStringList labels() const;
         [[nodiscard]] QStringList fieldOrder() const;
         void setFieldOrder(const QStringList& order);
         void setRecord(const domain::SsaRecord& record);
@@ -38,6 +42,7 @@ namespace ssa::presentation {
 
       signals:
         void fieldOrderChanged();
+        void labelsChanged();
 
       private:
         struct FieldEntry {

@@ -950,6 +950,15 @@ QtObject {
     readonly property int cardGap: 10
     readonly property int controlHeight: 30
     readonly property int detailsLabelWidth: 190
+
+    // Details label column: the widest label on screen with its colon, never past 40% of
+    // the row, so no label is cut while there is room (a longer one wraps).
+    function detailsLabelColumnWidth(metrics, labels, rowWidth) {
+        let widest = 0;
+        for (const label of labels)
+            widest = Math.max(widest, metrics.advanceWidth(label + ":"));
+        return Math.min(Math.ceil(widest) + 2, Math.floor(rowWidth * 0.4));
+    }
     readonly property int relationNodeMinWidth: 92
     readonly property int relationNodeHeight: 40
     readonly property int bottomPaneMinHeight: 280

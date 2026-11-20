@@ -4,6 +4,16 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+### Corrigido
+
+- Detalhes da SSA (painel e janela): os nomes dos campos nao sao mais cortados ("Resp.
+  Programacao", "Descricao Execucao"). A coluna dos nomes acompanha o maior nome mostrado (ate 40%
+  da largura) e usa o nome completo quando o catalogo tem um (Situacao, Localizacao, Emissao,
+  Executor, Qtd Derivadas, Derivada da SSA, Descricao Local, Equipamento).
+- Ordem padrao dos detalhes: "Descricao Execucao" logo apos "Resp. Execucao"; "Data Planilha"
+  penultima e "Arquivo" sempre por ultimo, mesmo com campos fora da ordem preenchidos. Quem nunca
+  mudou a ordem passa a ter a nova; uma ordem escolhida pelo usuario e mantida.
+
 ## 0.9.101 - 2026-11-16 (tag `v0.9.101`; notas em `docs/release-notes-v0.9.101.md`)
 
 ### Corrigido

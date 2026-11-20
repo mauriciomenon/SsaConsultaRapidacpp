@@ -80,7 +80,9 @@ namespace ssa::domain {
             "semana_executada",
             "descricao_execucao",
         }};
-        constexpr std::array<std::string_view, 29> kDefaultDetailsFieldKeys{{
+        // Owner 2026-11-20: execution description right after its responsible; sheet date and
+        // source file close the list (fields outside the order go before them).
+        constexpr std::array<std::string_view, 31> kDefaultDetailsFieldKeys{{
             "numero_ssa",
             "situacao",
             "localizacao_codigo",
@@ -96,11 +98,11 @@ namespace ssa::domain {
             "solicitante",
             "responsavel_programacao",
             "responsavel_execucao",
+            "descricao_execucao",
             "descricao_localizacao",
             "equipamento",
             "servico_origem",
             "sistema_origem",
-            "arquivo_origem",
             "execucao_simples",
             "semana_programada",
             "semana_executada",
@@ -110,6 +112,8 @@ namespace ssa::domain {
             "execucao_parcial",
             "justificativa",
             "parciais",
+            "data_planilha",
+            "arquivo_origem",
         }};
         constexpr std::array<std::string_view, 11> kAdvancedFilterKeys{{
             "setor_emissor",

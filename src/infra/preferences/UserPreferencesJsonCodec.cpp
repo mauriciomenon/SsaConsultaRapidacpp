@@ -59,6 +59,39 @@ namespace ssa::infra::preferences {
             "semana_executada",
             "descricao_execucao",
         }};
+        // Details default up to 0.9.101; saved with every preference change, so a file holding
+        // exactly this list never picked an order and follows the current default.
+        constexpr std::array<std::string_view, 29> kLegacyDefaultDetailsFieldOrder{{
+            "numero_ssa",
+            "situacao",
+            "localizacao_codigo",
+            "setor_emissor",
+            "setor_executor",
+            "qtd_derivadas",
+            "derivada_de",
+            "data_cadastro",
+            "semana_cadastro",
+            "descricao_ssa",
+            "grau_prioridade_emissao",
+            "grau_prioridade_planejamento",
+            "solicitante",
+            "responsavel_programacao",
+            "responsavel_execucao",
+            "descricao_localizacao",
+            "equipamento",
+            "servico_origem",
+            "sistema_origem",
+            "arquivo_origem",
+            "execucao_simples",
+            "semana_programada",
+            "semana_executada",
+            "status_execucao_prazo",
+            "num_reprogramacoes",
+            "total_de_reprogramacoes",
+            "execucao_parcial",
+            "justificativa",
+            "parciais",
+        }};
         constexpr std::array<std::string_view, 3> kLegacyHiddenVisibleColumns{
             "equipamento", "grau_prioridade_emissao", "grau_prioridade_planejamento"};
         constexpr std::array<std::string_view, 1> kLegacyVisibleColumnsToDrop{
@@ -353,8 +386,11 @@ namespace ssa::infra::preferences {
 
         // A file without the key, or with a value that is not a list, keeps the default order.
         std::vector<std::string> readDetailsFieldOrder(const QJsonObject& root) {
-            return domain::ColumnCatalog::normalizedDetailsFieldKeys(
-                readKeyList(root, QLatin1StringView{"details_field_order"}));
+            auto keys = readKeyList(root, QLatin1StringView{"details_field_order"});
+            if (matchesVisibleColumns(keys, kLegacyDefaultDetailsFieldOrder)) {
+                keys.clear();
+            }
+            return domain::ColumnCatalog::normalizedDetailsFieldKeys(std::move(keys));
         }
 
         QJsonArray visibleColumnsToJson(const std::vector<std::string>& columns) {
