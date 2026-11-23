@@ -161,6 +161,41 @@ namespace {
         }
     };
 
+    // Main.qml from the source tree over a view model the test built. Members are destroyed in
+    // reverse order: the window, then the engine, then the interceptor it uses.
+    struct MainWindowHarness {
+        SourceQmlUrlInterceptor interceptor;
+        QQmlEngine engine;
+        std::unique_ptr<QObject> mainWindow;
+        QString error;
+
+        explicit MainWindowHarness(ssa::presentation::MainViewModel& viewModel,
+                                   QVariantMap initialProperties = {}) {
+            engine.addUrlInterceptor(&interceptor);
+            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
+            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
+                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
+            initialProperties.insert(QStringLiteral("mainViewModel"),
+                                     QVariant::fromValue<QObject*>(&viewModel));
+            mainWindow.reset(component.createWithInitialProperties(initialProperties));
+            error = component.errorString();
+        }
+
+        // The main window shown and exposed, or null; an empty size keeps the Main.qml size.
+        QQuickWindow* show(const QSize size = {}) const {
+            auto* window = qobject_cast<QQuickWindow*>(mainWindow.get());
+            if (window == nullptr) {
+                return nullptr;
+            }
+            if (size.isValid()) {
+                window->resize(size);
+            }
+            window->show();
+            return QTest::qWaitFor([window] { return window->isExposed(); }, 1000) ? window
+                                                                                   : nullptr;
+        }
+    };
+
     class HelpAboutQmlTest final : public QObject {
         Q_OBJECT
 
@@ -182,20 +217,10 @@ namespace {
             auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
             auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
             ssa::presentation::MainViewModel viewModel(service, commands, preferences);
-            SourceQmlUrlInterceptor sourceInterceptor;
-            QQmlEngine engine;
-            engine.addUrlInterceptor(&sourceInterceptor);
-            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
-            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
-                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
             const auto helpText = QStringLiteral("VISAO GERAL\n\nhelp text from the runtime");
-            QVariantMap initialProperties;
-            initialProperties.insert(QStringLiteral("mainViewModel"),
-                                     QVariant::fromValue<QObject*>(&viewModel));
-            initialProperties.insert(QStringLiteral("helpText"), helpText);
-            const auto mainWindow =
-                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
-            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
+            const MainWindowHarness harness(viewModel, {{QStringLiteral("helpText"), helpText}});
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            const auto& mainWindow = harness.mainWindow;
 
             QVERIFY(QMetaObject::invokeMethod(mainWindow.get(), "openHelpDialog"));
             auto* dialog =
@@ -215,23 +240,11 @@ namespace {
             auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
             auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
             ssa::presentation::MainViewModel viewModel(service, commands, preferences);
-            SourceQmlUrlInterceptor sourceInterceptor;
-            QQmlEngine engine;
-            engine.addUrlInterceptor(&sourceInterceptor);
-            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
-            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
-                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
-            QVariantMap initialProperties;
-            initialProperties.insert(QStringLiteral("mainViewModel"),
-                                     QVariant::fromValue<QObject*>(&viewModel));
-            const auto mainWindow =
-                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
-            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
-            auto* window = qobject_cast<QQuickWindow*>(mainWindow.get());
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            const auto& mainWindow = harness.mainWindow;
+            auto* window = harness.show({1180, 760});
             QVERIFY(window != nullptr);
-            window->resize(1180, 760);
-            window->show();
-            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
             QTRY_VERIFY_WITH_TIMEOUT(viewModel.browse()->visibleColumns().size() > 1, 1000);
             const auto applied = viewModel.browse()->visibleColumns();
             const auto hiddenKey = QString::fromStdString(applied.at(1));
@@ -262,23 +275,11 @@ namespace {
             auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
             auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
             ssa::presentation::MainViewModel viewModel(service, commands, preferences);
-            SourceQmlUrlInterceptor sourceInterceptor;
-            QQmlEngine engine;
-            engine.addUrlInterceptor(&sourceInterceptor);
-            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
-            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
-                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
-            QVariantMap initialProperties;
-            initialProperties.insert(QStringLiteral("mainViewModel"),
-                                     QVariant::fromValue<QObject*>(&viewModel));
-            const auto mainWindow =
-                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
-            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
-            auto* window = qobject_cast<QQuickWindow*>(mainWindow.get());
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            const auto& mainWindow = harness.mainWindow;
+            auto* window = harness.show({1180, 760});
             QVERIFY(window != nullptr);
-            window->resize(1180, 760);
-            window->show();
-            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
             auto* button = window->findChild<QQuickItem*>(QStringLiteral("mainThemeButton"));
             auto* dialog = mainWindow->findChild<QObject*>(QStringLiteral("ssaSmokeThemeDialog"));
             QVERIFY(button != nullptr);
@@ -321,22 +322,10 @@ namespace {
                 auto preferences =
                     std::make_shared<ssa::tests::presentation_smoke::FakePreferences>(snapshot);
                 ssa::presentation::MainViewModel viewModel(service, commands, preferences);
-                SourceQmlUrlInterceptor sourceInterceptor;
-                QQmlEngine engine;
-                engine.addUrlInterceptor(&sourceInterceptor);
-                engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
-                QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
-                                                     QStringLiteral("app/desktop/qml/Main.qml"))));
-                QVariantMap initialProperties;
-                initialProperties.insert(QStringLiteral("mainViewModel"),
-                                         QVariant::fromValue<QObject*>(&viewModel));
-                const auto mainWindow = std::unique_ptr<QObject>(
-                    component.createWithInitialProperties(initialProperties));
-                QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
-                auto* window = qobject_cast<QQuickWindow*>(mainWindow.get());
+                const MainWindowHarness harness(viewModel);
+                QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+                auto* window = harness.show();
                 QVERIFY(window != nullptr);
-                window->show();
-                QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
                 auto* bottomPane = window->findChild<QQuickItem*>(QStringLiteral("mainBottomPane"));
                 auto* detailsPane =
                     window->findChild<QQuickItem*>(QStringLiteral("mainDetailsPane"));
@@ -422,18 +411,9 @@ namespace {
             auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(port);
             ssa::presentation::MainViewModel viewModel(service, commands, preferences, nullptr,
                                                        workflows);
-            SourceQmlUrlInterceptor sourceInterceptor;
-            QQmlEngine engine;
-            engine.addUrlInterceptor(&sourceInterceptor);
-            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
-            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
-                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
-            QVariantMap initialProperties;
-            initialProperties.insert(QStringLiteral("mainViewModel"),
-                                     QVariant::fromValue<QObject*>(&viewModel));
-            const auto mainWindow =
-                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
-            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            const auto& mainWindow = harness.mainWindow;
             auto* openDatabase =
                 mainWindow->findChild<QObject*>(QStringLiteral("openDatabaseMenuItem"));
             auto* configureData =
@@ -463,18 +443,9 @@ namespace {
             auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
             auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
             ssa::presentation::MainViewModel viewModel(service, commands, preferences);
-            SourceQmlUrlInterceptor sourceInterceptor;
-            QQmlEngine engine;
-            engine.addUrlInterceptor(&sourceInterceptor);
-            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
-            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
-                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
-            QVariantMap initialProperties;
-            initialProperties.insert(QStringLiteral("mainViewModel"),
-                                     QVariant::fromValue<QObject*>(&viewModel));
-            const auto mainWindow =
-                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
-            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            const auto& mainWindow = harness.mainWindow;
             auto* logHistory =
                 mainWindow->findChild<QQuickItem*>(QStringLiteral("openLogHistoryMenuItem"));
             auto* maintenanceMenu =
@@ -521,28 +492,15 @@ namespace {
                 std::make_shared<ssa::tests::presentation_smoke::FakePreferences>(), nullptr,
                 nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, {}, true, nullptr,
                 std::make_shared<TimelinePort>());
-            SourceQmlUrlInterceptor sourceInterceptor;
-            QQmlEngine engine;
-            engine.addUrlInterceptor(&sourceInterceptor);
-            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
-            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
-                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
-            QVariantMap initialProperties;
-            initialProperties.insert(QStringLiteral("mainViewModel"),
-                                     QVariant::fromValue<QObject*>(&viewModel));
-            const auto mainWindow =
-                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
-            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
-            auto* window = qobject_cast<QQuickWindow*>(mainWindow.get());
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* window = harness.show({1180, 760});
             QVERIFY(window != nullptr);
-            window->resize(1180, 760);
-            window->show();
-            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
             QTRY_COMPARE_WITH_TIMEOUT(viewModel.browse()->totalRows(), 1, 1000);
 
             // Owner 2026-11-12 (item 10): the window opens with Detalhes, Linha do tempo and
             // Transicoes tabs; the window has a timeline of its own, not the panel one.
-            QVERIFY(QMetaObject::invokeMethod(mainWindow.get(), "openDetailsWindow"));
+            QVERIFY(QMetaObject::invokeMethod(window, "openDetailsWindow"));
             auto* detailsWindow = qobject_cast<QQuickWindow*>(
                 waitForVisibleWindow(QStringLiteral("Detalhes da SSA")));
             QVERIFY(detailsWindow != nullptr);
@@ -599,23 +557,11 @@ namespace {
             auto preferences =
                 std::make_shared<ssa::tests::presentation_smoke::FakePreferences>(initial);
             ssa::presentation::MainViewModel viewModel(service, commands, preferences);
-            SourceQmlUrlInterceptor sourceInterceptor;
-            QQmlEngine engine;
-            engine.addUrlInterceptor(&sourceInterceptor);
-            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
-            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
-                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
-            QVariantMap initialProperties;
-            initialProperties.insert(QStringLiteral("mainViewModel"),
-                                     QVariant::fromValue<QObject*>(&viewModel));
-            const auto mainWindow =
-                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
-            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
-            auto* window = qobject_cast<QQuickWindow*>(mainWindow.get());
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            const auto& mainWindow = harness.mainWindow;
+            auto* window = harness.show({1180, 760});
             QVERIFY(window != nullptr);
-            window->resize(1180, 760);
-            window->show();
-            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
             QTRY_COMPARE_WITH_TIMEOUT(viewModel.browse()->totalRows(), 1, 1000);
             const auto firstKey = [](DetailsFieldsModel* fields) {
                 return fields->data(fields->index(0, 0), DetailsFieldsModel::KeyRole).toString();
@@ -627,7 +573,7 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(firstKey(panelFields), QStringLiteral("descricao_ssa"), 1000);
 
             // Details window (double click): same saved order.
-            QVERIFY(QMetaObject::invokeMethod(mainWindow.get(), "openDetailsWindow"));
+            QVERIFY(QMetaObject::invokeMethod(window, "openDetailsWindow"));
             auto* detailsWindow = waitForVisibleWindow(QStringLiteral("Detalhes da SSA"));
             QVERIFY(detailsWindow != nullptr);
             auto* windowDetails = qobject_cast<ssa::presentation::DetailsViewModel*>(
@@ -683,23 +629,10 @@ namespace {
             auto preferences =
                 std::make_shared<ssa::tests::presentation_smoke::FakePreferences>(initial);
             ssa::presentation::MainViewModel viewModel(service, commands, preferences);
-            SourceQmlUrlInterceptor sourceInterceptor;
-            QQmlEngine engine;
-            engine.addUrlInterceptor(&sourceInterceptor);
-            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
-            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
-                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
-            QVariantMap initialProperties;
-            initialProperties.insert(QStringLiteral("mainViewModel"),
-                                     QVariant::fromValue<QObject*>(&viewModel));
-            const auto mainWindow =
-                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
-            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
-            auto* window = qobject_cast<QQuickWindow*>(mainWindow.get());
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* window = harness.show({1600, 900});
             QVERIFY(window != nullptr);
-            window->resize(1600, 900);
-            window->show();
-            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
             QTRY_COMPARE_WITH_TIMEOUT(viewModel.browse()->totalRows(), 1, 1000);
             const ssa::domain::SsaRecord record{{{"numero_ssa", "202500003"},
                                                  {"responsavel_programacao", "DANILO NADAL"},
@@ -737,7 +670,7 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(cutLabels(window->contentItem(), "detailsFieldLabel"),
                                       QString{}, 1000);
 
-            QVERIFY(QMetaObject::invokeMethod(mainWindow.get(), "openDetailsWindow"));
+            QVERIFY(QMetaObject::invokeMethod(window, "openDetailsWindow"));
             auto* detailsWindow = qobject_cast<QQuickWindow*>(
                 waitForVisibleWindow(QStringLiteral("Detalhes da SSA")));
             QVERIFY(detailsWindow != nullptr);
@@ -757,23 +690,10 @@ namespace {
             auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
             auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
             ssa::presentation::MainViewModel viewModel(service, commands, preferences);
-            SourceQmlUrlInterceptor sourceInterceptor;
-            QQmlEngine engine;
-            engine.addUrlInterceptor(&sourceInterceptor);
-            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
-            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
-                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
-            QVariantMap initialProperties;
-            initialProperties.insert(QStringLiteral("mainViewModel"),
-                                     QVariant::fromValue<QObject*>(&viewModel));
-            const auto mainWindow =
-                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
-            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
-            auto* window = qobject_cast<QQuickWindow*>(mainWindow.get());
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* window = harness.show({1600, 900});
             QVERIFY(window != nullptr);
-            window->resize(1600, 900);
-            window->show();
-            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
             QTRY_COMPARE_WITH_TIMEOUT(viewModel.browse()->totalRows(), 1, 1000);
             const ssa::domain::SsaRecord record{{{"numero_ssa", "202500003"},
                                                  {"responsavel_execucao", "DANILO NADAL"},
@@ -850,7 +770,7 @@ namespace {
                                       QStringLiteral("DANILO NADAL"), 1000);
             QCOMPARE(status->message(), QStringLiteral("Texto copiado"));
 
-            QVERIFY(QMetaObject::invokeMethod(mainWindow.get(), "openDetailsWindow"));
+            QVERIFY(QMetaObject::invokeMethod(window, "openDetailsWindow"));
             auto* detailsWindow = qobject_cast<QQuickWindow*>(
                 waitForVisibleWindow(QStringLiteral("Detalhes da SSA")));
             QVERIFY(detailsWindow != nullptr);
@@ -885,23 +805,11 @@ namespace {
             auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
             auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
             ssa::presentation::MainViewModel viewModel(service, commands, preferences);
-            SourceQmlUrlInterceptor sourceInterceptor;
-            QQmlEngine engine;
-            engine.addUrlInterceptor(&sourceInterceptor);
-            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
-            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
-                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
-            QVariantMap initialProperties;
-            initialProperties.insert(QStringLiteral("mainViewModel"),
-                                     QVariant::fromValue<QObject*>(&viewModel));
-            const auto mainWindow =
-                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
-            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
-            auto* window = qobject_cast<QQuickWindow*>(mainWindow.get());
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            const auto& mainWindow = harness.mainWindow;
+            auto* window = harness.show({1180, 760});
             QVERIFY(window != nullptr);
-            window->resize(1180, 760);
-            window->show();
-            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
             auto* popup = window->findChild<QObject*>(QStringLiteral("columnSelectorPopup"));
             auto* preferencesDialog =
                 mainWindow->findChild<QObject*>(QStringLiteral("ssaSmokePreferencesDialog"));
@@ -955,22 +863,10 @@ namespace {
             auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
             auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
             ssa::presentation::MainViewModel viewModel(service, commands, preferences);
-            SourceQmlUrlInterceptor sourceInterceptor;
-            QQmlEngine engine;
-            engine.addUrlInterceptor(&sourceInterceptor);
-            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
-            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
-                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
-            QVariantMap initialProperties;
-            initialProperties.insert(QStringLiteral("mainViewModel"),
-                                     QVariant::fromValue<QObject*>(&viewModel));
-            const auto mainWindow =
-                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
-            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
-            auto* window = qobject_cast<QQuickWindow*>(mainWindow.get());
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* window = harness.show();
             QVERIFY(window != nullptr);
-            window->show();
-            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
             auto* button =
                 window->findChild<QQuickItem*>(QStringLiteral("advancedCardSelectorButton"));
             QVERIFY(button != nullptr);
@@ -1022,23 +918,10 @@ namespace {
             auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
             auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
             ssa::presentation::MainViewModel viewModel(service, commands, preferences);
-            SourceQmlUrlInterceptor sourceInterceptor;
-            QQmlEngine engine;
-            engine.addUrlInterceptor(&sourceInterceptor);
-            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
-            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
-                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
-            QVariantMap initialProperties;
-            initialProperties.insert(QStringLiteral("mainViewModel"),
-                                     QVariant::fromValue<QObject*>(&viewModel));
-            const auto mainWindow =
-                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
-            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
-            auto* window = qobject_cast<QQuickWindow*>(mainWindow.get());
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* window = harness.show({1180, 760});
             QVERIFY(window != nullptr);
-            window->resize(1180, 760);
-            window->show();
-            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
             auto* button =
                 window->findChild<QQuickItem*>(QStringLiteral("advancedCardSelectorButton"));
             auto* popup = window->findChild<QObject*>(QStringLiteral("advancedCardSelectorPopup"));
@@ -1175,23 +1058,11 @@ namespace {
             auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
             auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
             ssa::presentation::MainViewModel viewModel(service, commands, preferences);
-            SourceQmlUrlInterceptor sourceInterceptor;
-            QQmlEngine engine;
-            engine.addUrlInterceptor(&sourceInterceptor);
-            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
-            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
-                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
-            QVariantMap initialProperties;
-            initialProperties.insert(QStringLiteral("mainViewModel"),
-                                     QVariant::fromValue<QObject*>(&viewModel));
-            const auto mainWindow =
-                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
-            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
-            auto* window = qobject_cast<QQuickWindow*>(mainWindow.get());
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            const auto& mainWindow = harness.mainWindow;
+            auto* window = harness.show({1180, 760});
             QVERIFY(window != nullptr);
-            window->resize(1180, 760);
-            window->show();
-            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
             auto* dialog =
                 mainWindow->findChild<QQuickWindow*>(QStringLiteral("ssaSmokePreferencesDialog"));
             QVERIFY(dialog != nullptr);
@@ -1248,23 +1119,11 @@ namespace {
             auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
             auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
             ssa::presentation::MainViewModel viewModel(service, commands, preferences);
-            SourceQmlUrlInterceptor sourceInterceptor;
-            QQmlEngine engine;
-            engine.addUrlInterceptor(&sourceInterceptor);
-            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
-            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
-                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
-            QVariantMap initialProperties;
-            initialProperties.insert(QStringLiteral("mainViewModel"),
-                                     QVariant::fromValue<QObject*>(&viewModel));
-            const auto mainWindow =
-                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
-            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
-            auto* window = qobject_cast<QQuickWindow*>(mainWindow.get());
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            const auto& mainWindow = harness.mainWindow;
+            auto* window = harness.show({1180, 760});
             QVERIFY(window != nullptr);
-            window->resize(1180, 760);
-            window->show();
-            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
             auto* dialog =
                 mainWindow->findChild<QQuickWindow*>(QStringLiteral("ssaSmokePreferencesDialog"));
             QVERIFY(dialog != nullptr);
@@ -1314,23 +1173,11 @@ namespace {
             auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
             auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
             ssa::presentation::MainViewModel viewModel(service, commands, preferences);
-            SourceQmlUrlInterceptor sourceInterceptor;
-            QQmlEngine engine;
-            engine.addUrlInterceptor(&sourceInterceptor);
-            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
-            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
-                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
-            QVariantMap initialProperties;
-            initialProperties.insert(QStringLiteral("mainViewModel"),
-                                     QVariant::fromValue<QObject*>(&viewModel));
-            const auto mainWindow =
-                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
-            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
-            auto* window = qobject_cast<QQuickWindow*>(mainWindow.get());
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            const auto& mainWindow = harness.mainWindow;
+            auto* window = harness.show({1180, 760});
             QVERIFY(window != nullptr);
-            window->resize(1180, 760);
-            window->show();
-            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
             auto* dialog =
                 mainWindow->findChild<QQuickWindow*>(QStringLiteral("ssaSmokePreferencesDialog"));
             QVERIFY(dialog != nullptr);
@@ -1369,23 +1216,10 @@ namespace {
                 std::make_shared<ssa::tests::presentation_smoke::CapturingDerivadasPort>());
             ssa::presentation::MainViewModel viewModel(service, commands, preferences, nullptr,
                                                        workflows);
-            SourceQmlUrlInterceptor sourceInterceptor;
-            QQmlEngine engine;
-            engine.addUrlInterceptor(&sourceInterceptor);
-            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
-            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
-                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
-            QVariantMap initialProperties;
-            initialProperties.insert(QStringLiteral("mainViewModel"),
-                                     QVariant::fromValue<QObject*>(&viewModel));
-            const auto mainWindow =
-                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
-            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
-            auto* window = qobject_cast<QQuickWindow*>(mainWindow.get());
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* window = harness.show({1180, 760});
             QVERIFY(window != nullptr);
-            window->resize(1180, 760);
-            window->show();
-            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
             QTRY_COMPARE_WITH_TIMEOUT(viewModel.browse()->totalRows(), 1, 1000);
             QTRY_VERIFY_WITH_TIMEOUT(!viewModel.browse()->visibleColumns().empty(), 1000);
 
@@ -1685,18 +1519,9 @@ namespace {
                     port.holdRescans(false);
                 }
             } releaseHeldRescans{*importPort};
-            SourceQmlUrlInterceptor sourceInterceptor;
-            QQmlEngine engine;
-            engine.addUrlInterceptor(&sourceInterceptor);
-            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
-            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
-                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
-            QVariantMap initialProperties;
-            initialProperties.insert(QStringLiteral("mainViewModel"),
-                                     QVariant::fromValue<QObject*>(&viewModel));
-            const auto mainWindow =
-                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
-            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            const auto& mainWindow = harness.mainWindow;
             auto* quickWindow = qobject_cast<QQuickWindow*>(mainWindow.get());
             QVERIFY(quickWindow != nullptr);
             const auto expectedTitle = QStringLiteral("Consulta Rapida de SSAs v9.8.7-test - ") +
