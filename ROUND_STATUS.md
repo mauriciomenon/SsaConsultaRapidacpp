@@ -1,5 +1,16 @@
 # Status Da Rodada
 
+## Branch `dev` - 2026-11-23 (publicada no GitLab e no GitHub, sem release)
+
+- `master` (v0.9.103) foi mesclada em `dev` (`310ca6c`); o fix do lock e a mesma mudanca nas duas.
+- Feito em `dev`: exportacao PNG/SVG em 2x com fundo claro ou escuro (transicoes `fd17d7e`, grafo
+  `432f89e`, analise `92d4fa2`); montagem da janela principal unica nos testes QML (`5cd85b1`);
+  audit da hora exata de entrada na situacao (`b214609`, proposta aguardando o dono).
+- Pendente: usar a hora exata nas transicoes (OK do dono), reduzir o banco de 1,9 GB, itens da
+  lista antiga (sobreposicao no grafico da analise, P49), nomes completos de rotulos curtos
+  (nomes do dono), PAT do GitLab, revisao final do Codex. Lista completa em
+  `docs/plans/2026-11-15-pendencias-pos-0.9.99.md`, secao 7.
+
 ## Release 0.9.103 - 2026-11-23
 
 - Correcao urgente: abrir o programa falhava com "database is locked" no banco do dono (`5547b87`).
