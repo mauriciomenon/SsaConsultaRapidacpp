@@ -470,6 +470,7 @@ qt_add_qml_module(
   app/desktop/qml/components/AdvancedWeekExecutionCard.qml
   app/desktop/qml/components/DetailsPanel.qml
   app/desktop/qml/components/DetailsFieldMenu.qml
+  app/desktop/qml/components/ExportBackgroundMenu.qml
   app/desktop/qml/components/DetailsFieldOrderDialog.qml
   app/desktop/qml/components/DetailsRelationNavigator.qml
   app/desktop/qml/components/SsaTimelineView.qml

@@ -24,13 +24,7 @@ Menu {
         root.valueText = valueText;
         root.fieldLabel = label;
         root.fieldValue = value;
-        const menuParent = Overlay.overlay !== null ? Overlay.overlay : item;
-        if (root.parent !== menuParent)
-            root.parent = menuParent;
-        const position = item.mapToItem(menuParent, x, y);
-        root.x = Theme.clampedPopupX(menuParent.width, position.x + root.width, root.width);
-        root.y = Theme.clampedPopupY(menuParent.height, position.y, 0, root.height);
-        root.open();
+        Theme.openPopupAt(root, Overlay.overlay, item, x, y);
     }
 
     function copy(text, item) {

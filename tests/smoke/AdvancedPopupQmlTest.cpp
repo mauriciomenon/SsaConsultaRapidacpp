@@ -438,6 +438,9 @@ namespace {
             QVERIFY(qmlRegisterType(
                         QUrl::fromLocalFile(components.filePath("SsaTransitionsDiagram.qml")),
                         "SsaConsultaRapida", 1, 0, "SsaTransitionsDiagram") >= 0);
+            QVERIFY(qmlRegisterType(
+                        QUrl::fromLocalFile(components.filePath("ExportBackgroundMenu.qml")),
+                        "SsaConsultaRapida", 1, 0, "ExportBackgroundMenu") >= 0);
         }
 
         void combo_near_the_window_bottom_opens_upward() {
@@ -933,6 +936,73 @@ namespace {
                     }
                 }
             }
+        }
+
+        void transitions_png_is_twice_the_size_with_the_chosen_background() {
+            // Owner 2026-11-23: exports were low resolution and only in the current theme.
+            QQmlEngine engine;
+            QQmlComponent component(&engine);
+            component.setData(R"QML(
+                import QtQuick
+                import SsaConsultaRapida
+
+                Item {
+                    width: 600
+                    height: 400
+                    function exportLight(fileUrl) {
+                        transitions.exportColors = Theme.palettes["classico"];
+                        transitions.savePng(fileUrl);
+                    }
+                    QtObject {
+                        id: timeline
+                        property var entries: []
+                        property var transitions: [
+                            {fromCode: "APG", fromName: "Aguardando", fromWhen: "23/07/2026",
+                             toCode: "SPG", toName: "Programada", toWhen: "28/07/2026", elapsed: "5 d"},
+                            {fromCode: "SPG", fromName: "Programada", fromWhen: "28/07/2026",
+                             toCode: "SEE", toName: "Em execucao", toWhen: "29/07/2026", elapsed: "1 d"}]
+                        property bool loading: false
+                        property string error: ""
+                        property string transitionsSvg: ""
+                        function load(number) {}
+                    }
+                    SsaTransitionsDiagram {
+                        id: transitions
+                        objectName: "transitions"
+                        anchors.fill: parent
+                        viewModel: timeline
+                    }
+                }
+            )QML",
+                              QUrl(QStringLiteral("inmemory:/TransitionsExportHarness.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            QQuickWindow window;
+            window.setGeometry(0, 0, 600, 400);
+            std::unique_ptr<QObject> harness(component.create());
+            QVERIFY2(harness != nullptr, qPrintable(component.errorString()));
+            qobject_cast<QQuickItem*>(harness.get())->setParentItem(window.contentItem());
+            window.show();
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            auto* transitions = harness->findChild<QObject*>(QStringLiteral("transitions"));
+            auto* diagram = harness->findChild<QQuickItem*>(QStringLiteral("transitionsDiagram"));
+            QVERIFY(transitions != nullptr && diagram != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(diagram->height() > 100, 1000); // both rows laid out
+            const auto screenPanel = diagram->property("color").value<QColor>();
+
+            const QTemporaryDir directory;
+            QVERIFY(directory.isValid());
+            const auto path = directory.filePath(QStringLiteral("transitions.png"));
+            QVERIFY(QMetaObject::invokeMethod(harness.get(), "exportLight",
+                                              Q_ARG(QVariant, QUrl::fromLocalFile(path))));
+            QTRY_COMPARE_WITH_TIMEOUT(transitions->property("statusMessage").toString(),
+                                      QStringLiteral("Diagrama exportado"), 3000);
+
+            const QImage image(path);
+            QCOMPARE(image.size(), (diagram->size() * 2).toSize());
+            QCOMPARE(image.pixelColor(2, 2), QColor(QStringLiteral("#efeeec"))); // classico panel
+            QVERIFY(image.pixelColor(2, 2) != screenPanel); // drawn in the light palette...
+            QCOMPARE(diagram->property("color").value<QColor>(), screenPanel); // ...not the screen
         }
 
         void macro_combo_shows_the_option_label_not_the_internal_key() {

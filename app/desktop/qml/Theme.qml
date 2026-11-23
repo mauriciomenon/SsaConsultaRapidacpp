@@ -1166,6 +1166,18 @@ QtObject {
         return Math.max(topLimit, Math.min(preferredY, bottomLimit));
     }
 
+    // Opens a popup at a point of an item, in the window overlay (out of any clip), clamped to it.
+    // The caller passes its Overlay.overlay: the attached property does not resolve in a singleton.
+    function openPopupAt(popup, overlay, item, x, y) {
+        const host = overlay !== null ? overlay : item;
+        if (popup.parent !== host)
+            popup.parent = host;
+        const position = item.mapToItem(host, x, y);
+        popup.x = clampedPopupX(host.width, position.x + popup.width, popup.width);
+        popup.y = clampedPopupY(host.height, position.y, 0, popup.height);
+        popup.open();
+    }
+
     function clampedPopupHeight(boundsHeight, preferredHeight, minHeight) {
         const minH = minHeight !== undefined ? minHeight : popupMinContentHeight;
         return Math.max(minH, Math.min(preferredHeight, boundsHeight - popupMargin * 2));
