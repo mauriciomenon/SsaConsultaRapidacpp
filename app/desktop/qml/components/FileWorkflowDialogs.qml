@@ -68,6 +68,7 @@ Item {
         id: databaseDialog
         objectName: "databaseFileDialog"
         title: "Carregar outro banco"
+        currentFolder: root.viewModel.databaseSwitch.currentFolder
         fileMode: FileDialog.OpenFile
         nameFilters: ["Banco SQLite (*.db *.sqlite *.sqlite3)", "Todos os arquivos (*)"]
 
