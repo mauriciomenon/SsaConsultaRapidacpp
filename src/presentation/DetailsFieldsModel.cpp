@@ -82,6 +82,17 @@ namespace ssa::presentation {
         return labels;
     }
 
+    QString DetailsFieldsModel::allText() const {
+        QStringList lines;
+        lines.reserve(rowCount());
+        for (int row = 0; row < rowCount(); ++row) {
+            const auto rowIndex = index(row, 0);
+            lines.push_back(data(rowIndex, LabelRole).toString() + QStringLiteral(": ") +
+                            data(rowIndex, ValueRole).toString());
+        }
+        return lines.join(u'\n');
+    }
+
     QStringList DetailsFieldsModel::fieldOrder() const {
         QStringList order;
         order.reserve(static_cast<qsizetype>(fieldOrder_.size()));

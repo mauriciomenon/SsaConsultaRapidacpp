@@ -17,6 +17,7 @@ Rectangle {
     readonly property int valueTextSize: Theme.densityValue(root.density, 12, 13, 15)
     readonly property int detailsLabelWidth: Theme.detailsLabelColumnWidth(labelMetrics, root.viewModel.fields.labels, root.width)
     signal graphWindowRequested
+    signal copyTextRequested(string text)
     // Emitted when the user clicks a relation node: the main view loads that
     // SSA into the details panel (not open SAM).
     signal loadRelationRequested(int relationIndex)
@@ -34,6 +35,12 @@ Rectangle {
         id: labelMetrics
         font.family: Theme.fontFamily
         font.pixelSize: root.labelTextSize
+    }
+
+    DetailsFieldMenu {
+        id: fieldMenu
+        fieldsModel: root.viewModel.fields
+        onCopyTextRequested: text => root.copyTextRequested(text)
     }
 
     Binding {
@@ -115,8 +122,14 @@ Rectangle {
                 spacing: 0
 
                 RowLayout {
+                    id: fieldRow
                     width: parent.width
                     spacing: 5
+
+                    TapHandler {
+                        acceptedButtons: Qt.RightButton
+                        onTapped: eventPoint => fieldMenu.openFor(fieldRow, eventPoint.position.x, eventPoint.position.y, valueText, fieldDelegate.label, fieldDelegate.rowValue)
+                    }
 
                     Label {
                         objectName: "detailsFieldLabel"
@@ -130,6 +143,8 @@ Rectangle {
                     }
 
                     TextEdit {
+                        id: valueText
+                        objectName: "detailsFieldValue"
                         Layout.fillWidth: true
                         Layout.preferredHeight: fieldDelegate.longField ? Math.max(root.valueTextSize + 5, contentHeight) : root.valueTextSize + 5
                         Layout.maximumHeight: fieldDelegate.longField ? 10000 : root.valueTextSize + 5
@@ -144,6 +159,13 @@ Rectangle {
                         font.pixelSize: root.valueTextSize
                         font.bold: false
                         clip: true
+                        // Ctrl+C copies through the menu so the user sees the copy feedback.
+                        Keys.onPressed: event => {
+                            if (event.matches(StandardKey.Copy) && valueText.selectedText.length > 0) {
+                                fieldMenu.copy(valueText.selectedText, valueText);
+                                event.accepted = true;
+                            }
+                        }
                     }
 
                     ActionButton {

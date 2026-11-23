@@ -487,6 +487,7 @@ ApplicationWindow {
                         density: root.vm.ui.density
                         fieldOrder: root.vm.ui.detailsFieldOrder.orderedKeys
                         onGraphWindowRequested: root.openDetailsWindow()
+                        onCopyTextRequested: text => root.vm.copyTextToClipboard(text)
                         onLoadRelationRequested: relationIndex => root.activeBrowse.details.requestLoadRelationAt(relationIndex)
                     }
                 }

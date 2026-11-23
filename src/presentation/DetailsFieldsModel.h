@@ -35,6 +35,8 @@ namespace ssa::presentation {
 
         [[nodiscard]] static QString labelFor(std::string_view key);
         [[nodiscard]] QStringList labels() const;
+        // The rows on screen as "Label: value" lines, for the details copy menu.
+        [[nodiscard]] Q_INVOKABLE QString allText() const;
         [[nodiscard]] QStringList fieldOrder() const;
         void setFieldOrder(const QStringList& order);
         void setRecord(const domain::SsaRecord& record);

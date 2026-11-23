@@ -190,6 +190,12 @@ ApplicationWindow {
                                 font.pixelSize: Theme.fontSizeLabel
                             }
 
+                            DetailsFieldMenu {
+                                id: windowFieldMenu
+                                fieldsModel: root.detailsViewModel ? root.detailsViewModel.fields : null
+                                onCopyTextRequested: text => root.copyTextRequested(text)
+                            }
+
                             ListView {
                                 id: detailsList
                                 readonly property int labelColumnWidth: Theme.detailsLabelColumnWidth(windowLabelMetrics, model ? model.labels : [], width)
@@ -212,8 +218,14 @@ ApplicationWindow {
                                     spacing: 2
 
                                     RowLayout {
+                                        id: windowFieldRow
                                         width: parent.width
                                         spacing: Theme.gap
+
+                                        TapHandler {
+                                            acceptedButtons: Qt.RightButton
+                                            onTapped: eventPoint => windowFieldMenu.openFor(windowFieldRow, eventPoint.position.x, eventPoint.position.y, windowValueText, fieldDelegate.label, fieldDelegate.rowValue)
+                                        }
 
                                         Label {
                                             objectName: "detailsWindowFieldLabel"
@@ -226,6 +238,8 @@ ApplicationWindow {
                                         }
 
                                         TextEdit {
+                                            id: windowValueText
+                                            objectName: "detailsWindowFieldValue"
                                             Layout.fillWidth: true
                                             Layout.preferredHeight: Math.max(18, contentHeight)
                                             text: fieldDelegate.rowValue
@@ -238,6 +252,13 @@ ApplicationWindow {
                                             wrapMode: TextEdit.Wrap
                                             font.pixelSize: Theme.fontSizeLabel
                                             font.bold: false
+                                            // Ctrl+C copies through the menu so the user sees the copy feedback.
+                                            Keys.onPressed: event => {
+                                                if (event.matches(StandardKey.Copy) && windowValueText.selectedText.length > 0) {
+                                                    windowFieldMenu.copy(windowValueText.selectedText, windowValueText);
+                                                    event.accepted = true;
+                                                }
+                                            }
                                         }
                                     }
 

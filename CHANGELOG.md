@@ -13,6 +13,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Ordem padrao dos detalhes: "Descricao Execucao" logo apos "Resp. Execucao"; "Data Planilha"
   penultima e "Arquivo" sempre por ultimo, mesmo com campos fora da ordem preenchidos. Quem nunca
   mudou a ordem passa a ter a nova; uma ordem escolhida pelo usuario e mantida.
+- Detalhes da SSA (painel e janela): botao direito num campo abre o menu Copiar selecao, Copiar
+  valor, Copiar campo e valor, Copiar todos os campos e Selecionar tudo (a versao C++ nao tinha o
+  menu que a versao Python herdava do QTextBrowser). Toda copia, inclusive Ctrl+C, mostra "Copiado"
+  junto ao campo; no painel tambem "Texto copiado" na barra de status.
 
 ## 0.9.101 - 2026-11-16 (tag `v0.9.101`; notas em `docs/release-notes-v0.9.101.md`)
 
