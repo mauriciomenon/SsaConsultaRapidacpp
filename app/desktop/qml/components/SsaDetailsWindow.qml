@@ -105,11 +105,13 @@ ApplicationWindow {
                         }
 
                         ActionButton {
+                            id: graphPngButton
+                            objectName: "graphPngButton"
                             text: "PNG"
                             implicitWidth: 54
                             implicitHeight: 26
                             enabled: root.detailsViewModel && root.detailsViewModel.graphModel.nodeCount > 0
-                            onClicked: graphExportDialog.open()
+                            onClicked: graphExportMenu.openUnder(graphPngButton)
                         }
                     }
 
@@ -305,6 +307,14 @@ ApplicationWindow {
                     }
                 }
             }
+        }
+    }
+
+    ExportBackgroundMenu {
+        id: graphExportMenu
+        onChosen: colors => {
+            derivadasGraph.exportColors = colors;
+            graphExportDialog.open();
         }
     }
 
