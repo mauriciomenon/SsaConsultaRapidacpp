@@ -11,9 +11,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   leitura em andamento por mais de 3 s, era recusada. Agora a abertura so le o banco quando o
   resumo de derivadas ja existe. O defeito vinha de versoes anteriores, nao da 0.9.102.
 - "Carregar outro banco" abre na pasta do banco em uso, nao em Downloads.
-- Diagrama de transicoes e grafo de derivadas: o botao PNG oferece fundo claro ou escuro e grava
-  no dobro da resolucao da tela, com texto legivel em qualquer tema; a tela nao muda de cor
-  durante a exportacao.
+- Diagrama de transicoes, grafo de derivadas e graficos da analise: os botoes PNG (e SVG da
+  analise) oferecem fundo claro ou escuro e gravam no dobro da resolucao da tela, com texto
+  legivel em qualquer tema; a tela nao muda de cor durante a exportacao. O SVG da analise continua
+  sendo uma imagem embutida, agora com o dobro de pixels, nitida ao ampliar.
 
 ## 0.9.102 - 2026-11-23 (tag `v0.9.102`; notas em `docs/release-notes-v0.9.102.md`)
 

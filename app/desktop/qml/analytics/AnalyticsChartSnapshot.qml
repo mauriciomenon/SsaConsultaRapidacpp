@@ -1,0 +1,135 @@
+import QtQuick
+import QtQuick.Layouts
+import SsaConsultaRapida
+
+// What a chart export shows: titles, the plot and the legend, over the panel color. The chart
+// shows one on screen and, for a PNG/SVG export, builds a second one out of sight with the chosen
+// palette and twice the canvas pixels, so the screen never changes.
+Rectangle {
+    id: snapshot
+
+    required property var chart
+    property var colors: Theme.palette
+    property real renderScale: 1
+    readonly property alias canvas: chartCanvas
+    readonly property alias legend: chartLegend
+    // The plot is drawn: a grab before this has an empty plot area.
+    signal ready
+
+    color: snapshot.colors.panel
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: Theme.gap
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: Theme.spacingSm
+            visible: snapshot.chart.title.length > 0 || snapshot.chart.subtitle.length > 0 || snapshot.chart.qualityText.length > 0
+
+            Text {
+                Layout.fillWidth: true
+                visible: snapshot.chart.title.length > 0
+                text: snapshot.chart.title
+                textFormat: Text.PlainText
+                color: snapshot.colors.text
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSizeTitle
+                font.bold: true
+                wrapMode: Text.Wrap
+            }
+
+            Text {
+                Layout.fillWidth: true
+                visible: snapshot.chart.subtitle.length > 0
+                text: snapshot.chart.subtitle
+                textFormat: Text.PlainText
+                color: snapshot.colors.mutedText
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSizeCaption
+                wrapMode: Text.Wrap
+            }
+
+            Text {
+                Layout.fillWidth: true
+                visible: snapshot.chart.qualityText.length > 0
+                text: snapshot.chart.qualityText
+                textFormat: Text.PlainText
+                color: Theme.readableText(snapshot.colors.panel, snapshot.colors.dangerStrong, snapshot.colors)
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSizeCaption
+                wrapMode: Text.Wrap
+                Accessible.name: qsTr("Qualidade dos dados: ") + text
+            }
+        }
+
+        Item {
+            Layout.fillWidth: true
+            Layout.fillHeight: !snapshot.chart.compact
+            Layout.minimumHeight: snapshot.chart.compact ? 42 : 220
+            Layout.preferredHeight: snapshot.chart.compact ? 42 : -1
+
+            AnalyticsChartCanvas {
+                id: chartCanvas
+
+                objectName: snapshot.renderScale === 1 ? "analyticsChartCanvas" : "analyticsChartExportCanvas"
+                anchors.fill: parent
+                visible: !snapshot.chart.compact
+                colors: snapshot.colors
+                renderScale: snapshot.renderScale
+                chartType: snapshot.chart.chartType
+                categories: snapshot.chart.categories
+                series: snapshot.chart.series
+                trendValues: snapshot.chart.trendValues
+                xAxisTitle: snapshot.chart.xAxisTitle
+                yAxisTitle: snapshot.chart.yAxisTitle
+                valueSuffix: snapshot.chart.valueSuffix
+                showValueLabels: snapshot.chart.showValueLabels
+                showSeriesTags: snapshot.chart.showSeriesTags
+                tickCount: snapshot.chart.axisTickCount
+
+                onPlotExportFinished: success => snapshot.chart.exportFinished(success)
+                onPainted: snapshot.ready()
+
+                onHovered: (categoryIndex, seriesIndex, pointerX, pointerY) => {
+                    snapshot.chart.tooltipText = chartCanvas.tooltipText(categoryIndex, seriesIndex, snapshot.chart.emptyCategoryText, snapshot.chart.missingValueText);
+                    snapshot.chart.tooltipX = pointerX;
+                    snapshot.chart.tooltipY = pointerY;
+                }
+            }
+
+            Text {
+                anchors.centerIn: parent
+                width: Math.max(0, parent.width - Theme.cardGap * 2)
+                visible: snapshot.chart.compact || !chartCanvas.hasData
+                text: snapshot.chart.emptyMessage
+                textFormat: Text.PlainText
+                color: snapshot.colors.mutedText
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSizeBody
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                Accessible.name: text
+            }
+
+            // Only on screen: an export never carries the pointer tooltip (empty text hides it).
+            AnalyticsChartTooltip {
+                text: snapshot.renderScale === 1 ? snapshot.chart.tooltipText : ""
+                pointerX: snapshot.chart.tooltipX
+                pointerY: snapshot.chart.tooltipY
+            }
+        }
+
+        AnalyticsChartLegend {
+            id: chartLegend
+
+            objectName: "analyticsChartLegend"
+            Layout.fillWidth: true
+            Layout.preferredHeight: implicitHeight
+            visible: !snapshot.chart.compact
+            colors: snapshot.colors
+            // From this canvas: a lone series takes the accent of this palette.
+            entries: chartCanvas.modelRevision >= 0 ? chartCanvas.legendEntries() : []
+        }
+    }
+}

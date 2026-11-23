@@ -1231,7 +1231,8 @@ QtObject {
         function linearChannel(channel) {
             return channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
         }
-        return 0.2126 * linearChannel(color.r) + 0.7152 * linearChannel(color.g) + 0.0722 * linearChannel(color.b);
+        const value = Qt.color(color); // palette entries are "#rrggbb" strings
+        return 0.2126 * linearChannel(value.r) + 0.7152 * linearChannel(value.g) + 0.0722 * linearChannel(value.b);
     }
 
     function contrastRatio(first, second) {
@@ -1240,10 +1241,11 @@ QtObject {
         return (Math.max(firstLuminance, secondLuminance) + 0.05) / (Math.min(firstLuminance, secondLuminance) + 0.05);
     }
 
-    function readableText(background, preferred) {
+    // colors: a palette other than the current theme (PNG export); the text candidates come from it.
+    function readableText(background, preferred, colors) {
         if (preferred !== undefined && contrastRatio(preferred, background) >= 4.5)
             return preferred;
-        const candidates = [text, accentText, panelRaised];
+        const candidates = colors === undefined ? [text, accentText, panelRaised] : [colors.text, colors.accentText, colors.panelRaised];
         let best = candidates[0];
         let bestContrast = contrastRatio(best, background);
         for (let index = 1; index < candidates.length; ++index) {

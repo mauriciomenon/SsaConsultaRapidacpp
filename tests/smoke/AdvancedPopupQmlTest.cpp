@@ -1,3 +1,4 @@
+#include "ChartImageExport.h"
 #include "domain/ColumnCatalog.h"
 #include "domain/SsaTypes.h"
 #include "ports/ISsaRepository.h"
@@ -404,10 +405,11 @@ namespace {
                         "SsaConsultaRapida", 1, 0, "AdvancedTextFilterGrid") >= 0);
             const QDir analytics(root.filePath("app/desktop/qml/analytics"));
             for (const auto& [fileName, typeName] :
-                 std::array<std::pair<const char*, const char*>, 6>{
+                 std::array<std::pair<const char*, const char*>, 7>{
                      {{"AnalyticsChart.qml", "AnalyticsChart"},
                       {"AnalyticsChartCanvas.qml", "AnalyticsChartCanvas"},
                       {"AnalyticsChartLegend.qml", "AnalyticsChartLegend"},
+                      {"AnalyticsChartSnapshot.qml", "AnalyticsChartSnapshot"},
                       {"AnalyticsChartTable.qml", "AnalyticsChartTable"},
                       {"AnalyticsChartTooltip.qml", "AnalyticsChartTooltip"},
                       {"AnalyticsChartCard.qml", "AnalyticsChartCard"}}}) {
@@ -1530,6 +1532,80 @@ namespace {
             QTest::keyClick(&window, Qt::Key_Return);
             QCOMPARE(harness->property("selectionCount").toInt(), 3);
             QCOMPARE(harness->property("detailsCount").toInt(), 2);
+        }
+
+        void analytics_chart_png_is_twice_the_card_with_the_chosen_background() {
+            // Owner 2026-11-23: chart exports were low resolution and only in the current theme.
+            // Both paths: the QML grab and the C++ ChartImageExport the analytics window uses.
+            QQmlEngine engine;
+            ssa::app::desktop::ChartImageExport exporter;
+            engine.rootContext()->setContextProperty(QStringLiteral("chartExporter"), &exporter);
+            QQmlComponent component(&engine);
+            component.setData(R"QML(
+                import QtQuick
+                import SsaConsultaRapida
+
+                Item {
+                    width: 560
+                    height: 420
+                    function exportLight(fileUrl, throughCpp) {
+                        chart.itemGrabber = throughCpp ? (item, path) => chartExporter.grabItemToFile(item, path) : null;
+                        chart.exportColors = Theme.palettes["classico"];
+                        chart.savePng(fileUrl);
+                    }
+                    AnalyticsChart {
+                        id: chart
+                        objectName: "chart"
+                        anchors.fill: parent
+                        title: "Executadas por semana"
+                        categories: ["202645", "202646", "202647"]
+                        series: [{"name": "SSAs", "values": [4, 9, 6]}]
+                    }
+                }
+            )QML",
+                              QUrl(QStringLiteral("inmemory:/ChartExportHarness.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            std::unique_ptr<QObject> harness(component.create());
+            QVERIFY2(harness != nullptr, qPrintable(component.errorString()));
+            QQuickWindow window;
+            window.setGeometry(0, 0, 560, 420);
+            qobject_cast<QQuickItem*>(harness.get())->setParentItem(window.contentItem());
+            window.show();
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            auto* chart = harness->findChild<QObject*>(QStringLiteral("chart"));
+            auto* snapshot =
+                harness->findChild<QQuickItem*>(QStringLiteral("analyticsChartSnapshot"));
+            QVERIFY(chart != nullptr && snapshot != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(chart->property("hasData").toBool(), 1000);
+            const auto screenColor = snapshot->property("color").value<QColor>();
+            QSignalSpy exportSpy(chart, SIGNAL(exportFinished(bool)));
+
+            const QTemporaryDir directory;
+            QVERIFY(directory.isValid());
+            for (const bool throughCpp : {false, true}) {
+                const auto path = directory.filePath(throughCpp ? QStringLiteral("cpp.png")
+                                                                : QStringLiteral("qml.png"));
+                const auto finished = exportSpy.count();
+                QVERIFY(QMetaObject::invokeMethod(harness.get(), "exportLight",
+                                                  Q_ARG(QVariant, QUrl::fromLocalFile(path)),
+                                                  Q_ARG(QVariant, throughCpp)));
+                QTRY_COMPARE_WITH_TIMEOUT(exportSpy.count(), finished + 1, 3000);
+                QVERIFY2(exportSpy.back().at(0).toBool(), qPrintable(path));
+
+                const QImage image(path);
+                QCOMPARE(image.size(), (snapshot->size() * 2).toSize());
+                const QColor panel(QStringLiteral("#efeeec")); // classico panel
+                // Top right: the title starts at the left, so this corner is always background.
+                QCOMPARE(image.pixelColor(image.width() - 3, 2), panel);
+                // The bars are in the image: a grab before the canvas painted had an empty plot.
+                int drawn = 0;
+                for (int x = 0; x < image.width(); x += 4) {
+                    drawn += image.pixelColor(x, image.height() / 2) != panel ? 1 : 0;
+                }
+                QVERIFY2(drawn > image.width() / 16, qPrintable(path + " has an empty plot"));
+            }
+            QCOMPARE(snapshot->property("color").value<QColor>(), screenColor);
         }
 
         void derivation_graph_png_is_twice_the_canvas_with_the_chosen_background() {

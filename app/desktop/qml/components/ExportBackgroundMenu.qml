@@ -15,12 +15,12 @@ Menu {
 
     MenuItem {
         objectName: "exportLightBackgroundAction"
-        text: "PNG com fundo claro"
+        text: "Fundo claro"
         onTriggered: root.chosen(Theme.palettes["classico"])
     }
     MenuItem {
         objectName: "exportDarkBackgroundAction"
-        text: "PNG com fundo escuro"
+        text: "Fundo escuro"
         onTriggered: root.chosen(Theme.palettes["ssa-dark"])
     }
 }
