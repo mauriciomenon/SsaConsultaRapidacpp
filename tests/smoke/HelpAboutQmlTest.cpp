@@ -5,6 +5,7 @@
 #include "application/ActivityAnalyticsService.h"
 #include "domain/ColumnCatalog.h"
 #include "ports/IActivityAnalyticsPort.h"
+#include "presentation/DetailsFieldsModel.h"
 #include "presentation/MainViewModel.h"
 #include "presentation/RecentLogModel.h"
 #include "query/SsaQueryService.h"
@@ -747,6 +748,134 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(
                 cutLabels(detailsWindow->contentItem(), "detailsWindowFieldLabel"), QString{},
                 1000);
+            detailsWindow->close();
+        }
+
+        void details_fields_right_click_copies_with_feedback_in_the_panel_and_the_window() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            SourceQmlUrlInterceptor sourceInterceptor;
+            QQmlEngine engine;
+            engine.addUrlInterceptor(&sourceInterceptor);
+            engine.addImportPath(QStringLiteral(SSA_BUILD_DIR));
+            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
+                                                 QStringLiteral("app/desktop/qml/Main.qml"))));
+            QVariantMap initialProperties;
+            initialProperties.insert(QStringLiteral("mainViewModel"),
+                                     QVariant::fromValue<QObject*>(&viewModel));
+            const auto mainWindow =
+                std::unique_ptr<QObject>(component.createWithInitialProperties(initialProperties));
+            QVERIFY2(mainWindow != nullptr, qPrintable(component.errorString()));
+            auto* window = qobject_cast<QQuickWindow*>(mainWindow.get());
+            QVERIFY(window != nullptr);
+            window->resize(1600, 900);
+            window->show();
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.browse()->totalRows(), 1, 1000);
+            const ssa::domain::SsaRecord record{{{"numero_ssa", "202500003"},
+                                                 {"responsavel_execucao", "DANILO NADAL"},
+                                                 {"descricao_execucao", "REALIZADO"}}};
+            const auto findValue = [](QQuickItem* root, const QString& name,
+                                      const QString& text) -> QQuickItem* {
+                QList<QQuickItem*> pending{root};
+                while (!pending.isEmpty()) {
+                    auto* item = pending.takeFirst();
+                    if (item->objectName() == name && item->isVisible() &&
+                        item->property("text").toString() == text) {
+                        return item;
+                    }
+                    pending.append(item->childItems());
+                }
+                return nullptr;
+            };
+            const auto rightClick = [](QQuickWindow* target, QQuickItem* item) {
+                const auto center = item->mapToItem(target->contentItem(),
+                                                    QPointF{item->width() / 2, item->height() / 2});
+                QTest::mouseClick(target, Qt::RightButton, Qt::NoModifier, center.toPoint());
+            };
+            const auto clickAction = [](QQuickWindow* target, QObject* menu, const char* name) {
+                auto* action = menu->findChild<QQuickItem*>(QString::fromLatin1(name));
+                QVERIFY2(action != nullptr, name);
+                QTRY_VERIFY_WITH_TIMEOUT(action->isVisible(), 1000);
+                const auto center = action->mapToItem(
+                    target->contentItem(), QPointF{action->width() / 2, action->height() / 2});
+                QTest::mouseClick(target, Qt::LeftButton, Qt::NoModifier, center.toPoint());
+            };
+            auto* status = viewModel.browse()->status();
+            auto* fields = viewModel.browse()->details()->fields();
+            const auto fieldText =
+                ssa::presentation::DetailsFieldsModel::labelFor("responsavel_execucao") +
+                QStringLiteral(": DANILO NADAL");
+
+            viewModel.browse()->details()->setRecord(record);
+            QTRY_COMPARE_WITH_TIMEOUT(fields->rowCount(), 3, 1000);
+            QQuickItem* value = nullptr;
+            QTRY_VERIFY_WITH_TIMEOUT(
+                (value = findValue(window->contentItem(), QStringLiteral("detailsFieldValue"),
+                                   QStringLiteral("DANILO NADAL"))) != nullptr,
+                1000);
+            auto* menu = window->findChild<QObject*>(QStringLiteral("detailsFieldMenu"));
+            QVERIFY(menu != nullptr);
+
+            // Right-click on the value opens the menu (the TextEdit keeps the left button).
+            QGuiApplication::clipboard()->clear();
+            status->setMessage(QStringLiteral("antes"));
+            rightClick(window, value);
+            QTRY_VERIFY_WITH_TIMEOUT(menu->property("visible").toBool(), 1000);
+            clickAction(window, menu, "detailsCopyFieldAction");
+            QTRY_COMPARE_WITH_TIMEOUT(QGuiApplication::clipboard()->text(), fieldText, 1000);
+            QCOMPARE(status->message(), QStringLiteral("Texto copiado"));
+            auto* tip = menu->property("copiedTip").value<QObject*>();
+            QVERIFY(tip != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(tip->property("visible").toBool(), 1000);
+
+            rightClick(window, value);
+            QTRY_VERIFY_WITH_TIMEOUT(menu->property("visible").toBool(), 1000);
+            clickAction(window, menu, "detailsCopyAllAction");
+            QTRY_COMPARE_WITH_TIMEOUT(QGuiApplication::clipboard()->text(), fields->allText(),
+                                      1000);
+            QCOMPARE(fields->allText().count(u'\n'), 2);
+            QVERIFY(fields->allText().contains(fieldText));
+
+            // Ctrl+C on a selection copies with the same feedback (it was silent before).
+            QGuiApplication::clipboard()->clear();
+            status->setMessage(QStringLiteral("antes"));
+            value->forceActiveFocus();
+            QVERIFY(QMetaObject::invokeMethod(value, "selectAll"));
+            QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier);
+            QTRY_COMPARE_WITH_TIMEOUT(QGuiApplication::clipboard()->text(),
+                                      QStringLiteral("DANILO NADAL"), 1000);
+            QCOMPARE(status->message(), QStringLiteral("Texto copiado"));
+
+            QVERIFY(QMetaObject::invokeMethod(mainWindow.get(), "openDetailsWindow"));
+            auto* detailsWindow = qobject_cast<QQuickWindow*>(
+                waitForVisibleWindow(QStringLiteral("Detalhes da SSA")));
+            QVERIFY(detailsWindow != nullptr);
+            auto* windowDetails = qobject_cast<ssa::presentation::DetailsViewModel*>(
+                detailsWindow->property("detailsViewModel").value<QObject*>());
+            QVERIFY(windowDetails != nullptr);
+            windowDetails->setRecord(record);
+            QQuickItem* windowValue = nullptr;
+            QTRY_VERIFY_WITH_TIMEOUT(
+                (windowValue = findValue(detailsWindow->contentItem(),
+                                         QStringLiteral("detailsWindowFieldValue"),
+                                         QStringLiteral("202500003"))) != nullptr,
+                1000);
+            auto* windowMenu =
+                detailsWindow->findChild<QObject*>(QStringLiteral("detailsFieldMenu"));
+            QVERIFY(windowMenu != nullptr);
+            QGuiApplication::clipboard()->clear();
+            rightClick(detailsWindow, windowValue);
+            QTRY_VERIFY_WITH_TIMEOUT(windowMenu->property("visible").toBool(), 1000);
+            clickAction(detailsWindow, windowMenu, "detailsCopyValueAction");
+            QTRY_COMPARE_WITH_TIMEOUT(QGuiApplication::clipboard()->text(),
+                                      QStringLiteral("202500003"), 1000);
+            auto* windowTip = windowMenu->property("copiedTip").value<QObject*>();
+            QVERIFY(windowTip != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(windowTip->property("visible").toBool(), 1000);
             detailsWindow->close();
         }
 
