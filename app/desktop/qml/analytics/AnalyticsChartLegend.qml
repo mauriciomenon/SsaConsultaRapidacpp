@@ -7,6 +7,8 @@ Item {
     id: root
 
     property var entries: []
+    // Palette of the chart (another one in a PNG export).
+    property var colors: Theme.palette
 
     readonly property real swatchSize: 12
     readonly property real entryHeight: Math.max(swatchSize, Math.ceil(entryFont.height))
@@ -53,7 +55,7 @@ Item {
                     height: root.swatchSize
                     radius: 2
                     color: legendEntry.modelData.color
-                    border.color: Theme.border
+                    border.color: root.colors.border
                 }
 
                 Text {
@@ -62,7 +64,7 @@ Item {
                     visible: legendEntry.tag.length > 0
                     text: legendEntry.tag
                     textFormat: Text.PlainText
-                    color: Theme.readableText(Theme.panel, legendEntry.modelData.color)
+                    color: Theme.readableText(root.colors.panel, legendEntry.modelData.color, root.colors)
                     font.family: entryFont.font.family
                     font.pixelSize: entryFont.font.pixelSize
                     font.bold: true
@@ -73,7 +75,7 @@ Item {
                     width: Math.min(implicitWidth, root.maximumTextWidth)
                     text: legendEntry.modelData.hasTrend ? legendEntry.modelData.name + qsTr(" (linha pontilhada: tendencia)") : legendEntry.modelData.name
                     textFormat: Text.PlainText
-                    color: Theme.text
+                    color: root.colors.text
                     font: entryFont.font
                     elide: Text.ElideRight
                 }

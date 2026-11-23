@@ -437,6 +437,7 @@ qt_add_qml_module(
   app/desktop/qml/analytics/AnalyticsChart.qml
   app/desktop/qml/analytics/AnalyticsChartCanvas.qml
   app/desktop/qml/analytics/AnalyticsChartLegend.qml
+  app/desktop/qml/analytics/AnalyticsChartSnapshot.qml
   app/desktop/qml/analytics/AnalyticsChartTable.qml
   app/desktop/qml/analytics/AnalyticsChartTooltip.qml
   app/desktop/qml/analytics/AnalyticsChartCard.qml
@@ -1087,7 +1088,8 @@ if(SSA_BUILD_TESTS)
                        PROPERTIES LABELS "presentation;search" TIMEOUT 30)
 
   add_executable(ssa_qml_advanced_popup_tests
-                 tests/smoke/AdvancedPopupQmlTest.cpp)
+                 app/desktop/ChartImageExport.cpp tests/smoke/AdvancedPopupQmlTest.cpp)
+  target_include_directories(ssa_qml_advanced_popup_tests PRIVATE app/desktop)
   target_link_libraries(
     ssa_qml_advanced_popup_tests
     PRIVATE ssa_presentation ssa_query Qt6::Qml Qt6::Quick Qt6::QuickControls2

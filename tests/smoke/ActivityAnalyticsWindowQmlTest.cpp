@@ -37,10 +37,11 @@ namespace {
         const char* typeName;
     };
 
-    constexpr std::array<QmlTypeRegistration, 12> kAnalyticsTypes{{
+    constexpr std::array<QmlTypeRegistration, 13> kAnalyticsTypes{{
         {"AnalyticsChart.qml", "AnalyticsChart"},
         {"AnalyticsChartCanvas.qml", "AnalyticsChartCanvas"},
         {"AnalyticsChartLegend.qml", "AnalyticsChartLegend"},
+        {"AnalyticsChartSnapshot.qml", "AnalyticsChartSnapshot"},
         {"AnalyticsChartTable.qml", "AnalyticsChartTable"},
         {"AnalyticsChartTooltip.qml", "AnalyticsChartTooltip"},
         {"SimpleBarChart.qml", "SimpleBarChart"},
@@ -52,12 +53,13 @@ namespace {
         {"AnalyticsCustomAnalysis.qml", "AnalyticsCustomAnalysis"},
     }};
 
-    constexpr std::array<QmlTypeRegistration, 5> kControlTypes{{
+    constexpr std::array<QmlTypeRegistration, 6> kControlTypes{{
         {"ActionButton.qml", "ActionButton"},
         {"AppCheckBox.qml", "AppCheckBox"},
         {"AppComboBox.qml", "AppComboBox"},
         {"AppSpinBox.qml", "AppSpinBox"},
         {"AppTextField.qml", "AppTextField"},
+        {"ExportBackgroundMenu.qml", "ExportBackgroundMenu"},
     }};
 
     constexpr std::array<const char*, 14> kDashboardKeys{{

@@ -13,10 +13,11 @@ namespace {
         const char* typeName;
     };
 
-    constexpr std::array<QmlTypeRegistration, 9> kAnalyticsTypes{{
+    constexpr std::array<QmlTypeRegistration, 10> kAnalyticsTypes{{
         {"AnalyticsChart.qml", "AnalyticsChart"},
         {"AnalyticsChartCanvas.qml", "AnalyticsChartCanvas"},
         {"AnalyticsChartLegend.qml", "AnalyticsChartLegend"},
+        {"AnalyticsChartSnapshot.qml", "AnalyticsChartSnapshot"},
         {"AnalyticsChartTable.qml", "AnalyticsChartTable"},
         {"AnalyticsChartTooltip.qml", "AnalyticsChartTooltip"},
         {"SimpleBarChart.qml", "SimpleBarChart"},
@@ -49,6 +50,9 @@ namespace {
                     analytics.filePath(QString::fromUtf8(registration.fileName)));
                 qmlRegisterType(url, "SsaConsultaRapida", 1, 0, registration.typeName);
             }
+            qmlRegisterType(QUrl::fromLocalFile(root.filePath(QStringLiteral(
+                                "app/desktop/qml/components/ExportBackgroundMenu.qml"))),
+                            "SsaConsultaRapida", 1, 0, "ExportBackgroundMenu");
 
             engine->addImportPath(root.filePath(QStringLiteral("app/desktop/qml")));
             engine->addImportPath(analytics.path());

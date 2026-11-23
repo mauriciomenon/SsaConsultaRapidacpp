@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import SsaConsultaRapida
 
 TestCase {
     id: testCase
@@ -357,14 +358,50 @@ TestCase {
         verify(snapshot !== null);
         verify(canvas !== null);
 
-        let grabbedItem = null;
+        // Owner 2026-11-23: the export draws a copy of the whole card (light or dark, 2x) so the
+        // screen never changes; the copy only lives during the grab.
+        let grabbed = null;
         item.itemGrabber = function (target, path) {
-            grabbedItem = target;
+            grabbed = {
+                "name": target.objectName,
+                "width": target.width,
+                "height": target.height,
+                "isCanvas": target === canvas
+            };
             return path.length > 0;
         };
         item.savePng("C:/tmp/analytics-export-test.png");
-        compare(grabbedItem, snapshot);
-        verify(grabbedItem !== canvas);
+        tryVerify(() => grabbed !== null, 3000); // after the copy has drawn its plot
+        compare(grabbed.name, "analyticsChartExportSnapshot");
+        compare(grabbed.width, snapshot.width);
+        compare(grabbed.height, snapshot.height);
+        verify(!grabbed.isCanvas);
+    }
+
+    function test_export_copy_uses_the_chosen_palette_at_twice_the_canvas_pixels() {
+        const item = createChart(shortTaggedStackedBarComponent);
+        item.title = "AFRA/LCC Export";
+        const snapshot = findChildByObjectName(item, "analyticsChartSnapshot");
+        const screenColor = String(snapshot.color);
+        item.exportColors = Theme.palettes["classico"];
+
+        let grabbed = null;
+        item.itemGrabber = function (target, path) {
+            const exportCanvas = findChildByObjectName(target, "analyticsChartExportCanvas");
+            grabbed = {
+                "color": String(target.color),
+                "renderScale": target.renderScale,
+                "canvasFound": exportCanvas !== null
+            };
+            return true;
+        };
+        item.savePng("C:/tmp/analytics-export-test.png");
+        tryVerify(() => grabbed !== null, 3000); // after the copy has drawn its plot
+        compare(grabbed.color, String(Qt.color(Theme.palettes["classico"].panel)));
+        compare(grabbed.renderScale, 2);
+        verify(grabbed.canvasFound);
+        compare(String(snapshot.color), screenColor); // the screen kept its theme
+        tryVerify(() => findChildByObjectName(item, "analyticsChartExportSnapshot") === null, 1000); // dropped
     }
 
     function test_export_snapshot_taller_than_plot_canvas() {
