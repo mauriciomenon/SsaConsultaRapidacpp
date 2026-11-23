@@ -40,6 +40,15 @@ namespace ssa::presentation {
         return errorMessage_;
     }
 
+    QUrl DatabaseSwitchViewModel::currentFolder() const {
+        return currentFolder_;
+    }
+
+    void DatabaseSwitchViewModel::setCurrentDatabase(const std::filesystem::path& databasePath) {
+        currentFolder_ = QUrl::fromLocalFile(qt::toQString(databasePath.parent_path()));
+        emit stateChanged();
+    }
+
     void DatabaseSwitchViewModel::openDatabase(const QUrl& url) {
         if (running_ || shuttingDown_) {
             return;

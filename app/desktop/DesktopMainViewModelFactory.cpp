@@ -156,12 +156,14 @@ namespace ssa::app::desktop {
             qWarning() << "Frozen search tabs unavailable:" << exception.what();
         }
 
-        return std::make_unique<ssa::presentation::MainViewModel>(
+        auto viewModel = std::make_unique<ssa::presentation::MainViewModel>(
             browseService, commands, preferences, filterPresets, workflows, databaseValidator,
             applicationLauncher, queryService, nullptr, analyticsService, dataSetupPort,
             ssa::platform::StartupOptions::defaultUserDataRoot(), hasDatabase,
             std::move(frozenSearchPort),
             std::make_shared<ssa::infra::sqlite::SqliteSsaTimelinePort>(databasePath(options)));
+        viewModel->databaseSwitch()->setCurrentDatabase(databasePath(options));
+        return viewModel;
     }
 
 } // namespace ssa::app::desktop

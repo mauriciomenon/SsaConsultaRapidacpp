@@ -4,6 +4,14 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+### Corrigido
+
+- Abrir o programa podia falhar ao carregar os dados com "Falha ao confirmar a operacao no banco de
+  dados" (banco travado). Cada abertura gravava no banco uma confirmacao vazia que, com outra
+  leitura em andamento por mais de 3 s, era recusada. Agora a abertura so le o banco quando o
+  resumo de derivadas ja existe. O defeito vinha de versoes anteriores, nao da 0.9.102.
+- "Carregar outro banco" abre na pasta do banco em uso, nao em Downloads.
+
 ## 0.9.102 - 2026-11-23 (tag `v0.9.102`; notas em `docs/release-notes-v0.9.102.md`)
 
 ### Corrigido

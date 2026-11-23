@@ -39,7 +39,33 @@ namespace ssa::infra::sqlite {
             return hasNumber && hasDerivation;
         }
 
+        std::string triggerName(const std::string& tableName, const std::string_view event) {
+            return "trg_" + tableName + "_derived_count_" + std::string{event};
+        }
+
     } // namespace
+
+    bool derivedCountSummaryReady(sqlite3* db, const std::string& tableName,
+                                  const std::atomic_bool* busyCancellationObserved) {
+        SqliteStatement objects(
+            db,
+            "SELECT COUNT(*) FROM sqlite_schema WHERE (type = 'table' AND name IN (?, ?)) OR "
+            "(type = 'trigger' AND name IN (?, ?, ?))",
+            busyCancellationObserved);
+        objects.bindTextOneBased(1, summaryTableName(tableName));
+        objects.bindTextOneBased(2, summaryMetaTableName(tableName));
+        objects.bindTextOneBased(3, triggerName(tableName, "insert"));
+        objects.bindTextOneBased(4, triggerName(tableName, "delete"));
+        objects.bindTextOneBased(5, triggerName(tableName, "update"));
+        if (!objects.step() || objects.columnInt64(0) != 5) {
+            return false;
+        }
+        SqliteStatement initialized(
+            db,
+            "SELECT COUNT(*) FROM " + query::quoteTableIdentifier(summaryMetaTableName(tableName)),
+            busyCancellationObserved);
+        return initialized.step() && initialized.columnInt64(0) != 0;
+    }
 
     void ensureDerivedCountSummary(sqlite3* db, const std::string& tableName,
                                    const std::vector<domain::ColumnDef>& columns,
@@ -96,25 +122,25 @@ namespace ssa::infra::sqlite {
         };
         const auto oldParent = "OLD." + derivationColumn;
         const auto newParent = "NEW." + derivationColumn;
-        const auto triggerPrefix = "trg_" + tableName + "_derived_count_";
         executeSql(db,
                    "CREATE TRIGGER IF NOT EXISTS " +
-                       query::quoteTableIdentifier(triggerPrefix + "insert") + " AFTER INSERT ON " +
-                       table + " WHEN TRIM(COALESCE(" + newParent + ", '')) <> '' BEGIN " +
-                       addParent(newParent) + "; END",
+                       query::quoteTableIdentifier(triggerName(tableName, "insert")) +
+                       " AFTER INSERT ON " + table + " WHEN TRIM(COALESCE(" + newParent +
+                       ", '')) <> '' BEGIN " + addParent(newParent) + "; END",
                    busyCancellationObserved);
         executeSql(db,
                    "CREATE TRIGGER IF NOT EXISTS " +
-                       query::quoteTableIdentifier(triggerPrefix + "delete") + " AFTER DELETE ON " +
-                       table + " WHEN TRIM(COALESCE(" + oldParent + ", '')) <> '' BEGIN " +
-                       removeParent(oldParent) + "; END",
+                       query::quoteTableIdentifier(triggerName(tableName, "delete")) +
+                       " AFTER DELETE ON " + table + " WHEN TRIM(COALESCE(" + oldParent +
+                       ", '')) <> '' BEGIN " + removeParent(oldParent) + "; END",
                    busyCancellationObserved);
         executeSql(db,
                    "CREATE TRIGGER IF NOT EXISTS " +
-                       query::quoteTableIdentifier(triggerPrefix + "update") + " AFTER UPDATE OF " +
-                       derivationColumn + " ON " + table + " WHEN TRIM(COALESCE(" + oldParent +
-                       ", '')) <> TRIM(COALESCE(" + newParent + ", '')) BEGIN " +
-                       removeParent(oldParent) + "; " + addParent(newParent) + "; END",
+                       query::quoteTableIdentifier(triggerName(tableName, "update")) +
+                       " AFTER UPDATE OF " + derivationColumn + " ON " + table +
+                       " WHEN TRIM(COALESCE(" + oldParent + ", '')) <> TRIM(COALESCE(" + newParent +
+                       ", '')) BEGIN " + removeParent(oldParent) + "; " + addParent(newParent) +
+                       "; END",
                    busyCancellationObserved);
     }
 
