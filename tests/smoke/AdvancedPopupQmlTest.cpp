@@ -1532,6 +1532,68 @@ namespace {
             QCOMPARE(harness->property("detailsCount").toInt(), 2);
         }
 
+        void derivation_graph_png_is_twice_the_canvas_with_the_chosen_background() {
+            // Owner 2026-11-23: exports were low resolution and only in the current theme.
+            ssa::presentation::DerivadasGraphModel graphModel;
+            graphModel.buildFromRelations(
+                QStringLiteral("202600001"),
+                {QVariantMap{{"role", "current"}, {"ssa", "202600001"}},
+                 QVariantMap{{"role", "child"}, {"ssa", "202600002"}, {"status", "STE"}}});
+            QQmlEngine engine;
+            QQmlComponent component(&engine);
+            component.setData(R"QML(
+                import QtQuick
+                import SsaConsultaRapida
+
+                Item {
+                    required property var testGraphModel
+                    width: 520
+                    height: 260
+                    function exportLight(fileUrl) {
+                        graph.exportColors = Theme.palettes["classico"];
+                        graph.savePng(fileUrl);
+                    }
+                    DerivadasGraph {
+                        id: graph
+                        objectName: "graph"
+                        anchors.fill: parent
+                        graphModel: parent.testGraphModel
+                    }
+                }
+            )QML",
+                              QUrl(QStringLiteral("inmemory:/GraphExportHarness.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            std::unique_ptr<QObject> harness(component.createWithInitialProperties(
+                {{QStringLiteral("testGraphModel"), QVariant::fromValue<QObject*>(&graphModel)}}));
+            QVERIFY2(harness != nullptr, qPrintable(component.errorString()));
+            QQuickWindow window;
+            window.setGeometry(0, 0, 520, 260);
+            qobject_cast<QQuickItem*>(harness.get())->setParentItem(window.contentItem());
+            window.show();
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            auto* graph = harness->findChild<QQuickItem*>(QStringLiteral("graph"));
+            auto* canvas = harness->findChild<QQuickItem*>(QStringLiteral("derivadasGraphCanvas"));
+            QVERIFY(graph != nullptr && canvas != nullptr);
+            QSignalSpy exportSpy(graph, SIGNAL(exportFinished(bool)));
+
+            const QTemporaryDir directory;
+            QVERIFY(directory.isValid());
+            const auto path = directory.filePath(QStringLiteral("graph.png"));
+            QVERIFY(QMetaObject::invokeMethod(harness.get(), "exportLight",
+                                              Q_ARG(QVariant, QUrl::fromLocalFile(path))));
+            QTRY_COMPARE_WITH_TIMEOUT(exportSpy.count(), 1, 3000);
+            QCOMPARE(exportSpy.at(0).at(0).toBool(), true);
+
+            const QImage image(path);
+            QCOMPARE(image.size(), (canvas->size() * 2).toSize());
+            QCOMPARE(image.pixelColor(1, 1), QColor(QStringLiteral("#efeeec"))); // classico panel
+            // The export canvas is gone; the screen canvas kept its theme.
+            QTRY_VERIFY_WITH_TIMEOUT(harness->findChild<QQuickItem*>(
+                                         QStringLiteral("derivadasGraphExportCanvas")) == nullptr,
+                                     1000);
+        }
+
         void derivation_graph_exports_a_decodable_png_from_the_real_model() {
             ssa::presentation::DerivadasGraphModel graphModel;
             graphModel.buildFromRelations(

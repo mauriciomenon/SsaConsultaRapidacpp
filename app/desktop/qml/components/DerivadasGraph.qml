@@ -17,6 +17,8 @@ Flickable {
     readonly property real nodeLineWidth: 1
     readonly property real targetNodeLineWidth: 2
     readonly property real focusLineWidth: 2
+    // Palette of the next PNG export, chosen in the background menu.
+    property var exportColors: Theme.palette
     signal nodeClicked(string ssaNumber)
     signal exportFinished(bool succeeded)
 
@@ -84,11 +86,15 @@ Flickable {
             root.exportFinished(false);
             return;
         }
-        const grabbed = canvas.grabToImage(result => {
-            root.exportFinished(result.saveToFile(localPath));
-        });
-        if (!grabbed)
-            root.exportFinished(false);
+        // A second canvas at twice the size paints the same graph with the chosen palette, so
+        // the image is sharp and the screen never changes colors.
+        exportLoader.localPath = localPath;
+        exportLoader.active = true;
+    }
+
+    function finishExport(succeeded) {
+        exportLoader.active = false;
+        root.exportFinished(succeeded);
     }
 
     function roleLabel(role) {
@@ -107,40 +113,140 @@ Flickable {
         return weight + " " + pixelSize + "px \"" + Theme.fontFamily + "\"";
     }
 
-    function nodeFillColor(role, isTarget) {
+    function nodeFillColor(colors, role, isTarget) {
         if (isTarget)
-            return Theme.accent;
+            return colors.accent;
         if (role === "parent")
-            return Theme.surface;
+            return colors.surface;
         if (role === "child")
-            return Theme.panelRaised;
+            return colors.panelRaised;
         if (role === "related")
-            return Theme.window;
-        return Theme.surface;
+            return colors.window;
+        return colors.surface;
     }
 
-    function nodeStrokeColor(role, isTarget) {
+    // Also the stripe color: the stripe always matches the node border.
+    function nodeStrokeColor(colors, role, isTarget) {
         if (isTarget)
-            return Theme.accentStrong;
+            return colors.accentStrong;
         if (role === "parent")
-            return Theme.accentStrong;
+            return colors.accentStrong;
         if (role === "child")
-            return Theme.accent;
+            return colors.accent;
         if (role === "related")
-            return Theme.mutedText;
-        return Theme.border;
+            return colors.mutedText;
+        return colors.border;
     }
 
-    function nodeStripeColor(role, isTarget) {
-        if (isTarget)
-            return Theme.accentStrong;
-        if (role === "parent")
-            return Theme.accentStrong;
-        if (role === "child")
-            return Theme.accent;
-        if (role === "related")
-            return Theme.mutedText;
-        return Theme.border;
+    // Edges, junctions and nodes in graph coordinates. focusIndex < 0 draws no focus ring.
+    function paintGraph(ctx, colors, focusIndex) {
+        const model = root.graphModel;
+        if (!model)
+            return;
+        const nodeWidth = model.nodeWidth;
+        const nodeHeight = model.nodeHeight;
+
+        // Edges first (so nodes draw on top). One bend per edge.
+        // Dashed = related, solid = derived.
+        ctx.save();
+        ctx.translate(0.5, 0.5);
+        ctx.lineWidth = root.edgeLineWidth;
+        ctx.strokeStyle = colors.border;
+        const vertical = model.orientation === "vertical";
+        for (const edge of model.edges()) {
+            ctx.setLineDash(edge.dashed ? [7, 6] : []);
+            ctx.beginPath();
+            ctx.moveTo(edge.fromX, edge.fromY);
+            if (vertical) {
+                const routeY = edge.routeY !== undefined ? edge.routeY : (edge.fromY + edge.toY) / 2;
+                ctx.lineTo(edge.fromX, routeY);
+                ctx.lineTo(edge.toX, routeY);
+                ctx.lineTo(edge.toX, edge.toY);
+            } else {
+                const routeX = edge.routeX !== undefined ? edge.routeX : (edge.fromX + edge.toX) / 2;
+                ctx.lineTo(routeX, edge.fromY);
+                ctx.lineTo(routeX, edge.toY);
+                ctx.lineTo(edge.toX, edge.toY);
+            }
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(edge.toX, edge.toY);
+            if (vertical) {
+                const direction = edge.fromY <= edge.toY ? 1 : -1;
+                ctx.lineTo(edge.toX - 4, edge.toY - direction * 5);
+                ctx.moveTo(edge.toX, edge.toY);
+                ctx.lineTo(edge.toX + 4, edge.toY - direction * 5);
+            } else {
+                const direction = edge.fromX <= edge.toX ? 1 : -1;
+                ctx.lineTo(edge.toX - direction * 5, edge.toY - 4);
+                ctx.moveTo(edge.toX, edge.toY);
+                ctx.lineTo(edge.toX - direction * 5, edge.toY + 4);
+            }
+            ctx.stroke();
+        }
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = colors.border;
+        for (const junction of model.junctions()) {
+            ctx.beginPath();
+            ctx.arc(junction.x, junction.y, 3, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
+
+        // Nodes.
+        const count = model.rowCount();
+        for (let i = 0; i < count; ++i) {
+            const center = model.nodeCenter(i);
+            const ssa = model.nodeSsa(i);
+            const status = model.nodeStatus(i);
+            const role = model.nodeRole(i);
+            const isTarget = model.nodeIsTarget(i);
+            const cx = center.x;
+            const cy = center.y;
+            const x0 = cx - nodeWidth / 2;
+            const y0 = cy - nodeHeight / 2;
+
+            ctx.beginPath();
+            ctx.roundedRect(x0, y0, nodeWidth, nodeHeight, 5, 5);
+            ctx.fillStyle = root.nodeFillColor(colors, role, isTarget);
+            ctx.fill();
+            const nodeStrokeWidth = isTarget ? root.targetNodeLineWidth : root.nodeLineWidth;
+            const nodeStrokeInset = nodeStrokeWidth / 2;
+            ctx.beginPath();
+            ctx.roundedRect(x0 + nodeStrokeInset, y0 + nodeStrokeInset, nodeWidth - nodeStrokeWidth, nodeHeight - nodeStrokeWidth, 5, 5);
+            ctx.lineWidth = nodeStrokeWidth;
+            ctx.strokeStyle = root.nodeStrokeColor(colors, role, isTarget);
+            ctx.stroke();
+            if (i === focusIndex) {
+                const focusInset = root.focusLineWidth / 2;
+                ctx.beginPath();
+                ctx.roundedRect(x0 + focusInset, y0 + focusInset, nodeWidth - root.focusLineWidth, nodeHeight - root.focusLineWidth, 5, 5);
+                ctx.lineWidth = root.focusLineWidth;
+                ctx.strokeStyle = colors.accentStrong;
+                ctx.stroke();
+            }
+
+            ctx.fillStyle = root.nodeStrokeColor(colors, role, isTarget);
+            ctx.fillRect(x0 + 5, y0 + 7, 3, nodeHeight - 14);
+
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            const visibleRole = root.roleLabel(role);
+            if (visibleRole.length > 0) {
+                ctx.font = root.canvasFont(600, root.roleFontSize);
+                ctx.fillStyle = isTarget ? colors.accentText : root.nodeStrokeColor(colors, role, false);
+                ctx.fillText(visibleRole, cx, cy - 16);
+            }
+            ctx.font = root.canvasFont(600, root.ssaFontSize);
+            ctx.fillStyle = isTarget ? colors.accentText : colors.text;
+            ctx.fillText(ssa, cx, status.length > 0 ? cy - 2 : cy + 3);
+            if (status.length > 0) {
+                ctx.font = root.canvasFont(600, root.statusFontSize);
+                ctx.fillText(status, cx + 1, cy + 13);
+            }
+        }
     }
 
     contentWidth: Math.max(width, graphModel ? graphModel.graphWidth : 0)
@@ -188,125 +294,7 @@ Flickable {
         onPaint: {
             const ctx = getContext("2d");
             ctx.reset();
-
-            const model = root.graphModel;
-            if (!model) {
-                return;
-            }
-
-            // Edges first (so nodes draw on top). One bend per edge.
-            // Dashed = related, solid = derived.
-            ctx.save();
-            ctx.translate(0.5, 0.5);
-            ctx.lineWidth = root.edgeLineWidth;
-            ctx.strokeStyle = Theme.border;
-            const edgeList = model.edges();
-            const vertical = model.orientation === "vertical";
-            for (const edge of edgeList) {
-                ctx.beginPath();
-                ctx.moveTo(edge.fromX, edge.fromY);
-                if (vertical) {
-                    const routeY = edge.routeY !== undefined ? edge.routeY : (edge.fromY + edge.toY) / 2;
-                    ctx.lineTo(edge.fromX, routeY);
-                    ctx.lineTo(edge.toX, routeY);
-                    ctx.lineTo(edge.toX, edge.toY);
-                } else {
-                    const routeX = edge.routeX !== undefined ? edge.routeX : (edge.fromX + edge.toX) / 2;
-                    ctx.lineTo(routeX, edge.fromY);
-                    ctx.lineTo(routeX, edge.toY);
-                    ctx.lineTo(edge.toX, edge.toY);
-                }
-                if (edge.dashed) {
-                    ctx.setLineDash([7, 6]);
-                } else {
-                    ctx.setLineDash([]);
-                }
-                ctx.stroke();
-                ctx.setLineDash([]);
-
-                ctx.beginPath();
-                ctx.moveTo(edge.toX, edge.toY);
-                if (vertical) {
-                    const direction = edge.fromY <= edge.toY ? 1 : -1;
-                    ctx.lineTo(edge.toX - 4, edge.toY - direction * 5);
-                    ctx.moveTo(edge.toX, edge.toY);
-                    ctx.lineTo(edge.toX + 4, edge.toY - direction * 5);
-                } else {
-                    const direction = edge.fromX <= edge.toX ? 1 : -1;
-                    ctx.lineTo(edge.toX - direction * 5, edge.toY - 4);
-                    ctx.moveTo(edge.toX, edge.toY);
-                    ctx.lineTo(edge.toX - direction * 5, edge.toY + 4);
-                }
-                if (edge.dashed) {
-                    ctx.setLineDash([7, 6]);
-                } else {
-                    ctx.setLineDash([]);
-                }
-                ctx.stroke();
-                ctx.setLineDash([]);
-            }
-
-            ctx.fillStyle = Theme.border;
-            for (const junction of model.junctions()) {
-                ctx.beginPath();
-                ctx.arc(junction.x, junction.y, 3, 0, Math.PI * 2);
-                ctx.fill();
-            }
-            ctx.restore();
-
-            // Nodes.
-            const count = model.rowCount();
-            for (let i = 0; i < count; ++i) {
-                const center = model.nodeCenter(i);
-                const ssa = model.nodeSsa(i);
-                const status = model.nodeStatus(i);
-                const role = model.nodeRole(i);
-                const isTarget = model.nodeIsTarget(i);
-                const cx = center.x;
-                const cy = center.y;
-                const x0 = cx - canvas.nodeWidth / 2;
-                const y0 = cy - canvas.nodeHeight / 2;
-
-                ctx.beginPath();
-                ctx.roundedRect(x0, y0, canvas.nodeWidth, canvas.nodeHeight, 5, 5);
-                ctx.fillStyle = root.nodeFillColor(role, isTarget);
-                ctx.fill();
-                const nodeStrokeWidth = isTarget ? root.targetNodeLineWidth : root.nodeLineWidth;
-                const nodeStrokeInset = nodeStrokeWidth / 2;
-                ctx.beginPath();
-                ctx.roundedRect(x0 + nodeStrokeInset, y0 + nodeStrokeInset, canvas.nodeWidth - nodeStrokeWidth, canvas.nodeHeight - nodeStrokeWidth, 5, 5);
-                ctx.lineWidth = nodeStrokeWidth;
-                ctx.strokeStyle = root.nodeStrokeColor(role, isTarget);
-                ctx.stroke();
-                if (root.activeFocus && i === root.currentNodeIndex) {
-                    const focusInset = root.focusLineWidth / 2;
-                    ctx.beginPath();
-                    ctx.roundedRect(x0 + focusInset, y0 + focusInset, canvas.nodeWidth - root.focusLineWidth, canvas.nodeHeight - root.focusLineWidth, 5, 5);
-                    ctx.lineWidth = root.focusLineWidth;
-                    ctx.strokeStyle = Theme.accentStrong;
-                    ctx.stroke();
-                }
-
-                ctx.fillStyle = root.nodeStripeColor(role, isTarget);
-                ctx.fillRect(x0 + 5, y0 + 7, 3, canvas.nodeHeight - 14);
-
-                ctx.fillStyle = isTarget ? Theme.accentText : Theme.text;
-                ctx.textAlign = "center";
-                ctx.textBaseline = "middle";
-                const visibleRole = root.roleLabel(role);
-                if (visibleRole.length > 0) {
-                    ctx.font = root.canvasFont(600, root.roleFontSize);
-                    ctx.fillStyle = isTarget ? Theme.accentText : root.nodeStrokeColor(role, false);
-                    ctx.fillText(visibleRole, cx, cy - 16);
-                }
-                ctx.font = root.canvasFont(600, root.ssaFontSize);
-                ctx.fillStyle = isTarget ? Theme.accentText : Theme.text;
-                ctx.fillText(ssa, cx, status.length > 0 ? cy - 2 : cy + 3);
-                if (status.length > 0) {
-                    ctx.font = root.canvasFont(600, root.statusFontSize);
-                    ctx.fillText(status, cx + 1, cy + 13);
-                }
-            }
+            root.paintGraph(ctx, Theme.palette, root.activeFocus ? root.currentNodeIndex : -1);
         }
 
         MouseArea {
@@ -335,6 +323,34 @@ Flickable {
         target: Theme
         function onThemeNameChanged() {
             canvas.requestPaint();
+        }
+    }
+
+    Loader {
+        id: exportLoader
+        property string localPath
+        // Out of sight: a grab renders the item even where the window does not show it.
+        x: -100000
+        active: false
+        sourceComponent: Canvas {
+            id: exportCanvas
+            objectName: "derivadasGraphExportCanvas"
+            width: canvas.width * 2
+            height: canvas.height * 2
+            renderTarget: Canvas.Image
+            onPaint: {
+                const ctx = exportCanvas.getContext("2d");
+                ctx.reset();
+                ctx.fillStyle = root.exportColors.panel;
+                ctx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+                ctx.scale(2, 2);
+                root.paintGraph(ctx, root.exportColors, -1);
+            }
+            onPainted: {
+                const grabbed = exportCanvas.grabToImage(result => root.finishExport(result.saveToFile(exportLoader.localPath)));
+                if (!grabbed)
+                    root.finishExport(false);
+            }
         }
     }
 }
