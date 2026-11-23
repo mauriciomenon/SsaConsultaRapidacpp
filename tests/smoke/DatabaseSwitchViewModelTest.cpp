@@ -109,6 +109,22 @@ namespace {
         Q_OBJECT
 
       private slots:
+        void openDialogStartsInTheFolderOfTheDatabaseInUse() {
+            // Owner, 2026-11-23: "Carregar outro banco" opened in Downloads.
+            const QTemporaryDir temporary;
+            QVERIFY(temporary.isValid());
+            const auto path =
+                std::filesystem::path{temporary.filePath("data/ssas.db").toStdString()};
+            ssa::presentation::DatabaseSwitchViewModel model(std::make_shared<FakeValidator>(),
+                                                             std::make_shared<FakeLauncher>());
+            QSignalSpy changed(&model, &ssa::presentation::DatabaseSwitchViewModel::stateChanged);
+
+            model.setCurrentDatabase(path);
+
+            QCOMPARE(model.currentFolder(), QUrl::fromLocalFile(temporary.filePath("data")));
+            QCOMPARE(changed.count(), 1);
+        }
+
         void validatesOffThreadAndSignalsOnlyAfterLaunchStarts() {
             const QTemporaryDir temporary;
             QVERIFY(temporary.isValid());

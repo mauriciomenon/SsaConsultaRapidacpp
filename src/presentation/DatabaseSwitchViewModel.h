@@ -22,6 +22,8 @@ namespace ssa::presentation {
         Q_PROPERTY(bool canceling READ canceling NOTIFY stateChanged)
         Q_PROPERTY(bool canCancel READ canCancel NOTIFY stateChanged)
         Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorMessageChanged)
+        // Folder of the database in use, where "Carregar outro banco" starts (not Downloads).
+        Q_PROPERTY(QUrl currentFolder READ currentFolder NOTIFY stateChanged)
 
       public:
         DatabaseSwitchViewModel(std::shared_ptr<ports::IDatabaseValidator> validator,
@@ -33,6 +35,8 @@ namespace ssa::presentation {
         [[nodiscard]] bool canceling() const;
         [[nodiscard]] bool canCancel() const;
         [[nodiscard]] QString errorMessage() const;
+        [[nodiscard]] QUrl currentFolder() const;
+        void setCurrentDatabase(const std::filesystem::path& databasePath);
         Q_INVOKABLE void openDatabase(const QUrl& url);
         Q_INVOKABLE void cancel();
         void shutdown();
@@ -61,6 +65,7 @@ namespace ssa::presentation {
         std::stop_source validationStopSource_;
         std::filesystem::path pendingPath_;
         QString errorMessage_;
+        QUrl currentFolder_;
         bool running_ = false;
         bool canceling_ = false;
         bool shuttingDown_ = false;
