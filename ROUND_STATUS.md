@@ -1,5 +1,12 @@
 # Status Da Rodada
 
+## Release 0.9.102 - 2026-11-23
+
+- Correcoes dos detalhes: nomes sem corte, nomes completos e ordem padrao nova (`a6e2407`); menu do
+  botao direito e feedback de copia (`d75216a`). Notas: `docs/release-notes-v0.9.102.md`.
+- O resto (exportacao em alta resolucao, POC dos relatorios antigos, itens da lista antiga) vai num
+  branch novo, com aprovacao dedicada do dono.
+
 ## Release 0.9.101 - 2026-11-16 noite
 
 - Correcoes: janela de importacao vazia com so planilha de derivadas (`9d31639`) e os 3 achados da
