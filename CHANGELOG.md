@@ -4,6 +4,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+## 0.9.102 - 2026-11-23 (tag `v0.9.102`; notas em `docs/release-notes-v0.9.102.md`)
+
 ### Corrigido
 
 - Detalhes da SSA (painel e janela): os nomes dos campos nao sao mais cortados ("Resp.
