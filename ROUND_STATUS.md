@@ -1,5 +1,10 @@
 # Status Da Rodada
 
+## Release 0.9.103 - 2026-11-23
+
+- Correcao urgente: abrir o programa falhava com "database is locked" no banco do dono (`5547b87`).
+  Notas: `docs/release-notes-v0.9.103.md`. Pacote aberto sobre copia do banco real antes de publicar.
+
 ## Release 0.9.102 - 2026-11-23
 
 - Correcoes dos detalhes: nomes sem corte, nomes completos e ordem padrao nova (`a6e2407`); menu do

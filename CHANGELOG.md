@@ -4,6 +4,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+## 0.9.103 - 2026-11-23 (tag `v0.9.103`; notas em `docs/release-notes-v0.9.103.md`)
+
 ### Corrigido
 
 - Abrir o programa podia falhar ao carregar os dados com "Falha ao confirmar a operacao no banco de
