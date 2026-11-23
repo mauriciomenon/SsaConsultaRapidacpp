@@ -406,6 +406,34 @@ TEST_CASE_METHOD(
 }
 
 TEST_CASE_METHOD(SqliteRepositoryFixture,
+                 "a ready derived count summary needs no write while another connection reads") {
+    // Owner, 2026-11-23: opening the app failed with "database is locked". Each start ran a
+    // write transaction of no-op CREATE ... IF NOT EXISTS whose COMMIT waits for every reader.
+    executeSql(path, R"SQL(
+        INSERT INTO ssa_table VALUES
+            ('202500004','APV','202500002','LOC-5','Tomada dagua','EQ-E',202501,'2025-01-05','Ajustar valvula','Ajuste','SEM','SMM','Ari','Beto','Clio','SAM','SYS','e.xlsx','2025-01-05','I','J',202502,202503,0,0,NULL,NULL,NULL);
+    )SQL");
+    ssa::domain::SsaPageRequest request;
+    request.pageSize = 10;
+    request.excludeScaSesSte = false;
+    request.columnFilters = {{"numero_ssa", "=202500002"}};
+    request.visibleColumns = {"numero_ssa", "qtd_derivadas"};
+    static_cast<void>(repository.page(request)); // first start creates the summary
+
+    ssa::infra::sqlite::SqliteConnection reader(path, ssa::infra::sqlite::SqliteOpenMode::ReadOnly);
+    REQUIRE(sqlite3_exec(reader.handle(), "BEGIN", nullptr, nullptr, nullptr) == SQLITE_OK);
+    ssa::infra::sqlite::SqliteStatement held(reader.handle(), "SELECT COUNT(*) FROM ssa_table");
+    REQUIRE(held.step()); // the reader now holds its shared lock
+
+    const ssa::infra::sqlite::SqliteSsaRepository nextStart(path);
+    const auto page = nextStart.page(request);
+
+    REQUIRE(page.rows.size() == 1);
+    REQUIRE(page.rows.front().valueOf("qtd_derivadas") == "1");
+    REQUIRE(sqlite3_exec(reader.handle(), "ROLLBACK", nullptr, nullptr, nullptr) == SQLITE_OK);
+}
+
+TEST_CASE_METHOD(SqliteRepositoryFixture,
                  "sqlite repository keeps derived count reads readonly while write lock is held") {
     executeSql(path, R"SQL(
         INSERT INTO ssa_table VALUES

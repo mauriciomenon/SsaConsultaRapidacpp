@@ -138,7 +138,25 @@ namespace ssa::infra::sqlite {
             derivedCountSummaryInitializing_ = true;
         }
 
+        const auto markAvailable = [this] {
+            std::unique_lock guard(derivedCountSummaryMutex_);
+            derivedCountSummaryAvailable_ = true;
+            derivedCountSummaryFailure_ = DerivedCountSummaryFailure::None;
+            derivedCountSummaryRetryAfter_ = {};
+            derivedCountSummaryInitializing_ = false;
+        };
         try {
+            {
+                // Every start after the first finds it ready: no write transaction for a long
+                // reader to fail (owner, 2026-11-23: "database is locked" when opening the app).
+                const SqliteConnection sqlite(dbPath_, SqliteOpenMode::ReadOnly);
+                SqliteBusyHandler busy(sqlite.handle(), stopToken);
+                if (derivedCountSummaryReady(sqlite.handle(), queryBuilder_.rawTableName(),
+                                             busy.cancellationObserved())) {
+                    markAvailable();
+                    return true;
+                }
+            }
             const SqliteDatabaseWriteLock writeLock(dbPath_);
             if (!writeLock.acquired()) {
                 const auto failure = writeLock.error() == QLockFile::LockFailedError
@@ -166,6 +184,12 @@ namespace ssa::infra::sqlite {
             SqliteBusyHandler busy(sqlite.handle(), stopToken, std::chrono::milliseconds{3000},
                                    synchronization_.busyEntered.get());
             SqliteProgressHandler progress(sqlite.handle(), stopToken);
+            // Another process may have created it while this one waited for the lock.
+            if (derivedCountSummaryReady(sqlite.handle(), queryBuilder_.rawTableName(),
+                                         busy.cancellationObserved())) {
+                markAvailable();
+                return true;
+            }
             if (!hasDerivedCountColumns(sqlite.handle(), queryBuilder_.rawTableName(),
                                         busy.cancellationObserved())) {
                 std::unique_lock guard(derivedCountSummaryMutex_);
@@ -178,13 +202,7 @@ namespace ssa::infra::sqlite {
                 sqlite.handle(), queryBuilder_.rawTableName(),
                 domain::ColumnCatalog::schemaColumns(), busy.cancellationObserved());
             transaction.commit();
-            {
-                std::unique_lock guard(derivedCountSummaryMutex_);
-                derivedCountSummaryAvailable_ = true;
-                derivedCountSummaryFailure_ = DerivedCountSummaryFailure::None;
-                derivedCountSummaryRetryAfter_ = {};
-                derivedCountSummaryInitializing_ = false;
-            }
+            markAvailable();
             return true;
         } catch (const ports::OperationError& error) {
             if (!isReadonlyDiagnostic(error.diagnostic())) {
