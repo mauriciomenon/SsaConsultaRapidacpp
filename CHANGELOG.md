@@ -11,6 +11,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   leitura em andamento por mais de 3 s, era recusada. Agora a abertura so le o banco quando o
   resumo de derivadas ja existe. O defeito vinha de versoes anteriores, nao da 0.9.102.
 - "Carregar outro banco" abre na pasta do banco em uso, nao em Downloads.
+- Diagrama de transicoes: o botao PNG oferece fundo claro ou escuro e grava no dobro da resolucao
+  da tela, com texto legivel em qualquer tema; a tela nao muda de cor durante a exportacao.
 
 ## 0.9.102 - 2026-11-23 (tag `v0.9.102`; notas em `docs/release-notes-v0.9.102.md`)
 
