@@ -61,6 +61,10 @@ SQLite compara a tabela contra essa lista completa. O mapper de planilhas usa
 
 ## Valores de origem
 
+Atualizado 2026-11-23: `ssa_source_files` e `ssa_source_values` saem do banco de consulta para
+`ssas.import.db`, com os mesmos dados; ver "Valores de origem no banco de importacao" abaixo. O
+texto desta secao continua valendo para o significado de cada coluna.
+
 Desde 2026-11-05 (fatia 1 de `docs/plans/2026-11-05-import-correction-plan.md`) cada valor das
 linhas validas de uma planilha aceita fica guardado como chegou, fora de `ssa_table`. Escrita:
 `src/infra/sqlite/SqliteSsaSourceValueWriter.cpp`; captura: `SsaSpreadsheetMapper::map` e,
@@ -161,6 +165,122 @@ consulta nao muda nesta etapa (`ssa_source_values` e `ssa_situacao_observations`
   `ssas.db`; decisao do dono pendente. `scripts/install-new-database.ps1` leva o
   `ssas.import.db` quando a pasta nova tem um: confere `quick_check` e se a geracao bate com
   `ssa_import_link` do `ssas.db` novo, e guarda o atual como `.bak-<data>` como os outros.
+
+## Valores de origem no banco de importacao (P103 passo 3, 2026-11-23)
+
+Aprovado pelo dono em 2026-11-23 (opcao a). `ssa_source_values` (1.418 MiB de 1.803 no banco
+operacional, 4.244.444 linhas, nenhuma leitura no app) e `ssa_source_files` saem do banco de
+consulta e vao para `ssas.import.db`, com a procedencia por numero. Os dados sao os mesmos: a
+releitura por juncao da forma nova deu 0 diferencas nos dois sentidos contra a tabela antiga
+(copia do banco operacional, 2026-11-23). Tamanho medido: 222 MiB no banco de importacao; o
+banco de consulta fica perto de 385 MiB depois de "Compactar DB" (VACUUM existente).
+`ssa_situacao_observations` continua no banco de consulta (a linha do tempo le dela).
+
+Valem para os dois apps (C++ e Python) as mesmas tabelas e o mesmo SQL:
+
+```sql
+CREATE TABLE IF NOT EXISTS import_db.source_files (
+    file_id INTEGER PRIMARY KEY,
+    file_sha256 TEXT NOT NULL,
+    sheet TEXT NOT NULL,
+    file_timestamp TEXT NOT NULL,
+    file_name TEXT NOT NULL,
+    headers_json TEXT NOT NULL,
+    UNIQUE (file_sha256, sheet, file_timestamp)
+);
+CREATE TABLE IF NOT EXISTS import_db.source_headers (
+    header_id INTEGER PRIMARY KEY,
+    column_key TEXT NOT NULL,
+    source_header TEXT NOT NULL,
+    header_context TEXT NOT NULL,
+    header_occurrence INTEGER NOT NULL,
+    UNIQUE (column_key, source_header, header_context, header_occurrence)
+);
+CREATE TABLE IF NOT EXISTS import_db.source_values (
+    numero_ssa TEXT NOT NULL,
+    header_id INTEGER NOT NULL,
+    value TEXT NOT NULL,
+    first_file_id INTEGER NOT NULL,
+    first_row INTEGER NOT NULL,
+    last_file_id INTEGER NOT NULL,
+    last_row INTEGER NOT NULL,
+    PRIMARY KEY (numero_ssa, header_id, value)
+) WITHOUT ROWID;
+```
+
+- `source_files`: as colunas de `ssa_source_files`, mais `file_id`. Mesma regra: uma linha por
+  (conteudo, aba, data); `file_name` fica com o menor nome visto; `headers_json` o primeiro.
+- `source_headers`: as quatro colunas de identidade do cabecalho de `ssa_source_values`, uma vez.
+- `source_values`: um valor distinto por (SSA, cabecalho, valor). `first_*`/`last_*` apontam para
+  a linha de `source_files` (antes: `first_file` era o `file_sha256`, com `first_sheet` e
+  `first_timestamp` ao lado) e a linha do Excel.
+- Ordem das ocorrencias sem mudanca: `(file_timestamp, file_sha256, sheet, row)` da linha de
+  `source_files` apontada, comparacao por bytes; minimo e maximo, mesmo resultado em qualquer
+  ordem.
+- Nunca apagadas: a troca de geracao e o rescan completo esvaziam so o registro de impressoes
+  (`import_files`, `import_row_versions`, `import_row_sightings`, `import_meta`). Nenhum app
+  apaga ou recria o arquivo `ssas.import.db` inteiro.
+
+Gravacao de um arquivo (no savepoint do arquivo, como antes):
+
+```sql
+INSERT INTO import_db.source_files (file_sha256, sheet, file_timestamp, file_name, headers_json)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (file_sha256, sheet, file_timestamp) DO UPDATE SET file_name = excluded.file_name
+WHERE excluded.file_name < file_name;
+SELECT file_id FROM import_db.source_files WHERE file_sha256 = ? AND sheet = ? AND file_timestamp = ?;
+
+INSERT OR IGNORE INTO import_db.source_headers (column_key, source_header, header_context, header_occurrence)
+VALUES (?, ?, ?, ?);
+SELECT header_id FROM import_db.source_headers
+WHERE column_key = ? AND source_header = ? AND header_context = ? AND header_occurrence = ?;
+
+INSERT INTO import_db.source_values VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (numero_ssa, header_id, value) DO UPDATE SET
+    first_file_id = iif(NEW_FIRST < OLD_FIRST, excluded.first_file_id, first_file_id),
+    first_row = iif(NEW_FIRST < OLD_FIRST, excluded.first_row, first_row),
+    last_file_id = iif(NEW_LAST > OLD_LAST, excluded.last_file_id, last_file_id),
+    last_row = iif(NEW_LAST > OLD_LAST, excluded.last_row, last_row)
+WHERE NEW_FIRST < OLD_FIRST OR NEW_LAST > OLD_LAST;
+```
+
+com (escrito por extenso no SQL; sao subconsultas de uma linha):
+
+```sql
+NEW_FIRST = (SELECT file_timestamp, file_sha256, sheet, excluded.first_row
+             FROM import_db.source_files WHERE file_id = excluded.first_file_id)
+OLD_FIRST = (SELECT file_timestamp, file_sha256, sheet, source_values.first_row
+             FROM import_db.source_files WHERE file_id = source_values.first_file_id)
+NEW_LAST  = (SELECT file_timestamp, file_sha256, sheet, excluded.last_row
+             FROM import_db.source_files WHERE file_id = excluded.last_file_id)
+OLD_LAST  = (SELECT file_timestamp, file_sha256, sheet, source_values.last_row
+             FROM import_db.source_files WHERE file_id = source_values.last_file_id)
+```
+
+Migracao (uma vez, na primeira sessao de escrita de qualquer app que ache
+`main.ssa_source_values`; dentro da transacao de escrita, com `import_db` anexado):
+
+1. Conferir que toda ocorrencia de `main.ssa_source_values` tem a sua linha em
+   `main.ssa_source_files` (`first_file`/`last_file` = `file_sha256`, mais aba e data). Se
+   faltar alguma: erro, nada muda (nao apagar dado que nao foi copiado).
+2. `INSERT INTO import_db.source_files (...) SELECT ... FROM main.ssa_source_files WHERE true`
+   com o mesmo `ON CONFLICT` da gravacao.
+3. `INSERT OR IGNORE INTO import_db.source_headers (...) SELECT DISTINCT ... FROM
+   main.ssa_source_values`.
+4. `INSERT INTO import_db.source_values SELECT v.numero_ssa, h.header_id, v.value, f.file_id,
+   v.first_row, l.file_id, v.last_row FROM main.ssa_source_values AS v JOIN
+   import_db.source_headers AS h USING (column_key, source_header, header_context,
+   header_occurrence) JOIN import_db.source_files AS f ON (f.file_sha256, f.sheet,
+   f.file_timestamp) = (v.first_file, v.first_sheet, v.first_timestamp) JOIN
+   import_db.source_files AS l ON (l.file_sha256, l.sheet, l.file_timestamp) = (v.last_file,
+   v.last_sheet, v.last_timestamp) WHERE true` com o mesmo `ON CONFLICT` da gravacao (junta
+   com o que o outro app ja tenha gravado na forma nova).
+5. `DROP TABLE main.ssa_source_values; DROP TABLE main.ssa_source_files;`
+6. O arquivo so encolhe com "Compactar DB" (VACUUM); a migracao nao compacta sozinha.
+
+Medido na copia do banco operacional (2026-11-23), com este SQL: passos 1-4 em ~13 s; 0
+ocorrencias sem arquivo; 4.244.444 valores, 1.615 arquivos, 79 cabecalhos; `ssas.import.db` de
+prova com 223 MiB; ida e volta contra as tabelas antigas com 0 diferencas nos dois sentidos.
 
 ## API de referencia
 
