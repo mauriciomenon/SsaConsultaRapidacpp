@@ -1,4 +1,5 @@
 #include "SqliteSsaImportWriterTestAccess.h"
+#include "SsaSourceValuesTestSql.h"
 #include "application/SsaWorkflowService.h"
 #include "domain/ColumnCatalog.h"
 #include "domain/SsaFieldRanks.h"
@@ -3071,9 +3072,11 @@ namespace {
 
     std::vector<std::string> sourceTableRows(const std::filesystem::path& dbPath) {
         const ssa::infra::sqlite::SqliteConnection db(dbPath);
+        ssa::infra::sqlite::SqliteImportRegistry::attach(db.handle(), nullptr);
         std::vector<std::string> rows;
-        for (const auto* sql : {"SELECT * FROM ssa_source_files ORDER BY 1, 2, 3",
-                                "SELECT * FROM ssa_source_values ORDER BY 1, 2, 3, 4, 5, 6"}) {
+        for (const auto& sql : {std::string{kSourceFilesAsBefore} + " ORDER BY 1, 2, 3",
+                                std::string{"SELECT * FROM ("} + kSourceValuesAsBefore +
+                                    ") ORDER BY 1, 2, 3, 4, 5, 6"}) {
             ssa::infra::sqlite::SqliteStatement select(db.handle(), sql);
             while (select.step()) {
                 std::string text;
@@ -3088,8 +3091,10 @@ namespace {
 
     int sourceValueCount(const std::filesystem::path& dbPath, const std::string& where) {
         const ssa::infra::sqlite::SqliteConnection db(dbPath);
-        ssa::infra::sqlite::SqliteStatement count(
-            db.handle(), "SELECT COUNT(*) FROM ssa_source_values WHERE " + where);
+        ssa::infra::sqlite::SqliteImportRegistry::attach(db.handle(), nullptr);
+        ssa::infra::sqlite::SqliteStatement count(db.handle(),
+                                                  std::string{"SELECT COUNT(*) FROM ("} +
+                                                      kSourceValuesAsBefore + ") WHERE " + where);
         REQUIRE(count.step());
         return static_cast<int>(count.columnInt64(0));
     }
