@@ -11,6 +11,14 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   legivel em qualquer tema; a tela nao muda de cor durante a exportacao. O SVG da analise continua
   sendo uma imagem embutida, agora com o dobro de pixels, nitida ao ampliar.
 
+### Alterado
+
+- Banco de dados menor: os valores de cada planilha como chegaram (antes `ssa_source_values` e
+  `ssa_source_files` dentro de `ssas.db`) passam para `ssas.import.db`, com os mesmos dados e a
+  procedencia guardada por numero. A primeira importacao depois da atualizacao faz a mudanca uma
+  vez; o arquivo `ssas.db` so encolhe depois de "Compactar DB". No banco real medido, `ssas.db`
+  passa de cerca de 1,8 GB para cerca de 385 MB e `ssas.import.db` ganha cerca de 223 MB.
+
 ### Corrigido
 
 - Executavel portatil do Windows: ao fechar o programa nao sobra mais uma pasta vazia

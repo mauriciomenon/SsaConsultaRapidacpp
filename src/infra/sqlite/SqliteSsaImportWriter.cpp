@@ -868,6 +868,7 @@ namespace ssa::infra::sqlite {
                 bootstrapSchema(db, this->tableName, columns, busy.cancellationObserved());
                 importGeneration =
                     SqliteImportRegistry::prepare(db, replaceAll, busy.cancellationObserved());
+                migrateSsaSourceValues(db, busy.cancellationObserved());
                 if (replaceAll || normalizedExistingRows) {
                     if (replaceAll) {
                         dropLegacyDirtyCanonicalIndexes(db, this->tableName,
