@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Dialogs
+import SsaConsultaRapida
 
 Item {
     id: root
@@ -10,11 +11,11 @@ Item {
     property var pendingDerivadasFiles: []
 
     function openExportResults() {
-        exportDialog.open();
+        Theme.openExportDialog(exportDialog, "ssas", "csv");
     }
 
     function openExportFilters() {
-        exportFiltersDialog.open();
+        Theme.openExportDialog(exportFiltersDialog, "filtros", "json");
     }
 
     function openImportFilters() {

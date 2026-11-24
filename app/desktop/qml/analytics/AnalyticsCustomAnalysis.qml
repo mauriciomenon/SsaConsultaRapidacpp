@@ -1371,9 +1371,9 @@ Item {
                     if (!success)
                         root.analyticsViewModel.reportExportFailure();
                 }
-                onExportCsvRequested: chartCsvExportDialog.open()
-                onExportPngRequested: chartPngExportDialog.open()
-                onExportSvgRequested: chartSvgExportDialog.open()
+                onExportCsvRequested: Theme.openExportDialog(chartCsvExportDialog, "analise", "csv")
+                onExportPngRequested: Theme.openExportDialog(chartPngExportDialog, "analise", "png")
+                onExportSvgRequested: Theme.openExportDialog(chartSvgExportDialog, "analise", "svg")
             }
 
             Rectangle {
@@ -1408,7 +1408,7 @@ Item {
                             objectName: "analyticsExportZeroCsv"
                             text: qsTr("Exportar zeros em CSV")
                             enabled: customChart.zeroRows.length > 0
-                            onClicked: zeroValuesCsvExportDialog.open()
+                            onClicked: Theme.openExportDialog(zeroValuesCsvExportDialog, "analise-zeros", "csv")
                         }
                     }
 
