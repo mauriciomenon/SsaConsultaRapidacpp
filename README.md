@@ -14,7 +14,11 @@ instalacao dentro do programa).
 - Duplo clique numa SSA abre a janela de detalhes, com o diagrama das SSAs derivadas e a linha
   do tempo da SSA.
 - A janela de detalhes tem as abas Detalhes, Linha do tempo e Transicoes (cada mudanca de
-  situacao da SSA num diagrama, com Copiar e PNG).
+  situacao da SSA num diagrama, com Copiar e PNG). A entrada numa situacao usa a hora do
+  relatorio ("Tempo Total / Desde") quando ela e coerente, senao a data da primeira planilha;
+  cada hora diz de onde veio.
+- Exportar (PNG, SVG, CSV, filtros) sugere em Documentos um nome com data e hora, para nao
+  sobrescrever uma exportacao anterior.
 - Clique no numero da SSA abre a SSA no SAM; clique em "derivada de" vai para a SSA de origem;
   clique na quantidade de derivadas abre a janela de detalhes.
 - Parar o mouse sobre a situacao mostra a descricao do codigo.
@@ -47,7 +51,7 @@ instalacao dentro do programa).
 
 Planilhas importadas vao para `docs_entrada/processadas`; nenhum arquivo existente e
 sobrescrito. Uma mesma SSA pode aparecer em varias planilhas: o programa junta as informacoes
-numa linha so e guarda os valores de origem de cada planilha.
+numa linha so e guarda os valores de origem de cada planilha (em `data/ssas.import.db`).
 
 ## Analises
 
@@ -58,6 +62,8 @@ Menu Analises: graficos e relatorios por divisao, setor, pessoa e semana.
 Por padrao na pasta `.ssaconsultarapida` dentro da pasta do usuario:
 
 - `data/ssas.db`: banco com as SSAs (ao lado, o indice de busca e os dados das analises);
+- `data/ssas.import.db`: valores de origem de cada planilha, como chegaram; acompanha o
+  `ssas.db` numa copia ou backup (sem ele os valores de origem se perdem);
 - `config/ssa_cpp_preferences.json`: preferencias (colunas, filtros, tema, tamanhos);
 - `config/logs/ssa.log`: registro de mensagens e erros;
 - `docs_entrada`: pasta de entrada das planilhas.
