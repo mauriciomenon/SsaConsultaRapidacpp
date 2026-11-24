@@ -444,13 +444,13 @@ namespace ssa::infra::importing {
                                                   "sqlite backup data setup analytics "
                                                   "publication init"});
                 }
-                // P103: the registry can be rebuilt from the spreadsheets, so one left at the
-                // destination is replaced; with none staged, its generation no longer matches.
-                // shortcut: an XLSX setup does not publish its registry yet (the next import
-                // rebuilds it); the owner decides, the XLSX setup test pins the data folder.
+                // P103: the staged import database (copied or built by the import) travels with
+                // its database; since step 3 it holds the source values, so the XLSX setup
+                // publishes it too. One left at the destination belongs to a removed database
+                // (the setup refuses an existing one) and is replaced.
                 if (const auto stagedRegistry =
                         sqlite::SqliteImportRegistry::sidecarPath(stagedDatabasePath);
-                    importsDatabase && std::filesystem::exists(stagedRegistry)) {
+                    std::filesystem::exists(stagedRegistry)) {
                     sqlite::backupSqliteDatabase(
                         stagedRegistry, sqlite::SqliteImportRegistry::sidecarPath(databasePath),
                         stopToken, std::chrono::milliseconds{3000},
