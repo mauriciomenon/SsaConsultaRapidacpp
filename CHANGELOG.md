@@ -34,6 +34,13 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 - Executavel portatil do Windows: ao fechar o programa nao sobra mais uma pasta vazia
   `nsXXXX.tmp\app` na pasta temporaria do usuario a cada abertura.
+- Graficos da analise: a etiqueta de uma barra baixa, desenhada abaixo dela, nao fica mais por
+  cima do nome da categoria; com etiquetas, os nomes das categorias descem uma linha.
+- Exportar (analise em CSV/PNG/SVG, lista de SSAs, filtros, grafo e transicoes): o dialogo de
+  salvar sugere em Documentos um nome com data e hora, como `analise-2026-11-24_11-52-30.png`,
+  para uma exportacao nova nao sobrescrever a anterior.
+- CLI `--reset-db`: volta a apagar os valores de origem das planilhas, que desde esta versao
+  ficam em `ssas.import.db`; `--reset-db --keep-history` continua mantendo.
 - Exportar PNG/SVG: o menu de fundo claro/escuro abre abaixo do botao, alinhado pela direita,
   em vez de comecar na borda direita dele. Os botoes de exportar ficam desligados enquanto uma
   exportacao grava, para um segundo pedido nao trocar o arquivo do primeiro.
