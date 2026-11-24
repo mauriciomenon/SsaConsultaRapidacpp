@@ -294,6 +294,32 @@ Medido na copia do banco operacional (2026-11-23), com este SQL: passos 1-4 em ~
 ocorrencias sem arquivo; 4.244.444 valores, 1.615 arquivos, 79 cabecalhos; `ssas.import.db` de
 prova com 223 MiB; ida e volta contra as tabelas antigas com 0 diferencas nos dois sentidos.
 
+## Hora de entrada na situacao (P1, 2026-11-24)
+
+Aprovado pelo dono em 2026-11-24 (plano revisado por Codex e DeepSeek V4.1 Flash, os dois "GO WITH
+CHANGES"). `main.ssa_situacao_observations` ganha `entered_at TEXT` (nullable): o "Tempo Total /
+Desde" da MESMA linha do relatorio que deu a observacao, convertido de `dd/MM/yyyy HH:mm:ss` para
+`yyyy-MM-dd HH:mm:ss` (com segundos; a tela mostra so hh:mm, decisao D3). Celula sem esse formato
+grava NULL. O valor original continua intocado em `import_db.source_values`.
+
+- Gravacao (os dois apps): uma observacao por linha aceita com situacao, a partir da propria
+  linha (situacao e "Desde" juntos, nunca das faixas de valores agrupados).
+  `INSERT INTO main.ssa_situacao_observations (numero_ssa, observed_at, situacao, entered_at)
+  VALUES (?, ?, ?, ?) ON CONFLICT (numero_ssa, observed_at, situacao) DO UPDATE SET entered_at =
+  excluded.entered_at WHERE excluded.entered_at IS NOT NULL AND (entered_at IS NULL OR
+  excluded.entered_at < entered_at)`: linha vista de novo preenche o que faltava; duas linhas do
+  mesmo dia ficam com o menor, em qualquer ordem.
+- Banco antigo: na primeira gravacao, `ALTER TABLE ... ADD COLUMN entered_at TEXT` se faltar. A
+  leitura funciona sem a coluna. Dados antigos: releitura completa das planilhas (decisao D1),
+  sem SQL de preenchimento.
+- Leitura (so o C++ tem linha do tempo): a faixa de uma situacao comeca no `entered_at` da sua
+  primeira observacao quando (a) a situacao e SEE, SPG, APG, SAD, SAS ou APL (D2a, provisorio:
+  levantamento em andamento), (b) nao e a primeira faixa da SSA (D4a), e (c) o horario cai
+  depois da ultima observacao da situacao anterior e nao depois da primeira observacao desta;
+  senao, a hora da primeira planilha, como antes. Transicoes, tempo decorrido, PNG e SVG usam a
+  mesma hora, com a origem: "hora do relatorio" ou "primeira planilha". Duas situacoes no mesmo
+  instante ficam em ordem fixa (`observed_at`, depois `situacao`).
+
 ## API de referencia
 
 ```cpp

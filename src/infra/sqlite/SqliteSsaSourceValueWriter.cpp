@@ -1,5 +1,6 @@
 #include "infra/sqlite/SqliteSsaSourceValueWriter.h"
 
+#include "domain/SsaTimeline.h"
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteProgressHandler.h"
 
@@ -54,13 +55,46 @@ CREATE TABLE IF NOT EXISTS main.ssa_situacao_observations (
     numero_ssa TEXT NOT NULL,
     observed_at TEXT NOT NULL,
     situacao TEXT NOT NULL,
+    entered_at TEXT,
     PRIMARY KEY (numero_ssa, observed_at, situacao)
 ) WITHOUT ROWID)";
 
         // One row per day a workbook showed the SSA in a state: a return to an earlier state
         // (AMP > SEE > AMP) survives here, while source_values keeps one span per value.
-        constexpr const char* kInsertSituacao =
-            "INSERT OR IGNORE INTO main.ssa_situacao_observations VALUES (?, ?, ?)";
+        // P1: entered_at is the "Tempo Total / Desde" of the same report row. A row seen again
+        // (rescan) fills it when missing; two rows of one day keep the earliest, in any order.
+        constexpr const char* kUpsertSituacao = R"(
+INSERT INTO main.ssa_situacao_observations (numero_ssa, observed_at, situacao, entered_at)
+VALUES (?, ?, ?, ?)
+ON CONFLICT (numero_ssa, observed_at, situacao) DO UPDATE SET entered_at = excluded.entered_at
+WHERE excluded.entered_at IS NOT NULL AND (entered_at IS NULL OR excluded.entered_at < entered_at))";
+
+        // "dd/MM/yyyy HH:mm:ss" of the report as "yyyy-MM-dd HH:mm:ss" (the observed_at form);
+        // empty, stored as NULL, when the cell does not have that shape.
+        std::string entryTime(const std::string& desde) {
+            auto key = domain::timelineSortKey(desde);
+            if (!key.empty()) {
+                key[10] = ' ';
+            }
+            return key;
+        }
+
+        // P1: databases written before 2026-11-24 have the table without entered_at.
+        void addEnteredAtColumn(sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
+            {
+                SqliteStatement column(
+                    db,
+                    "SELECT 1 FROM pragma_table_info('ssa_situacao_observations', "
+                    "'main') WHERE name = 'entered_at'",
+                    busyCancellationObserved);
+                if (column.step()) {
+                    return;
+                }
+            }
+            executeSqlScript(
+                db, "ALTER TABLE main.ssa_situacao_observations ADD COLUMN entered_at TEXT",
+                busyCancellationObserved, "sqlite situation entry column");
+        }
 
         constexpr const char* kFileConflict =
             " ON CONFLICT (file_sha256, sheet, file_timestamp) DO UPDATE SET file_name = "
@@ -152,6 +186,7 @@ WHERE true)";
             return;
         }
         executeSqlScript(db, kSourceValuesDdl, busyCancellationObserved);
+        addEnteredAtColumn(db, busyCancellationObserved);
         SqliteStatement upsertFile(db,
                                    std::string{"INSERT INTO import_db.source_files (file_sha256, "
                                                "sheet, file_timestamp, file_name, headers_json) "
@@ -193,7 +228,6 @@ WHERE true)";
             headerIds;
         SqliteStatement value(db, valueUpsert("VALUES (?, ?, ?, ?, ?, ?, ?)"),
                               busyCancellationObserved);
-        SqliteStatement situacao(db, kInsertSituacao, busyCancellationObserved);
         for (const auto& [key, span] : values.values()) {
             throwIfCanceled(stopToken);
             const auto header =
@@ -221,16 +255,24 @@ WHERE true)";
             value.bindInt64OneBased(6, fileOf(span.last));
             value.bindInt64OneBased(7, span.last.row);
             value.executeAndReset();
-            if (key.columnKey != "situacao" || key.value.empty()) {
+        }
+        // One observation per accepted row with a situation, at the date of its workbook, with
+        // the entry time of that same row (P1).
+        SqliteStatement situacao(db, kUpsertSituacao, busyCancellationObserved);
+        for (const auto& [at, row] : values.rows()) {
+            throwIfCanceled(stopToken);
+            if (row.situacao.empty()) {
                 continue;
             }
-            // A set holds one workbook, so first and last differ only across its sheets.
-            for (const auto* occurrence : {&span.first, &span.last}) {
-                situacao.bindTextOneBased(1, key.numeroSsa);
-                situacao.bindTextOneBased(2, occurrence->timestamp);
-                situacao.bindTextOneBased(3, key.value);
-                situacao.executeAndReset();
+            situacao.bindTextOneBased(1, row.numeroSsa);
+            situacao.bindTextOneBased(2, at.timestamp);
+            situacao.bindTextOneBased(3, row.situacao);
+            if (const auto entered = entryTime(row.tempoTotalDesde); entered.empty()) {
+                situacao.bindNullOneBased(4);
+            } else {
+                situacao.bindTextOneBased(4, entered);
             }
+            situacao.executeAndReset();
         }
     }
 

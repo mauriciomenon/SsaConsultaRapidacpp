@@ -28,6 +28,37 @@ namespace ssa::domain {
             return key.empty() ? text : key;
         }
 
+        std::optional<long long> keySeconds(const std::string& key); // defined below
+
+        // P1, owner decision D2a (2026-11-24): the states whose report "Desde" the audit showed
+        // to be the entry into the state (docs/audits/2026-11-23-hora-exata-de-entrada-na-
+        // situacao.md). STE, SCA and AAT stay on the snapshot until the open survey ends.
+        constexpr std::array<std::string_view, 6> kEntryByReport{"SEE", "SPG", "APG",
+                                                                 "SAD", "SAS", "APL"};
+
+        bool entersByReport(const std::string& situacao) {
+            return std::ranges::any_of(kEntryByReport, [&situacao](const std::string_view code) {
+                return std::ranges::equal(code, situacao, {}, ascii::toUpper, ascii::toUpper);
+            });
+        }
+
+        // The report's "Desde" starts a band only when it falls after the last snapshot of the
+        // previous state and not after the band's first snapshot; the first band of an SSA has
+        // nothing to check against and keeps its snapshot (owner decision D4a, 2026-11-24).
+        std::string reportStart(const SsaTimelineEntry& previous,
+                                const SsaSituationObservation& first) {
+            if (!entersByReport(first.situacao)) {
+                return {};
+            }
+            auto since = timelineSortKey(first.enteredAt);
+            const auto sinceSeconds = keySeconds(since);
+            const auto after = keySeconds(previous.lastSeen);
+            const auto upTo = keySeconds(first.observedAt);
+            const bool plausible =
+                sinceSeconds && after && upTo && *after < *sinceSeconds && *sinceSeconds <= *upTo;
+            return plausible ? since : std::string{};
+        }
+
         // The state of an event: its fields without the running times and without the label
         // field (named like the record type), whose language varies between reports.
         std::map<std::string, std::string> stateOf(const SsaEventObservation& event) {
@@ -55,7 +86,10 @@ namespace ssa::domain {
             for (auto& row : rows) {
                 row.observedAt = normalizedTime(row.observedAt);
             }
-            std::ranges::sort(rows, {}, &SsaSituationObservation::observedAt);
+            // Two states of one instant keep a fixed order (no chronology is claimed between them).
+            std::ranges::sort(rows, {}, [](const SsaSituationObservation& row) {
+                return std::tie(row.observedAt, row.situacao);
+            });
             std::vector<SsaTimelineEntry> bands;
             for (const auto& row : rows) {
                 // Status codes compare case-insensitively ("ste" == "STE"); the band keeps the
@@ -68,6 +102,12 @@ namespace ssa::domain {
                 SsaTimelineEntry band;
                 band.kind = SsaTimelineEntry::Kind::Situation;
                 band.when = row.observedAt;
+                if (!bands.empty()) {
+                    if (auto since = reportStart(bands.back(), row); !since.empty()) {
+                        band.when = std::move(since);
+                        band.whenFromReport = true;
+                    }
+                }
                 band.situacao = row.situacao;
                 band.firstSeen = row.observedAt;
                 band.lastSeen = row.observedAt;
@@ -175,10 +215,15 @@ namespace ssa::domain {
                 continue;
             }
             if (previous != nullptr) {
-                const auto from = keySeconds(previous->firstSeen);
-                const auto to = keySeconds(entry.firstSeen);
-                transitions.push_back({previous->situacao, previous->firstSeen, entry.situacao,
-                                       entry.firstSeen, from && to ? *to - *from : -1});
+                const auto from = keySeconds(previous->when);
+                const auto to = keySeconds(entry.when);
+                transitions.push_back({.fromSituacao = previous->situacao,
+                                       .fromSeen = previous->when,
+                                       .toSituacao = entry.situacao,
+                                       .toSeen = entry.when,
+                                       .seconds = from && to ? *to - *from : -1,
+                                       .fromReport = previous->whenFromReport,
+                                       .toReport = entry.whenFromReport});
             }
             previous = &entry;
         }

@@ -13,6 +13,13 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Alterado
 
+- Linha do tempo e transicoes da SSA: quando o relatorio diario traz "Tempo Total / Desde" e esse
+  horario e coerente (depois da ultima vez em que a SSA foi vista no estado anterior e nao depois
+  da primeira planilha do novo estado), a entrada na situacao usa esse horario em vez da data da
+  primeira planilha. Por enquanto so para SEE, SPG, APG, SAD, SAS e APL. Cada horario diz de onde
+  veio ("hora do relatorio" ou "primeira planilha"), tambem no PNG e no SVG, e o tempo entre as
+  situacoes usa os horarios mostrados. Dados antigos passam a ter o horario depois de reprocessar
+  todas as planilhas.
 - Banco de dados menor: os valores de cada planilha como chegaram (antes `ssa_source_values` e
   `ssa_source_files` dentro de `ssas.db`) passam para `ssas.import.db`, com os mesmos dados e a
   procedencia guardada por numero. A primeira importacao depois da atualizacao faz a mudanca uma

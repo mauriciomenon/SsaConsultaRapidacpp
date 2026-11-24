@@ -184,6 +184,8 @@ TEST_CASE("Stored situacao observations keep a return to an earlier state in any
                      .headerOccurrence = 1,
                      .value = situacao},
                     at);
+            // P1: the observation comes from the report row, as the mapper captures it.
+            set.addRow(at, {.numeroSsa = "202505410", .situacao = situacao});
             ssa::infra::sqlite::persistSsaSourceValues(db.handle(), set, {}, nullptr);
         }
         SqliteStatement history(db.handle(),
@@ -354,6 +356,98 @@ INSERT INTO main.ssa_source_values VALUES
 
     REQUIRE(scalarText(db.handle(), "SELECT COUNT(*) FROM main.ssa_source_values") == "1");
     REQUIRE(scalarText(db.handle(), "SELECT COUNT(*) FROM import_db.sqlite_schema") == "0");
+}
+
+namespace {
+    std::vector<std::string> observations(sqlite3* db) {
+        std::vector<std::string> rows;
+        SqliteStatement select(db,
+                               "SELECT numero_ssa, observed_at, situacao, "
+                               "COALESCE(entered_at, 'NULL') FROM main.ssa_situacao_observations "
+                               "ORDER BY 1, 2, 3");
+        while (select.step()) {
+            rows.push_back(select.columnText(0) + "|" + select.columnText(1) + "|" +
+                           select.columnText(2) + "|" + select.columnText(3));
+        }
+        return rows;
+    }
+
+    // One workbook with one report row of an SSA.
+    SsaSourceValueSet reportRow(const std::string& sha, const std::string& number,
+                                const std::string& situacao, const std::string& desde) {
+        SsaSourceValueSet set;
+        const SsaSourceOccurrence at{
+            .timestamp = "2026-08-03 09:30:00", .file = sha, .sheet = "S", .row = 2};
+        addSheet(set, at);
+        set.add({.numeroSsa = number,
+                 .columnKey = "situacao",
+                 .sourceHeader = "Situacao",
+                 .headerContext = "",
+                 .headerOccurrence = 1,
+                 .value = situacao},
+                at);
+        set.addRow(at, {.numeroSsa = number, .situacao = situacao, .tempoTotalDesde = desde});
+        return set;
+    }
+} // namespace
+
+// P1 (owner, 2026-11-24): the "Tempo Total / Desde" of the same report row goes with the
+// observation as entered_at; a cell without the date shape is stored as NULL.
+TEST_CASE("P1 observations keep the entry time of their own report row",
+          "[infra][source-values][P1]") {
+    const QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const WriteDb db(std::filesystem::path{directory.path().toStdString()} / "ssas.db");
+    auto set = reportRow("ee", "202610534", "SEE", "29/07/2026 08:03:45");
+    set.merge(reportRow("ff", "202610535", "SEE", "sem data"));
+    set.merge(reportRow("gg", "202610536", "", "29/07/2026 08:03:45"));
+
+    ssa::infra::sqlite::persistSsaSourceValues(db.handle(), set, {}, nullptr);
+
+    REQUIRE(observations(db.handle()) ==
+            std::vector<std::string>{"202610534|2026-08-03 09:30:00|SEE|2026-07-29 08:03:45",
+                                     "202610535|2026-08-03 09:30:00|SEE|NULL"});
+}
+
+// D1: the full rescan rereads the workbooks; a row seen again fills the missing entry time,
+// and two report rows of the same day keep the earliest, whatever the order.
+TEST_CASE("P1 a row seen again fills the entry time and keeps the earliest in any order",
+          "[infra][source-values][P1]") {
+    const std::vector<std::string> desde{"", "30/07/2026 08:00:00", "29/07/2026 08:03:45"};
+    std::vector<std::size_t> order{0, 1, 2};
+    do {
+        const QTemporaryDir directory;
+        REQUIRE(directory.isValid());
+        const WriteDb db(std::filesystem::path{directory.path().toStdString()} / "ssas.db");
+        for (const auto index : order) {
+            ssa::infra::sqlite::persistSsaSourceValues(
+                db.handle(),
+                reportRow("f" + std::to_string(index), "202610534", "SEE", desde[index]), {},
+                nullptr);
+        }
+        REQUIRE(observations(db.handle()) ==
+                std::vector<std::string>{"202610534|2026-08-03 09:30:00|SEE|2026-07-29 08:03:45"});
+    } while (std::ranges::next_permutation(order).found);
+}
+
+TEST_CASE("P1 an observation table without the entry column gets it and keeps its rows",
+          "[infra][source-values][P1]") {
+    const QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const WriteDb db(std::filesystem::path{directory.path().toStdString()} / "ssas.db");
+    ssa::infra::sqlite::executeSqlScript(
+        db.handle(), "CREATE TABLE main.ssa_situacao_observations (numero_ssa TEXT NOT NULL, "
+                     "observed_at TEXT NOT NULL, situacao TEXT NOT NULL, PRIMARY KEY (numero_ssa, "
+                     "observed_at, situacao)) WITHOUT ROWID; INSERT INTO "
+                     "main.ssa_situacao_observations VALUES ('202610534', '2026-07-27 09:00:00', "
+                     "'SPG');");
+
+    ssa::infra::sqlite::persistSsaSourceValues(
+        db.handle(), reportRow("ee", "202610534", "SEE", "29/07/2026 08:03:45"), {}, nullptr);
+
+    REQUIRE(observations(db.handle()) ==
+            std::vector<std::string>{"202610534|2026-07-27 09:00:00|SPG|NULL",
+                                     "202610534|2026-08-03 09:30:00|SEE|2026-07-29 08:03:45"});
 }
 
 // The registry restart (other generation, full rescan) empties only the fingerprints: the

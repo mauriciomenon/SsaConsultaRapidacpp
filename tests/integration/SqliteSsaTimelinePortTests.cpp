@@ -75,6 +75,27 @@ TEST_CASE("P114 sqlite timeline port reports a corrupt event payload instead of 
     }
 }
 
+// P1: entered_at, when the table has it; NULL reads as no entry time. The test above keeps the
+// three-column table of databases written before the column existed.
+TEST_CASE("P1 sqlite timeline port reads the report entry time of each observation") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = ssa::qt::toFileSystemPath(directory.path()) / "ssas.db";
+    execute(path, "CREATE TABLE ssa_situacao_observations (numero_ssa TEXT, observed_at TEXT, "
+                  "situacao TEXT, entered_at TEXT);"
+                  "INSERT INTO ssa_situacao_observations VALUES "
+                  "('202610534', '2026-08-03 09:30:00', 'SEE', '2026-07-29 08:03:45'), "
+                  "('202610534', '2026-07-27 09:00:00', 'SPG', NULL);");
+    const ssa::infra::sqlite::SqliteSsaTimelinePort port(path);
+
+    const auto data = port.timeline("202610534", {});
+
+    REQUIRE(data.situations.size() == 2);
+    CHECK(data.situations[0].situacao == "SPG");
+    CHECK(data.situations[0].enteredAt.empty());
+    CHECK(data.situations[1].enteredAt == "2026-07-29 08:03:45");
+}
+
 TEST_CASE("P102 sqlite timeline port returns nothing for a database never imported") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
