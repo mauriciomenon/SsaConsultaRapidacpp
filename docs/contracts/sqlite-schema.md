@@ -97,7 +97,8 @@ Regras:
 - Ordem das ocorrencias: `(timestamp, file, sheet, row)`, comparacao por bytes. A ocorrencia e
   trocada inteira, nunca coluna por coluna. So minimo e maximo: o resultado e o mesmo em
   qualquer ordem de importacao, divisao em lotes, repeticao ou rescan.
-- Nunca apagadas pelo app; o rescan completo do Python/C++ recria `ssa_table` mas nao estas
+- (Nota 2026-11-24: exceto pelo reset total `--reset-db`, ver "Valores de origem no banco de
+  importacao".) Nunca apagadas pelo app; o rescan completo do Python/C++ recria `ssa_table` mas nao estas
   tabelas. Gravadas dentro do savepoint do arquivo, antes de as linhas entrarem na importacao:
   planilha rejeitada ou importacao desfeita nao deixam nada.
 - Fora: linha sem numero de SSA valido, segunda linha de uma SSA com celulas mescladas (vai
@@ -220,6 +221,9 @@ CREATE TABLE IF NOT EXISTS import_db.source_values (
 - Nunca apagadas: a troca de geracao e o rescan completo esvaziam so o registro de impressoes
   (`import_files`, `import_row_versions`, `import_row_sightings`, `import_meta`). Nenhum app
   apaga ou recria o arquivo `ssas.import.db` inteiro.
+  Excecao (2026-11-24): o reset total pedido pelo usuario (`--reset-db`, sem `--keep-history`)
+  esvazia `source_values`, `source_headers` e `source_files`, como fazia quando os valores
+  estavam no banco principal (CHANGELOG 0.9.99); ver `external-commands.md`.
 - Acrescentado 2026-11-24: publicar por cima uma copia de trabalho que partiu do
   `ssas.import.db` atual e aceito, porque o resultado e superconjunto (rescan do C++,
   `SpreadsheetImportWorkflowPort.cpp:379-404`, com o anterior guardado como

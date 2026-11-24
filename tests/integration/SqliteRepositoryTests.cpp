@@ -6,6 +6,7 @@
 #include "infra/sqlite/SqliteDatabaseBackup.h"
 #include "infra/sqlite/SqliteDatabaseWriteLock.h"
 #include "infra/sqlite/SqliteDerivadasPort.h"
+#include "infra/sqlite/SqliteImportRegistry.h"
 #include "infra/sqlite/SqliteMaintenancePort.h"
 #include "infra/sqlite/SqliteProgressHandler.h"
 #include "infra/sqlite/SqliteSsaRepository.h"
@@ -865,6 +866,38 @@ TEST_CASE("sqlite reset clears every SSA table and keeps the history only when a
     CHECK(rows("ssa_derivada_source") == 0);
     CHECK(rows("ssa_import_link") == 0);
     CHECK(rows("unrelated_table") == 1);
+}
+
+// P103 step 3: the source values left main for ssas.import.db; the total reset still empties
+// them (CHANGELOG 0.9.99), --keep-history keeps them.
+TEST_CASE("sqlite total reset empties the source values of the import database") {
+    const SqliteFixture fixture;
+    const auto importDb = ssa::infra::sqlite::SqliteImportRegistry::sidecarPath(fixture.path);
+    executeSql(importDb, R"SQL(
+        CREATE TABLE source_values(numero_ssa TEXT);
+        INSERT INTO source_values VALUES('202600001');
+        CREATE TABLE source_files(file_sha256 TEXT);
+        INSERT INTO source_files VALUES('aa');
+        CREATE TABLE import_meta(generation TEXT);
+        INSERT INTO import_meta VALUES('g1');
+    )SQL");
+    const auto rows = [&importDb](const char* table) {
+        ssa::infra::sqlite::SqliteConnection connection(importDb);
+        ssa::infra::sqlite::SqliteStatement count(connection.handle(),
+                                                  std::string{"SELECT COUNT(*) FROM "} + table);
+        REQUIRE(count.step());
+        return count.columnInt64(0);
+    };
+    ssa::infra::sqlite::SqliteMaintenancePort maintenance(fixture.path);
+
+    REQUIRE(maintenance.resetDatabaseKeepingHistory().status ==
+            ssa::ports::WorkflowStatus::Succeeded);
+    CHECK(rows("source_values") == 1);
+
+    REQUIRE(maintenance.resetDatabase().status == ssa::ports::WorkflowStatus::Succeeded);
+    CHECK(rows("source_values") == 0);
+    CHECK(rows("source_files") == 0);
+    CHECK(rows("import_meta") == 1); // the registry restarts by generation, not here
 }
 
 TEST_CASE("sqlite maintenance keeps committed mutation when optional vacuum is canceled") {
