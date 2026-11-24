@@ -264,6 +264,32 @@ TestCase {
         verify(layout.tagPlacement === "inside" || layout.tagPlacement === "below");
     }
 
+    // Owner 2026-11-24: an export suggests a name with date and time, so it never overwrites the
+    // previous one; Windows refuses ':' in a file name.
+    function test_export_dialogs_suggest_a_timestamped_name_in_documents() {
+        const suggested = Theme.suggestedExportFile("analise", "png");
+        const fileName = suggested.substring(suggested.lastIndexOf("/") + 1);
+        verify(suggested.startsWith("file:"), suggested);
+        verify(/^analise-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.png$/.test(fileName), fileName);
+    }
+
+    // Owner captures 2026-11-24: the tag below a short bar ("MP") sat on the category name ("IEE2").
+    function test_tags_below_short_bars_stay_above_the_category_names() {
+        const item = createChart(shortTaggedGroupedBarComponent);
+        const canvas = findChildByObjectName(item, "analyticsChartCanvas");
+        verify(canvas !== null);
+        const layout = item.barSegmentLabelLayout(1, true, true);
+        compare(layout.tagPlacement, "below");
+        // drawTagBadge puts a tag below at the bar bottom + 2.
+        const tagBottom = canvas.topMargin + canvas.plotHeight + 2 + layout.tagBoxHeight;
+        verify(canvas.categoryLabelTop >= tagBottom + 2, "category names start " + canvas.categoryLabelTop + ", tag ends " + tagBottom);
+
+        // Without tags the names keep their place.
+        const plain = createChart(simpleBarComponent);
+        const plainCanvas = findChildByObjectName(plain, "analyticsChartCanvas");
+        compare(plainCanvas.categoryLabelTop, plainCanvas.topMargin + plainCanvas.plotHeight + 8);
+    }
+
     function test_percent_bars_use_fixed_scale_and_normalized_values() {
         const item = createChart(percentBarComponent);
 

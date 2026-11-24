@@ -314,7 +314,7 @@ ApplicationWindow {
         id: graphExportMenu
         onChosen: colors => {
             derivadasGraph.exportColors = colors;
-            graphExportDialog.open();
+            Theme.openExportDialog(graphExportDialog, "grafo-derivadas", "png");
         }
     }
 

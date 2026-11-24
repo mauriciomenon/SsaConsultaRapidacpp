@@ -223,7 +223,7 @@ Item {
         id: exportMenu
         onChosen: colors => {
             root.exportColors = colors;
-            pngDialog.open();
+            Theme.openExportDialog(pngDialog, "transicoes", "png");
         }
     }
 

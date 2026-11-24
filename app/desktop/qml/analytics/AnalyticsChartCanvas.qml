@@ -29,7 +29,11 @@ Item {
     readonly property real leftMargin: yAxisTitle.length > 0 ? 62 : 50
     readonly property real rightMargin: 16
     readonly property real topMargin: 18
-    readonly property real bottomMargin: xAxisTitle.length > 0 ? 58 : 46
+    // A tag that does not fit a short bar goes below it (resolveBarSegmentLabelLayout); the
+    // category names start one tag row lower so the two never overlap (owner captures, 2026-11-24).
+    readonly property real tagRowHeight: showSeriesTags && seriesCount >= 2 ? barLabelMetrics().tagBoxHeight + 4 : 0
+    readonly property real bottomMargin: (xAxisTitle.length > 0 ? 58 : 46) + tagRowHeight
+    readonly property real categoryLabelTop: topMargin + plotHeight + 8 + tagRowHeight
     // A lone series keeps the theme accent; several need colors that tell them apart.
     readonly property var defaultColors: seriesCount === 1 ? [colors.accent] : Theme.chartSeriesColors
     property var hitRegions: []
@@ -527,7 +531,7 @@ Item {
             const label = displayCategory(categoryIndex, qsTr("Nao atribuido"));
             const lines = categoryLabelLines(label);
             for (let lineIndex = 0; lineIndex < lines.length; ++lineIndex)
-                context.fillText(elidedCategoryLabel(context, lines[lineIndex], labelWidth), xCenter(categoryIndex), root.topMargin + root.plotHeight + 8 + lineIndex * (Theme.fontSizeCaption + 2));
+                context.fillText(elidedCategoryLabel(context, lines[lineIndex], labelWidth), xCenter(categoryIndex), root.categoryLabelTop + lineIndex * (Theme.fontSizeCaption + 2));
         }
 
         if (root.xAxisTitle.length > 0) {

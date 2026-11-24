@@ -1,5 +1,6 @@
 pragma Singleton
 
+import QtCore
 import QtQuick
 
 QtObject {
@@ -1164,6 +1165,18 @@ QtObject {
         const bottomLimit = boundsHeight - popupHeight - popupMargin;
         const topLimit = popupMargin;
         return Math.max(topLimit, Math.min(preferredY, bottomLimit));
+    }
+
+    // Export save dialogs suggest <base>-<yyyy-MM-dd_HH-mm-ss>.<suffix> in Documents, the pattern of
+    // the import report: a new export never overwrites an earlier one (owner, 2026-11-24). ISO
+    // time with ':' is not a valid Windows file name.
+    function suggestedExportFile(baseName, suffix) {
+        return StandardPaths.writableLocation(StandardPaths.DocumentsLocation) + "/" + baseName + "-" + Qt.formatDateTime(new Date(), "yyyy-MM-dd_HH-mm-ss") + "." + suffix;
+    }
+
+    function openExportDialog(dialog, baseName, suffix) {
+        dialog.selectedFile = suggestedExportFile(baseName, suffix);
+        dialog.open();
     }
 
     // Opens a popup at a point of an item, in the window overlay (out of any clip), clamped to it.
