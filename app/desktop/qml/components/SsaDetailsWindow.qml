@@ -110,7 +110,7 @@ ApplicationWindow {
                             text: "PNG"
                             implicitWidth: 54
                             implicitHeight: 26
-                            enabled: root.detailsViewModel && root.detailsViewModel.graphModel.nodeCount > 0
+                            enabled: root.detailsViewModel && root.detailsViewModel.graphModel.nodeCount > 0 && !derivadasGraph.exporting
                             onClicked: graphExportMenu.openUnder(graphPngButton)
                         }
                     }

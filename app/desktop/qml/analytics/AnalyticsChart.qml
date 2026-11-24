@@ -280,6 +280,8 @@ Rectangle {
 
                 objectName: "analyticsChartExportPng"
                 visible: root.showExportActions && root.hasData
+                // One export at a time: a second one would replace the pending action.
+                enabled: !exportSnapshot.active
                 text: qsTr("Exportar PNG")
                 flat: true
                 font.family: Theme.fontFamily
@@ -308,6 +310,7 @@ Rectangle {
 
                 objectName: "analyticsChartExportSvg"
                 visible: root.showExportActions && root.hasData
+                enabled: !exportSnapshot.active
                 text: qsTr("Exportar SVG")
                 flat: true
                 font.family: Theme.fontFamily
