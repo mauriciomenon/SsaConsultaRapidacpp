@@ -319,6 +319,14 @@ grava NULL. O valor original continua intocado em `import_db.source_values`.
   senao, a hora da primeira planilha, como antes. Transicoes, tempo decorrido, PNG e SVG usam a
   mesma hora, com a origem: "hora do relatorio" ou "primeira planilha". Duas situacoes no mesmo
   instante ficam em ordem fixa (`observed_at`, depois `situacao`).
+- Atualizado 2026-11-24 (levantamento D2, aprovado pelo dono): APG e SAD saem da lista; ficam
+  SEE, SPG, SAS e APL. Em "Pendentes de Programar" o "Desde" repete "Emitida Em" em todas as
+  linhas (39.438 de 39.438); em SAD o relogio e o da fase de aprovacao, que comeca em SAS (278
+  de 278 SSAs vistas nos dois com o mesmo "Desde"). STE e SCA vem de "SSAs com Desvio na
+  Programacao", onde Desde/Ate sao o periodo de um desvio antigo. Segunda etapa (nao feita):
+  filtrar tambem pela familia do relatorio e tratar as esperas (AAT, AMP...).
+- Gravacao, alinhada com o Python em 2026-11-24: `entered_at` so com digito em todas as posicoes
+  de data e hora; senao NULL.
 
 ## API de referencia
 

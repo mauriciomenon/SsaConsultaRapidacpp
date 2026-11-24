@@ -16,7 +16,7 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Linha do tempo e transicoes da SSA: quando o relatorio diario traz "Tempo Total / Desde" e esse
   horario e coerente (depois da ultima vez em que a SSA foi vista no estado anterior e nao depois
   da primeira planilha do novo estado), a entrada na situacao usa esse horario em vez da data da
-  primeira planilha. Por enquanto so para SEE, SPG, APG, SAD, SAS e APL. Cada horario diz de onde
+  primeira planilha. Por enquanto so para SEE, SPG, SAS e APL. Cada horario diz de onde
   veio ("hora do relatorio" ou "primeira planilha"), tambem no PNG e no SVG, e o tempo entre as
   situacoes usa os horarios mostrados. Dados antigos passam a ter o horario depois de reprocessar
   todas as planilhas.

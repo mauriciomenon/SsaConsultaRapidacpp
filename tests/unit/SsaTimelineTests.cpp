@@ -192,6 +192,13 @@ TEST_CASE("P1 the report entry time is ignored when it is not plausible") {
     // Owner D2a: STE, SCA and AAT keep the snapshot.
     CHECK(start("STE", "2026-07-30 10:00:00") == sheet);
     CHECK(start("AAT", "2026-07-30 10:00:00") == sheet);
+    // Survey 2026-11-24: in APG the "Desde" is the emission, in SAD the approval phase clock.
+    CHECK(start("APG", "2026-07-30 10:00:00") == sheet);
+    CHECK(start("SAD", "2026-07-30 10:00:00") == sheet);
+    CHECK(start("APL", "2026-07-30 10:00:00") ==
+          std::pair{std::string{"2026-07-30T10:00:00"}, true});
+    CHECK(start("SAS", "2026-07-30 10:00:00") ==
+          std::pair{std::string{"2026-07-30T10:00:00"}, true});
     // The upper bound is inclusive; the state code ignores letter case.
     CHECK(start("see", "2026-08-03 09:30:00") ==
           std::pair{std::string{"2026-08-03T09:30:00"}, true});
