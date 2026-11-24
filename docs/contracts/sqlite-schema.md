@@ -220,6 +220,18 @@ CREATE TABLE IF NOT EXISTS import_db.source_values (
 - Nunca apagadas: a troca de geracao e o rescan completo esvaziam so o registro de impressoes
   (`import_files`, `import_row_versions`, `import_row_sightings`, `import_meta`). Nenhum app
   apaga ou recria o arquivo `ssas.import.db` inteiro.
+- Acrescentado 2026-11-24: publicar por cima uma copia de trabalho que partiu do
+  `ssas.import.db` atual e aceito, porque o resultado e superconjunto (rescan do C++,
+  `SpreadsheetImportWorkflowPort.cpp:379-404`, com o anterior guardado como
+  `.before-publication` e posto de volta se a publicacao do banco falhar). O Python junta os
+  valores no arquivo existente; o resultado e o mesmo. Recriar vazio nunca. Gravacao do outro app
+  durante um rescan se perde: vale a regra de nunca gravar com os dois apps ao mesmo tempo.
+- Acrescentado 2026-11-24: a configuracao de dados e a copia de banco pela GUI (Python) guardam o
+  `ssas.import.db` que sobrou no destino como `ssas.import.db.anterior-<aaaammdd-hhmmss>`, como o
+  arquivo de analytics, e param sem mexer em nada se houver `-journal` ou `-wal` ao lado dele (o
+  journal seria aplicado ao arquivo novo de mesmo nome).
+- So rollback journal: a migracao numa transacao e atomica entre os dois arquivos; com o banco
+  principal em WAL um travamento entre os commits perderia dado. Nenhum dos apps liga WAL.
 
 Gravacao de um arquivo (no savepoint do arquivo, como antes):
 

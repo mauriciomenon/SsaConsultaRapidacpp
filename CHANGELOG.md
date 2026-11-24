@@ -18,6 +18,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   procedencia guardada por numero. A primeira importacao depois da atualizacao faz a mudanca uma
   vez; o arquivo `ssas.db` so encolhe depois de "Compactar DB". No banco real medido, `ssas.db`
   passa de cerca de 1,8 GB para cerca de 385 MB e `ssas.import.db` ganha cerca de 223 MB.
+- Configurar dados: o banco criado a partir de planilhas leva o seu `ssas.import.db`. Um
+  `ssas.import.db` que ja estava na pasta de dados e guardado como
+  `ssas.import.db.anterior-<data>`, como ja acontecia com o arquivo de analytics, e a
+  configuracao para sem mexer em nada se houver um journal pendente ao lado de um deles.
 
 ### Corrigido
 
