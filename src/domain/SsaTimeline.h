@@ -10,6 +10,8 @@ namespace ssa::domain {
     struct SsaSituationObservation {
         std::string observedAt; // ISO "yyyy-MM-ddTHH:mm:ss" or "yyyy-MM-dd HH:mm:ss"
         std::string situacao;
+        // P1: "Tempo Total / Desde" of the same report row (entered_at); empty when none.
+        std::string enteredAt;
     };
 
     // One stored row of ssa_event_records, payload already flattened to text.
@@ -25,6 +27,8 @@ namespace ssa::domain {
         enum class Kind { Situation, Event };
         Kind kind = Kind::Situation;
         std::string when; // ISO sort key: band start, or the event's own start
+        // P1: the band start came from the report's "Desde" instead of its first snapshot.
+        bool whenFromReport = false;
         std::string situacao;
         std::string recordType;
         long long recordOrder = 0;
@@ -48,14 +52,17 @@ namespace ssa::domain {
     // "dd/MM/yyyy HH:mm:ss" or "yyyy-MM-dd HH:mm:ss" to "yyyy-MM-ddTHH:mm:ss"; empty if neither.
     [[nodiscard]] std::string timelineSortKey(const std::string& text);
 
-    // One change of situation: from a band to the next one, each at the first snapshot that
-    // showed it. seconds is the time between those snapshots (-1 when a time is unreadable).
+    // One change of situation: from a band to the next one, each at its start (the band's when:
+    // the report's "Desde" when P1 accepted it, else the first snapshot that showed it). seconds
+    // is the time between those starts (-1 when a time is unreadable).
     struct SsaSituationTransition {
         std::string fromSituacao;
         std::string fromSeen;
         std::string toSituacao;
         std::string toSeen;
         long long seconds = -1;
+        bool fromReport = false;
+        bool toReport = false;
     };
 
     // Consecutive situation bands of a timeline (events ignored), oldest first.

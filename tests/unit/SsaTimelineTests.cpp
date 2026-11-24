@@ -2,8 +2,10 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -143,6 +145,95 @@ TEST_CASE("P102 timeline orders several partial executions and situations by tim
     CHECK(timeline[1].situacao == "SEE");
     CHECK(timeline[2].label == "Parcial #2");
     CHECK(timeline[3].label == "Parcial #3");
+}
+
+// P1 (owner, 2026-11-24): the report's "Tempo Total / Desde" starts a band when it falls after
+// the last snapshot of the previous state and not after the band's first snapshot.
+TEST_CASE("P1 a band starts at the report entry time when it falls between the two snapshots") {
+    // SSA 202610534 of the audit: SEE first seen on 03/08, the report says it entered 29/07.
+    const auto timeline =
+        ssa::domain::buildSsaTimeline({{"2026-07-27 09:00:00", "SPG", ""},
+                                       {"2026-07-28 09:00:00", "SPG", ""},
+                                       {"2026-08-03 09:30:00", "SEE", "2026-07-29 08:03:45"},
+                                       {"2026-08-04 09:30:00", "SEE", "2026-07-29 08:03:45"}},
+                                      {});
+
+    REQUIRE(timeline.size() == 2);
+    CHECK(timeline[0].when == "2026-07-27T09:00:00");
+    CHECK_FALSE(timeline[0].whenFromReport);
+    CHECK(timeline[1].when == "2026-07-29T08:03:45");
+    CHECK(timeline[1].whenFromReport);
+    CHECK(timeline[1].firstSeen == "2026-08-03T09:30:00"); // the snapshot fact stays
+    const auto transitions = ssa::domain::situationTransitions(timeline);
+    REQUIRE(transitions.size() == 1);
+    CHECK(transitions[0].fromSeen == "2026-07-27T09:00:00");
+    CHECK_FALSE(transitions[0].fromReport);
+    CHECK(transitions[0].toSeen == "2026-07-29T08:03:45");
+    CHECK(transitions[0].toReport);
+    CHECK(transitions[0].seconds == 2 * 86400 - (56 * 60 + 15));
+}
+
+TEST_CASE("P1 the report entry time is ignored when it is not plausible") {
+    const auto start = [](const std::string& situacao, const std::string& enteredAt) {
+        const auto timeline =
+            ssa::domain::buildSsaTimeline({{"2026-07-27 09:00:00", "SPG", ""},
+                                           {"2026-07-28 09:00:00", "SPG", ""},
+                                           {"2026-08-03 09:30:00", situacao, enteredAt}},
+                                          {});
+        REQUIRE(timeline.size() == 2);
+        return std::pair{timeline[1].when, timeline[1].whenFromReport};
+    };
+    const std::pair sheet{std::string{"2026-08-03T09:30:00"}, false};
+    CHECK(start("SEE", "2026-07-28 09:00:00") == sheet); // not after the previous snapshot
+    CHECK(start("SEE", "2026-08-03 09:30:01") == sheet); // after the first snapshot
+    CHECK(start("SEE", "") == sheet);
+    CHECK(start("SEE", "sem data") == sheet);
+    CHECK(start("SEE", "2026-13-40 09:00:00") == sheet); // not a date
+    // Owner D2a: STE, SCA and AAT keep the snapshot.
+    CHECK(start("STE", "2026-07-30 10:00:00") == sheet);
+    CHECK(start("AAT", "2026-07-30 10:00:00") == sheet);
+    // The upper bound is inclusive; the state code ignores letter case.
+    CHECK(start("see", "2026-08-03 09:30:00") ==
+          std::pair{std::string{"2026-08-03T09:30:00"}, true});
+
+    // Owner D4a: the first band of an SSA keeps its snapshot.
+    const auto first =
+        ssa::domain::buildSsaTimeline({{"2026-08-03 09:30:00", "SEE", "2026-07-29 08:03:45"}}, {});
+    REQUIRE(first.size() == 1);
+    CHECK(first[0].when == "2026-08-03T09:30:00");
+    CHECK_FALSE(first[0].whenFromReport);
+}
+
+TEST_CASE("P1 a return to an earlier state takes the entry time of its own first report") {
+    const auto timeline =
+        ssa::domain::buildSsaTimeline({{"2026-07-01 09:00:00", "SPG", ""},
+                                       {"2026-07-10 09:00:00", "SEE", "2026-07-05 10:00:00"},
+                                       {"2026-07-20 09:00:00", "SPG", "2026-07-18 07:00:00"},
+                                       {"2026-07-21 09:00:00", "SPG", "2026-07-18 07:00:00"}},
+                                      {});
+
+    REQUIRE(timeline.size() == 3);
+    CHECK(timeline[1].when == "2026-07-05T10:00:00");
+    CHECK(timeline[2].when == "2026-07-18T07:00:00");
+    CHECK(timeline[2].lastSeen == "2026-07-21T09:00:00");
+}
+
+TEST_CASE("P1 two states seen at the same instant keep one order whatever the input order") {
+    const std::vector<SsaSituationObservation> rows{{"2026-07-27 09:00:00", "SPG", ""},
+                                                    {"2026-07-28 09:00:00", "SEE", ""},
+                                                    {"2026-07-28 09:00:00", "APG", ""}};
+    const auto order = [](const std::vector<SsaSituationObservation>& input) {
+        std::string codes;
+        for (const auto& entry : ssa::domain::buildSsaTimeline(input, {})) {
+            codes += entry.situacao + "|";
+        }
+        return codes;
+    };
+    auto reversed = rows;
+    std::ranges::reverse(reversed);
+
+    CHECK(order(rows) == "SPG|APG|SEE|");
+    CHECK(order(reversed) == "SPG|APG|SEE|");
 }
 
 TEST_CASE("P102 timeline sort key reads the report and database date formats") {

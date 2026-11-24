@@ -399,6 +399,38 @@ namespace {
             QVERIFY(model.transitions().isEmpty());
         }
 
+        // P1 (owner, 2026-11-24): each situation time says where it came from; the screen keeps
+        // hours and minutes (D3), the elapsed time runs between the times shown.
+        void timeline_shows_where_each_situation_time_came_from() {
+            class EntryPort final : public ssa::ports::ISsaTimelinePort {
+              public:
+                [[nodiscard]] ssa::ports::SsaTimelineData timeline(const std::string&,
+                                                                   std::stop_token) const override {
+                    return {{{"2026-07-27 09:00:00", "SPG", ""},
+                             {"2026-08-03 09:30:00", "SEE", "2026-07-29 08:03:45"}},
+                            {}};
+                }
+            };
+            ssa::presentation::SsaTimelineViewModel model(std::make_shared<EntryPort>());
+
+            model.load(QStringLiteral("202610534"));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 3000);
+
+            const auto transition = model.transitions().at(0).toMap();
+            QCOMPARE(transition.value("fromWhen").toString(), QStringLiteral("27/07/2026 09:00"));
+            QCOMPARE(transition.value("fromSource").toString(),
+                     QStringLiteral("primeira planilha"));
+            QCOMPARE(transition.value("toWhen").toString(), QStringLiteral("29/07/2026 08:03"));
+            QCOMPARE(transition.value("toSource").toString(), QStringLiteral("hora do relatorio"));
+            QCOMPARE(transition.value("elapsed").toString(), QStringLiteral("1 d 23 h"));
+            const auto newest = model.entries().at(0).toMap();
+            QCOMPARE(newest.value("when").toString(), QStringLiteral("29/07/2026 08:03"));
+            QCOMPARE(newest.value("whenSource").toString(), QStringLiteral("hora do relatorio"));
+            const auto svg = model.transitionsSvg();
+            QVERIFY(svg.contains(QStringLiteral("29/07/2026 08:03 - hora do relatorio")));
+            QVERIFY(svg.contains(QStringLiteral("27/07/2026 09:00 - primeira planilha")));
+        }
+
         void timeline_cleared_before_the_query_ends_stays_empty() {
             ssa::presentation::SsaTimelineViewModel model(std::make_shared<FakeTimelinePort>());
 

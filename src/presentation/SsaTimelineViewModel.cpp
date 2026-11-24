@@ -101,6 +101,12 @@ namespace ssa::presentation {
                              : QStringLiteral("%1 min").arg(minutes);
         }
 
+        // P1: where a situation time came from (owner, 2026-11-24).
+        QString timeSource(const bool fromReport) {
+            return fromReport ? QStringLiteral("hora do relatorio")
+                              : QStringLiteral("primeira planilha");
+        }
+
         QVariantList transitionRows(const std::vector<domain::SsaTimelineEntry>& timeline) {
             QVariantList rows;
             for (const auto& transition : domain::situationTransitions(timeline)) {
@@ -108,9 +114,11 @@ namespace ssa::presentation {
                     {QStringLiteral("fromCode"), QString::fromStdString(transition.fromSituacao)},
                     {QStringLiteral("fromName"), statusName(transition.fromSituacao)},
                     {QStringLiteral("fromWhen"), displayTime(transition.fromSeen)},
+                    {QStringLiteral("fromSource"), timeSource(transition.fromReport)},
                     {QStringLiteral("toCode"), QString::fromStdString(transition.toSituacao)},
                     {QStringLiteral("toName"), statusName(transition.toSituacao)},
                     {QStringLiteral("toWhen"), displayTime(transition.toSeen)},
+                    {QStringLiteral("toSource"), timeSource(transition.toReport)},
                     {QStringLiteral("elapsed"), elapsedText(transition.seconds)}});
             }
             return rows;
@@ -220,6 +228,8 @@ namespace ssa::presentation {
             row.insert(QStringLiteral("kind"),
                        situation ? QStringLiteral("situacao") : QStringLiteral("evento"));
             row.insert(QStringLiteral("when"), displayTime(entry.when));
+            row.insert(QStringLiteral("whenSource"),
+                       situation ? timeSource(entry.whenFromReport) : QString{});
             row.insert(
                 QStringLiteral("title"),
                 situation
@@ -249,7 +259,7 @@ namespace ssa::presentation {
                           .arg(kWidth)
                           .arg(height);
         const auto card = [&svg](const int x, const int y, const QString& code, const QString& name,
-                                 const QString& when) {
+                                 const QString& when, const QString& source) {
             svg += QStringLiteral("  <rect x=\"%1\" y=\"%2\" width=\"%3\" height=\"%4\" rx=\"7\" "
                                   "fill=\"#151a1a\" stroke=\"#7b6f66\" stroke-width=\"1.5\"/>\n")
                        .arg(x)
@@ -266,17 +276,19 @@ namespace ssa::presentation {
                                   "font-size=\"12\" fill=\"#bfb3a5\">%3</text>\n")
                        .arg(x + 10)
                        .arg(y + 41)
-                       .arg(when.toHtmlEscaped());
+                       .arg((when + QStringLiteral(" - ") + source).toHtmlEscaped());
         };
         int y = 10;
         for (const auto& value : transitions_) {
             const auto row = value.toMap();
             card(10, y, row.value(QStringLiteral("fromCode")).toString(),
                  row.value(QStringLiteral("fromName")).toString(),
-                 row.value(QStringLiteral("fromWhen")).toString());
+                 row.value(QStringLiteral("fromWhen")).toString(),
+                 row.value(QStringLiteral("fromSource")).toString());
             card(kToX, y, row.value(QStringLiteral("toCode")).toString(),
                  row.value(QStringLiteral("toName")).toString(),
-                 row.value(QStringLiteral("toWhen")).toString());
+                 row.value(QStringLiteral("toWhen")).toString(),
+                 row.value(QStringLiteral("toSource")).toString());
             const int middle = y + kCardHeight / 2;
             svg += QStringLiteral("  <path d=\"M %1 %2 H %3 M %3 %2 L %4 %5 M %3 %2 L %4 %6\" "
                                   "fill=\"none\" stroke=\"#ffbf00\" stroke-width=\"2\"/>\n")

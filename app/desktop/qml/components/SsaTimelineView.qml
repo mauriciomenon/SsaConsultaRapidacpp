@@ -63,7 +63,9 @@ Item {
                     spacing: 5
 
                     Label {
-                        text: entryDelegate.modelData.when
+                        objectName: "timelineWhen"
+                        // P1: a situation says where its time came from.
+                        text: (entryDelegate.modelData.whenSource ?? "").length > 0 ? entryDelegate.modelData.when + " - " + entryDelegate.modelData.whenSource : entryDelegate.modelData.when
                         color: Theme.mutedText
                         font.pixelSize: root.textSize - 1
                         Layout.alignment: Qt.AlignTop

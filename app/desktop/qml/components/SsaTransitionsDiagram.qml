@@ -36,6 +36,8 @@ Item {
         required property string code
         required property string name
         required property string when
+        // P1: "hora do relatorio" or "primeira planilha".
+        property string source
         Layout.fillWidth: true
         Layout.preferredHeight: 52
         color: card.colors.surface
@@ -57,7 +59,7 @@ Item {
                 elide: Text.ElideRight
             }
             Label {
-                text: card.when
+                text: card.source.length > 0 ? card.when + " - " + card.source : card.when
                 textFormat: Text.PlainText
                 color: card.colors.mutedText
                 font.pixelSize: Theme.fontSizeMicro
@@ -93,6 +95,7 @@ Item {
                         code: transitionRow.modelData.fromCode
                         name: transitionRow.modelData.fromName
                         when: transitionRow.modelData.fromWhen
+                        source: transitionRow.modelData.fromSource ?? ""
                     }
                     ColumnLayout {
                         Layout.preferredWidth: 96
@@ -118,6 +121,7 @@ Item {
                         code: transitionRow.modelData.toCode
                         name: transitionRow.modelData.toName
                         when: transitionRow.modelData.toWhen
+                        source: transitionRow.modelData.toSource ?? ""
                     }
                 }
             }
