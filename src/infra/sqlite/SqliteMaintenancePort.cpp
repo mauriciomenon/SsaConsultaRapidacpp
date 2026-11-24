@@ -3,12 +3,14 @@
 #include "infra/sqlite/SqliteActivityAnalyticsProjection.h"
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteDatabaseWriteLock.h"
+#include "infra/sqlite/SqliteImportRegistry.h"
 #include "infra/sqlite/SqliteProgressHandler.h"
 #include "ports/OperationError.h"
 #include "query/SqlQueryText.h"
 
 #include <sqlite3.h>
 
+#include <filesystem>
 #include <string>
 #include <utility>
 
@@ -56,6 +58,19 @@ namespace ssa::infra::sqlite {
                     sql += "DELETE FROM main." + query::quoteTableIdentifier(tables.columnText(0)) +
                            "; ";
                 }
+                // P103 step 3: the source values of the spreadsheets live in the import database;
+                // the total reset empties them too, as it did when they were in main (0.9.99).
+                SqliteStatement attached(
+                    db, "SELECT 1 FROM pragma_database_list WHERE name = 'import_db'");
+                if (attached.step()) {
+                    SqliteStatement sources(db,
+                                            "SELECT name FROM import_db.sqlite_master WHERE "
+                                            "type='table' AND name LIKE 'source\\_%' ESCAPE '\\'");
+                    while (sources.step()) {
+                        sql += "DELETE FROM import_db." +
+                               query::quoteTableIdentifier(sources.columnText(0)) + "; ";
+                    }
+                }
                 return sql + std::string{SqliteActivityAnalyticsProjection::kDropSidecarTablesSql};
             },
             stopToken, "database reset completed");
@@ -99,6 +114,10 @@ namespace ssa::infra::sqlite {
             SqliteProgressHandler progress(connection.handle(), stopToken);
             SqliteActivityAnalyticsProjection::attachSidecar(connection.handle(),
                                                              busy.cancellationObserved());
+            // Only when it exists: maintenance never creates an import database.
+            if (std::filesystem::exists(SqliteImportRegistry::sidecarPath(databasePath_))) {
+                SqliteImportRegistry::attach(connection.handle(), busy.cancellationObserved());
+            }
             SqliteWriteTransaction transaction(connection.handle(), busy.cancellationObserved());
 
             auto rollback = [&](ports::WorkflowResult result) {
