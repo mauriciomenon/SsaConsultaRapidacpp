@@ -481,6 +481,8 @@ File /r "$artifactDir\*.*"
 ; own extraction, and this wrapper deletes only the one it made.
 System::Call 'Kernel32::SetEnvironmentVariable(t "SSA_PORTABLE_LAUNCHER", t "`$EXEPATH") i'
 ExecWait '"`$PLUGINSDIR\app\ssa_consulta_rapida.exe" `$0' `$1
+; Leave the extraction: NSIS cannot delete its own working folder and left an empty nsXXXX.tmp\app.
+SetOutPath "`$TEMP"
 SetErrorLevel `$1
 SectionEnd
 "@
