@@ -290,6 +290,71 @@ TEST_CASE("P96 DataSetupPort keeps an analytics file already in the folder and s
                        "SELECT COUNT(*) FROM sqlite_master WHERE name='weekly'") == "1");
 }
 
+// P103 step 3: the import database holds the source values, so a leftover one is kept aside
+// like the analytics file, never overwritten.
+TEST_CASE("P103 DataSetupPort keeps an import database already in the folder and says where") {
+    const TemporaryDirectory temporary;
+    const auto projectRoot = temporary.path() / "selected-root";
+    const auto leftover = projectRoot / "data" / "ssas.import.db";
+    std::filesystem::create_directories(leftover.parent_path());
+    {
+        ssa::infra::sqlite::SqliteConnection values(
+            leftover, ssa::infra::sqlite::SqliteOpenMode::ReadWriteCreate);
+        ssa::infra::sqlite::executeSqlScript(values.handle(), "CREATE TABLE source_values (v)");
+    }
+    ssa::infra::importing::DataSetupPort port(ssa::platform::publishFileExclusively);
+
+    const auto result = port.execute(
+        {.action = ssa::ports::DataSetupAction::CreateEmpty, .projectRoot = projectRoot});
+
+    INFO(result.diagnostic);
+    REQUIRE(result.ok);
+    std::vector<std::filesystem::path> kept;
+    for (const auto& entry : std::filesystem::directory_iterator(projectRoot / "data")) {
+        if (entry.path().filename().string().starts_with("ssas.import.db.anterior-")) {
+            kept.push_back(entry.path());
+        }
+    }
+    REQUIRE(kept.size() == 1);
+    REQUIRE(result.notice.find("O banco de importacao que ja estava na pasta foi guardado como") !=
+            std::string::npos);
+    REQUIRE(result.notice.find(kept.front().filename().string()) != std::string::npos);
+    ssa::infra::sqlite::SqliteConnection values(kept.front(),
+                                                ssa::infra::sqlite::SqliteOpenMode::ReadOnly);
+    REQUIRE(scalarText(values.handle(),
+                       "SELECT COUNT(*) FROM sqlite_master WHERE name='source_values'") == "1");
+}
+
+// A journal left next to a leftover sidecar would be applied to the file published under the
+// same name: the setup stops before touching anything.
+TEST_CASE("P103 DataSetupPort stops when a leftover sidecar has a pending journal") {
+    const TemporaryDirectory temporary;
+    const auto projectRoot = temporary.path() / "selected-root";
+    const auto leftover = projectRoot / "data" / "ssas.import.db";
+    std::filesystem::create_directories(leftover.parent_path());
+    {
+        ssa::infra::sqlite::SqliteConnection values(
+            leftover, ssa::infra::sqlite::SqliteOpenMode::ReadWriteCreate);
+        ssa::infra::sqlite::executeSqlScript(values.handle(), "CREATE TABLE source_values (v)");
+    }
+    auto journal = leftover;
+    journal += "-journal";
+    std::ofstream(journal) << "pending";
+    ssa::infra::importing::DataSetupPort port(ssa::platform::publishFileExclusively);
+
+    const auto result = port.execute(
+        {.action = ssa::ports::DataSetupAction::CreateEmpty, .projectRoot = projectRoot});
+
+    REQUIRE_FALSE(result.ok);
+    REQUIRE(result.message == "A pasta de dados tem um journal pendente de um arquivo anterior");
+    REQUIRE(std::filesystem::exists(leftover));
+    REQUIRE(std::filesystem::exists(journal));
+    REQUIRE_FALSE(std::filesystem::exists(projectRoot / "data" / "ssas.db"));
+    for (const auto& entry : std::filesystem::directory_iterator(projectRoot / "data")) {
+        REQUIRE(entry.path().filename().string().find(".anterior-") == std::string::npos);
+    }
+}
+
 TEST_CASE("DataSetupPort does not remove a destination folder named like the database") {
     const TemporaryDirectory temporary;
     const auto projectRoot = temporary.path() / "selected-root";
