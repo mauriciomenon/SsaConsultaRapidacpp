@@ -15,6 +15,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 - Executavel portatil do Windows: ao fechar o programa nao sobra mais uma pasta vazia
   `nsXXXX.tmp\app` na pasta temporaria do usuario a cada abertura.
+- Exportar PNG/SVG: o menu de fundo claro/escuro abre abaixo do botao, alinhado pela direita,
+  em vez de comecar na borda direita dele. Os botoes de exportar ficam desligados enquanto uma
+  exportacao grava, para um segundo pedido nao trocar o arquivo do primeiro.
 
 ## 0.9.103 - 2026-11-23 (tag `v0.9.103`; notas em `docs/release-notes-v0.9.103.md`)
 

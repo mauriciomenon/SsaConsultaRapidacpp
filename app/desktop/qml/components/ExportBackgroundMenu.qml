@@ -10,7 +10,8 @@ Menu {
     signal chosen(var colors)
 
     function openUnder(button) {
-        Theme.openPopupAt(root, Overlay.overlay, button, button.width, button.height);
+        // Right edge on the trigger's right edge, opening below it.
+        Theme.openPopupAt(root, Overlay.overlay, button, button.width - root.width, button.height);
     }
 
     MenuItem {

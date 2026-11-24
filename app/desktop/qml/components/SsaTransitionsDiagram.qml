@@ -155,7 +155,8 @@ Item {
                 text: "PNG"
                 implicitWidth: 54
                 implicitHeight: 26
-                enabled: root.rows.length > 0
+                // One export at a time: a second one would reuse the loader and its file.
+                enabled: root.rows.length > 0 && !exportLoader.active
                 onClicked: exportMenu.openUnder(pngButton)
             }
         }

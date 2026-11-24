@@ -19,6 +19,9 @@ Flickable {
     readonly property real focusLineWidth: 2
     // Palette of the next PNG export, chosen in the background menu.
     property var exportColors: Theme.palette
+    // True while a PNG is being written: the trigger stays off so a second export cannot reuse
+    // the loader and its file.
+    readonly property bool exporting: exportLoader.active
     signal nodeClicked(string ssaNumber)
     signal exportFinished(bool succeeded)
 

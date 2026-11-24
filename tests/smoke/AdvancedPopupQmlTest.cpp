@@ -14,6 +14,7 @@
 
 #include <QColor>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QImage>
 #include <QJSValue>
@@ -28,6 +29,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QXmlStreamReader>
 #include <QtQml/qqml.h>
 
 #include <algorithm>
@@ -1007,6 +1009,107 @@ namespace {
             QCOMPARE(diagram->property("color").value<QColor>(), screenPanel); // ...not the screen
         }
 
+        void export_background_menu_opens_under_the_trigger_right_edge_and_emits_dark() {
+            // Codex review 2026-11-23: the menu opened to the right of its button, and no test
+            // opened it or chose "Fundo escuro".
+            QQmlEngine engine;
+            QQmlComponent component(&engine);
+            component.setData(R"QML(
+                import QtQuick
+                import QtQuick.Controls
+                import SsaConsultaRapida
+
+                Item {
+                    width: 600
+                    height: 400
+                    property string chosenPanel: ""
+                    property bool inOverlay: false
+                    property real menuX: 0
+                    property real menuY: 0
+                    property real menuWidth: 0
+                    property real buttonRight: 0
+                    property real buttonBottom: 0
+                    property real overlayWidth: 0
+                    function trigger(name) {
+                        return name === "middle" ? middle : edge;
+                    }
+                    function openUnder(name) {
+                        menu.openUnder(trigger(name));
+                    }
+                    function measure(name) {
+                        const button = trigger(name);
+                        const corner = button.mapToItem(Overlay.overlay, button.width, button.height);
+                        inOverlay = menu.parent === Overlay.overlay;
+                        menuX = menu.x;
+                        menuY = menu.y;
+                        menuWidth = menu.width;
+                        buttonRight = corner.x;
+                        buttonBottom = corner.y;
+                        overlayWidth = Overlay.overlay.width;
+                    }
+                    ActionButton { id: middle; text: "PNG"; x: 400; y: 10 }
+                    ActionButton { id: edge; text: "PNG"; x: 4; y: 10 }
+                    ExportBackgroundMenu {
+                        id: menu
+                        objectName: "menu"
+                        onChosen: colors => chosenPanel = colors.panel
+                    }
+                }
+            )QML",
+                              QUrl(QStringLiteral("inmemory:/ExportMenuHarness.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            QQuickWindow window;
+            window.setGeometry(0, 0, 600, 400);
+            std::unique_ptr<QObject> harness(component.create());
+            QVERIFY2(harness != nullptr, qPrintable(component.errorString()));
+            qobject_cast<QQuickItem*>(harness.get())->setParentItem(window.contentItem());
+            window.show();
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            auto* menu = harness->findChild<QObject*>(QStringLiteral("menu"));
+            QVERIFY(menu != nullptr);
+            const auto real = [&harness](const char* name) {
+                return harness->property(name).toReal();
+            };
+            constexpr qreal margin = 8; // Theme.popupMargin
+
+            // First open on the middle button: the menu width is known before it is shown.
+            for (const auto* name : {"middle", "edge"}) {
+                QVERIFY(QMetaObject::invokeMethod(harness.get(), "openUnder",
+                                                  Q_ARG(QVariant, QString::fromLatin1(name))));
+                QTRY_VERIFY_WITH_TIMEOUT(menu->property("opened").toBool(), 1000);
+                QVERIFY(QMetaObject::invokeMethod(harness.get(), "measure",
+                                                  Q_ARG(QVariant, QString::fromLatin1(name))));
+                qInfo("export menu %s: x=%.1f y=%.1f w=%.1f buttonRight=%.1f buttonBottom=%.1f",
+                      name, real("menuX"), real("menuY"), real("menuWidth"), real("buttonRight"),
+                      real("buttonBottom"));
+                QVERIFY2(harness->property("inOverlay").toBool(), name);
+                QVERIFY2(real("menuWidth") > 0, name);
+                QVERIFY2(real("menuY") >= real("buttonBottom"), name);
+                // Right edge on the trigger's right edge, clamped inside the window.
+                QCOMPARE(real("menuX"),
+                         std::clamp(real("buttonRight") - real("menuWidth"), margin,
+                                    real("overlayWidth") - real("menuWidth") - margin));
+                QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+                QTRY_VERIFY_WITH_TIMEOUT(!menu->property("visible").toBool(), 1000);
+            }
+            // The last measure is the edge button: right alignment would leave the window there.
+            QVERIFY2(real("buttonRight") - real("menuWidth") < margin, "edge case not clamped");
+
+            QVERIFY(QMetaObject::invokeMethod(harness.get(), "openUnder",
+                                              Q_ARG(QVariant, QStringLiteral("middle"))));
+            QTRY_VERIFY_WITH_TIMEOUT(menu->property("opened").toBool(), 1000);
+            auto* dark =
+                harness->findChild<QQuickItem*>(QStringLiteral("exportDarkBackgroundAction"));
+            QVERIFY(dark != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(dark->isVisible() && dark->width() > 0, 1000);
+            const auto center = dark->mapToScene(QPointF{dark->width() / 2, dark->height() / 2});
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, center.toPoint());
+            QTRY_COMPARE_WITH_TIMEOUT(harness->property("chosenPanel").toString(),
+                                      QStringLiteral("#323b48"), 1000); // ssa-dark panel
+            QTRY_VERIFY_WITH_TIMEOUT(!menu->property("visible").toBool(), 1000);
+        }
+
         void macro_combo_shows_the_option_label_not_the_internal_key() {
             QQmlEngine engine;
             QQmlComponent component(&engine);
@@ -1605,6 +1708,102 @@ namespace {
                 }
                 QVERIFY2(drawn > image.width() / 16, qPrintable(path + " has an empty plot"));
             }
+            QCOMPARE(snapshot->property("color").value<QColor>(), screenColor);
+        }
+
+        void analytics_chart_svg_embeds_a_2x_png_and_blocks_a_second_export() {
+            // Codex review 2026-11-23: no test wrote an SVG, and a second export while one ran
+            // replaced the pending one.
+            QQmlEngine engine;
+            ssa::app::desktop::ChartImageExport exporter;
+            engine.rootContext()->setContextProperty(QStringLiteral("chartExporter"), &exporter);
+            QQmlComponent component(&engine);
+            component.setData(R"QML(
+                import QtQuick
+                import SsaConsultaRapida
+
+                Item {
+                    width: 560
+                    height: 420
+                    function exportLightSvg(fileUrl) {
+                        chart.svgGrabber = (item, path) => chartExporter.grabItemToSvgFile(item, path);
+                        chart.exportColors = Theme.palettes["classico"];
+                        chart.saveSvg(fileUrl);
+                    }
+                    AnalyticsChart {
+                        id: chart
+                        objectName: "chart"
+                        anchors.fill: parent
+                        showExportActions: true
+                        title: "Executadas por semana"
+                        categories: ["202645", "202646", "202647"]
+                        series: [{"name": "SSAs", "values": [4, 9, 6]}]
+                    }
+                }
+            )QML",
+                              QUrl(QStringLiteral("inmemory:/ChartSvgExportHarness.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            std::unique_ptr<QObject> harness(component.create());
+            QVERIFY2(harness != nullptr, qPrintable(component.errorString()));
+            QQuickWindow window;
+            window.setGeometry(0, 0, 560, 420);
+            qobject_cast<QQuickItem*>(harness.get())->setParentItem(window.contentItem());
+            window.show();
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            auto* chart = harness->findChild<QObject*>(QStringLiteral("chart"));
+            auto* snapshot =
+                harness->findChild<QQuickItem*>(QStringLiteral("analyticsChartSnapshot"));
+            auto* pngButton =
+                harness->findChild<QQuickItem*>(QStringLiteral("analyticsChartExportPng"));
+            auto* svgButton =
+                harness->findChild<QQuickItem*>(QStringLiteral("analyticsChartExportSvg"));
+            QVERIFY(chart != nullptr && snapshot != nullptr && pngButton != nullptr &&
+                    svgButton != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(chart->property("hasData").toBool(), 1000);
+            QVERIFY(pngButton->isEnabled() && svgButton->isEnabled());
+            const auto screenColor = snapshot->property("color").value<QColor>();
+            QSignalSpy exportSpy(chart, SIGNAL(exportFinished(bool)));
+
+            const QTemporaryDir directory;
+            QVERIFY(directory.isValid());
+            const auto path = directory.filePath(QStringLiteral("chart.svg"));
+            QVERIFY(QMetaObject::invokeMethod(harness.get(), "exportLightSvg",
+                                              Q_ARG(QVariant, QUrl::fromLocalFile(path))));
+            // One export at a time: both triggers stay off until this one ends.
+            QVERIFY(!pngButton->isEnabled() && !svgButton->isEnabled());
+            QTRY_COMPARE_WITH_TIMEOUT(exportSpy.count(), 1, 3000);
+            QVERIFY2(exportSpy.front().at(0).toBool(), qPrintable(path));
+            QVERIFY(pngButton->isEnabled() && svgButton->isEnabled());
+
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            QXmlStreamReader xml(&file);
+            QSize declared;
+            QByteArray href;
+            while (!xml.atEnd()) {
+                xml.readNext();
+                if (!xml.isStartElement()) {
+                    continue;
+                }
+                const auto attributes = xml.attributes();
+                if (xml.name() == u"svg") {
+                    declared = QSize(attributes.value(u"width").toInt(),
+                                     attributes.value(u"height").toInt());
+                } else if (xml.name() == u"image") {
+                    href = attributes.value(u"http://www.w3.org/1999/xlink", u"href").toLatin1();
+                }
+            }
+            QVERIFY2(!xml.hasError(), qPrintable(xml.errorString()));
+            // Shown at the card size, with twice the pixels inside.
+            QCOMPARE(declared, snapshot->size().toSize());
+            const QByteArray prefix("data:image/png;base64,");
+            QVERIFY(href.startsWith(prefix));
+            const auto image =
+                QImage::fromData(QByteArray::fromBase64(href.mid(prefix.size())), "PNG");
+            QCOMPARE(image.size(), (snapshot->size() * 2).toSize());
+            // Top right: the title starts at the left, so this corner is always background.
+            QCOMPARE(image.pixelColor(image.width() - 3, 2), QColor(QStringLiteral("#efeeec")));
             QCOMPARE(snapshot->property("color").value<QColor>(), screenColor);
         }
 
