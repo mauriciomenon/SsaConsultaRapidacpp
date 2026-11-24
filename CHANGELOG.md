@@ -11,6 +11,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   legivel em qualquer tema; a tela nao muda de cor durante a exportacao. O SVG da analise continua
   sendo uma imagem embutida, agora com o dobro de pixels, nitida ao ampliar.
 
+### Corrigido
+
+- Executavel portatil do Windows: ao fechar o programa nao sobra mais uma pasta vazia
+  `nsXXXX.tmp\app` na pasta temporaria do usuario a cada abertura.
+
 ## 0.9.103 - 2026-11-23 (tag `v0.9.103`; notas em `docs/release-notes-v0.9.103.md`)
 
 ### Corrigido
