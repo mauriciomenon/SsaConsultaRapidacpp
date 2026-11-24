@@ -401,12 +401,15 @@ TEST_CASE("P1 observations keep the entry time of their own report row",
     auto set = reportRow("ee", "202610534", "SEE", "29/07/2026 08:03:45");
     set.merge(reportRow("ff", "202610535", "SEE", "sem data"));
     set.merge(reportRow("gg", "202610536", "", "29/07/2026 08:03:45"));
+    // The date shape with a letter where a digit goes: NULL, as in the Python app.
+    set.merge(reportRow("hh", "202610537", "SEE", "2a/07/2026 08:03:45"));
 
     ssa::infra::sqlite::persistSsaSourceValues(db.handle(), set, {}, nullptr);
 
     REQUIRE(observations(db.handle()) ==
             std::vector<std::string>{"202610534|2026-08-03 09:30:00|SEE|2026-07-29 08:03:45",
-                                     "202610535|2026-08-03 09:30:00|SEE|NULL"});
+                                     "202610535|2026-08-03 09:30:00|SEE|NULL",
+                                     "202610537|2026-08-03 09:30:00|SEE|NULL"});
 }
 
 // D1: the full rescan rereads the workbooks; a row seen again fills the missing entry time,

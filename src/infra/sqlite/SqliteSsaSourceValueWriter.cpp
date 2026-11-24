@@ -73,9 +73,13 @@ WHERE excluded.entered_at IS NOT NULL AND (entered_at IS NULL OR excluded.entere
         // empty, stored as NULL, when the cell does not have that shape.
         std::string entryTime(const std::string& desde) {
             auto key = domain::timelineSortKey(desde);
-            if (!key.empty()) {
-                key[10] = ' ';
+            // Same rule as the Python app: every date and time position must hold a digit.
+            for (const auto position : {0, 1, 2, 3, 5, 6, 8, 9, 11, 12, 14, 15, 17, 18}) {
+                if (key.empty() || key[position] < '0' || key[position] > '9') {
+                    return {};
+                }
             }
+            key[10] = ' ';
             return key;
         }
 

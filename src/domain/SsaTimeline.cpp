@@ -33,8 +33,9 @@ namespace ssa::domain {
         // P1, owner decision D2a (2026-11-24): the states whose report "Desde" the audit showed
         // to be the entry into the state (docs/audits/2026-11-23-hora-exata-de-entrada-na-
         // situacao.md). STE, SCA and AAT stay on the snapshot until the open survey ends.
-        constexpr std::array<std::string_view, 6> kEntryByReport{"SEE", "SPG", "APG",
-                                                                 "SAD", "SAS", "APL"};
+        // Survey of 2026-11-24 (owner approved): APG ("Desde" repeats the emission in every row of
+        // "Pendentes de Programar") and SAD (the clock of the approval phase, started in SAS) out.
+        constexpr std::array<std::string_view, 4> kEntryByReport{"SEE", "SPG", "SAS", "APL"};
 
         bool entersByReport(const std::string& situacao) {
             return std::ranges::any_of(kEntryByReport, [&situacao](const std::string_view code) {
