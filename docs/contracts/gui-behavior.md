@@ -16,6 +16,8 @@
   reload the SQL page.
 - Header click sorts by that column and cycles ascending, descending, then no explicit sort.
 - Sorting by column `numero_ssa` applies status-last ordering before SSA ordering by design.
+  Owner 2026-11-24: status-last moves the closed statuses `SCA`, `SCC`, `SES` and `STE` to the
+  end, as the Python GUI does since 2026-10-23; before, only `STE` moved.
 - Header right-click exposes column filter focus, hide-current-column, and column selector actions.
 - The column selector is parented to `Overlay.overlay`, right-aligned to the
   actual menu item that opened it, and clamped on both axes. Position and size

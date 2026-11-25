@@ -617,10 +617,11 @@ TEST_CASE_METHOD(SqliteRepositoryFixture,
     ssa::domain::SsaPageRequest request;
     request.pageSize = 10;
 
-    SECTION("sorting puts STE last only behind the SSA number") {
-        REQUIRE(numbers(request) == Values{"202500003", "202500001", "202500000", "202500002"});
+    // Owner 2026-11-24: the closed SSAs (STE, SES, SCA, SCC) go last, as in the Python GUI.
+    SECTION("sorting puts the closed SSAs last only behind the SSA number") {
+        REQUIRE(numbers(request) == Values{"202500003", "202500002", "202500001", "202500000"});
         request.sort = {.columnKey = "numero_ssa", .ascending = true, .statusLast = true};
-        REQUIRE(numbers(request) == Values{"202500000", "202500001", "202500003", "202500002"});
+        REQUIRE(numbers(request) == Values{"202500003", "202500000", "202500001", "202500002"});
         request.sort = {.columnKey = "situacao", .ascending = true, .statusLast = false};
         REQUIRE(numbers(request) == Values{"202500003", "202500000", "202500001", "202500002"});
         request.sort.ascending = false;

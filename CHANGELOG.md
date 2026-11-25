@@ -13,6 +13,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Alterado
 
+- Ordem padrao da lista (por numero da SSA): as encerradas SCA, SCC, SES e STE vao todas para o
+  fim, como no app Python; antes so a STE ia. No banco real, as 6.213 SSAs abertas passam a ocupar
+  sozinhas o topo da lista (antes 1.387 encerradas apareciam no meio delas). O indice da ordem e
+  refeito uma vez na primeira importacao depois da atualizacao (cerca de 0,3 s); ate la a lista
+  fica mais lenta ao trocar de pagina (cerca de 0,2 a 0,3 s).
 - Linha do tempo e transicoes da SSA: quando o relatorio diario traz "Tempo Total / Desde" e esse
   horario e coerente (depois da ultima vez em que a SSA foi vista no estado anterior e nao depois
   da primeira planilha do novo estado), a entrada na situacao usa esse horario em vez da data da
