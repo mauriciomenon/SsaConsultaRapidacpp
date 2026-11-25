@@ -58,6 +58,13 @@ SQLite compara a tabela contra essa lista completa. O mapper de planilhas usa
 - `qtd_derivadas` e derivada e nao faz parte da escrita do snapshot importado.
 - Uma recriacao deve ocorrer em caminho novo ou depois de renomear o banco
   anterior. O banco anterior permanece disponivel para validacao e rollback.
+- Indice da ordem padrao (dono, 2026-11-24): `idx_ssa_table_status_last_numero_ssa_desc`
+  (`schema.sql:172`) usa o mesmo texto da consulta da lista (`query::statusLastSortExpression`):
+  encerradas `SCA`, `SCC`, `SES` e `STE` no fim; antes so `STE`. Quando o texto guardado difere,
+  a importacao refaz o indice (`ensureExactIndex`; 0,27 s no banco real). Sem ele, cada pagina da
+  lista leva 160 a 300 ms em vez de menos de 1 ms. O texto e DDL comum com o Python
+  (`config/schema.sql` e `armazenamento/ssa_table_parity.py`); o teste `DataSetupBootstrap: the
+  shared schema text builds the index the list order uses` confere o lado C++.
 
 ## Valores de origem
 

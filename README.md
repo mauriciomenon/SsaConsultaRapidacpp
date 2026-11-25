@@ -11,6 +11,8 @@ instalacao dentro do programa).
 
 - Barra de busca geral no topo, tabela de SSAs no centro, detalhes da SSA selecionada ao lado e
   filtros na parte de baixo.
+- A lista abre pelo numero da SSA, da mais nova para a mais antiga, com as encerradas (SCA, SCC,
+  SES e STE) no fim, como no app Python.
 - Duplo clique numa SSA abre a janela de detalhes, com o diagrama das SSAs derivadas e a linha
   do tempo da SSA.
 - A janela de detalhes tem as abas Detalhes, Linha do tempo e Transicoes (cada mudanca de
