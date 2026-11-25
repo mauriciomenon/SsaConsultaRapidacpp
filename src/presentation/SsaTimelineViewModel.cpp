@@ -103,8 +103,25 @@ namespace ssa::presentation {
 
         // P1: where a situation time came from (owner, 2026-11-24).
         QString timeSource(const bool fromReport) {
-            return fromReport ? QStringLiteral("hora do relatorio")
-                              : QStringLiteral("primeira planilha");
+            return fromReport ? QStringLiteral("hora do relatorio") : QString{};
+        }
+
+        // Owner 2026-11-25: a time not from the report is shown as what is known, the span between
+        // the previous state's last snapshot and the first one in this state.
+        QString situationWhen(const std::string& when, const bool fromReport,
+                              const std::string& notBefore) {
+            if (fromReport) {
+                return displayTime(when);
+            }
+            return notBefore.empty() ? QStringLiteral("ate %1").arg(displayTime(when))
+                                     : QStringLiteral("entre %1 e %2")
+                                           .arg(displayTime(notBefore), displayTime(when));
+        }
+
+        // "~" marks a time measured from or to a snapshot instead of the report's entry time.
+        QString approximateElapsed(const long long seconds, const bool approximate) {
+            const auto text = elapsedText(seconds);
+            return approximate && !text.isEmpty() ? QStringLiteral("~") + text : text;
         }
 
         QVariantList transitionRows(const std::vector<domain::SsaTimelineEntry>& timeline) {
@@ -113,15 +130,34 @@ namespace ssa::presentation {
                 rows.push_back(QVariantMap{
                     {QStringLiteral("fromCode"), QString::fromStdString(transition.fromSituacao)},
                     {QStringLiteral("fromName"), statusName(transition.fromSituacao)},
-                    {QStringLiteral("fromWhen"), displayTime(transition.fromSeen)},
+                    {QStringLiteral("fromWhen"),
+                     situationWhen(transition.fromSeen, transition.fromReport,
+                                   transition.fromNotBefore)},
                     {QStringLiteral("fromSource"), timeSource(transition.fromReport)},
                     {QStringLiteral("toCode"), QString::fromStdString(transition.toSituacao)},
                     {QStringLiteral("toName"), statusName(transition.toSituacao)},
-                    {QStringLiteral("toWhen"), displayTime(transition.toSeen)},
+                    {QStringLiteral("toWhen"),
+                     situationWhen(transition.toSeen, transition.toReport, transition.toNotBefore)},
                     {QStringLiteral("toSource"), timeSource(transition.toReport)},
-                    {QStringLiteral("elapsed"), elapsedText(transition.seconds)}});
+                    {QStringLiteral("elapsed"),
+                     approximateElapsed(transition.seconds,
+                                        !transition.fromReport || !transition.toReport)}});
             }
             return rows;
+        }
+
+        // Owner 2026-11-25: how long the SSA stayed in a situation; the latest one counts up to
+        // its last snapshot, not up to now.
+        QString stayText(const domain::SsaTimelineEntry& band,
+                         const domain::SsaTimelineEntry* next) {
+            const auto stayed = approximateElapsed(
+                band.stayedSeconds, !band.whenFromReport || (next && !next->whenFromReport));
+            if (stayed.isEmpty()) {
+                return {};
+            }
+            return next ? QStringLiteral("Tempo nesta situacao: %1").arg(stayed)
+                        : QStringLiteral("Tempo nesta situacao: %1 ate a ultima planilha (%2)")
+                              .arg(stayed, displayTime(band.lastSeen));
         }
 
     } // namespace
@@ -221,13 +257,17 @@ namespace ssa::presentation {
     QVariantList
     SsaTimelineViewModel::displayRows(const std::vector<domain::SsaTimelineEntry>& timeline) {
         QVariantList rows;
+        // Walking newest first, the situation seen last is the next one in time.
+        const domain::SsaTimelineEntry* nextSituation = nullptr;
         // Owner 2026-11-12: newest first, so a small window shows the current state on top.
         for (const auto& entry : std::views::reverse(timeline)) {
             const bool situation = entry.kind == domain::SsaTimelineEntry::Kind::Situation;
             QVariantMap row;
             row.insert(QStringLiteral("kind"),
                        situation ? QStringLiteral("situacao") : QStringLiteral("evento"));
-            row.insert(QStringLiteral("when"), displayTime(entry.when));
+            row.insert(QStringLiteral("when"),
+                       situation ? situationWhen(entry.when, entry.whenFromReport, entry.notBefore)
+                                 : displayTime(entry.when));
             row.insert(QStringLiteral("whenSource"),
                        situation ? timeSource(entry.whenFromReport) : QString{});
             row.insert(
@@ -235,7 +275,11 @@ namespace ssa::presentation {
                 situation
                     ? QStringLiteral("Situacao %1").arg(QString::fromStdString(entry.situacao))
                     : QString::fromStdString(entry.label).remove(u'#'));
-            row.insert(QStringLiteral("detail"), situation ? QString{} : eventDetail(entry));
+            row.insert(QStringLiteral("detail"),
+                       situation ? stayText(entry, nextSituation) : eventDetail(entry));
+            if (situation) {
+                nextSituation = &entry;
+            }
             row.insert(QStringLiteral("state"), situation ? QString{} : eventState(entry));
             row.insert(QStringLiteral("version"),
                        entry.versionCount > 1
@@ -276,7 +320,8 @@ namespace ssa::presentation {
                                   "font-size=\"12\" fill=\"#bfb3a5\">%3</text>\n")
                        .arg(x + 10)
                        .arg(y + 41)
-                       .arg((when + QStringLiteral(" - ") + source).toHtmlEscaped());
+                       .arg((source.isEmpty() ? when : when + QStringLiteral(" - ") + source)
+                                .toHtmlEscaped());
         };
         int y = 10;
         for (const auto& value : transitions_) {

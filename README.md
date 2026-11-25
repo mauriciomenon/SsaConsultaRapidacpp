@@ -18,7 +18,9 @@ instalacao dentro do programa).
 - A janela de detalhes tem as abas Detalhes, Linha do tempo e Transicoes (cada mudanca de
   situacao da SSA num diagrama, com Copiar e PNG). A entrada numa situacao usa a hora do
   relatorio ("Tempo Total / Desde") quando ela e coerente, senao a data da primeira planilha;
-  cada hora diz de onde veio.
+  cada hora diz de onde veio. Sem a hora do relatorio, a tela mostra o intervalo que as planilhas
+  provam ("entre 16/11/2026 14:28 e 16/11/2026 17:11", ou "ate ..." na primeira situacao) e o
+  tempo aproximado com "~"; cada situacao da linha do tempo diz quanto tempo a SSA ficou nela.
 - Exportar (PNG, SVG, CSV, filtros) sugere em Documentos um nome com data e hora, para nao
   sobrescrever uma exportacao anterior.
 - Clique no numero da SSA abre a SSA no SAM; clique em "derivada de" vai para a SSA de origem;

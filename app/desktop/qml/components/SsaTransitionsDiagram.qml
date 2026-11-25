@@ -36,7 +36,7 @@ Item {
         required property string code
         required property string name
         required property string when
-        // P1: "hora do relatorio" or "primeira planilha".
+        // P1: "hora do relatorio", or empty when `when` is the span between two snapshots.
         property string source
         Layout.fillWidth: true
         Layout.preferredHeight: 52

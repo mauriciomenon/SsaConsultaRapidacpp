@@ -29,6 +29,12 @@ namespace ssa::domain {
         std::string when; // ISO sort key: band start, or the event's own start
         // P1: the band start came from the report's "Desde" instead of its first snapshot.
         bool whenFromReport = false;
+        // Owner 2026-11-25: a band seen first in a snapshot began after this instant, the last
+        // snapshot of the previous state; empty for the first band of the SSA.
+        std::string notBefore;
+        // Band start to the next band's start, or to its own last snapshot for the latest band;
+        // -1 for events and unreadable times.
+        long long stayedSeconds = -1;
         std::string situacao;
         std::string recordType;
         long long recordOrder = 0;
@@ -54,12 +60,15 @@ namespace ssa::domain {
 
     // One change of situation: from a band to the next one, each at its start (the band's when:
     // the report's "Desde" when P1 accepted it, else the first snapshot that showed it). seconds
-    // is the time between those starts (-1 when a time is unreadable).
+    // is the time between those starts (-1 when a time is unreadable). The notBefore of each side
+    // is the one of its band.
     struct SsaSituationTransition {
         std::string fromSituacao;
         std::string fromSeen;
+        std::string fromNotBefore;
         std::string toSituacao;
         std::string toSeen;
+        std::string toNotBefore;
         long long seconds = -1;
         bool fromReport = false;
         bool toReport = false;

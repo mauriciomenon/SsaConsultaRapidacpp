@@ -46,18 +46,26 @@ namespace ssa::domain {
         // The report's "Desde" starts a band only when it falls after the last snapshot of the
         // previous state and not after the band's first snapshot; the first band of an SSA has
         // nothing to check against and keeps its snapshot (owner decision D4a, 2026-11-24).
-        std::string reportStart(const SsaTimelineEntry& previous,
-                                const SsaSituationObservation& first) {
-            if (!entersByReport(first.situacao)) {
-                return {};
+        // Owner 2026-11-25: any snapshot of the band may carry it (the first one is often a
+        // general report without the column); the earliest plausible one wins.
+        void takeReportStart(SsaTimelineEntry& band, const SsaSituationObservation& row) {
+            if (band.whenFromReport || band.notBefore.empty() || !entersByReport(band.situacao)) {
+                return;
             }
-            auto since = timelineSortKey(first.enteredAt);
+            auto since = timelineSortKey(row.enteredAt);
             const auto sinceSeconds = keySeconds(since);
-            const auto after = keySeconds(previous.lastSeen);
-            const auto upTo = keySeconds(first.observedAt);
-            const bool plausible =
-                sinceSeconds && after && upTo && *after < *sinceSeconds && *sinceSeconds <= *upTo;
-            return plausible ? since : std::string{};
+            const auto after = keySeconds(band.notBefore);
+            const auto upTo = keySeconds(band.firstSeen);
+            if (sinceSeconds && after && upTo && *after < *sinceSeconds && *sinceSeconds <= *upTo) {
+                band.when = std::move(since);
+                band.whenFromReport = true;
+            }
+        }
+
+        long long secondsBetween(const std::string& from, const std::string& to) {
+            const auto start = keySeconds(from);
+            const auto end = keySeconds(to);
+            return start && end ? *end - *start : -1;
         }
 
         // The state of an event: its fields without the running times and without the label
@@ -98,21 +106,23 @@ namespace ssa::domain {
                 if (!bands.empty() && std::ranges::equal(bands.back().situacao, row.situacao, {},
                                                          ascii::toUpper, ascii::toUpper)) {
                     bands.back().lastSeen = row.observedAt;
+                    takeReportStart(bands.back(), row);
                     continue;
                 }
                 SsaTimelineEntry band;
                 band.kind = SsaTimelineEntry::Kind::Situation;
                 band.when = row.observedAt;
-                if (!bands.empty()) {
-                    if (auto since = reportStart(bands.back(), row); !since.empty()) {
-                        band.when = std::move(since);
-                        band.whenFromReport = true;
-                    }
-                }
+                band.notBefore = bands.empty() ? std::string{} : bands.back().lastSeen;
                 band.situacao = row.situacao;
                 band.firstSeen = row.observedAt;
                 band.lastSeen = row.observedAt;
+                takeReportStart(band, row);
                 bands.push_back(std::move(band));
+            }
+            for (std::size_t index = 0; index < bands.size(); ++index) {
+                const bool latest = index + 1 == bands.size();
+                bands[index].stayedSeconds = secondsBetween(
+                    bands[index].when, latest ? bands[index].lastSeen : bands[index + 1].when);
             }
             return bands;
         }
@@ -216,13 +226,13 @@ namespace ssa::domain {
                 continue;
             }
             if (previous != nullptr) {
-                const auto from = keySeconds(previous->when);
-                const auto to = keySeconds(entry.when);
                 transitions.push_back({.fromSituacao = previous->situacao,
                                        .fromSeen = previous->when,
+                                       .fromNotBefore = previous->notBefore,
                                        .toSituacao = entry.situacao,
                                        .toSeen = entry.when,
-                                       .seconds = from && to ? *to - *from : -1,
+                                       .toNotBefore = entry.notBefore,
+                                       .seconds = previous->stayedSeconds,
                                        .fromReport = previous->whenFromReport,
                                        .toReport = entry.whenFromReport});
             }
