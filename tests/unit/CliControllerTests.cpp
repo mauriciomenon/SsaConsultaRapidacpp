@@ -13,6 +13,7 @@
 
 #include <fstream>
 #include <iostream>
+#include <regex>
 #include <sstream>
 
 namespace {
@@ -162,6 +163,40 @@ TEST_CASE("cli treats rescan as full rescan compatibility alias") {
     REQUIRE(exitCode == 0);
     REQUIRE(importPort->called);
     REQUIRE(importPort->lastRequest.mode == ssa::ports::RescanMode::Full);
+}
+
+// Owner 2026-11-24: a full rescan runs for an hour; stderr names the workbook in progress.
+TEST_CASE("cli rescan prints the workbook in progress and the other stages on stderr") {
+    auto importPort = std::make_shared<CapturingImportPort>();
+    auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(importPort);
+    const auto controller = controllerWithWorkflow(workflows);
+    const auto databasePath = existingDatabaseArgument();
+    StderrCapture stderrCapture;
+
+    REQUIRE(controller.run({"ssa", "--incremental-rescan", "--db", databasePath.c_str(),
+                            "--docs-dir", "."}) == 0);
+    REQUIRE(importPort->lastRequest.progress);
+    using ssa::ports::WorkflowProgressLevel;
+    using ssa::ports::WorkflowProgressStage;
+    importPort->lastRequest.progress({.stage = WorkflowProgressStage::ProcessingFile,
+                                      .currentFile = 3,
+                                      .totalFiles = 2247,
+                                      .fileName = "SSAs Executadas_23-11-2026_1049AM.xlsx",
+                                      .status = "Arquivo 3/2247"});
+    importPort->lastRequest.progress({.stage = WorkflowProgressStage::ProcessingFile,
+                                      .level = WorkflowProgressLevel::Warning,
+                                      .status = "Setor novo fora do cadastro SAM: XYZ1"});
+    importPort->lastRequest.progress(
+        {.stage = WorkflowProgressStage::Committing, .status = "Gravando no banco"});
+    // The summary is the workflow result, printed once by the CLI; the stage does not repeat it.
+    importPort->lastRequest.progress(
+        {.stage = WorkflowProgressStage::Completed, .status = "import_xlsx_to_sqlite files=3"});
+
+    const std::regex expected{"\\d\\d:\\d\\d:\\d\\d planilha 3 de 2247: SSAs "
+                              "Executadas_23-11-2026_1049AM\\.xlsx\n"
+                              "\\d\\d:\\d\\d:\\d\\d aviso: Setor novo fora do cadastro SAM: XYZ1\n"
+                              "\\d\\d:\\d\\d:\\d\\d Gravando no banco\n$"};
+    CHECK(std::regex_search(stderrCapture.text(), expected));
 }
 
 TEST_CASE("cli rejects invalid import execution parameters before the workflow") {
