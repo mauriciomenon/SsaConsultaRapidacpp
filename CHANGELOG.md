@@ -10,6 +10,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   analise) oferecem fundo claro ou escuro e gravam no dobro da resolucao da tela, com texto
   legivel em qualquer tema; a tela nao muda de cor durante a exportacao. O SVG da analise continua
   sendo uma imagem embutida, agora com o dobro de pixels, nitida ao ampliar.
+- CLI: `--rescan`, `--force-rescan` e `--incremental-rescan` mostram no stderr a planilha em
+  andamento (`HH:MM:SS planilha N de M: arquivo`), os avisos e as demais etapas, como a barra de
+  progresso do app; antes a releitura completa (cerca de 1h40 no banco real) ficava muda ate o fim.
 
 ### Alterado
 
