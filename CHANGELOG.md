@@ -25,6 +25,13 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   veio ("hora do relatorio" ou "primeira planilha"), tambem no PNG e no SVG, e o tempo entre as
   situacoes usa os horarios mostrados. Dados antigos passam a ter o horario depois de reprocessar
   todas as planilhas.
+- Linha do tempo e transicoes: o rotulo "primeira planilha" sai. Sem a hora do relatorio, a tela
+  mostra o intervalo em que a mudanca aconteceu ("entre 16/11/2026 14:28 e 16/11/2026 17:11":
+  ultima planilha na situacao anterior e primeira nesta; "ate ..." na primeira situacao da SSA), e
+  o tempo entre situacoes ganha "~" quando e aproximado. A hora do relatorio tambem e aceita quando
+  vem numa planilha posterior da mesma situacao (no banco real de 2026-11-24, de 5.004 para 7.768
+  situacoes com a hora exata). Cada situacao da linha do tempo mostra quanto tempo a SSA ficou nela; a atual conta ate
+  a ultima planilha.
 - Banco de dados menor: os valores de cada planilha como chegaram (antes `ssa_source_values` e
   `ssa_source_files` dentro de `ssas.db`) passam para `ssas.import.db`, com os mesmos dados e a
   procedencia guardada por numero. A primeira importacao depois da atualizacao faz a mudanca uma

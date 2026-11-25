@@ -338,6 +338,14 @@ grava NULL. O valor original continua intocado em `import_db.source_values`.
   filtrar tambem pela familia do relatorio e tratar as esperas (AAT, AMP...).
 - Gravacao, alinhada com o Python em 2026-11-24: `entered_at` so com digito em todas as posicoes
   de data e hora; senao NULL.
+- Atualizado 2026-11-25 (dono): (1) o `entered_at` pode vir de qualquer observacao da faixa, nao
+  so da primeira (a primeira planilha numa situacao costuma ser relatorio geral, sem a coluna); vale
+  o primeiro, em ordem de `observed_at`, que passa na trava (c), que nao muda. (2) Hora sem
+  `entered_at` aceito: a tela mostra o que se sabe, "entre <ultima observacao da situacao anterior>
+  e <primeira observacao desta>", ou "ate <primeira observacao>" na primeira faixa; o rotulo
+  "primeira planilha" sai. O tempo decorrido ganha "~" quando um dos lados e hora de planilha.
+  (3) Cada situacao da linha do tempo mostra quanto tempo a SSA ficou nela: ate a entrada na
+  seguinte, ou ate a ultima observacao para a situacao atual (nao ate a hora do computador).
 
 ## API de referencia
 

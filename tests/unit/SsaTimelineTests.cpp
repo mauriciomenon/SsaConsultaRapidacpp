@@ -225,6 +225,56 @@ TEST_CASE("P1 a return to an earlier state takes the entry time of its own first
     CHECK(timeline[2].lastSeen == "2026-07-21T09:00:00");
 }
 
+// Owner 2026-11-25: the first snapshot of a state is often a general report without "Desde".
+TEST_CASE("P1 a band takes the report entry time from a later snapshot of the same state") {
+    // SSA 202615340: SPG first seen on 02/11 11:50 without "Desde", the 04/11 report has it.
+    const auto timeline =
+        ssa::domain::buildSsaTimeline({{"2026-11-02 11:06:00", "APG", ""},
+                                       {"2026-11-02 11:50:00", "SPG", ""},
+                                       {"2026-11-03 11:12:00", "SPG", ""},
+                                       {"2026-11-04 09:17:00", "SPG", "2026-11-02 11:49:43"},
+                                       {"2026-11-18 08:54:00", "SPG", "2026-11-10 10:00:00"}},
+                                      {});
+
+    REQUIRE(timeline.size() == 2);
+    CHECK(timeline[1].when == "2026-11-02T11:49:43");
+    CHECK(timeline[1].whenFromReport);
+    CHECK(timeline[1].firstSeen == "2026-11-02T11:50:00");
+    CHECK(timeline[1].lastSeen == "2026-11-18T08:54:00");
+
+    // A later "Desde" outside the span between the two states changes nothing.
+    const auto outside =
+        ssa::domain::buildSsaTimeline({{"2026-11-02 11:06:00", "APG", ""},
+                                       {"2026-11-02 11:50:00", "SPG", ""},
+                                       {"2026-11-04 09:17:00", "SPG", "2026-11-01 10:00:00"}},
+                                      {});
+    REQUIRE(outside.size() == 2);
+    CHECK(outside[1].when == "2026-11-02T11:50:00");
+    CHECK_FALSE(outside[1].whenFromReport);
+}
+
+TEST_CASE("timeline bands keep the previous state's last snapshot and how long they lasted") {
+    const auto timeline =
+        ssa::domain::buildSsaTimeline({{"2026-07-27 09:00:00", "SPG", ""},
+                                       {"2026-07-28 09:00:00", "SPG", ""},
+                                       {"2026-07-29 09:40:00", "SEE", ""},
+                                       {"2026-07-30 10:00:00", "SEE", ""}},
+                                      {{"parciais", 1, "Parcial #1", {}, "2026-07-29T12:00:00"}});
+
+    REQUIRE(timeline.size() == 3);
+    CHECK(timeline[0].notBefore.empty()); // the first band has no earlier state
+    CHECK(timeline[0].stayedSeconds == 2 * 86400 + 40 * 60);
+    CHECK(timeline[1].notBefore == "2026-07-28T09:00:00");
+    CHECK(timeline[1].stayedSeconds == 86400 + 20 * 60); // the latest band up to its last snapshot
+    CHECK(timeline[2].kind == SsaTimelineEntry::Kind::Event);
+    CHECK(timeline[2].stayedSeconds == -1);
+    const auto transitions = ssa::domain::situationTransitions(timeline);
+    REQUIRE(transitions.size() == 1);
+    CHECK(transitions[0].fromNotBefore.empty());
+    CHECK(transitions[0].toNotBefore == "2026-07-28T09:00:00");
+    CHECK(transitions[0].seconds == timeline[0].stayedSeconds);
+}
+
 TEST_CASE("P1 two states seen at the same instant keep one order whatever the input order") {
     const std::vector<SsaSituationObservation> rows{{"2026-07-27 09:00:00", "SPG", ""},
                                                     {"2026-07-28 09:00:00", "SEE", ""},
