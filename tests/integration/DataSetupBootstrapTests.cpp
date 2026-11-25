@@ -6,9 +6,11 @@
 #include "platform/AppPaths.h"
 #include "platform/ExclusiveFilePublisher.h"
 #include "qt/FilesystemPath.h"
+#include "query/SqlQueryText.h"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <QFile>
 #include <QTemporaryDir>
 
 #include <chrono>
@@ -121,6 +123,17 @@ TEST_CASE("DataSetupBootstrap: SqliteSsaImportWriter creates an idempotent empty
     REQUIRE(ddl.find("id INTEGER PRIMARY KEY AUTOINCREMENT,") != std::string::npos);
     REQUIRE(ddl.ends_with(", \"data_arquivo_origem\" TEXT)"));
     REQUIRE(ddl.find('\r') == std::string::npos);
+}
+
+TEST_CASE("DataSetupBootstrap: the shared schema text builds the index the list order uses") {
+    // If they differ, every new database drops and rebuilds the index and its stored DDL
+    // stops matching the Python app's.
+    QFile schema(QStringLiteral(":/sql/schema.sql"));
+    REQUIRE(schema.open(QIODevice::ReadOnly));
+    const auto text = schema.readAll().toStdString();
+    const auto columns =
+        "(" + ssa::query::statusLastSortExpression() + " ASC, \"numero_ssa\" DESC);";
+    REQUIRE(text.find(columns) != std::string::npos);
 }
 
 TEST_CASE("DataSetupPort creates the canonical tree and a valid empty database") {

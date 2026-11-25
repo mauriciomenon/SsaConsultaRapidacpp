@@ -84,7 +84,6 @@ namespace ssa::domain {
         [[nodiscard]] static std::string_view executionWeekColumnKey();
         [[nodiscard]] static std::span<const std::string_view> reprogrammingColumnKeys();
         [[nodiscard]] static std::string_view primaryReprogrammingColumnKey();
-        [[nodiscard]] static std::string_view statusLastSortCode();
         [[nodiscard]] static bool isQuickSectorFilterColumn(std::string_view key);
         [[nodiscard]] static bool isStatusExclusionFilterColumn(std::string_view key);
         [[nodiscard]] static bool isReprogrammingColumn(std::string_view key);
