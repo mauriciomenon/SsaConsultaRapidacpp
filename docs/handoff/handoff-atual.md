@@ -1,5 +1,15 @@
 # Handoff (atualizado 2026-11-14 tarde), branch `dev` (criada da master 54fd883 com autorizacao do dono)
 
+## ESTADO 2026-11-25 manha (acrescentado; a secao de 2026-11-24 abaixo fica como registro)
+- Push feito em 2026-11-24 23h: `dev` = `480e368` no GitHub e no GitLab (14 commits; autoria, gitleaks
+  e dados pessoais conferidos antes). Este registro e um commit de docs depois dele.
+- Pacote Windows de `d2a53c1` (0.9.103, sem tag): suite Release 459/459; aberto numa copia do banco real
+  (103.897 SSAs, abertas no topo, 7,8 s com `ssas.analytics.db` presente).
+- Primeiro passo da proxima sessao: o dono diz que a linha do tempo e as transicoes "estao na mesma".
+  Conferir no exe novo a SSA 202616287 (SPG): no banco, primeira planilha 17/11 11:36 e hora do
+  relatorio 16/11 17:31:04. A tela deve mostrar a entrada em SPG as 16/11 17:31 com a origem "hora do
+  relatorio"; se mostrar a primeira planilha, e defeito de leitura ou exibicao.
+
 ## ESTADO 2026-11-24 noite (acrescentado; o detalhe do dia esta em `.clawness/handoff.md`, fora do Git)
 - `dev` com commits locais sem push; o ultimo de codigo e `d2a53c1` (ordem padrao: SCA, SCC, SES e STE
   no fim, como no Python). Suite completa 459/459 com Qt 6.11.3.
