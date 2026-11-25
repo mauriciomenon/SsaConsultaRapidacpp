@@ -1,5 +1,18 @@
 # Handoff (atualizado 2026-11-14 tarde), branch `dev` (criada da master 54fd883 com autorizacao do dono)
 
+## ESTADO 2026-11-24 noite (acrescentado; o detalhe do dia esta em `.clawness/handoff.md`, fora do Git)
+- `dev` com commits locais sem push; o ultimo de codigo e `d2a53c1` (ordem padrao: SCA, SCC, SES e STE
+  no fim, como no Python). Suite completa 459/459 com Qt 6.11.3.
+- Banco real relido por inteiro em 2026-11-24 (2.247 planilhas, 0 falhas; 599.226 observacoes com a
+  hora de entrada na situacao). Checagem de integridade "ok".
+- Python com o mesmo texto do indice da ordem (`config/schema.sql:172` e
+  `armazenamento/ssa_table_parity.py:17`): commit local `3c98a941` no repo Python, com teste novo de que a
+  ordem do C++ usa o indice; push com o dono.
+- Aprovado e ainda nao feito: Qt 6.12.1 (LTS) com reserva automatica no maior 6.11.x instalado;
+  linha "planilha N de M" no CLI durante a releitura.
+- A decidir pelo dono: modo da busca do Python ("Modo da busca" em Preferencias) no C++; a
+  explicacao esta no handoff de `.clawness`.
+
 ## PROXIMA SESSAO (2026-11-17) - comecar aqui
 - Git: `master` = tag `v0.9.101` = `f3d96f0` + commit de docs seguinte, GitHub e GitLab; `~\gitlab`, `~\git` e WSL
   sincronizados. So existe a branch `master`.
