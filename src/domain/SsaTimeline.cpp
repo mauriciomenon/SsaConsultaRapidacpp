@@ -104,7 +104,7 @@ namespace ssa::domain {
         }
 
         // A wait band without the report time takes the earliest plausible start of a record of
-        // the same wait still open at the band's first snapshot (an "ate" after it).
+        // the same wait still open at the band's first snapshot (no "ate_2", or one after it).
         void takeRecordStarts(std::vector<SsaTimelineEntry>& bands,
                               const std::vector<SsaEventObservation>& events) {
             for (auto& band : bands) {
@@ -114,8 +114,9 @@ namespace ssa::domain {
                 std::string earliest;
                 for (const auto& event : events) {
                     const auto start = event.fields.find("desde");
-                    const auto until = event.fields.find("ate");
-                    // An empty or unreadable "ate" is an open record.
+                    // "ate" is the record deadline (start + 1 to 3 years); the real end is
+                    // "ate_2", null while the record is open (data survey of 2026-11-25).
+                    const auto until = event.fields.find("ate_2");
                     const auto closedAt = until == event.fields.end()
                                               ? std::string{}
                                               : timelineSortKey(until->second);

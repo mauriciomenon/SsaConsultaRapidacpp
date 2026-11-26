@@ -258,16 +258,18 @@ TEST_CASE("P1 a band takes the report entry time from a later snapshot of the sa
 // Owner 2026-11-25: a wait without the report time takes the start of the open record of the
 // same wait already stored as an event (SSA 202616541 of the survey of 2026-11-24).
 TEST_CASE("P1 a wait band starts at its open deviation record when the report gives no time") {
+    // As the report stores them: "ate" is the deadline (start + 3 years) and "ate_2" the real end,
+    // absent (null) while the record is open.
     const auto desvio = [](const std::string& situacao, const std::string& since,
-                           const std::string& until) {
-        return SsaEventObservation{"numero_desvios",
-                                   1,
-                                   "Desvio #1",
-                                   {{"desde", since},
-                                    {"ate", until},
-                                    {"numero_desvios", "Desvio #1"},
-                                    {"situacao_de_desvio", situacao}},
-                                   "2026-11-23T08:42:00"};
+                           const std::string& realEnd) {
+        std::map<std::string, std::string> fields{{"desde", since},
+                                                  {"ate", "20/11/2029 14:46:24"},
+                                                  {"numero_desvios", "Desvio #1"},
+                                                  {"situacao_de_desvio", situacao}};
+        if (!realEnd.empty()) {
+            fields.emplace("ate_2", realEnd);
+        }
+        return SsaEventObservation{"numero_desvios", 1, "Desvio #1", fields, "2026-11-23T08:42:00"};
     };
     const auto start = [](const std::vector<SsaEventObservation>& events) {
         const auto timeline = ssa::domain::buildSsaTimeline({{"2026-11-20 11:43:00", "APL", ""},
@@ -284,18 +286,22 @@ TEST_CASE("P1 a wait band starts at its open deviation record when the report gi
     const std::pair sheet{std::string{"2026-11-23T08:41:00"}, false};
 
     // Two open records of the wait: the earliest plausible start wins.
-    CHECK(start({desvio("(AAT)", "20/11/2026 14:46:24", "20/11/2029 14:46:24"),
+    CHECK(start({desvio("(AAT)", "20/11/2026 14:46:24", ""),
                  desvio("(AAT)", "21/11/2026 09:00:00", "")}) ==
           std::pair{std::string{"2026-11-20T14:46:24"}, true});
-    // Closed before the band's first snapshot: a past wait, not this entry.
+    // Ended (ate_2) before the band's first snapshot while its deadline is years ahead: a past
+    // wait, not this entry.
     CHECK(start({desvio("(AAT)", "20/11/2026 14:46:24", "22/11/2026 10:00:00")}) == sheet);
+    // Ended after the first snapshot: it was open then.
+    CHECK(start({desvio("(AAT)", "20/11/2026 14:46:24", "24/11/2026 10:00:00")}) ==
+          std::pair{std::string{"2026-11-20T14:46:24"}, true});
     // Another wait, or a start outside the span between the two states.
-    CHECK(start({desvio("(AMP)", "20/11/2026 14:46:24", "20/11/2029 14:46:24")}) == sheet);
-    CHECK(start({desvio("(AAT)", "19/11/2026 08:00:00", "19/11/2029 08:00:00")}) == sheet);
+    CHECK(start({desvio("(AMP)", "20/11/2026 14:46:24", "")}) == sheet);
+    CHECK(start({desvio("(AAT)", "19/11/2026 08:00:00", "")}) == sheet);
     // A state that is not a wait never takes a record.
     const auto programmed = ssa::domain::buildSsaTimeline(
         {{"2026-11-20 11:43:00", "APL", ""}, {"2026-11-23 08:41:00", "SPG", ""}},
-        {desvio("(SPG)", "20/11/2026 14:46:24", "20/11/2029 14:46:24")});
+        {desvio("(SPG)", "20/11/2026 14:46:24", "")});
     const auto spg = std::ranges::find_if(programmed, [](const SsaTimelineEntry& entry) {
         return entry.kind == SsaTimelineEntry::Kind::Situation && entry.situacao == "SPG";
     });
