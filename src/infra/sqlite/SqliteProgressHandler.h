@@ -1,3 +1,6 @@
+// SQLite busy and progress handlers bound to a std::stop_token: bounded waits on a locked
+// database and interruption of a running statement when the operation is canceled.
+
 #pragma once
 
 #include <sqlite3.h>

@@ -1,3 +1,5 @@
+// Implementation of the derived-count summary: table, initial fill and trigger SQL.
+
 #include "infra/sqlite/SqliteDerivedCountSummary.h"
 
 #include "domain/SsaTypes.h"

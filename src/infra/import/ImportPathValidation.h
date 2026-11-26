@@ -1,3 +1,6 @@
+// Path checks shared by the import: safe file names, lowercase extension and the reason an
+// input directory is rejected.
+
 #pragma once
 
 #include <filesystem>

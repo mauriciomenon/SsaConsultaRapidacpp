@@ -1,3 +1,7 @@
+// SpreadsheetImportWorkflowPort: the SSA spreadsheet import (selected files, SAM artifacts and
+// rescan of the input folder), from staging and reading to the SQLite write and consolidation.
+// Contract: docs/contracts/ssa-import.md.
+
 #pragma once
 
 #include "infra/import/ImportFileConsolidator.h"

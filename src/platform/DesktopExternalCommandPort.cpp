@@ -1,3 +1,5 @@
+// Implementation of DesktopExternalCommandPort: the dispatch by command kind.
+
 #include "platform/DesktopExternalCommandPort.h"
 
 #include <QCoreApplication>

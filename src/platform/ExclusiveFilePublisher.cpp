@@ -1,3 +1,6 @@
+// Implementation of publishFileExclusively with the no-replace rename of Windows, macOS and
+// Linux.
+
 #include "platform/ExclusiveFilePublisher.h"
 
 #include <cerrno>

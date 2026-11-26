@@ -1,3 +1,6 @@
+// XlsxPackage: an .xlsx file captured in memory and opened as a zip archive, giving its XML
+// entries as text or in chunks; XlsxFormatError marks content that is not a usable workbook.
+
 #pragma once
 
 #include "infra/import/SourceFileCapture.h"

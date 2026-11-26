@@ -1,3 +1,6 @@
+// Implementation of SqliteActivityAnalyticsInitializer: write lock, sidecar attach, outdated
+// schema reset, baseline classification and capture, in one transaction.
+
 #include "infra/sqlite/SqliteActivityAnalyticsInitializer.h"
 
 #include "diagnostics/StartupTrace.h"

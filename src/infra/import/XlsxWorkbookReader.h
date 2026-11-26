@@ -1,3 +1,6 @@
+// XlsxWorkbookReader: reads the worksheets of an .xlsx workbook into SpreadsheetTable values,
+// whole or in row chunks (shared strings, date styles, sheet relationships).
+
 #pragma once
 
 #include "infra/import/SpreadsheetTable.h"

@@ -1,3 +1,6 @@
+// SystemThemeResolver: QObject that exposes the system color scheme as "light" or "dark" and
+// signals when it changes.
+
 #pragma once
 
 #include <QObject>

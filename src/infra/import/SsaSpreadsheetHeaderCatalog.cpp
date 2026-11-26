@@ -1,3 +1,6 @@
+// Implementation of SsaSpreadsheetHeaderCatalog: the known header labels and their
+// normalization.
+
 #include "infra/import/SsaSpreadsheetHeaderCatalog.h"
 
 #include "domain/ColumnCatalog.h"

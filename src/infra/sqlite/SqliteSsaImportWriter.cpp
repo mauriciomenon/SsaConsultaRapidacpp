@@ -1,3 +1,6 @@
+// Implementation of SqliteSsaImportWriter: schema creation and upgrade, the row inserts and
+// updates with their counts, the consolidation journal and the write session transaction.
+
 #include "infra/sqlite/SqliteSsaImportWriter.h"
 
 #include "domain/AsciiText.h"

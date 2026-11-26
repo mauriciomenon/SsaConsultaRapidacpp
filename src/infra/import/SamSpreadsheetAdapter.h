@@ -1,3 +1,6 @@
+// SamSpreadsheetAdapter: checks the sheet of a SAM report artifact against its manifest and
+// converts it to a SpreadsheetTable with the app column names, or gives a rejection reason.
+
 #pragma once
 
 #include "infra/import/SpreadsheetTable.h"

@@ -1,3 +1,6 @@
+// Implementation of SqliteImportRegistry: attach, generation check and the version and
+// sighting writes.
+
 #include "infra/sqlite/SqliteImportRegistry.h"
 
 #include "infra/sqlite/SqliteConnection.h"

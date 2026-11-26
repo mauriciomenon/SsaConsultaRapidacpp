@@ -1,3 +1,5 @@
+// Implementation of SqliteDatabaseValidator: the checks and the user message of each failure.
+
 #include "infra/sqlite/SqliteDatabaseValidator.h"
 
 #include "domain/AsciiText.h"

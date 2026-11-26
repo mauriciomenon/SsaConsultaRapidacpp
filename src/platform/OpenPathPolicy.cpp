@@ -1,3 +1,6 @@
+// Implementation of OpenPathPolicy: canonicalization of the roots and of the path, and the
+// containment check.
+
 #include "platform/OpenPathPolicy.h"
 
 #include <algorithm>

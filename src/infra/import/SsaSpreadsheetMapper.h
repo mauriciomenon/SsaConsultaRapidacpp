@@ -1,3 +1,7 @@
+// SsaSpreadsheetMapper: maps a SpreadsheetTable to an SsaImportBatch (header recognition, row
+// checks, warnings), optionally capturing event records and source values.
+// Contract: docs/contracts/ssa-import.md.
+
 #pragma once
 
 #include "domain/SsaEventRecords.h"

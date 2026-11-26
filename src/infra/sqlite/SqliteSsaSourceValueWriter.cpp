@@ -1,3 +1,6 @@
+// Implementation of the source value writer: file, header and value upserts, the situation
+// days and the migration from the main database.
+
 #include "infra/sqlite/SqliteSsaSourceValueWriter.h"
 
 #include "domain/SsaTimeline.h"

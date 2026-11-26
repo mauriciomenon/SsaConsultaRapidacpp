@@ -1,3 +1,6 @@
+// Cancelable file copy of the import: copyFileAtomically writes a temporary file and publishes
+// it at the destination, returning the snapshot of the source it read.
+
 #pragma once
 
 #include "infra/import/SourceFileCapture.h"

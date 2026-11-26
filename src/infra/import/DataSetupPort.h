@@ -1,3 +1,6 @@
+// DataSetupPort: ports::IDataSetupPort for the initial data setup, which builds the database
+// (empty, from an existing database and/or from spreadsheets) in a private area and publishes it.
+
 #pragma once
 
 #include "ports/IDatabaseSwitchPorts.h"

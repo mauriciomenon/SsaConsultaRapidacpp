@@ -1,3 +1,6 @@
+// Implementation of ImportFileConsolidator: identity-checked, OS-specific moves and removals
+// anchored to the input folder.
+
 #include "infra/import/ImportFileConsolidator.h"
 
 #include "infra/import/CancelableFileCopy.h"

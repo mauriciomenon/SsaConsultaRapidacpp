@@ -1,3 +1,6 @@
+// Implementation of SqliteSsaAnalyticsPort: running the analytics queries and checking every
+// value read before it becomes a domain result.
+
 #include "infra/sqlite/SqliteSsaAnalyticsPort.h"
 
 #include "infra/sqlite/SqliteActivityAnalyticsProjection.h"

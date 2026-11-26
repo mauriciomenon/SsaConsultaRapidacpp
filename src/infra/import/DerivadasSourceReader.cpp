@@ -1,3 +1,6 @@
+// Implementation of DerivadasSourceReader: header matching, edge validation and the visual
+// layout reading of derivadas workbooks.
+
 #include "infra/import/DerivadasSourceReader.h"
 
 #include "domain/SsaImportPolicy.h"

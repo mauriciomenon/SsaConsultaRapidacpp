@@ -1,3 +1,6 @@
+// SqliteSsaAnalyticsPort: reads the activity analytics (series, dimension values, metric
+// availability) from SQLite and reads and stores the warning window setting.
+
 #pragma once
 
 #include "ports/IActivityAnalyticsPort.h"

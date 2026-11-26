@@ -1,3 +1,6 @@
+// DesktopExternalCommandPort: ports::IExternalCommandPort that dispatches each external command
+// to the SAM or the local-open handler. Contract: docs/contracts/external-commands.md.
+
 #pragma once
 
 #include "platform/LocalOpenCommandHandler.h"

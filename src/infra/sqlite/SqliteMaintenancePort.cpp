@@ -1,3 +1,6 @@
+// Implementation of SqliteMaintenancePort: each action as a mutation committed under the write
+// lock, followed by the optional optimization.
+
 #include "infra/sqlite/SqliteMaintenancePort.h"
 
 #include "infra/sqlite/SqliteActivityAnalyticsProjection.h"

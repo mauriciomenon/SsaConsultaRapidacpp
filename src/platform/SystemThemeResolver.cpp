@@ -1,3 +1,5 @@
+// Implementation of SystemThemeResolver over QStyleHints::colorScheme.
+
 #include "platform/SystemThemeResolver.h"
 
 #include <QGuiApplication>

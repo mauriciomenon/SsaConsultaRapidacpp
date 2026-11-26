@@ -1,3 +1,5 @@
+// Implementation of the derivation graph reads and of the graph fingerprint.
+
 #include "infra/sqlite/SqliteDerivationGraphReader.h"
 
 #include "domain/SsaImportPolicy.h"

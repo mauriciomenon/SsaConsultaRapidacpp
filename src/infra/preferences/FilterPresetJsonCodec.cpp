@@ -1,3 +1,5 @@
+// Implementation of FilterPresetJsonCodec, on top of FilterPreferencesJsonCodec.
+
 #include "infra/preferences/FilterPresetJsonCodec.h"
 
 #include "infra/preferences/FilterPreferencesJsonCodec.h"

@@ -1,3 +1,6 @@
+// ImportFileConsolidator: plans and performs the moves of imported source files from the input
+// folder into its processed subfolders, never replacing an existing file.
+
 #pragma once
 
 #include "infra/import/ImportConsolidation.h"
