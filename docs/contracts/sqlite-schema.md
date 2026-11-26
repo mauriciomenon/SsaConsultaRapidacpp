@@ -55,6 +55,9 @@ SQLite compara a tabela contra essa lista completa. O mapper de planilhas usa
   `campos_rank` na primeira escrita real. Um banco ja importado tem 86 colunas (o banco
   operacional confere). As 3 sao metadado interno: nao entram no catalogo visual nem no
   schema que o validador exige.
+- Atualizado 2026-11-26 (P117): a ordem acima nao e garantida. `valores_originais` so nasce quando
+  uma linha traz valor original (`SqliteSsaImportWriter.cpp:1130-1136`); `campos_rank` nasce na
+  primeira escrita real e pode vir antes dela.
 - `qtd_derivadas` e derivada e nao faz parte da escrita do snapshot importado.
 - Uma recriacao deve ocorrer em caminho novo ou depois de renomear o banco
   anterior. O banco anterior permanece disponivel para validacao e rollback.
