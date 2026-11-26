@@ -64,6 +64,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Preferencias: um valor de tipo errado no `preferences.json` usa o padrao e o app avisa qual
+  chave; antes trocava em silencio. Com duas janelas do app abertas, cada uma grava so o que
+  mudou, sem apagar a mudanca da outra (antes valia a ultima a salvar).
 - Linha do tempo, esperas: um desvio ja encerrado nao conta mais como aberto. O campo "Ate" do
   registro de desvio e o prazo (inicio + 1 a 3 anos); o fim real e o segundo "Ate", que agora
   decide se o registro estava aberto na primeira planilha da espera.

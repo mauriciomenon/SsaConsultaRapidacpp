@@ -231,6 +231,44 @@ TEST_CASE("schema 12 preferences migrate to disabled SAM refresh defaults") {
             ssa::ports::ImportExecutionPreferencesSnapshot::kDefaultSqliteBusyWaitMs);
 }
 
+// P114 (owner 2026-11-25): a value of the wrong type became the default in silence.
+TEST_CASE("json preferences name the keys whose value had the wrong type") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    writeObject(path, QJsonObject{{"schema_version", 14}, {"page_size", "abc"}, {"theme", 5}});
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+
+    const auto loaded = store.load();
+
+    REQUIRE(loaded.pageSize == ssa::domain::kDefaultPageSize);
+    REQUIRE(loaded.theme == "ssa-dark");
+    REQUIRE(loaded.ignoredKeys == std::vector<std::string>{"page_size", "theme"});
+    REQUIRE(ssa::infra::preferences::JsonUserPreferencesStore(path).load().ignoredKeys.size() == 2);
+}
+
+// P114 (owner 2026-11-25): two windows saving the same file used to keep only the last one.
+TEST_CASE("json preferences of two windows keep each other's changes") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    ssa::infra::preferences::JsonUserPreferencesStore(path).save({});
+    const ssa::infra::preferences::JsonUserPreferencesStore first(path);
+    const ssa::infra::preferences::JsonUserPreferencesStore second(path);
+    auto firstSnapshot = first.load();
+    auto secondSnapshot = second.load();
+
+    firstSnapshot.pageSize = 100;
+    first.save(firstSnapshot);
+    secondSnapshot.sortAscending = true;
+    second.save(secondSnapshot);
+
+    const auto loaded = ssa::infra::preferences::JsonUserPreferencesStore(path).load();
+    REQUIRE(loaded.pageSize == 100);
+    REQUIRE(loaded.sortAscending);
+    REQUIRE(loaded.ignoredKeys.empty());
+}
+
 TEST_CASE("json preferences store rejects missing invalid and future schemas") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());

@@ -609,6 +609,16 @@ namespace ssa::infra::preferences {
         migrateSchema11DerivationWidth(snapshot);
         migrateSchema12VisibleColumns(snapshot);
         snapshot.schemaVersion = ports::kCurrentUserPreferencesSchemaVersion;
+        // P114 (owner 2026-11-25): a value of another type than the one written for the defaults
+        // fell back to the default above; name it instead of hiding it. Null in the defaults
+        // means the key takes more than one shape and is not checked.
+        const auto written = documentFromSnapshot(ports::UserPreferencesSnapshot{}).object();
+        for (auto value = root.begin(); value != root.end(); ++value) {
+            const auto expected = written.value(value.key());
+            if (!expected.isUndefined() && !expected.isNull() && expected.type() != value->type()) {
+                snapshot.ignoredKeys.push_back(value.key().toStdString());
+            }
+        }
         return snapshot;
     }
 
