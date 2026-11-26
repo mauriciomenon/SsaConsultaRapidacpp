@@ -1,3 +1,4 @@
+// Implementation of SsaColumnLabelCatalog: the label table and its lookup by column key.
 #include "application/SsaColumnLabelCatalog.h"
 
 #include <algorithm>

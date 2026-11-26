@@ -1,3 +1,5 @@
+// Implementation of SqlPredicateBuilder: joins the text and advanced filter compilers and adds the
+// search index condition when the index is available.
 #include "query/SqlPredicateBuilder.h"
 
 #include "query/AdvancedFilterSqlCompiler.h"

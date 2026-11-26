@@ -1,3 +1,4 @@
+// Implementation of UnavailableWorkflowPort: each operation reports its adapter as unavailable.
 #include "application/UnavailableWorkflowPort.h"
 
 namespace ssa::application {

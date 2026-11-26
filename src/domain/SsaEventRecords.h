@@ -1,3 +1,5 @@
+// Event records of an SSA (desvio, reprogramacao, parcial): their capture from sheet rows, the
+// canonical JSON payload and the deduplicated record set the import persists. Domain layer.
 #pragma once
 
 #include <array>

@@ -1,3 +1,4 @@
+// Implementation of SsaBrowseService: request normalization and delegation to the browse port.
 #include "application/SsaBrowseService.h"
 
 #include <algorithm>

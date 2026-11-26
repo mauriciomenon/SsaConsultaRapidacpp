@@ -1,3 +1,5 @@
+// Port for desktop integration commands (open SAM, an SSA, a path or an application folder) and
+// their result model. Contract: docs/contracts/external-commands.md.
 #pragma once
 
 #include <map>

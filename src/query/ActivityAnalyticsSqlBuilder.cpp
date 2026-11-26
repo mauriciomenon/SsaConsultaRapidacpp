@@ -1,3 +1,4 @@
+// Implementation of ActivityAnalyticsSqlBuilder: metric keys and the text of the analytics queries.
 #include "query/ActivityAnalyticsSqlBuilder.h"
 
 #include "query/SqlQueryText.h"

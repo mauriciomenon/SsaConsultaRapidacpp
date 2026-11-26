@@ -1,3 +1,5 @@
+// Source values of the import: each distinct spreadsheet value of an SSA with its first and last
+// occurrence, plus the files and rows read, accumulated order-independently by SsaSourceValueSet.
 #pragma once
 
 #include <compare>

@@ -1,3 +1,5 @@
+// Implementation of ActivityAnalyticsChartModelBuilder: groups analytics points into the
+// categories and series of each chart mode.
 #include "application/ActivityAnalyticsChartModelBuilder.h"
 
 #include "application/ActivityAnalyticsService.h"

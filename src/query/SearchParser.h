@@ -1,3 +1,5 @@
+// SearchParser: turns the general search text into filter terms (comma-separated, with negation
+// and match-mode prefixes). Query layer; contract: docs/contracts/query-contract.md.
 #pragma once
 
 #include "domain/SsaTypes.h"

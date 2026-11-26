@@ -1,3 +1,4 @@
+// Implementation of ColumnCatalog: the column table, the key lists and the situation code tables.
 #include "domain/ColumnCatalog.h"
 
 #include "domain/AsciiText.h"

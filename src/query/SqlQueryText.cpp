@@ -1,3 +1,4 @@
+// Implementation of the SQL text helpers; an identifier is checked before it is quoted.
 #include "query/SqlQueryText.h"
 
 #include "domain/AsciiText.h"

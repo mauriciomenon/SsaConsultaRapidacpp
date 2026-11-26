@@ -1,3 +1,5 @@
+// Implementation of SsaWorkflowService: port delegation, routing of a derivadas-only selection and
+// the SAM fetch, import and artifact cleanup sequence.
 #include "application/SsaWorkflowService.h"
 
 #include "domain/SsaImportPolicy.h"

@@ -1,3 +1,5 @@
+// Timeline of one SSA: situation observations become bands, event rows become versions, and
+// consecutive bands give the situation transitions. Domain rule, pure computation.
 #pragma once
 
 #include <map>

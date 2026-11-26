@@ -1,3 +1,5 @@
+// Application service for the "SSA Executadas" macro report: reads the grouped rows from the
+// report port and returns them with an ok/error result.
 #pragma once
 
 #include "domain/SsaTypes.h"

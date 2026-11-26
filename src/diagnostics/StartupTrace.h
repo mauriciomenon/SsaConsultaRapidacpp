@@ -1,3 +1,5 @@
+// Startup tracing: with SSA_STARTUP_TRACE=1 in the environment, traceStartupEvent writes one line
+// per event, with a monotonic time, to stderr; otherwise it does nothing.
 #pragma once
 
 #include <chrono>

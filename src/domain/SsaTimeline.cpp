@@ -1,3 +1,4 @@
+// Implementation of the SSA timeline: band building, event versions, sort keys and transitions.
 #include "domain/SsaTimeline.h"
 
 #include "domain/AsciiText.h"

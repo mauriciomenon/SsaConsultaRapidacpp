@@ -1,3 +1,5 @@
+// AdvancedFilterSqlCompiler: compiles an AdvancedFilterSpec (weeks, years, reprogramming,
+// derivation and text filters) into WHERE conditions. Contract: docs/contracts/query-contract.md.
 #pragma once
 
 #include "domain/SsaTypes.h"

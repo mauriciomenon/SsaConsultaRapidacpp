@@ -1,3 +1,4 @@
+// Port for the stored activity analytics setting: the deadline warning window, in days.
 #pragma once
 
 #include <optional>

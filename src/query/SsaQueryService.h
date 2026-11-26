@@ -1,3 +1,5 @@
+// SsaQueryService: the browse and Executadas report ports served from the SSA repository; details
+// can come from a separate port.
 #pragma once
 
 #include "ports/IExecutadasReportPort.h"

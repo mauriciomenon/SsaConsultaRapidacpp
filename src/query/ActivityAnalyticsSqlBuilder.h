@@ -1,3 +1,5 @@
+// ActivityAnalyticsSqlBuilder: SQL for activity analytics - series, dimension values, availability
+// and snapshot metadata - plus the ISO week, division and sector SQL expressions.
 #pragma once
 
 #include "domain/ActivityAnalyticsTypes.h"

@@ -1,3 +1,4 @@
+// Implementation of AdvancedFilterSqlCompiler: the SQL predicates of each advanced filter.
 #include "query/AdvancedFilterSqlCompiler.h"
 
 #include "domain/ColumnCatalog.h"

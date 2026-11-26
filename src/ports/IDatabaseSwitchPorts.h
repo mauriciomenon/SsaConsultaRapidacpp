@@ -1,3 +1,5 @@
+// Ports for switching and setting up the database: validation of a database file, launching the
+// application on a database, the initial data setup and the exclusive file publish function type.
 #pragma once
 
 #include <filesystem>

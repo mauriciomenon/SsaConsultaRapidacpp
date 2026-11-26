@@ -1,3 +1,4 @@
+// Port for reading the stored situation and event observations of one SSA (its timeline data).
 #pragma once
 
 #include "domain/SsaTimeline.h"
