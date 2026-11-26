@@ -4,6 +4,10 @@ Alvo default validado: Windows 11 amd64, MSVC 19.51 e Qt 6.11.x
 `msvc2022_64`. Clang-cl/LLVM e MinGW continuam disponiveis por selecao
 explicita.
 
+Atualizado 2026-11-25 (decisao do dono de 2026-11-24): a deteccao prefere Qt 6.12.x a partir
+de 6.12.1 (LTS) e, sem ele, usa o maior Qt 6.11.x instalado (`tools/qt-detect.conf`:
+`QT_VERSION`, `QT_VERSION_FAMILY`, `QT_FALLBACK_FAMILY`). Qt 6.12.0 nao e aceito.
+
 ## Dependencias obrigatorias para desenvolvimento
 
 1. Visual Studio 2026 ou Build Tools com `Desktop development with C++`, MSVC

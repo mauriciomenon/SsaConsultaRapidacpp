@@ -4,6 +4,10 @@ Alvos: Debian/Ubuntu amd64 e arm64, seguidos por Arch/Artix. O projeto exige Qt
 6.11.x. Debian Trixie fornece Qt 6.8.x e, portanto, seus pacotes Qt nao atendem
 sozinhos ao contrato atual.
 
+Atualizado 2026-11-25 (decisao do dono de 2026-11-24): a deteccao prefere Qt 6.12.x a partir
+de 6.12.1 (LTS) e, sem ele, usa o maior Qt 6.11.x encontrado; um 6.11.x ja instalado continua
+servindo (`tools/qt-detect.conf`).
+
 ## Debian e Ubuntu
 
 Instale compilador, build tools, SQLite, bibliotecas de plataforma e ferramentas

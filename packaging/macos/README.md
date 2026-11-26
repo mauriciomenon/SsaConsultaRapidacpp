@@ -3,6 +3,10 @@
 Alvo historicamente validado: macOS arm64 com Apple Clang e Qt 6.11.x `macos`.
 Esta rodada Windows/Linux nao executou gate em um host macOS.
 
+Atualizado 2026-11-25 (decisao do dono de 2026-11-24): a deteccao prefere Qt 6.12.x a partir
+de 6.12.1 (LTS) em `~/Qt/*/macos` e, sem ele, usa o maior Qt 6.11.x encontrado
+(`tools/qt-detect.conf`). Nao conferido num host macOS nesta rodada.
+
 ## Dependencias obrigatorias
 
 Instale Xcode Command Line Tools:

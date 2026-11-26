@@ -16,6 +16,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Alterado
 
+- Qt: a compilacao prefere Qt 6.12.x a partir de 6.12.1 (LTS) e, sem ele, usa o maior Qt
+  6.11.x instalado; Qt 6.12.0 nao e aceito. O CI e o release passam a instalar Qt 6.12.1. Um
+  Qt mais novo escolhido explicitamente continua aceito com aviso.
 - Ordem padrao da lista (por numero da SSA): as encerradas SCA, SCC, SES e STE vao todas para o
   fim, como no app Python; antes so a STE ia. No banco real, as 6.213 SSAs abertas passam a ocupar
   sozinhas o topo da lista (antes 1.387 encerradas apareciam no meio delas). O indice da ordem e

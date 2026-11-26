@@ -20,7 +20,9 @@ permissions:
   contents: read
 
 env:
-  QT_VERSION: "6.11.0"
+  # Owner decision 2026-11-24: Qt 6.12.1 (LTS) preferred, 6.11 as the fallback family
+  # (tools/qt-detect.conf).
+  QT_VERSION: "6.12.1"
 
 jobs:
   macos:
