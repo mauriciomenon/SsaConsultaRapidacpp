@@ -1,3 +1,4 @@
+// Implementation of ColumnSettingsModel: column list, visibility, width, order and list filtering.
 #include "presentation/ColumnSettingsModel.h"
 
 #include "ports/UserPreferenceDefaults.h"

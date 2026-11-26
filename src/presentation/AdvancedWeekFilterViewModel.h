@@ -1,3 +1,5 @@
+// AdvancedWeekFilterViewModel: QML properties of the advanced year and ISO week filters (generic
+// week column, issue and execution year, week ranges) with their input validation.
 #pragma once
 
 #include "presentation/FilterPanelAdvancedState.h"

@@ -1,3 +1,5 @@
+// DesktopActionsViewModel: groups the action view models QML uses (external commands, export,
+// workflows, current week) and connects their results to the status bar.
 #pragma once
 
 #include "application/SsaWorkflowService.h"

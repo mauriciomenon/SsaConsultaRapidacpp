@@ -1,3 +1,6 @@
+// UiSettingsViewModel: interface settings for QML (theme, density, details panel visibility and
+// width, order of the details fields, hidden advanced filter cards), read from and written to
+// the preferences snapshot.
 #pragma once
 
 #include "ports/IUserPreferencesStore.h"

@@ -1,3 +1,4 @@
+// Implementation of AdvancedTextFilterRowModelFactory: one row per advanced filter column key.
 #include "presentation/AdvancedTextFilterRowModelFactory.h"
 
 #include "domain/ColumnCatalog.h"

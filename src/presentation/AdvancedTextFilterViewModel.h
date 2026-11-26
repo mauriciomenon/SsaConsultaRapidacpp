@@ -1,3 +1,6 @@
+// AdvancedTextFilterViewModel: list model of the advanced text filter cards. Each row gives QML
+// the column label, filter expression, operator and include/exclude values; edits go to
+// FilterPanelAdvancedState.
 #pragma once
 
 #include "presentation/AdvancedTextFilterColumnStore.h"

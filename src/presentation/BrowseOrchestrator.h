@@ -1,3 +1,6 @@
+// BrowseOrchestrator: wires search, filter panel, table, details and status of one browse view.
+// Owns the query state, runs page requests through its coordinators and keeps the filter undo
+// history.
 #pragma once
 
 #include "domain/SsaTypes.h"

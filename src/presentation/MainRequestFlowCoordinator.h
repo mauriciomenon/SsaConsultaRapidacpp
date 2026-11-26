@@ -1,3 +1,4 @@
+// MainRequestFlowCoordinator: QML entry point that cancels the page query in progress.
 #pragma once
 
 #include <QObject>

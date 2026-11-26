@@ -1,3 +1,4 @@
+// Implementation of BrowseRequestCoordinator: request building and page query result handling.
 #include "presentation/BrowseRequestCoordinator.h"
 
 #include <QObject>

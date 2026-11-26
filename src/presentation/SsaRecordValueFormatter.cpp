@@ -1,3 +1,4 @@
+// Implementation of SsaRecordValueFormatter: value conversion by column type.
 #include "presentation/SsaRecordValueFormatter.h"
 
 #include <QDate>

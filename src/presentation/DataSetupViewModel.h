@@ -1,3 +1,6 @@
+// DataSetupViewModel: view model of the data setup wizard. Holds the chosen action, destination
+// and source files, runs the setup through IDataSetupPort off the GUI thread and launches the
+// application on the configured data.
 #pragma once
 
 #include "ports/IDatabaseSwitchPorts.h"

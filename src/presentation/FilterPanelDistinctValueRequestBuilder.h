@@ -1,3 +1,5 @@
+// FilterPanelDistinctValueRequestBuilder: builds the distinct-values requests of the filter panel
+// (options of a column and of the quick sector) from the current filter state.
 #pragma once
 
 #include "domain/SsaTypes.h"

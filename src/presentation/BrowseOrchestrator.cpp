@@ -1,3 +1,4 @@
+// Implementation of BrowseOrchestrator: signal wiring, page loading and the filter undo history.
 #include "presentation/BrowseOrchestrator.h"
 
 #include <QStringList>

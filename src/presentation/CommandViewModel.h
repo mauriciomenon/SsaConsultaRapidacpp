@@ -1,3 +1,6 @@
+// CommandViewModel: runs external commands (open SAM, an SSA, the data folders, the installation
+// guide) through IExternalCommandPort, one at a time, and gives QML the running state and the
+// last result. Contract: docs/contracts/external-commands.md
 #pragma once
 
 #include "ports/IExternalCommandPort.h"

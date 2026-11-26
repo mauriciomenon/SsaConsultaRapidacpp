@@ -1,3 +1,4 @@
+// Implementation of the filter panel canonicalization rules declared in FilterPanelCanonicalizer.h.
 #include "presentation/FilterPanelCanonicalizer.h"
 
 #include "domain/ColumnCatalog.h"

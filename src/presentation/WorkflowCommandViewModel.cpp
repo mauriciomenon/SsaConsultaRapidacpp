@@ -1,3 +1,4 @@
+// Implementation of WorkflowCommandViewModel: operation messages, progress session and reports.
 #include "presentation/WorkflowCommandViewModel.h"
 
 #include "presentation/TextFileWriter.h"

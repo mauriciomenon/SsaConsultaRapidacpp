@@ -1,3 +1,5 @@
+// DerivadasGraphModel: nodes, edges, layout and SVG text of the derivadas relation graph shown in
+// the SSA details.
 #pragma once
 
 #include <QObject>

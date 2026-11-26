@@ -1,3 +1,5 @@
+// computeDetailsPanelGeometry: minimum, preferred and maximum width of the details panel for a
+// window width and the width or window share the user asked for.
 #pragma once
 
 #include "ports/UserPreferenceDefaults.h"

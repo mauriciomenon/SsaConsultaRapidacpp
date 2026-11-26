@@ -1,3 +1,5 @@
+// FilterPanelColumnValueOptions: cache of the distinct values offered for each filter column,
+// with the loading and error state of each column.
 #pragma once
 
 #include <QSet>

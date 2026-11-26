@@ -1,3 +1,5 @@
+// AdvancedTextFilterColumnStore: operator mode and tokens of each advanced text filter column, and
+// the rules that build a filter expression when a value or a value list is added.
 #pragma once
 
 #include "presentation/AdvancedTextFilterColumnState.h"

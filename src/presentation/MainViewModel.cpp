@@ -1,3 +1,4 @@
+// Implementation of MainViewModel: view model wiring, activity state, Cancel All and shutdown.
 #include "presentation/MainViewModel.h"
 
 #include "domain/SsaTypes.h"

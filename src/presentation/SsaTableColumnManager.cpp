@@ -1,3 +1,4 @@
+// Implementation of SsaTableColumnManager: column replacement, width overrides and QML caches.
 #include "presentation/SsaTableColumnManager.h"
 
 #include <QVariantMap>

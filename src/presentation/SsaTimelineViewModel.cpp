@@ -1,3 +1,4 @@
+// Implementation of SsaTimelineViewModel: display rows, situation transitions, SVG and async load.
 #include "presentation/SsaTimelineViewModel.h"
 
 #include "domain/ColumnCatalog.h"

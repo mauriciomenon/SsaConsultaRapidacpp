@@ -1,3 +1,5 @@
+// DatabaseSwitchViewModel: "Carregar outro banco". Validates the chosen database file off the GUI
+// thread and, when it is valid, launches the application on it.
 #pragma once
 
 #include "ports/IDatabaseSwitchPorts.h"

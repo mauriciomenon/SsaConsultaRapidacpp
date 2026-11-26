@@ -1,3 +1,4 @@
+// Implementation of SsaTableModel: page replacement (with or without a model reset) and cell data.
 #include "presentation/SsaTableModel.h"
 
 #include <stdexcept>

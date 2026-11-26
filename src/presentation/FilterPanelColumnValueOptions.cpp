@@ -1,3 +1,4 @@
+// Implementation of FilterPanelColumnValueOptions: option cache, loading and error bookkeeping.
 #include "presentation/FilterPanelColumnValueOptions.h"
 
 #include <map>

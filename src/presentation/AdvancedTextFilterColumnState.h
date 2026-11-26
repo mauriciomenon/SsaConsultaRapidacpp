@@ -1,3 +1,5 @@
+// AdvancedTextFilterColumnState: state of one advanced text filter column (parsed tokens, operator
+// mode and the filter text it was last synchronized with).
 #pragma once
 
 #include "domain/TextFilterToken.h"

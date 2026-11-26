@@ -1,3 +1,5 @@
+// SsaTablePageFormatter: formats every cell of a page into the display values of the table,
+// stopping early when the query is canceled.
 #pragma once
 
 #include "domain/SsaTypes.h"

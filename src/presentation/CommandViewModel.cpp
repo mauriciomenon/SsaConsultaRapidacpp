@@ -1,3 +1,4 @@
+// Implementation of CommandViewModel: deferred command execution and result publishing.
 #include "presentation/CommandViewModel.h"
 
 #include "presentation/AsyncOperationErrorLog.h"

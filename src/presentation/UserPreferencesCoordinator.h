@@ -1,3 +1,5 @@
+// UserPreferencesCoordinator: loads the user preferences at startup and saves them through
+// IUserPreferencesStore on a worker thread, debounced, with a final save at shutdown.
 #pragma once
 
 #include "ports/IUserPreferencesStore.h"

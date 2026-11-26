@@ -1,3 +1,5 @@
+// BrowseSelectionCoordinator: current table row of a browse view. Sends the selected record to
+// the details view model and holds the row to select once the next page arrives.
 #pragma once
 
 #include "presentation/DetailsViewModel.h"
