@@ -346,6 +346,13 @@ grava NULL. O valor original continua intocado em `import_db.source_values`.
   "primeira planilha" sai. O tempo decorrido ganha "~" quando um dos lados e hora de planilha.
   (3) Cada situacao da linha do tempo mostra quanto tempo a SSA ficou nela: ate a entrada na
   seguinte, ou ate a ultima observacao para a situacao atual (nao ate a hora do computador).
+- Atualizado 2026-11-25 (dono, esperas so com o que ja esta gravado): as esperas AAD, AAT, ACC,
+  ACS, ADM, AIM, ALE, AMP, APV, ASL e ASO entram na lista da regra (a) (o `entered_at` delas vem
+  da "Execucao Parcial"). Uma faixa de espera sem `entered_at` aceito usa o `desde` mais antigo dos
+  registros de `ssa_event_records` (desvio, parcial ou espera) cuja situacao (`situacao_*`, sem
+  parenteses) e a da faixa, ainda abertos na primeira observacao dela (`ate` vazio ou depois) e
+  que passam na mesma trava (c). Nada muda na importacao nem no Python. No banco de 2026-11-24:
+  2.564 de 3.071 faixas de espera ganham a hora; com as duas fontes, o mesmo minuto em 95%.
 
 ## API de referencia
 

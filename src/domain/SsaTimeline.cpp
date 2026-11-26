@@ -6,6 +6,7 @@
 #include <array>
 #include <charconv>
 #include <chrono>
+#include <iterator>
 #include <optional>
 #include <string_view>
 #include <tuple>
@@ -32,33 +33,106 @@ namespace ssa::domain {
 
         // P1, owner decision D2a (2026-11-24): the states whose report "Desde" the audit showed
         // to be the entry into the state (docs/audits/2026-11-23-hora-exata-de-entrada-na-
-        // situacao.md). STE, SCA and AAT stay on the snapshot until the open survey ends.
+        // situacao.md). STE and SCA stay on the snapshot (AAT joined with the waits below).
         // Survey of 2026-11-24 (owner approved): APG ("Desde" repeats the emission in every row of
         // "Pendentes de Programar") and SAD (the clock of the approval phase, started in SAS) out.
         constexpr std::array<std::string_view, 4> kEntryByReport{"SEE", "SPG", "SAS", "APL"};
 
-        bool entersByReport(const std::string& situacao) {
-            return std::ranges::any_of(kEntryByReport, [&situacao](const std::string_view code) {
-                return std::ranges::equal(code, situacao, {}, ascii::toUpper, ascii::toUpper);
+        // Owner decision 2026-11-25: the waits too. Their report "Desde" (from "Execucao
+        // Parcial") is the entry, and so is the start of the deviation, partial or wait record
+        // of the same state still open (survey of 2026-11-24, both sources agree to the minute
+        // in 95% of the bands that have both).
+        constexpr std::array<std::string_view, 11> kWaits{"AAD", "AAT", "ACC", "ACS", "ADM", "AIM",
+                                                          "ALE", "AMP", "APV", "ASL", "ASO"};
+
+        bool sameCode(const std::string_view left, const std::string_view right) {
+            return std::ranges::equal(left, right, {}, ascii::toUpper, ascii::toUpper);
+        }
+
+        bool isWait(const std::string& situacao) {
+            return std::ranges::any_of(kWaits, [&situacao](const std::string_view code) {
+                return sameCode(code, situacao);
             });
         }
 
-        // The report's "Desde" starts a band only when it falls after the last snapshot of the
-        // previous state and not after the band's first snapshot; the first band of an SSA has
-        // nothing to check against and keeps its snapshot (owner decision D4a, 2026-11-24).
-        // Owner 2026-11-25: any snapshot of the band may carry it (the first one is often a
-        // general report without the column); the earliest plausible one wins.
-        void takeReportStart(SsaTimelineEntry& band, const SsaSituationObservation& row) {
-            if (band.whenFromReport || band.notBefore.empty() || !entersByReport(band.situacao)) {
-                return;
-            }
-            auto since = timelineSortKey(row.enteredAt);
+        bool entersByReport(const std::string& situacao) {
+            return isWait(situacao) ||
+                   std::ranges::any_of(kEntryByReport, [&situacao](const std::string_view code) {
+                       return sameCode(code, situacao);
+                   });
+        }
+
+        // A start the reports give a band counts only when it falls after the last snapshot of
+        // the previous state and not after the band's first snapshot; the first band of an SSA
+        // has nothing to check against and keeps its snapshot (owner decision D4a, 2026-11-24).
+        // Empty when it does not count.
+        std::string plausibleStart(const SsaTimelineEntry& band, const std::string& text) {
+            auto since = timelineSortKey(text);
             const auto sinceSeconds = keySeconds(since);
             const auto after = keySeconds(band.notBefore);
             const auto upTo = keySeconds(band.firstSeen);
-            if (sinceSeconds && after && upTo && *after < *sinceSeconds && *sinceSeconds <= *upTo) {
+            const bool plausible =
+                sinceSeconds && after && upTo && *after < *sinceSeconds && *sinceSeconds <= *upTo;
+            return plausible ? since : std::string{};
+        }
+
+        // Owner 2026-11-25: any snapshot of the band may carry the report "Desde" (the first one
+        // is often a general report without the column); the first plausible one wins.
+        void takeReportStart(SsaTimelineEntry& band, const SsaSituationObservation& row) {
+            if (band.whenFromReport || !entersByReport(band.situacao)) {
+                return;
+            }
+            if (auto since = plausibleStart(band, row.enteredAt); !since.empty()) {
                 band.when = std::move(since);
                 band.whenFromReport = true;
+            }
+        }
+
+        // The state an event record says the SSA waits in ("(AAT)" in deviations, "AAT" in
+        // partials); empty when the record has none.
+        std::string recordState(const SsaEventObservation& event) {
+            const auto found = std::ranges::find_if(event.fields, [](const auto& field) {
+                return field.first.starts_with("situacao");
+            });
+            std::string code;
+            if (found != event.fields.end()) {
+                std::ranges::copy_if(
+                    found->second, std::back_inserter(code),
+                    [](const char letter) { return letter != '(' && letter != ')'; });
+            }
+            return code;
+        }
+
+        // A wait band without the report time takes the earliest plausible start of a record of
+        // the same wait still open at the band's first snapshot (an "ate" after it).
+        void takeRecordStarts(std::vector<SsaTimelineEntry>& bands,
+                              const std::vector<SsaEventObservation>& events) {
+            for (auto& band : bands) {
+                if (band.whenFromReport || !isWait(band.situacao)) {
+                    continue;
+                }
+                std::string earliest;
+                for (const auto& event : events) {
+                    const auto start = event.fields.find("desde");
+                    const auto until = event.fields.find("ate");
+                    // An empty or unreadable "ate" is an open record.
+                    const auto closedAt = until == event.fields.end()
+                                              ? std::string{}
+                                              : timelineSortKey(until->second);
+                    if (start == event.fields.end() ||
+                        !sameCode(recordState(event), band.situacao) ||
+                        (!closedAt.empty() && closedAt <= band.firstSeen)) {
+                        continue;
+                    }
+                    if (auto since = plausibleStart(band, start->second);
+                        !since.empty() && (earliest.empty() || since < earliest)) {
+                        earliest = std::move(since);
+                    }
+                }
+                if (!earliest.empty()) {
+                    band.when = std::move(earliest);
+                    band.whenFromReport = true;
+                }
             }
         }
 
@@ -66,6 +140,15 @@ namespace ssa::domain {
             const auto start = keySeconds(from);
             const auto end = keySeconds(to);
             return start && end ? *end - *start : -1;
+        }
+
+        // Band start to the next band's start, or to its own last snapshot for the latest band.
+        void measureStays(std::vector<SsaTimelineEntry>& bands) {
+            for (std::size_t index = 0; index < bands.size(); ++index) {
+                const bool latest = index + 1 == bands.size();
+                bands[index].stayedSeconds = secondsBetween(
+                    bands[index].when, latest ? bands[index].lastSeen : bands[index + 1].when);
+            }
         }
 
         // The state of an event: its fields without the running times and without the label
@@ -118,11 +201,6 @@ namespace ssa::domain {
                 band.lastSeen = row.observedAt;
                 takeReportStart(band, row);
                 bands.push_back(std::move(band));
-            }
-            for (std::size_t index = 0; index < bands.size(); ++index) {
-                const bool latest = index + 1 == bands.size();
-                bands[index].stayedSeconds = secondsBetween(
-                    bands[index].when, latest ? bands[index].lastSeen : bands[index + 1].when);
             }
             return bands;
         }
@@ -244,6 +322,8 @@ namespace ssa::domain {
     std::vector<SsaTimelineEntry> buildSsaTimeline(std::vector<SsaSituationObservation> situations,
                                                    std::vector<SsaEventObservation> events) {
         auto entries = situationBands(std::move(situations));
+        takeRecordStarts(entries, events);
+        measureStays(entries);
         auto versions = eventVersions(std::move(events));
         entries.insert(entries.end(), std::make_move_iterator(versions.begin()),
                        std::make_move_iterator(versions.end()));
