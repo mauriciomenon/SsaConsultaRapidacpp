@@ -9,6 +9,8 @@ namespace ssa::ports {
     inline constexpr int kMinDetailsPanelWidth = 320;
     inline constexpr int kMaxDetailsPanelWidth = 1200;
     inline constexpr int kDefaultDetailsPanelWidth = 560;
+    // The details never take more than half of the window, also as a share of it.
+    inline constexpr int kMaxDetailsPanelWidthPercent = 50;
     inline constexpr int kMinColumnWidth = 80;
     inline constexpr int kMaxColumnWidth = 2400;
     inline constexpr std::array<std::string_view, 41> kThemeValues{"system",
@@ -67,6 +69,11 @@ namespace ssa::ports {
 
     [[nodiscard]] inline int clampDetailsPanelWidth(const int value) {
         return std::clamp(value, kMinDetailsPanelWidth, kMaxDetailsPanelWidth);
+    }
+
+    // Zero (or less) keeps the fixed width; a positive share is at most the ceiling.
+    [[nodiscard]] inline int clampDetailsPanelWidthPercent(const int value) {
+        return value <= 0 ? 0 : std::min(value, kMaxDetailsPanelWidthPercent);
     }
 
 } // namespace ssa::ports

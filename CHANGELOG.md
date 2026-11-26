@@ -6,6 +6,15 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Adicionado
 
+- Painel de baixo: aba "Transicoes" ao lado de "Linha do tempo", com o mesmo diagrama da janela de
+  detalhes, Copiar e PNG.
+- Preferencias > Detalhes: "Acompanhar a janela" faz a largura do painel de detalhes ser uma
+  proporcao da janela (1 a 50%); desligado, vale a largura fixa de antes. "Largura detalhes" ganhou
+  dica com os limites reais.
+- Analise customizada, "Situacao atual": botao "..." para escolher entre os 26 codigos do catalogo;
+  um codigo desconhecido aparece em vermelho e bloqueia "Gerar grafico".
+- Janela de detalhes: o painel do grafo de derivadas cresce ate mostrar o diagrama inteiro (antes
+  ficava fixo em 290 px e rolava a partir de 4 filhas).
 - Diagrama de transicoes, grafo de derivadas e graficos da analise: os botoes PNG (e SVG da
   analise) oferecem fundo claro ou escuro e gravam no dobro da resolucao da tela, com texto
   legivel em qualquer tema; a tela nao muda de cor durante a exportacao. O SVG da analise continua

@@ -1070,6 +1070,67 @@ namespace {
             QCOMPARE(restored.ui()->detailsPreferredWidth(), 700);
         }
 
+        void details_panel_width_share_follows_the_window_and_is_saved_and_restored() {
+            auto repository = std::make_shared<FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<FakeCommands>();
+            auto preferences = std::make_shared<FakePreferences>();
+            {
+                ssa::presentation::MainViewModel model(service, commands, preferences);
+                auto* ui = model.ui();
+                ui->setDetailsViewportWidth(1580);
+                ui->setDetailsPanelWidth(700);
+                QVERIFY(!ui->detailsWidthFollowsWindow());
+                QCOMPARE(ui->detailsWidthShare(), 44);
+
+                // Owner item 15: turning it on keeps the current width as a share of the window.
+                ui->setDetailsWidthFollowsWindow(true);
+                QCOMPARE(ui->detailsPanelWidthPercent(), 44);
+                QCOMPARE(ui->detailsPreferredWidth(), 695);
+                ui->setDetailsViewportWidth(2400);
+                QCOMPARE(ui->detailsPreferredWidth(), 1056);
+                ui->setDetailsViewportWidth(1180);
+                QCOMPARE(ui->detailsPreferredWidth(), 519);
+
+                // The share keeps the pixel bounds and the half-window ceiling.
+                ui->setDetailsPanelWidthPercent(80);
+                QCOMPARE(ui->detailsPanelWidthPercent(), 50);
+                QCOMPARE(ui->detailsPreferredWidth(), 590);
+                ui->setDetailsPanelWidthPercent(5);
+                QCOMPARE(ui->detailsPreferredWidth(), 320);
+                QCOMPARE(ui->detailsWidthShare(), 27);
+
+                // A drag (or a typed width) while following becomes the new share; the saved
+                // pixel width stays valid, even when the drag leaves it as it was.
+                ui->setDetailsViewportWidth(1580);
+                ui->setDetailsPanelWidth(632);
+                QCOMPARE(ui->detailsPanelWidthPercent(), 40);
+                QCOMPARE(ui->detailsPreferredWidth(), 632);
+                QCOMPARE(ui->detailsPanelWidth(), 632);
+                ui->setDetailsViewportWidth(2400);
+                QCOMPARE(ui->detailsPreferredWidth(), 960);
+                ui->setDetailsPanelWidth(632);
+                QCOMPARE(ui->detailsPanelWidthPercent(), 26);
+                QCOMPARE(ui->detailsPreferredWidth(), 624);
+
+                // Off again: the fixed width of before, whatever the window.
+                ui->setDetailsWidthFollowsWindow(false);
+                QCOMPARE(ui->detailsPanelWidthPercent(), 0);
+                QCOMPARE(ui->detailsPreferredWidth(), 632);
+
+                ui->setDetailsPanelWidthPercent(40);
+                QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().detailsPanelWidthPercent, 40,
+                                          1000);
+                QCOMPARE(preferences->snapshot().detailsPanelWidth, 632);
+            }
+
+            ssa::presentation::MainViewModel restored(service, commands, preferences);
+            restored.ui()->setDetailsViewportWidth(2400);
+            QVERIFY(restored.ui()->detailsWidthFollowsWindow());
+            QCOMPARE(restored.ui()->detailsPanelWidth(), 632);
+            QCOMPARE(restored.ui()->detailsPreferredWidth(), 960);
+        }
+
         void hidden_advanced_filter_cards_are_saved_and_restored() {
             auto repository = std::make_shared<FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
