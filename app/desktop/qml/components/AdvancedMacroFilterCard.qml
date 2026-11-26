@@ -30,7 +30,7 @@ FilterCard {
     border.color: "transparent"
 
     function macroIndex() {
-        for (var index = 0; index < root.macro.options.length; ++index) {
+        for (let index = 0; index < root.macro.options.length; ++index) {
             if (root.macro.options[index].value === root.macro.selectedMacro)
                 return index;
         }
@@ -38,7 +38,7 @@ FilterCard {
     }
 
     function selectedLabel() {
-        for (var index = 0; index < root.macro.options.length; ++index) {
+        for (let index = 0; index < root.macro.options.length; ++index) {
             if (root.macro.options[index].value === root.macro.selectedMacro)
                 return root.macro.options[index].label;
         }

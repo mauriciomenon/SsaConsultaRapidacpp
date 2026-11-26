@@ -490,6 +490,7 @@ qt_add_qml_module(
   app/desktop/qml/components/HelpDialog.qml
   app/desktop/qml/components/LogHistoryDialog.qml
   app/desktop/qml/components/WorkflowProgressDialog.qml
+  app/desktop/qml/components/WorkflowProgressBar.qml
   app/desktop/qml/components/ColumnConfigList.qml
   app/desktop/qml/components/PagerQuickFilters.qml
   app/desktop/qml/components/PreferencesDialog.qml
