@@ -47,8 +47,13 @@ Item {
     readonly property bool requiresWarning: metricIndex === 8
     // Only Cadastradas, Executadas and Emitidas read the SSA rows, where the state is.
     readonly property bool supportsStateFilter: metricIndex === 0 || metricIndex === 1 || metricIndex === 7
+    // Codes of the situation catalog; a typed code outside it blocks the analysis.
+    readonly property var stateCodes: analyticsViewModel.stateOptions.map(option => option.code)
+    readonly property var typedStateCodes: stateFilterText.toUpperCase().split(/[\s,;]+/).filter(code => code.length > 0)
+    readonly property var unknownStateCodes: supportsStateFilter ? typedStateCodes.filter(code => stateCodes.indexOf(code) < 0) : []
+    readonly property string stateFilterHelp: qsTr("Conta so as SSAs que estao hoje nestas situacoes (situacao atual, nao a do periodo). Vale para Cadastradas, Executadas e Emitidas. Codigos separados por virgula; vazio conta todas. O botao ... lista as %1 situacoes.").arg(stateCodes.length)
     readonly property bool hasWarning: warningValue() !== undefined
-    readonly property bool canAnalyze: !analyticsViewModel.loading && (!requiresExplicitPeople || selectedPeople.length > 0) && (!requiresWarning || hasWarning)
+    readonly property bool canAnalyze: !analyticsViewModel.loading && (!requiresExplicitPeople || selectedPeople.length > 0) && (!requiresWarning || hasWarning) && unknownStateCodes.length === 0
     readonly property real compactControlScale: root.width < 900 ? 0.92 : 1.0
     readonly property int compactControlSpacing: root.width < 900 ? Math.max(4, Theme.gap - 2) : Theme.gap
     readonly property var monthNames: [qsTr("Janeiro"), qsTr("Fevereiro"), qsTr("Marco"), qsTr("Abril"), qsTr("Maio"), qsTr("Junho"), qsTr("Julho"), qsTr("Agosto"), qsTr("Setembro"), qsTr("Outubro"), qsTr("Novembro"), qsTr("Dezembro")]
@@ -157,10 +162,21 @@ Item {
         const warning = root.warningValue();
         if (warning !== undefined)
             selection.warningWindowDays = warning;
-        const states = root.supportsStateFilter ? root.stateFilterText.toUpperCase().split(/[\s,;]+/).filter(code => code.length > 0) : [];
+        const states = root.supportsStateFilter ? root.typedStateCodes : [];
         if (states.length > 0)
             selection.states = states;
         return selection;
+    }
+
+    function setStateFilterText(text) {
+        root.stateFilterText = text;
+        root.invalidateCustomChart();
+    }
+
+    // A pick in the list rewrites the field with the codes it already had plus or minus that one.
+    function toggleStateCode(code, selected) {
+        const others = root.typedStateCodes.filter(typed => typed !== code);
+        root.setStateFilterText((selected ? others.concat([code]) : others).join(", "));
     }
 
     function endQuickPreset() {
@@ -928,18 +944,37 @@ Item {
                             text: qsTr("Situacao atual")
                             color: Theme.text
                         }
-                        AppTextField {
-                            objectName: "analyticsStateFilter"
+                        RowLayout {
                             // The wide grid leaves the rest of this row empty: the hint needs it.
                             Layout.columnSpan: customOptionsGrid.columns === 8 ? 3 : 1
                             Layout.fillWidth: true
-                            enabled: root.supportsStateFilter
-                            placeholderText: root.supportsStateFilter ? qsTr("Todas (ex.: ADM, AAD)") : qsTr("Indisponivel nesta metrica")
-                            text: root.stateFilterText
-                            Accessible.name: qsTr("Situacao atual das SSAs da analise customizada, codigos separados por virgula")
-                            onTextEdited: {
-                                root.stateFilterText = text;
-                                root.invalidateCustomChart();
+                            spacing: 4
+
+                            AppTextField {
+                                objectName: "analyticsStateFilter"
+                                Layout.fillWidth: true
+                                enabled: root.supportsStateFilter
+                                placeholderText: root.supportsStateFilter ? qsTr("Todas (ex.: ADM, AAD)") : qsTr("Indisponivel nesta metrica")
+                                text: root.stateFilterText
+                                Accessible.name: qsTr("Situacao atual das SSAs da analise customizada, codigos separados por virgula")
+                                ToolTip.visible: hovered && root.supportsStateFilter
+                                ToolTip.text: root.stateFilterHelp
+                                ToolTip.delay: 500
+                                onTextEdited: root.setStateFilterText(text)
+                            }
+                            ActionButton {
+                                id: stateChooserButton
+
+                                objectName: "analyticsStateChooserButton"
+                                implicitWidth: Theme.filterCommandWidth
+                                text: "..."
+                                padding: 0
+                                enabled: root.supportsStateFilter
+                                Accessible.name: qsTr("Escolher situacoes da lista")
+                                ToolTip.visible: hovered
+                                ToolTip.text: qsTr("Escolher situacoes da lista de codigos")
+                                ToolTip.delay: 0
+                                onClicked: stateChooser.open()
                             }
                         }
                     }
@@ -1116,6 +1151,14 @@ Item {
                         Layout.fillWidth: true
                         visible: root.requiresWarning && !root.hasWarning
                         text: qsTr("Informe a janela de alerta para analisar prazos.")
+                        color: Theme.dangerStrong
+                        wrapMode: Text.Wrap
+                    }
+                    Label {
+                        objectName: "analyticsUnknownStateWarning"
+                        Layout.fillWidth: true
+                        visible: root.unknownStateCodes.length > 0
+                        text: qsTr("Situacao desconhecida: %1. Use um codigo da lista (botao ...).").arg(root.unknownStateCodes.join(", "))
                         color: Theme.dangerStrong
                         wrapMode: Text.Wrap
                     }
@@ -1426,6 +1469,132 @@ Item {
                         headers: [qsTr("Serie"), qsTr("Valor")]
                         rows: customChart.zeroRows
                     }
+                }
+            }
+        }
+    }
+
+    // The catalog situations as a checklist under the "..." button; a pick rewrites the field.
+    Popup {
+        id: stateChooser
+
+        objectName: "analyticsStateChooser"
+        readonly property string widestOptionText: root.analyticsViewModel.stateOptions.reduce((widest, option) => {
+            const text = option.code + " - " + option.description;
+            return stateOptionMetrics.advanceWidth(text) > stateOptionMetrics.advanceWidth(widest) ? text : widest;
+        }, "")
+
+        function resolvePopupGeometry() {
+            const overlay = Overlay.overlay;
+            const origin = stateChooserButton.mapToItem(overlay, 0, 0);
+            const originBottomY = origin.y + stateChooserButton.height;
+            // From the parts: the column layout has not measured itself before the first show.
+            const contentHeight = stateChooserClear.implicitHeight + stateChooserColumn.spacing + stateChooserList.implicitHeight;
+            const preferredHeight = Math.min(contentHeight + stateChooser.topPadding + stateChooser.bottomPadding, Theme.popupMaxHeight);
+            const x = Theme.clampedPopupX(overlay.width, origin.x + stateChooserButton.width, stateChooser.width);
+            const belowHeight = Theme.clampedPopupHeightBelow(overlay.height, originBottomY + Theme.shortcutGap, preferredHeight);
+            if (belowHeight > 0)
+                return {
+                    x: x,
+                    y: originBottomY + Theme.shortcutGap,
+                    h: belowHeight
+                };
+            const fittedHeight = Theme.clampedPopupHeight(overlay.height, preferredHeight);
+            return {
+                x: x,
+                y: Theme.clampedPopupY(overlay.height, origin.y, stateChooserButton.height, fittedHeight),
+                h: fittedHeight
+            };
+        }
+
+        function updateGeometry() {
+            const geometry = stateChooser.resolvePopupGeometry();
+            stateChooser.x = geometry.x;
+            stateChooser.y = geometry.y;
+            stateChooser.height = geometry.h;
+        }
+
+        parent: Overlay.overlay
+        width: Math.min(stateOptionProbe.implicitWidth + stateChooserScrollBar.width + leftPadding + rightPadding, Overlay.overlay !== null ? Overlay.overlay.width - Theme.popupMargin * 2 : Infinity)
+        modal: false
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        padding: 10
+        onAboutToShow: stateChooser.updateGeometry()
+        onWidthChanged: {
+            if (stateChooser.visible)
+                stateChooser.updateGeometry();
+        }
+
+        background: Rectangle {
+            color: Theme.panelRaised
+            border.color: Theme.border
+            radius: Theme.radius
+        }
+
+        FontMetrics {
+            id: stateOptionMetrics
+
+            font: stateOptionProbe.font
+        }
+        // Never shown: the size of the widest row, so the popup width follows the data.
+        AppCheckBox {
+            id: stateOptionProbe
+
+            visible: false
+            text: stateChooser.widestOptionText
+        }
+
+        ColumnLayout {
+            id: stateChooserColumn
+
+            anchors.fill: parent
+            spacing: 8
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Situacao atual")
+                    color: Theme.text
+                    font.bold: true
+                    elide: Text.ElideRight
+                }
+                ActionButton {
+                    id: stateChooserClear
+
+                    objectName: "analyticsStateChooserClear"
+                    implicitWidth: Theme.popupActionButtonWidth
+                    text: qsTr("Limpar")
+                    Accessible.name: qsTr("Limpar situacoes escolhidas")
+                    onClicked: root.setStateFilterText("")
+                }
+            }
+
+            ListView {
+                id: stateChooserList
+
+                objectName: "analyticsStateChooserList"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                implicitHeight: count * stateOptionProbe.implicitHeight
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                model: root.analyticsViewModel.stateOptions
+                ScrollBar.vertical: ScrollBar {
+                    id: stateChooserScrollBar
+                }
+
+                delegate: AppCheckBox {
+                    required property var modelData
+
+                    objectName: "analyticsStateOption-" + modelData.code
+                    width: ListView.view.width - stateChooserScrollBar.width
+                    text: modelData.code + " - " + modelData.description
+                    checked: root.typedStateCodes.indexOf(modelData.code) >= 0
+                    onToggled: root.toggleStateCode(modelData.code, checked)
                 }
             }
         }

@@ -1,6 +1,7 @@
 #include "presentation/ActivityAnalyticsViewModel.h"
 #include "application/ActivityAnalyticsService.h"
 #include "domain/ActivityAnalyticsTypes.h"
+#include "domain/ColumnCatalog.h"
 #include "ports/IActivityAnalyticsPort.h"
 #include "ports/IActivityAnalyticsSettingsPort.h"
 
@@ -23,6 +24,7 @@
 #include <optional>
 #include <stdexcept>
 #include <stop_token>
+#include <string>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -538,6 +540,22 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 1000);
             QVERIFY2(model.errorMessage().contains(QStringLiteral("state filter")),
                      qPrintable(model.errorMessage()));
+        }
+
+        void stateOptionsListEveryCatalogSituationWithItsDescription() {
+            // Owner item 8 (a): the state filter offers the 26 codes of the domain catalog.
+            const auto codes = ssa::domain::ColumnCatalog::statusShortcutCodes();
+            const auto options = ssa::presentation::ActivityAnalyticsViewModel::stateOptions();
+            QCOMPARE(options.size(), static_cast<qsizetype>(codes.size()));
+            QCOMPARE(options.size(), 26);
+            for (qsizetype index = 0; index < options.size(); ++index) {
+                const auto option = options.at(index).toMap();
+                const auto& status = codes[static_cast<std::size_t>(index)];
+                QCOMPARE(option.value(QStringLiteral("code")).toString().toStdString(),
+                         std::string{status.code});
+                QCOMPARE(option.value(QStringLiteral("description")).toString().toStdString(),
+                         std::string{status.description});
+            }
         }
     };
 
