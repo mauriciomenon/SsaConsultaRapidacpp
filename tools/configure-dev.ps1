@@ -36,7 +36,7 @@ function Read-QtDetectConfig {
 }
 
 $DetectConfig = Read-QtDetectConfig
-foreach ($requiredKey in @("QT_VERSION", "QT_VERSION_FAMILY", "WINDOWS_QT_SUBDIR", "WINDOWS_QT_ARM64_SUBDIR", "WINDOWS_QT_FALLBACK_SUBDIRS")) {
+foreach ($requiredKey in @("QT_VERSION", "QT_VERSION_FAMILY", "QT_FALLBACK_FAMILY", "WINDOWS_QT_SUBDIR", "WINDOWS_QT_ARM64_SUBDIR", "WINDOWS_QT_FALLBACK_SUBDIRS")) {
     if (-not $DetectConfig.ContainsKey($requiredKey) -or -not $DetectConfig[$requiredKey]) {
         throw "Missing required key in Qt detection config: $requiredKey"
     }
@@ -123,15 +123,34 @@ function Get-QtVersionForPrefix {
     return [version]$versionLine.Matches[0].Groups[1].Value
 }
 
-function Test-QtVersionFamily {
+function Test-QtFamily {
+    param([version]$Version, [string]$Family)
+
+    $familyParts = $Family.Split('.')
+    return $Version.Major -eq [int]$familyParts[0] -and
+        $Version.Minor -eq [int]$familyParts[1]
+}
+
+# Owner decision 2026-11-24: QT_VERSION_FAMILY from QT_VERSION on is preferred (2); any patch of
+# QT_FALLBACK_FAMILY is the fallback (1), with no floor, so hosts with another patch keep building;
+# 0 = not accepted.
+function Get-QtVersionRank {
     param([version]$Version)
 
     if (-not $Version) {
-        return $false
+        return 0
     }
-    $familyParts = $DetectConfig.QT_VERSION_FAMILY.Split('.')
-    return $Version.Major -eq [int]$familyParts[0] -and
-        $Version.Minor -eq [int]$familyParts[1]
+    if ((Test-QtFamily $Version $DetectConfig.QT_VERSION_FAMILY) -and $Version -ge [version]$DetectConfig.QT_VERSION) {
+        return 2
+    }
+    if (Test-QtFamily $Version $DetectConfig.QT_FALLBACK_FAMILY) {
+        return 1
+    }
+    return 0
+}
+
+function Get-QtRequirementText {
+    return "Qt $($DetectConfig.QT_VERSION) or newer $($DetectConfig.QT_VERSION_FAMILY).x, or Qt $($DetectConfig.QT_FALLBACK_FAMILY).x"
 }
 
 function Get-DesktopQtSubdir {
@@ -171,15 +190,16 @@ function Get-QtSelectionForPrefix {
         throw "Qt path is not valid: $normalized"
     }
     $version = Get-QtVersionForPrefix $normalized
-    # Owner decision 2026-11-11: automatic discovery stays on QT_VERSION_FAMILY; an explicit Qt may be
-    # a newer Qt 6 minor (never older than QT_VERSION), with a warning, so a minor change is a choice.
+    # Owner decision 2026-11-11: automatic discovery stays on the accepted families; an explicit Qt may
+    # be a newer Qt 6 minor (never older than QT_VERSION), with a warning, so a minor change is a choice.
+    $rank = Get-QtVersionRank $version
     $explicitAccepted = $Source -eq "explicit" -and $version -and $version.Major -eq 6 -and
         $version -ge [version]$DetectConfig.QT_VERSION
-    if (-not (Test-QtVersionFamily $version) -and -not $explicitAccepted) {
+    if ($rank -eq 0 -and -not $explicitAccepted) {
         $detectedVersion = if ($version) { $version.ToString() } else { "unknown" }
-        throw "Qt $($DetectConfig.QT_VERSION_FAMILY).x is required; detected $detectedVersion at $normalized"
+        throw "$(Get-QtRequirementText) is required; detected $detectedVersion at $normalized"
     }
-    if (-not (Test-QtVersionFamily $version)) {
+    if ($rank -eq 0) {
         Write-Warning "Using Qt $version from an explicit choice; the preferred family is $($DetectConfig.QT_VERSION_FAMILY). A new Qt minor can change the interface: test it on screen."
     }
     $subdir = Split-Path $normalized -Leaf
@@ -231,16 +251,18 @@ function Find-QtUnderRoot {
             continue
         }
         $version = Get-QtVersionForPrefix $candidate
-        if (Test-QtVersionFamily $version) {
+        $rank = Get-QtVersionRank $version
+        if ($rank -gt 0) {
             [PSCustomObject]@{
                 Path = $candidate
                 Version = $version
                 Subdir = $Subdir
                 Source = "automatic"
+                Rank = $rank
             }
         }
     }
-    return $candidates | Sort-Object -Property Version -Descending | Select-Object -First 1
+    return $candidates | Sort-Object -Property Rank, Version -Descending | Select-Object -First 1
 }
 
 function Get-InstalledQtSubdir {
@@ -253,7 +275,7 @@ function Get-InstalledQtSubdir {
         foreach ($kitDir in Get-ChildItem $versionDir.FullName -Directory -ErrorAction SilentlyContinue) {
             if (Test-QtPrefix $kitDir.FullName) {
                 $version = Get-QtVersionForPrefix $kitDir.FullName
-                if (Test-QtVersionFamily $version) {
+                if ((Get-QtVersionRank $version) -gt 0) {
                     $kitDir.Name
                 }
             }
@@ -555,7 +577,7 @@ function Invoke-DependencyCheck {
     } catch {
         $candidate = ConvertFrom-QtCmakeDir $QtDir
         $version = if ($candidate) { Get-QtVersionForPrefix $candidate } else { $null }
-        if ($candidate -and $version -and -not (Test-QtVersionFamily $version)) {
+        if ($candidate -and $version -and (Get-QtVersionRank $version) -eq 0) {
             Write-DependencyRecord -Status "UNSUPPORTED" -Dependency "qt" -Path $candidate -Version $version.ToString()
         } else {
             $detectedPath = if ($candidate) { $candidate } else { "-" }
@@ -694,7 +716,7 @@ if ($Check -or $CheckPackage) {
 $selection = Find-QtSelection -ExplicitQtDir $QtDir -Root $effectiveQtRoot -RequestedSubdir $QtSubdir
 if (-not $selection) {
     throw @"
-Qt $($DetectConfig.QT_VERSION_FAMILY).x was not detected under $effectiveQtRoot.
+$(Get-QtRequirementText) was not detected under $effectiveQtRoot.
 Desktop kit priority:
   $((Get-DesktopQtSubdir) -join ', ')
 You can run:
@@ -735,7 +757,7 @@ if (-not $compiler) {
     throw "Compiler for Qt kit '$($selection.Subdir)' was not found. Use Developer PowerShell for MSVC or pass -QtSubdir llvm-mingw_64 or mingw_64."
 }
 
-Write-Output "Target Qt family: $($DetectConfig.QT_VERSION_FAMILY).x (reference patch: $($DetectConfig.QT_VERSION))"
+Write-Output "Target Qt family: $($DetectConfig.QT_VERSION_FAMILY).x (reference patch: $($DetectConfig.QT_VERSION); fallback family: $($DetectConfig.QT_FALLBACK_FAMILY).x)"
 Write-Output "Using Qt version: $($selection.Version.ToString())"
 Write-Output "Using Qt kit: $($selection.Subdir)"
 Write-Output "Using Qt prefix: $($selection.Path)"

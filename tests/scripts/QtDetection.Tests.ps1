@@ -92,15 +92,35 @@ Describe "Windows Qt detection" {
     }
 
     It "accepts an explicit newer Qt minor with a warning, never by discovery" {
-        Initialize-FakeQtPrefix -Root $script:qtRoot -Version "6.12.0" -Subdir "msvc2022_64"
-        $qtDir = Join-Path $script:qtRoot "6.12.0/msvc2022_64"
+        # Owner decision 2026-11-24 (Qt 6.12.1 preferred, 6.11 fallback): was 6.12.0 against the 6.11
+        # family; the newer minor is now 6.13.
+        Initialize-FakeQtPrefix -Root $script:qtRoot -Version "6.13.0" -Subdir "msvc2022_64"
+        $qtDir = Join-Path $script:qtRoot "6.13.0/msvc2022_64"
 
         $output = & $script:configureScript -QtDir $qtDir -PrintQtSelection 3>&1
-        ($output | Where-Object { "$_" -like "*preferred family is 6.11*" }).Count | Should -Be 1
-        ($output | Where-Object { "$_" -eq "QtVersion=6.12.0" }).Count | Should -Be 1
+        ($output | Where-Object { "$_" -like "*preferred family is 6.12*" }).Count | Should -Be 1
+        ($output | Where-Object { "$_" -eq "QtVersion=6.13.0" }).Count | Should -Be 1
 
         # Discovery alone never picks the newer minor.
         { & $script:configureScript -QtRoot $script:qtRoot -PrintQtSelection } | Should -Throw "*Qt 6.11*"
+    }
+
+    It "prefers Qt 6.12 from 6.12.1 on and falls back to the highest installed 6.11" {
+        # Owner decision 2026-11-24: 6.12.1 (LTS) first; 6.12.0 is not taken; any 6.11 patch is the
+        # fallback, the highest one installed.
+        Initialize-FakeQtPrefix -Root $script:qtRoot -Version "6.11.1" -Subdir "msvc2022_64"
+        Initialize-FakeQtPrefix -Root $script:qtRoot -Version "6.11.3" -Subdir "msvc2022_64"
+        Initialize-FakeQtPrefix -Root $script:qtRoot -Version "6.12.0" -Subdir "msvc2022_64"
+
+        $fallback = & $script:configureScript -QtRoot $script:qtRoot -QtSubdir "msvc2022_64" -PrintQtSelection
+        $fallback | Should -Contain "QtVersion=6.11.3"
+
+        Initialize-FakeQtPrefix -Root $script:qtRoot -Version "6.12.1" -Subdir "msvc2022_64"
+        $preferred = & $script:configureScript -QtRoot $script:qtRoot -QtSubdir "msvc2022_64" -PrintQtSelection
+        $preferred | Should -Contain "QtVersion=6.12.1"
+
+        { & $script:configureScript -QtDir (Join-Path $script:qtRoot "6.12.0/msvc2022_64") -PrintQtSelection } |
+            Should -Throw "*Qt 6.12.1 or newer 6.12.x, or Qt 6.11.x is required; detected 6.12.0*"
     }
 
     It "reports an unknown version file without a null dereference" {
