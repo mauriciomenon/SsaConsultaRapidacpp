@@ -55,6 +55,14 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Linha do tempo, esperas: um desvio ja encerrado nao conta mais como aberto. O campo "Ate" do
+  registro de desvio e o prazo (inicio + 1 a 3 anos); o fim real e o segundo "Ate", que agora
+  decide se o registro estava aberto na primeira planilha da espera.
+- Abas de pesquisa: fechar a aba ativa vai para a aba da esquerda, e fechar outra aba mantem a que
+  esta aberta; antes sempre voltava para a primeira aba.
+- CLI: comando mal digitado (opcao invalida, combinacao proibida, `--page 0`, banco inexistente)
+  sai com codigo 2; falha durante a execucao continua com 1. `--page` menor que 1 e recusado com
+  mensagem (antes mostrava a pagina 1 sem aviso).
 - Analises (Painel e Analise customizada): o ano do "Periodo mensal" aparecia como "2.026" no
   Windows em portugues; agora "2026", como os outros campos de ano.
 - Executavel portatil do Windows: ao fechar o programa nao sobra mais uma pasta vazia

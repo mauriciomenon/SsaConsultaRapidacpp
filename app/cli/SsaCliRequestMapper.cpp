@@ -1,5 +1,6 @@
 #include "SsaCliRequestMapper.h"
 
+#include "SsaCliUsageError.h"
 #include "domain/SsaTypes.h"
 
 #include <QStringList>
@@ -17,7 +18,7 @@ namespace ssa::app::cli {
             bool ok = false;
             const int value = parser.value(name).toInt(&ok);
             if (!ok) {
-                throw std::invalid_argument("invalid integer option: " + name.toStdString());
+                throw SsaCliUsageError("invalid integer option: " + name.toStdString());
             }
             return value;
         }
@@ -44,20 +45,24 @@ namespace ssa::app::cli {
                                      const std::vector<std::string>& outputColumns) {
         domain::SsaPageRequest request;
         const int pageNumber = optionInt(parser, "page", 1);
-        request.pageIndex = pageNumber <= 1 ? 0 : static_cast<std::size_t>(pageNumber - 1);
+        // P114: "--page 0" used to show page 1 without a word.
+        if (pageNumber < 1) {
+            throw SsaCliUsageError("--page must be at least 1");
+        }
+        request.pageIndex = static_cast<std::size_t>(pageNumber - 1);
         const int pageSize = optionInt(parser, "page-size", domain::kDefaultPageSize);
         if (pageSize < 1) {
-            throw std::invalid_argument("--page-size must be at least 1");
+            throw SsaCliUsageError("--page-size must be at least 1");
         }
         request.pageSize = static_cast<std::size_t>(pageSize);
         request.searchText = parser.value("search").toStdString();
         request.visibleColumns = outputColumns;
         request.excludeScaSesSte = !parser.isSet("include-sca-ses-ste");
         if (parser.isSet("asc") && parser.isSet("desc")) {
-            throw std::invalid_argument("--asc and --desc cannot be used together");
+            throw SsaCliUsageError("--asc and --desc cannot be used together");
         }
         if (!parser.isSet("sort") && (parser.isSet("asc") || parser.isSet("desc"))) {
-            throw std::invalid_argument("--asc and --desc require --sort");
+            throw SsaCliUsageError("--asc and --desc require --sort");
         }
         if (parser.isSet("sort")) {
             request.sort.columnKey = parser.value("sort").toStdString();

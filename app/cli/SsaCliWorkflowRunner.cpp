@@ -1,5 +1,7 @@
 #include "SsaCliWorkflowRunner.h"
 
+#include "SsaCliUsageError.h"
+
 #include <QTime>
 
 #include <algorithm>
@@ -95,7 +97,7 @@ namespace {
         std::string error;
         const auto execution = importExecutionOptions(parser, error);
         if (!execution) {
-            return {ssa::ports::WorkflowStatus::Rejected, std::move(error)};
+            throw ssa::app::cli::SsaCliUsageError(error);
         }
         return workflows.rescan({mode, *execution, printRescanProgress});
     }

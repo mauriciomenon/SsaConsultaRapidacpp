@@ -6,6 +6,7 @@
 #include "SsaCliImportPaths.h"
 #include "SsaCliPrinter.h"
 #include "SsaCliRequestMapper.h"
+#include "SsaCliUsageError.h"
 #include "SsaCliWorkflowRunner.h"
 #include "application/SsaBrowseService.h"
 #include "application/SsaColumnLabelCatalog.h"
@@ -249,7 +250,7 @@ namespace ssa::app::cli {
                     SsaCliWorkflowRunner::validateWorkflowRequest(parser);
                 if (!workflowValidation.ok()) {
                     std::cerr << workflowValidation.message << '\n';
-                    return 1;
+                    return 2;
                 }
                 if (SsaCliWorkflowRunner::requiresDatabase(parser)) {
                     if (!parser.isSet("db")) {
@@ -278,7 +279,7 @@ namespace ssa::app::cli {
             }
             if (parser.isSet("export") && parser.isSet("details")) {
                 std::cerr << "--export cannot be combined with --details\n";
-                return 1;
+                return 2;
             }
             if (parser.isSet("export")) {
                 return runExport(parser, SsaCliDatabasePath::required(parser));
@@ -291,6 +292,10 @@ namespace ssa::app::cli {
                 return runDetails(parser, *browse);
             }
             return runPage(parser, *browse);
+        } catch (const SsaCliUsageError& exc) {
+            // Owner 2026-11-25: a command line to fix exits with 2, a failure while running with 1.
+            std::cerr << "error: " << exc.what() << '\n';
+            return 2;
         } catch (const std::exception& exc) {
             std::cerr << "error: " << exc.what() << '\n';
             return 1;
