@@ -631,9 +631,12 @@ Item {
                                 }
                             }
                             AppSpinBox {
+                                objectName: "analyticsCustomPeriodYear"
                                 Layout.preferredWidth: 88 * root.compactControlScale
                                 from: 2000
                                 to: 2200
+                                // P120: a year has no thousands separator ("2026", not "2.026").
+                                locale: Qt.locale("C")
                                 modelValue: root.periodYear
                                 editable: true
                                 onValueModified: root.applySelectedMonth(value, root.periodMonth)

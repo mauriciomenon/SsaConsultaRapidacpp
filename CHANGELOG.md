@@ -55,6 +55,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Analises (Painel e Analise customizada): o ano do "Periodo mensal" aparecia como "2.026" no
+  Windows em portugues; agora "2026", como os outros campos de ano.
 - Executavel portatil do Windows: ao fechar o programa nao sobra mais uma pasta vazia
   `nsXXXX.tmp\app` na pasta temporaria do usuario a cada abertura.
 - Graficos da analise: a etiqueta de uma barra baixa, desenhada abaixo dela, nao fica mais por
