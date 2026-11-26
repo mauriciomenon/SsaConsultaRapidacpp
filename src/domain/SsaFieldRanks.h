@@ -1,3 +1,5 @@
+// FieldOwner, FieldOwners and SsaFieldRanks: which observation owns each field of a stored row and
+// the text that records it, with a hash of the row, in the campos_rank column. Domain layer.
 #pragma once
 
 #include "domain/SsaImportPolicy.h"

@@ -1,3 +1,5 @@
+// Conversions between QString and std::filesystem::path, and from a path to UTF-8, that keep the
+// native path encoding of each platform.
 #pragma once
 
 #include <QByteArray>

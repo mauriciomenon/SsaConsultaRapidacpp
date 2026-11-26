@@ -1,3 +1,5 @@
+// OperationError: exception that crosses the ports with a user-safe message, a diagnostic text and
+// the native result code of the failing call.
 #pragma once
 
 #include <stdexcept>

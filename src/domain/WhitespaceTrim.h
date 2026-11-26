@@ -1,3 +1,5 @@
+// trimWhitespace: trims ASCII and Unicode whitespace from UTF-8 text as Python str.strip() does,
+// without splitting a multi-byte sequence. Domain layer, no Qt.
 #pragma once
 
 #include <array>

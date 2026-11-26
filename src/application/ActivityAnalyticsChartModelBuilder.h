@@ -1,3 +1,5 @@
+// Chart models of the analytics screen (categories, series, totals) and the builder that turns an
+// analytics series result or a whole dashboard into them. Application layer, no Qt.
 #pragma once
 
 #include "domain/ActivityAnalyticsTypes.h"

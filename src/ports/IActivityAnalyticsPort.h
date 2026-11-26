@@ -1,3 +1,4 @@
+// Port for reading activity analytics: series, dimension values and metric availability.
 #pragma once
 
 #include "domain/ActivityAnalyticsTypes.h"

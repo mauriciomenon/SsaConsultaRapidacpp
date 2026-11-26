@@ -1,3 +1,4 @@
+// Implementation of the text filter token functions: list splitting, escapes, parsing and joining.
 #include "domain/TextFilterToken.h"
 
 #include "domain/WhitespaceTrim.h"

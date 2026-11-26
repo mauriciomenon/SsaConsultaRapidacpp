@@ -1,3 +1,4 @@
+// Implementation of SsaRankedMerge: per-field owner comparison and the rule for the state fields.
 #include "domain/SsaRankedMerge.h"
 
 #include "domain/WhitespaceTrim.h"

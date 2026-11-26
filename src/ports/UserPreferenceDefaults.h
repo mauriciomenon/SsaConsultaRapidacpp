@@ -1,3 +1,5 @@
+// Limits and accepted values of user preferences: details panel and column widths, theme and
+// density names, with their validators and clamps. Schema: docs/contracts/preferences-schema.md.
 #pragma once
 
 #include <algorithm>

@@ -1,3 +1,5 @@
+// Core domain types of SSA browsing: SSA number, record, filter terms, advanced filter spec, sort
+// and page request/result, plus the page-size and ISO year-week validation helpers.
 #pragma once
 
 #include "domain/ColumnCatalog.h"

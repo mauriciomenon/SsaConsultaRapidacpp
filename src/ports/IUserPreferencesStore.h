@@ -1,3 +1,5 @@
+// Port for loading and saving user preferences, with the snapshot structs it carries (filters,
+// saved filters, SAM refresh, import execution). Schema: docs/contracts/preferences-schema.md.
 #pragma once
 
 #include "domain/SsaTypes.h"

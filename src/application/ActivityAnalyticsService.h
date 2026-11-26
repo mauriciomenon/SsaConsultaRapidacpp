@@ -1,3 +1,5 @@
+// Application service for activity analytics: validates requests and reads series, dimension
+// values, availability, the warning window and the dashboard through the analytics ports.
 #pragma once
 
 #include "domain/ActivityAnalyticsTypes.h"

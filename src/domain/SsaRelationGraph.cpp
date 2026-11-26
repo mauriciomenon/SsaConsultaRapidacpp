@@ -1,3 +1,4 @@
+// Implementation of SsaRelationGraph: reads the relation columns of a record, skipping empty ones.
 #include "domain/SsaRelationGraph.h"
 
 #include <array>

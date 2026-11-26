@@ -1,3 +1,5 @@
+// SAM organizational units: sector code, official name and organization group of each unit, the
+// lookup by code and the display name of each group. Domain data, no Qt.
 #pragma once
 
 #include <array>
