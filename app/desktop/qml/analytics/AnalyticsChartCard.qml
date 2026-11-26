@@ -1,3 +1,5 @@
+// Chart fed by one chart model of the analytics view model: names and colors the series, can
+// hide all-zero categories and shows why a chart is unavailable.
 import QtQuick
 import SsaConsultaRapida
 

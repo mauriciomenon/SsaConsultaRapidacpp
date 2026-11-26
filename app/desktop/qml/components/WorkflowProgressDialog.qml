@@ -1,3 +1,5 @@
+// Progress and report window of an import or maintenance workflow: current file and percentage
+// with cancel, then the summary, the per-file report, errors and warnings, and the log.
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls

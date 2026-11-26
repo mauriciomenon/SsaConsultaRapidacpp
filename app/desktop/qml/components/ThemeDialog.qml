@@ -1,3 +1,5 @@
+// Theme window: the list of themes, applied as the user picks one; OK keeps the choice, cancel
+// or close restores the previous theme.
 pragma ComponentBehavior: Bound
 
 import QtQuick

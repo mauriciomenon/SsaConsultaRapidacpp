@@ -1,3 +1,5 @@
+// Creates the SQLite, import, export, preferences and platform adapters and wires them into the
+// application services behind the main view model.
 #include "DesktopMainViewModelFactory.h"
 
 #include "application/ActivityAnalyticsService.h"

@@ -1,3 +1,4 @@
+// Themed check box of the application.
 import QtQuick
 import QtQuick.Controls
 import SsaConsultaRapida

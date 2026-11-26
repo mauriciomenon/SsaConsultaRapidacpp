@@ -1,3 +1,4 @@
+// Checks that --db was given and names an existing regular file; anything else is a usage error.
 #include "SsaCliDatabasePath.h"
 
 #include "SsaCliUsageError.h"

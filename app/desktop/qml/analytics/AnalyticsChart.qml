@@ -1,3 +1,5 @@
+// Base chart card: title, plot with legend and hover tooltip, optional table of the values and
+// the CSV, PNG and SVG export actions. The chart type selects how the plot is drawn.
 pragma ComponentBehavior: Bound
 
 import QtQuick

@@ -1,3 +1,4 @@
+// Looks the windows up among the engine roots and the top-level windows by smoke object name.
 #include "DesktopSmokeWindowLocator.h"
 
 #include "DesktopSmokeObjectNames.h"

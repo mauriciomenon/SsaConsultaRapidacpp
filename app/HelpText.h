@@ -1,3 +1,4 @@
+// Help text of the application, as shown by the help dialog.
 #pragma once
 
 #include <QString>

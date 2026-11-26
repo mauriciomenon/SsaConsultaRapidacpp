@@ -1,3 +1,4 @@
+// Themed spin box bound to a model value: what the model does not keep snaps back.
 import QtQuick
 import QtQuick.Controls
 import SsaConsultaRapida

@@ -1,3 +1,5 @@
+// Tab bar of the searches: the current search and the frozen ones, which the user selects and
+// closes. Contract: docs/contracts/frozen-search.md.
 pragma ComponentBehavior: Bound
 
 import QtQuick

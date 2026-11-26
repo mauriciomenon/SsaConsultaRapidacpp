@@ -1,3 +1,4 @@
+// Table with the values of a chart: one row per category, one column per series, scrollable.
 pragma ComponentBehavior: Bound
 
 import QtQuick

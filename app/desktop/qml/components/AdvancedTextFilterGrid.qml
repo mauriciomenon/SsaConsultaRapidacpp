@@ -1,3 +1,5 @@
+// Grid of the advanced filter cards (text columns, macro, reprogramming, weeks, derivation):
+// reflows with the width and leaves out the cards the user chose to hide.
 pragma ComponentBehavior: Bound
 
 import QtQuick

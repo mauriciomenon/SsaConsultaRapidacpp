@@ -1,3 +1,6 @@
+// Main window: menu bar, search tabs, search bar with pager, SSA table, details and filter panes
+// and status bar; it also opens the dialogs and secondary windows.
+// Behavior contract: docs/contracts/gui-behavior.md.
 pragma ComponentBehavior: Bound
 
 import QtQuick

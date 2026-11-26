@@ -1,3 +1,5 @@
+// Desktop bootstrap: owns the startup options, paths, log sink and main view model, loads the
+// main QML window and installs the smoke capture.
 #pragma once
 
 #include "DesktopSmokeCapture.h"

@@ -1,3 +1,4 @@
+// Parses and validates the browse options; an invalid value is a usage error.
 #include "SsaCliRequestMapper.h"
 
 #include "SsaCliUsageError.h"

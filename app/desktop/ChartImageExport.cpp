@@ -1,3 +1,5 @@
+// Grabs the item at export resolution and writes the file through QSaveFile, so a failed write
+// never leaves a truncated export; the SVG embeds the raster image.
 #include "ChartImageExport.h"
 
 #include <QBuffer>

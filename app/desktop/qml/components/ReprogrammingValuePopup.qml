@@ -1,3 +1,5 @@
+// Value popup of the reprogramming filter card: check list of the values found in the data and
+// the option for every reprogrammed SSA, with apply.
 pragma ComponentBehavior: Bound
 
 import QtQuick

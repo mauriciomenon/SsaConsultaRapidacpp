@@ -1,3 +1,5 @@
+// Finds the window a smoke capture targets: the root window, the preferences dialog or the
+// details window.
 #pragma once
 
 class QQmlApplicationEngine;

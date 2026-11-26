@@ -1,3 +1,5 @@
+// Plot area of a chart: draws bars, stacked bars, percent bars or lines with axes, value labels
+// and series tags, and reports the bar or point under the pointer.
 import QtQuick
 import SsaConsultaRapida
 

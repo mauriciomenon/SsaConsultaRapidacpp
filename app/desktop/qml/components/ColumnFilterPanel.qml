@@ -1,3 +1,5 @@
+// Per-column filters tab: a filter field for each column, the count of active filters with the
+// syntax hint and a button that clears all filters.
 pragma ComponentBehavior: Bound
 
 import QtQuick

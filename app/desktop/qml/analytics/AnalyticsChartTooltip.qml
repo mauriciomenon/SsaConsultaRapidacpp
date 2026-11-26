@@ -1,3 +1,4 @@
+// Chart tooltip: text shown next to the pointer and kept inside the chart.
 import QtQuick
 import SsaConsultaRapida
 

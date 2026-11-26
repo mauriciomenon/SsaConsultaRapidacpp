@@ -1,3 +1,4 @@
+// One tag of the filter summary bar: text, tooltip and a remove button.
 pragma ComponentBehavior: Bound
 
 import QtQuick

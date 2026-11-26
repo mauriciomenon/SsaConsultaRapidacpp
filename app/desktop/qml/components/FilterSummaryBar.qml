@@ -1,3 +1,5 @@
+// Summary bar of the active filters: a removable tag per search term and filter, and a button
+// that clears them all.
 pragma ComponentBehavior: Bound
 
 import QtQuick

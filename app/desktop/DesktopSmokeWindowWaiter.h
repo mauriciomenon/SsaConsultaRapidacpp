@@ -1,3 +1,4 @@
+// Starts the screenshot of the window a smoke run targets, or fails at once when it is absent.
 #pragma once
 
 #include "DesktopSmokeScreenshotCapture.h"

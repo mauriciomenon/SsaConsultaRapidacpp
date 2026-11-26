@@ -1,3 +1,5 @@
+// Macro filter card: the user picks a predefined macro; its report shows as rows in the card and
+// can open as a chart window.
 pragma ComponentBehavior: Bound
 
 import QtQuick

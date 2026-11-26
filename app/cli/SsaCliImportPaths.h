@@ -1,3 +1,5 @@
+// Spreadsheet input folder of a CLI import (--docs-dir or a default near the database) and the
+// test for a rescan option.
 #pragma once
 
 #include <QCommandLineParser>

@@ -1,3 +1,4 @@
+// About window: product name, version and the build information text.
 pragma ComponentBehavior: Bound
 
 import QtQuick

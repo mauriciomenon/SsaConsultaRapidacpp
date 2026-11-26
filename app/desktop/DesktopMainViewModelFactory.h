@@ -1,3 +1,4 @@
+// Composition root of the desktop app: builds the main view model with its services.
 #pragma once
 
 #include "platform/AppPaths.h"

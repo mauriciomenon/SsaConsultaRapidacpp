@@ -1,3 +1,5 @@
+// Row of the SSAs related to the selected one (origin, current, derived, related); activating
+// one asks to load it in the details.
 pragma ComponentBehavior: Bound
 
 import QtQuick
