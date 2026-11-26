@@ -7,6 +7,7 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QImage>
+#include <QLocale>
 #include <QObject>
 #include <QQmlComponent>
 #include <QQmlContext>
@@ -1264,6 +1265,26 @@ namespace {
         // Owner 2026-11-16: "Mes atual ate agora" is offered; picking the running or a later
         // month shows its weeks up to the current week and the combo shows the month applied;
         // after "Ano ate agora" (month 0) a year change no longer fails.
+        // P120 (2026-11-25): under the owner's pt-BR locale the monthly period year read "2.026".
+        void period_year_boxes_show_the_year_without_a_thousands_separator() {
+            const QLocale previous;
+            QLocale::setDefault(QLocale(QLocale::Portuguese, QLocale::Brazil));
+            QQmlEngine engine;
+            FakeAnalyticsViewModel viewModel;
+            QString error;
+            auto object = loadWindow(engine, viewModel, error);
+            QLocale::setDefault(previous);
+            QVERIFY2(object != nullptr, qPrintable(error));
+            QVERIFY(invoke(*object, "open"));
+            for (const auto* name : {"analyticsDashboardPeriodYear", "analyticsCustomPeriodYear"}) {
+                auto* box = object->findChild<QObject*>(QString::fromLatin1(name));
+                QVERIFY2(box != nullptr, name);
+                const auto year = box->property("value").toInt();
+                QVERIFY2(year >= 2000, name);
+                QCOMPARE(box->property("displayText").toString(), QString::number(year));
+            }
+        }
+
         void custom_current_month_to_date_and_month_pick_update_the_weeks() {
             QQmlEngine engine;
             FakeAnalyticsViewModel viewModel;
