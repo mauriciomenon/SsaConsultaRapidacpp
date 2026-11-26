@@ -1,5 +1,9 @@
 # Windows And Linux Build Finalization Implementation Plan
 
+> Note 2026-11-26 (P93, added): the `- [ ]` boxes below were never ticked, but the work was
+> delivered (backlog P93); the build and packaging flow in use is in AGENTS.md and
+> `docs/development/`. Boxes not reconciled item by item.
+
 > Historical correction (2026-07-22): the SQLite system PATH work described
 > below was abandoned. The final implementation stages the matching
 > `sqlite3.dll` beside each Windows executable and includes it in the portable

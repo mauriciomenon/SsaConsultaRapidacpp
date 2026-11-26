@@ -1,5 +1,9 @@
 # Windows Build And Release Implementation Plan
 
+> Note 2026-11-26 (P93, added): the `- [ ]` boxes below were never ticked, but the work was
+> delivered (backlog P93); the build and packaging flow in use is in AGENTS.md and
+> `docs/development/`. Boxes not reconciled item by item.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use
 > superpowers:subagent-driven-development where repository rules permit it.
 > Steps use checkbox (`- [ ]`) syntax for tracking.
