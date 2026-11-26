@@ -352,6 +352,36 @@ class SearchTabsViewModelTests final : public QObject {
         QCOMPARE(fixture.tabs.entries().size(), 2);
     }
 
+    // Owner 2026-11-25 (P74): closing used to always jump back to the live tab.
+    void closing_a_tab_keeps_the_active_one_or_moves_to_its_left_neighbor() {
+        Fixture fixture;
+        fixture.live.load();
+        QTRY_VERIFY(fixture.tabs.canFreeze());
+        for (int count = 2; count <= 4; ++count) {
+            fixture.tabs.select(0);
+            fixture.tabs.freeze();
+            QTRY_COMPARE(fixture.tabs.entries().size(), count);
+        }
+        fixture.tabs.select(2);
+        auto* second = fixture.tabs.activeBrowse();
+        QVERIFY(second != &fixture.live);
+
+        // Another tab to the right closes: the active one stays.
+        fixture.tabs.close(3);
+        QCOMPARE(fixture.tabs.activeIndex(), 2);
+        QCOMPARE(fixture.tabs.activeBrowse(), second);
+
+        // A tab to the left closes: the active one stays, one position to the left.
+        fixture.tabs.close(1);
+        QCOMPARE(fixture.tabs.activeIndex(), 1);
+        QCOMPARE(fixture.tabs.activeBrowse(), second);
+
+        // The active tab closes: its left neighbor, here the live tab, becomes active.
+        fixture.tabs.close(1);
+        QCOMPARE(fixture.tabs.activeIndex(), 0);
+        QCOMPARE(fixture.tabs.activeBrowse(), &fixture.live);
+    }
+
     void frozen_edits_never_call_workflows_or_preferences() {
         auto repository = std::make_shared<FakeRepository>();
         auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
