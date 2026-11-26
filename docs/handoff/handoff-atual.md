@@ -1,5 +1,14 @@
 # Handoff (atualizado 2026-11-14 tarde), branch `dev` (criada da master 54fd883 com autorizacao do dono)
 
+## ESTADO 2026-11-26 06h30 (acrescentado; sessao fechada pelo dono)
+- Publicado: `dev` = `8d7e27d` no GitHub e no GitLab. Desde 00h10: correcoes da noite commitadas e
+  publicadas, features D8 (escolher entre os 26 codigos), D10 (aba Transicoes no painel), D15 (largura
+  proporcional dos detalhes) e D12 (d) (painel do grafo cresce); preferencias avisam chave invalida e duas
+  janelas nao se sobrescrevem; cabecalhos de 1-3 linhas em 418 arquivos de `src` e `app`.
+- Suite 466/468 (dois testes QML falharam sob carga e passam sozinhos), qmllint 0.
+- Pacote Windows de `a812bd3` (Qt 6.12.1) em `Downloads`, aberto numa copia do banco real sem erro.
+- Decisoes abertas do dono e proximo passo: `.clawness/handoff.md`, secao "AO DAR continue".
+
 ## ESTADO 2026-11-26 00h10 (acrescentado; parada por cota)
 - Publicado: `dev` = `b233115` no GitHub e no GitLab (linha do tempo com intervalo real e duracao,
   CLI "planilha N de M", Qt 6.12.1 com reserva 6.11, esperas pelos registros gravados, ano 2.026).
