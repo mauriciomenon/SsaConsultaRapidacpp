@@ -1,3 +1,5 @@
+// Implementation of SqliteSsaTimelinePort: the two table reads and the event payload parsing.
+
 #include "infra/sqlite/SqliteSsaTimelinePort.h"
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteProgressHandler.h"

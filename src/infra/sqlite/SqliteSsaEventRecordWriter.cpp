@@ -1,3 +1,6 @@
+// Implementation of persistSsaEventRecords: lookup of the stored keys, insert of the new ones
+// and update of a key whose new event ranks better.
+
 #include "infra/sqlite/SqliteSsaEventRecordWriter.h"
 
 #include "infra/sqlite/SqliteConnection.h"

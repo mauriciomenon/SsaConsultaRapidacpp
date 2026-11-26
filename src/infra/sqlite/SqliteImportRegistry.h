@@ -1,3 +1,6 @@
+// SqliteImportRegistry: the import-only sidecar database that records every accepted
+// spreadsheet row by its fingerprint. Contract: docs/contracts/sqlite-schema.md.
+
 #pragma once
 
 #include "domain/SsaSourceValues.h"

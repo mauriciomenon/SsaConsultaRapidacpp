@@ -1,3 +1,6 @@
+// Implementation of StartupOptions: discovery of the default project root and the checks of
+// the values given on the command line.
+
 #include "platform/StartupOptions.h"
 
 #include "qt/FilesystemPath.h"

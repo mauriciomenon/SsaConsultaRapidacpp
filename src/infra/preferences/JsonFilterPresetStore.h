@@ -1,3 +1,6 @@
+// JsonFilterPresetStore: ports::IFilterPresetStore that loads and saves a filter preset as a
+// JSON file at the given path.
+
 #pragma once
 
 #include "ports/IFilterPresetStore.h"

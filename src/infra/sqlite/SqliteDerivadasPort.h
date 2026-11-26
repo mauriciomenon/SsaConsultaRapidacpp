@@ -1,3 +1,6 @@
+// SqliteDerivadasPort: ports::IDerivadasPort that imports derivadas spreadsheets into the
+// derivation tables of the database and cleans orphan derivations.
+
 #pragma once
 
 #include "infra/sqlite/SqliteProgressHandler.h"

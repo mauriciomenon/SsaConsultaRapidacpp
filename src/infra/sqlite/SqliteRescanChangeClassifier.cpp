@@ -1,3 +1,6 @@
+// Implementation of classifyRescanChanges: the previous database attached to the candidate and
+// the row-by-row comparison.
+
 #include "infra/sqlite/SqliteRescanChangeClassifier.h"
 
 #include "domain/SsaImportPolicy.h"

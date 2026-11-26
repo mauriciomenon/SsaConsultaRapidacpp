@@ -1,3 +1,6 @@
+// Implementation of SqliteSsaRepository: running the built queries inside read transactions,
+// with the search index and the derived-count summary when available.
+
 #include "infra/sqlite/SqliteSsaRepository.h"
 
 #include "domain/WhitespaceTrim.h"

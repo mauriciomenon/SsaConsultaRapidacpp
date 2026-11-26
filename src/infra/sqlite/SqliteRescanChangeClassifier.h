@@ -1,3 +1,6 @@
+// classifyRescanChanges: compares the database rebuilt by a full rescan with the one it
+// replaces and counts each SSA as inserted, updated, verified or unchanged.
+
 #pragma once
 
 #include "infra/SsaImportData.h"

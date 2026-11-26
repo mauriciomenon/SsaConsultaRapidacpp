@@ -1,3 +1,6 @@
+// Implementation of the cancelable file copy: temporary .part file, publication by rename and
+// cleanup on failure or cancel.
+
 #include "infra/import/CancelableFileCopy.h"
 
 #include "infra/import/SourceFileCapture.h"

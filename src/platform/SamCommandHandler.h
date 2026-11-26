@@ -1,3 +1,6 @@
+// SamCommandHandler: opens the SAM home page or the SAM page of one SSA with the desktop URL
+// handler.
+
 #pragma once
 
 #include "ports/IExternalCommandPort.h"

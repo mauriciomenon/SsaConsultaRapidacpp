@@ -1,3 +1,6 @@
+// SqliteMaintenancePort: ports::IDatabaseMaintenancePort with the database maintenance actions
+// (reset, reset keeping history, data cleanup, vacuum/analyze).
+
 #pragma once
 
 #include "ports/IWorkflowPorts.h"

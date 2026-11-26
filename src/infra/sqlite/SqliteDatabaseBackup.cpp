@@ -1,3 +1,5 @@
+// Implementation of backupSqliteDatabase: the backup step loop with busy handling and errors.
+
 #include "infra/sqlite/SqliteDatabaseBackup.h"
 
 #include "infra/sqlite/SqliteConnection.h"

@@ -1,3 +1,6 @@
+// Implementation of FilterPreferencesJsonCodec: the JSON keys of the filter state and the
+// checks applied to the values read.
+
 #include "infra/preferences/FilterPreferencesJsonCodec.h"
 
 #include "domain/ColumnCatalog.h"

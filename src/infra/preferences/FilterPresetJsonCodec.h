@@ -1,3 +1,6 @@
+// FilterPresetJsonCodec: converts a filter preset between its JSON document (schema version
+// plus filter state) and ports::FilterPresetSnapshot.
+
 #pragma once
 
 #include "ports/IFilterPresetStore.h"

@@ -1,3 +1,5 @@
+// backupSqliteDatabase: online, cancelable copy of a database file with the SQLite backup API.
+
 #pragma once
 
 #include "infra/sqlite/SqliteProgressHandler.h"

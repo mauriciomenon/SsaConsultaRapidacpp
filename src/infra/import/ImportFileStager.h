@@ -1,3 +1,6 @@
+// ImportFileStager: finds the spreadsheets of an import (selected files or the input folder),
+// checks them and makes the private staging copies the import reads; also cleans those copies.
+
 #pragma once
 
 #include "infra/import/CancelableFileCopy.h"

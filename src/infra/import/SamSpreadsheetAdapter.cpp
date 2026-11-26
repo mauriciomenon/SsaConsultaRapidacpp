@@ -1,3 +1,6 @@
+// Implementation of SamSpreadsheetAdapter: expected SAM headers, known situation codes and the
+// row and count checks of the conversion.
+
 #include "infra/import/SamSpreadsheetAdapter.h"
 
 #include "domain/AsciiText.h"

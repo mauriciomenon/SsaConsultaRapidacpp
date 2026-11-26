@@ -1,3 +1,5 @@
+// Implementation of JsonFilterPresetStore: bounded read, JSON parsing and atomic write.
+
 #include "infra/preferences/JsonFilterPresetStore.h"
 
 #include "infra/preferences/FilterPresetJsonCodec.h"

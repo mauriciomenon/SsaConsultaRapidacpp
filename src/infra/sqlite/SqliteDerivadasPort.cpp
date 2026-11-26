@@ -1,3 +1,6 @@
+// Implementation of SqliteDerivadasPort: reading each source (legacy .xls through the
+// converter), the sync under the write lock and the workflow results.
+
 #include "infra/sqlite/SqliteDerivadasPort.h"
 
 #include "infra/import/DerivadasSourceReader.h"

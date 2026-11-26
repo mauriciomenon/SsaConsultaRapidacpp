@@ -1,3 +1,6 @@
+// Plain data of the import consolidation: the manifest of imported sources, the plan of moves
+// out of the input folder and the result of each move.
+
 #pragma once
 
 #include <cstdint>

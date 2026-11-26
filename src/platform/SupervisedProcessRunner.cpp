@@ -1,3 +1,6 @@
+// Implementation of SupervisedProcessRunner: request and result conversion between the port
+// types and SupervisedProcess.
+
 #include "platform/SupervisedProcessRunner.h"
 
 #include "platform/SupervisedProcess.h"

@@ -1,3 +1,6 @@
+// Implementation of SpreadsheetImportWorkflowPort: the import, SAM import and rescan flows, with
+// the import lock, progress reports and the resume of a pending consolidation.
+
 #include "infra/import/SpreadsheetImportWorkflowPort.h"
 
 #include "domain/SsaTypes.h"

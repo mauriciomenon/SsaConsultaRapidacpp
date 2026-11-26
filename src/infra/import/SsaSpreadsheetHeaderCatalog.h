@@ -1,3 +1,6 @@
+// SsaSpreadsheetHeaderCatalog: maps spreadsheet header text to the canonical SSA column and to
+// the source column key stored with the source values.
+
 #pragma once
 
 #include <cstddef>

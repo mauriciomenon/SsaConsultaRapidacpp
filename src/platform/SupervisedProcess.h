@@ -1,3 +1,6 @@
+// SupervisedProcess: runs an external program with timeout and cancellation, stops its whole
+// process tree and can force-stop every tree it still tracks.
+
 #pragma once
 
 #include <QString>

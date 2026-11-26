@@ -1,3 +1,6 @@
+// Implementation of UserPreferencesJsonCodec: reading and checking each key, the schema
+// migrations and the document written back.
+
 #include "infra/preferences/UserPreferencesJsonCodec.h"
 
 #include "domain/ColumnCatalog.h"

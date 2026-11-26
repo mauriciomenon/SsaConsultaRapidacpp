@@ -1,3 +1,6 @@
+// Implementation of DataSetupPort: source checks, private build area, database backup or import,
+// and publication of the database, its sidecars and the processed workbooks.
+
 #include "infra/import/DataSetupPort.h"
 
 #include "domain/ColumnCatalog.h"

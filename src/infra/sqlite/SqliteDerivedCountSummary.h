@@ -1,3 +1,6 @@
+// Derived-count summary: a table with the number of derived SSAs per parent, kept current by
+// triggers on the SSA table; readiness check and creation.
+
 #pragma once
 
 #include "domain/ColumnCatalog.h"

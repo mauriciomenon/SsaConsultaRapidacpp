@@ -1,3 +1,6 @@
+// Implementation of XlsxPackage: one capture of the file bytes, zip reading with miniz and the
+// entry size limits.
+
 #include "infra/import/XlsxPackage.h"
 
 #include "infra/import/SourceFileCapture.h"

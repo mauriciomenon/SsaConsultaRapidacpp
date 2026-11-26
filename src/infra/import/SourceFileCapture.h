@@ -1,3 +1,6 @@
+// Reads a source file once, in chunks, into a consumer and defers the file when it is in use or
+// changes during the read; SourceFileSnapshot is the identity, size and times of what was read.
+
 #pragma once
 
 #include <chrono>

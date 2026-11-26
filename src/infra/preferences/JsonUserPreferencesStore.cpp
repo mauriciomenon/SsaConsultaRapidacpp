@@ -1,3 +1,6 @@
+// Implementation of JsonUserPreferencesStore: load, setting an unreadable file aside and the
+// key-by-key merge on save.
+
 #include "infra/preferences/JsonUserPreferencesStore.h"
 
 #include "domain/ColumnCatalog.h"

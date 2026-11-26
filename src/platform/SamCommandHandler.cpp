@@ -1,3 +1,5 @@
+// Implementation of SamCommandHandler through QDesktopServices and SamUrlBuilder.
+
 #include "platform/SamCommandHandler.h"
 
 #include "domain/AsciiText.h"

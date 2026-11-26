@@ -1,3 +1,6 @@
+// Implementation of SsaSpreadsheetMapper: header row detection, cell conversion per column and
+// the row checks that feed the import warnings.
+
 #include "infra/import/SsaSpreadsheetMapper.h"
 
 #include "domain/AsciiText.h"

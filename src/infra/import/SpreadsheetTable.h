@@ -1,3 +1,6 @@
+// SpreadsheetTable: one worksheet (or a chunk of it) as read from a workbook, with its text
+// rows, raw typed cells and the identity of the source file.
+
 #pragma once
 
 #include "infra/SsaImportData.h"

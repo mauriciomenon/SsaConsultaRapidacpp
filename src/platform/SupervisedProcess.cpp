@@ -1,3 +1,6 @@
+// Implementation of SupervisedProcess: Windows job objects and POSIX process groups to track
+// and terminate the process tree, plus the registry of trees that did not stop.
+
 #include "platform/SupervisedProcess.h"
 
 #include <QDebug>

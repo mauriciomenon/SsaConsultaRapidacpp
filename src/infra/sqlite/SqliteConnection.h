@@ -1,3 +1,6 @@
+// RAII wrappers over the SQLite C API: connection with open mode and busy timeout, prepared
+// statement, read and write transactions, and script execution with cancellation.
+
 #pragma once
 
 #include <sqlite3.h>

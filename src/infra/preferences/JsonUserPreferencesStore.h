@@ -1,3 +1,7 @@
+// JsonUserPreferencesStore: ports::IUserPreferencesStore over the preferences JSON file; a save
+// replaces only the keys this instance changed, so two open windows keep each other's changes.
+// Contract: docs/contracts/preferences-schema.md.
+
 #pragma once
 
 #include "ports/IUserPreferencesStore.h"

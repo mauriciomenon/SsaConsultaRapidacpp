@@ -1,3 +1,6 @@
+// SqliteActivityAnalyticsInitializer: startup step that prepares the analytics sidecar of a
+// database and captures the current week when the stored history does not have it yet.
+
 #pragma once
 
 #include "infra/sqlite/SqliteActivityAnalyticsProjection.h"

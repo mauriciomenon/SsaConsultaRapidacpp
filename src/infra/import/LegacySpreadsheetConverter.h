@@ -1,3 +1,6 @@
+// LegacySpreadsheetConverter: converts a legacy .xls workbook to .xlsx by running LibreOffice
+// (soffice) headless through the external process runner.
+
 #pragma once
 
 #include "infra/import/CancelableFileCopy.h"

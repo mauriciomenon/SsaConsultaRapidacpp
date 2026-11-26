@@ -1,3 +1,6 @@
+// Implementation of ImportFileStager: staging names, discovery of input files, copies and
+// cleanup of stale staging artifacts.
+
 #include "infra/import/ImportFileStager.h"
 
 #include "infra/import/CancelableFileCopy.h"

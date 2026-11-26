@@ -1,3 +1,6 @@
+// StartupOptions: project root, database path, config directory and SAM base URL taken from the
+// command line, with their defaults.
+
 #pragma once
 
 #include <QCommandLineParser>

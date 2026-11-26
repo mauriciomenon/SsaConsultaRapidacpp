@@ -1,3 +1,6 @@
+// Implementation of the source file capture: OS-specific open, identity and timestamps, and the
+// changed-during-read check.
+
 #include "infra/import/SourceFileCapture.h"
 
 #include <QDateTime>

@@ -1,3 +1,6 @@
+// Writes the source values and sheets of an accepted import file into the import database, and
+// migrates those tables out of the main database. Contract: docs/contracts/sqlite-schema.md.
+
 #pragma once
 
 #include "domain/SsaSourceValues.h"

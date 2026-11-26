@@ -1,3 +1,6 @@
+// SqliteSearchIndex: disposable FTS5 trigram index of the SSA table in a sidecar database,
+// rebuilt on a worker thread and attached to a reader only when it matches the database.
+
 #pragma once
 
 #include <sqlite3.h>
