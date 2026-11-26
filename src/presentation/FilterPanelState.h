@@ -1,3 +1,6 @@
+// FilterPanelState: filter values of one browse view (quick sector, status exclusion, column
+// filters and the advanced filters), without Qt signals; reads and writes the preferences
+// snapshot.
 #pragma once
 
 #include "domain/ColumnCatalog.h"

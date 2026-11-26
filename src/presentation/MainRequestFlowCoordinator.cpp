@@ -1,3 +1,4 @@
+// Implementation of MainRequestFlowCoordinator: forwards the cancel request to the browse view.
 #include "presentation/MainRequestFlowCoordinator.h"
 
 #include "presentation/BrowseViewModel.h"

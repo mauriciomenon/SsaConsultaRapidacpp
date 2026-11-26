@@ -1,3 +1,4 @@
+// Implementation of UserPreferencesCoordinator: initial load, debounced async save and shutdown.
 #include "presentation/UserPreferencesCoordinator.h"
 
 #include "qt/FilesystemPath.h"

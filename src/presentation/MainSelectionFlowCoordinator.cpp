@@ -1,3 +1,4 @@
+// Implementation of MainSelectionFlowCoordinator: opens the selected or the given SSA number.
 #include "presentation/MainSelectionFlowCoordinator.h"
 
 #include "presentation/BrowseViewModel.h"

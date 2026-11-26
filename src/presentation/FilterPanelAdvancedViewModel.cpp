@@ -1,3 +1,4 @@
+// Implementation of FilterPanelAdvancedViewModel: sub-model construction and signal forwarding.
 #include "presentation/FilterPanelAdvancedViewModel.h"
 
 #include <utility>

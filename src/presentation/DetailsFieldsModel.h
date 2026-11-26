@@ -1,3 +1,5 @@
+// DetailsFieldsModel: list model of the label/value rows of one SSA record in the details panel
+// and details window, in the field order the user configured.
 #pragma once
 
 #include "domain/ColumnCatalog.h"

@@ -1,3 +1,4 @@
+// Implementation of WorkflowCommandRunner: worker run, progress forwarding and state transitions.
 #include "presentation/WorkflowCommandRunner.h"
 
 #include "presentation/AsyncOperationErrorLog.h"

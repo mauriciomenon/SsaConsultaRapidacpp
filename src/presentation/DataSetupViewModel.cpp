@@ -1,3 +1,4 @@
+// Implementation of DataSetupViewModel: selection state, async setup run and application launch.
 #include "presentation/DataSetupViewModel.h"
 
 #include "presentation/AsyncOperationErrorLog.h"

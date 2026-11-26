@@ -1,3 +1,4 @@
+// DetailsFieldOrderModel: list model of the setting that orders the SSA details fields.
 #pragma once
 
 #include <QAbstractListModel>

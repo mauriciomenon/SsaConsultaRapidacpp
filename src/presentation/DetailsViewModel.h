@@ -1,3 +1,6 @@
+// DetailsViewModel: details of the selected SSA. Gives QML the title, the field rows, the related
+// SSAs with navigation between them and the relation graph model; relation queries run off the
+// GUI thread.
 #pragma once
 
 #include "domain/SsaTypes.h"

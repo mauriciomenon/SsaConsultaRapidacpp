@@ -1,3 +1,5 @@
+// BrowseRequestCoordinator: builds the page request from the current search and filters, runs it
+// through PageQueryCoordinator and remembers the request and state of the page on screen.
 #pragma once
 
 #include "domain/SsaTypes.h"

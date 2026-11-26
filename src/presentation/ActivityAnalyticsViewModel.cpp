@@ -1,3 +1,4 @@
+// Implementation of ActivityAnalyticsViewModel: selection parsing, chart maps and async requests.
 #include "presentation/ActivityAnalyticsViewModel.h"
 
 #include "presentation/AsyncOperationErrorLog.h"

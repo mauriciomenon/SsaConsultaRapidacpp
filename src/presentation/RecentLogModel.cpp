@@ -1,3 +1,4 @@
+// Implementation of RecentLogModel: bounded entry list, roles and entry text.
 #include "presentation/RecentLogModel.h"
 
 #include <QDateTime>

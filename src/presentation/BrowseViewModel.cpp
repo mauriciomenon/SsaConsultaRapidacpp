@@ -1,3 +1,4 @@
+// Implementation of BrowseViewModel: sub-model wiring, table headers and detached details windows.
 #include "presentation/BrowseViewModel.h"
 
 #include "domain/ColumnCatalog.h"

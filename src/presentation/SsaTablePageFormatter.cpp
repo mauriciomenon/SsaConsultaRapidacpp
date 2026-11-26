@@ -1,3 +1,4 @@
+// Implementation of SsaTablePageFormatter: per-cell formatting of a page with cancellation.
 #include "presentation/SsaTablePageFormatter.h"
 
 #include "presentation/SsaRecordValueFormatter.h"

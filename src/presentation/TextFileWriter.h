@@ -1,3 +1,5 @@
+// writeTextFileAtomically: text file writer shared by the view models that save reports and
+// exports chosen in QML.
 #pragma once
 
 #include <QByteArray>

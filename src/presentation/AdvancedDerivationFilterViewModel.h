@@ -1,3 +1,5 @@
+// AdvancedDerivationFilterViewModel: QML properties of the advanced filters for reprogramming
+// count and derivation mode, backed by FilterPanelAdvancedState.
 #pragma once
 
 #include "presentation/FilterPanelAdvancedState.h"

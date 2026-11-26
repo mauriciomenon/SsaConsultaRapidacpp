@@ -1,3 +1,4 @@
+// Implementation of FilterPanelAdvancedState: validated setters, filter spec, preferences mapping.
 #include "presentation/FilterPanelAdvancedState.h"
 
 #include "domain/ColumnCatalog.h"

@@ -1,3 +1,4 @@
+// Implementation of AdvancedWeekFilterViewModel: year/week accessors and input validation.
 #include "presentation/AdvancedWeekFilterViewModel.h"
 
 #include "domain/SsaTypes.h"

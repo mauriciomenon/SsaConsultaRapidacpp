@@ -1,3 +1,6 @@
+// PageQueryCoordinator: runs page queries on worker threads with latest-wins semantics (a newer
+// request replaces the running one), caches and prefetches pages, and keeps the grand total
+// between requests.
 #pragma once
 
 #include "domain/SsaTypes.h"

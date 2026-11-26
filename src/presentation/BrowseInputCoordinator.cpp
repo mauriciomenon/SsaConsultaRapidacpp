@@ -1,3 +1,4 @@
+// Implementation of BrowseInputCoordinator: page size, paging and sort changes on the query state.
 #include "presentation/BrowseInputCoordinator.h"
 
 namespace ssa::presentation {

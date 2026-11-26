@@ -1,3 +1,4 @@
+// Implementation of AdvancedTextFilterViewModel: card rows, roles and filter expression updates.
 #include "presentation/AdvancedTextFilterViewModel.h"
 
 #include "domain/ColumnCatalog.h"

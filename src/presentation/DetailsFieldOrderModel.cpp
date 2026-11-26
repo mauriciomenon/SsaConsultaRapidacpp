@@ -1,3 +1,4 @@
+// Implementation of DetailsFieldOrderModel: ordered and remaining field rows, move and include.
 #include "presentation/DetailsFieldOrderModel.h"
 
 #include "domain/ColumnCatalog.h"

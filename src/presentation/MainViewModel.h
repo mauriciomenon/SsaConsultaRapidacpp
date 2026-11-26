@@ -1,3 +1,6 @@
+// MainViewModel: root object given to QML. Owns the browse view, search tabs, actions, settings,
+// database switch, data setup, analytics, logs and timeline view models, and coordinates
+// Cancel All and application shutdown. Contract: docs/contracts/gui-behavior.md
 #pragma once
 
 #include "application/FilterPresetService.h"

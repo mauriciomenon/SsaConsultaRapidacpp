@@ -1,3 +1,6 @@
+// WorkflowCommandRunner: runs one SsaWorkflowService operation at a time on a worker thread
+// (imports, rescan, SAM refresh, database maintenance) and reports its progress, cancellation
+// and result.
 #pragma once
 
 #include "application/SsaWorkflowService.h"

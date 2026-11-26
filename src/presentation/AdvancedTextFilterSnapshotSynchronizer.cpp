@@ -1,3 +1,4 @@
+// Implementation of AdvancedTextFilterSnapshotSynchronizer: column state refresh from filters.
 #include "presentation/AdvancedTextFilterSnapshotSynchronizer.h"
 
 #include <QByteArray>

@@ -1,3 +1,5 @@
+// SsaColumnDisplayCatalog: display metadata of the SSA columns (labels, type, default visibility
+// and width) for the table and the advanced filter cards.
 #pragma once
 
 #include "domain/ColumnCatalog.h"

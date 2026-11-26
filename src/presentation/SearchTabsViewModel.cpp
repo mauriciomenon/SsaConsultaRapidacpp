@@ -1,3 +1,4 @@
+// Implementation of SearchTabsViewModel: async capture, tab list and active tab selection.
 #include "presentation/SearchTabsViewModel.h"
 
 #include "presentation/AsyncOperationErrorLog.h"

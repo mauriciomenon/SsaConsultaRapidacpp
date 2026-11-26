@@ -1,3 +1,4 @@
+// Implementation of DesktopActionsViewModel: construction and accessors of the action view models.
 #include "presentation/DesktopActionsViewModel.h"
 
 #include <stdexcept>

@@ -1,3 +1,4 @@
+// Implementation of BrowseSelectionCoordinator: row selection and the pending row after paging.
 #include "presentation/BrowseSelectionCoordinator.h"
 
 namespace ssa::presentation {

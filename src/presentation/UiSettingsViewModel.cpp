@@ -1,3 +1,4 @@
+// Implementation of UiSettingsViewModel: setting validation, details width layout and preferences.
 #include "presentation/UiSettingsViewModel.h"
 
 #include "domain/ColumnCatalog.h"
