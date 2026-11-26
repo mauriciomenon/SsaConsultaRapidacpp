@@ -1,3 +1,5 @@
+// Pager row: previous and next page, rows per page, the situation shortcut buttons that include
+// or exclude a situation code, and the sector quick filter.
 pragma ComponentBehavior: Bound
 
 import QtQuick

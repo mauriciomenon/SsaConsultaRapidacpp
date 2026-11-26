@@ -1,3 +1,5 @@
+// Editable list of the table columns: filter by name, toggle visibility and reorder by dragging
+// or with the arrow buttons. Shared by the column selector popup and the preferences window.
 pragma ComponentBehavior: Bound
 
 import QtQuick

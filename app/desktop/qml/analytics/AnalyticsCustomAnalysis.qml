@@ -1,3 +1,5 @@
+// Custom analysis tab: the user picks period, metric, granularity, breakdown, divisions,
+// sectors, people and current situation, runs the analysis and sees the resulting chart.
 pragma ComponentBehavior: Bound
 
 import QtQuick

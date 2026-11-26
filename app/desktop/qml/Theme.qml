@@ -1,3 +1,5 @@
+// Theme singleton: the color palettes of every theme, font and spacing tokens, and the shared
+// helpers for popup placement, grid layout and readable text contrast.
 pragma Singleton
 
 import QtCore

@@ -1,3 +1,4 @@
+// Waits for a frame, grabs the window content and saves the image off the GUI thread.
 #include "DesktopSmokeScreenshotCapture.h"
 
 #include <QCoreApplication>

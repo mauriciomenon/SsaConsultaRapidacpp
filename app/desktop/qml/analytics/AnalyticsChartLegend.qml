@@ -1,3 +1,4 @@
+// Chart legend: a color swatch, optional tag and name per series, wrapping to more rows.
 pragma ComponentBehavior: Bound
 
 import QtQuick

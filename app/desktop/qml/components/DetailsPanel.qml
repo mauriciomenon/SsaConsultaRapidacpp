@@ -1,3 +1,5 @@
+// Details pane of the selected SSA: relation navigator, the fields with their copy menu and,
+// when a timeline is given, the timeline and transitions tabs.
 pragma ComponentBehavior: Bound
 
 import QtQuick

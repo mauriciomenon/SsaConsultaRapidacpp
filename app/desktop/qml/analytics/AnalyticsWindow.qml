@@ -1,3 +1,5 @@
+// Analytics window: tabs for the report panel and the custom analysis, with the loading
+// indicator, cancel button and error message.
 pragma ComponentBehavior: Bound
 
 import QtQuick

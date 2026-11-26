@@ -1,3 +1,5 @@
+// Table of the workflow options and their runners, the import execution options and the rescan
+// progress written to stderr.
 #include "SsaCliWorkflowRunner.h"
 
 #include "SsaCliUsageError.h"

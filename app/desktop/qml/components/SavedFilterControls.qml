@@ -1,3 +1,5 @@
+// Saved filters: the Filtros menu (save, apply, remove, export, import, clear), the strip of
+// saved filter tags and the dialog that names a new one.
 pragma ComponentBehavior: Bound
 
 import QtQuick

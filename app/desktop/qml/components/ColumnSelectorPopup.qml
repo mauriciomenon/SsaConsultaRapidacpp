@@ -1,3 +1,5 @@
+// Popup that chooses and orders the visible table columns, with select all, restore default,
+// apply and revert.
 pragma ComponentBehavior: Bound
 
 import QtQuick

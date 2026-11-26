@@ -1,3 +1,5 @@
+// Declares the command line options, applies the log level, runs the selected command and maps
+// usage errors and failures to exit codes.
 #include "SsaCliController.h"
 
 #include "BuildInfo.h"

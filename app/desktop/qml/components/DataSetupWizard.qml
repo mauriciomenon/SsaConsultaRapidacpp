@@ -1,3 +1,5 @@
+// Data setup wizard: the user chooses between an empty database and importing a database and/or
+// XLSX spreadsheets, picks the destination and sources, reviews and runs the setup.
 pragma ComponentBehavior: Bound
 
 import QtQuick

@@ -1,3 +1,4 @@
+// Themed combo box whose list opens below the control and stays inside the window.
 pragma ComponentBehavior: Bound
 
 import QtQuick

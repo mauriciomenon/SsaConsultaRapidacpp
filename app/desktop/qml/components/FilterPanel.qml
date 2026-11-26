@@ -1,3 +1,5 @@
+// Filter pane of the main window: per-column and advanced tabs, the status exclusion check box
+// and the button that chooses which advanced cards are shown.
 pragma ComponentBehavior: Bound
 
 import QtQuick

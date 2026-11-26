@@ -1,3 +1,4 @@
+// SAM refresh window: the refresh settings and the buttons to refresh now or close.
 pragma ComponentBehavior: Bound
 
 import QtQuick

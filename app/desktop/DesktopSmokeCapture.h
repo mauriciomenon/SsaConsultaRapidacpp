@@ -1,3 +1,5 @@
+// Smoke test support of the desktop app: the controller that asks QML to open a window or probe
+// the layout and receives its reports, and the installer of a capture requested by command line.
 #pragma once
 
 #include <QObject>

@@ -1,3 +1,4 @@
+// Themed push button of the application, with secondary and danger variants.
 import QtQuick
 import QtQuick.Controls
 import SsaConsultaRapida

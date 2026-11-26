@@ -1,3 +1,5 @@
+// Entry point of the desktop executable: application identity, font and style, command line
+// options and user data directories, then the runtime and the main QML window.
 #include "BuildInfo.h"
 #include "DesktopApplicationRuntime.h"
 

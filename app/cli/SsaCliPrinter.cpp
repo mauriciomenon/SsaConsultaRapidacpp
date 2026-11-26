@@ -1,3 +1,4 @@
+// Writes one record per line and blanks control bytes that would forge columns or lines.
 #include "SsaCliPrinter.h"
 
 #include <iostream>

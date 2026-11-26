@@ -1,3 +1,5 @@
+// Report panel tab: period and warning window controls above the fixed set of report charts
+// (executed, registered, pending, deadline and issued SSAs).
 pragma ComponentBehavior: Bound
 
 import QtQuick

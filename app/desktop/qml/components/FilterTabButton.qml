@@ -1,3 +1,4 @@
+// Themed tab button of the tab bars of the application.
 import QtQuick
 import QtQuick.Controls
 import SsaConsultaRapida

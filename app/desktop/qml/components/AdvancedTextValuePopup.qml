@@ -1,3 +1,5 @@
+// Value popup of a text filter card: searchable list of the column values where each one can be
+// marked to include or to exclude, with apply and clear.
 pragma ComponentBehavior: Bound
 
 import QtQuick

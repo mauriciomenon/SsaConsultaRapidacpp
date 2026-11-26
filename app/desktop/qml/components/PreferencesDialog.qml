@@ -1,3 +1,5 @@
+// Preferences window with tabs for appearance, details, table columns, advanced filter cards,
+// spreadsheet import and SAM refresh. Behavior contract: docs/contracts/gui-behavior.md.
 pragma ComponentBehavior: Bound
 
 import QtQuick

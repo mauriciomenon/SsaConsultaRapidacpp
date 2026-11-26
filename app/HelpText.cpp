@@ -1,3 +1,4 @@
+// Reads the help files bundled as Qt resources and joins them into one text.
 #include "HelpText.h"
 
 #include <QDebug>

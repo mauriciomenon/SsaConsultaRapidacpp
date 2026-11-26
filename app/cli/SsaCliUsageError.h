@@ -1,3 +1,4 @@
+// Exception that tells a command line the user has to fix from a failure while running.
 #pragma once
 
 #include <stdexcept>

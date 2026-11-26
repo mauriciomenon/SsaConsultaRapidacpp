@@ -1,3 +1,4 @@
+// Help window: the help text of the application in a scrollable view.
 pragma ComponentBehavior: Bound
 
 import QtQuick

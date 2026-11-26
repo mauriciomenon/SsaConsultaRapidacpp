@@ -1,3 +1,5 @@
+// Status bar: busy indicator, selectable status or error message, date and time, and the cancel
+// button of the running activity.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts

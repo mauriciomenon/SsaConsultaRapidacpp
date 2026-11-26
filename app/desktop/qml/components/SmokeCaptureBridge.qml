@@ -1,3 +1,5 @@
+// QML side of the smoke capture, with nothing on screen: answers the smoke controller by opening
+// the requested window or popup and reporting layout and popup metrics.
 pragma ComponentBehavior: Bound
 
 import QtQuick

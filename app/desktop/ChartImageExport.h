@@ -1,3 +1,4 @@
+// QML singleton that saves the rendered image of a visual item to an image file or an SVG file.
 #pragma once
 
 #include <QObject>

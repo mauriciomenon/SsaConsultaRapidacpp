@@ -1,3 +1,4 @@
+// Wires the browse and workflow services of the CLI to the SQLite, import and export adapters.
 #include "CliServiceFactory.h"
 
 #include "application/UnavailableWorkflowPort.h"

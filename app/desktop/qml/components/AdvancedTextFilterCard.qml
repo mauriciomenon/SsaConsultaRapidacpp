@@ -1,3 +1,5 @@
+// Filter card of one text column: comparison operator, value combo, a popup to include or
+// exclude several values and a clear button.
 pragma ComponentBehavior: Bound
 
 import QtQuick

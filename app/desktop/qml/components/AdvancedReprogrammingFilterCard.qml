@@ -1,3 +1,5 @@
+// Reprogramming filter card: filters by the number of reprogrammings of an SSA, with a
+// comparison operator and a list of the values found in the data.
 pragma ComponentBehavior: Bound
 
 import QtQuick

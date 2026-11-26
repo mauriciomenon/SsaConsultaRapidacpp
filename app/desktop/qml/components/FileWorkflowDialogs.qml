@@ -1,3 +1,5 @@
+// File and confirmation dialogs of the main window: load another database, export CSV, export
+// and import filters, import XLSX and derivadas spreadsheets.
 pragma ComponentBehavior: Bound
 
 import QtQuick

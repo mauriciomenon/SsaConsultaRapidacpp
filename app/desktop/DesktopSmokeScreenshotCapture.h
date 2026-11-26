@@ -1,3 +1,5 @@
+// Screenshot of a window for the smoke capture: grabs it after a rendered frame, saves the image
+// and reports an exit code.
 #pragma once
 
 #include <QString>

@@ -1,3 +1,4 @@
+// Runtime object of the CLI process: owns the service factory and runs one command line.
 #pragma once
 
 #include "CliServiceFactory.h"
