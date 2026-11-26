@@ -989,6 +989,13 @@ there is no state history. Stock metrics (SPG, APG, APL, Pending, Pending deadli
 attention) refuse the filter: their weekly snapshots do not store the state. The dimension lists
 are not narrowed by the state. An empty filter changes nothing.
 
+Update 2026-11-26 (control list item 8, TODOs a, e, f): the field stays typed and gains a "..."
+chooser with the 26 catalog codes (`ColumnCatalog::statusShortcutCodes`, exposed as
+`ActivityAnalyticsViewModel.stateOptions`); ticking a code rewrites the field keeping the others.
+For event metrics a code outside the catalog is shown in red ("Situacao desconhecida: ...") and
+blocks "Gerar grafico"; stock metrics check and send nothing, as before. The field has a help
+tooltip and the help text gained three lines.
+
 ### 9.7 Pending deadline classes (added 2026-11-12, owner decision)
 
 The deadline offset of a stock point is `data_limite - observed date` in days (before: from

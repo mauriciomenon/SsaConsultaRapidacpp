@@ -36,6 +36,8 @@ namespace ssa::presentation {
         Q_PROPERTY(QVariantList availability READ availability NOTIFY availabilityChanged)
         Q_PROPERTY(
             QVariant warningWindowDays READ warningWindowDays NOTIFY warningWindowDaysChanged)
+        // Situation codes of the domain catalog ({code, description}) for the state filter.
+        Q_PROPERTY(QVariantList stateOptions READ stateOptions CONSTANT)
 
       public:
         enum class RequestKind : std::uint8_t {
@@ -62,6 +64,7 @@ namespace ssa::presentation {
         [[nodiscard]] const QVariantMap& dimensionValues() const noexcept;
         [[nodiscard]] const QVariantList& availability() const noexcept;
         [[nodiscard]] const QVariant& warningWindowDays() const noexcept;
+        [[nodiscard]] static QVariantList stateOptions();
         [[nodiscard]] bool hasActiveOperations() const noexcept;
 
         void loadDashboard(const domain::AnalyticsPeriod& reportPeriod,

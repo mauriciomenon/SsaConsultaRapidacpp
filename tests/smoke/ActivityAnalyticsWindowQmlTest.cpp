@@ -152,8 +152,19 @@ namespace {
         Q_PROPERTY(QVariantMap dimensionValues READ dimensionValues NOTIFY dimensionValuesChanged)
         Q_PROPERTY(
             QVariant warningWindowDays READ warningWindowDays NOTIFY warningWindowDaysChanged)
+        // A few codes of the catalog (the real list comes from ColumnCatalog).
+        Q_PROPERTY(QVariantList stateOptions READ stateOptions CONSTANT)
 
       public:
+        [[nodiscard]] static QVariantList stateOptions() {
+            return {
+                QVariantMap{{"code", "AAD"}, {"description", "Aguardando Atualizacao de Desenhos"}},
+                QVariantMap{{"code", "ADM"},
+                            {"description", "Aguardando Departamento de Manutencao"}},
+                QVariantMap{{"code", "SEE"}, {"description", "Servico em Execucao"}},
+                QVariantMap{{"code", "STE"}, {"description", "Servico Terminado"}}};
+        }
+
         explicit FakeAnalyticsViewModel(QObject* parent = nullptr)
             : QObject(parent), dashboard_(dashboardModel()), customSeries_(chartModel()),
               dimensionValues_({
@@ -1429,6 +1440,118 @@ namespace {
                     << field->mapToItem(window->contentItem(), QPointF{}).x() << "width"
                     << field->width();
             QVERIFY(field->width() >= 117);
+        }
+
+        void custom_state_chooser_writes_the_field_and_an_unknown_code_blocks_the_chart() {
+            QQmlEngine engine;
+            FakeAnalyticsViewModel viewModel;
+            QString error;
+            auto object = loadWindow(engine, viewModel, error);
+            QVERIFY2(object != nullptr, qPrintable(error));
+            auto* custom = object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
+            QVERIFY(custom != nullptr);
+            auto* window = qobject_cast<QQuickWindow*>(object.get());
+            QVERIFY(window != nullptr);
+            window->setGeometry(0, 0, 1180, 760);
+            QVERIFY(invoke(*object, "selectTab", 1));
+            window->show();
+            QVERIFY(waitForRenderedFrames(*window));
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.loading(), 1000);
+            auto* field =
+                findVisualChild(*window->contentItem(), QStringLiteral("analyticsStateFilter"));
+            auto* button = findVisualChild(*window->contentItem(),
+                                           QStringLiteral("analyticsStateChooserButton"));
+            auto* warning = findVisualChild(*window->contentItem(),
+                                            QStringLiteral("analyticsUnknownStateWarning"));
+            QVERIFY(field != nullptr && button != nullptr && warning != nullptr);
+            QVERIFY(invoke(*custom, "setMetricIndex", 0));
+            QVERIFY(invoke(*custom, "selectDivision", QStringLiteral("SMI")));
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.loading(), 1000);
+
+            // Owner item 8 (e): a typed code outside the catalog is named and blocks the chart.
+            QVERIFY(invoke(*custom, "setStateFilterText", QStringLiteral("see, xyz")));
+            QCOMPARE(custom->property("unknownStateCodes").toStringList(),
+                     QStringList{QStringLiteral("XYZ")});
+            QTRY_VERIFY_WITH_TIMEOUT(warning->isVisible(), 1000);
+            QVERIFY(warning->property("text").toString().contains(QStringLiteral("XYZ")));
+            QVERIFY(!custom->property("canAnalyze").toBool());
+            QVERIFY(invoke(*custom, "runAnalysis"));
+            QCOMPARE(viewModel.customRequestCount(), 0);
+
+            // Item 8 (a): "..." lists the catalog situations under the button, inside the window.
+            const auto clickAt = [window](QQuickItem* item) {
+                QTest::mouseClick(
+                    window, Qt::LeftButton, Qt::NoModifier,
+                    item->mapToScene(QPointF{item->width() / 2, item->height() / 2}).toPoint());
+            };
+            clickAt(button);
+            auto* chooser = custom->findChild<QObject*>(QStringLiteral("analyticsStateChooser"));
+            QVERIFY(chooser != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(chooser->property("opened").toBool(), 1000);
+            auto* list = findVisualChild(*window->contentItem(),
+                                         QStringLiteral("analyticsStateChooserList"));
+            QVERIFY(list != nullptr);
+            QTRY_COMPARE_WITH_TIMEOUT(
+                list->property("count").toInt(),
+                static_cast<int>(FakeAnalyticsViewModel::stateOptions().size()), 1000);
+            const QRectF buttonRect{button->mapToScene(QPointF{}), button->size()};
+            const QRectF popupRect{chooser->property("x").toReal(), chooser->property("y").toReal(),
+                                   chooser->property("width").toReal(),
+                                   chooser->property("height").toReal()};
+            qInfo() << "state chooser" << popupRect << "button" << buttonRect << "list"
+                    << list->implicitHeight() << list->height()
+                    << list->property("contentHeight").toReal() << list->width();
+            QVERIFY(popupRect.top() >= buttonRect.bottom());
+            QCOMPARE(popupRect.right(), buttonRect.right());
+            QVERIFY(popupRect.bottom() <= window->height());
+            // Every row fits: no scroll for four codes, and the widest text is not cut.
+            QTRY_VERIFY_WITH_TIMEOUT(list->height() > 0 &&
+                                         list->property("contentHeight").toReal() <= list->height(),
+                                     1000);
+            auto* see = findVisualChild(*list, QStringLiteral("analyticsStateOption-SEE"));
+            auto* ste = findVisualChild(*list, QStringLiteral("analyticsStateOption-STE"));
+            auto* adm = findVisualChild(*list, QStringLiteral("analyticsStateOption-ADM"));
+            QVERIFY(see != nullptr && ste != nullptr && adm != nullptr);
+            QVERIFY(see->property("checked").toBool());
+            QVERIFY(!ste->property("checked").toBool());
+            QCOMPARE(see->property("text").toString(), QStringLiteral("SEE - Servico em Execucao"));
+            for (auto* option : {see, ste, adm}) {
+                auto* text = option->property("contentItem").value<QQuickItem*>();
+                QVERIFY(text != nullptr);
+                QVERIFY2(!text->property("truncated").toBool(),
+                         qPrintable(option->property("text").toString()));
+            }
+
+            // A pick adds or drops that code and keeps the others, the unknown one included.
+            clickAt(ste);
+            QTRY_COMPARE_WITH_TIMEOUT(field->property("text").toString(),
+                                      QStringLiteral("SEE, XYZ, STE"), 1000);
+            clickAt(see);
+            QTRY_COMPARE_WITH_TIMEOUT(field->property("text").toString(),
+                                      QStringLiteral("XYZ, STE"), 1000);
+            QVERIFY(!custom->property("canAnalyze").toBool());
+            auto* clear = findVisualChild(*window->contentItem(),
+                                          QStringLiteral("analyticsStateChooserClear"));
+            QVERIFY(clear != nullptr);
+            clickAt(clear);
+            QTRY_COMPARE_WITH_TIMEOUT(field->property("text").toString(), QString{}, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(!warning->isVisible(), 1000);
+            clickAt(adm);
+            QTRY_COMPARE_WITH_TIMEOUT(field->property("text").toString(), QStringLiteral("ADM"),
+                                      1000);
+            QVERIFY(custom->property("canAnalyze").toBool());
+            QVERIFY(invoke(*custom, "runAnalysis"));
+            QCOMPARE(viewModel.lastCustomSelection().value(QStringLiteral("states")).toStringList(),
+                     QStringList{QStringLiteral("ADM")});
+            QVERIFY(QMetaObject::invokeMethod(chooser, "close"));
+
+            // A stock metric neither offers the list nor checks the codes.
+            QVERIFY(invoke(*custom, "setStateFilterText", QStringLiteral("xyz")));
+            QVERIFY(invoke(*custom, "setMetricIndex", 6));
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.loading(), 1000);
+            QVERIFY(!button->isEnabled());
+            QVERIFY(custom->property("unknownStateCodes").toStringList().isEmpty());
+            QVERIFY(!warning->isVisible());
         }
     };
 

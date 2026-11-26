@@ -4,6 +4,7 @@
 
 #include "application/ActivityAnalyticsChartModelBuilder.h"
 #include "domain/ActivityAnalyticsTypes.h"
+#include "domain/ColumnCatalog.h"
 #include "domain/SamOrganizationalUnits.h"
 #include "presentation/TextFileWriter.h"
 
@@ -582,6 +583,19 @@ namespace ssa::presentation {
 
     const QVariant& ActivityAnalyticsViewModel::warningWindowDays() const noexcept {
         return warningWindowDays_;
+    }
+
+    QVariantList ActivityAnalyticsViewModel::stateOptions() {
+        QVariantList options;
+        for (const auto& status : domain::ColumnCatalog::statusShortcutCodes()) {
+            options.push_back(QVariantMap{
+                {QStringLiteral("code"),
+                 QString::fromUtf8(status.code.data(), static_cast<qsizetype>(status.code.size()))},
+                {QStringLiteral("description"),
+                 QString::fromUtf8(status.description.data(),
+                                   static_cast<qsizetype>(status.description.size()))}});
+        }
+        return options;
     }
 
     bool ActivityAnalyticsViewModel::hasActiveOperations() const noexcept {
