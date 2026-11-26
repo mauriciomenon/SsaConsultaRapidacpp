@@ -1,5 +1,16 @@
 # Handoff (atualizado 2026-11-14 tarde), branch `dev` (criada da master 54fd883 com autorizacao do dono)
 
+## ESTADO 2026-11-26 00h10 (acrescentado; parada por cota)
+- Publicado: `dev` = `b233115` no GitHub e no GitLab (linha do tempo com intervalo real e duracao,
+  CLI "planilha N de M", Qt 6.12.1 com reserva 6.11, esperas pelos registros gravados, ano 2.026).
+- Commits locais sem push: `121f363` (registro aberto = sem `ate_2`), `7c34d06` (fechar aba vai para a
+  esquerda), `57c30a4` (CLI: uso errado sai com 2), `4d71182` (docs). Falta suite completa e checagem.
+- Em andamento sem commit: dica do `~`, qmllint 38 -> 0 (componente `WorkflowProgressBar.qml`), log da
+  importacao com 20 exemplos e total real; features D12, D15, D8, D10 (agente). Detalhe e proximos
+  passos: `.clawness/handoff.md`, secao "PARADA 2026-11-26 00h10".
+- Auditoria das transicoes: tudo o que a coluna Situacao das planilhas aceitas traz entra no banco;
+  as faltas vem de dias sem planilha e de etapas curtas entre exportacoes.
+
 ## ESTADO 2026-11-25 manha (acrescentado; a secao de 2026-11-24 abaixo fica como registro)
 - Push feito em 2026-11-24 23h: `dev` = `480e368` no GitHub e no GitLab (14 commits; autoria, gitleaks
   e dados pessoais conferidos antes). Este registro e um commit de docs depois dele.
