@@ -93,6 +93,9 @@ namespace ssa::ports {
         int detailsPanelWidthPercent{0};
         bool detailsVisible{true};
         bool sortAscending{false};
+        // P114 (owner 2026-11-25): keys of the loaded file whose value had another type than the
+        // one this version writes; their default was used. Never saved.
+        std::vector<std::string> ignoredKeys;
     };
 
     // An unreadable preferences file moved out of the way (P114, owner decision 2026-11-10).

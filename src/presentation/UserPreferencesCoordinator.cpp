@@ -74,7 +74,19 @@ namespace ssa::presentation {
             return {};
         }
         try {
-            return preferencesStore_->load();
+            auto snapshot = preferencesStore_->load();
+            // P114 (owner 2026-11-25): a value of the wrong type became the default; say which.
+            if (!snapshot.ignoredKeys.empty()) {
+                QStringList keys;
+                for (const auto& key : snapshot.ignoredKeys) {
+                    keys << QString::fromStdString(key);
+                }
+                loadNotice_ = QStringLiteral("Preferencias com valor invalido, usado o padrao: %1")
+                                  .arg(keys.join(QStringLiteral(", ")));
+                qWarning().noquote() << "Preferences with a value of the wrong type, defaults used:"
+                                     << keys.join(QStringLiteral(", "));
+            }
+            return snapshot;
         } catch (const std::exception& error) {
             // P114 (owner decision 2026-11-10): open with the defaults and say so on screen.
             // The bad file is moved aside first, so the next save cannot overwrite it; a store
