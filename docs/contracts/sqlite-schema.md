@@ -353,6 +353,9 @@ grava NULL. O valor original continua intocado em `import_db.source_values`.
   parenteses) e a da faixa, ainda abertos na primeira observacao dela (`ate` vazio ou depois) e
   que passam na mesma trava (c). Nada muda na importacao nem no Python. No banco de 2026-11-24:
   2.564 de 3.071 faixas de espera ganham a hora; com as duas fontes, o mesmo minuto em 95%.
+- Corrigido 2026-11-25 23h (auditoria de dados): no registro, `ate` e o PRAZO (inicio + 1 a 3
+  anos) e `ate_2` o fim real, nulo enquanto aberto; "aberto na primeira observacao" passa a ler
+  `ate_2` (o texto acima dizia `ate`). Recontado: 2.565 de 3.071 faixas; mesmo minuto em 94%.
 
 ## API de referencia
 
