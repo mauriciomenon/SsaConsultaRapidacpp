@@ -11,7 +11,9 @@ Rectangle {
     required property var columnViewModel
     property int focusRequest: filterViewModel.focusColumnRequest
     readonly property string filterPlaceholder: "Filtro"
-    readonly property string filterSyntaxHint: "Virgula combina alternativas; ! exclui; = exato; ^ inicio; $ fim; ~ contem"
+    // Owner 2026-11-25: "~" compares the whole value, "." standing for any one letter
+    // (TextFilterSqlCompiler safe pattern); the hint said "contem".
+    readonly property string filterSyntaxHint: "Virgula combina alternativas; ! exclui; = exato; ^ inicio; $ fim; ~ valor inteiro, . = qualquer letra"
 
     color: Theme.panel
     border.color: Theme.border
