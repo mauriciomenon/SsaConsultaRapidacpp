@@ -2101,26 +2101,35 @@ namespace ssa::infra::importing {
                 return discardBeforeCommit(rollbackSession(*writeSession, canceled(operation)));
             }
             fileResult.validRows = validRows;
+            // P96 log (owner 2026-11-25): the real total and at most 20 examples, "e mais N" for
+            // the rest; a sheet of thousands of bad rows wrote them all in one log line.
+            constexpr std::size_t kLoggedExamples = 20;
             const auto logWarnings = [&](const std::vector<std::string>& entries,
-                                         const std::string_view kind) -> std::string {
-                if (entries.empty()) {
+                                         const std::string_view kind,
+                                         const std::size_t total) -> std::string {
+                if (total == 0) {
                     return {};
                 }
                 std::ostringstream message;
-                message << "Importacao: " << entries.size() << ' ' << kind << " em "
-                        << file.originalFilename << ": ";
-                for (std::size_t index = 0; index < entries.size(); ++index) {
-                    if (index != 0) {
-                        message << "; ";
-                    }
-                    message << entries[index];
+                message << "Importacao: " << total << ' ' << kind << " em "
+                        << file.originalFilename;
+                const auto shown = (std::min)(entries.size(), kLoggedExamples);
+                for (std::size_t index = 0; index < shown; ++index) {
+                    message << (index == 0 ? ": " : "; ") << entries[index];
+                }
+                if (shown != 0 && total > shown) {
+                    message << "; e mais " << total - shown;
                 }
                 qWarning().noquote() << QString::fromStdString(message.str());
                 return message.str();
             };
-            logWarnings(batch.skippedPayloadWarnings, "linha(s) descartada(s)");
-            logWarnings(batch.invalidNumberWarnings, "linha(s) descartada(s)");
-            logWarnings(batch.missingDateWarnings, "SSA(s) sem data_cadastro");
+            logWarnings(batch.skippedPayloadWarnings, "linha(s) descartada(s)",
+                        batch.skippedPayloadWarnings.size());
+            logWarnings(batch.invalidNumberWarnings, "linha(s) descartada(s)",
+                        batch.invalidNumberWarnings.size());
+            // Rows of a sheet without the column have no value to show but count too.
+            logWarnings(batch.missingDateWarnings, "SSA(s) sem data_cadastro",
+                        batch.invalidDateRows);
             for (const auto& sector : batch.newSamSectors) {
                 if (!reportedNewSamSectors.insert(sector).second) {
                     continue;
@@ -2138,12 +2147,13 @@ namespace ssa::infra::importing {
             for (auto& [key, entries] : batch.invalidFieldWarnings) {
                 std::ranges::move(entries, std::back_inserter(invalidFields));
             }
-            logWarnings(invalidFields, "campo(s) invalido(s)");
+            logWarnings(invalidFields, "campo(s) invalido(s)", invalidFields.size());
             // P88 B: shown on screen too, since the count is lost from the visible columns.
             if (const auto warning =
                     logWarnings(batch.invalidCountWarnings,
                                 "contagem(ns) invalida(s) gravada(s) vazia(s) (texto original "
-                                "em valores_originais)");
+                                "em valores_originais)",
+                                batch.invalidCountWarnings.size());
                 !warning.empty() && progress != nullptr) {
                 reportProgress(*progress, ports::WorkflowProgressStage::ProcessingFile,
                                ports::WorkflowProgressLevel::Warning,

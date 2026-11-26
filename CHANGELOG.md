@@ -58,6 +58,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Linha do tempo, esperas: um desvio ja encerrado nao conta mais como aberto. O campo "Ate" do
   registro de desvio e o prazo (inicio + 1 a 3 anos); o fim real e o segundo "Ate", que agora
   decide se o registro estava aberto na primeira planilha da espera.
+- Filtros por coluna: a dica dizia "~ contem", mas o `~` compara o valor inteiro, com "." valendo
+  qualquer letra; a dica agora diz isso. O comportamento nao mudou.
+- Log da importacao: cada aviso mostra o total real e no maximo 20 exemplos ("e mais N"); antes uma
+  planilha com milhares de linhas ruins gravava todas numa linha, e "SSA(s) sem data_cadastro"
+  contava menos quando a celula da data nao existia.
 - Abas de pesquisa: fechar a aba ativa vai para a aba da esquerda, e fechar outra aba mantem a que
   esta aberta; antes sempre voltava para a primeira aba.
 - CLI: comando mal digitado (opcao invalida, combinacao proibida, `--page 0`, banco inexistente)
