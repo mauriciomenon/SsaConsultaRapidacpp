@@ -629,6 +629,44 @@ TEST_CASE("json preferences store bounds the details panel width and defaults it
     }
 }
 
+TEST_CASE("json preferences store keeps the details width share optional and bounded") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+
+    // A file written before the key existed keeps the fixed width it saved.
+    writeObject(
+        path,
+        QJsonObject{{"schema_version", 14}, {"theme", "gruvbox"}, {"details_panel_width", 650}});
+    const auto older = store.load();
+    REQUIRE(older.detailsPanelWidthPercent == 0);
+    REQUIRE(older.detailsPanelWidth == 650);
+    REQUIRE(older.theme == "gruvbox");
+
+    // Zero or less turns the share off; above the half-window ceiling it is bounded.
+    for (const auto& [stored, expected] :
+         {std::pair{-5, 0}, std::pair{0, 0}, std::pair{1, 1}, std::pair{35, 35}, std::pair{50, 50},
+          std::pair{80, 50}}) {
+        writeObject(path, QJsonObject{{"schema_version", 14},
+                                      {"details_panel_width", 650},
+                                      {"details_panel_width_percent", stored}});
+        const auto loaded = store.load();
+        REQUIRE(loaded.detailsPanelWidthPercent == expected);
+        REQUIRE(loaded.detailsPanelWidth == 650);
+
+        ssa::ports::UserPreferencesSnapshot snapshot;
+        snapshot.detailsPanelWidth = 700;
+        snapshot.detailsPanelWidthPercent = stored;
+        store.save(snapshot);
+        const auto saved = QJsonDocument::fromJson(readBytes(path)).object();
+        REQUIRE(saved.value("details_panel_width_percent").toInt() == expected);
+        REQUIRE(saved.value("details_panel_width").toInt() == 700);
+        REQUIRE(saved.value("schema_version").toInt() == 14);
+        REQUIRE(store.load().detailsPanelWidthPercent == expected);
+    }
+}
+
 TEST_CASE("json preferences without hidden advanced filter cards show every card") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());

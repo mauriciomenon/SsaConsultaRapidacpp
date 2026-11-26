@@ -24,6 +24,15 @@ namespace ssa::presentation {
                        detailsVisibleChanged)
         Q_PROPERTY(int detailsPanelWidth READ detailsPanelWidth WRITE setDetailsPanelWidth NOTIFY
                        detailsPanelWidthChanged)
+        // Share of the window for the details (1..50); 0 keeps the fixed detailsPanelWidth.
+        Q_PROPERTY(int detailsPanelWidthPercent READ detailsPanelWidthPercent WRITE
+                       setDetailsPanelWidthPercent NOTIFY detailsPanelWidthPercentChanged)
+        // Turning it on keeps the current width as a share of the window; off keeps the fixed one.
+        Q_PROPERTY(bool detailsWidthFollowsWindow READ detailsWidthFollowsWindow WRITE
+                       setDetailsWidthFollowsWindow NOTIFY detailsPanelWidthPercentChanged)
+        Q_PROPERTY(int detailsMaximumWidthPercent READ detailsMaximumWidthPercent CONSTANT)
+        // Share of the window the details take now (rounded percent), in either mode.
+        Q_PROPERTY(int detailsWidthShare READ detailsWidthShare NOTIFY detailsWidthLayoutChanged)
         // Runtime-only input that tracks the main window width for responsive layout.
         // Not persisted in user preferences.
         Q_PROPERTY(int detailsViewportWidth READ detailsViewportWidth WRITE setDetailsViewportWidth
@@ -52,6 +61,12 @@ namespace ssa::presentation {
         void setDetailsVisible(bool value);
         [[nodiscard]] int detailsPanelWidth() const;
         void setDetailsPanelWidth(int value);
+        [[nodiscard]] int detailsPanelWidthPercent() const;
+        void setDetailsPanelWidthPercent(int value);
+        [[nodiscard]] bool detailsWidthFollowsWindow() const;
+        void setDetailsWidthFollowsWindow(bool follow);
+        [[nodiscard]] static int detailsMaximumWidthPercent();
+        [[nodiscard]] int detailsWidthShare() const;
         [[nodiscard]] int detailsViewportWidth() const;
         void setDetailsViewportWidth(int value);
         [[nodiscard]] int detailsMinimumWidth() const;
@@ -76,6 +91,7 @@ namespace ssa::presentation {
         void densityChanged();
         void detailsVisibleChanged();
         void detailsPanelWidthChanged();
+        void detailsPanelWidthPercentChanged();
         void advancedFilterHiddenCardsChanged();
         void settingsChanged();
         void detailsWidthLayoutChanged();
@@ -86,6 +102,8 @@ namespace ssa::presentation {
         bool applyThemeValue(const QString& value);
         bool applyDensityValue(const QString& value);
         bool applyDetailsPanelWidthValue(int value);
+        bool applyDetailsPanelWidthPercentValue(int value);
+        [[nodiscard]] int windowShareOf(int width) const;
         void emitDetailsWidthLayoutChanged();
         void schedulePreferencesSave();
         void detailsFieldOrderEdited(bool changed);
@@ -99,6 +117,7 @@ namespace ssa::presentation {
         QString density_ = "compact";
         bool detailsVisible_ = true;
         int detailsPanelWidth_ = ports::kDefaultDetailsPanelWidth;
+        int detailsPanelWidthPercent_ = 0;
         int detailsViewportWidth_ = 1280;
         QTimer preferencesSaveDebounce_;
     };

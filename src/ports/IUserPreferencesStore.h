@@ -89,6 +89,8 @@ namespace ssa::ports {
         int schemaVersion{kCurrentUserPreferencesSchemaVersion};
         int pageSize{domain::kDefaultPageSize};
         int detailsPanelWidth{ports::kDefaultDetailsPanelWidth};
+        // Share of the window for the details panel; 0 keeps detailsPanelWidth (optional key).
+        int detailsPanelWidthPercent{0};
         bool detailsVisible{true};
         bool sortAscending{false};
     };

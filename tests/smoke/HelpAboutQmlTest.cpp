@@ -22,6 +22,7 @@
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
+#include <QQmlProperty>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
@@ -379,6 +380,161 @@ namespace {
             }
         }
 
+        void details_pane_width_share_follows_the_window_and_the_width_has_a_tooltip() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            constexpr qreal handleWidth = 7;
+            constexpr qreal filterMinimumWidth = 520;
+            ssa::ports::UserPreferencesSnapshot snapshot;
+            snapshot.detailsPanelWidthPercent = 40;
+            auto preferences =
+                std::make_shared<ssa::tests::presentation_smoke::FakePreferences>(snapshot);
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* window = harness.show();
+            QVERIFY(window != nullptr);
+            auto* bottomPane = window->findChild<QQuickItem*>(QStringLiteral("mainBottomPane"));
+            auto* detailsPane = window->findChild<QQuickItem*>(QStringLiteral("mainDetailsPane"));
+            QVERIFY(bottomPane != nullptr && detailsPane != nullptr);
+            const auto resizeTo = [window](const QSize size) {
+                window->resize(size);
+                return QTest::qWaitFor(
+                    [&] { return window->contentItem()->size() == QSizeF{size}; }, 1000);
+            };
+
+            // Owner item 15 (a): the saved share of the window, at any window width.
+            for (const auto& [size, expectedWidth] :
+                 {std::pair{QSize{1580, 940}, 632.0}, std::pair{QSize{1180, 760}, 472.0}}) {
+                QVERIFY(resizeTo(size));
+                QTRY_COMPARE_WITH_TIMEOUT(detailsPane->width(), expectedWidth, 1000);
+                qInfo() << "details pane share 40% window" << size << "details"
+                        << detailsPane->width();
+                QVERIFY(bottomPane->width() - detailsPane->width() - handleWidth >=
+                        filterMinimumWidth);
+            }
+
+            // A drag of the handle becomes the new share (378 px is 32% of 1180), saved and
+            // followed when the window grows.
+            const auto handleCenter =
+                detailsPane
+                    ->mapToScene(
+                        QPointF{detailsPane->width() + handleWidth / 2, bottomPane->height() / 2})
+                    .toPoint();
+            const auto dropPoint = handleCenter - QPoint{100, 0};
+            QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, handleCenter);
+            QTest::mouseMove(window, handleCenter - QPoint{50, 0});
+            QTest::mouseMove(window, dropPoint);
+            QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, dropPoint);
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.ui()->detailsPanelWidthPercent(), 32, 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(detailsPane->width(), 378.0, 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().detailsPanelWidthPercent, 32, 1000);
+            QVERIFY(resizeTo(QSize{1580, 940}));
+            QTRY_COMPARE_WITH_TIMEOUT(detailsPane->width(), 506.0, 1000);
+
+            // Item 15 (c): "Largura detalhes" in Preferences explains the width when hovered.
+            auto* preferencesDialog =
+                qobject_cast<QQuickWindow*>(harness.mainWindow->findChild<QObject*>(
+                    QStringLiteral("ssaSmokePreferencesDialog")));
+            QVERIFY(preferencesDialog != nullptr);
+            QVERIFY(QMetaObject::invokeMethod(preferencesDialog, "open"));
+            QTRY_VERIFY_WITH_TIMEOUT(preferencesDialog->isExposed(), 1000);
+            auto* tabs =
+                preferencesDialog->findChild<QQuickItem*>(QStringLiteral("preferencesTabs"));
+            QVERIFY(tabs != nullptr);
+            QVERIFY(tabs->setProperty("currentIndex", 1));
+            auto* label =
+                preferencesDialog->findChild<QQuickItem*>(QStringLiteral("detailsWidthLabel"));
+            QVERIFY(label != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(label->isVisible(), 1000);
+            const QQmlProperty toolTipText(label, QStringLiteral("ToolTip.text"),
+                                           qmlContext(label));
+            const QQmlProperty toolTipVisible(label, QStringLiteral("ToolTip.visible"),
+                                              qmlContext(label));
+            QVERIFY(toolTipText.isValid() && toolTipVisible.isValid());
+            qInfo() << "details width tooltip:" << toolTipText.read().toString();
+            QVERIFY(toolTipText.read().toString().contains(QStringLiteral("pixels")));
+            // Shown on hover only (offscreen windows get no hover events, so not driven here).
+            QVERIFY(!toolTipVisible.read().toBool());
+
+            // "Acompanhar a janela" off: back to the fixed width the drag left (372 px).
+            auto* follow = preferencesDialog->findChild<QQuickItem*>(
+                QStringLiteral("detailsWidthFollowsWindowCheck"));
+            auto* percent = preferencesDialog->findChild<QQuickItem*>(
+                QStringLiteral("detailsWidthPercentInput"));
+            QVERIFY(follow != nullptr && percent != nullptr);
+            QVERIFY(follow->property("checked").toBool() && percent->isEnabled());
+            QCOMPARE(percent->property("value").toInt(), 32);
+            // Toggled as a click does: a test mouse click on this dialog did not toggle it.
+            QVERIFY(QMetaObject::invokeMethod(follow, "toggle"));
+            QVERIFY(QMetaObject::invokeMethod(follow, "toggled"));
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.ui()->detailsWidthFollowsWindow(), 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(detailsPane->width(), 372.0, 1000);
+            QVERIFY(!percent->isEnabled());
+            QVERIFY(QMetaObject::invokeMethod(preferencesDialog, "close"));
+        }
+
+        void details_window_graph_pane_grows_to_show_the_whole_diagram() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            ssa::presentation::MainViewModel viewModel(
+                service, std::make_shared<ssa::tests::presentation_smoke::FakeCommands>(),
+                std::make_shared<ssa::tests::presentation_smoke::FakePreferences>());
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* window = harness.show({1180, 760});
+            QVERIFY(window != nullptr);
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.browse()->totalRows(), 1, 1000);
+            QVERIFY(QMetaObject::invokeMethod(window, "openDetailsWindow"));
+            auto* detailsWindow = qobject_cast<QQuickWindow*>(
+                waitForVisibleWindow(QStringLiteral("Detalhes da SSA")));
+            QVERIFY(detailsWindow != nullptr);
+            const auto closeWindow =
+                qScopeGuard([detailsWindow] { QMetaObject::invokeMethod(detailsWindow, "close"); });
+            auto* windowDetails = qobject_cast<ssa::presentation::DetailsViewModel*>(
+                detailsWindow->property("detailsViewModel").value<QObject*>());
+            QVERIFY(windowDetails != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(!windowDetails->relationLoading(), 1000);
+            auto* graphModel = windowDetails->graphModel();
+            auto* pane =
+                detailsWindow->findChild<QQuickItem*>(QStringLiteral("detailsWindowGraphPane"));
+            auto* graph =
+                detailsWindow->findChild<QQuickItem*>(QStringLiteral("detailsWindowGraph"));
+            QVERIFY(pane != nullptr && graph != nullptr);
+            const auto relations = [](const int childCount) {
+                QVariantList list{QVariantMap{{QStringLiteral("ssa"), QStringLiteral("202600000")},
+                                              {QStringLiteral("role"), QStringLiteral("parent")}}};
+                for (int index = 1; index <= childCount; ++index) {
+                    list.push_back(
+                        QVariantMap{{QStringLiteral("ssa"), QString::number(202600001 + index)},
+                                    {QStringLiteral("role"), QStringLiteral("child")}});
+                }
+                return list;
+            };
+            const auto splitHeight = [pane] { return pane->parentItem()->height(); };
+
+            // A small diagram keeps the old 290 px pane.
+            graphModel->buildFromRelations(QStringLiteral("202600001"), relations(1));
+            QTRY_COMPARE_WITH_TIMEOUT(pane->height(), 290.0, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(graph->height() >= graphModel->graphHeight(), 1000);
+
+            // Owner item 12 (d): four children no longer need the scroll bar; the pane grows.
+            graphModel->buildFromRelations(QStringLiteral("202600001"), relations(4));
+            QTRY_VERIFY_WITH_TIMEOUT(graph->height() >= graphModel->graphHeight(), 1000);
+            qInfo() << "graph pane" << pane->height() << "graph" << graph->height() << "of"
+                    << graphModel->graphHeight() << graphModel->orientation() << "split"
+                    << splitHeight();
+            QVERIFY(pane->height() > 290);
+
+            // A huge diagram takes the pane up to the 180 px minimum of the SSA information (under
+            // the 7 px handle) and scrolls the rest.
+            graphModel->buildFromRelations(QStringLiteral("202600001"), relations(40));
+            QTRY_COMPARE_WITH_TIMEOUT(pane->height(), splitHeight() - 180 - 7, 1000);
+            QVERIFY(graph->height() < graphModel->graphHeight());
+            qInfo() << "graph pane with 40 children" << pane->height() << "split" << splitHeight();
+        }
+
         void database_switch_menus_wait_for_a_running_workflow() {
             // A rescan that runs until the test releases it.
             class HeldRescanPort final : public ssa::ports::IImportWorkflowPort {
@@ -545,6 +701,71 @@ namespace {
             };
             QTRY_COMPARE_WITH_TIMEOUT(transitionRows(), 2, 1000);
             QCOMPARE(timeline->ssaNumber(), QStringLiteral("202600001"));
+        }
+
+        void details_panel_shows_the_transitions_of_the_selected_ssa_in_a_tab() {
+            class TimelinePort final : public ssa::ports::ISsaTimelinePort {
+              public:
+                [[nodiscard]] ssa::ports::SsaTimelineData timeline(const std::string&,
+                                                                   std::stop_token) const override {
+                    return {{{"2026-07-27 09:00:00", "SPG"},
+                             {"2026-07-29 09:40:00", "SEE"},
+                             {"2026-07-29 10:05:00", "STE"}},
+                            {}};
+                }
+            };
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            ssa::presentation::MainViewModel viewModel(
+                service, std::make_shared<ssa::tests::presentation_smoke::FakeCommands>(),
+                std::make_shared<ssa::tests::presentation_smoke::FakePreferences>(), nullptr,
+                nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, {}, true, nullptr,
+                std::make_shared<TimelinePort>());
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* window = harness.show({1180, 760});
+            QVERIFY(window != nullptr);
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.browse()->totalRows(), 1, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.browse()->details()->selectedSsaNumber().isEmpty(),
+                                     1000);
+            auto* detailsPane = window->findChild<QQuickItem*>(QStringLiteral("mainDetailsPane"));
+            QVERIFY(detailsPane != nullptr);
+            auto* tabs = findVisualChild(*detailsPane, QStringLiteral("detailsTabs"));
+            QVERIFY(tabs != nullptr);
+            QVERIFY(tabs->isVisible());
+
+            // Owner item 10 (a): the panel has the Transicoes tab of the details window, with
+            // the panel timeline (loaded only when one of its tabs is shown).
+            QCOMPARE(tabs->property("count").toInt(), 3);
+            QVERIFY(viewModel.timeline()->ssaNumber().isEmpty());
+            QVERIFY(tabs->setProperty("currentIndex", 2));
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.timeline()->transitions().size(), 2, 3000);
+            QCOMPARE(viewModel.timeline()->ssaNumber(),
+                     viewModel.browse()->details()->selectedSsaNumber());
+            auto* transitions =
+                findVisualChild(*detailsPane, QStringLiteral("detailsTransitionsLoader"));
+            auto* timeline = findVisualChild(*detailsPane, QStringLiteral("detailsTimelineLoader"));
+            QVERIFY(transitions != nullptr && timeline != nullptr);
+            QVERIFY(transitions->isVisible());
+            QVERIFY(!timeline->isVisible());
+            const auto visibleRows = [transitions] {
+                int count = 0;
+                QList<QQuickItem*> pending{transitions};
+                while (!pending.isEmpty()) {
+                    auto* item = pending.takeFirst();
+                    if (item->objectName() == QStringLiteral("transitionRow") &&
+                        item->isVisible()) {
+                        ++count;
+                    }
+                    pending.append(item->childItems());
+                }
+                return count;
+            };
+            QTRY_COMPARE_WITH_TIMEOUT(visibleRows(), 2, 1000);
+
+            // Back on the fields, the transitions are hidden again.
+            QVERIFY(tabs->setProperty("currentIndex", 0));
+            QTRY_VERIFY_WITH_TIMEOUT(!transitions->isVisible(), 1000);
         }
 
         void saved_details_field_order_reaches_the_panel_the_window_and_the_settings() {
