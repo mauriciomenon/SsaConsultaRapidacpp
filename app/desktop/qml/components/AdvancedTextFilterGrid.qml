@@ -62,7 +62,7 @@ Item {
     }
 
     function prepareSmokeValues(columnKey, values) {
-        for (var index = 0; index < gridFlow.children.length; ++index) {
+        for (let index = 0; index < gridFlow.children.length; ++index) {
             const child = gridFlow.children[index];
             if (child.key === columnKey)
                 return child.prepareSmokeValues(values);

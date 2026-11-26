@@ -225,7 +225,7 @@ ApplicationWindow {
             }
             MenuItem {
                 text: "Abrir filtros avancados"
-                onTriggered: filterPanel.showAdvancedFilters()
+                onTriggered: mainFilterPanel.showAdvancedFilters()
             }
             MenuItem {
                 text: "Exportar lista"
@@ -259,7 +259,7 @@ ApplicationWindow {
             MenuItem {
                 text: "Preferencias"
                 enabled: root.liveActive
-                onTriggered: preferencesDialog.open()
+                onTriggered: mainPreferencesDialog.open()
             }
             MenuItem {
                 objectName: "toggleDetailsMenuItem"
@@ -404,8 +404,8 @@ ApplicationWindow {
             preferencesEnabled: root.liveActive
             onNewSearchRequested: freezeSearchMenuItem.triggered()
             onImportRequested: fileDialogs.openImportData()
-            onPreferencesRequested: preferencesDialog.open()
-            onThemeDialogRequested: themeDialog.open()
+            onPreferencesRequested: mainPreferencesDialog.open()
+            onThemeDialogRequested: mainThemeDialog.open()
             onExportRequested: fileDialogs.openExportResults()
             onSaveFiltersRequested: root.vm.preferenceFlow.savePreferences()
             onExportFiltersRequested: fileDialogs.openExportFilters()
@@ -427,7 +427,7 @@ ApplicationWindow {
             }
 
             SsaTable {
-                id: mainTable
+                id: mainSsaTableView
                 objectName: "mainSsaTable"
                 SplitView.fillWidth: true
                 SplitView.fillHeight: true
@@ -493,7 +493,7 @@ ApplicationWindow {
                 }
 
                 FilterPanel {
-                    id: filterPanel
+                    id: mainFilterPanel
                     SplitView.minimumWidth: 520
                     SplitView.fillWidth: true
                     filterViewModel: root.activeBrowse.filters
@@ -516,16 +516,16 @@ ApplicationWindow {
     }
 
     PreferencesDialog {
-        id: preferencesDialog
+        id: mainPreferencesDialog
         viewModel: root.vm
         browse: root.activeBrowse
-        themeDialog: themeDialog
-        advancedCardChoices: filterPanel.advancedCardChoices
-        advancedShownKeys: filterPanel.advancedShownKeys
+        themeDialog: mainThemeDialog
+        advancedCardChoices: mainFilterPanel.advancedCardChoices
+        advancedShownKeys: mainFilterPanel.advancedShownKeys
     }
 
     ThemeDialog {
-        id: themeDialog
+        id: mainThemeDialog
         viewModel: root.vm
     }
 
@@ -655,11 +655,11 @@ ApplicationWindow {
     SmokeCaptureBridge {
         smokeController: root.smokeController
         rootContentItem: root.contentItem
-        mainTable: mainTable
+        mainTable: mainSsaTableView
         bottomPane: mainBottomPane
         statusPill: mainStatusPill
-        preferencesDialog: preferencesDialog
-        filterPanel: filterPanel
+        preferencesDialog: mainPreferencesDialog
+        filterPanel: mainFilterPanel
         browseViewModel: root.activeBrowse
         onDetailsWindowRequested: root.openDetailsWindow()
     }
@@ -686,7 +686,7 @@ ApplicationWindow {
         const ssaNumber = root.activeBrowse.details.selectedSsaNumber;
         if (ssaNumber.length === 0)
             return;
-        const window = detailsWindowComponent.createObject(root);
+        const window = detailsWindowComponent.createObject(root) as SsaDetailsWindow;
         if (window === null)
             return;
         window.detailsViewModel = root.activeBrowse.createDetailsWindowModel(ssaNumber, window);

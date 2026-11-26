@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Basic as Basic
 import QtQuick.Dialogs
 import QtQuick.Layouts
 import SsaConsultaRapida
@@ -330,14 +329,10 @@ ApplicationWindow {
             elide: Text.ElideMiddle
             visible: !root.terminal && text.length > 0
         }
-        Basic.ProgressBar {
+        WorkflowProgressBar {
             objectName: "workflowProgressBar"
             Layout.fillWidth: true
-            from: 0
-            to: 100
             value: root.percentage
-            palette.dark: Theme.accent
-            palette.midlight: Theme.panel
         }
         RowLayout {
             Layout.fillWidth: true
