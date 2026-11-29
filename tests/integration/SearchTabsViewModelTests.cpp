@@ -1,3 +1,4 @@
+// QtTest integration tests of the search tabs view model: latest-wins tabs, freeze, shutdown.
 #include "../smoke/PresentationSmokeFakes.h"
 
 #include "application/SsaWorkflowService.h"

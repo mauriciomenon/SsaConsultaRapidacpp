@@ -1,3 +1,4 @@
+// Catch2 tests of startup and platform rules: project root, install guide, relaunch, SAM URL.
 #include "platform/AppPaths.h"
 #include "platform/DesktopApplicationLauncher.h"
 #include "platform/DesktopExternalCommandPort.h"

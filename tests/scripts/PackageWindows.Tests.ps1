@@ -1,3 +1,4 @@
+# Pester tests of the Windows package script: build failure, VC++ runtimes, release set publication.
 $ErrorActionPreference = "Stop"
 
 Describe "Windows package build failure" {

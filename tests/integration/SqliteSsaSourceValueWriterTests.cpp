@@ -1,3 +1,4 @@
+// Catch2 tests of the source value writer and import registry: observations, migration.
 #include "SsaSourceValuesTestSql.h"
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteImportRegistry.h"

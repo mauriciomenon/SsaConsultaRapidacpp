@@ -1,3 +1,4 @@
+// Catch2 tests of the SSA spreadsheet header catalog and mapper: sheets, originals, rows.
 #include "domain/ColumnCatalog.h"
 #include "infra/import/SsaSpreadsheetHeaderCatalog.h"
 #include "infra/import/SsaSpreadsheetMapper.h"

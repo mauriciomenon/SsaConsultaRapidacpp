@@ -1,3 +1,4 @@
+// QtTest smoke tests of presentation filters: macro report, history and undo, cell filters.
 #include "AdvancedTextFilterTestSupport.h"
 #include "PresentationSmokeFakes.h"
 

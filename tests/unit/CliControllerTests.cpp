@@ -1,3 +1,4 @@
+// Catch2 tests of the CLI controller, request mapper and printer: arguments, output and workflows.
 #include "SsaCliController.h"
 #include "SsaCliPrinter.h"
 #include "SsaCliRequestMapper.h"

@@ -1,3 +1,4 @@
+// Catch2 tests of the SQLite derivation graph reader against the Python v2 reference.
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteDerivationGraphReader.h"
 

@@ -1,3 +1,4 @@
+// Catch2 tests of the help text: help files in order, status codes, divisions and SAM sectors.
 #include "HelpText.h"
 #include "domain/ActivityAnalyticsTypes.h"
 #include "domain/ColumnCatalog.h"

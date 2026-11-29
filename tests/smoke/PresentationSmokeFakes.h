@@ -1,3 +1,4 @@
+// Fake repository, preferences, commands and workflow ports shared by the presentation tests.
 #pragma once
 
 #include "domain/SsaTypes.h"

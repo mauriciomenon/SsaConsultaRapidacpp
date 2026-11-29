@@ -1,3 +1,4 @@
+// Catch2 tests of SSA field ranks: owner round trip, stale and damaged rank text, value hash.
 #include "domain/SsaFieldRanks.h"
 
 #include <catch2/catch_test_macros.hpp>

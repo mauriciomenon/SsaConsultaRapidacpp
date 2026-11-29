@@ -1,3 +1,4 @@
+// QtTest smoke tests of the analytics view model: latest-wins requests, cancel, custom series.
 #include "presentation/ActivityAnalyticsViewModel.h"
 #include "application/ActivityAnalyticsService.h"
 #include "domain/ActivityAnalyticsTypes.h"

@@ -1,3 +1,4 @@
+// Catch2 tests of the analytics domain rules: ISO week months, periods, state filter, deadlines.
 #include "domain/ActivityAnalyticsTypes.h"
 
 #include <catch2/catch_approx.hpp>

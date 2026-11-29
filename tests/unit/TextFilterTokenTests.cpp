@@ -1,3 +1,4 @@
+// Catch2 tests of text filter tokens: trim, prefixes, dedupe and comma round trip.
 #include "domain/TextFilterToken.h"
 
 #include <catch2/catch_test_macros.hpp>

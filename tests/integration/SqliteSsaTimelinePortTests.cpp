@@ -1,3 +1,4 @@
+// Catch2 tests of the SQLite timeline port: observations of one SSA, entry times, bad payloads.
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteSsaTimelinePort.h"
 #include "qt/FilesystemPath.h"

@@ -1,3 +1,4 @@
+// QtTest smoke tests of the desktop log sink: handler and rotation failures, the recent log model.
 #include "DesktopLogSink.h"
 
 #include "presentation/RecentLogModel.h"

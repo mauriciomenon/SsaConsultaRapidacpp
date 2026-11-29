@@ -1,3 +1,4 @@
+// QtTest smoke tests of the workflow progress dialog QML: progress, cancel, placement, report.
 #include "application/SsaWorkflowService.h"
 #include "ports/IWorkflowPorts.h"
 #include "presentation/WorkflowCommandViewModel.h"

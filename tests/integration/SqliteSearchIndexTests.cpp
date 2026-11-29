@@ -1,3 +1,4 @@
+// Catch2 tests of the SQLite search index sidecar: fingerprint, FTS fallback, rebuild.
 #include "domain/ColumnCatalog.h"
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteDatabaseWriteLock.h"

@@ -1,3 +1,4 @@
+// Catch2 tests of the SQLite analytics port: event and stock metrics, deadlines, dimensions.
 #include "domain/ActivityAnalyticsTypes.h"
 #include "infra/sqlite/SqliteActivityAnalyticsProjection.h"
 #include "infra/sqlite/SqliteDatabaseWriteLock.h"

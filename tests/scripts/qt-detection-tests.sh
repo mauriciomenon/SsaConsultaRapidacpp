@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Tests of the POSIX Qt detection in configure-dev.sh: WSL guard, Qt prefix choice, cache refresh.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

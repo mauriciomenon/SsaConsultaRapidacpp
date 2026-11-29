@@ -1,3 +1,4 @@
+# Pester tests of make_clean.ps1: no cleaning while a build holds its lock.
 $ErrorActionPreference = "Stop"
 
 # Build review 2026-11-11 (Fable B3): make_clean deleted build\ while a build held its lock.

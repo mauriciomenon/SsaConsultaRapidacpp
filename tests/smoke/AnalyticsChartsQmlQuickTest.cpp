@@ -1,3 +1,4 @@
+// Qt Quick Test runner for the analytics tst_*.qml files: registers Theme and chart types.
 #include <QDir>
 #include <QFileInfo>
 #include <QQmlEngine>

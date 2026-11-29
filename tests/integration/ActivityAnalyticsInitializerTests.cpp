@@ -1,3 +1,4 @@
+// Catch2 tests of the analytics initializer: baseline snapshot, metadata, rollback, write lock.
 #include "infra/sqlite/SqliteActivityAnalyticsInitializer.h"
 
 #include "infra/sqlite/SqliteDatabaseWriteLock.h"

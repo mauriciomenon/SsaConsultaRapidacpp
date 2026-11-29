@@ -1,3 +1,4 @@
+// Catch2 tests of the XLSX workbook reader: date cells, raw types, capture, streaming.
 #include "infra/import/SourceFileCapture.h"
 #include "infra/import/XlsxWorkbookReader.h"
 

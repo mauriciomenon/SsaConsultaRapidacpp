@@ -1,3 +1,4 @@
+// Catch2 tests of the analytics chart model builder: bars, stacks, deadline, stock, custom.
 #include "application/ActivityAnalyticsChartModelBuilder.h"
 #include "application/ActivityAnalyticsService.h"
 

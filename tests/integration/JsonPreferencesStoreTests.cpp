@@ -1,3 +1,4 @@
+// Catch2 tests of the JSON preference and filter preset stores: schema, limits, safe writes.
 #include "domain/ColumnCatalog.h"
 #include "infra/preferences/JsonFilterPresetStore.h"
 #include "infra/preferences/JsonPersistenceSupport.h"

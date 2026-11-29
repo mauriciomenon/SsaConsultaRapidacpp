@@ -1,3 +1,4 @@
+// Child process of the import crash tests: writes, prints READY and waits to be killed.
 #include "SqliteSsaImportWriterTestAccess.h"
 #include "infra/SsaImportData.h"
 #include "infra/sqlite/SqliteSsaImportWriter.h"

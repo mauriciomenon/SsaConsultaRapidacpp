@@ -1,3 +1,4 @@
+// Test access key that lets tests construct the SQLite SSA import writer.
 #pragma once
 
 #include "infra/sqlite/SqliteSsaImportWriter.h"

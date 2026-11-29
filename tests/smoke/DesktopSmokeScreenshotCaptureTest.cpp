@@ -1,3 +1,4 @@
+// QtTest smoke test of the smoke screenshot capture: a failed writer reports an error and recovers.
 #include "DesktopSmokeScreenshotCapture.h"
 
 #include <QDir>

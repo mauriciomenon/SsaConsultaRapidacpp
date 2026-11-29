@@ -1,3 +1,4 @@
+// QtTest smoke tests of the data setup view model: off-thread setup, warnings, launch, cancel.
 #include "presentation/DataSetupViewModel.h"
 #include "platform/DesktopApplicationLauncher.h"
 #include "platform/StartupOptions.h"

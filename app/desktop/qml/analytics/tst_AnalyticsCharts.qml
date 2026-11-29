@@ -1,3 +1,4 @@
+// Qt Quick Test of the analytics charts: scales, bar labels and tags, legend, table and exports.
 import QtQuick
 import QtTest
 import SsaConsultaRapida

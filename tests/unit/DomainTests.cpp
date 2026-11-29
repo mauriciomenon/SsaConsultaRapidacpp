@@ -1,3 +1,4 @@
+// Catch2 tests of domain catalogs: columns, details field order, value priority, status, relations.
 #include "domain/ColumnCatalog.h"
 #include "domain/ColumnValuePriorityPolicy.h"
 #include "domain/SsaDerivationMode.h"

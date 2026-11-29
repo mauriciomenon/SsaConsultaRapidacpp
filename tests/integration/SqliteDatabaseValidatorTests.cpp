@@ -1,3 +1,4 @@
+// Catch2 tests of the SQLite database validator: invalid, future, damaged, locked databases.
 #include "domain/ColumnCatalog.h"
 #include "infra/sqlite/SqliteDatabaseValidator.h"
 #include "qt/FilesystemPath.h"

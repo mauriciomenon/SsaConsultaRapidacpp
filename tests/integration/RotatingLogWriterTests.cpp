@@ -1,3 +1,4 @@
+// Catch2 tests of the rotating log writer: size bounds, concurrency, UTF-8 truncation.
 #include "platform/RotatingLogWriter.h"
 
 #include <QFile>
