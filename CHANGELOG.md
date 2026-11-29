@@ -6,6 +6,12 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Adicionado
 
+- Linha do tempo e Transicoes: uma espera encerrada que nenhuma planilha viu (registro de desvio,
+  parcial ou espera com "Tempo Total / Ate" preenchido e nenhuma planilha da SSA no periodo) vira
+  uma faixa propria, marcada "pelo registro", do inicio ao fim do registro e com o tempo exato
+  (salvo quando a planilha logo antes ou logo depois ja mostra a mesma espera).
+- Linha do tempo: duas situacoes vistas no mesmo minuto seguem o "Desde" do relatorio, quando ele e
+  a hora de entrada da situacao; sem ele continua a ordem alfabetica.
 - Painel de baixo: aba "Transicoes" ao lado de "Linha do tempo", com o mesmo diagrama da janela de
   detalhes, Copiar e PNG.
 - Preferencias > Detalhes: "Acompanhar a janela" faz a largura do painel de detalhes ser uma

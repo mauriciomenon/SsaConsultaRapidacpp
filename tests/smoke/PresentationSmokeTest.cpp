@@ -1,3 +1,4 @@
+// QtTest smoke tests of the main view model: table, details, timeline, sort, columns, workflows.
 #include "PresentationSmokeFakes.h"
 #include "qt/FilesystemPath.h"
 
@@ -462,6 +463,51 @@ namespace {
             QCOMPARE(rows[1].toMap().value("detail").toString(),
                      QStringLiteral("Tempo nesta situacao: ~1 d 23 h"));
             QCOMPARE(rows[1].toMap().value("whenSource").toString(), QString());
+        }
+
+        // P122 (owner, 2026-11-29): a closed wait record no snapshot saw shows as a band marked
+        // "pelo registro", its stay exact from its start to its end.
+        void timeline_marks_a_band_known_only_from_its_record() {
+            class RecordPort final : public ssa::ports::ISsaTimelinePort {
+              public:
+                [[nodiscard]] ssa::ports::SsaTimelineData timeline(const std::string&,
+                                                                   std::stop_token) const override {
+                    return {
+                        {{"2026-11-08 09:00:00", "SPG", ""}, {"2026-11-11 10:00:00", "SEE", ""}},
+                        {{"numero_desvios",
+                          1,
+                          "Desvio #1",
+                          {{"desde", "09/11/2026 07:50:39"},
+                           {"ate", "09/11/2029 07:50:39"},
+                           {"ate_2", "10/11/2026 09:39:02"},
+                           {"situacao_de_desvio", "(AMP)"}},
+                          "2026-11-25T09:07:00"}}};
+                }
+            };
+            ssa::presentation::SsaTimelineViewModel model(std::make_shared<RecordPort>());
+
+            model.load(QStringLiteral("202615865"));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 3000);
+
+            QVariantMap wait;
+            for (const auto& row : model.entries()) {
+                if (row.toMap().value("title").toString() == QStringLiteral("Situacao AMP")) {
+                    wait = row.toMap();
+                }
+            }
+            QCOMPARE(wait.value("when").toString(), QStringLiteral("09/11/2026 07:50"));
+            QCOMPARE(wait.value("whenSource").toString(), QStringLiteral("pelo registro"));
+            QCOMPARE(wait.value("detail").toString(),
+                     QStringLiteral("Tempo nesta situacao: 1 d 1 h"));
+            const auto transitions = model.transitions();
+            QCOMPARE(transitions.size(), 2);
+            QCOMPARE(transitions[0].toMap().value("toSource").toString(),
+                     QStringLiteral("pelo registro"));
+            const auto leaving = transitions[1].toMap();
+            QCOMPARE(leaving.value("fromSource").toString(), QStringLiteral("pelo registro"));
+            QCOMPARE(leaving.value("elapsed").toString(), QStringLiteral("1 d 1 h"));
+            QCOMPARE(leaving.value("toWhen").toString(),
+                     QStringLiteral("entre 10/11/2026 09:39 e 11/11/2026 10:00"));
         }
 
         void timeline_cleared_before_the_query_ends_stays_empty() {
