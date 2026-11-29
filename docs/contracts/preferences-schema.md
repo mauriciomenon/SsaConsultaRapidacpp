@@ -1,6 +1,9 @@
 # Preferences Schema
 
-## Version 13
+## Version 14
+
+(P128, 2026-11-29: this title said "Version 13" while `kCurrentUserPreferencesSchemaVersion`
+in `src/ports/IUserPreferencesStore.h` is 14 since `d4d4d9b`, 2026-07-19.)
 
 Runtime file: `ssa_cpp_preferences.json`.
 
@@ -132,3 +135,7 @@ Current fields:
 - Version 12 to 13: adds the optional `sam_refresh` object. Existing documents
   receive the canonical HTTPS base URL, scope `consulta`, interval 30000, empty
   local paths and sectors, and disabled feature and timer switches.
+- Version 13 to 14: adds the `import_execution` object with `rows_per_chunk` (1 to 1000,
+  default 1000) and `sqlite_busy_wait_ms` (0 to 3000 in steps of 5, default 3000). A missing
+  or invalid value reads as the default (`UserPreferencesJsonCodec.cpp`,
+  `readImportExecutionPreferences`).
