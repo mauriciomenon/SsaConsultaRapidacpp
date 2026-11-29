@@ -17,6 +17,10 @@ ApplicationWindow {
     property string buildInformation: ""
     property string helpText: ""
     property url logFileUrl
+    // P126: the SAM page inside the app, only in builds with Qt WebView.
+    property var samPageLinks: null
+    property bool samPageAvailable: false
+    readonly property var samWindow: samWindowLoader.item
     property var vm: mainViewModel
     readonly property var tabs: root.vm.tabs
     readonly property var activeBrowse: root.tabs.activeBrowse
@@ -160,8 +164,16 @@ ApplicationWindow {
         }
 
         Menu {
+            id: samMenu
             title: "SAM"
             enabled: root.liveActive
+
+            Component.onCompleted: {
+                if (root.samPageAvailable)
+                    return;
+                samMenu.removeItem(openSsaSamPageMenuItem);
+                samMenu.removeItem(openSamPageMenuItem);
+            }
 
             MenuItem {
                 text: "Abrir SAM"
@@ -171,6 +183,19 @@ ApplicationWindow {
                 text: "Abrir SSA selecionada"
                 enabled: root.activeBrowse.details.selectedSsaNumber.length > 0
                 onTriggered: root.vm.selectionFlow.openSelectedSsa()
+            }
+            MenuItem {
+                id: openSamPageMenuItem
+                objectName: "openSamPageMenuItem"
+                text: "Abrir SAM no programa"
+                onTriggered: root.openSamPage(root.samPageLinks.homeUrl)
+            }
+            MenuItem {
+                id: openSsaSamPageMenuItem
+                objectName: "openSsaSamPageMenuItem"
+                text: "Abrir SSA selecionada no programa"
+                enabled: root.activeBrowse.details.selectedSsaNumber.length > 0
+                onTriggered: root.openSamPage(root.samPageLinks.ssaUrl(root.activeBrowse.details.selectedSsaNumber))
             }
             MenuSeparator {}
             MenuItem {
@@ -647,6 +672,12 @@ ApplicationWindow {
         }
     }
 
+    // Loaded by file name: SamWindow.qml is only in builds with Qt WebView (P126).
+    Loader {
+        id: samWindowLoader
+        objectName: "samWindowLoader"
+    }
+
     ColumnSelectorPopup {
         id: columnSelectorPopup
         objectName: "columnSelectorPopup"
@@ -712,6 +743,18 @@ ApplicationWindow {
 
     function openSamRefreshDialog() {
         samRefreshDialogLoader.active = true;
+    }
+
+    function openSamPage(url) {
+        if (!root.samPageAvailable || root.samPageLinks === null)
+            return;
+        if (samWindowLoader.item === null)
+            samWindowLoader.setSource(Qt.resolvedUrl("components/SamWindow.qml"), {
+                links: root.samPageLinks,
+                hostWindow: root
+            });
+        if (root.samWindow !== null)
+            root.samWindow.openPage(url);
     }
 
     function openAnalyticsWindow() {

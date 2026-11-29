@@ -49,6 +49,16 @@ find_package(
 if(SSA_BUILD_TESTS)
   find_package(Qt6 6.6 REQUIRED COMPONENTS QuickTest Test)
 endif()
+# P126: the SAM page inside the app uses Qt WebView, for now only on Windows MSVC (WebView2
+# backend). Builds without it keep opening the SAM in the browser only.
+set(SSA_SAM_PAGE OFF)
+if(MSVC)
+  find_package(Qt6 6.6 QUIET OPTIONAL_COMPONENTS WebView)
+  if(TARGET Qt6::WebView)
+    set(SSA_SAM_PAGE ON)
+  endif()
+endif()
+message(STATUS "SAM page inside the app (Qt WebView): ${SSA_SAM_PAGE}")
 # macOS links Homebrew SQLite, which macdeployqt copies into the .app: the OS
 # library (3.54.0) fails BEGIN IMMEDIATE beside read-only connections.
 if(APPLE)
@@ -310,6 +320,7 @@ add_library(
   src/platform/ScrapReportSamRefreshPort.cpp
   src/platform/SystemThemeResolver.cpp
   src/platform/SamCommandHandler.cpp
+  src/platform/SamPageLinks.cpp
   src/platform/SamUrlBuilder.cpp
   src/platform/SupervisedProcessRunner.cpp
   src/platform/StartupOptions.cpp)
@@ -425,6 +436,13 @@ target_include_directories(ssa_consulta_rapida PRIVATE app/desktop)
 set_source_files_properties(app/desktop/qml/Theme.qml
                             PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
+# Main.qml loads SamWindow.qml by file name, so builds without Qt WebView leave both out.
+set(SSA_SAM_PAGE_QML_FILES)
+if(SSA_SAM_PAGE)
+  set(SSA_SAM_PAGE_QML_FILES app/desktop/qml/components/SamPage.qml
+                             app/desktop/qml/components/SamWindow.qml)
+endif()
+
 qt_add_qml_module(
   ssa_consulta_rapida
   URI
@@ -504,12 +522,17 @@ qt_add_qml_module(
   app/desktop/qml/components/StatusPill.qml
   app/desktop/qml/components/SsaDetailsWindow.qml
   app/desktop/qml/components/ThemeDialog.qml
+  ${SSA_SAM_PAGE_QML_FILES}
   SOURCES
   app/desktop/ChartImageExport.cpp)
 
 target_link_libraries(
   ssa_consulta_rapida PRIVATE ssa_presentation ssa_infra ssa_platform ssa_build_info
                               Qt6::Concurrent Qt6::Quick Qt6::QuickControls2)
+if(SSA_SAM_PAGE)
+  target_link_libraries(ssa_consulta_rapida PRIVATE Qt6::WebView)
+  target_compile_definitions(ssa_consulta_rapida PRIVATE SSA_SAM_PAGE)
+endif()
 if(APPLE)
   set_source_files_properties(resources/app_icon.icns
                               PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
