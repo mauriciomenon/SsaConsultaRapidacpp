@@ -1,3 +1,4 @@
+// QtTest smoke test that the macOS app bundle holds the application icon.
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>

@@ -1,3 +1,4 @@
+// Catch2 tests of the SQL query builder: bound parameters, column and filter checks, UTF-8 text.
 #include "query/SqlQueryBuilder.h"
 
 #include "domain/WhitespaceTrim.h"

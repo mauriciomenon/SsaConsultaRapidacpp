@@ -1,3 +1,4 @@
+// QtTest smoke test: the desktop app opens the details window on a database with legacy columns.
 #include "domain/ColumnCatalog.h"
 
 #include <QDir>

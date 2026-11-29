@@ -1,3 +1,4 @@
+// QtTest smoke tests of QML popups, filter cards, table drag, image exports, theme contrast.
 #include "ChartImageExport.h"
 #include "domain/ColumnCatalog.h"
 #include "domain/SsaTypes.h"

@@ -1,3 +1,4 @@
+// QtTest smoke tests of the main window QML: help, theme, details pane and window, menus, settings.
 #include "PresentationSmokeFakes.h"
 
 #include "DesktopSmokeObjectNames.h"

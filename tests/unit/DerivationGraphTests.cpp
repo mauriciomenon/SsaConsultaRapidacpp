@@ -1,3 +1,4 @@
+// Catch2 tests of the derivation graph: merge, closure, summary, reconciliation and fingerprint.
 // Golden values come from the Python reference (armazenamento/derivadas_sync.py:
 // _matrix_from_active_sources, _build_closure_rows, _build_summary_rows,
 // _analyze_reconciliation, _graph_fingerprint) run on the same synthetic graph.

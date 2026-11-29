@@ -1,3 +1,4 @@
+# Pester tests of the Windows native host guard: canonical clone accepted, launch from WSL refused.
 $ErrorActionPreference = 'Stop'
 
 Describe 'Windows native host guard' {

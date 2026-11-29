@@ -1,3 +1,4 @@
+// QtTest smoke tests of the current week view model: clock failure and ISO week change.
 #include "presentation/CurrentWeekViewModel.h"
 
 #include <QDate>

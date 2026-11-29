@@ -1,3 +1,4 @@
+// QtTest smoke tests of AnalyticsWindow.qml with a fake view model: reloads, custom charts.
 #include <QBuffer>
 #include <QCoreApplication>
 #include <QDate>

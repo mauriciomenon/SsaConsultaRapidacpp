@@ -1,3 +1,4 @@
+// QtTest smoke test of the simple bar chart QML: missing values and the accessible table.
 #include <QAccessible>
 #include <QCoreApplication>
 #include <QDir>

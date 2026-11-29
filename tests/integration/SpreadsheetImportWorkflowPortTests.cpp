@@ -1,3 +1,4 @@
+// Catch2 tests of the spreadsheet import workflow and SQLite writer: rescan, setup, recovery.
 #include "SqliteSsaImportWriterTestAccess.h"
 #include "SsaSourceValuesTestSql.h"
 #include "application/SsaWorkflowService.h"

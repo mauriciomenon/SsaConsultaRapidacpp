@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Bash entry points: executable wrappers that answer --help, Debian and macOS smoke database rules.
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

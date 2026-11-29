@@ -1,3 +1,4 @@
+# PowerShell entry points: each answers -Help, smoke database rules, Windows build layout.
 [CmdletBinding()]
 param()
 

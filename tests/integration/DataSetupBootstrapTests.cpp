@@ -1,3 +1,4 @@
+// Catch2 tests of the data setup port: canonical tree, empty database, files already there.
 #include "domain/ColumnCatalog.h"
 #include "infra/import/DataSetupPort.h"
 #include "infra/sqlite/SqliteConnection.h"

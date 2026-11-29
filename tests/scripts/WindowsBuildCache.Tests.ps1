@@ -1,3 +1,4 @@
+# Pester tests of the Windows build cache: reconfigure or reuse, build locks, MSVC and LLVM caches.
 $ErrorActionPreference = "Stop"
 
 Describe "Windows build cache ownership" {

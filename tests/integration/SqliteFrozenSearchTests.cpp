@@ -1,3 +1,4 @@
+// Catch2 tests of the frozen search snapshot: pages and filters kept, cancel, orphan cleanup.
 #include "domain/ColumnCatalog.h"
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteFrozenSearchPort.h"

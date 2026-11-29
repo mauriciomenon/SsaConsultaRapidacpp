@@ -1,3 +1,4 @@
+# Pester tests of the Windows Qt detection: kit and patch choice, version family, dependency checks.
 $ErrorActionPreference = "Stop"
 
 Describe "Windows Qt detection" {
