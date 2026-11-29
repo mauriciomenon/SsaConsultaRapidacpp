@@ -378,6 +378,8 @@ Tudo isto, mais as secoes B e D e o RECOVERY_BACKLOG.md, deve sobreviver ao merg
   info da SSA nunca abaixo de 180; teste `details_window_graph_pane_grows_to_show_the_whole_diagram`).
   (b) NAO FEITO: precisa de uma linha no `Main.qml` para levar a preferencia a janela (pergunta ao
   dono). (c) NAO FEITO: ambiguo (escala minima legivel, PNG, clique nos nos).
+  DECIDIDO 2026-11-29 (dono seguiu as recomendacoes): (b) adiado, a regra "horizontal quando cabe"
+  ja cobre o caso medido; (c) sem escala, continua a barra de rolagem. Item 12 fechado sem codigo.
 - Item 20 FEITO (cobre parte de P51/P52): causa no `ActivityAnalyticsChartModelBuilder`
   (produto cartesiano pessoas x setores/divisoes e 0.0 para par ausente), o SQL ja estava
   certo. `build(..., keepEmptySelections = true)` preserva os testes antigos; o VM manda
@@ -434,6 +436,8 @@ Tudo isto, mais as secoes B e D e o RECOVERY_BACKLOG.md, deve sobreviver ao merg
   fixa de antes; 1-50 = proporcao), "Acompanhar a janela" em Preferencias; (b) teto de 50% virou
   `ports::kMaxDetailsPanelWidthPercent`, minimo 520 dos filtros igual; (c) FEITO. Pergunta ao dono:
   no modo proporcional o teto de 1200 px continua valendo em telas largas?
+  DECIDIDO 2026-11-29 (dono seguiu a recomendacao A): o teto de 1200 px continua valendo tambem no
+  modo proporcional (como ja esta no codigo). Item 15 fechado sem codigo.
 - Revisao cruzada do porte Python (`092fd69`, branch import-paridade-cpp do repo Python):
   formato/hash do `campos_rank` iguais byte a byte; 5 divergencias de comportamento (M1 media:
   total/desvio invalido derruba o Python) enviadas a sessao Python. Doc
