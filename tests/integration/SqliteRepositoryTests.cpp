@@ -1,3 +1,4 @@
+// Catch2 tests of the SQLite repository and maintenance: unicode paths, backup, reset, vacuum.
 #include "domain/ColumnCatalog.h"
 #include "domain/TextFilterToken.h"
 #include "infra/import/LegacySpreadsheetConverter.h"
@@ -943,4 +944,34 @@ TEST_CASE("sqlite derivadas port counts orphan derivadas and keeps the SAM colum
     const auto after = repository.recordBySsaNumber(ssa::domain::SsaNumber{"202500003"});
     REQUIRE(after.has_value());
     REQUIRE(after->valueOf("derivada_de") == "202400001");
+}
+
+TEST_CASE("sqlite database without derivada_de lists SSAs and fails the derivation reads cleanly") {
+    // P72-F3, owner 2026-11-29: no real database lacks the column; it only must not crash. The
+    // GUI callers catch these errors (DetailsViewModel relation query, import derivadas sync).
+    // SQLite reads the unknown "derivada_de" as a string when double-quoted strings are on (the
+    // default build), so the direct children come back empty; a build without them fails the
+    // prepare with an OperationError. Either way, no crash.
+    const auto childrenOrError = [](const ssa::infra::sqlite::SqliteSsaRepository& source) {
+        try {
+            return source.derivadasDiretas(ssa::domain::SsaNumber{"202500002"}).size();
+        } catch (const ssa::ports::OperationError&) {
+            return std::size_t{0};
+        }
+    };
+    const SqliteFixture fixture;
+    executeSql(fixture.path, "ALTER TABLE ssa_table DROP COLUMN derivada_de");
+    ssa::infra::sqlite::SqliteSsaRepository repository(fixture.path);
+    ssa::infra::sqlite::SqliteDerivadasPort derivadasPort(fixture.path,
+                                                          unavailableLegacyConverter());
+    ssa::domain::SsaPageRequest request;
+    request.pageSize = 10;
+    request.visibleColumns = {"numero_ssa", "qtd_derivadas"};
+
+    const auto page = repository.page(request);
+
+    REQUIRE(page.rows.size() == 4);
+    REQUIRE(page.rows[0].valueOf("qtd_derivadas") == "0");
+    REQUIRE(childrenOrError(repository) == 0);
+    REQUIRE(derivadasPort.cleanOrphanDerivations().status == ssa::ports::WorkflowStatus::Failed);
 }
