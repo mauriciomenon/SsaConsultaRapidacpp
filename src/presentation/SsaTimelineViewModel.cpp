@@ -102,8 +102,12 @@ namespace ssa::presentation {
                              : QStringLiteral("%1 min").arg(minutes);
         }
 
-        // P1: where a situation time came from (owner, 2026-11-24).
-        QString timeSource(const bool fromReport) {
+        // P1: where a situation time came from (owner, 2026-11-24); P122 (owner, 2026-11-29): a
+        // band only a closed wait record knows.
+        QString timeSource(const bool fromReport, const bool fromRecord) {
+            if (fromRecord) {
+                return QStringLiteral("pelo registro");
+            }
             return fromReport ? QStringLiteral("hora do relatorio") : QString{};
         }
 
@@ -134,15 +138,18 @@ namespace ssa::presentation {
                     {QStringLiteral("fromWhen"),
                      situationWhen(transition.fromSeen, transition.fromReport,
                                    transition.fromNotBefore)},
-                    {QStringLiteral("fromSource"), timeSource(transition.fromReport)},
+                    {QStringLiteral("fromSource"),
+                     timeSource(transition.fromReport, transition.fromRecord)},
                     {QStringLiteral("toCode"), QString::fromStdString(transition.toSituacao)},
                     {QStringLiteral("toName"), statusName(transition.toSituacao)},
                     {QStringLiteral("toWhen"),
                      situationWhen(transition.toSeen, transition.toReport, transition.toNotBefore)},
-                    {QStringLiteral("toSource"), timeSource(transition.toReport)},
+                    {QStringLiteral("toSource"),
+                     timeSource(transition.toReport, transition.toRecord)},
                     {QStringLiteral("elapsed"),
                      approximateElapsed(transition.seconds,
-                                        !transition.fromReport || !transition.toReport)}});
+                                        !transition.fromReport ||
+                                            (!transition.toReport && !transition.fromRecord))}});
             }
             return rows;
         }
@@ -151,14 +158,20 @@ namespace ssa::presentation {
         // its last snapshot, not up to now.
         QString stayText(const domain::SsaTimelineEntry& band,
                          const domain::SsaTimelineEntry* next) {
+            // A band from its record (P122) has both ends exact.
             const auto stayed = approximateElapsed(
-                band.stayedSeconds, !band.whenFromReport || (next && !next->whenFromReport));
+                band.stayedSeconds,
+                !band.whenFromReport || (next && !next->whenFromReport && !band.fromRecord));
             if (stayed.isEmpty()) {
                 return {};
             }
-            return next ? QStringLiteral("Tempo nesta situacao: %1").arg(stayed)
-                        : QStringLiteral("Tempo nesta situacao: %1 ate a ultima planilha (%2)")
-                              .arg(stayed, displayTime(band.lastSeen));
+            if (next) {
+                return QStringLiteral("Tempo nesta situacao: %1").arg(stayed);
+            }
+            return (band.fromRecord
+                        ? QStringLiteral("Tempo nesta situacao: %1 ate o fim do registro (%2)")
+                        : QStringLiteral("Tempo nesta situacao: %1 ate a ultima planilha (%2)"))
+                .arg(stayed, displayTime(band.lastSeen));
         }
 
     } // namespace
@@ -270,7 +283,7 @@ namespace ssa::presentation {
                        situation ? situationWhen(entry.when, entry.whenFromReport, entry.notBefore)
                                  : displayTime(entry.when));
             row.insert(QStringLiteral("whenSource"),
-                       situation ? timeSource(entry.whenFromReport) : QString{});
+                       situation ? timeSource(entry.whenFromReport, entry.fromRecord) : QString{});
             row.insert(
                 QStringLiteral("title"),
                 situation

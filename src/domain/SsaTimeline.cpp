@@ -144,12 +144,13 @@ namespace ssa::domain {
             return start && end ? *end - *start : -1;
         }
 
-        // Band start to the next band's start, or to its own last snapshot for the latest band.
+        // Band start to the next band's start, or to its own last snapshot for the latest band; a
+        // band known only from its record (P122) runs to the record end.
         void measureStays(std::vector<SsaTimelineEntry>& bands) {
             for (std::size_t index = 0; index < bands.size(); ++index) {
-                const bool latest = index + 1 == bands.size();
+                const bool ownEnd = index + 1 == bands.size() || bands[index].fromRecord;
                 bands[index].stayedSeconds = secondsBetween(
-                    bands[index].when, latest ? bands[index].lastSeen : bands[index + 1].when);
+                    bands[index].when, ownEnd ? bands[index].lastSeen : bands[index + 1].when);
             }
         }
 
@@ -176,14 +177,62 @@ namespace ssa::domain {
             return firstSeen;
         }
 
-        std::vector<SsaTimelineEntry> situationBands(std::vector<SsaSituationObservation> rows) {
+        // P122, owner 2026-11-29: a closed wait record (deviation, partial or wait) whose whole
+        // period, "desde" to "ate_2", holds no snapshot of the SSA gives its two ends as rows,
+        // unless the snapshot right before or right after shows the same state (that band already
+        // shows the wait; the record is a past one, as in the P1 rule). rows sorted by observedAt.
+        std::vector<SsaSituationObservation>
+        unseenWaitRows(const std::vector<SsaSituationObservation>& rows,
+                       const std::vector<SsaEventObservation>& events) {
+            std::vector<SsaSituationObservation> waits;
+            for (const auto& event : events) {
+                const auto start = event.fields.find("desde");
+                const auto until = event.fields.find("ate_2");
+                auto state = recordState(event);
+                if (start == event.fields.end() || until == event.fields.end() || !isWait(state)) {
+                    continue;
+                }
+                auto since = timelineSortKey(start->second);
+                auto end = timelineSortKey(until->second);
+                const auto after =
+                    std::ranges::lower_bound(rows, since, {}, &SsaSituationObservation::observedAt);
+                const bool inside = after != rows.end() && after->observedAt <= end;
+                const bool nextSame = after != rows.end() && sameCode(after->situacao, state);
+                const bool previousSame =
+                    after != rows.begin() && sameCode(std::prev(after)->situacao, state);
+                if (since.empty() || end < since || inside || nextSame || previousSame) {
+                    continue;
+                }
+                waits.push_back({.observedAt = std::move(since),
+                                 .situacao = state,
+                                 .enteredAt = {},
+                                 .fromRecord = true});
+                waits.push_back({.observedAt = std::move(end),
+                                 .situacao = std::move(state),
+                                 .enteredAt = {},
+                                 .fromRecord = true});
+            }
+            return waits;
+        }
+
+        std::vector<SsaTimelineEntry>
+        situationBands(std::vector<SsaSituationObservation> rows,
+                       const std::vector<SsaEventObservation>& events) {
             for (auto& row : rows) {
                 row.observedAt = normalizedTime(row.observedAt);
+                // P123, owner 2026-11-29: the report "Desde" orders two states of one instant,
+                // only where it means the entry; without it the order stays alphabetical.
+                row.enteredAt =
+                    entersByReport(row.situacao) ? timelineSortKey(row.enteredAt) : std::string{};
             }
-            // Two states of one instant keep a fixed order (no chronology is claimed between them).
-            std::ranges::sort(rows, {}, [](const SsaSituationObservation& row) {
-                return std::tie(row.observedAt, row.situacao);
-            });
+            const auto order = [](const SsaSituationObservation& row) {
+                return std::tie(row.observedAt, row.enteredAt, row.situacao);
+            };
+            std::ranges::sort(rows, {}, order);
+            auto waits = unseenWaitRows(rows, events);
+            rows.insert(rows.end(), std::make_move_iterator(waits.begin()),
+                        std::make_move_iterator(waits.end()));
+            std::ranges::sort(rows, {}, order);
             std::vector<SsaTimelineEntry> bands;
             for (const auto& row : rows) {
                 // Status codes compare case-insensitively ("ste" == "STE"); the band keeps the
@@ -191,12 +240,16 @@ namespace ssa::domain {
                 if (!bands.empty() && std::ranges::equal(bands.back().situacao, row.situacao, {},
                                                          ascii::toUpper, ascii::toUpper)) {
                     bands.back().lastSeen = row.observedAt;
+                    bands.back().fromRecord = bands.back().fromRecord && row.fromRecord;
                     takeReportStart(bands.back(), row);
                     continue;
                 }
                 SsaTimelineEntry band;
                 band.kind = SsaTimelineEntry::Kind::Situation;
                 band.when = row.observedAt;
+                // A record end is the exact time SAM gives, as a report entry time.
+                band.whenFromReport = row.fromRecord;
+                band.fromRecord = row.fromRecord;
                 band.notBefore = bands.empty() ? std::string{} : bands.back().lastSeen;
                 band.situacao = row.situacao;
                 band.firstSeen = row.observedAt;
@@ -314,7 +367,9 @@ namespace ssa::domain {
                                        .toNotBefore = entry.notBefore,
                                        .seconds = previous->stayedSeconds,
                                        .fromReport = previous->whenFromReport,
-                                       .toReport = entry.whenFromReport});
+                                       .toReport = entry.whenFromReport,
+                                       .fromRecord = previous->fromRecord,
+                                       .toRecord = entry.fromRecord});
             }
             previous = &entry;
         }
@@ -323,7 +378,7 @@ namespace ssa::domain {
 
     std::vector<SsaTimelineEntry> buildSsaTimeline(std::vector<SsaSituationObservation> situations,
                                                    std::vector<SsaEventObservation> events) {
-        auto entries = situationBands(std::move(situations));
+        auto entries = situationBands(std::move(situations), events);
         takeRecordStarts(entries, events);
         measureStays(entries);
         auto versions = eventVersions(std::move(events));

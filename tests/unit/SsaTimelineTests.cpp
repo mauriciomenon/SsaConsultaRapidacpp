@@ -1,3 +1,4 @@
+// Catch2 tests of the SSA timeline: bands, event versions and transitions.
 #include "domain/SsaTimeline.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -356,4 +357,86 @@ TEST_CASE("P102 timeline sort key reads the report and database date formats") {
     CHECK(ssa::domain::timelineSortKey("2026-11-04T09:18:00") == "2026-11-04T09:18:00");
     CHECK(ssa::domain::timelineSortKey("2026-11-04").empty());
     CHECK(ssa::domain::timelineSortKey("sem data").empty());
+}
+
+// P123, owner 2026-11-29: two states of one snapshot instant follow the report "Desde" where it
+// is the entry time (SEE then the wait AAT, alphabetical would put AAT first).
+TEST_CASE("P123 two states seen at the same instant follow their report entry times") {
+    const std::vector<SsaSituationObservation> rows{
+        {"2026-10-19 09:00:00", "SPG", ""},
+        {"2026-10-20 11:24:00", "SEE", "20/10/2026 10:00:00"},
+        {"2026-10-20 11:24:00", "AAT", "20/10/2026 11:00:00"}};
+    const auto order = [](const std::vector<SsaSituationObservation>& input) {
+        std::string codes;
+        for (const auto& entry : ssa::domain::buildSsaTimeline(input, {})) {
+            codes += entry.situacao + "|";
+        }
+        return codes;
+    };
+    auto reversed = rows;
+    std::ranges::reverse(reversed);
+
+    CHECK(order(rows) == "SPG|SEE|AAT|");
+    CHECK(order(reversed) == "SPG|SEE|AAT|");
+}
+
+// P122, owner 2026-11-29: a closed wait record whose whole period no snapshot saw becomes a band
+// of its own, "pelo registro" (SSA 202615865 of the audit of 2026-11-25: AMP between SPG and SEE).
+TEST_CASE("P122 a closed wait record no snapshot saw becomes a band from its start to its end") {
+    const auto desvio = [](const std::string& situacao, const std::string& realEnd) {
+        std::map<std::string, std::string> fields{{"desde", "09/11/2026 07:50:39"},
+                                                  {"ate", "09/11/2029 07:50:39"},
+                                                  {"numero_desvios", "Desvio #1"},
+                                                  {"situacao_de_desvio", situacao}};
+        if (!realEnd.empty()) {
+            fields.emplace("ate_2", realEnd);
+        }
+        return SsaEventObservation{"numero_desvios", 1, "Desvio #1", fields, "2026-11-25T09:07:00"};
+    };
+    const auto bands = [](const std::vector<SsaSituationObservation>& rows,
+                          const std::vector<SsaEventObservation>& events) {
+        std::string codes;
+        for (const auto& entry : ssa::domain::buildSsaTimeline(rows, events)) {
+            if (entry.kind == SsaTimelineEntry::Kind::Situation) {
+                codes += entry.situacao + (entry.fromRecord ? "*|" : "|");
+            }
+        }
+        return codes;
+    };
+    const std::vector<SsaSituationObservation> sheets{{"2026-11-08 09:00:00", "SPG", ""},
+                                                      {"2026-11-11 10:00:00", "SEE", ""}};
+    const auto amp = desvio("(AMP)", "10/11/2026 09:39:02");
+
+    const auto timeline = ssa::domain::buildSsaTimeline(sheets, {amp});
+
+    const auto wait = std::ranges::find_if(
+        timeline, [](const SsaTimelineEntry& entry) { return entry.fromRecord; });
+    REQUIRE(wait != timeline.end());
+    CHECK(wait->situacao == "AMP");
+    CHECK(wait->when == "2026-11-09T07:50:39");
+    CHECK(wait->whenFromReport);
+    CHECK(wait->lastSeen == "2026-11-10T09:39:02");
+    CHECK(wait->stayedSeconds == 86400 + 3600 + 48 * 60 + 23); // up to its own end
+    const auto transitions = ssa::domain::situationTransitions(timeline);
+    REQUIRE(transitions.size() == 2);
+    CHECK(transitions[0].toRecord);
+    CHECK(transitions[1].fromRecord);
+    CHECK(transitions[1].toNotBefore == "2026-11-10T09:39:02");
+
+    // The same record in every snapshot stays one band; it splits a state it falls inside of.
+    CHECK(bands(sheets, {amp, amp, amp}) == "SPG|AMP*|SEE|");
+    CHECK(bands({{"2026-11-08 09:00:00", "SPG", ""}, {"2026-11-12 09:00:00", "SPG", ""}}, {amp}) ==
+          "SPG|AMP*|SPG|");
+    // No band: the snapshot right before or after shows the same wait (a past wait of that band).
+    CHECK(bands({{"2026-11-08 09:00:00", "SPG", ""}, {"2026-11-11 10:00:00", "AMP", ""}}, {amp}) ==
+          "SPG|AMP|");
+    CHECK(bands({{"2026-11-08 09:00:00", "AMP", ""}, {"2026-11-11 10:00:00", "SEE", ""}}, {amp}) ==
+          "AMP|SEE|");
+    // No band: a snapshot inside the period, a record still open, a state that is not a wait.
+    CHECK(bands({{"2026-11-08 09:00:00", "SPG", ""},
+                 {"2026-11-10 08:00:00", "SPG", ""},
+                 {"2026-11-11 10:00:00", "SEE", ""}},
+                {amp}) == "SPG|SEE|");
+    CHECK(bands(sheets, {desvio("(AMP)", "")}) == "SPG|SEE|");
+    CHECK(bands(sheets, {desvio("(SPG)", "10/11/2026 09:39:02")}) == "SPG|SEE|");
 }

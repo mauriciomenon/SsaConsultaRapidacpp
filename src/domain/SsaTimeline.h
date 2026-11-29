@@ -14,6 +14,8 @@ namespace ssa::domain {
         std::string situacao;
         // P1: "Tempo Total / Desde" of the same report row (entered_at); empty when none.
         std::string enteredAt;
+        // P122: an end of a closed wait record that no snapshot saw, not a snapshot.
+        bool fromRecord = false;
     };
 
     // One stored row of ssa_event_records, payload already flattened to text.
@@ -31,6 +33,9 @@ namespace ssa::domain {
         std::string when; // ISO sort key: band start, or the event's own start
         // P1: the band start came from the report's "Desde" instead of its first snapshot.
         bool whenFromReport = false;
+        // P122, owner 2026-11-29: the band exists only in a closed wait record (deviation,
+        // partial or wait) with no snapshot inside; it runs from "desde" to "ate_2".
+        bool fromRecord = false;
         // Owner 2026-11-25: a band seen first in a snapshot began after this instant, the last
         // snapshot of the previous state; empty for the first band of the SSA.
         std::string notBefore;
@@ -74,6 +79,8 @@ namespace ssa::domain {
         long long seconds = -1;
         bool fromReport = false;
         bool toReport = false;
+        bool fromRecord = false;
+        bool toRecord = false;
     };
 
     // Consecutive situation bands of a timeline (events ignored), oldest first.

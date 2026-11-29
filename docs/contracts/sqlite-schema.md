@@ -359,6 +359,23 @@ grava NULL. O valor original continua intocado em `import_db.source_values`.
 - Corrigido 2026-11-25 23h (auditoria de dados): no registro, `ate` e o PRAZO (inicio + 1 a 3
   anos) e `ate_2` o fim real, nulo enquanto aberto; "aberto na primeira observacao" passa a ler
   `ate_2` (o texto acima dizia `ate`). Recontado: 2.565 de 3.071 faixas; mesmo minuto em 94%.
+- Atualizado 2026-11-29 (dono, P123): duas situacoes no mesmo instante passam a seguir o
+  `entered_at`, so quando a situacao esta na lista da regra (a) (ali ele e a entrada); a ordem fica
+  `observed_at`, depois `entered_at` (vazio primeiro), depois `situacao`. No banco de 2026-11-26:
+  56 pares; os 54 de 2022 nao tem `entered_at` e os 2 de 2026 ja saiam na ordem certa, entao nada
+  muda hoje.
+- Atualizado 2026-11-29 (dono, P122): um registro de espera (desvio, parcial ou espera; situacao na
+  lista de esperas acima) com `desde` e `ate_2` legiveis e nenhuma observacao da SSA dentro de
+  [`desde`, `ate_2`] vira uma faixa propria marcada "pelo registro": comeca no `desde`, termina no
+  `ate_2` e o tempo nela e exato (sem "~"). Se ela cai entre duas observacoes da mesma situacao,
+  a faixa dessa situacao se divide em duas. A faixa seguinte tem como limite inferior o `ate_2`.
+  Excecao: se a observacao logo antes ou logo depois do periodo ja e da mesma espera, nao ha
+  faixa nova (essa faixa ja mostra a espera; o registro e uma espera passada dela, como no teste
+  de 2026-11-25 "ended before the band's first snapshot"). So leitura, so C++. No banco de
+  2026-11-26: 8.600 periodos (SSA, situacao, inicio, fim) em 8.121 SSAs, nenhum sobreposto a
+  outro; 851 caem na excecao; ficam 7.749 faixas novas em 7.395 SSAs. 7.502 dos 8.600 terminam
+  antes da primeira planilha da SSA (a primeira faixa observada dessas SSAs passa a ter um limite
+  inferior e pode aceitar o `entered_at`, como as outras faixas).
 
 ## API de referencia
 
