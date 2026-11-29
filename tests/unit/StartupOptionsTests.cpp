@@ -3,6 +3,7 @@
 #include "platform/DesktopApplicationLauncher.h"
 #include "platform/DesktopExternalCommandPort.h"
 #include "platform/OpenPathPolicy.h"
+#include "platform/SamPageLinks.h"
 #include "platform/SamUrlBuilder.h"
 #include "platform/StartupOptions.h"
 #include "ports/IExternalCommandPort.h"
@@ -244,6 +245,27 @@ TEST_CASE("SAM URL builder keeps a public view page written in another letter ca
 
     REQUIRE(url.toString() ==
             "https://osprd.itaipu/SAM_SMA/ssapublicview.aspx?SerialNumber=202600001&language=pt");
+}
+
+TEST_CASE("P126 SAM page links load the SAM pages and keep the in-app page on the SAM host") {
+    const ssa::platform::SamPageLinks links{QUrl{"https://osprd.itaipu/SAM_SMA/"}};
+
+    CHECK(links.homeUrl().toString() == "https://osprd.itaipu/SAM_SMA/");
+    CHECK(links.ssaUrl(" 202600001 ").toString() ==
+          "https://osprd.itaipu/SAM_SMA/SSAPublicView.aspx?SerialNumber=202600001&language=pt");
+
+    // The SAM login form is on the SAM host itself, over http or https, in any letter case.
+    CHECK_FALSE(links.isOutsideSam(QUrl{"https://OSPRD.itaipu/SAM_SMA/Default.aspx"}));
+    CHECK_FALSE(links.isOutsideSam(QUrl{"http://osprd.itaipu/SAM_SMA/"}));
+    CHECK_FALSE(links.isOutsideSam(QUrl{"about:blank"}));
+    CHECK_FALSE(links.isOutsideSam(QUrl{}));
+    CHECK(links.isOutsideSam(QUrl{"https://example.com/"}));
+    CHECK(links.isOutsideSam(QUrl{"https://osprd.itaipu.example.com/SAM_SMA/"}));
+    CHECK(links.isOutsideSam(QUrl{"file:///C:/Windows/"}));
+
+    // Refused before the desktop handler, so no program starts in the test.
+    CHECK_FALSE(links.openInBrowser(QUrl{"file:///C:/Windows/"}));
+    CHECK_FALSE(links.openInBrowser(QUrl{"ms-settings:display"}));
 }
 
 TEST_CASE("open path policy rejects paths outside allowed roots") {

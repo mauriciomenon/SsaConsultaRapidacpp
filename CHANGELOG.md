@@ -6,6 +6,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Adicionado
 
+- Menu SAM (so Windows MSVC, primeira versao para teste): "Abrir SAM no programa" e "Abrir SSA
+  selecionada no programa" abrem o SAM numa janela do proprio app, com Voltar, Recarregar e Abrir no
+  navegador (para imprimir ou baixar). A janela fica so no servidor do SAM, nao segue a tabela e
+  fechar minimiza, para o login do SAM durar enquanto o app estiver aberto. Os itens antigos
+  continuam abrindo o navegador.
 - Linha do tempo e Transicoes: uma espera encerrada que nenhuma planilha viu (registro de desvio,
   parcial ou espera com "Tempo Total / Ate" preenchido e nenhuma planilha da SSA no periodo) vira
   uma faixa propria, marcada "pelo registro", do inicio ao fim do registro e com o tempo exato

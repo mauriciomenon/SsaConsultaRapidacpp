@@ -148,6 +148,23 @@
 - Refresh success reloads the GUI only after the spreadsheet import commits.
   Stale or canceled operations cannot publish a terminal result.
 
+## SAM dentro do programa (P126, first slice 2026-11-29)
+
+- Only builds with Qt WebView (Windows MSVC, WebView2) show the SAM menu items
+  "Abrir SAM no programa" and "Abrir SSA selecionada no programa"; other builds
+  remove them and keep only the browser items, which are unchanged.
+- Both items load the page into one SAM window for the whole session: the SAM
+  home (`--sam-url`) or the same `SSAPublicView.aspx` URL the browser item opens.
+  The window does not follow the table selection (owner Q4 c).
+- The page stays on the SAM host (http or https). A page on another host or
+  scheme is stopped and named in the bar; "Abrir no navegador" hands the
+  current page (or the stopped one) to the browser, http and https only.
+- Closing the window minimizes it. A hidden window ends the WebView2 behind it
+  (Qt 6.12: the next call fails with ERROR_INVALID_STATE, measured), and the
+  SAM login with it.
+- First show: maximized on a monitor other than the main window's, or the right
+  half of the only monitor below a 40 px title bar allowance.
+
 ## Importacao de derivadas
 
 - Orphan cleanup and source import are separate commands and report separate
