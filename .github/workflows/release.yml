@@ -188,8 +188,12 @@ jobs:
           arch: ${{ matrix.msvc_arch }}
       - uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730 # v4.3.1
         with:
-          version: ${{ env.QT_VERSION }}
+          # SAM tabs (Qt WebEngine): in 6.12.1 WebEngine is a separate extension that the pinned
+          # aqtinstall cannot install (aqtinstall PR 1048, unreleased in 2026-11), so these
+          # builds use 6.11.1, the Qt of the local Debian package and of ci.yml linux-sam-tabs.
+          version: "6.11.1"
           arch: ${{ matrix.qt_arch }}
+          modules: qtwebengine qtpositioning qtwebchannel
           cache: false
           # Same pin as ci.yml: aqtinstall 3.3.0 cannot read the per-toolchain Windows
           # layout of Qt 6.11 (it fails with "Failed to locate XML data").
@@ -201,6 +205,8 @@ jobs:
           choco upgrade nsis --version=3.12.0 --yes --no-progress
       - name: Package Windows (.zip/.exe)
         shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ needs.resolve.outputs.version }}
         run: |
           # The native host guard only accepts the canonical clone path, so package there
           # and bring dist/ back to the workspace for validation and upload.
@@ -217,7 +223,7 @@ jobs:
           )
           $global:LASTEXITCODE = 0
           .\scripts\package-windows.ps1 -Arch ${{ matrix.artifact }} `
-            -Version "${{ needs.resolve.outputs.version }}" `
+            -Version $env:RELEASE_VERSION `
             -QtDir $env:QT_ROOT_DIR `
             -CmakeExtraArgs $cmakeArgs
           if ($LASTEXITCODE -ne 0) { throw "package-windows.ps1 failed: $LASTEXITCODE" }
@@ -234,6 +240,10 @@ jobs:
           if ($zip.Count -ne 1 -or $installer.Count -ne 1 -or
               -not (Test-Path -LiteralPath (Join-Path $final[0].FullName "SHA256SUMS"))) {
             throw "Windows final release set is incomplete"
+          }
+          # A Qt kit without WebEngine builds without the SAM tabs, and only a CMake warning says so.
+          if (-not (Get-ChildItem -Path $final[0].FullName -Recurse -File -Filter QtWebEngineProcess.exe)) {
+            throw "The Windows package has no QtWebEngineProcess.exe: it was built without the SAM tabs"
           }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -258,6 +268,8 @@ jobs:
     timeout-minutes: 90
     env:
       QT_QPA_PLATFORM: offscreen
+      # GitHub runners restrict unprivileged user namespaces, which the Chromium sandbox needs.
+      QTWEBENGINE_DISABLE_SANDBOX: "1"
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
@@ -265,20 +277,25 @@ jobs:
           persist-credentials: false
       - uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730 # v4.3.1
         with:
-          version: ${{ env.QT_VERSION }}
+          # 6.11.1 for the SAM tabs (Qt WebEngine), as in the windows job above.
+          version: "6.11.1"
+          modules: qtwebengine qtpositioning qtwebchannel
           cache: false
       - name: Install dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build libsqlite3-dev libgl1-mesa-dev \
-            sqlite3 dpkg-dev fakeroot zip
+            sqlite3 dpkg-dev fakeroot zip \
+            libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1 libasound2t64
       - name: Package Debian (.deb)
+        env:
+          RELEASE_VERSION: ${{ needs.resolve.outputs.version }}
         run: |
           # configure-dev.sh only accepts an explicit Qt prefix through QT_DIR.
           export QT_DIR="${QT_ROOT_DIR}"
           export CMAKE_PREFIX_PATH="${QT_ROOT_DIR}"
           ./scripts/package-debian.sh \
-            --version "${{ needs.resolve.outputs.version }}" \
+            --version "${RELEASE_VERSION}" \
             --arch "${{ matrix.arch }}"
       - name: Validate Debian artifact
         run: |
@@ -286,6 +303,13 @@ jobs:
           count="$(find "dist/linux/${{ matrix.arch }}" -path '*/final/*' -type f \
             -name "*-debian-${{ matrix.arch }}-*.deb" | wc -l | tr -d ' ')"
           test "${count}" -eq 1
+          deb="$(find "dist/linux/${{ matrix.arch }}" -path '*/final/*' -type f \
+            -name "*-debian-${{ matrix.arch }}-*.deb")"
+          # A Qt kit without WebEngine builds without the SAM tabs, and only a CMake warning says so.
+          if ! dpkg-deb -c "${deb}" | grep -q 'QtWebEngineProcess'; then
+            echo "::error::The Debian package has no QtWebEngineProcess: it was built without the SAM tabs"
+            exit 1
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-debian-${{ matrix.arch }}

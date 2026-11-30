@@ -207,4 +207,32 @@ if package_publish_release_set "${integrity_stage_retry}" "${integrity_dist}" \
   exit 1
 fi
 
+# Owner 2026-11-30: the 0.9.105 package was built before HEAD was the tag and left no
+# releases/ folder. With --release the script stops before building unless HEAD is the tag.
+# It runs from the fixture, the only clone the native guard accepts under this HOME.
+cp "${repo_root}/scripts/package-debian.sh" "${fixture_repo}/scripts/"
+cp "${repo_root}/scripts/lib/package_common.sh" "${fixture_repo}/scripts/lib/"
+printf 'build/\n' > "${fixture_repo}/.gitignore"
+git -C "${fixture_repo}" init -q
+git -C "${fixture_repo}" add -A
+# Plumbing commit: no user hooks run, so the result does not depend on the machine.
+release_commit="$(git -C "${fixture_repo}" -c user.name=test -c user.email=test@example.invalid \
+  commit-tree "$(git -C "${fixture_repo}" write-tree)" -m fixture)"
+git -C "${fixture_repo}" update-ref HEAD "${release_commit}"
+release_run() {
+  HOME="${test_root}" PATH="${fake_bin}:${PATH}" "${fixture_repo}/scripts/package-debian.sh" \
+    --version 1.2.3 --dist-dir "${test_root}/release-dist" --skip-tests --release 2>&1 || true
+}
+release_output="$(release_run)"
+if [[ "${release_output}" != *"--release needs a clean working tree with HEAD at tag v1.2.3"* ]]; then
+  echo "Debian --release went on from a commit that is not the version tag: ${release_output}" >&2
+  exit 1
+fi
+git -C "${fixture_repo}" tag v1.2.3
+release_output="$(release_run)"
+if [[ "${release_output}" == *"--release needs"* ]]; then
+  echo "Debian --release refused HEAD at the version tag: ${release_output}" >&2
+  exit 1
+fi
+
 echo "Build and packaging contract tests passed."

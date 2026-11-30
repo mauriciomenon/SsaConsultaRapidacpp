@@ -12,6 +12,7 @@ param(
     [ValidateSet("auto", "msvc", "llvm", "mingw", "llvm-mingw")]
     [string]$Toolchain = "auto",
     [switch]$SkipTests,
+    [switch]$Release,
     [string[]]$CmakeExtraArgs = @()
 )
 
@@ -37,6 +38,8 @@ Defaults:
   Optional parameters: -Preset, -ProjectRoot, -Arch, -DistDir, -Version,
     -Toolchain, -QtDir, -QtRoot, -QtSubdir
   Optional switch: -SkipTests
+  Optional switch: -Release (stops before building unless the working tree is clean and HEAD is
+    tag v<version>, so a release package always gets its releases\ folder)
 
   Generated files:
   - final\<repo>-<version>-<commit>-windows-<arch>-<toolchain>.exe
@@ -245,6 +248,11 @@ $buildScript = Join-Path $repoRoot "scripts\build-windows.ps1"
 $version = Resolve-PackageVersion -RepoRoot $repoRoot -ExplicitVersion $Version
 if ($version -notmatch '^[A-Za-z0-9._-]+$') {
     throw "Windows release version contains unsupported characters: $version"
+}
+# Owner 2026-11-30: the 0.9.105 package was built before HEAD was exactly the tag, so releases\
+# stayed empty and only "tagged_release: False" at the end said so.
+if ($Release -and -not (Test-ExactReleaseTag -RepoRoot $repoRoot -Version $version)) {
+    throw "-Release needs a clean working tree with HEAD at tag v$version"
 }
 $arch = Resolve-WindowsArch -RequestedArch $Arch
 $layout = Resolve-WindowsBuildLayout -RepoRoot $repoRoot -Preset $preset -Arch $arch `

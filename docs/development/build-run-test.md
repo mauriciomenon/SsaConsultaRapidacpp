@@ -133,15 +133,18 @@ pacotes locais, que levam o Qt com WebEngine (abas do SAM). Ordem:
 1. CI do `master` verde no commit da tag (`ci.yml` e os workflows de seguranca).
 2. Pacotes locais desse commit: Windows amd64 (`scripts/package-windows.ps1`) e Debian
    amd64 (`scripts/package-debian.sh` no clone WSL), abertos no banco e varridos pela
-   checagem antes de publicar.
+   checagem antes de publicar. Com a tag local ja criada, rodar com `-Release -Version X.Y.Z`
+   (Windows) e `--release --version X.Y.Z` (Debian): o script para antes de compilar se a
+   arvore nao estiver limpa ou o HEAD nao for a tag `vX.Y.Z`, e assim o pacote sempre ganha a
+   pasta `releases\` (na 0.9.105 ela faltou: `tagged_release: False` passou despercebido).
 3. Push da tag; depois, no Git Bash, numa pasta so com o zip e o instalador Windows amd64
-   e o `.deb` amd64:
+   e o `.deb` amd64 (`clone` = pasta do clone Windows, onde ficam as notas da versao):
 
 ```bash
 repo=mauriciomenon/SsaConsultaRapidacpp
 sha256sum -- *.zip *.exe *.deb > SHA256SUMS
 gh release create vX.Y.Z -R "$repo" --verify-tag --title "SSA Consulta Rapida X.Y.Z" \
-  --generate-notes *.zip *.exe *.deb SHA256SUMS
+  --notes-file "$clone/docs/release-notes-vX.Y.Z.md" *.zip *.exe *.deb SHA256SUMS
 # Sem saida = o que o GitHub guardou e igual ao SHA256SUMS local.
 gh release view vX.Y.Z -R "$repo" --json assets --jq '.assets[] | select(.name != "SHA256SUMS")
   | "\(.digest | ltrimstr("sha256:"))  \(.name)"' | LC_ALL=C sort \
@@ -152,6 +155,13 @@ gh release view vX.Y.Z -R "$repo" --json assets --jq '.assets[] | select(.name !
    -f version=X.Y.Z`. O run compila macOS arm64/x86_64, Windows arm64 e Debian arm64, envia
    os 7 arquivos ao release que ja existe e refaz o `SHA256SUMS` pelos digests do GitHub.
    Sem o release criado no passo 3, o run falha.
+   Desde 2026-11-30 Windows arm64 e Debian arm64 usam Qt 6.11.1 com WebEngine (abas do SAM) e o
+   run falha se o pacote sair sem `QtWebEngineProcess`; no 6.12.1 o WebEngine e uma extensao que
+   o aqtinstall fixado ainda nao instala. macOS continua sem as abas (o CMake so as liga no
+   Windows MSVC e no Linux).
+
+Texto anterior, mantido: o passo 3 usava `--generate-notes`; desde 2026-11-30 as notas vem do
+`docs/release-notes-vX.Y.Z.md` da versao.
 
 Tag num commit anterior ao P134 ainda dispara o `release.yml` antigo (o workflow de tag
 e o do commit marcado).
