@@ -81,7 +81,7 @@ Rectangle {
 
                     ActionButton {
                         objectName: "mainUndoButton"
-                        text: "↶"
+                        text: String.fromCharCode(0x21B6) // anticlockwise top semicircle arrow
                         enabled: root.viewModel.canUndoFilters
                         // The glyph comes from a fallback font whose width varies by platform.
                         implicitWidth: Math.max(32, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
@@ -114,7 +114,7 @@ Rectangle {
                     }
                     ActionButton {
                         objectName: "mainClearButton"
-                        text: "⌫"
+                        text: String.fromCharCode(0x232B) // erase to the left
                         implicitWidth: Math.max(32, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
                         Layout.minimumWidth: implicitWidth
                         padding: Theme.spacingSm
@@ -128,7 +128,7 @@ Rectangle {
                     }
                     ActionButton {
                         objectName: "mainApplyButton"
-                        text: "⏎"
+                        text: String.fromCharCode(0x23CE) // return symbol
                         // The glyph comes from a fallback font whose width varies by platform.
                         implicitWidth: Math.max(32, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
                         Layout.minimumWidth: implicitWidth

@@ -103,7 +103,7 @@ Item {
 
                         Label {
                             Layout.alignment: Qt.AlignHCenter
-                            text: "→"
+                            text: String.fromCharCode(0x2192) // right arrow
                             color: body.colors.accent
                             font.pixelSize: 22
                         }
