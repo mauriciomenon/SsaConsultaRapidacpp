@@ -57,6 +57,17 @@ TabBar {
             height: Theme.radius + 1
             color: Theme.window
         }
+        // The active tab is marked on top, as browsers do; the colors alone are too close in the
+        // dark themes.
+        Rectangle {
+            visible: parent.active
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            height: 2
+            radius: 1
+            color: Theme.accent
+        }
     }
 
     TabButton {
