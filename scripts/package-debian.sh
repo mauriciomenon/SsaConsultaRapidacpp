@@ -450,6 +450,8 @@ Native Linux executable. Run:
   ./${artifact_name} --db <path-to-ssas.db>
 
 The lib/, plugins/ and qml/ directories must remain beside the executable.
+With the SAM tabs (Qt WebEngine) the libexec/, resources/ and translations/ directories must
+remain there too.
 EOF_STANDALONE
 
 required_release_paths=(

@@ -114,7 +114,32 @@ public static class PackageTool
             var executable = args[args.Length - 1];
             File.Copy(System.Reflection.Assembly.GetExecutingAssembly().Location,
                       Path.Combine(Path.GetDirectoryName(executable), "Qt6Core.dll"), true);
+            // 2026-11-30: extra deployed files (the Qt WebEngine runtime), relative to the executable.
+            var deployFiles = Environment.GetEnvironmentVariable("SSA_TEST_DEPLOY_FILES");
+            if (!String.IsNullOrEmpty(deployFiles)) {
+                foreach (var relative in deployFiles.Split(';')) {
+                    var target = Path.Combine(Path.GetDirectoryName(executable), relative);
+                    Directory.CreateDirectory(Path.GetDirectoryName(target));
+                    File.WriteAllText(target, "");
+                }
+            }
             return 0;
+        }
+        if (tool == "ssa_consulta_rapida") {
+            // 2026-11-30: the packaged app started by the package check; it records its platform
+            // environment and writes the screenshot unless told to fail.
+            var smokeLog = Environment.GetEnvironmentVariable("SSA_TEST_SMOKE_LOG");
+            if (!String.IsNullOrEmpty(smokeLog)) {
+                File.AppendAllText(smokeLog, Environment.GetEnvironmentVariable("QT_QPA_PLATFORM") + "|" +
+                    Environment.GetEnvironmentVariable("QT_QPA_PLATFORM_PLUGIN_PATH") + Environment.NewLine);
+            }
+            if (Environment.GetEnvironmentVariable("SSA_TEST_SMOKE_FAIL") == "1") return 4;
+            for (var index = 0; index + 1 < args.Length; index++) {
+                if (args[index] != "--screenshot") continue;
+                File.WriteAllText(args[index + 1], "png");
+                return 0;
+            }
+            return 5;
         }
         if (args.Length > 0 && args[0] == "/imports") {
             Console.WriteLine("    MSVCP140.dll");
@@ -186,6 +211,10 @@ public static class PackageTool
         foreach ($kitCmakeDir in @($qtCmakeDir, (Join-Path $testRoot "Qt/6.11.1/msvc2022_arm64/lib/cmake/Qt6"))) {
             New-Item -ItemType Directory -Path $kitCmakeDir -Force | Out-Null
             Set-Content -LiteralPath (Join-Path $kitCmakeDir "Qt6ConfigVersionImpl.cmake") -Value 'set(PACKAGE_VERSION "6.11.1")'
+            # 2026-11-30: the start check of the packaged app takes the offscreen plugin from the build Qt.
+            $kitPlatforms = Join-Path (Split-Path (Split-Path (Split-Path $kitCmakeDir))) "plugins/platforms"
+            New-Item -ItemType Directory -Path $kitPlatforms -Force | Out-Null
+            New-Item -ItemType File -Path (Join-Path $kitPlatforms "qoffscreen.dll") -Force | Out-Null
         }
         $dumpbinDir = Join-Path $toolsetRoot "bin/Hostx64/x64"
         New-Item -ItemType Directory -Path $dumpbinDir -Force | Out-Null
@@ -196,6 +225,10 @@ public static class PackageTool
         New-Item -ItemType File -Path (Join-Path $buildDir "ssa_consulta_rapida.exe"), (Join-Path $buildDir "sqlite3.dll"), (Join-Path $repoRoot "data/ssas.db"),
             (Join-Path $repoRoot "resources/app_icon.ico"), (Join-Path $repoRoot "THIRD_PARTY_NOTICES.md"), (Join-Path $repoRoot "docs/instalacao.txt"),
             (Join-Path $repoRoot "third_party/tinted-themes/LICENSE") -Force | Out-Null
+        # 2026-11-30: the package starts the packaged app, so the built app is the fake tool, not an empty file.
+        Copy-Item -LiteralPath $fakeTool -Destination (Join-Path $buildDir "ssa_consulta_rapida.exe") -Force
+        $smokeLog = Join-Path $testRoot "smoke.log"
+        $env:SSA_TEST_SMOKE_LOG = $smokeLog
         foreach ($runtimeFile in @("MSVCP140.dll", "MSVCP140_ATOMIC_WAIT.dll", "VCRUNTIME140.dll", "VCRUNTIME140_1.dll")) {
             New-Item -ItemType File -Path (Join-Path $runtimeDir $runtimeFile) | Out-Null
         }
@@ -250,6 +283,10 @@ exit /b 0
             @(Get-ChildItem -LiteralPath $finalDir -Filter "ssas.db" -File -Recurse).Count | Should -Be 0
             @(Get-ChildItem -LiteralPath $finalDir -Filter "qmldir" -File -Recurse).Count | Should -BeGreaterThan 0
             @(Get-ChildItem -LiteralPath $finalDir -Filter "*_qml_module_dir_map.qrc" -File -Recurse).Count | Should -Be 0
+            # 2026-11-30: the packaged app was started once, offscreen, with the build Qt platform plugins.
+            $smokeRuns = @(Get-Content -LiteralPath $smokeLog)
+            $smokeRuns.Count | Should -Be 1
+            ($smokeRuns[0] -replace '/', '\') | Should -Be "offscreen|$(Join-Path $qtPrefix 'plugins\platforms')"
 
             $env:VCToolsInstallDir = $toolsetRoot
             Remove-Item Env:VCToolsVersion -ErrorAction SilentlyContinue
@@ -286,6 +323,7 @@ exit /b 0
             $env:VCToolsVersion = $toolsetVersion
             New-Item -ItemType Directory -Path $llvmBuildDir, (Join-Path $llvmBuildDir "SsaConsultaRapida") -Force | Out-Null
             New-Item -ItemType File -Path (Join-Path $llvmBuildDir "ssa_consulta_rapida.exe"), (Join-Path $llvmBuildDir "sqlite3.dll") -Force | Out-Null
+            Copy-Item -LiteralPath $fakeTool -Destination (Join-Path $llvmBuildDir "ssa_consulta_rapida.exe") -Force
             Copy-Item -LiteralPath $fakeTool -Destination (Join-Path $llvmBuildDir "ssa_consulta_rapida_cli.exe")
             @(
                 "Qt6_DIR:PATH=$($qtCmakeDir.Replace('\', '/'))"
@@ -304,6 +342,37 @@ exit /b 0
             $llvmFailure | Should -BeNullOrEmpty
             ((Get-Content -LiteralPath (Join-Path $testRoot "llvm/amd64/llvm/current.json") -Raw | ConvertFrom-Json).compiler) | Should -Match "clang-cl.exe$"
 
+            # 2026-11-30 (17d): a Qt WebEngine build must ship the whole WebEngine runtime, and a
+            # packaged app that does not start fails the package before anything is promoted.
+            $webEngineRuntime = "Qt6WebEngineCore.dll;QtWebEngineProcess.exe"
+            $webEngineCases = @(
+                @{ Name = "webengine-partial"; Files = $webEngineRuntime; StartFails = "0"; Message = "*did not copy resources\icudtl.dat*" },
+                @{ Name = "start-failure"; StartFails = "1"; Message = "*did not load its interface (exit code 4)*"
+                    Files = "$webEngineRuntime;resources\icudtl.dat;resources\qtwebengine_resources.pak;" +
+                        "translations\qtwebengine_locales\pt-BR.pak;qml\QtWebEngine\qmldir;qml\QtWebChannel\qmldir" }
+            )
+            foreach ($case in $webEngineCases) {
+                New-Item -ItemType Directory -Path $llvmBuildDir, (Join-Path $llvmBuildDir "SsaConsultaRapida") -Force | Out-Null
+                New-Item -ItemType File -Path (Join-Path $llvmBuildDir "sqlite3.dll") -Force | Out-Null
+                Copy-Item -LiteralPath $fakeTool -Destination (Join-Path $llvmBuildDir "ssa_consulta_rapida.exe") -Force
+                Copy-Item -LiteralPath $fakeTool -Destination (Join-Path $llvmBuildDir "ssa_consulta_rapida_cli.exe") -Force
+                @(
+                    "Qt6_DIR:PATH=$($qtCmakeDir.Replace('\', '/'))"
+                    "Qt6WebEngineQuick_DIR:PATH=$($qtPrefix.Replace('\', '/'))/lib/cmake/Qt6WebEngineQuick"
+                    "CMAKE_CXX_COMPILER:FILEPATH=C:/LLVM/bin/clang-cl.exe"
+                    "CMAKE_LINKER:FILEPATH=C:/LLVM/bin/lld-link.exe"
+                ) | Set-Content -LiteralPath (Join-Path $llvmBuildDir "CMakeCache.txt") -Encoding ASCII
+                & $addToolVersions $llvmBuildDir
+                $env:SSA_TEST_DEPLOY_FILES = $case.Files
+                $env:SSA_TEST_SMOKE_FAIL = $case.StartFails
+                $caseDist = Join-Path $testRoot $case.Name
+                {
+                    & $packageScript -ProjectRoot $repoRoot -Arch amd64 -Toolchain llvm -DistDir $caseDist -Version "1.2.3" -SkipTests
+                } | Should -Throw -ExpectedMessage $case.Message
+                (Test-Path -LiteralPath (Join-Path $caseDist "amd64/llvm/final") -PathType Container) | Should -BeFalse
+            }
+            Remove-Item Env:SSA_TEST_DEPLOY_FILES, Env:SSA_TEST_SMOKE_FAIL -ErrorAction SilentlyContinue
+
             $arm64BuildDir = Join-Path $repoRoot "build/w/arm64/msvc/msvc22/rel"
             $arm64QtPrefix = Join-Path $testRoot "Qt/6.11.1/msvc2022_arm64"
             $arm64RuntimeDir = Join-Path $testRoot "Visual Studio/VC/Redist/MSVC/$toolsetVersion/arm64/Microsoft.VC145.CRT"
@@ -312,6 +381,8 @@ exit /b 0
             Copy-Item -LiteralPath $fakeTool -Destination (Join-Path $arm64QtPrefix "bin/windeployqt.exe")
             Copy-Item -LiteralPath $fakeTool -Destination (Join-Path $arm64DumpbinDir "dumpbin.exe")
             New-Item -ItemType File -Path (Join-Path $arm64BuildDir "ssa_consulta_rapida.exe"), (Join-Path $arm64BuildDir "sqlite3.dll") -Force | Out-Null
+            # On an amd64 host the start check is skipped for arm64; an arm64 host starts this fake.
+            Copy-Item -LiteralPath $fakeTool -Destination (Join-Path $arm64BuildDir "ssa_consulta_rapida.exe") -Force
             Copy-Item -LiteralPath $fakeTool -Destination (Join-Path $arm64BuildDir "ssa_consulta_rapida_cli.exe")
             foreach ($runtimeFile in @("MSVCP140.dll", "MSVCP140_ATOMIC_WAIT.dll", "VCRUNTIME140.dll", "VCRUNTIME140_1.dll")) {
                 New-Item -ItemType File -Path (Join-Path $arm64RuntimeDir $runtimeFile) -Force | Out-Null
@@ -355,6 +426,7 @@ exit /b 0
                 $env:VCToolsVersion = $originalVcToolsVersion
             }
             Remove-Item Env:SSA_TEST_BUILD_ARCH, Env:SSA_TEST_CTEST_LOG, Env:SSA_TEST_IMPORT_ARCH -ErrorAction SilentlyContinue
+            Remove-Item Env:SSA_TEST_SMOKE_LOG, Env:SSA_TEST_DEPLOY_FILES, Env:SSA_TEST_SMOKE_FAIL -ErrorAction SilentlyContinue
         }
     }
 

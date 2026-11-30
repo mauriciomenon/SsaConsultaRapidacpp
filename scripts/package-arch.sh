@@ -170,7 +170,8 @@ fi
 # binary so we produce a self-contained package without rebuilding from source.
 pkgbuild_root="${build_dir}/_arch_stage"
 rm -rf "${pkgbuild_root}"
-mkdir -p "${pkgbuild_root}/src"
+# src/lib: package_copy_qt_resources writes the plugin and Qt WebEngine libraries there.
+mkdir -p "${pkgbuild_root}/src/lib"
 cp "${binary}" "${pkgbuild_root}/src/ssa_consulta_rapida"
 cp "${repo_root}/THIRD_PARTY_NOTICES.md" "${pkgbuild_root}/src/"
 cp "${repo_root}/docs/instalacao.txt" "${pkgbuild_root}/src/"
@@ -179,7 +180,7 @@ cp "${repo_root}/third_party/tinted-themes/LICENSE" \
 cp "${repo_root}/resources/app_icon.png" "${pkgbuild_root}/src/"
 cp "${repo_root}/resources/app_icon.svg" "${pkgbuild_root}/src/"
 cp "${repo_root}/resources/ssa-consulta-rapida.desktop" "${pkgbuild_root}/src/"
-package_copy_runtime_libraries "${binary}" "${pkgbuild_root}/src"
+package_copy_runtime_libraries "${binary}" "${pkgbuild_root}/src/lib"
 # Deploy de plugins Qt + imports QML (bundle autocontido).
 package_copy_qt_resources "${binary}" "${pkgbuild_root}/src"
 
@@ -218,16 +219,13 @@ build() {
 package() {
   install -Dm0755 "\${srcdir}/ssa_consulta_rapida" "\${pkgdir}/usr/lib/ssa_consulta_rapida/bin/ssa_consulta_rapida"
   install -Dm0644 "\${srcdir}/instalacao.txt" "\${pkgdir}/usr/lib/ssa_consulta_rapida/bin/doc/instalacao.txt"
-  for lib in "\${srcdir}"/lib*.so* "\${srcdir}"/*.so.*; do
-    [[ -e "\${lib}" ]] || continue
-    install -Dm0755 "\${lib}" "\${pkgdir}/usr/lib/ssa_consulta_rapida/lib/\$(basename "\${lib}")"
+  # libexec, resources and translations exist only with the SAM tabs (Qt WebEngine); the
+  # relocatable Qt looks for them beside lib/, as in the Debian package.
+  for runtime_dir in lib plugins qml libexec resources translations; do
+    if [[ -d "\${srcdir}/\${runtime_dir}" ]]; then
+      cp -R "\${srcdir}/\${runtime_dir}" "\${pkgdir}/usr/lib/ssa_consulta_rapida/\${runtime_dir}"
+    fi
   done
-  if [[ -d "\${srcdir}/plugins" ]]; then
-    cp -R "\${srcdir}/plugins" "\${pkgdir}/usr/lib/ssa_consulta_rapida/plugins"
-  fi
-  if [[ -d "\${srcdir}/qml" ]]; then
-    cp -R "\${srcdir}/qml" "\${pkgdir}/usr/lib/ssa_consulta_rapida/qml"
-  fi
   install -d "\${pkgdir}/usr/bin"
   cat > "\${pkgdir}/usr/bin/ssa_consulta_rapida" <<'LAUNCHER'
 #!/usr/bin/env bash
