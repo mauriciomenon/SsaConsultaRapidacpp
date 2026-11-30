@@ -27,6 +27,12 @@ no `CHANGELOG.md`, secao 0.9.105.
 - CLI: coluna desconhecida em `--columns`/`--sort` sai com codigo 2.
 - Pacotes: o Windows confere os arquivos do WebEngine e abre o programa empacotado antes de
   publicar; o Arch leva as pastas do WebEngine.
+- Revisao externa antes da tag (mesmo dia): uma pasta abre com qualquer nome; o `:` so e
+  bloqueado no Windows; mais tipos do Windows que executam ou montam (dll, iso, vhd, cab e outros)
+  e, no Linux, arquivo com permissao de execucao nunca abrem; a configuracao que falha devolve
+  tambem o `ssas.db` que nao era SQLite e nao mostra caminhos na mensagem; na linha do tempo a
+  situacao aberta sem "Desde" continua primeiro no instante (como ate a 0.9.104) e so a encerrada
+  vai para o fim.
 
 ## Pacotes
 
