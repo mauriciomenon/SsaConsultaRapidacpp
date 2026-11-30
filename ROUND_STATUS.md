@@ -1,5 +1,14 @@
 # Status Da Rodada
 
+## Release 0.9.104 - 2026-11-30
+
+- Abas do SAM na janela principal (P126, so Windows amd64 com Qt 6.12.0 e WebEngine), catalogo
+  unico de situacoes na importacao do SAM (P129), linha do tempo, transicoes, importacao e banco
+  menor desde a 0.9.103 (PR #12, merge `690d318`). Notas: `docs/release-notes-v0.9.104.md`.
+- O release do CI compila o Windows com Qt 6.12.1, sem WebEngine: o zip e o instalador Windows
+  amd64 do release sao trocados pelo pacote local do mesmo commit, que tem as abas. Windows arm64,
+  Debian e macOS sao os do CI, sem as abas.
+
 ## Branch `dev` - 2026-11-23 (publicada no GitLab e no GitHub, sem release)
 
 - `master` (v0.9.103) foi mesclada em `dev` (`310ca6c`); o fix do lock e a mesma mudanca nas duas.

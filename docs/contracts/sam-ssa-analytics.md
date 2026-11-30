@@ -109,7 +109,7 @@ decision, do not choose a SAM business clock, and do not override G05. G05 ident
 | C-03 | SCS deadline text | G05 section 3.9.21 is headed SCS but its deadline sentence says SAS | CONFLICT, probable manual typo |
 | C-04 | Operation-only discriminator in R01 | The requested report has an operation exception, but no authoritative field or classification rule was supplied | UNKNOWN |
 | C-05 | R08 population | The requested formula defines in-time versus late execution, but does not fully define which lifecycle states enter the report | UNKNOWN |
-| C-06 | SAM status vocabulary | G05 and ColumnCatalog use ALE and ASL; SamSpreadsheetAdapter uses AIP and ASI and omits SCC | CONFLICT |
+| C-06 | SAM status vocabulary | G05 and ColumnCatalog use ALE and ASL; SamSpreadsheetAdapter uses AIP and ASI and omits SCC | CONFLICT; RESOLVED 2026-11-30 (P129, `de9b262`): the adapter reads ColumnCatalog |
 | C-07 | Business calendar execution | G05 defines each eligible business day as 24 hours and says weekends and BR/PY holidays are registered in SAM through the Calendario do SOM. The additional public ITAIPU 2026 calendar was Codex research, not a selected application authority | CALENDAR SOURCE UNKNOWN; TIME OFFSET DECIDED 2026-08-09: fixed UTC-03:00 |
 | C-08 | Simple-execution deadline | G05 Event 32 says simple execution expires after 48 hours; the report specification uses the end of the programmed week. Neither source defines the discriminator, start instant, or complete clock | CONFLICT and UNKNOWN |
 

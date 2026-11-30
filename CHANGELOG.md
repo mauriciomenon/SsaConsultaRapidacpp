@@ -4,6 +4,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+## 0.9.104 - 2026-11-30 (tag `v0.9.104`; notas em `docs/release-notes-v0.9.104.md`)
+
 ### Adicionado
 
 - Menu SAM (so Windows MSVC): o SAM abre em abas dentro da janela principal, no lugar da janela
@@ -120,6 +122,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Exportar PNG/SVG: o menu de fundo claro/escuro abre abaixo do botao, alinhado pela direita,
   em vez de comecar na borda direita dele. Os botoes de exportar ficam desligados enquanto uma
   exportacao grava, para um segundo pedido nao trocar o arquivo do primeiro.
+- Importacao de planilha exportada do SAM (desligada por padrao): linhas com situacao ALE, ASL ou
+  SCC eram recusadas, porque essa importacao tinha uma lista propria de situacoes com AIP e ASI no
+  lugar de ALE e ASL e sem SCC; uma linha so com a descricao ficava com o codigo errado. Agora ela
+  usa o catalogo de 26 situacoes do app (no banco real, 1.462 SSAs tem essas situacoes).
 
 ## 0.9.103 - 2026-11-23 (tag `v0.9.103`; notas em `docs/release-notes-v0.9.103.md`)
 
