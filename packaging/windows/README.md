@@ -16,7 +16,9 @@ porque o Qt WebEngine (abas do SAM, P126) so existe para 6.12.0. Com ele: Mainte
 Build: `build-windows.ps1 -Toolchain msvc -QtDir C:\Qt\6.12.0\msvc2022_64` em TODO build:
 `-Toolchain` sem `-QtDir` configura de novo e a busca automatica volta para o 6.12.1
 (`scripts/build-windows.ps1:331-334`, medido 2026-11-29), e o build sai sem as abas do SAM, so
-com um aviso do CMake. O pacote precisa sair do mesmo Qt: conferir `Qt6WebEngineCore.dll` e
+com um aviso do CMake. CORRIGIDO no mesmo dia (dono): o build reaproveita o Qt do cache enquanto
+ele existir, ate um novo `-QtDir` ou `-QtRoot`; o `-QtDir` so e preciso na primeira vez ou numa
+pasta de build nova (caso em `tests/scripts/WindowsBuildCache.Tests.ps1`). O pacote precisa sair do mesmo Qt: conferir `Qt6WebEngineCore.dll` e
 `QtWebEngineProcess.exe` no pacote antes de uma tag.
 
 ## Dependencias obrigatorias para desenvolvimento

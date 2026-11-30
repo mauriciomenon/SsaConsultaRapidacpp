@@ -29,6 +29,12 @@ instalacao dentro do programa).
 - Parar o mouse sobre a situacao mostra a descricao do codigo.
 - Botao direito numa celula da tabela: filtrar igual a ou diferente desse valor.
 - Varias pesquisas podem ficar abertas em abas (Arquivo > abrir a pesquisa atual em nova aba).
+- SAM dentro do programa (Windows): menu SAM > "Abrir SAM no programa" ou "Abrir SSA selecionada
+  no programa" abre o SAM numa aba da janela principal, ao lado da aba "Consulta". Link que abriria
+  nova janela vira aba nova. Dentro do programa so abre o endereco do SAM; o resto vai por "Abrir no
+  navegador". Download, anexo e imprimir (PDF) vao para a pasta Downloads, e cada arquivo entra na
+  lista `sam_saved_files.jsonl` da pasta de configuracao. O login fica guardado como cookie; o
+  programa nao guarda senha.
 
 ## Busca e filtros
 

@@ -21,6 +21,9 @@ Menus
   orfas de derivadas.
 - SAM: abrir o SAM, abrir no SAM a SSA selecionada e configurar a atualizacao direta pelo SAM
   (desligada por padrao).
+- SAM no programa (Windows): "Abrir SAM no programa" e "Abrir SSA selecionada no programa" abrem
+  o SAM numa aba ao lado de "Consulta"; link que abriria nova janela vira aba. So o endereco do
+  SAM abre ali; o resto vai por "Abrir no navegador". Download, anexo e PDF vao para Downloads.
 - Filtros: desfazer ou voltar filtros, copiar o historico de filtros, aplicar, abrir os filtros
   avancados, exportar a lista, exportar e importar filtros e salvar as preferencias.
 - Exibir: preferencias, mostrar ou esconder os detalhes e abrir a janela de detalhes.
