@@ -183,7 +183,7 @@ if ! command -v dpkg-deb >/dev/null 2>&1; then
   exit 1
 fi
 ssa_native_guard_tool dpkg-deb || exit 1
-for required_tool in dpkg-shlibdeps file objdump zip tar sha256sum; do
+for required_tool in dpkg-shlibdeps file objdump zip tar sha256sum timeout; do
   if ! command -v "${required_tool}" >/dev/null 2>&1; then
     echo "${required_tool} not found. Install the Debian packaging prerequisites." >&2
     exit 1
@@ -287,6 +287,21 @@ chmod 0755 "${install_prefix}/lib/ssa_consulta_rapida/ssa_consulta_rapida"
 
 ln -sf "../lib/ssa_consulta_rapida/ssa_consulta_rapida" \
        "${install_prefix}/bin/ssa_consulta_rapida"
+
+# The packaged app must load its interface from the bundle alone (2026-11-30: the QtCore QML
+# import was missing and only opening the package showed it). A missing database is enough.
+smoke_root="${stage_root}/smoke"
+mkdir -p "${smoke_root}/home"
+if ! HOME="${smoke_root}/home" QT_QPA_PLATFORM=offscreen timeout 120 \
+  "${install_prefix}/lib/ssa_consulta_rapida/ssa_consulta_rapida" \
+  --db "${smoke_root}/missing.db" --screenshot "${smoke_root}/start.png" \
+  --screenshot-delay-ms 1000 >"${smoke_root}/start.log" 2>&1 ||
+  [[ ! -s "${smoke_root}/start.png" ]]; then
+  echo "The packaged app did not load its interface:" >&2
+  cat "${smoke_root}/start.log" >&2
+  exit 1
+fi
+rm -rf "${smoke_root}"
 
 cat > "${install_prefix}/share/doc/ssa-consulta-rapida/copyright" <<EOF_COPYRIGHT
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
