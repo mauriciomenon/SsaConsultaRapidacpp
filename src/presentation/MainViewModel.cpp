@@ -62,6 +62,8 @@ namespace ssa::presentation {
         connect(&tabs_, &SearchTabsViewModel::changed, this, &MainViewModel::activityStateChanged);
         connect(&timeline_, &SsaTimelineViewModel::runningChanged, this,
                 &MainViewModel::handleActivityStateChanged);
+        connect(actions_.samPage(), &SamPageViewModel::activeTransfersChanged, this,
+                &MainViewModel::handleActivityStateChanged);
         if (analyticsService) {
             analytics_ =
                 std::make_unique<ActivityAnalyticsViewModel>(std::move(analyticsService), this);
@@ -362,12 +364,14 @@ namespace ssa::presentation {
     }
 
     bool MainViewModel::hasActiveOperations() {
-        // Real work owners only: the status loading flag is presentation state (P49).
+        // Real work owners only: the status loading flag is presentation state (P49). A SAM
+        // download or PDF print still writing keeps the program open, so its file is not cut.
         return tabs_.capturing() || actions_.workflows()->running() ||
                actions_.exports()->running() || databaseSwitch_.running() || dataSetup_.running() ||
                actions_.commands()->running() || preferences_.running() ||
                preferencesFlow_.running() || browse_.backgroundWorkRunning() ||
-               timeline_.running() || (analytics_ && analytics_->hasActiveOperations());
+               timeline_.running() || actions_.samPage()->activeTransfers() > 0 ||
+               (analytics_ && analytics_->hasActiveOperations());
     }
 
     void MainViewModel::handleActivityStateChanged() {

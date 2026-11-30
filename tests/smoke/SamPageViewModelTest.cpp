@@ -133,6 +133,57 @@ namespace {
             QCOMPARE(savedFiles->files.back().kind, std::string{"download"});
             QCOMPARE(QString::fromStdString(savedFiles->files.back().filePath), where);
         }
+
+        // Item 8: the PDF path reaches the bar and the history in the system's own spelling.
+        void pdf_path_uses_the_system_separators() {
+            const ssa::presentation::SamPageViewModel model{std::make_shared<const FakeSamSite>(),
+                                                            std::make_shared<FakeSavedFiles>()};
+            const QString path = model.pdfFilePath(QStringLiteral("C:/Users/x/Downloads"),
+                                                   QStringLiteral("Relatorio"));
+            QCOMPARE(path, QDir::toNativeSeparators(path));
+#ifdef Q_OS_WIN
+            QVERIFY2(!path.contains(QChar{'/'}), qPrintable(path));
+#endif
+        }
+
+        // Item 9d: each download or print counts from its start to its end, and an end without
+        // a start never counts below zero.
+        void downloads_and_prints_in_progress_are_counted() {
+            ssa::presentation::SamPageViewModel model{std::make_shared<const FakeSamSite>(),
+                                                      std::make_shared<FakeSavedFiles>()};
+            QSignalSpy changed{&model,
+                               &ssa::presentation::SamPageViewModel::activeTransfersChanged};
+            QCOMPARE(model.activeTransfers(), 0);
+            model.transferStarted();
+            model.transferStarted();
+            QCOMPARE(model.activeTransfers(), 2);
+            model.transferFinished();
+            QCOMPARE(model.activeTransfers(), 1);
+            model.transferFinished();
+            QCOMPARE(model.activeTransfers(), 0);
+            model.transferFinished();
+            QCOMPARE(model.activeTransfers(), 0);
+            QCOMPARE(changed.count(), 4);
+        }
+
+        // Owner 2026-11-30: "Abrir" never runs a program or script, in any case or spelling.
+        void a_program_or_script_is_never_offered_to_open() {
+            const ssa::presentation::SamPageViewModel model{std::make_shared<const FakeSamSite>(),
+                                                            std::make_shared<FakeSavedFiles>()};
+            for (const char* name :
+                 {"setup.exe", "SETUP.EXE", "a.msi", "a.bat", "a.Cmd", "a.ps1", "a.vbs", "a.js",
+                  "a.scr", "a.com", "a.sh", "a.AppImage", "a.deb", "a.dmg", "a.pkg",
+                  "relatorio.pdf.exe", "a.exe.", "a.exe ", "a.txt:b.exe"}) {
+                QVERIFY2(!model.canOpenFile(QStringLiteral("C:/D/") + QString::fromLatin1(name)),
+                         name);
+            }
+            for (const char* name : {"anexo.pdf", "planilha.XLSX", "pagina.mhtml", "LEIAME",
+                                     "relatorio.exe.pdf", "script.json"}) {
+                QVERIFY2(model.canOpenFile(QStringLiteral("C:/D/") + QString::fromLatin1(name)),
+                         name);
+            }
+            QVERIFY(!model.canOpenFile(QString{}));
+        }
     };
 
 } // namespace

@@ -97,6 +97,13 @@ namespace ssa::presentation {
         executeCommand(command);
     }
 
+    void CommandViewModel::openPath(const QString& path) {
+        ports::ExternalCommand command;
+        command.kind = ports::ExternalCommandKind::OpenPath;
+        command.parameters.emplace("path", path.toStdString());
+        executeCommand(command);
+    }
+
     void CommandViewModel::applyResult(const ports::ExternalCommandResult& result) try {
         if (running_) {
             running_ = false;

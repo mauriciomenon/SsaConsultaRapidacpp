@@ -2,9 +2,12 @@
 // files ports.
 #include "presentation/SamPageViewModel.h"
 
+#include "domain/RunnableFile.h"
+
 #include <QDateTime>
 #include <QDebug>
 #include <QDir>
+#include <QFileInfo>
 
 #include <exception>
 #include <utility>
@@ -67,8 +70,13 @@ namespace ssa::presentation {
         // The date spelling of the other exports, plus milliseconds.
         const QString stamp =
             QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd_HH-mm-ss-zzz"));
-        return QDir{folder}.filePath(fileNameStem(title) + QChar{'_'} + stamp +
-                                     QStringLiteral(".pdf"));
+        return QDir::toNativeSeparators(QDir{folder}.filePath(fileNameStem(title) + QChar{'_'} +
+                                                              stamp + QStringLiteral(".pdf")));
+    }
+
+    bool SamPageViewModel::canOpenFile(const QString& path) const {
+        return !path.isEmpty() &&
+               !domain::isRunnableFileName(QFileInfo{path}.fileName().toStdString());
     }
 
     void SamPageViewModel::recordSavedFile(const QString& kind, const QUrl& sourceUrl,
@@ -94,6 +102,24 @@ namespace ssa::presentation {
         const QString path = QDir{directory}.filePath(fileName);
         recordSavedFile(QStringLiteral("download"), sourceUrl, path);
         return QDir::toNativeSeparators(path);
+    }
+
+    int SamPageViewModel::activeTransfers() const {
+        return activeTransfers_;
+    }
+
+    void SamPageViewModel::transferStarted() {
+        ++activeTransfers_;
+        emit activeTransfersChanged();
+    }
+
+    void SamPageViewModel::transferFinished() {
+        // A finish without a start must not count below zero.
+        if (activeTransfers_ == 0) {
+            return;
+        }
+        --activeTransfers_;
+        emit activeTransfersChanged();
     }
 
     void SamPageViewModel::setLastError(QString error) {

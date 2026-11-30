@@ -23,6 +23,11 @@ the UI and CLI must be able to show it.
 - `OpenSamHome`: open the SAM home URL.
 - `OpenSsa`: open one SSA in SAM; requires `ssa_number`.
 - `OpenPath`: open a local file or directory; requires `path` and an allowed root.
+  2026-11-30 (owner, 0.9.105): never a program, script, installer or launcher (rule in
+  `domain/RunnableFile.h`, any case, trailing dots and spaces ignored, a name with `:` refused):
+  `Rejected`. The allowed roots are the project root, the installation guide folder and the
+  downloads folder (where the SAM tabs save); the SAM downloads list opens files and folders
+  through it (`CommandViewModel.openPath`).
 - `OpenInputFolder`: open the configured input files folder.
 - `OpenProcessedFolder`: open the configured processed-files folder.
 - `OpenRedundantFolder`: open the configured redundant-files folder.

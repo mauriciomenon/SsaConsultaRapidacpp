@@ -19,6 +19,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QScopeGuard>
+#include <QStandardPaths>
 #include <QStringList>
 #include <QTemporaryDir>
 
@@ -254,7 +255,8 @@ TEST_CASE("P126 SAM site gives the SAM pages and keeps the SAM tabs on the SAM o
     CHECK(site.homeUrl() == "https://osprd.itaipu/SAM_SMA/");
     CHECK(site.ssaUrl("202600001") ==
           "https://osprd.itaipu/SAM_SMA/SSAPublicView.aspx?SerialNumber=202600001&language=pt");
-    // The same number rule as "Abrir SSA selecionada" in the browser (domain::isValidSsaNumber).
+    // The same number rule as "Abrir SSA selecionada" in the browser
+    // (domain::SsaImportPolicy::isValidNumber since 2026-11-30, 9 digits).
     CHECK_FALSE(site.ssaUrl("").has_value());
     CHECK_FALSE(site.ssaUrl(" 202600001").has_value());
     CHECK_FALSE(site.ssaUrl("12a").has_value());
@@ -283,6 +285,16 @@ TEST_CASE("P126 SAM site gives the SAM pages and keeps the SAM tabs on the SAM o
     // An http --sam-url loads no SAM page in a tab: only https (decision A).
     const ssa::platform::SamSite plainHttp{QUrl{"http://osprd.itaipu/SAM_SMA/"}};
     CHECK_FALSE(plainHttp.isSamPage("http://osprd.itaipu/SAM_SMA/"));
+}
+
+// Owner 2026-11-30 (9a): the SAM tab takes the import rule, exactly nine digits.
+TEST_CASE("SAM site gives an SSA page only for a nine-digit number") {
+    const ssa::platform::SamSite site{QUrl{"https://osprd.itaipu/SAM_SMA/"}};
+
+    CHECK(site.ssaUrl("202600001").has_value());
+    CHECK_FALSE(site.ssaUrl("12345").has_value());
+    CHECK_FALSE(site.ssaUrl("20260001").has_value());
+    CHECK_FALSE(site.ssaUrl("2026000010").has_value());
 }
 
 TEST_CASE("P126 a SAM address with a user name or without a host is refused at startup") {
@@ -353,4 +365,38 @@ TEST_CASE("open path policy accepts new paths under existing allowed roots") {
     REQUIRE(accepted.status == ssa::ports::ExternalCommandStatus::Succeeded);
     REQUIRE(acceptedNested.status == ssa::ports::ExternalCommandStatus::Succeeded);
     REQUIRE(rejectedEscape.status == ssa::ports::ExternalCommandStatus::Rejected);
+}
+
+TEST_CASE("open path policy never opens a program or script, even under an allowed root") {
+    // Owner 2026-11-30: the SAM downloads list opens files through OpenPath, so the trust
+    // boundary refuses what would run, whatever the case of its extension.
+    using ssa::ports::ExternalCommandStatus;
+    const TemporaryDirectoryPair directories;
+    const auto document = directories.root / "anexo.pdf";
+    const auto program = directories.root / "Setup.EXE";
+    {
+        std::ofstream documentFile{document};
+        std::ofstream programFile{program};
+    }
+    const ssa::platform::OpenPathPolicy policy({directories.root});
+
+    CHECK(policy.validate(document).status == ExternalCommandStatus::Succeeded);
+    CHECK(policy.validate(program).status == ExternalCommandStatus::Rejected);
+    for (const char* name : {"a.msi", "a.Bat", "a.cmd", "a.ps1", "a.vbs", "a.js", "a.scr", "a.com",
+                             "run.sh", "a.AppImage", "a.deb", "a.dmg", "a.pkg"}) {
+        CHECK(policy.validate(directories.root / name).status == ExternalCommandStatus::Rejected);
+    }
+}
+
+TEST_CASE("open path policy with the downloads folder root opens a SAM download, never a program") {
+    // The desktop factory adds this folder (the SAM web profile's download path) to the roots.
+    using ssa::ports::ExternalCommandStatus;
+    const auto downloads = ssa::qt::toFileSystemPath(
+        QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
+    REQUIRE(downloads.is_absolute());
+    const ssa::platform::OpenPathPolicy policy({downloads});
+
+    CHECK(policy.validate(downloads).status == ExternalCommandStatus::Succeeded);
+    CHECK(policy.validate(downloads / "anexo.pdf").status == ExternalCommandStatus::Succeeded);
+    CHECK(policy.validate(downloads / "anexo.exe").status == ExternalCommandStatus::Rejected);
 }

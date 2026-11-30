@@ -398,6 +398,15 @@ ApplicationWindow {
         buttons: MessageDialog.Ok
     }
 
+    // 2026-11-30 (owner, item 9g): a SAM tab that does not open says why on screen, not only in
+    // the log.
+    MessageDialog {
+        id: samNoticeDialog
+        objectName: "samNoticeDialog"
+        title: "SAM no programa"
+        buttons: MessageDialog.Ok
+    }
+
     Component.onCompleted: {
         if (!root.vm.hasDatabase)
             dataSetupWizard.openForced();
@@ -766,6 +775,8 @@ ApplicationWindow {
             return;
         if (url.toString().length === 0) {
             console.warn("SAM tab not opened: the selected SSA has no valid number");
+            samNoticeDialog.text = "A aba do SAM nao abriu: a SSA selecionada nao tem numero valido.";
+            samNoticeDialog.open();
             return;
         }
         if (samAreaLoader.item === null)
@@ -775,6 +786,8 @@ ApplicationWindow {
             });
         if (root.samArea === null) {
             console.error("SAM tabs did not load:", samAreaLoader.status === Loader.Error ? "QML error, see the lines above" : "unknown");
+            samNoticeDialog.text = "As abas do SAM nao carregaram (detalhes no log). Use SAM > Abrir SAM, que abre no navegador.";
+            samNoticeDialog.open();
             return;
         }
         root.samArea.openTab(url, null);

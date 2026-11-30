@@ -1,6 +1,7 @@
 // One SAM tab (P126): the SAM site in a WebEngineView under a browser-style bar (back, forward,
-// reload, address, hand-off to the system browser). A page outside the SAM site is refused before
-// it loads and offered to the browser; printing saves a PDF to the downloads folder.
+// reload, address, zoom, the downloads list, hand-off to the system browser). A page outside the
+// SAM site is refused before it loads and offered to the browser; printing saves a PDF to the
+// downloads folder.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -20,21 +21,32 @@ Item {
     property string areaNotice: ""
     // This tab's own notice (a printed PDF).
     property string pageNotice: ""
+    // One zoom for all SAM tabs, kept by the SAM area.
+    property real zoomFactor: 1.0
+    // How many files the SAM area lists in its downloads popup.
+    property int downloadCount: 0
     property url requestedUrl
     property url lastSamUrl
     property url printedUrl
     property string blockedUrl: ""
     property string errorText: ""
     property bool handOffPending: false
+    // One print at a time per tab: a second window.print waits for the first PDF.
+    property bool printing: false
     readonly property WebEngineView view: pageLoader.item as WebEngineView
     readonly property string title: root.view !== null && root.view.title.length > 0 ? root.view.title : "Pagina do SAM"
     readonly property string notice: root.pageNotice.length > 0 ? root.pageNotice : root.areaNotice
-    readonly property bool failed: root.profile === null || root.blockedUrl.length > 0 || root.errorText.length > 0 || root.viewModel.lastError.length > 0
-    readonly property string statusText: root.profile === null ? "O SAM ja esta aberto em outra janela deste programa: feche-a e abra a aba de novo" : root.blockedUrl.length > 0 ? "Fora do SAM, nao aberto aqui: " + root.blockedUrl + " - use Abrir no navegador" : root.errorText.length > 0 ? root.errorText : root.viewModel.lastError.length > 0 ? root.viewModel.lastError : root.view === null ? "" : root.view.loading ? "Carregando " + root.view.loadProgress + "%" : root.notice.length > 0 ? root.notice : root.view.url.toString()
+    // 2026-11-30 (owner, item 7): a failed saved files list shows as a notice of the tab that
+    // saved, not as a failed state of every tab.
+    readonly property bool failed: root.profile === null || root.blockedUrl.length > 0 || root.errorText.length > 0
+    readonly property string statusText: root.profile === null ? "O SAM ja esta aberto em outra janela deste programa: feche-a e abra a aba de novo" : root.blockedUrl.length > 0 ? "Fora do SAM, nao aberto aqui: " + root.blockedUrl + " - use Abrir no navegador" : root.errorText.length > 0 ? root.errorText : root.view === null ? "" : root.view.loading ? "Carregando " + root.view.loadProgress + "%" : root.notice.length > 0 ? root.notice : root.view.url.toString()
 
     signal newTabRequested(var request)
     signal closeRequested
     signal navigationStarted
+    signal zoomRequested(real factor)
+    signal downloadsRequested(Item trigger)
+    signal pdfSaved(string filePath)
 
     function load(url) {
         root.blockedUrl = "";
@@ -63,6 +75,12 @@ Item {
         root.commands.openWebPage(root.blockedUrl.length > 0 ? root.blockedUrl : root.view.url);
     }
 
+    // A tab closed while printing never gets its PDF result: the count of writes still ends.
+    Component.onDestruction: {
+        if (root.printing)
+            root.viewModel.transferFinished();
+    }
+
     // The browser hand-off runs through the command view model; its refusal shows on this bar.
     Connections {
         target: root.commands
@@ -71,7 +89,7 @@ Item {
                 return;
             root.handOffPending = false;
             if (!root.commands.lastSucceeded)
-                root.errorText = root.commands.lastStatus === "rejected" ? "Nao abriu no navegador: so abre endereco http ou https" : "Nao abriu no navegador: o Windows nao abriu o endereco";
+                root.errorText = root.commands.lastStatus === "rejected" ? "Nao abriu no navegador: so abre endereco http ou https" : "Nao abriu no navegador: o sistema nao abriu o endereco";
         }
     }
 
@@ -127,6 +145,40 @@ Item {
                 font.pixelSize: Theme.fontSizeBody
             }
             ToolButton {
+                objectName: "samPageZoomOutButton"
+                text: "-"
+                flat: true
+                Accessible.name: "Diminuir zoom"
+                ToolTip.visible: hovered
+                ToolTip.text: "Diminuir zoom (Ctrl+-)"
+                onClicked: root.zoomRequested(root.zoomFactor - 0.1)
+            }
+            ToolButton {
+                objectName: "samPageZoomResetButton"
+                text: Math.round(root.zoomFactor * 100) + "%"
+                flat: true
+                Accessible.name: "Voltar o zoom a 100%"
+                ToolTip.visible: hovered
+                ToolTip.text: "Voltar a 100% (Ctrl+0)"
+                onClicked: root.zoomRequested(1.0)
+            }
+            ToolButton {
+                objectName: "samPageZoomInButton"
+                text: "+"
+                flat: true
+                Accessible.name: "Aumentar zoom"
+                ToolTip.visible: hovered
+                ToolTip.text: "Aumentar zoom (Ctrl++)"
+                onClicked: root.zoomRequested(root.zoomFactor + 0.1)
+            }
+            ToolButton {
+                id: downloadsButton
+                objectName: "samDownloadsButton"
+                text: "Downloads (" + root.downloadCount + ")"
+                flat: true
+                onClicked: root.downloadsRequested(downloadsButton)
+            }
+            ToolButton {
                 objectName: "samPageBrowserButton"
                 text: "Abrir no navegador"
                 flat: true
@@ -150,9 +202,11 @@ Item {
             sourceComponent: WebEngineView {
                 id: webView
                 profile: root.profile
+                zoomFactor: root.zoomFactor
                 // Attachments go to the downloads folder; a PDF does not open in a viewer here.
                 settings.pdfViewerEnabled: false
 
+                // 2026-11-30 (owner, item 9b): iframes are not checked; only the main frame.
                 onNavigationRequested: function (request) {
                     if (!request.isMainFrame)
                         return;
@@ -163,7 +217,13 @@ Item {
                     request.reject();
                     root.blockedUrl = request.url.toString();
                 }
+                // A new window off the SAM opens no tab: this page names it for the browser
+                // (owner 2026-11-30, item 5: the page that asked, whichever tab is in front).
                 onNewWindowRequested: function (request) {
+                    if (!root.viewModel.isSamPage(request.requestedUrl)) {
+                        root.blockedUrl = request.requestedUrl.toString();
+                        return;
+                    }
                     root.newTabRequested(request);
                 }
                 onWindowCloseRequested: root.closeRequested()
@@ -186,16 +246,24 @@ Item {
                     root.errorText = "Certificado do site recusado: " + error.description;
                 }
                 onPrintRequested: {
+                    if (root.printing)
+                        return;
+                    root.printing = true;
+                    root.viewModel.transferStarted();
                     root.printedUrl = webView.url;
                     webView.printToPdf(root.viewModel.pdfFilePath(root.profile.downloadPath, webView.title));
                 }
                 onPdfPrintingFinished: function (filePath, success) {
+                    root.printing = false;
+                    root.viewModel.transferFinished();
                     if (!success) {
                         root.errorText = "PDF nao gravado: " + filePath;
                         return;
                     }
                     root.viewModel.recordSavedFile("pdf", root.printedUrl, filePath);
-                    root.pageNotice = "PDF salvo em " + filePath;
+                    // The PDF is on disk even when its line in the saved files list is not.
+                    root.pageNotice = "PDF salvo em " + filePath + (root.viewModel.lastError.length > 0 ? "; " + root.viewModel.lastError : "");
+                    root.pdfSaved(filePath);
                 }
             }
         }
