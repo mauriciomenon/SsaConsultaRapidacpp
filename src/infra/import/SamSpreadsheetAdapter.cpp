@@ -3,6 +3,8 @@
 
 #include "infra/import/SamSpreadsheetAdapter.h"
 
+#include "infra/import/SsaSpreadsheetHeaderCatalog.h"
+
 #include "domain/AsciiText.h"
 
 #include "domain/WhitespaceTrim.h"
@@ -75,7 +77,9 @@ namespace ssa::infra::importing {
         }
 
         std::string knownStatus(const std::string& value) {
-            auto normalized = uppercase(domain::trimWhitespace(value));
+            // Accent-free and single-spaced like the headers: SAM may write "SERVICO TERMINADO"
+            // with its accents or "ALE  - ...", and the catalog descriptions are plain ASCII.
+            auto normalized = uppercase(SsaSpreadsheetHeaderCatalog::normalizedHeader(value));
             if (const auto separator = normalized.find(" - "); separator != std::string::npos) {
                 normalized.resize(separator);
             }
@@ -150,9 +154,10 @@ namespace ssa::infra::importing {
                 status = knownStatus(cell(row, 9));
             }
             const auto hasDetail = detailPresent(cell(row, 10));
+            // The sector typed by the user ("iee3") and the one SAM writes ("IEE3") are one code.
             if (number.empty() || description.empty() || date.empty() ||
-                executor != artifact.executorSector || !validYearWeek(yearWeek) || status.empty() ||
-                !hasDetail) {
+                uppercase(executor) != uppercase(artifact.executorSector) ||
+                !validYearWeek(yearWeek) || status.empty() || !hasDetail) {
                 return {.rejectionReason = "sam_row_contract_invalid"};
             }
             if (*hasDetail) {

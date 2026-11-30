@@ -902,6 +902,33 @@ TEST_CASE("sqlite total reset empties the source values of the import database")
     CHECK(rows("import_meta") == 1); // the registry restarts by generation, not here
 }
 
+// A bare VACUUM compacts main only: the import database (hundreds of MB of source values in
+// real use) must shrink too after the reset empties it.
+TEST_CASE("sqlite total reset compacts the import database it empties") {
+    const SqliteFixture fixture;
+    const auto importDb = ssa::infra::sqlite::SqliteImportRegistry::sidecarPath(fixture.path);
+    executeSql(importDb, R"SQL(
+        CREATE TABLE source_values(numero_ssa TEXT, payload BLOB);
+        WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
+        INSERT INTO source_values SELECT 'x', randomblob(1000) FROM n;
+    )SQL");
+    ssa::infra::sqlite::SqliteMaintenancePort maintenance(fixture.path);
+
+    const auto result = maintenance.resetDatabase();
+
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
+    REQUIRE_FALSE(result.warning);
+    {
+        ssa::infra::sqlite::SqliteConnection connection(importDb);
+        ssa::infra::sqlite::SqliteStatement freePages(connection.handle(), "PRAGMA freelist_count");
+        REQUIRE(freePages.step());
+        REQUIRE(freePages.columnInt64(0) == 0);
+    }
+    std::filesystem::remove(importDb);
+}
+
 TEST_CASE("sqlite maintenance keeps committed mutation when optional vacuum is canceled") {
     const SqliteFixture fixture;
     executeSql(fixture.path, "INSERT INTO ssa_table(numero_ssa) VALUES('')");

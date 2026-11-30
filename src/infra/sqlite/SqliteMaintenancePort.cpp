@@ -121,6 +121,20 @@ namespace ssa::infra::sqlite {
             if (std::filesystem::exists(SqliteImportRegistry::sidecarPath(databasePath_))) {
                 SqliteImportRegistry::attach(connection.handle(), busy.cancellationObserved());
             }
+            // A bare VACUUM compacts main only: each attached file (import database, analytics)
+            // is named so it shrinks too; temp is no file to compact.
+            std::string optimizationSql;
+            {
+                SqliteStatement schemas(
+                    connection.handle(),
+                    "SELECT name FROM pragma_database_list WHERE name <> 'temp'",
+                    busy.cancellationObserved());
+                while (schemas.step()) {
+                    optimizationSql +=
+                        "VACUUM " + query::quoteTableIdentifier(schemas.columnText(0)) + "; ";
+                }
+            } // finalized here: VACUUM fails while a statement of the connection is pending
+            optimizationSql += "ANALYZE";
             SqliteWriteTransaction transaction(connection.handle(), busy.cancellationObserved());
 
             auto rollback = [&](ports::WorkflowResult result) {
@@ -161,7 +175,8 @@ namespace ssa::infra::sqlite {
             if (stopToken.stop_requested()) {
                 return succeeded(std::string{successMessage} + "; optimization canceled", true);
             }
-            if (auto result = runOptimizationTasks(connection, busy.cancellationObserved())) {
+            if (auto result = executeMaintenanceSql(connection, optimizationSql.c_str(),
+                                                    busy.cancellationObserved())) {
                 const auto suffix = result->status == ports::WorkflowStatus::Canceled
                                         ? "; optimization canceled"
                                         : "; optimization failed";
@@ -203,15 +218,6 @@ namespace ssa::infra::sqlite {
                 " message=" + message);
         }
         return std::nullopt;
-    }
-
-    std::optional<ports::WorkflowResult>
-    SqliteMaintenancePort::runOptimizationTasks(SqliteConnection& connection,
-                                                const std::atomic_bool* busyCancellationObserved) {
-        if (auto result = executeMaintenanceSql(connection, "VACUUM", busyCancellationObserved)) {
-            return result;
-        }
-        return executeMaintenanceSql(connection, "ANALYZE", busyCancellationObserved);
     }
 
 } // namespace ssa::infra::sqlite

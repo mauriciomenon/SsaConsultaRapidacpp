@@ -127,9 +127,8 @@ namespace ssa::infra::importing {
             return error;
         }
 
-        void removeMovedCopies(const std::vector<std::filesystem::path>& moved,
-                               std::string& diagnostic) {
-            for (const auto& path : moved) {
+        void removeFiles(const std::vector<std::filesystem::path>& files, std::string& diagnostic) {
+            for (const auto& path : files) {
                 std::error_code error;
                 std::filesystem::remove(path, error);
                 if (error) {
@@ -289,6 +288,38 @@ namespace ssa::infra::importing {
                 stagedInputDirectory = qt::toFileSystemPath(inputArea.path());
             }
 
+            // What the user must read before the app opens (P107, P96 item 5).
+            std::vector<std::string> notices;
+            // A failed setup undoes what it did to the project tree: the processed copies and the
+            // sidecars it published go, each file kept aside takes its name back. What cannot be
+            // undone is named in the diagnostic, and a file still kept aside keeps its notice.
+            std::vector<std::filesystem::path> movedCopies;
+            std::vector<std::filesystem::path> publishedSidecars;
+            struct KeptLeftover {
+                std::filesystem::path original;
+                std::filesystem::path kept;
+                std::string notice;
+            };
+            std::vector<KeptLeftover> keptLeftovers;
+            const auto failAndRollBack = [&](ports::DataSetupResult result) {
+                removeFiles(movedCopies, result.diagnostic);
+                removeFiles(publishedSidecars, result.diagnostic);
+                for (const auto& notice : notices) {
+                    result.message += "\n" + notice;
+                }
+                for (const auto& leftover : keptLeftovers) {
+                    if (const auto restored = filePublisher_(leftover.kept, leftover.original);
+                        restored.status != ports::ExclusiveFilePublishStatus::Succeeded) {
+                        result.diagnostic += (result.diagnostic.empty() ? "" : "; ") +
+                                             std::string{"cannot restore "} +
+                                             qt::toUtf8(leftover.original) + ": " +
+                                             restored.diagnostic;
+                        result.message += "\n" + leftover.notice;
+                    }
+                }
+                return complete(std::move(result));
+            };
+
             try {
                 const auto columns = domain::ColumnCatalog::schemaColumns();
                 if (importsDatabase) {
@@ -373,8 +404,6 @@ namespace ssa::infra::importing {
                 if (stopToken.stop_requested()) {
                     return complete({false, "Configuracao de dados cancelada", {}, databasePath});
                 }
-                // What the user must read before the app opens (P107, P96 item 5).
-                std::vector<std::string> notices;
                 // Initial setup is all-or-nothing: the import runs in the private area, so a
                 // rejected workbook fails the setup and leaves the project tree untouched.
                 if (importsXlsx) {
@@ -453,19 +482,36 @@ namespace ssa::infra::importing {
                     if (!std::filesystem::exists(leftover.path)) {
                         continue;
                     }
+                    // A file kept by a setup in the same second has this name already: the
+                    // publisher never replaces it, the next free name is taken.
                     auto kept = leftover.path;
-                    kept += keptSuffix;
-                    std::filesystem::rename(leftover.path, kept);
-                    notices.push_back(std::string{leftover.what} +
-                                      " que ja estava na pasta foi guardado como " +
-                                      qt::toUtf8(kept) + " (" + leftover.keeps +
-                                      "; apague-o ou restaure-o se for de outro banco).");
+                    ports::ExclusiveFilePublishResult moved{
+                        ports::ExclusiveFilePublishStatus::DestinationExists, {}};
+                    for (std::size_t attempt = 0;
+                         moved.status == ports::ExclusiveFilePublishStatus::DestinationExists &&
+                         attempt < kMaxConsolidationDestinationAttempts;
+                         ++attempt) {
+                        kept = leftover.path;
+                        kept += keptSuffix + (attempt == 0 ? "" : "-" + std::to_string(attempt));
+                        moved = filePublisher_(leftover.path, kept);
+                    }
+                    if (moved.status != ports::ExclusiveFilePublishStatus::Succeeded) {
+                        return failAndRollBack({false, "Falha ao configurar os dados",
+                                                qt::toUtf8(kept) + ": " + moved.diagnostic,
+                                                databasePath});
+                    }
+                    keptLeftovers.push_back(
+                        {leftover.path, kept,
+                         std::string{leftover.what} + " que ja estava na pasta foi guardado como " +
+                             qt::toUtf8(kept) + " (" + leftover.keeps +
+                             "; apague-o ou restaure-o se for de outro banco)."});
                 }
                 // The staged one (copied or built by the import) travels ahead of its database;
                 // without it the next start of the app builds the analytics again.
                 if (const auto stagedSidecar =
                         sqlite::SqliteActivityAnalyticsProjection::sidecarPath(stagedDatabasePath);
                     std::filesystem::exists(stagedSidecar)) {
+                    publishedSidecars.push_back(destinationSidecar);
                     sqlite::backupSqliteDatabase(stagedSidecar, destinationSidecar, stopToken,
                                                  std::chrono::milliseconds{3000},
                                                  {"Falha ao publicar o arquivo de analytics",
@@ -479,26 +525,20 @@ namespace ssa::infra::importing {
                 if (const auto stagedRegistry =
                         sqlite::SqliteImportRegistry::sidecarPath(stagedDatabasePath);
                     std::filesystem::exists(stagedRegistry)) {
+                    publishedSidecars.push_back(
+                        sqlite::SqliteImportRegistry::sidecarPath(databasePath));
                     sqlite::backupSqliteDatabase(
-                        stagedRegistry, sqlite::SqliteImportRegistry::sidecarPath(databasePath),
-                        stopToken, std::chrono::milliseconds{3000},
+                        stagedRegistry, publishedSidecars.back(), stopToken,
+                        std::chrono::milliseconds{3000},
                         {"Falha ao publicar o banco de importacao",
                          "sqlite backup data setup import registry publication",
                          "sqlite backup data setup import registry publication init"});
                 }
                 // The processed copies reach the project tree only together with the database.
-                std::vector<std::filesystem::path> movedCopies;
-                const auto failWithoutCopies = [&](ports::DataSetupResult result) {
-                    removeMovedCopies(movedCopies, result.diagnostic);
-                    for (const auto& notice : notices) {
-                        result.message += "\n" + notice;
-                    }
-                    return complete(std::move(result));
-                };
                 if (const auto moveError = moveInputCopies(filePublisher_, stagedInputDirectory,
                                                            inputDirectory, movedCopies)) {
-                    return failWithoutCopies({false, "Falha ao mover as planilhas processadas",
-                                              *moveError, databasePath});
+                    return failAndRollBack({false, "Falha ao mover as planilhas processadas",
+                                            *moveError, databasePath});
                 }
                 std::string keptDiagnostic;
                 if (keepsNonSqliteFile) {
@@ -508,7 +548,7 @@ namespace ssa::infra::importing {
                                                  .toStdString();
                     const auto moved = filePublisher_(databasePath, kept);
                     if (moved.status != ports::ExclusiveFilePublishStatus::Succeeded) {
-                        return failWithoutCopies(
+                        return failAndRollBack(
                             {false, "Falha ao guardar o arquivo anterior, que nao e banco SQLite",
                              qt::toUtf8(kept) + ": " + moved.diagnostic, databasePath});
                     }
@@ -516,7 +556,7 @@ namespace ssa::infra::importing {
                 }
                 const auto published = filePublisher_(stagedDatabasePath, databasePath);
                 if (published.status != ports::ExclusiveFilePublishStatus::Succeeded) {
-                    return failWithoutCopies(
+                    return failAndRollBack(
                         {false,
                          published.status == ports::ExclusiveFilePublishStatus::DestinationExists
                              ? "O banco de destino ja existe"
@@ -528,15 +568,19 @@ namespace ssa::infra::importing {
 
                 ports::DataSetupResult done{true, "Configuracao de dados concluida", keptDiagnostic,
                                             databasePath};
+                for (const auto& leftover : keptLeftovers) {
+                    notices.push_back(leftover.notice);
+                }
                 for (const auto& notice : notices) {
                     done.notice += (done.notice.empty() ? "" : "\n") + notice;
                 }
                 return complete(std::move(done));
             } catch (const std::exception& exception) {
-                return complete({false,
-                                 stopToken.stop_requested() ? "Configuracao de dados cancelada"
-                                                            : "Falha ao configurar os dados",
-                                 exception.what(), databasePath});
+                return failAndRollBack({false,
+                                        stopToken.stop_requested()
+                                            ? "Configuracao de dados cancelada"
+                                            : "Falha ao configurar os dados",
+                                        exception.what(), databasePath});
             }
         } catch (const std::exception& exception) {
             return {false,
