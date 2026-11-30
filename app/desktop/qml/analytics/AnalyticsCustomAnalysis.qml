@@ -1517,7 +1517,8 @@ Item {
         }
 
         parent: Overlay.overlay
-        width: Math.min(stateOptionProbe.implicitWidth + stateChooserScrollBar.width + leftPadding + rightPadding, Overlay.overlay !== null ? Overlay.overlay.width - Theme.popupMargin * 2 : Infinity)
+        // Rounded up with 2 px to spare: a fractional text width (Linux fonts) cut the widest row.
+        width: Math.min(Math.ceil(stateOptionProbe.implicitWidth) + 2 + stateChooserScrollBar.width + leftPadding + rightPadding, Overlay.overlay !== null ? Overlay.overlay.width - Theme.popupMargin * 2 : Infinity)
         modal: false
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
