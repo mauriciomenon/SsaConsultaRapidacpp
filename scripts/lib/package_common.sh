@@ -639,6 +639,22 @@ package_copy_qt_resources() {
     return 1
   }
 
+  # P126: a binary with the SAM tabs links Qt WebEngine and needs its QML imports, process,
+  # resources and locales in the bundle.
+  local webengine="false"
+  local binary_libraries
+  binary_libraries="$(ldd "${binary}")" || {
+    echo "package_copy_qt_resources: ldd failed for ${binary}" >&2
+    return 1
+  }
+  if [[ "${binary_libraries}" == *libQt6WebEngineQuick* ]]; then
+    webengine="true"
+  fi
+  local -a qml_modules=(Qt QtQml QtQuick)
+  if [[ "${webengine}" == "true" ]]; then
+    qml_modules+=(QtWebEngine QtWebChannel)
+  fi
+
   local plugins_src="${qt_prefix}/plugins"
   local qml_src="${qt_prefix}/qml"
   local plugins_dst="${bundle_dir}/plugins"
@@ -677,7 +693,7 @@ package_copy_qt_resources() {
     # Em Qt6 os modulos ficam aninhados (QtQuick/Controls, QtQuick/Layouts,
     # QtQuick/Window, QtQuick/Dialogs). Copiar QtQuick e QtQml recursivamente
     # cobre todos os imports que o app usa. -L resolve symlinks.
-    for mod in Qt QtQml QtQuick; do
+    for mod in "${qml_modules[@]}"; do
       if [[ -d "${qml_src}/${mod}" ]]; then
         cp -RL "${qml_src}/${mod}" "${qml_dst}/"
       fi
@@ -701,8 +717,25 @@ package_copy_qt_resources() {
     return 1
   fi
 
+  local -a required_qml=(QtQml QtQuick QtQuick/Controls QtQuick/Dialogs QtQuick/Layouts QtQuick/Window)
+  if [[ "${webengine}" == "true" ]]; then
+    required_qml+=(QtWebEngine QtWebChannel)
+    # The relocatable Qt looks for these beside lib/ (libQt6Core's prefix): libexec, resources
+    # and translations/qtwebengine_locales, in the .deb and in the standalone folder alike.
+    local webengine_path
+    for webengine_path in libexec/QtWebEngineProcess resources translations/qtwebengine_locales; do
+      if [[ ! -e "${qt_prefix}/${webengine_path}" ]]; then
+        echo "package_copy_qt_resources: Qt WebEngine file missing in ${qt_prefix}: ${webengine_path}" >&2
+        return 1
+      fi
+      mkdir -p "$(dirname "${bundle_dir}/${webengine_path}")"
+      cp -RL "${qt_prefix}/${webengine_path}" "${bundle_dir}/${webengine_path}"
+    done
+    package_copy_runtime_libraries "${qt_prefix}/libexec/QtWebEngineProcess" "${bundle_dir}/lib"
+  fi
+
   local qml_module
-  for qml_module in QtQml QtQuick QtQuick/Controls QtQuick/Dialogs QtQuick/Layouts QtQuick/Window; do
+  for qml_module in "${required_qml[@]}"; do
     if [[ ! -f "${qml_dst}/${qml_module}/qmldir" ]]; then
       echo "package_copy_qt_resources: import QML ausente no bundle: ${qml_module}" >&2
       return 1
