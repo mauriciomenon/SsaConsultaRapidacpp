@@ -3,7 +3,7 @@
 REGRA DO DONO: nada daqui se encurta sem arquivar a copia integral em `handoffs/done/`; atualizar a cada etapa.
 
 ## Onde estamos
-Repo `C:\Users\mauri\gitlab\ssa_consulta_rapida_cpp`, branch `rev`, HEAD `4a7be50` sobre `b82904f`. SEM PUSH (so com ordem do
+Repo `%USERPROFILE%\gitlab\ssa_consulta_rapida_cpp`, branch `rev`, HEAD `4a7be50` sobre `b82904f`. SEM PUSH (so com ordem do
 dono; commits locais livres). Commits locais: 3bffb9a fatia 1+2A | 7d910ad testes QML 180 s | b04e266 chave por planilha |
 0735020 4A lote | bad9064 4B gravacao por campo | 3491b2e revisao Codex | cd54f17 4C grafia de vazio | 03dc1ff hook cppcheck por
 host (`scripts/dev-build-dir.sh`) | daead4e fatia 5 (execucao so por `semana_executada`) | f37de10+084efd1 L1 (corte de 64 nao
@@ -165,9 +165,9 @@ Estado: pacote em `dist\windows\amd64\msvc\final\` e de `6d757e8` (sem `6a7e398`
 - Onde ficam as listas (a 1a varredura so olhou 2 e o dono reclamou): (1) este handoff; (2) `RECOVERY_BACKLOG.md` = fonte unica de status, agora
   com P63-P82; (3) `docs/plans/2026-11-04-control-list.md` secao B (R1-R18, F2-F8, qodo, cubic) e D (pedidos do proximo branch);
   (4) `docs/plans/2026-08-06-sam-ssa-analytics-alignment.md` (gates D-01..D-16); (5) repo Python
-  `C:\Users\mauri\gitlab\ssa_consulta_rapida_pyqt6\.clawness\pendencias.md` (P01-P22, M02-M03) e o handoff dele; (6) clone antigo
-  `C:\Users\mauri\git\SSA_Consulta_Rapida_Cpp\.clawness\handoff.md` (regressoes de analises 0a-0e, 1, 2) e `handoffs\done\`;
-  (7) `C:\Users\mauri\.agents\skills\.clawness\handoff.md` (10 decisoes de ferramentas/skills, nao e do app).
+  `%USERPROFILE%\gitlab\ssa_consulta_rapida_pyqt6\.clawness\pendencias.md` (P01-P22, M02-M03) e o handoff dele; (6) clone antigo
+  `%USERPROFILE%\git\SSA_Consulta_Rapida_Cpp\.clawness\handoff.md` (regressoes de analises 0a-0e, 1, 2) e `handoffs\done\`;
+  (7) `%USERPROFILE%\.agents\skills\.clawness\handoff.md` (10 decisoes de ferramentas/skills, nao e do app).
 - Reverificado contra HEAD bc71d7f por 3 leituras de codigo (nada executado): TODOS os itens abertos da secao B continuam presentes, exceto
   R9, R4 e D5 (corrigidos). Regressoes 0a/0b/0c de analises JA corrigidas (10fe95b, 6011c3a, 43bfec9). L-A1 e DERIVADAS-SYNC-COMPLETE
   eram marcadores velhos (resolvidos). Editados: `RECOVERY_BACKLOG.md` (P49 P52 P54 P55 P59 P60 P61 corrigidos, P63-P82 novos),
@@ -197,7 +197,7 @@ com 6c8e080 e repetir uma releitura se quiser provar sem remover a Planilla; ref
 rejected=2115, nada gravado; provado com 3 planilhas boas +/- ela). Movido para `.clawness/work/excluded/`; relancado como
 `rel3` ~20:50 (2.119 arquivos). Achado a levar ao dono: um arquivo invalido bloqueia todo o lote (decisao/defeito?); se a sessao acabou, refazer: o script esta copiado em
 `.clawness\work\scripts\measure-full.ps1` com caminhos antigos.) Passos originais, ja feitos ate a releitura: copiar `release\ssa_consulta_rapida_cli.exe` para `release\ssa_cli_release_run.exe`; refazer a releitura:
-banco vazio + `--force-rescan --docs-dir C:\Users\mauri\gitlab\ssa_consulta_rapida_cpp\.clawness\work\sheets`
+banco vazio + `--force-rescan --docs-dir %USERPROFILE%\gitlab\ssa_consulta_rapida_cpp\.clawness\work\sheets`
 (modelo: `scratchpad\measure-full.ps1`; ~26+ min); comparar com o banco operacional (contagem STE/SES e SSAs que mudam de
 situacao, consultas em `scratchpad\measure-l1.sql`); so entao `install-new-database.ps1 -Apply` (hoje so simulacao, exige ordem do dono).
 

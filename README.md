@@ -76,6 +76,7 @@ Por padrao na pasta `.ssaconsultarapida` dentro da pasta do usuario:
 - `data/ssas.import.db`: valores de origem de cada planilha, como chegaram; acompanha o
   `ssas.db` numa copia ou backup (sem ele os valores de origem se perdem);
 - `config/ssa_cpp_preferences.json`: preferencias (colunas, filtros, tema, tamanhos);
+- `config/sam_saved_files.jsonl`: lista dos arquivos salvos pelas abas do SAM;
 - `config/logs/ssa.log`: registro de mensagens e erros;
 - `docs_entrada`: pasta de entrada das planilhas.
 

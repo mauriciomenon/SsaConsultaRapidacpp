@@ -1,6 +1,6 @@
 # Handoff (detalhado a pedido do dono; manter COMPLETO e atualizado durante o trabalho)
 
-Repo: C:\Users\mauri\gitlab\ssa_consulta_rapida_cpp, branch `rev`.
+Repo: %USERPROFILE%\gitlab\ssa_consulta_rapida_cpp, branch `rev`.
 COMMITADO em 2026-11-06 por ordem do dono ("pode comitar... pode fazer 2 commits"), SEM PUSH
 (AGENTS.md diz que commit inclui push; o dono tinha proibido push ate ordem explicita; push NAO feito,
 perguntar):
@@ -24,7 +24,7 @@ perguntar):
 O QUE O DONO DECIDIU/DISSE NESTA ULTIMA RODADA:
 - "dane-se se arquivos nao estao ali": os 3 arquivos de 28/30-07 que o banco antigo cita e nao existem em
   nenhuma pasta NAO sao problema do teste. Usar todas as planilhas das 3 pastas: `~\.ssaconsultarapida\docs_entrada`,
-  `~\Downloads\docs_entrada` e `C:\Users\mauri\gitlab\ssa_consulta_rapida_pyqt6\docs_entrada` (+ `\processadas`).
+  `~\Downloads\docs_entrada` e `%USERPROFILE%\gitlab\ssa_consulta_rapida_pyqt6\docs_entrada` (+ `\processadas`).
   Essas pastas sao SO PARA TESTE: eu devo COPIAR tudo para uma pasta MINHA dentro do projeto e deixar no
   gitignore, para nunca ficar caminho fixo no projeto. FEITO: `.clawness\work\sheets\` (2.120 arquivos, 897 MB,
   manifesto `.clawness\work\sheets-manifest.tsv`) e `.gitignore` ganhou `/.clawness/` (ainda nao commitado). Nenhum
@@ -54,7 +54,7 @@ operacional (contagem STE/SES e SSAs que mudam de situacao) e so entao rodar
 ## ESTADO 2026-11-06 ~17:00 (anterior; contexto em 86%)
 **Autostart:** yes
 - Banco NOVO (releitura de `~/.ssaconsultarapida/docs_entrada`, 2.076 arquivos, build RELEASE, 26 min,
-  pico 3,5 GB, 1,7 GB, `quick_check ok`) salvo em `C:\Users\mauri\.ssaconsultarapida\data\novo-banco-2026-11-06\`
+  pico 3,5 GB, 1,7 GB, `quick_check ok`) salvo em `%USERPROFILE%\.ssaconsultarapida\data\novo-banco-2026-11-06\`
   (`ssas.db` + `ssas.analytics.db`). NAO FOI INSTALADO no lugar do operacional (`data\ssas.db` segue o antigo).
 - Contagem pedida pelo dono (STE/SES com e sem `semana_executada`), antigo -> novo: STE 22.298/90.173 (25%)
   -> 88.644/90.166 (98%); SES 1.194/2.128 -> 2.120/2.128; SCA 0/1.622 -> 2/1.598. Mesmas 102.017 SSAs.
@@ -66,7 +66,7 @@ operacional (contagem STE/SES e SSAs que mudam de situacao) e so entao rodar
   outros 6 nomes citados sao copias "__1" de arquivos presentes (mesmo conteudo): nao faltam. ESPERA
   decisao do dono: (a) onde estao os 3 arquivos de 30-07/28-07; (b) subir o limite de 32 MB?; (c) so entao
   instalar (renomear, nao apagar, `ssas.db`, `ssas.analytics.db`, `ssas.search.db` para `*.bak-<data>`).
-- Outra pasta de entrada: `C:\Users\mauri\Downloads\docs_entrada` (2.093 arquivos; 16 so la, 3 relevantes:
+- Outra pasta de entrada: `%USERPROFILE%\Downloads\docs_entrada` (2.093 arquivos; 16 so la, 3 relevantes:
   o de 12-06 e 2 `SSAsDerivatedAndRelated_28-07`).
 - L1 medido no banco novo: 914 SSAs / 1.320 celulas com 2 valores diferentes do mesmo arquivo-data em arquivos
   diferentes (0,9%); so importa se importados em lotes separados; a releitura completa roda tudo numa rodada.
@@ -90,7 +90,7 @@ operacional (contagem STE/SES e SSAs que mudam de situacao) e so entao rodar
 - O dono mandou (15:10): "refazer a contagem de STE/SES e recriar banco com o novo campo". Plano: quando a
   releitura (`ssa_cli_4b.exe`, PID 43724, inicio 13:09) terminar: (1) conferir `PRAGMA quick_check`, contagens e
   `scratchpad\measure-l1.sql` no banco novo; (2) com o app FECHADO, renomear (nao apagar) `ssas.db`,
-  `ssas.analytics.db`, `ssas.search.db` em `C:\Users\mauri\.ssaconsultarapida\data` para `*.bak-<data hora>` e
+  `ssas.analytics.db`, `ssas.search.db` em `%USERPROFILE%\.ssaconsultarapida\data` para `*.bak-<data hora>` e
   colocar o banco novo e o sidecar de analytics no lugar; (3) refazer a contagem de STE/SES com e sem
   `semana_executada`. NAO apagar os backups.
 
@@ -195,7 +195,7 @@ Ordem do dono: PRIMEIRO resolver a lista de erros conceituais (fatias 3 a 6), DE
   `~/.codex/hooks.json`. Backups com data ao lado (`*.bak-20261106-*`). Removi TODOS os hooks do
   Orca de `~/.claude/settings.json` (15) e `~/.codex/hooks.json` (9), por ordem do dono.
   FALTA: Orca ainda registrado em `~/.gemini/config/hooks.json` e `~/.qwen/settings.json`
-  (instrucao pronta para o dono colar no Codex: `C:\Users\mauri\.claude\hooks\remove-orca-other-tools-prompt.md`)
+  (instrucao pronta para o dono colar no Codex: `%USERPROFILE%\.claude\hooks\remove-orca-other-tools-prompt.md`)
   e WSL (instalar o `.sh` la; o `.sh` ainda NAO foi escrito).
   NAO testado: o `y` real (so o bloqueio por timeout), o Codex lendo o hook (hash de confianca em
   `~/.codex/.hook-trust` e do dono) e se exit 2 bloqueia no Codex. NUNCA usar heredoc (memoria

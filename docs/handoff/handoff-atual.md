@@ -87,7 +87,7 @@
 ## ESTADO 2026-11-16 madrugada (anterior) - release 0.9.101
 - Pedido do dono: corrigir os 3 achados do Codex, a janela de importacao vazia com so planilha de derivadas,
   atualizar docs e publicar 0.9.101. Commits: `5bd1734` (Codex), `9d31639` (janela de derivadas), commit de
-  versao/docs logo depois. Planilha real usada: `C:\Users\mauri\Downloads\Telegram Desktop\Pendentes de
+  versao/docs logo depois. Planilha real usada: `%USERPROFILE%\Downloads\Telegram Desktop\Pendentes de
   Programar_16-11-2026_0228PM (2)\` (316 relacoes no arquivo de 08:51; o relatorio das 14:25 tinha 333,
   arquivo provavelmente outro, nao conferido). Teste opcional: `SSA_DERIVADAS_REAL_SHEET=<xlsx>`.
 - Em curso: pacote Windows (suite release), depois push, tag `v0.9.101`, release CI, pacote Debian.
