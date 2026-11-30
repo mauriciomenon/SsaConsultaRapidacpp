@@ -30,6 +30,36 @@ namespace {
                 seenAt};
     }
 
+    // A closed deviation record of a wait, as the report stores it ("ate_2" is the real end).
+    SsaEventObservation closedWait(const long long order, const std::string& situacao,
+                                   const std::string& since, const std::string& end) {
+        const auto label = "Desvio #" + std::to_string(order);
+        return {"numero_desvios",
+                order,
+                label,
+                {{"desde", since},
+                 {"ate_2", end},
+                 {"numero_desvios", label},
+                 {"situacao_de_desvio", "(" + situacao + ")"}},
+                "2026-11-25T09:07:00"};
+    }
+
+    std::vector<SsaTimelineEntry> situationsOf(std::vector<SsaTimelineEntry> timeline) {
+        std::erase_if(timeline, [](const SsaTimelineEntry& entry) {
+            return entry.kind != SsaTimelineEntry::Kind::Situation;
+        });
+        return timeline;
+    }
+
+    // Band codes in order; "*" marks a band known only from its record (P122).
+    std::string codesOf(const std::vector<SsaTimelineEntry>& bands) {
+        std::string codes;
+        for (const auto& band : bands) {
+            codes += band.situacao + (band.fromRecord ? "*|" : "|");
+        }
+        return codes;
+    }
+
 } // namespace
 
 TEST_CASE("P102 timeline folds report-day repeats and keeps each state change of an event") {
@@ -439,4 +469,138 @@ TEST_CASE("P122 a closed wait record no snapshot saw becomes a band from its sta
                 {amp}) == "SPG|SEE|");
     CHECK(bands(sheets, {desvio("(AMP)", "")}) == "SPG|SEE|");
     CHECK(bands(sheets, {desvio("(SPG)", "10/11/2026 09:39:02")}) == "SPG|SEE|");
+}
+
+// Owner 2026-11-30 (0.9.105, agy audit 2A): the second state of one snapshot instant began after
+// the first one's start, not after that shared snapshot, so its own report "Desde" still counts.
+TEST_CASE("P123 the second state of one instant keeps its report entry time") {
+    const auto bands = situationsOf(
+        ssa::domain::buildSsaTimeline({{"2026-10-19 09:00:00", "SPG", ""},
+                                       {"2026-10-20 11:24:00", "SEE", "20/10/2026 10:00:00"},
+                                       {"2026-10-20 11:24:00", "AAT", "20/10/2026 11:00:00"}},
+                                      {}));
+
+    REQUIRE(codesOf(bands) == "SPG|SEE|AAT|");
+    CHECK(bands[1].when == "2026-10-20T10:00:00");
+    CHECK(bands[2].notBefore == "2026-10-20T10:00:00");
+    CHECK(bands[2].when == "2026-10-20T11:00:00");
+    CHECK(bands[2].whenFromReport);
+    CHECK(bands[1].stayedSeconds == 3600);
+}
+
+// Owner 2026-11-30 (0.9.105, agy audit 2B): in one instant a state without report entry time
+// counts at its snapshot (after the ones that entered earlier) and a terminal state comes last.
+TEST_CASE("P123 a state without entry time and a terminal state come last in their instant") {
+    const auto codes = [](std::vector<SsaSituationObservation> rows) {
+        const auto inOrder = codesOf(situationsOf(ssa::domain::buildSsaTimeline(rows, {})));
+        std::ranges::reverse(rows);
+        CHECK(codesOf(situationsOf(ssa::domain::buildSsaTimeline(rows, {}))) == inOrder);
+        return inOrder;
+    };
+
+    const std::vector<SsaSituationObservation> closedRows{
+        {"2026-10-19 09:00:00", "SPG", ""},
+        {"2026-10-20 11:24:00", "SEE", "20/10/2026 10:00:00"},
+        {"2026-10-20 11:24:00", "STE", ""}};
+
+    CHECK(codes(closedRows) == "SPG|SEE|STE|");
+    const auto closed = situationsOf(ssa::domain::buildSsaTimeline(closedRows, {}));
+    REQUIRE(closed.size() == 3);
+    CHECK(closed[1].when == "2026-10-20T10:00:00");
+    CHECK(closed[1].whenFromReport);
+    // An open state without entry time also follows the one that entered earlier.
+    CHECK(codes({{"2026-10-19 09:00:00", "SPG", ""},
+                 {"2026-10-20 11:24:00", "APG", ""},
+                 {"2026-10-20 11:24:00", "SEE", "20/10/2026 10:00:00"}}) == "SPG|SEE|APG|");
+    // Without any entry time a terminal state still closes the instant (alphabetical: SCA first).
+    CHECK(codes({{"2026-10-19 09:00:00", "SPG", ""},
+                 {"2026-10-20 11:24:00", "SCA", ""},
+                 {"2026-10-20 11:24:00", "SEE", ""}}) == "SPG|SEE|SCA|");
+}
+
+// Owner 2026-11-30 (0.9.105, agy audit 3A): overlapping wait records are each a band from its
+// own start to its own end, with no zero-length piece left at either side.
+TEST_CASE("P122 overlapping wait records each keep their own exact band") {
+    const auto bands = situationsOf(ssa::domain::buildSsaTimeline(
+        {{"2026-11-08 09:00:00", "SPG", ""}, {"2026-11-13 09:00:00", "SEE", ""}},
+        {closedWait(1, "AMP", "09/11/2026 08:00:00", "12/11/2026 08:00:00"),
+         closedWait(2, "AAT", "10/11/2026 08:00:00", "11/11/2026 08:00:00")}));
+
+    REQUIRE(codesOf(bands) == "SPG|AMP*|AAT*|SEE|");
+    CHECK(bands[1].when == "2026-11-09T08:00:00");
+    CHECK(bands[1].lastSeen == "2026-11-12T08:00:00");
+    CHECK(bands[1].stayedSeconds == 3 * 86400);
+    CHECK(bands[2].when == "2026-11-10T08:00:00");
+    CHECK(bands[2].lastSeen == "2026-11-11T08:00:00");
+    CHECK(bands[2].stayedSeconds == 86400);
+    CHECK(bands[3].notBefore == "2026-11-12T08:00:00"); // after the later end
+}
+
+// Owner 2026-11-30 (0.9.105, agy audit 3B): two records of the same wait are two bands, while
+// the same record seen in several snapshots is still one.
+TEST_CASE("P122 two wait records of the same state stay two bands") {
+    const auto first = closedWait(1, "AMP", "02/11/2026 08:00:00", "05/11/2026 08:00:00");
+    const auto second = closedWait(2, "AMP", "10/11/2026 08:00:00", "15/11/2026 08:00:00");
+
+    const auto bands = situationsOf(ssa::domain::buildSsaTimeline(
+        {{"2026-11-01 09:00:00", "SPG", ""}, {"2026-11-16 09:00:00", "SEE", ""}},
+        {first, second, first, second}));
+
+    REQUIRE(codesOf(bands) == "SPG|AMP*|AMP*|SEE|");
+    CHECK(bands[1].when == "2026-11-02T08:00:00");
+    CHECK(bands[1].stayedSeconds == 3 * 86400);
+    CHECK(bands[2].when == "2026-11-10T08:00:00");
+    CHECK(bands[2].stayedSeconds == 5 * 86400);
+    CHECK(bands[3].notBefore == "2026-11-15T08:00:00");
+}
+
+// Owner 2026-11-30 (0.9.105, agy audit 11a): the end of a wait record is exact, so the next
+// state may have entered at that very second.
+TEST_CASE("P122 a report entry time equal to the end of the previous wait record counts") {
+    const auto start = [](const std::string& enteredAt) {
+        const auto bands = situationsOf(ssa::domain::buildSsaTimeline(
+            {{"2026-11-08 09:00:00", "SPG", ""}, {"2026-11-11 10:00:00", "SEE", enteredAt}},
+            {closedWait(1, "AMP", "09/11/2026 07:50:39", "10/11/2026 09:39:02")}));
+        REQUIRE(codesOf(bands) == "SPG|AMP*|SEE|");
+        return std::pair{bands[2].when, bands[2].whenFromReport};
+    };
+
+    CHECK(start("10/11/2026 09:39:02") == std::pair{std::string{"2026-11-10T09:39:02"}, true});
+    CHECK(start("10/11/2026 09:39:01") == std::pair{std::string{"2026-11-11T10:00:00"}, false});
+}
+
+// Agy audit 11b (owner 2026-11-30): a time key with a sign or an hour, minute or second out of
+// range is not a time.
+TEST_CASE("P1 a report entry time with a field out of range is not a time") {
+    const auto start = [](const std::string& enteredAt) {
+        const auto bands =
+            situationsOf(ssa::domain::buildSsaTimeline({{"2026-07-27 09:00:00", "SPG", ""},
+                                                        {"2026-07-28 09:00:00", "SPG", ""},
+                                                        {"2026-08-03 09:30:00", "SEE", enteredAt}},
+                                                       {}));
+        REQUIRE(bands.size() == 2);
+        return std::pair{bands[1].when, bands[1].whenFromReport};
+    };
+    const std::pair sheet{std::string{"2026-08-03T09:30:00"}, false};
+
+    CHECK(start("2026-07-30 24:00:00") == sheet);
+    CHECK(start("2026-07-30 10:60:00") == sheet);
+    CHECK(start("2026-07-30 10:00:60") == sheet);
+    CHECK(start("2026-07-30 -1:00:00") == sheet);
+    CHECK(start("2026-07-30 10:-5:00") == sheet);
+    CHECK(start("2026-07-30 23:59:59") == std::pair{std::string{"2026-07-30T23:59:59"}, true});
+}
+
+// Agy audit 11c (owner 2026-11-30): a wait record whose start or end is not a readable time
+// gives no band, not only when it is empty.
+TEST_CASE("P122 a wait record whose start or end is not a time gives no band") {
+    const auto codes = [](const std::string& since, const std::string& end) {
+        return codesOf(situationsOf(ssa::domain::buildSsaTimeline(
+            {{"2026-11-08 09:00:00", "SPG", ""}, {"2026-11-11 10:00:00", "SEE", ""}},
+            {closedWait(1, "AMP", since, end)})));
+    };
+
+    CHECK(codes("09/11/2026 07:50:39", "10/11/2026 09:39:02") == "SPG|AMP*|SEE|");
+    CHECK(codes("09/11/2026 07:5x:39", "10/11/2026 09:39:02") == "SPG|SEE|");
+    CHECK(codes("09/11/2026 07:50:39", "10/11/2026 0x:39:02") == "SPG|SEE|");
 }

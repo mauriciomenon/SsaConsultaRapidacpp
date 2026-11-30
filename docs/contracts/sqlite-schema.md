@@ -333,6 +333,10 @@ grava NULL. O valor original continua intocado em `import_db.source_values`.
   senao, a hora da primeira planilha, como antes. Transicoes, tempo decorrido, PNG e SVG usam a
   mesma hora, com a origem: "hora do relatorio" ou "primeira planilha". Duas situacoes no mesmo
   instante ficam em ordem fixa (`observed_at`, depois `situacao`).
+  (Substituido 2026-11-30, 0.9.105, na trava (c): "depois da ultima observacao da situacao
+  anterior" passa a ser "depois do maior entre o inicio da faixa anterior e a ultima observacao
+  antes do instante desta", e "no proprio `ate_2` ou depois" quando a faixa anterior e pelo
+  registro (P122); ver o item de 2026-11-30 abaixo.)
 - Atualizado 2026-11-24 (levantamento D2, aprovado pelo dono): APG e SAD saem da lista; ficam
   SEE, SPG, SAS e APL. Em "Pendentes de Programar" o "Desde" repete "Emitida Em" em todas as
   linhas (39.438 de 39.438); em SAD o relogio e o da fase de aprovacao, que comeca em SAS (278
@@ -364,6 +368,9 @@ grava NULL. O valor original continua intocado em `import_db.source_values`.
   `observed_at`, depois `entered_at` (vazio primeiro), depois `situacao`. No banco de 2026-11-26:
   56 pares; os 54 de 2022 nao tem `entered_at` e os 2 de 2026 ja saiam na ordem certa, entao nada
   muda hoje.
+  (Substituido 2026-11-30, 0.9.105: "vazio primeiro" passa a "vazio conta como o proprio
+  `observed_at`", e situacao terminal (STE, SCA) vem depois de todas as abertas do instante; ver
+  o item de 2026-11-30 abaixo.)
 - Atualizado 2026-11-29 (dono, P122): um registro de espera (desvio, parcial ou espera; situacao na
   lista de esperas acima) com `desde` e `ate_2` legiveis e nenhuma observacao da SSA dentro de
   [`desde`, `ate_2`] vira uma faixa propria marcada "pelo registro": comeca no `desde`, termina no
@@ -376,6 +383,25 @@ grava NULL. O valor original continua intocado em `import_db.source_values`.
   outro; 851 caem na excecao; ficam 7.749 faixas novas em 7.395 SSAs. 7.502 dos 8.600 terminam
   antes da primeira planilha da SSA (a primeira faixa observada dessas SSAs passa a ter um limite
   inferior e pode aceitar o `entered_at`, como as outras faixas).
+  (Substituido 2026-11-30, 0.9.105: o limite inferior `ate_2` da faixa seguinte e inclusivo, um
+  horario igual ao `ate_2` vale; e cada registro e uma faixa propria, ver o item abaixo.)
+- Atualizado 2026-11-30 (dono, 0.9.105, auditoria agy do PR #12, itens 2, 3, 11 e 22): (1) Ordem no
+  mesmo instante: `observed_at`, depois situacao terminal (STE, SCA, a mesma regra da importacao)
+  sempre por ultimo, depois `entered_at` com o vazio contando como o proprio `observed_at` (fica
+  depois das que entraram antes), depois `situacao`. Ex.: SPG 19/10, SEE 20/10 11:24 com
+  `entered_at` 10:00 e STE 20/10 11:24 sem ele: SPG, SEE, STE, e SEE fica com 10:00. (2) Limite
+  inferior da trava (c): o maior entre o inicio da faixa anterior e a ultima observacao (ou fim de
+  registro P122) antes do instante da faixa; numa segunda situacao do mesmo instante isso e o
+  inicio da primeira, nao a observacao em comum. Ex.: SEE 20/10 11:24 com 10:00 e AAT 20/10 11:24
+  com 11:00: AAT entra as 11:00 e SEE fica 1 h. (3) Depois de uma faixa pelo registro o limite e
+  inclusivo: um horario igual ao `ate_2` vale. (4) Cada registro de espera fechado vira a sua
+  faixa direto do par (`desde`, `ate_2`), com identidade propria: dois registros da mesma espera
+  sao duas faixas (antes viravam uma so, do primeiro `desde` ao ultimo `ate_2`), registros
+  sobrepostos ficam cada um com o seu tempo exato (antes sobrava uma faixa de 0 s em cada ponta)
+  e o mesmo periodo (situacao, `desde`, `ate_2`) visto em varias planilhas continua uma faixa so.
+  O tempo de uma faixa pelo registro, e o da transicao que sai dela, vai do `desde` ao `ate_2`.
+  (5) Horario legivel: hora 00 a 23, minuto e segundo 00 a 59, sem sinal; registro com `desde` ou
+  `ate_2` ilegivel (nao so vazio) nao gera faixa. So leitura, so C++.
 
 ## API de referencia
 
