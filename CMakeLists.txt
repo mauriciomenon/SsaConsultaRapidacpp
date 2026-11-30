@@ -160,6 +160,12 @@ execute_process(
   OUTPUT_VARIABLE SSA_QT_KIT
   OUTPUT_STRIP_TRAILING_WHITESPACE
   COMMAND_ERROR_IS_FATAL ANY)
+# The user's home folder (HOME, or USERPROFILE on Windows): no binary may carry it.
+set(SSA_USER_HOME "$ENV{HOME}")
+if(WIN32)
+  set(SSA_USER_HOME "$ENV{USERPROFILE}")
+endif()
+file(TO_CMAKE_PATH "${SSA_USER_HOME}" SSA_USER_HOME)
 string(TIMESTAMP SSA_BUILD_TIMESTAMP "%Y-%m-%dT%H:%M:%SZ" UTC)
 configure_file(cmake/BuildInfoConfig.h.in generated/BuildInfoConfig.h
                @ONLY ESCAPE_QUOTES)
@@ -1327,6 +1333,15 @@ if(SSA_BUILD_TESTS)
   set_tests_properties(
     ssa_cli_version PROPERTIES LABELS "cli" TIMEOUT 10 PASS_REGULAR_EXPRESSION
                                "ssa_consulta_rapida_cli ${PROJECT_VERSION}")
+  # Release 0.9.104: the build information names the Qt kit, which on Linux sits in the user's
+  # home folder; the binary must not carry that path.
+  if(SSA_USER_HOME)
+    add_test(NAME ssa_cli_version_without_user_home COMMAND ssa_consulta_rapida_cli --version)
+    set_tests_properties(
+      ssa_cli_version_without_user_home
+      PROPERTIES LABELS "cli" TIMEOUT 10 PASS_REGULAR_EXPRESSION "Kit Qt: "
+                 FAIL_REGULAR_EXPRESSION "${SSA_USER_HOME}/")
+  endif()
 
   foreach(popup_width IN ITEMS 1580 1180)
     add_test(
