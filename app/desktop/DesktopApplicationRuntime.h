@@ -4,7 +4,6 @@
 
 #include "DesktopSmokeCapture.h"
 #include "platform/AppPaths.h"
-#include "platform/SamPageLinks.h"
 #include "platform/StartupOptions.h"
 #include "platform/SystemThemeResolver.h"
 #include "presentation/MainViewModel.h"
@@ -36,7 +35,6 @@ namespace ssa::app::desktop {
         std::unique_ptr<DesktopLogSink> logSink_;
         std::unique_ptr<ssa::presentation::MainViewModel> mainViewModel_;
         DesktopSmokeController smokeController_;
-        ssa::platform::SamPageLinks samPageLinks_;
     };
 
 } // namespace ssa::app::desktop

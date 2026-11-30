@@ -1,6 +1,7 @@
 // Catch2 tests of the JSON preference and filter preset stores: schema, limits, safe writes.
 #include "domain/ColumnCatalog.h"
 #include "infra/preferences/JsonFilterPresetStore.h"
+#include "infra/preferences/JsonLinesSamSavedFilesStore.h"
 #include "infra/preferences/JsonPersistenceSupport.h"
 #include "infra/preferences/JsonUserPreferencesStore.h"
 #include "qt/FilesystemPath.h"
@@ -72,6 +73,33 @@ namespace {
     }
 
 } // namespace
+
+TEST_CASE("P126 SAM saved files history appends one JSON line per file and keeps the old ones") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto file = ssa::qt::toFileSystemPath(directory.filePath("sam_saved_files.jsonl"));
+    ssa::infra::preferences::JsonLinesSamSavedFilesStore store{file};
+
+    store.append({"2026-11-29T22:00:00", "download", "https://sam.example/a.pdf", "C:\\D\\a.pdf"});
+    store.append({"2026-11-29T22:01:00", "pdf", "https://sam.example/p", "C:\\D\\p.pdf"});
+
+    QFile saved{ssa::qt::toQString(file)};
+    REQUIRE(saved.open(QIODevice::ReadOnly));
+    const auto lines = saved.readAll().split('\n');
+    REQUIRE(lines.size() == 3); // two records and the empty text after the last newline
+    CHECK(lines[2].isEmpty());
+    const auto first = QJsonDocument::fromJson(lines[0]).object();
+    CHECK(first.value("saved_at").toString() == "2026-11-29T22:00:00");
+    CHECK(first.value("kind").toString() == "download");
+    CHECK(first.value("source_url").toString() == "https://sam.example/a.pdf");
+    CHECK(first.value("file_path").toString() == "C:\\D\\a.pdf");
+    CHECK(QJsonDocument::fromJson(lines[1]).object().value("kind").toString() == "pdf");
+
+    // A folder that does not exist is an error, never a silently lost record.
+    ssa::infra::preferences::JsonLinesSamSavedFilesStore missing{file.parent_path() / "no" /
+                                                                 "x.jsonl"};
+    CHECK_THROWS_AS(missing.append({"t", "pdf", "u", "p"}), std::runtime_error);
+}
 
 TEST_CASE("json preferences store saves user preference snapshot") {
     QTemporaryDir directory;

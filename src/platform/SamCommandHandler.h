@@ -1,5 +1,5 @@
-// SamCommandHandler: opens the SAM home page or the SAM page of one SSA with the desktop URL
-// handler.
+// SamCommandHandler: opens the SAM home page, the SAM page of one SSA, or a page of the SAM tabs
+// with the desktop URL handler (the system browser).
 
 #pragma once
 
@@ -15,6 +15,7 @@ namespace ssa::platform {
 
         [[nodiscard]] ports::ExternalCommandResult openHome() const;
         [[nodiscard]] ports::ExternalCommandResult openSsa(const std::string& ssaNumber) const;
+        [[nodiscard]] static ports::ExternalCommandResult openWebPage(const std::string& url);
 
       private:
         QUrl samBaseUrl_;

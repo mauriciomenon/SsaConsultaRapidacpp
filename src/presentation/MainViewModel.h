@@ -72,7 +72,9 @@ namespace ssa::presentation {
             std::shared_ptr<ports::IDataSetupPort> dataSetupPort = nullptr,
             QString defaultHomeRoot = {}, bool hasDatabase = true,
             std::shared_ptr<ports::IFrozenSearchPort> frozenSearchPort = nullptr,
-            std::shared_ptr<const ports::ISsaTimelinePort> timelinePort = nullptr);
+            std::shared_ptr<const ports::ISsaTimelinePort> timelinePort = nullptr,
+            std::shared_ptr<const ports::ISamSitePort> samSitePort = nullptr,
+            std::shared_ptr<ports::ISamSavedFilesPort> samSavedFilesPort = nullptr);
         ~MainViewModel() override;
 
         [[nodiscard]] BrowseViewModel* browse();

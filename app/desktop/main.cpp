@@ -21,7 +21,7 @@
 #include <thread>
 
 #ifdef SSA_SAM_PAGE
-#include <QtWebView/qtwebviewfunctions.h>
+#include <QtWebEngineQuick/qtwebenginequickglobal.h>
 #endif
 
 #if defined(_MSC_VER) && defined(_DEBUG)
@@ -43,8 +43,8 @@ int main(int argc, char* argv[]) {
     _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
 #endif
 #ifdef SSA_SAM_PAGE
-    // P126: Qt WebView asks for this immediately before the application object.
-    QtWebView::initialize();
+    // P126: the SAM tabs use Qt WebEngine, which asks for this before the application object.
+    QtWebEngineQuick::initialize();
 #endif
     QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationName("SSA Consulta Rapida");

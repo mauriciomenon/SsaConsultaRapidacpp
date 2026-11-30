@@ -12,6 +12,7 @@
 #include "infra/import/LegacySpreadsheetConverter.h"
 #include "infra/import/SpreadsheetImportWorkflowPort.h"
 #include "infra/preferences/JsonFilterPresetStore.h"
+#include "infra/preferences/JsonLinesSamSavedFilesStore.h"
 #include "infra/preferences/JsonUserPreferencesStore.h"
 #include "infra/sqlite/SqliteActivityAnalyticsInitializer.h"
 #include "infra/sqlite/SqliteDatabaseValidator.h"
@@ -24,6 +25,7 @@
 #include "platform/DesktopApplicationLauncher.h"
 #include "platform/DesktopExternalCommandPort.h"
 #include "platform/ExclusiveFilePublisher.h"
+#include "platform/SamSite.h"
 #include "platform/ScrapReportSamRefreshPort.h"
 #include "platform/SupervisedProcessRunner.h"
 #include "qt/FilesystemPath.h"
@@ -158,12 +160,23 @@ namespace ssa::app::desktop {
             qWarning() << "Frozen search tabs unavailable:" << exception.what();
         }
 
+        // P126: the SAM tabs exist only in builds with Qt WebEngine; without these ports the SAM
+        // menu keeps only the browser items.
+        std::shared_ptr<const ssa::ports::ISamSitePort> samSite;
+        std::shared_ptr<ssa::ports::ISamSavedFilesPort> samSavedFiles;
+#ifdef SSA_SAM_PAGE
+        samSite = std::make_shared<const ssa::platform::SamSite>(QUrl{options.samBaseUrl});
+        samSavedFiles = std::make_shared<ssa::infra::preferences::JsonLinesSamSavedFilesStore>(
+            paths.configDirectoryPath() / "sam_saved_files.jsonl");
+#endif
+
         auto viewModel = std::make_unique<ssa::presentation::MainViewModel>(
             browseService, commands, preferences, filterPresets, workflows, databaseValidator,
             applicationLauncher, queryService, nullptr, analyticsService, dataSetupPort,
             ssa::platform::StartupOptions::defaultUserDataRoot(), hasDatabase,
             std::move(frozenSearchPort),
-            std::make_shared<ssa::infra::sqlite::SqliteSsaTimelinePort>(databasePath(options)));
+            std::make_shared<ssa::infra::sqlite::SqliteSsaTimelinePort>(databasePath(options)),
+            std::move(samSite), std::move(samSavedFiles));
         viewModel->databaseSwitch()->setCurrentDatabase(databasePath(options));
         return viewModel;
     }

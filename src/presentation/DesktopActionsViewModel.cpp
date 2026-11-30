@@ -22,10 +22,13 @@ namespace ssa::presentation {
         std::shared_ptr<ports::IExternalCommandPort> commandPort,
         std::shared_ptr<application::SsaWorkflowService> workflowService,
         ExportViewModel::RequestFactory requestFactory, StatusViewModel& status,
-        UserPreferencesCoordinator& preferences, QObject* parent)
+        UserPreferencesCoordinator& preferences, QObject* parent,
+        std::shared_ptr<const ports::ISamSitePort> samSite,
+        std::shared_ptr<ports::ISamSavedFilesPort> samSavedFiles)
         : QObject(parent), commands_(requireCommandPort(std::move(commandPort)), this),
           exports_(workflowService, std::move(requestFactory), nullptr, this),
           workflows_(std::move(workflowService), this), currentWeek_(this),
+          samPage_(std::move(samSite), std::move(samSavedFiles), this),
           statusCoordinator_(commands_, exports_, workflows_, status, preferences, this) {}
 
     CommandViewModel* DesktopActionsViewModel::commands() {
@@ -42,6 +45,10 @@ namespace ssa::presentation {
 
     CurrentWeekViewModel* DesktopActionsViewModel::currentWeek() {
         return &currentWeek_;
+    }
+
+    SamPageViewModel* DesktopActionsViewModel::samPage() {
+        return &samPage_;
     }
 
 } // namespace ssa::presentation

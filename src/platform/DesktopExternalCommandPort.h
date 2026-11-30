@@ -30,6 +30,8 @@ namespace ssa::platform {
         handleOpenSsa(const ports::ExternalCommand& command);
         [[nodiscard]] ports::ExternalCommandResult
         handleOpenPath(const ports::ExternalCommand& command);
+        [[nodiscard]] ports::ExternalCommandResult
+        handleOpenWebPage(const ports::ExternalCommand& command);
         SamCommandHandler sam_;
         LocalOpenCommandHandler localOpen_;
     };

@@ -1,5 +1,5 @@
 // DesktopActionsViewModel: groups the action view models QML uses (external commands, export,
-// workflows, current week) and connects their results to the status bar.
+// workflows, current week, SAM tabs) and connects their results to the status bar.
 #pragma once
 
 #include "application/SsaWorkflowService.h"
@@ -8,6 +8,7 @@
 #include "presentation/CommandViewModel.h"
 #include "presentation/CurrentWeekViewModel.h"
 #include "presentation/ExportViewModel.h"
+#include "presentation/SamPageViewModel.h"
 #include "presentation/StatusViewModel.h"
 #include "presentation/UserPreferencesCoordinator.h"
 #include "presentation/WorkflowCommandViewModel.h"
@@ -24,24 +25,30 @@ namespace ssa::presentation {
         Q_PROPERTY(ExportViewModel* exports READ exports CONSTANT)
         Q_PROPERTY(WorkflowCommandViewModel* workflows READ workflows CONSTANT)
         Q_PROPERTY(CurrentWeekViewModel* currentWeek READ currentWeek CONSTANT)
+        Q_PROPERTY(SamPageViewModel* samPage READ samPage CONSTANT)
 
       public:
+        // Without the SAM site or saved files port the SAM tabs are unavailable.
         DesktopActionsViewModel(std::shared_ptr<ports::IExternalCommandPort> commandPort,
                                 std::shared_ptr<application::SsaWorkflowService> workflowService,
                                 ExportViewModel::RequestFactory requestFactory,
                                 StatusViewModel& status, UserPreferencesCoordinator& preferences,
-                                QObject* parent = nullptr);
+                                QObject* parent = nullptr,
+                                std::shared_ptr<const ports::ISamSitePort> samSite = nullptr,
+                                std::shared_ptr<ports::ISamSavedFilesPort> samSavedFiles = nullptr);
 
         [[nodiscard]] CommandViewModel* commands();
         [[nodiscard]] ExportViewModel* exports();
         [[nodiscard]] WorkflowCommandViewModel* workflows();
         [[nodiscard]] CurrentWeekViewModel* currentWeek();
+        [[nodiscard]] SamPageViewModel* samPage();
 
       private:
         CommandViewModel commands_;
         ExportViewModel exports_;
         WorkflowCommandViewModel workflows_;
         CurrentWeekViewModel currentWeek_;
+        SamPageViewModel samPage_;
         ActionStatusCoordinator statusCoordinator_;
     };
 
