@@ -118,6 +118,37 @@ Execucao manual do binario, quando necessaria:
   --db /caminho/para/ssas.db
 ```
 
+## Release (tag)
+
+Desde o P134 (2026-11-30) a tag nao compila nada no CI: o release e criado com os
+pacotes locais, que levam o Qt com WebEngine (abas do SAM). Ordem:
+
+1. CI do `master` verde no commit da tag (`ci.yml` e os workflows de seguranca).
+2. Pacotes locais desse commit: Windows amd64 (`scripts/package-windows.ps1`) e Debian
+   amd64 (`scripts/package-debian.sh` no clone WSL), abertos no banco e varridos pela
+   checagem antes de publicar.
+3. Push da tag; depois, no Git Bash, numa pasta so com o zip e o instalador Windows amd64
+   e o `.deb` amd64:
+
+```bash
+repo=mauriciomenon/SsaConsultaRapidacpp
+sha256sum -- *.zip *.exe *.deb > SHA256SUMS
+gh release create vX.Y.Z -R "$repo" --verify-tag --title "SSA Consulta Rapida X.Y.Z" \
+  --generate-notes *.zip *.exe *.deb SHA256SUMS
+# Sem saida = o que o GitHub guardou e igual ao SHA256SUMS local.
+gh release view vX.Y.Z -R "$repo" --json assets --jq '.assets[] | select(.name != "SHA256SUMS")
+  | "\(.digest | ltrimstr("sha256:"))  \(.name)"' | LC_ALL=C sort \
+  | diff - <(LC_ALL=C sort SHA256SUMS)
+```
+
+4. Opcional, macOS e arm64 (nao ha build local): `gh workflow run release.yml -R "$repo"
+   -f version=X.Y.Z`. O run compila macOS arm64/x86_64, Windows arm64 e Debian arm64, envia
+   os 7 arquivos ao release que ja existe e refaz o `SHA256SUMS` pelos digests do GitHub.
+   Sem o release criado no passo 3, o run falha.
+
+Tag num commit anterior ao P134 ainda dispara o `release.yml` antigo (o workflow de tag
+e o do commit marcado).
+
 ## Linux
 
 Use o guia canonico de [Linux](../../packaging/linux/README.md) para os comandos

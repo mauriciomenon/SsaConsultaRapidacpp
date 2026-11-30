@@ -1,5 +1,14 @@
 # Status Da Rodada
 
+## P134 release sem compilacao dupla - 2026-11-30
+
+- A tag nao dispara mais o `release.yml`: o release e criado com os pacotes locais Windows amd64
+  e Debian amd64 (com as abas do SAM), pelo procedimento "Release (tag)" de
+  `docs/development/build-run-test.md`. Um run manual do `release.yml` acrescenta macOS e arm64
+  ao release existente e refaz o `SHA256SUMS` pelos digests do GitHub.
+- Vale a partir do primeiro commit do `master` que tiver esta mudanca (merge da `dev`). Teste de
+  ponta a ponta do run manual: no proximo release (0.9.106).
+
 ## Release 0.9.105 - 2026-11-30
 
 - Correcoes da auditoria do agy da PR #12, conferida item a item no codigo por 4 verificadores
