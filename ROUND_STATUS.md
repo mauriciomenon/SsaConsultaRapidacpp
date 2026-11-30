@@ -11,6 +11,11 @@
   (provado por teste novo, que falha com o mesclado).
 - Validacao antes do pacote: suite dev Windows 503 testes (499 passaram, 4 pulados como antes) e
   Linux 512/512, nenhum teste da 0.9.104 sumiu; prova de falha por sabotagem em 3 testes novos.
+- Revisao externa do `20461ba` (ja no master) antes da tag: corrigidos em `ec2be89` pasta
+  bloqueada pelo nome, `:` bloqueado fora do Windows, tipos do Windows faltando, executavel do
+  Linux, desfazer do `ssas.db` nao SQLite, caminho local na mensagem de erro e, por decisao do
+  dono, a ordem de situacao aberta sem "Desde" (volta a vir primeiro). A tag vai neste commit
+  final, depois de novos pacotes.
 
 ## Release 0.9.104 - 2026-11-30
 
