@@ -184,6 +184,23 @@ namespace {
             }
             QVERIFY(!model.canOpenFile(QString{}));
         }
+
+        // Review 2026-11-30: more Windows types that run or mount are never opened, and a colon
+        // is refused only on Windows (an NTFS stream there, an ordinary character elsewhere).
+        void disk_images_and_libraries_are_never_opened_and_a_colon_only_on_windows() {
+            const ssa::presentation::SamPageViewModel model{std::make_shared<const FakeSamSite>(),
+                                                            std::make_shared<FakeSavedFiles>()};
+            for (const char* name : {"a.dll", "a.ISO", "a.img", "a.vhd", "a.vhdx", "a.cab",
+                                     "a.psm1", "a.inf", "a.diagcab", "a.library-ms"}) {
+                QVERIFY2(!model.canOpenFile(QStringLiteral("C:/D/") + QString::fromLatin1(name)),
+                         name);
+            }
+#ifdef _WIN32
+            QVERIFY(!model.canOpenFile(QStringLiteral("C:/D/relatorio_14:30.pdf")));
+#else
+            QVERIFY(model.canOpenFile(QStringLiteral("/d/relatorio_14:30.pdf")));
+#endif
+        }
     };
 
 } // namespace

@@ -143,11 +143,28 @@ namespace ssa::platform {
         if (!allowed) {
             return {ports::ExternalCommandStatus::Rejected, "path is outside allowed roots"};
         }
-        // The resolved name, so a link or a trailing dot cannot hide the program behind it.
-        const auto name = path->filename().u8string();
-        if (domain::isRunnableFileName({reinterpret_cast<const char*>(name.data()), name.size()})) {
-            return {ports::ExternalCommandStatus::Rejected,
-                    "path is a program or script and is never opened"};
+        // A folder opens in the file manager, never runs (review 2026-11-30: "Abrir pasta" of a
+        // folder named like "x.app" was refused). A file is checked by its resolved name, so a
+        // link or a trailing dot cannot hide the program behind it.
+        std::error_code statusError; // a path it cannot read is judged by its name, as before
+        const auto status = std::filesystem::status(*path, statusError);
+        if (!std::filesystem::is_directory(status)) {
+            const auto name = path->filename().u8string();
+            bool runnable = domain::isRunnableFileName(
+                {reinterpret_cast<const char*>(name.data()), name.size()});
+#ifndef _WIN32
+            // Linux and macOS run a file by its execute permission, whatever its name.
+            constexpr auto anyExecute = std::filesystem::perms::owner_exec |
+                                        std::filesystem::perms::group_exec |
+                                        std::filesystem::perms::others_exec;
+            runnable =
+                runnable || (std::filesystem::is_regular_file(status) &&
+                             (status.permissions() & anyExecute) != std::filesystem::perms::none);
+#endif
+            if (runnable) {
+                return {ports::ExternalCommandStatus::Rejected,
+                        "path is a program or script and is never opened"};
+            }
         }
         return {ports::ExternalCommandStatus::Succeeded, {}};
     }

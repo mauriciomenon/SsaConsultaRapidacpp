@@ -12,8 +12,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   Ctrl+- e Ctrl+0 na aba da frente; um zoom so para todas as abas, de 25% a 500%.
 - Abas do SAM: botao "Downloads (n)" com a lista dos downloads e PDFs da sessao (nome e
   andamento). Nada abre sozinho: "Abrir" abre o arquivo so quando clicado e "Abrir pasta" abre a
-  pasta. Programa, instalador ou script (.exe, .msi, .bat, .cmd, .ps1, .vbs, .js, .sh, .deb,
-  .dmg e outros) nunca e aberto pelo programa: so "Abrir pasta".
+  pasta. Programa, instalador, script, biblioteca ou imagem de disco (.exe, .msi, .bat, .cmd,
+  .ps1, .vbs, .js, .sh, .deb, .dmg, .dll, .iso e outros; no Linux tambem arquivo com permissao de
+  execucao) nunca e aberto pelo programa: so "Abrir pasta". Uma pasta abre com qualquer nome.
 
 ### Alterado
 
@@ -31,12 +32,15 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 ### Corrigido
 
 - Linha do tempo: a segunda situacao vista no mesmo minuto mantem a hora do relatorio, e o tempo
-  da anterior fica certo; uma situacao sem hora do relatorio e uma encerrada (STE, SCA) ficam por
-  ultimo no seu instante (antes a encerrada podia aparecer antes da aberta); duas esperas da
+  da anterior fica certo; uma situacao encerrada (STE, SCA) fica por ultimo no seu instante (antes
+  podia aparecer antes da aberta; a aberta sem hora do relatorio continua primeiro); duas esperas da
   mesma situacao e esperas sobrepostas viram faixas proprias, sem faixa de 0 s; um "Desde" igual
-  ao fim da espera anterior conta; horas, minutos ou segundos fora da faixa nao valem como hora.
+  ao fim da espera anterior conta; horas, minutos ou segundos fora da faixa ou com outro
+  separador nao valem como hora.
 - Configuracao inicial de dados que falha ou e cancelada desfaz o que fez na pasta de dados:
-  apaga os bancos auxiliares novos e devolve o nome dos arquivos guardados como `.anterior-`.
+  apaga os bancos auxiliares novos e devolve o nome dos arquivos guardados como `.anterior-` e do
+  `ssas.db` que nao era banco SQLite (`.corrompido-`); a mensagem de erro nao mostra caminhos (vao
+  para o log).
 - Importacao de planilha exportada do SAM: situacao com acentos ou com espacos diferentes antes
   do " - " e setor executor em minusculas passam a ser aceitos.
 - Abas do SAM: uma janela de fora do SAM aberta por uma aba e recusada nessa aba, mesmo com outra

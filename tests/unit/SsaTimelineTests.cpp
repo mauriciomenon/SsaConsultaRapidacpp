@@ -508,10 +508,11 @@ TEST_CASE("P123 a state without entry time and a terminal state come last in the
     REQUIRE(closed.size() == 3);
     CHECK(closed[1].when == "2026-10-20T10:00:00");
     CHECK(closed[1].whenFromReport);
-    // An open state without entry time also follows the one that entered earlier.
+    // Owner 2026-11-30, after the review: an open state without entry time still comes first in
+    // its instant, as up to 0.9.104 (the one with a "Desde" before the snapshot is current there).
     CHECK(codes({{"2026-10-19 09:00:00", "SPG", ""},
                  {"2026-10-20 11:24:00", "APG", ""},
-                 {"2026-10-20 11:24:00", "SEE", "20/10/2026 10:00:00"}}) == "SPG|SEE|APG|");
+                 {"2026-10-20 11:24:00", "SEE", "20/10/2026 10:00:00"}}) == "SPG|APG|SEE|");
     // Without any entry time a terminal state still closes the instant (alphabetical: SCA first).
     CHECK(codes({{"2026-10-19 09:00:00", "SPG", ""},
                  {"2026-10-20 11:24:00", "SCA", ""},
@@ -589,6 +590,24 @@ TEST_CASE("P1 a report entry time with a field out of range is not a time") {
     CHECK(start("2026-07-30 -1:00:00") == sheet);
     CHECK(start("2026-07-30 10:-5:00") == sheet);
     CHECK(start("2026-07-30 23:59:59") == std::pair{std::string{"2026-07-30T23:59:59"}, true});
+}
+
+// Review 2026-11-30: a report entry time with other separators is not a time either.
+TEST_CASE("P1 a report entry time with other separators is not a time") {
+    const auto start = [](const std::string& enteredAt) {
+        const auto bands =
+            situationsOf(ssa::domain::buildSsaTimeline({{"2026-07-27 09:00:00", "SPG", ""},
+                                                        {"2026-07-28 09:00:00", "SPG", ""},
+                                                        {"2026-08-03 09:30:00", "SEE", enteredAt}},
+                                                       {}));
+        REQUIRE(bands.size() == 2);
+        return bands[1].whenFromReport;
+    };
+
+    CHECK_FALSE(start("2026-07-30 12X34Y56"));
+    CHECK_FALSE(start("2026-07-30 12:34Y56"));
+    CHECK_FALSE(start("2026/07/30 12:34:56"));
+    CHECK(start("2026-07-30 12:34:56"));
 }
 
 // Agy audit 11c (owner 2026-11-30): a wait record whose start or end is not a readable time

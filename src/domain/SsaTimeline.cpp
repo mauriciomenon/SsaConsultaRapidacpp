@@ -232,13 +232,13 @@ namespace ssa::domain {
                 row.enteredAt =
                     entersByReport(row.situacao) ? timelineSortKey(row.enteredAt) : std::string{};
             }
-            // Owner 2026-11-30: a row without it counts at its own snapshot, after the states
-            // that entered earlier, and a terminal state (STE, SCA) after every open one.
+            // Owner 2026-11-30: a terminal state (STE, SCA) comes after every open one of its
+            // instant. Among open ones a row without "Desde" still comes first (as up to 0.9.104):
+            // a state whose "Desde" is earlier than the snapshot is still the current one there.
             const auto order = [](const SsaSituationObservation& row) {
                 return std::make_tuple(
                     std::cref(row.observedAt), SsaImportPolicy::isTerminalStatus(row.situacao),
-                    std::cref(row.enteredAt.empty() ? row.observedAt : row.enteredAt),
-                    std::cref(row.situacao), std::cref(row.recordEnd));
+                    std::cref(row.enteredAt), std::cref(row.situacao), std::cref(row.recordEnd));
             };
             std::ranges::sort(rows, {}, order);
             auto waits = unseenWaitRows(rows, events);
@@ -346,13 +346,16 @@ namespace ssa::domain {
 
     namespace {
 
-        // Seconds since the epoch of a "yyyy-MM-ddTHH:mm:ss" key; nullopt when not one (a sign,
-        // an hour over 23, a minute or second over 59, a day the month does not have).
+        // Seconds since the epoch of a "yyyy-MM-ddTHH:mm:ss" key; nullopt when not one (another
+        // separator, a sign, an hour over 23, a minute or second over 59, a day the month does
+        // not have).
         std::optional<long long> keySeconds(const std::string& key) {
             int values[6]{};
             const std::array<std::pair<std::size_t, std::size_t>, 6> parts{
                 {{0, 4}, {5, 2}, {8, 2}, {11, 2}, {14, 2}, {17, 2}}};
-            if (key.size() < 19) {
+            // The separators too: "2026-01-01 12X34Y56" is not a time (review 2026-11-30).
+            if (key.size() < 19 || key[4] != '-' || key[7] != '-' ||
+                (key[10] != 'T' && key[10] != ' ') || key[13] != ':' || key[16] != ':') {
                 return std::nullopt;
             }
             for (std::size_t index = 0; index < parts.size(); ++index) {

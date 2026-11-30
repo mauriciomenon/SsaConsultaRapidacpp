@@ -371,6 +371,10 @@ grava NULL. O valor original continua intocado em `import_db.source_values`.
   (Substituido 2026-11-30, 0.9.105: "vazio primeiro" passa a "vazio conta como o proprio
   `observed_at`", e situacao terminal (STE, SCA) vem depois de todas as abertas do instante; ver
   o item de 2026-11-30 abaixo.)
+  (Corrigido 2026-11-30, dono depois da revisao externa, antes do release: a situacao ABERTA sem
+  `entered_at` continua primeiro, como ate a 0.9.104 (a que tem "Desde" antes da observacao ainda
+  e a atual no instante); so a situacao terminal (STE, SCA) vai para depois de todas as abertas.
+  A ordem fica `observed_at`, terminal, `entered_at` (vazio primeiro), `situacao`.)
 - Atualizado 2026-11-29 (dono, P122): um registro de espera (desvio, parcial ou espera; situacao na
   lista de esperas acima) com `desde` e `ate_2` legiveis e nenhuma observacao da SSA dentro de
   [`desde`, `ate_2`] vira uma faixa propria marcada "pelo registro": comeca no `desde`, termina no
