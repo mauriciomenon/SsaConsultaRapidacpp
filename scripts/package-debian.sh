@@ -422,7 +422,8 @@ mkdir -p "${stage_standalone_root}/lib"
 cp "${install_prefix}/lib/ssa_consulta_rapida/bin/ssa_consulta_rapida" \
   "${stage_standalone_root}/${artifact_name}"
 cp -R "${install_prefix}/lib/ssa_consulta_rapida/lib/." "${stage_standalone_root}/lib/"
-for runtime_dir in plugins qml; do
+# libexec, resources and translations exist only with the SAM tabs (Qt WebEngine).
+for runtime_dir in plugins qml libexec resources translations; do
   if [[ -d "${install_prefix}/lib/ssa_consulta_rapida/${runtime_dir}" ]]; then
     cp -R "${install_prefix}/lib/ssa_consulta_rapida/${runtime_dir}" "${stage_standalone_root}/"
   fi
