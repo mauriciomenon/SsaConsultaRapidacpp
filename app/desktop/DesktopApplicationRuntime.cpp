@@ -26,20 +26,9 @@
 
 namespace ssa::app::desktop {
 
-    namespace {
-
-#ifdef SSA_SAM_PAGE
-        constexpr bool kSamPageAvailable = true;
-#else
-        constexpr bool kSamPageAvailable = false;
-#endif
-
-    } // namespace
-
     DesktopApplicationRuntime::DesktopApplicationRuntime(const QCommandLineParser& parser)
         : options_(ssa::platform::StartupOptions::fromParser(parser)),
-          paths_(options_.projectRoot, options_.configDir),
-          samPageLinks_(QUrl{options_.samBaseUrl}) {
+          paths_(options_.projectRoot, options_.configDir) {
         ssa::diagnostics::traceStartupEvent("runtime_start", "thread=gui");
         paths_.ensureConfigDirectory();
         // Installed first: a GUI build or app bundle has no console, so startup failures must
@@ -93,8 +82,6 @@ namespace ssa::app::desktop {
         engine.setInitialProperties(
             {{"mainViewModel", QVariant::fromValue(mainViewModel_.get())},
              {"smokeController", QVariant::fromValue(&smokeController_)},
-             {"samPageLinks", QVariant::fromValue(&samPageLinks_)},
-             {"samPageAvailable", kSamPageAvailable},
              {"buildCompiler", ssa::app::buildCompilerDescription()},
              {"buildInformation", ssa::app::buildInformation()},
              {"helpText", ssa::app::helpText()},

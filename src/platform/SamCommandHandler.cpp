@@ -2,12 +2,9 @@
 
 #include "platform/SamCommandHandler.h"
 
-#include "domain/AsciiText.h"
+#include "domain/SsaTypes.h"
 
 #include <QDesktopServices>
-
-#include <algorithm>
-#include <string_view>
 
 #include "platform/SamUrlBuilder.h"
 
@@ -19,8 +16,12 @@ namespace ssa::platform {
             return !url.isEmpty() && url.isValid() && !url.scheme().isEmpty();
         }
 
-        bool isValidSsaNumber(const std::string_view value) {
-            return !value.empty() && std::ranges::all_of(value, domain::ascii::isDigit);
+        // Only an http or https page with a host and no user name in the address: a page link
+        // cannot start another program or hide its real host through this hand-off.
+        bool isBrowserPage(const QUrl& url) {
+            const QString scheme = url.scheme();
+            return url.isValid() && !url.host().isEmpty() && url.userInfo().isEmpty() &&
+                   (scheme == QStringLiteral("https") || scheme == QStringLiteral("http"));
         }
 
     } // namespace
@@ -41,7 +42,7 @@ namespace ssa::platform {
         if (!hasConfiguredSamUrl(samBaseUrl_)) {
             return {ports::ExternalCommandStatus::Rejected, "SAM URL is not configured"};
         }
-        if (!isValidSsaNumber(ssaNumber)) {
+        if (!domain::isValidSsaNumber(ssaNumber)) {
             return {ports::ExternalCommandStatus::Rejected, "ssa_number must be numeric"};
         }
         const auto url = SamUrlBuilder::publicSsaUrl(samBaseUrl_, ssaNumber);
@@ -49,6 +50,18 @@ namespace ssa::platform {
             return {ports::ExternalCommandStatus::Failed, "failed to open SAM SSA"};
         }
         return {ports::ExternalCommandStatus::Succeeded, "SAM SSA opened"};
+    }
+
+    ports::ExternalCommandResult SamCommandHandler::openWebPage(const std::string& url) {
+        const QUrl page{QString::fromStdString(url), QUrl::StrictMode};
+        if (!isBrowserPage(page)) {
+            return {ports::ExternalCommandStatus::Rejected,
+                    "only an http or https page with a host opens in the browser"};
+        }
+        if (!QDesktopServices::openUrl(page)) {
+            return {ports::ExternalCommandStatus::Failed, "failed to open the page in the browser"};
+        }
+        return {ports::ExternalCommandStatus::Succeeded, "page opened in the browser"};
     }
 
 } // namespace ssa::platform

@@ -90,6 +90,13 @@ namespace ssa::presentation {
         executeCommand({ports::ExternalCommandKind::OpenInstallationGuide});
     }
 
+    void CommandViewModel::openWebPage(const QUrl& url) {
+        ports::ExternalCommand command;
+        command.kind = ports::ExternalCommandKind::OpenWebPage;
+        command.parameters.emplace("url", url.toString(QUrl::FullyEncoded).toStdString());
+        executeCommand(command);
+    }
+
     void CommandViewModel::applyResult(const ports::ExternalCommandResult& result) try {
         if (running_) {
             running_ = false;

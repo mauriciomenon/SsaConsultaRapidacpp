@@ -193,8 +193,12 @@ function Get-QtSelectionForPrefix {
     # Owner decision 2026-11-11: automatic discovery stays on the accepted families; an explicit Qt may
     # be a newer Qt 6 minor (never older than QT_VERSION), with a warning, so a minor change is a choice.
     $rank = Get-QtVersionRank $version
+    # Owner decision 2026-11-29: an explicit patch of QT_VERSION_FAMILY below QT_VERSION (6.12.0) is
+    # accepted too, with the same warning: Qt WebEngine (the SAM tabs, P126) exists for 6.12.0 and
+    # not yet for 6.12.1. Automatic discovery still skips it.
     $explicitAccepted = $Source -eq "explicit" -and $version -and $version.Major -eq 6 -and
-        $version -ge [version]$DetectConfig.QT_VERSION
+        ($version -ge [version]$DetectConfig.QT_VERSION -or
+            (Test-QtFamily $version $DetectConfig.QT_VERSION_FAMILY))
     if ($rank -eq 0 -and -not $explicitAccepted) {
         $detectedVersion = if ($version) { $version.ToString() } else { "unknown" }
         throw "$(Get-QtRequirementText) is required; detected $detectedVersion at $normalized"

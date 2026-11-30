@@ -16,6 +16,8 @@ namespace ssa::ports {
         OpenProcessedFolder,
         OpenRedundantFolder,
         OpenInstallationGuide,
+        // A page of the SAM tabs handed to the system browser (parameter "url", http or https).
+        OpenWebPage,
     };
 
     enum class ExternalCommandStatus {

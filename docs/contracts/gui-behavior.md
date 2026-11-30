@@ -165,6 +165,43 @@
 - First show: maximized on a monitor other than the main window's, or the right
   half of the only monitor below a 40 px title bar allowance.
 
+### SAM em abas da janela principal (P126, 2026-11-29, substitui a janela acima)
+
+Owner 2026-11-29: tabs instead of new windows, inside the main window; Qt
+WebEngine instead of Qt WebView. The window rules above describe the first
+slice and no longer apply.
+
+- Only builds with Qt WebEngine (Windows MSVC; today Qt 6.12.0, chosen with
+  `-QtDir`, because WebEngine is not yet published for 6.12.1) show the two
+  "no programa" SAM items. An MSVC build without WebEngine says so in a CMake
+  warning. QML reaches the SAM rules only through `SamPageViewModel`
+  (presentation) over `ISamSitePort` and `ISamSavedFilesPort`; the browser
+  hand-off is the `OpenWebPage` external command.
+- Each item opens a new SAM tab. Browser-style tabs (owner 2026-11-29: real
+  tabs, not buttons) appear above the search only while a SAM tab is open:
+  "Consulta" first and never closed, then one tab per SAM page with its title
+  and a close mark inside; the active SAM tab joins its page. With a SAM tab in
+  front the search, pager and table are hidden and the status line stays. Each
+  SAM page has one slim bar: back, forward, reload, the address (or what was
+  refused or saved) and "Abrir no navegador". The tabs do not follow the table
+  selection.
+- A link or form that opens a new window (`target=_blank`, `window.open`) opens
+  a new SAM tab, POST data included; `window.close()` closes its tab.
+- Only the SAM origin loads in a tab: the scheme, host and port of `--sam-url`
+  and no user name in the address (owner decision A); `about:blank` too. Any
+  other main-frame navigation, redirects included, is refused before it loads
+  and named in the bar; "Abrir no navegador" hands it (or the current page) to
+  the system browser, http or https with a host only, and a refusal shows in
+  the bar.
+- One web profile on disk (`storageName` "sam") keeps the SAM cookies; the app
+  stores no password and does not offer to save one. A second window of the
+  program cannot use the same profile and says so in the tab.
+- Downloads and attachments go to the downloads folder; printing (`window.print`)
+  saves a PDF there named after the page title and the time. Each saved file is
+  appended to `sam_saved_files.jsonl` in the configuration folder (time, kind,
+  SAM address, path): the list the SAM report automation reads later.
+- A certificate error is refused and named in the bar.
+
 ## Importacao de derivadas
 
 - Orphan cleanup and source import are separate commands and report separate

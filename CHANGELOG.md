@@ -6,6 +6,13 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Adicionado
 
+- Menu SAM (so Windows MSVC): o SAM abre em abas dentro da janela principal, no lugar da janela
+  separada da linha abaixo. Cada item "no programa" abre uma aba; link ou formulario que abre nova
+  janela vira aba nova, e "Consulta" volta para a pesquisa. Download, anexo e imprimir (PDF) vao
+  para a pasta Downloads, e cada arquivo salvo entra na lista `sam_saved_files.jsonl` da pasta de
+  configuracao. Dentro do app so abre o endereco do SAM (https, mesmo servidor e porta); o resto vai
+  para "Abrir no navegador". O app nao guarda senha: so os cookies do SAM. Usa o Qt WebEngine, que
+  ainda so existe para o Qt 6.12.0: o build Windows usa 6.12.0 escolhido com `-QtDir`.
 - Menu SAM (so Windows MSVC, primeira versao para teste): "Abrir SAM no programa" e "Abrir SSA
   selecionada no programa" abrem o SAM numa janela do proprio app, com Voltar, Recarregar e Abrir no
   navegador (para imprimir ou baixar). A janela fica so no servidor do SAM, nao segue a tabela e
@@ -36,6 +43,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Alterado
 
+- Qt (2026-11-29, dono): Qt 6.12.0 escolhido explicitamente (`-QtDir`) passa a ser aceito, com
+  aviso, porque o Qt WebEngine das abas do SAM ainda nao saiu para o 6.12.1. A busca automatica
+  continua pulando o 6.12.0.
 - Qt: a compilacao prefere Qt 6.12.x a partir de 6.12.1 (LTS) e, sem ele, usa o maior Qt
   6.11.x instalado; Qt 6.12.0 nao e aceito. O CI e o release passam a instalar Qt 6.12.1. Um
   Qt mais novo escolhido explicitamente continua aceito com aviso.

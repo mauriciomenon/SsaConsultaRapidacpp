@@ -49,16 +49,19 @@ find_package(
 if(SSA_BUILD_TESTS)
   find_package(Qt6 6.6 REQUIRED COMPONENTS QuickTest Test)
 endif()
-# P126: the SAM page inside the app uses Qt WebView, for now only on Windows MSVC (WebView2
-# backend). Builds without it keep opening the SAM in the browser only.
+# P126: the SAM tabs of the main window use Qt WebEngine, for now only on Windows MSVC. Builds
+# without it keep opening the SAM in the browser only; an MSVC build without it says so loudly,
+# because a Qt kit with no WebEngine (e.g. 6.12.1 in 2026-11) would drop the SAM tabs unnoticed.
 set(SSA_SAM_PAGE OFF)
 if(MSVC)
-  find_package(Qt6 6.6 QUIET OPTIONAL_COMPONENTS WebView)
-  if(TARGET Qt6::WebView)
+  find_package(Qt6 6.6 QUIET OPTIONAL_COMPONENTS WebEngineQuick)
+  if(TARGET Qt6::WebEngineQuick)
     set(SSA_SAM_PAGE ON)
+  else()
+    message(WARNING "Qt WebEngine not found in this Qt kit: the build has no SAM tabs")
   endif()
 endif()
-message(STATUS "SAM page inside the app (Qt WebView): ${SSA_SAM_PAGE}")
+message(STATUS "SAM tabs inside the app (Qt WebEngine): ${SSA_SAM_PAGE}")
 # macOS links Homebrew SQLite, which macdeployqt copies into the .app: the OS
 # library (3.54.0) fails BEGIN IMMEDIATE beside read-only connections.
 if(APPLE)
@@ -259,6 +262,7 @@ add_library(
   src/infra/sqlite/SqliteSearchIndex.cpp
   src/infra/preferences/JsonUserPreferencesStore.cpp
   src/infra/preferences/JsonFilterPresetStore.cpp
+  src/infra/preferences/JsonLinesSamSavedFilesStore.cpp
   src/infra/preferences/FilterPreferencesJsonCodec.cpp
   src/infra/preferences/FilterPresetJsonCodec.cpp
   src/infra/preferences/UserPreferencesJsonCodec.cpp)
@@ -320,7 +324,7 @@ add_library(
   src/platform/ScrapReportSamRefreshPort.cpp
   src/platform/SystemThemeResolver.cpp
   src/platform/SamCommandHandler.cpp
-  src/platform/SamPageLinks.cpp
+  src/platform/SamSite.cpp
   src/platform/SamUrlBuilder.cpp
   src/platform/SupervisedProcessRunner.cpp
   src/platform/StartupOptions.cpp)
@@ -387,6 +391,7 @@ add_library(
   src/presentation/DerivadasGraphModel.cpp
   src/presentation/StatusViewModel.cpp
   src/presentation/CommandViewModel.cpp
+  src/presentation/SamPageViewModel.cpp
   src/presentation/MainColumnFlowCoordinator.cpp
   src/presentation/MainPreferenceFlowCoordinator.cpp
   src/presentation/MainRequestFlowCoordinator.cpp
@@ -436,11 +441,11 @@ target_include_directories(ssa_consulta_rapida PRIVATE app/desktop)
 set_source_files_properties(app/desktop/qml/Theme.qml
                             PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
-# Main.qml loads SamWindow.qml by file name, so builds without Qt WebView leave both out.
+# Main.qml loads SamArea.qml by file name, so builds without Qt WebEngine leave both out.
 set(SSA_SAM_PAGE_QML_FILES)
 if(SSA_SAM_PAGE)
-  set(SSA_SAM_PAGE_QML_FILES app/desktop/qml/components/SamPage.qml
-                             app/desktop/qml/components/SamWindow.qml)
+  set(SSA_SAM_PAGE_QML_FILES app/desktop/qml/components/SamArea.qml
+                             app/desktop/qml/components/SamPage.qml)
 endif()
 
 qt_add_qml_module(
@@ -477,6 +482,7 @@ qt_add_qml_module(
   app/desktop/qml/components/AdvancedCardChoiceList.qml
   app/desktop/qml/components/PageSizeSpinBox.qml
   app/desktop/qml/components/SamRefreshSettings.qml
+  app/desktop/qml/components/SamTabBar.qml
   app/desktop/qml/components/AdvancedMacroFilterCard.qml
   app/desktop/qml/components/AdvancedReprogrammingFilterCard.qml
   app/desktop/qml/components/AdvancedDerivationFilterCard.qml
@@ -530,7 +536,7 @@ target_link_libraries(
   ssa_consulta_rapida PRIVATE ssa_presentation ssa_infra ssa_platform ssa_build_info
                               Qt6::Concurrent Qt6::Quick Qt6::QuickControls2)
 if(SSA_SAM_PAGE)
-  target_link_libraries(ssa_consulta_rapida PRIVATE Qt6::WebView)
+  target_link_libraries(ssa_consulta_rapida PRIVATE Qt6::WebEngineQuick)
   target_compile_definitions(ssa_consulta_rapida PRIVATE SSA_SAM_PAGE)
 endif()
 if(APPLE)
@@ -1094,6 +1100,30 @@ if(SSA_BUILD_TESTS)
   add_test(NAME ssa_qt_current_week_tests COMMAND ssa_qt_current_week_tests)
   set_tests_properties(ssa_qt_current_week_tests
                        PROPERTIES LABELS "presentation" TIMEOUT 10)
+
+  add_executable(ssa_qt_sam_page_tests tests/smoke/SamPageViewModelTest.cpp)
+  target_link_libraries(ssa_qt_sam_page_tests PRIVATE ssa_presentation Qt6::Test)
+  add_test(NAME ssa_qt_sam_page_tests COMMAND ssa_qt_sam_page_tests)
+  set_tests_properties(ssa_qt_sam_page_tests PROPERTIES LABELS "presentation"
+                                                        TIMEOUT 10)
+
+  # P126: the SAM tabs offscreen, on local pages, with Qt WebEngine (builds that have it).
+  if(SSA_SAM_PAGE)
+    add_executable(ssa_qml_sam_tabs_tests tests/qml/sam/SamTabsQuickTest.cpp)
+    target_compile_definitions(
+      ssa_qml_sam_tabs_tests
+      PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/qml/sam"
+              SSA_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/app/desktop/qml"
+              SSA_QML_COMPONENTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/app/desktop/qml/components")
+    target_link_libraries(
+      ssa_qml_sam_tabs_tests PRIVATE Qt6::QuickTest Qt6::Qml Qt6::Quick Qt6::QuickControls2
+                                     Qt6::WebEngineQuick)
+    add_test(NAME ssa_qml_sam_tabs_tests COMMAND ssa_qml_sam_tabs_tests)
+    set_tests_properties(
+      ssa_qml_sam_tabs_tests
+      PROPERTIES LABELS "qml;sam" TIMEOUT 180 RUN_SERIAL TRUE ENVIRONMENT
+                 "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Fusion")
+  endif()
 
   add_executable(ssa_qt_preference_lifecycle_tests
                  tests/smoke/PreferenceLifecycleTest.cpp)

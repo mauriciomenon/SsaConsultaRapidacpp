@@ -27,6 +27,8 @@ the UI and CLI must be able to show it.
 - `OpenProcessedFolder`: open the configured processed-files folder.
 - `OpenRedundantFolder`: open the configured redundant-files folder.
 - `OpenInstallationGuide`: open the configured installation documentation.
+- `OpenWebPage` (P126): hand a page of the SAM tabs to the system browser; requires `url`, an
+  `http` or `https` address with a host and no user name, otherwise `Rejected`.
 
 ## Specialized Port Families
 

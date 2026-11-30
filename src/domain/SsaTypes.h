@@ -2,6 +2,7 @@
 // and page request/result, plus the page-size and ISO year-week validation helpers.
 #pragma once
 
+#include "domain/AsciiText.h"
 #include "domain/ColumnCatalog.h"
 
 #include <algorithm>
@@ -78,6 +79,11 @@ namespace ssa::domain {
     [[nodiscard]] inline bool isValidIsoYearWeek(const int year, const int week) {
         const auto lastWeek = lastIsoWeekOfYear(year);
         return lastWeek.has_value() && week >= kFirstIsoWeek && week <= *lastWeek;
+    }
+
+    // An SSA number (the SAM SerialNumber) is one or more ASCII digits.
+    [[nodiscard]] inline bool isValidSsaNumber(const std::string_view value) {
+        return !value.empty() && std::ranges::all_of(value, ascii::isDigit);
     }
 
     [[nodiscard]] inline std::optional<int> parseDecimalDigits(const std::string_view value) {

@@ -8,6 +8,17 @@ Atualizado 2026-11-25 (decisao do dono de 2026-11-24): a deteccao prefere Qt 6.1
 de 6.12.1 (LTS) e, sem ele, usa o maior Qt 6.11.x instalado (`tools/qt-detect.conf`:
 `QT_VERSION`, `QT_VERSION_FAMILY`, `QT_FALLBACK_FAMILY`). Qt 6.12.0 nao e aceito.
 
+Atualizado 2026-11-29 (decisao do dono): Qt 6.12.0 escolhido explicitamente e aceito com aviso,
+porque o Qt WebEngine (abas do SAM, P126) so existe para 6.12.0. Com ele: Maintenance Tool,
+`extensions.qtwebengine.6120.61400.win64_msvc2022_64` mais `qt.qt6.6120.addons.qtpositioning` e
+`qt.qt6.6120.addons.qtwebchannel` (o instalador falha no registro do Qt Creator quando falta
+`C:\Qt\Tools\sdktool\bin\sdktool.exe`: `--auto-answer installationErrorWithCancel=Ignore`).
+Build: `build-windows.ps1 -Toolchain msvc -QtDir C:\Qt\6.12.0\msvc2022_64` em TODO build:
+`-Toolchain` sem `-QtDir` configura de novo e a busca automatica volta para o 6.12.1
+(`scripts/build-windows.ps1:331-334`, medido 2026-11-29), e o build sai sem as abas do SAM, so
+com um aviso do CMake. O pacote precisa sair do mesmo Qt: conferir `Qt6WebEngineCore.dll` e
+`QtWebEngineProcess.exe` no pacote antes de uma tag.
+
 ## Dependencias obrigatorias para desenvolvimento
 
 1. Visual Studio 2026 ou Build Tools com `Desktop development with C++`, MSVC

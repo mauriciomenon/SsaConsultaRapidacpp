@@ -17,11 +17,10 @@ ApplicationWindow {
     property string buildInformation: ""
     property string helpText: ""
     property url logFileUrl
-    // P126: the SAM page inside the app, only in builds with Qt WebView.
-    property var samPageLinks: null
-    property bool samPageAvailable: false
-    readonly property var samWindow: samWindowLoader.item
     property var vm: mainViewModel
+    // P126: the SAM tabs, only in builds with Qt WebEngine; loaded on the first SAM tab.
+    readonly property var samArea: samAreaLoader.item
+    readonly property bool samShown: root.samArea !== null && root.samArea.currentIndex >= 0
     readonly property var tabs: root.vm.tabs
     readonly property var activeBrowse: root.tabs.activeBrowse
     readonly property bool liveActive: !root.tabs.frozenActive
@@ -169,7 +168,7 @@ ApplicationWindow {
             enabled: root.liveActive
 
             Component.onCompleted: {
-                if (root.samPageAvailable)
+                if (root.vm.actions.samPage.available)
                     return;
                 samMenu.removeItem(openSsaSamPageMenuItem);
                 samMenu.removeItem(openSamPageMenuItem);
@@ -188,14 +187,14 @@ ApplicationWindow {
                 id: openSamPageMenuItem
                 objectName: "openSamPageMenuItem"
                 text: "Abrir SAM no programa"
-                onTriggered: root.openSamPage(root.samPageLinks.homeUrl)
+                onTriggered: root.openSamPage(root.vm.actions.samPage.homeUrl)
             }
             MenuItem {
                 id: openSsaSamPageMenuItem
                 objectName: "openSsaSamPageMenuItem"
                 text: "Abrir SSA selecionada no programa"
                 enabled: root.activeBrowse.details.selectedSsaNumber.length > 0
-                onTriggered: root.openSamPage(root.samPageLinks.ssaUrl(root.activeBrowse.details.selectedSsaNumber))
+                onTriggered: root.openSamPage(root.vm.actions.samPage.ssaUrl(root.activeBrowse.details.selectedSsaNumber))
             }
             MenuSeparator {}
             MenuItem {
@@ -413,15 +412,26 @@ ApplicationWindow {
         anchors.margins: 8
         spacing: Theme.gap
 
+        // Made with the first SAM tab: the bar needs the SAM area.
+        Loader {
+            Layout.fillWidth: true
+            active: root.samArea !== null
+            visible: active && root.samArea.count > 0
+            sourceComponent: SamTabBar {
+                area: root.samArea
+            }
+        }
+
         FrozenSearchTabBar {
             Layout.fillWidth: true
-            visible: root.tabs.entries.length > 1
+            visible: !root.samShown && root.tabs.entries.length > 1
             tabs: root.tabs
             onSwitching: columnSelectorPopup.close()
         }
 
         SearchAndPager {
             Layout.fillWidth: true
+            visible: !root.samShown
             viewModel: root.activeBrowse
             preferenceFlow: root.vm.preferenceFlow
             density: root.vm.ui.density
@@ -445,6 +455,7 @@ ApplicationWindow {
             objectName: "mainContentSplitView"
             Layout.fillWidth: true
             Layout.fillHeight: true
+            visible: !root.samShown
             orientation: Qt.Vertical
             handle: Rectangle {
                 implicitWidth: 7
@@ -529,6 +540,17 @@ ApplicationWindow {
                     onApplyRequested: root.activeBrowse.apply()
                 }
             }
+        }
+
+        // Loaded by file name: builds without Qt WebEngine have no SamArea.qml.
+        Loader {
+            id: samAreaLoader
+            objectName: "samAreaLoader"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            // No gap under the tabs: the active SAM tab joins its page.
+            Layout.topMargin: -Theme.gap
+            visible: root.samShown
         }
 
         StatusPill {
@@ -672,12 +694,6 @@ ApplicationWindow {
         }
     }
 
-    // Loaded by file name: SamWindow.qml is only in builds with Qt WebView (P126).
-    Loader {
-        id: samWindowLoader
-        objectName: "samWindowLoader"
-    }
-
     ColumnSelectorPopup {
         id: columnSelectorPopup
         objectName: "columnSelectorPopup"
@@ -746,15 +762,22 @@ ApplicationWindow {
     }
 
     function openSamPage(url) {
-        if (!root.samPageAvailable || root.samPageLinks === null)
+        if (!root.vm.actions.samPage.available)
             return;
-        if (samWindowLoader.item === null)
-            samWindowLoader.setSource(Qt.resolvedUrl("components/SamWindow.qml"), {
-                links: root.samPageLinks,
-                hostWindow: root
+        if (url.toString().length === 0) {
+            console.warn("SAM tab not opened: the selected SSA has no valid number");
+            return;
+        }
+        if (samAreaLoader.item === null)
+            samAreaLoader.setSource(Qt.resolvedUrl("components/SamArea.qml"), {
+                viewModel: root.vm.actions.samPage,
+                commands: root.vm.actions.commands
             });
-        if (root.samWindow !== null)
-            root.samWindow.openPage(url);
+        if (root.samArea === null) {
+            console.error("SAM tabs did not load:", samAreaLoader.status === Loader.Error ? "QML error, see the lines above" : "unknown");
+            return;
+        }
+        root.samArea.openTab(url, null);
     }
 
     function openAnalyticsWindow() {
