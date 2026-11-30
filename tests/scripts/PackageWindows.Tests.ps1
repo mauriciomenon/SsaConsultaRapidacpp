@@ -66,6 +66,50 @@ placeholder
         }
     }
 
+    It "stops a -Release run before building unless HEAD is exactly the version tag" {
+        # Owner 2026-11-30: the 0.9.105 package was built off the tag and left releases\ empty.
+        $testRoot = (Get-PSDrive -Name TestDrive).Root
+        $repoRoot = Join-Path $testRoot "release-repo"
+        $nsisDir = Join-Path $testRoot "release-nsis"
+        $buildMarker = Join-Path $testRoot "release-build-ran.txt"
+        $packageScript = Join-Path (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path "scripts/package-windows.ps1"
+        $originalNsisHome = $env:NSIS_HOME
+        New-Item -ItemType Directory -Path (Join-Path $repoRoot "scripts"), $nsisDir -Force | Out-Null
+        Copy-Item -LiteralPath $env:ComSpec -Destination (Join-Path $nsisDir "makensis.exe")
+        $env:NSIS_HOME = $nsisDir
+        # The fake build leaves a marker and fails, so a run that passes the check stops there.
+        Set-Content -LiteralPath (Join-Path $repoRoot "scripts/build-windows.ps1") -Encoding ASCII -Value @"
+Set-Content -LiteralPath '$buildMarker' -Value ran
+`$global:LASTEXITCODE = 23
+"@
+        Set-Content -LiteralPath (Join-Path $repoRoot "CMakeLists.txt") -Value "placeholder" -Encoding ASCII
+        Set-Content -LiteralPath (Join-Path $repoRoot ".gitignore") -Value "build/" -Encoding ASCII
+        # Plumbing commit: no user hooks run, so the result does not depend on the machine.
+        & git -C $repoRoot init -q
+        & git -C $repoRoot add -A
+        $tree = & git -C $repoRoot write-tree
+        $commit = & git -C $repoRoot -c user.name=test -c user.email=test@example.invalid commit-tree $tree -m fixture
+        & git -C $repoRoot update-ref HEAD $commit
+        $run = { & $packageScript -ProjectRoot $repoRoot -Arch amd64 -DistDir (Join-Path $testRoot "release-dist") -Version "1.2.3" -SkipTests -Release }
+
+        try {
+            $run | Should -Throw -ExpectedMessage "-Release needs a clean working tree with HEAD at tag v1.2.3"
+            (Test-Path -LiteralPath $buildMarker) | Should -BeFalse
+
+            & git -C $repoRoot tag v1.2.3
+            $run | Should -Throw -ExpectedMessage "*exit code 23*"
+            (Test-Path -LiteralPath $buildMarker) | Should -BeTrue
+        }
+        finally {
+            if ($null -eq $originalNsisHome) {
+                Remove-Item Env:NSIS_HOME -ErrorAction SilentlyContinue
+            }
+            else {
+                $env:NSIS_HOME = $originalNsisHome
+            }
+        }
+    }
+
     It "packages matching MSVC and LLVM runtimes from their authoritative toolsets" {
         $testRoot = (Get-PSDrive -Name TestDrive).Root
         $repoRoot = Join-Path $testRoot "repo"

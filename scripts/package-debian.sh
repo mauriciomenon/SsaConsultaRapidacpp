@@ -9,7 +9,7 @@ export TEMP=/tmp
 show_help() {
   cat <<'EOF'
 Usage:
-  ./scripts/package-debian.sh [--preset <preset>] [--arch <arch>] [--dist-dir <dir>] [--project-root <dir>] [--version <version>] [--skip-tests]
+  ./scripts/package-debian.sh [--preset <preset>] [--arch <arch>] [--dist-dir <dir>] [--project-root <dir>] [--version <version>] [--skip-tests] [--release]
 
 Build and package a Debian (.deb) release artifact.
 
@@ -25,6 +25,8 @@ Parameters:
   --project-root <dir>
   --version <version>
   --skip-tests
+  --release      stop before building unless the working tree is clean and HEAD is tag
+                 v<version>, so a release package always gets its releases/ folder
 
 Generated files:
   - final/<repo>-<version>-<commit>-debian-<arch>-gcc (single self-extracting executable)
@@ -74,6 +76,7 @@ repo_root="$(package_repo_root_from_script "${BASH_SOURCE[0]}")"
 preset="release"
 version=""
 run_tests="true"
+release="false"
 arch="$(package_linux_arch)"
 dist_root=""
 
@@ -108,6 +111,10 @@ while [[ $# -gt 0 ]]; do
       run_tests="false"
       shift
       ;;
+    --release)
+      release="true"
+      shift
+      ;;
     --help|-h)
       show_help
       exit 0
@@ -138,6 +145,11 @@ if [[ -z "${version}" ]]; then
 fi
 if [[ -z "${version}" ]]; then
   echo "Could not read project version from ${repo_root}/CMakeLists.txt. Use --version to force a value." >&2
+  exit 1
+fi
+# Owner 2026-11-30: a release package built before HEAD was exactly the tag gets no releases/.
+if [[ "${release}" == "true" ]] && ! package_is_exact_release_tag "${repo_root}" "${version}"; then
+  echo "--release needs a clean working tree with HEAD at tag v${version}" >&2
   exit 1
 fi
 
