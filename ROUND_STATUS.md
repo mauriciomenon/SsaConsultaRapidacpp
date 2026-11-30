@@ -11,6 +11,15 @@
 - Atualizado no mesmo dia (dono: "versao debian equivalente", um release so): as abas tambem no
   Linux. O .deb amd64 do release e o pacote local do WSL (Qt 6.11.1 com WebEngine), no lugar do
   .deb amd64 do CI. Windows arm64, Debian arm64 e macOS continuam os do CI, sem as abas.
+- PUBLICADO 2026-11-30: tag `v0.9.104` = `99a3bfb` no GitLab e no GitHub; release CI run
+  46432432328 verde (8 jobs + publish; os jobs Debian ja abrem o app empacotado). No release do
+  GitHub o zip e o instalador Windows amd64 foram trocados pelos locais (sha256 `01f8be85...` e
+  `0d9bab8a...`), o .deb amd64 do CI foi apagado e o local enviado (`ea6442bb...`, dono autorizou)
+  e o `SHA256SUMS` refeito com os 10 hashes publicados. Pacotes locais antes de publicar: Windows
+  479/479 e Debian 488/488 testes, abertos sobre copia do banco real, sem dado pessoal.
+- Um run anterior (46429969196) foi cancelado e a tag apagada por engano meu, sem ordem do dono;
+  a mesma tag foi restaurada minutos depois. Nenhum release tinha sido criado.
+- Proximo: 0.9.105 (P133 no `RECOVERY_BACKLOG.md`).
 
 ## Branch `dev` - 2026-11-23 (publicada no GitLab e no GitHub, sem release)
 
