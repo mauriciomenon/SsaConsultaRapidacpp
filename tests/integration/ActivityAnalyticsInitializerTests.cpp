@@ -352,3 +352,65 @@ TEST_CASE("import capture over a version 1 history restarts it and keeps the war
                         "WHERE observed_iso_week<>202606") == 0);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
+
+TEST_CASE("activity analytics initializer scans the points again only after they change") {
+    // Owner 2026-11-30 (startup time): the two point scans took 0.5 s at every start of the real
+    // database. A start that scanned a valid history stores what it scanned; a change in the
+    // points (here an added row) must bring both scans back.
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = createFixture(directory, "ssas.db");
+    const auto start = [&path] {
+        return ssa::infra::sqlite::SqliteActivityAnalyticsInitializer::initialize(path, 202605,
+                                                                                  "2026-02-01");
+    };
+    const auto failureOf = [&start] {
+        try {
+            static_cast<void>(start());
+        } catch (const ssa::ports::OperationError& error) {
+            return error.diagnostic();
+        }
+        return std::string{"no failure"};
+    };
+    REQUIRE(start().changed);
+    sqlite3* db = openReadWrite(path);
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM analytics.sqlite_master "
+                        "WHERE name='activity_analytics_check'") == 0);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+    CHECK_FALSE(start().changed);
+    db = openReadWrite(path);
+    CHECK(scalarText(db, "SELECT signature FROM activity_analytics_check WHERE dataset='SSA'") ==
+          scalarText(db, "SELECT active_source_revision FROM activity_analytics_meta") + "|" +
+              std::to_string(scalarInt(db, "SELECT COUNT(*) FROM activity_analytics_point")) + "|" +
+              std::to_string(scalarInt(db, "SELECT MAX(id) FROM activity_analytics_point")));
+    const std::string copyFirstPoint =
+        "INSERT INTO activity_analytics_point(dataset, observed_iso_week, metric, division, "
+        "sector, person_role, person, registration_iso_week, deadline_source_state, "
+        "deadline_offset_days, count) SELECT dataset, observed_iso_week, metric, ";
+
+    SECTION("a duplicate point") {
+        execute(db, copyFirstPoint + "division, sector, person_role, person, "
+                                     "registration_iso_week, deadline_source_state, "
+                                     "deadline_offset_days, count FROM activity_analytics_point "
+                                     "ORDER BY id LIMIT 1");
+        REQUIRE(sqlite3_close(db) == SQLITE_OK);
+        CHECK(failureOf() == "activity analytics point groups contain duplicates");
+    }
+
+    SECTION("a point without division") {
+        execute(db, copyFirstPoint + "'', sector, person_role, person, registration_iso_week, "
+                                     "deadline_source_state, deadline_offset_days, count FROM "
+                                     "activity_analytics_point ORDER BY id LIMIT 1");
+        REQUIRE(sqlite3_close(db) == SQLITE_OK);
+        CHECK(failureOf() == "activity analytics point content violates the projection contract");
+    }
+
+    SECTION("a database reset drops the stored scan") {
+        execute(db,
+                std::string{
+                    ssa::infra::sqlite::SqliteActivityAnalyticsProjection::kDropSidecarTablesSql});
+        CHECK(scalarInt(db, "SELECT COUNT(*) FROM analytics.sqlite_master "
+                            "WHERE name LIKE 'activity_analytics_%'") == 0);
+        REQUIRE(sqlite3_close(db) == SQLITE_OK);
+    }
+}
