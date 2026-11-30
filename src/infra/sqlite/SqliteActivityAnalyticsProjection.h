@@ -57,6 +57,7 @@ namespace ssa::infra::sqlite {
 
         // Drops every sidecar table (database reset).
         static constexpr std::string_view kDropSidecarTablesSql =
+            "DROP TABLE IF EXISTS analytics.activity_analytics_check; "
             "DROP TABLE IF EXISTS analytics.activity_analytics_point; "
             "DROP TABLE IF EXISTS analytics.activity_analytics_snapshot; "
             "DROP TABLE IF EXISTS analytics.activity_analytics_meta";

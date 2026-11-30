@@ -8,6 +8,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 - Releases: o Windows amd64 e o Debian amd64 publicados sao os pacotes locais, com as abas do
   SAM. macOS e arm64 entram depois, por um run manual do CI; a tag nao recompila mais tudo.
+- Abertura mais rapida: o historico das analises (161 mil pontos no banco real, crescendo toda
+  semana) so e conferido por inteiro quando muda; na copia do banco real, a primeira consulta
+  ficou pronta em 474 ms em vez de 917 ms.
 
 ## 0.9.105 - 2026-11-30 (tag `v0.9.105`; notas em `docs/release-notes-v0.9.105.md`)
 

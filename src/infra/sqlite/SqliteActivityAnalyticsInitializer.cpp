@@ -25,16 +25,23 @@ namespace ssa::infra::sqlite {
 
         enum class BaselineState { Fresh, Ready, RepairCurrent };
 
-        BaselineState classifyBaseline(sqlite3* db, const int observedIsoYearWeek,
-                                       const std::atomic_bool* busyCancellationObserved) {
+        struct Baseline final {
+            BaselineState state;
+            // Set when the points were scanned in full and the history is Ready: stored, it lets
+            // the next start skip that scan while the points stay the same.
+            std::string checkedPoints;
+        };
+
+        Baseline classifyBaseline(sqlite3* db, const int observedIsoYearWeek,
+                                  const std::atomic_bool* busyCancellationObserved) {
             SqliteStatement tables(
                 db,
                 "SELECT SUM(name='activity_analytics_meta'), "
                 "SUM(name='activity_analytics_snapshot'), "
-                "SUM(name='activity_analytics_point') FROM analytics.sqlite_master WHERE "
-                "type='table' "
+                "SUM(name='activity_analytics_point'), SUM(name='activity_analytics_check') "
+                "FROM analytics.sqlite_master WHERE type='table' "
                 "AND name IN ('activity_analytics_meta', 'activity_analytics_snapshot', "
-                "'activity_analytics_point')",
+                "'activity_analytics_point', 'activity_analytics_check')",
                 busyCancellationObserved);
             if (!tables.step()) {
                 throw ports::OperationError("Falha ao inicializar analises",
@@ -43,10 +50,11 @@ namespace ssa::infra::sqlite {
             const bool hasMeta = tables.columnInt64(0) == 1;
             const bool hasSnapshot = tables.columnInt64(1) == 1;
             const bool hasPoint = tables.columnInt64(2) == 1;
+            const bool hasCheck = tables.columnInt64(3) == 1;
             const int tableCount = static_cast<int>(hasMeta) + static_cast<int>(hasSnapshot) +
                                    static_cast<int>(hasPoint);
             if (tableCount == 0) {
-                return BaselineState::Fresh;
+                return {BaselineState::Fresh, {}};
             }
             if (!hasMeta || !hasSnapshot || (tableCount != 2 && tableCount != 3)) {
                 throw ports::OperationError(
@@ -151,7 +159,7 @@ namespace ssa::infra::sqlite {
                         "Falha ao inicializar analises",
                         "activity analytics point table is missing for historical snapshots");
                 }
-                return BaselineState::RepairCurrent;
+                return {BaselineState::RepairCurrent, {}};
             }
             const bool metaRepairable = !validMeta && weekCount == 1 &&
                                         firstWeek == observedIsoYearWeek &&
@@ -165,6 +173,32 @@ namespace ssa::infra::sqlite {
                 "count FROM activity_analytics_point LIMIT 0",
                 busyCancellationObserved);
             static_cast<void>(pointSchema.step());
+            // Points change only through a capture (startup or import), which also changes this
+            // signature. The two scans below read every point (0.5 s at 160 000 points, growing
+            // each week), so a valid history already scanned at an earlier start skips them.
+            // shortcut: an edit that keeps the revision, the row count and the highest id (an
+            // UPDATE in place by another tool) is not rescanned; scan on a schedule if the
+            // sidecar ever gets another writer.
+            SqliteStatement points(
+                db, "SELECT COUNT(*), IFNULL(MAX(id), 0) FROM activity_analytics_point",
+                busyCancellationObserved);
+            if (!points.step()) {
+                throw ports::OperationError("Falha ao inicializar analises",
+                                            "analytics point count returned no row");
+            }
+            const std::string signature = latestSourceRevision + '|' +
+                                          std::to_string(points.columnInt64(0)) + '|' +
+                                          std::to_string(points.columnInt64(1));
+            if (validMeta && !currentInvalid && hasCheck) {
+                SqliteStatement checked(
+                    db, "SELECT 1 FROM activity_analytics_check WHERE dataset=? AND signature=?",
+                    busyCancellationObserved);
+                checked.bindTextOneBased(1, std::string{kDataset});
+                checked.bindTextOneBased(2, signature);
+                if (checked.step()) {
+                    return {BaselineState::Ready, {}};
+                }
+            }
             const auto registrationWeek =
                 query::canonicalIsoWeekSqlExpression("points.registration_iso_week");
             SqliteStatement invalidPoint(
@@ -221,7 +255,7 @@ namespace ssa::infra::sqlite {
                         "Falha ao inicializar analises",
                         "activity analytics repair target is not the latest snapshot");
                 }
-                return BaselineState::RepairCurrent;
+                return {BaselineState::RepairCurrent, {}};
             }
             if (!validMeta) {
                 if (!metaRepairable) {
@@ -229,9 +263,9 @@ namespace ssa::infra::sqlite {
                         "Falha ao inicializar analises",
                         "activity analytics metadata is invalid for historical snapshots");
                 }
-                return BaselineState::RepairCurrent;
+                return {BaselineState::RepairCurrent, {}};
             }
-            return BaselineState::Ready;
+            return {BaselineState::Ready, signature};
         }
 
     } // namespace
@@ -264,10 +298,10 @@ namespace ssa::infra::sqlite {
                                            "thread=gui version=" + std::to_string(kSchemaVersion));
         }
         diagnostics::traceStartupEvent("analytics_classify_start", "thread=gui");
-        const auto baselineState =
+        const auto baseline =
             classifyBaseline(connection.handle(), observedIsoYearWeek, busy.cancellationObserved());
-        const std::string_view baselineName = [baselineState] {
-            switch (baselineState) {
+        const std::string_view baselineName = [state = baseline.state] {
+            switch (state) {
             case BaselineState::Fresh:
                 return std::string_view{"fresh"};
             case BaselineState::Ready:
@@ -277,9 +311,26 @@ namespace ssa::infra::sqlite {
             }
             return std::string_view{"unknown"};
         }();
+        const bool pointsScanned = !baseline.checkedPoints.empty();
         diagnostics::traceStartupEvent("analytics_classified",
-                                       "thread=gui state=" + std::string{baselineName});
-        if (baselineState == BaselineState::Ready) {
+                                       "thread=gui state=" + std::string{baselineName} +
+                                           (pointsScanned ? " points=scanned" : ""));
+        if (baseline.state == BaselineState::Ready) {
+            if (pointsScanned) {
+                SqliteStatement create(
+                    connection.handle(),
+                    "CREATE TABLE IF NOT EXISTS analytics.activity_analytics_check("
+                    "dataset TEXT PRIMARY KEY NOT NULL, signature TEXT NOT NULL)",
+                    busy.cancellationObserved());
+                create.executeAndReset();
+                SqliteStatement record(connection.handle(),
+                                       "INSERT OR REPLACE INTO analytics.activity_analytics_check("
+                                       "dataset, signature) VALUES(?, ?)",
+                                       busy.cancellationObserved());
+                record.bindTextOneBased(1, std::string{kDataset});
+                record.bindTextOneBased(2, baseline.checkedPoints);
+                record.executeAndReset();
+            }
             transaction.commit();
             return {};
         }
