@@ -3,9 +3,11 @@
 #include "ChartImageExport.h"
 
 #include <QBuffer>
+#include <QDebug>
 #include <QEventLoop>
 #include <QFileInfo>
 #include <QImage>
+#include <QPointer>
 #include <QQuickItem>
 #include <QQuickItemGrabResult>
 #include <QSaveFile>
@@ -85,17 +87,22 @@ namespace ssa::app::desktop {
     }
 
     bool ChartImageExport::grabItemToSvgFile(QObject* itemObject, const QString& path) const {
-        auto* item = qobject_cast<QQuickItem*>(itemObject);
-        if (item == nullptr || path.trimmed().isEmpty()) {
+        const QPointer<QQuickItem> item = qobject_cast<QQuickItem*>(itemObject);
+        if (item.isNull() || path.trimmed().isEmpty()) {
             return false;
         }
+        // Shown at the item size, with twice the pixels inside: sharp when zoomed. Read before
+        // the grab: its event loop can destroy the item (window closed meanwhile).
+        const auto width = qRound(item->width());
+        const auto height = qRound(item->height());
         const QImage image = waitForGrabImage(item->grabToImage(exportSize(*item)));
+        if (item.isNull()) {
+            qWarning() << "SVG export failed: the chart closed before its image was ready:" << path;
+            return false;
+        }
         if (image.isNull()) {
             return false;
         }
-        // Shown at the item size, with twice the pixels inside: sharp when zoomed.
-        const auto width = qRound(item->width());
-        const auto height = qRound(item->height());
         QByteArray pngBytes;
         QBuffer buffer(&pngBytes);
         if (!buffer.open(QIODevice::WriteOnly) || !image.save(&buffer, "PNG")) {

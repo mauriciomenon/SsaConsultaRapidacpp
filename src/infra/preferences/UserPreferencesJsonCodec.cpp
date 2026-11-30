@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <iterator>
 #include <span>
 #include <stdexcept>
@@ -565,6 +566,29 @@ namespace ssa::infra::preferences {
             root.insert("saved_filters", savedFiltersToJson(snapshot.savedFilters));
         }
 
+        // P114 (owner 2026-11-25): a value of another type than the one written for the defaults
+        // fell back to the default; name it instead of hiding it. Null in the defaults means the
+        // key takes more than one shape and is not checked. Owner 2026-11-30: the entries of an
+        // object key are checked too ("sam_refresh.interval_minutes"), and a fraction where a
+        // number is expected ("page_size": 12.5) also fell back to the default.
+        void appendWrongTypeKeys(const QJsonObject& expected, const QJsonObject& actual,
+                                 const QString& prefix, std::vector<std::string>& keys) {
+            for (auto value = actual.begin(); value != actual.end(); ++value) {
+                const auto wanted = expected.value(value.key());
+                const QString name = prefix + value.key();
+                if (wanted.isObject() && value->isObject()) {
+                    appendWrongTypeKeys(wanted.toObject(), value->toObject(), name + u'.', keys);
+                } else if (!wanted.isUndefined() && !wanted.isNull() &&
+                           (wanted.type() != value->type() ||
+                            // shortcut: every number this version writes is an integer; check
+                            // the key here when a preference with fractions is added.
+                            (value->isDouble() &&
+                             std::trunc(value->toDouble()) != value->toDouble()))) {
+                    keys.push_back(name.toStdString());
+                }
+            }
+        }
+
     } // namespace
 
     ports::UserPreferencesSnapshot
@@ -612,16 +636,8 @@ namespace ssa::infra::preferences {
         migrateSchema11DerivationWidth(snapshot);
         migrateSchema12VisibleColumns(snapshot);
         snapshot.schemaVersion = ports::kCurrentUserPreferencesSchemaVersion;
-        // P114 (owner 2026-11-25): a value of another type than the one written for the defaults
-        // fell back to the default above; name it instead of hiding it. Null in the defaults
-        // means the key takes more than one shape and is not checked.
-        const auto written = documentFromSnapshot(ports::UserPreferencesSnapshot{}).object();
-        for (auto value = root.begin(); value != root.end(); ++value) {
-            const auto expected = written.value(value.key());
-            if (!expected.isUndefined() && !expected.isNull() && expected.type() != value->type()) {
-                snapshot.ignoredKeys.push_back(value.key().toStdString());
-            }
-        }
+        appendWrongTypeKeys(documentFromSnapshot(ports::UserPreferencesSnapshot{}).object(), root,
+                            QString{}, snapshot.ignoredKeys);
         return snapshot;
     }
 

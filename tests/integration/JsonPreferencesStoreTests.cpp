@@ -13,6 +13,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLockFile>
 #include <QSaveFile>
 #include <QTemporaryDir>
 
@@ -20,6 +21,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <stop_token>
 #include <string>
 #include <string_view>
@@ -296,6 +298,156 @@ TEST_CASE("json preferences of two windows keep each other's changes") {
     REQUIRE(loaded.pageSize == 100);
     REQUIRE(loaded.sortAscending);
     REQUIRE(loaded.ignoredKeys.empty());
+}
+
+// Owner 2026-11-30: object values merge one level deeper (column widths, column filters, saved
+// filters, SAM refresh), so different entries changed by two windows both survive.
+TEST_CASE("json preferences of two windows keep each other's entries of the same object key") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    ssa::ports::UserPreferencesSnapshot initial;
+    initial.savedFilters.push_back({"antigo", {}});
+    ssa::infra::preferences::JsonUserPreferencesStore(path).save(initial);
+    const ssa::infra::preferences::JsonUserPreferencesStore first(path);
+    const ssa::infra::preferences::JsonUserPreferencesStore second(path);
+    auto firstSnapshot = first.load();
+    auto secondSnapshot = second.load();
+
+    firstSnapshot.columnWidths["numero_ssa"] = 140;
+    firstSnapshot.filters.columnFilters["situacao"] = "=ADM";
+    firstSnapshot.savedFilters.push_back({"primeira", {}});
+    firstSnapshot.samRefresh.executorSectors = "IEE3,MEL4";
+    first.save(firstSnapshot);
+    secondSnapshot.columnWidths["situacao"] = 70;
+    secondSnapshot.filters.columnFilters["setor_executor"] = "=MEG2";
+    secondSnapshot.savedFilters.push_back({"segunda", {}});
+    secondSnapshot.savedFilters.erase(secondSnapshot.savedFilters.begin()); // removes "antigo"
+    secondSnapshot.samRefresh.intervalMinutes = 45;
+    second.save(secondSnapshot);
+
+    const auto loaded = ssa::infra::preferences::JsonUserPreferencesStore(path).load();
+    REQUIRE(loaded.columnWidths ==
+            std::map<std::string, int>{{"numero_ssa", 140}, {"situacao", 70}});
+    REQUIRE(loaded.filters.columnFilters ==
+            std::map<std::string, std::string>{{"setor_executor", "=MEG2"}, {"situacao", "=ADM"}});
+    REQUIRE(loaded.savedFilters.size() == 2);
+    REQUIRE(loaded.savedFilters.at(0).name == "primeira");
+    REQUIRE(loaded.savedFilters.at(1).name == "segunda");
+    REQUIRE(loaded.samRefresh.executorSectors == "IEE3,MEL4");
+    REQUIRE(loaded.samRefresh.intervalMinutes == 45);
+    REQUIRE(loaded.ignoredKeys.empty());
+}
+
+// Owner 2026-11-30: a window opened before the file existed used to overwrite the file another
+// window wrote meanwhile with its whole snapshot.
+TEST_CASE("json preferences of a window opened without a file keep the keys another window saved") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore first(path);
+    const ssa::infra::preferences::JsonUserPreferencesStore second(path);
+    auto firstSnapshot = first.load();
+    auto secondSnapshot = second.load();
+    REQUIRE_FALSE(std::filesystem::exists(path));
+
+    secondSnapshot.theme = "gruvbox";
+    secondSnapshot.columnWidths["situacao"] = 70;
+    second.save(secondSnapshot);
+    firstSnapshot.pageSize = 100;
+    first.save(firstSnapshot);
+
+    const auto loaded = ssa::infra::preferences::JsonUserPreferencesStore(path).load();
+    REQUIRE(loaded.theme == "gruvbox");
+    REQUIRE(loaded.columnWidths.at("situacao") == 70);
+    REQUIRE(loaded.pageSize == 100);
+}
+
+// 2026-11-30: the baseline stays what this window wrote (not the merged file): a window that
+// still shows its own theme must not write it back over the one another window chose, on any
+// later save. With the merged file as baseline the second save below brought "dark" back.
+TEST_CASE("json preferences later saves of one window keep a value another window changed") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    ssa::ports::UserPreferencesSnapshot initial;
+    initial.theme = "dark";
+    ssa::infra::preferences::JsonUserPreferencesStore(path).save(initial);
+    const ssa::infra::preferences::JsonUserPreferencesStore first(path);
+    const ssa::infra::preferences::JsonUserPreferencesStore second(path);
+    auto firstSnapshot = first.load();
+    auto secondSnapshot = second.load();
+
+    secondSnapshot.theme = "light";
+    second.save(secondSnapshot);
+    firstSnapshot.density = "comfortable";
+    first.save(firstSnapshot);
+    firstSnapshot.pageSize = 100;
+    first.save(firstSnapshot);
+
+    const auto loaded = ssa::infra::preferences::JsonUserPreferencesStore(path).load();
+    REQUIRE(loaded.theme == "light");
+    REQUIRE(loaded.density == "comfortable");
+    REQUIRE(loaded.pageSize == 100);
+}
+
+// Owner 2026-11-30: a file that cannot be read again at save time is reported, never replaced.
+TEST_CASE("json preferences save refuses to overwrite a file that became unreadable") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+    store.save({});
+    auto snapshot = store.load();
+    const QByteArray broken{"{\"schema_version\": 14, \"theme\": "};
+    writeBytes(path, broken);
+
+    snapshot.pageSize = 100;
+    REQUIRE_THROWS_AS(store.save(snapshot), std::runtime_error);
+    REQUIRE(readBytes(path) == broken);
+}
+
+// Owner 2026-11-30: the save waits for the lock file another window holds and reports a timeout.
+TEST_CASE("json preferences save reports a lock file held by another window") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+    store.save({});
+    const auto saved = readBytes(path);
+    QLockFile otherWindow(directory.filePath("prefs.json.lock"));
+    REQUIRE(otherWindow.tryLock(0));
+
+    ssa::ports::UserPreferencesSnapshot snapshot;
+    snapshot.pageSize = 100;
+    try {
+        store.save(snapshot);
+        FAIL("a held lock file must fail the save");
+    } catch (const std::runtime_error& error) {
+        REQUIRE(std::string{error.what()}.find("cannot lock preferences file") !=
+                std::string::npos);
+    }
+    REQUIRE(readBytes(path) == saved);
+    otherWindow.unlock();
+    REQUIRE_NOTHROW(store.save(snapshot));
+}
+
+// Owner 2026-11-30: the wrong-type warning also names the entries of object keys and a fraction
+// where an integer is expected; both fell back to the default in silence.
+TEST_CASE("json preferences name nested keys and fractions that fell back to the default") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    writeObject(path, QJsonObject{{"schema_version", 14},
+                                  {"page_size", 12.5},
+                                  {"sam_refresh", QJsonObject{{"interval_minutes", "x"}}}});
+
+    const auto loaded = ssa::infra::preferences::JsonUserPreferencesStore(path).load();
+
+    REQUIRE(loaded.pageSize == ssa::domain::kDefaultPageSize);
+    REQUIRE(loaded.samRefresh.intervalMinutes == 30'000);
+    REQUIRE(loaded.ignoredKeys ==
+            std::vector<std::string>{"page_size", "sam_refresh.interval_minutes"});
 }
 
 TEST_CASE("json preferences store rejects missing invalid and future schemas") {

@@ -9,13 +9,84 @@
 #include "qt/FilesystemPath.h"
 
 #include <QDateTime>
+#include <QJsonArray>
 #include <QJsonDocument>
+#include <QLockFile>
 
 #include <stdexcept>
 #include <system_error>
 #include <utility>
 
 namespace ssa::infra::preferences {
+
+    namespace {
+
+        // Another window holds the lock only while it reads, merges and writes (milliseconds).
+        constexpr int kFileLockTimeoutMs = 3000;
+
+        // The entries of written that differ from baseline replace those of current and the ones
+        // this window removed are removed; the entries another window changed meanwhile stay.
+        QJsonObject mergeEntries(QJsonObject current, const QJsonObject& written,
+                                 const QJsonObject& baseline) {
+            for (auto entry = written.begin(); entry != written.end(); ++entry) {
+                if (baseline.value(entry.key()) != *entry) {
+                    current.insert(entry.key(), *entry);
+                }
+            }
+            for (auto entry = baseline.begin(); entry != baseline.end(); ++entry) {
+                if (!written.contains(entry.key())) {
+                    current.remove(entry.key());
+                }
+            }
+            return current;
+        }
+
+        // Saved filter names are unique (the app refuses a repeated one): the list merges by name.
+        QJsonObject savedFiltersByName(const QJsonValue& value) {
+            QJsonObject byName;
+            for (const auto& item : value.toArray()) {
+                byName.insert(item.toObject().value(QLatin1StringView{"name"}).toString(), item);
+            }
+            return byName;
+        }
+
+        // Owner 2026-11-30: object values (column widths, column filters, SAM refresh, import
+        // execution) and the saved filters merge one level deeper, so two windows that changed
+        // different entries of the same key keep both. Keys this version does not write stay.
+        QJsonObject mergeChanges(QJsonObject current, const QJsonObject& written,
+                                 const QJsonObject& baseline) {
+            for (auto value = written.begin(); value != written.end(); ++value) {
+                const auto before = baseline.value(value.key());
+                const auto onDisk = current.value(value.key());
+                if (before == *value) {
+                    continue;
+                }
+                if (value.key() == QLatin1StringView{"saved_filters"} && before.isArray() &&
+                    onDisk.isArray()) {
+                    const auto byName =
+                        mergeEntries(savedFiltersByName(onDisk), savedFiltersByName(*value),
+                                     savedFiltersByName(before));
+                    // Over the limit the next load would refuse the file: fail this save instead.
+                    if (byName.size() > static_cast<qsizetype>(ports::kMaxSavedFilterCount)) {
+                        throw std::runtime_error("too many saved filters after merging the "
+                                                 "preferences of another window");
+                    }
+                    QJsonArray filters;
+                    for (const auto& item : byName) {
+                        filters.append(item);
+                    }
+                    current.insert(value.key(), filters);
+                } else if (value->isObject() && before.isObject() && onDisk.isObject()) {
+                    current.insert(value.key(), mergeEntries(onDisk.toObject(), value->toObject(),
+                                                             before.toObject()));
+                } else {
+                    current.insert(value.key(), *value);
+                }
+            }
+            return current;
+        }
+
+    } // namespace
 
     JsonUserPreferencesStore::JsonUserPreferencesStore(std::filesystem::path path)
         : path_(std::move(path)) {}
@@ -27,6 +98,10 @@ namespace ssa::infra::preferences {
         snapshot.visibleColumns = domain::ColumnCatalog::defaultVisibleKeys();
 
         if (!std::filesystem::exists(path_)) {
+            // This window starts from the defaults: a file another window writes later keeps
+            // every key this window does not change.
+            const std::scoped_lock lock(baselineMutex_);
+            baseline_ = UserPreferencesJsonCodec{}.documentFromSnapshot(snapshot).object();
             return snapshot;
         }
 
@@ -78,24 +153,33 @@ namespace ssa::infra::preferences {
 
         const auto written = UserPreferencesJsonCodec{}.documentFromSnapshot(snapshot).object();
         const std::scoped_lock lock(baselineMutex_);
-        // Another window may have saved since this one read: keep the file and replace only the
-        // keys this window changed. A missing or unreadable file gets the whole snapshot.
+        // Owner 2026-11-30: two windows (two processes) can save at the same moment; the lock
+        // file beside the preferences keeps each read, merge and write whole.
+        QLockFile fileLock(qt::toQString(path_) + QStringLiteral(".lock"));
+        if (!fileLock.tryLock(kFileLockTimeoutMs)) {
+            throw std::runtime_error(
+                json_persistence::errorMessage("cannot lock", "preferences file", path_));
+        }
+        // Another window may have saved since this one read: keep the file and replace only
+        // what this window changed. A missing file gets the whole snapshot; an unreadable one
+        // is an error, never overwritten.
         QJsonObject merged = written;
-        if (!baseline_.isEmpty() && std::filesystem::exists(path_)) {
+        if (std::filesystem::exists(path_)) {
+            QJsonParseError parseError;
             const auto current = QJsonDocument::fromJson(
-                json_persistence::readBounded(path_, "preferences file", stopToken));
-            if (current.isObject()) {
-                merged = current.object();
-                for (auto value = written.begin(); value != written.end(); ++value) {
-                    if (baseline_.value(value.key()) != *value) {
-                        merged.insert(value.key(), *value);
-                    }
-                }
+                json_persistence::readBounded(path_, "preferences file", stopToken), &parseError);
+            if (parseError.error != QJsonParseError::NoError || !current.isObject()) {
+                throw std::runtime_error("invalid preferences json, not overwritten: " +
+                                         qt::toUtf8(path_));
             }
+            merged = mergeChanges(current.object(), written, baseline_);
         }
         json_persistence::writeAtomically(path_,
                                           QJsonDocument(merged).toJson(QJsonDocument::Compact),
                                           "preferences file", stopToken);
+        // What this window wrote, not the merged file: with the merged file a later save of
+        // this window would write its own old value back over another window's change
+        // (2026-11-30, test "later saves of one window keep a value another window changed").
         baseline_ = written;
     }
 
