@@ -381,6 +381,33 @@ TEST_CASE("cli refuses a page below 1 and exits with 2 for a command line to fix
     CHECK(controller.run({"ssa", "--page", "1", "--db", databasePath.c_str()}) == 0);
 }
 
+// Owner 2026-11-30: an unknown --columns or --sort key is a command line to fix (2); it exited
+// with 1 like a failure while running.
+TEST_CASE("cli exits with 2 for an unknown column or sort key") {
+    CHECK_THROWS_AS(mappedRequest({"--sort", "no_such_column"}), ssa::app::cli::SsaCliUsageError);
+    CHECK(mappedRequest({"--sort", "situacao"}).sort.columnKey == "situacao");
+
+    const auto browse =
+        std::make_shared<ssa::application::SsaBrowseService>(std::make_shared<UnusedBrowsePort>());
+    const auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(nullptr);
+    const ssa::app::cli::SsaCliController controller{
+        [browse](const std::filesystem::path&) { return browse; },
+        [workflows] { return workflows; },
+        [workflows](const std::filesystem::path&, const std::filesystem::path&) {
+            return workflows;
+        }};
+    const auto databasePath = existingDatabaseArgument();
+    StderrCapture stderrCapture;
+
+    CHECK(controller.run({"ssa", "--columns", "numero_ssa,no_such_column", "--db",
+                          databasePath.c_str()}) == 2);
+    CHECK(stderrCapture.text().find("unknown column: no_such_column") != std::string::npos);
+    CHECK(controller.run({"ssa", "--sort", "no_such_column", "--db", databasePath.c_str()}) == 2);
+    CHECK(stderrCapture.text().find("unknown sort column: no_such_column") != std::string::npos);
+    CHECK(controller.run({"ssa", "--columns", "numero_ssa,situacao", "--sort", "situacao", "--db",
+                          databasePath.c_str()}) == 0);
+}
+
 TEST_CASE("cli printer keeps one line and fixed columns per record") {
     std::ostringstream output;
     const ssa::app::cli::SsaCliPrinter printer(output);

@@ -2,6 +2,7 @@
 #include "SsaCliRequestMapper.h"
 
 #include "SsaCliUsageError.h"
+#include "domain/ColumnCatalog.h"
 #include "domain/SsaTypes.h"
 
 #include <QStringList>
@@ -34,9 +35,14 @@ namespace ssa::app::cli {
         }
         for (const auto& part : parser.value("columns").split(',', Qt::SkipEmptyParts)) {
             const auto key = part.trimmed().toStdString();
-            if (!key.empty()) {
-                columns.push_back(key);
+            if (key.empty()) {
+                continue;
             }
+            // Owner 2026-11-30: a column the catalog does not know is a command line to fix (2).
+            if (!domain::ColumnCatalog::contains(key)) {
+                throw SsaCliUsageError("unknown column: " + key);
+            }
+            columns.push_back(key);
         }
         return columns;
     }
@@ -67,6 +73,11 @@ namespace ssa::app::cli {
         }
         if (parser.isSet("sort")) {
             request.sort.columnKey = parser.value("sort").toStdString();
+            // Same rule as SsaBrowseService: an empty key means no sort.
+            if (!request.sort.columnKey.empty() &&
+                !domain::ColumnCatalog::contains(request.sort.columnKey)) {
+                throw SsaCliUsageError("unknown sort column: " + request.sort.columnKey);
+            }
             request.sort.ascending = !parser.isSet("desc");
             request.sort.statusLast =
                 domain::shouldApplyStatusLastTieBreaker(request.sort.columnKey);
