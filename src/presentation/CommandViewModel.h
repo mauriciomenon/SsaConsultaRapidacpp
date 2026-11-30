@@ -1,3 +1,6 @@
+// CommandViewModel: runs external commands (open SAM, an SSA, the data folders, the installation
+// guide, a SAM tab page in the browser) through IExternalCommandPort, one at a time, and gives QML
+// the running state and the last result. Contract: docs/contracts/external-commands.md
 #pragma once
 
 #include "ports/IExternalCommandPort.h"
@@ -6,6 +9,7 @@
 #include <QObject>
 #include <QPromise>
 #include <QString>
+#include <QUrl>
 
 #include <exception>
 #include <memory>
@@ -42,6 +46,7 @@ namespace ssa::presentation {
         void openProcessedFolder();
         void openRedundantFolder();
         void openInstallationGuide();
+        void openWebPage(const QUrl& url);
 
       private:
         struct ResultState final {

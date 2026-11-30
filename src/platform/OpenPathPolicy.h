@@ -1,3 +1,6 @@
+// OpenPathPolicy: accepts a path to open only when it is absolute and resolves inside one of the
+// allowed roots.
+
 #pragma once
 
 #include "ports/IExternalCommandPort.h"

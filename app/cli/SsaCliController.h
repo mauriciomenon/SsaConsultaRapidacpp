@@ -1,3 +1,6 @@
+// CLI command handling: parses the command line and runs page listing, SSA details, CSV export
+// or a database workflow, returning the process exit code.
+// The CLI flags are listed in docs/contracts/functional-coverage.md.
 #pragma once
 
 #include "application/SsaBrowseService.h"

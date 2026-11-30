@@ -1,3 +1,6 @@
+// SearchTabsViewModel: the live search plus the frozen search tabs. Captures the current result
+// into a tab with its own browse view and column settings, and gives QML the active one.
+// Contract: docs/contracts/frozen-search.md
 #pragma once
 
 #include "ports/IFrozenSearchPort.h"

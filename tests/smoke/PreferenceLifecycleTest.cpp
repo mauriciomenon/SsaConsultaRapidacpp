@@ -1,3 +1,4 @@
+// QtTest smoke tests of the preference lifecycle: unreadable file, failed snapshot, shutdown flush.
 #include "PresentationSmokeFakes.h"
 
 #include "presentation/MainPreferenceFlowCoordinator.h"

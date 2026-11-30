@@ -1,3 +1,5 @@
+// Ports and request/result types of the long workflows: import and rescan, SAM refresh and import,
+// export, database maintenance and derivadas, plus the progress reporting types.
 #pragma once
 
 #include "domain/SsaTypes.h"

@@ -1,3 +1,4 @@
+// Implementation of the derivation graph computations over an indexed adjacency of the edges.
 #include "domain/DerivationGraph.h"
 
 #include <algorithm>

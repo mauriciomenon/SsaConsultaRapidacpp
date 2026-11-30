@@ -85,9 +85,32 @@ qt_version_for_prefix() {
     "${version_file}" | head -n 1
 }
 
-qt_version_matches_family() {
+version_in_family() {
+  [[ "$1" == "$2" || "$1" == "$2."* ]]
+}
+
+# Owner decision 2026-11-24: QT_VERSION_FAMILY from QT_VERSION on is preferred (2); any patch of
+# QT_FALLBACK_FAMILY is the fallback (1), with no floor, so hosts with another patch keep
+# building; 0 = not accepted.
+qt_version_rank() {
   local version="$1"
-  [[ "${version}" == "${QT_VERSION_FAMILY}" || "${version}" == "${QT_VERSION_FAMILY}."* ]]
+  if version_in_family "${version}" "${QT_VERSION_FAMILY}" &&
+    ! version_is_newer "${QT_VERSION}" "${version}"; then
+    printf '2\n'
+  elif version_in_family "${version}" "${QT_FALLBACK_FAMILY}"; then
+    printf '1\n'
+  else
+    printf '0\n'
+  fi
+}
+
+qt_version_matches_family() {
+  [[ -n "$1" && "$(qt_version_rank "$1")" != 0 ]]
+}
+
+qt_requirement_text() {
+  printf 'Qt %s or newer %s.x, or Qt %s.x' "${QT_VERSION}" "${QT_VERSION_FAMILY}" \
+    "${QT_FALLBACK_FAMILY}"
 }
 
 qt_prefix_from_cmake_dir() {
@@ -109,8 +132,8 @@ validate_explicit_qt_prefix() {
   fi
   version="$(qt_version_for_prefix "${candidate}" || true)"
   if [[ -z "${version}" ]] || ! qt_version_matches_family "${version}"; then
-    printf '%s must point to Qt %s.x; detected version: %s\n' \
-      "${source_name}" "${QT_VERSION_FAMILY}" "${version:-unknown}" >&2
+    printf '%s must point to %s; detected version: %s\n' \
+      "${source_name}" "$(qt_requirement_text)" "${version:-unknown}" >&2
     return 1
   fi
   printf '%s\n' "${candidate}"
@@ -173,7 +196,8 @@ version_is_newer() {
 detect_auto_qt_dir() {
   local best_path=""
   local best_version="0.0.0"
-  local candidate version linux_prefix
+  local best_rank=0
+  local candidate version rank linux_prefix
   local -a candidates=()
 
   if [[ -n "${QT_INSTALL_ROOT:-}" ]]; then
@@ -209,9 +233,12 @@ detect_auto_qt_dir() {
     if [[ -z "${version}" ]] || ! qt_version_matches_family "${version}"; then
       continue
     fi
-    if [[ -z "${best_path}" ]] || version_is_newer "${version}" "${best_version}"; then
+    rank="$(qt_version_rank "${version}")"
+    if [[ -z "${best_path}" ]] || ((rank > best_rank)) ||
+      { ((rank == best_rank)) && version_is_newer "${version}" "${best_version}"; }; then
       best_path="${candidate}"
       best_version="${version}"
+      best_rank="${rank}"
     fi
   done
 
@@ -250,10 +277,10 @@ print_compiler_choices() {
 }
 
 print_qt_hint() {
+  printf '%s was not detected.\n' "$(qt_requirement_text)" >&2
   case "$(uname -s)" in
     Darwin)
       cat >&2 <<'EOF'
-Qt 6.11.x was not detected.
 Install with:
   brew install qt cmake ninja sqlite
 Or run with:
@@ -262,7 +289,6 @@ EOF
       ;;
     Linux)
       cat >&2 <<'EOF'
-Qt 6.11.x was not detected.
 On Debian/Ubuntu install:
   sudo apt update
   sudo apt install -y build-essential cmake ninja-build libsqlite3-dev qt6-base-dev qt6-base-dev-tools qt6-declarative-dev qt6-tools-dev-tools qml6-module-qtquick qml6-module-qtquick-controls
@@ -272,7 +298,6 @@ EOF
       ;;
     *)
       cat >&2 <<'EOF'
-Qt 6.11.x was not detected.
 Set QT_DIR or CMAKE_PREFIX_PATH to the Qt 6 installation prefix.
 EOF
       ;;
@@ -308,7 +333,7 @@ print_check_hint() {
     Linux)
       print_linux_hint
       if [[ "${dependency}" == "qt" ]]; then
-        printf '%s\n' 'HINT qt Qt 6.11.x: https://www.qt.io/download-qt-installer-oss'
+        printf 'HINT qt %s: https://www.qt.io/download-qt-installer-oss\n' "$(qt_requirement_text)"
       fi
       ;;
     *)
@@ -439,8 +464,8 @@ run_dependency_check() {
   return "${failed}"
 }
 
-if [[ -z "${QT_VERSION:-}" || -z "${QT_VERSION_FAMILY:-}" ]]; then
-  printf 'Missing required variable: QT_VERSION or QT_VERSION_FAMILY\n' >&2
+if [[ -z "${QT_VERSION:-}" || -z "${QT_VERSION_FAMILY:-}" || -z "${QT_FALLBACK_FAMILY:-}" ]]; then
+  printf 'Missing required variable: QT_VERSION, QT_VERSION_FAMILY or QT_FALLBACK_FAMILY\n' >&2
   exit 1
 fi
 
@@ -460,7 +485,8 @@ if [[ "${print_qt_prefix}" == "true" ]]; then
   exit 0
 fi
 
-printf 'Target Qt family: %s.x (reference patch: %s)\n' "${QT_VERSION_FAMILY}" "${QT_VERSION}"
+printf 'Target Qt family: %s.x (reference patch: %s; fallback family: %s.x)\n' \
+  "${QT_VERSION_FAMILY}" "${QT_VERSION}" "${QT_FALLBACK_FAMILY}"
 printf 'Using Qt version: %s\n' "$(qt_version_for_prefix "${qt_dir}")"
 printf 'Using Qt prefix: %s\n' "${qt_dir}"
 

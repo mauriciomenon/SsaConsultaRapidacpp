@@ -1,3 +1,5 @@
+// FilterPanelSectorViewModel: quick sector selector of the filter panel (options, selected value,
+// multiple selection flag) and the switch that excludes the SCA/SES/STE situations.
 #pragma once
 
 #include "presentation/FilterPanelState.h"

@@ -1,3 +1,5 @@
+// Plot area of a chart: draws bars, stacked bars, percent bars or lines with axes, value labels
+// and series tags, and reports the bar or point under the pointer.
 import QtQuick
 import SsaConsultaRapida
 
@@ -15,6 +17,9 @@ Item {
     property bool showSeriesTags: true
     property int tickCount: 5
     property int modelRevision: 0
+    // PNG export: another palette, and twice the pixels in the same logical size.
+    property var colors: Theme.palette
+    property real renderScale: 1
 
     readonly property int categoryCount: listCount(categories)
     readonly property int seriesCount: listCount(series)
@@ -26,12 +31,18 @@ Item {
     readonly property real leftMargin: yAxisTitle.length > 0 ? 62 : 50
     readonly property real rightMargin: 16
     readonly property real topMargin: 18
-    readonly property real bottomMargin: xAxisTitle.length > 0 ? 58 : 46
+    // A tag that does not fit a short bar goes below it (resolveBarSegmentLabelLayout); the
+    // category names start one tag row lower so the two never overlap (owner captures, 2026-11-24).
+    readonly property real tagRowHeight: showSeriesTags && seriesCount >= 2 ? barLabelMetrics().tagBoxHeight + 4 : 0
+    readonly property real bottomMargin: (xAxisTitle.length > 0 ? 58 : 46) + tagRowHeight
+    readonly property real categoryLabelTop: topMargin + plotHeight + 8 + tagRowHeight
     // A lone series keeps the theme accent; several need colors that tell them apart.
-    readonly property var defaultColors: seriesCount === 1 ? [Theme.accent] : Theme.chartSeriesColors
+    readonly property var defaultColors: seriesCount === 1 ? [colors.accent] : Theme.chartSeriesColors
     property var hitRegions: []
 
     signal hovered(int categoryIndex, int seriesIndex, real pointerX, real pointerY)
+    // The plot is in the canvas image: an export grabs only after this.
+    signal painted
 
     // Measure with the drawing context so font fallback and glyph advances match the badge.
     function badgeBoxWidth(text, pixelSize, weight, padX) {
@@ -273,10 +284,10 @@ Item {
         const boxY = insideSegment ? baselineY - boxHeight : baselineY;
         context.save();
         context.globalAlpha = 0.92;
-        context.fillStyle = Theme.panelRaised;
+        context.fillStyle = root.colors.panelRaised;
         context.fillRect(boxX, boxY, boxWidth, boxHeight);
         context.globalAlpha = 1;
-        context.fillStyle = Theme.readableText(Theme.panelRaised, seriesColor(seriesIndex));
+        context.fillStyle = Theme.readableText(root.colors.panelRaised, seriesColor(seriesIndex), root.colors);
         context.fillText(text, centerX, insideSegment ? baselineY - padY : baselineY + padY);
         context.restore();
     }
@@ -301,10 +312,10 @@ Item {
         const boxY = Math.max(root.topMargin, topY);
         context.save();
         context.globalAlpha = 0.94;
-        context.fillStyle = Theme.panelRaised;
+        context.fillStyle = root.colors.panelRaised;
         context.fillRect(boxX, boxY, boxWidth, boxHeight);
         context.globalAlpha = 1;
-        context.fillStyle = Theme.readableText(Theme.panelRaised, Theme.text);
+        context.fillStyle = Theme.readableText(root.colors.panelRaised, root.colors.text, root.colors);
         context.fillText(text, centerX, boxY + padY);
         context.restore();
     }
@@ -487,8 +498,8 @@ Item {
     }
 
     function drawAxes(context, minimum, maximum) {
-        context.strokeStyle = Theme.border;
-        context.fillStyle = Theme.mutedText;
+        context.strokeStyle = root.colors.border;
+        context.fillStyle = root.colors.mutedText;
         context.lineWidth = 1;
         context.font = canvasFont("", Theme.fontSizeCaption);
         context.textBaseline = "middle";
@@ -522,18 +533,18 @@ Item {
             const label = displayCategory(categoryIndex, qsTr("Nao atribuido"));
             const lines = categoryLabelLines(label);
             for (let lineIndex = 0; lineIndex < lines.length; ++lineIndex)
-                context.fillText(elidedCategoryLabel(context, lines[lineIndex], labelWidth), xCenter(categoryIndex), root.topMargin + root.plotHeight + 8 + lineIndex * (Theme.fontSizeCaption + 2));
+                context.fillText(elidedCategoryLabel(context, lines[lineIndex], labelWidth), xCenter(categoryIndex), root.categoryLabelTop + lineIndex * (Theme.fontSizeCaption + 2));
         }
 
         if (root.xAxisTitle.length > 0) {
-            context.fillStyle = Theme.text;
+            context.fillStyle = root.colors.text;
             context.textAlign = "center";
             context.textBaseline = "bottom";
             context.fillText(root.xAxisTitle, root.leftMargin + root.plotWidth / 2, root.height - 2);
         }
         if (root.yAxisTitle.length > 0) {
             context.save();
-            context.fillStyle = Theme.text;
+            context.fillStyle = root.colors.text;
             context.textAlign = "center";
             context.textBaseline = "top";
             context.translate(5, root.topMargin + root.plotHeight / 2);
@@ -653,7 +664,7 @@ Item {
                     "seriesIndex": seriesIndex
                 });
                 if (root.showValueLabels && root.categoryCount <= 18) {
-                    context.fillStyle = Theme.text;
+                    context.fillStyle = root.colors.text;
                     context.textAlign = "center";
                     context.textBaseline = "bottom";
                     context.fillText(formattedValue(value), x, y - 6);
@@ -690,6 +701,7 @@ Item {
 
     function paintChart(context) {
         context.reset();
+        context.scale(root.renderScale, root.renderScale);
         context.clearRect(0, 0, root.width, root.height);
         const minimum = root.axisMinimum;
         const maximum = root.axisMaximum > minimum ? root.axisMaximum : minimum + 1;
@@ -722,6 +734,7 @@ Item {
     onYAxisTitleChanged: chartCanvas.requestPaint()
     onWidthChanged: chartCanvas.requestPaint()
     onHeightChanged: chartCanvas.requestPaint()
+    onColorsChanged: chartCanvas.requestPaint()
 
     Connections {
         target: Theme
@@ -734,11 +747,14 @@ Item {
     Canvas {
         id: chartCanvas
 
-        width: Math.max(1, root.width)
-        height: Math.max(1, root.height)
+        width: Math.max(1, root.width) * root.renderScale
+        height: Math.max(1, root.height) * root.renderScale
+        scale: 1 / root.renderScale
+        transformOrigin: Item.TopLeft
         renderTarget: Canvas.Image
 
         onPaint: root.paintChart(getContext("2d"))
+        onPainted: root.painted()
     }
 
     MouseArea {

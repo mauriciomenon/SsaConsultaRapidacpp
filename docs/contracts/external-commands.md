@@ -27,6 +27,8 @@ the UI and CLI must be able to show it.
 - `OpenProcessedFolder`: open the configured processed-files folder.
 - `OpenRedundantFolder`: open the configured redundant-files folder.
 - `OpenInstallationGuide`: open the configured installation documentation.
+- `OpenWebPage` (P126): hand a page of the SAM tabs to the system browser; requires `url`, an
+  `http` or `https` address with a host and no user name, otherwise `Rejected`.
 
 ## Specialized Port Families
 
@@ -45,6 +47,10 @@ the UI and CLI must be able to show it.
   generation no longer matches. `--reset-db --keep-history` keeps the previous reset (only
   `ssa_table` and analytics). `--keep-history` without `--reset-db` is rejected. Known limit:
   both resets drop the analytics warning window with the analytics tables.
+  Since 2026-11-24 (P103 step 3) the source values live in `ssas.import.db`; the total reset also
+  empties `import_db.source_values`, `source_headers` and `source_files` when that file exists
+  (it is never created by the reset). `--keep-history` keeps them. The fingerprint registry
+  (`import_files`, `import_row_*`, `import_meta`) is not touched: it restarts by generation.
 - `IDatabaseValidator` and `IApplicationLauncher`: validate another database in
   read-only mode and start a replacement application instance with `--db`.
   They are separate from database maintenance because the current connection

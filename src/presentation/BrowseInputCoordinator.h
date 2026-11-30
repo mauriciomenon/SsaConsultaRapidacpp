@@ -1,3 +1,5 @@
+// BrowseInputCoordinator: applies page size, paging and sort input to BrowseQueryState and tells
+// the caller whether anything changed.
 #pragma once
 
 #include "presentation/BrowseQueryState.h"

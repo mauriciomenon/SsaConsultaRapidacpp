@@ -1,3 +1,4 @@
+// Implementation of SsaTableDisplayCache: shape check and row/column lookup of display values.
 #include "presentation/SsaTableDisplayCache.h"
 
 #include <stdexcept>

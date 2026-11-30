@@ -1,3 +1,5 @@
+// SsaTimelineViewModel: timeline of one SSA for the details. Gives QML the timeline entries, the
+// situation transitions and their SVG diagram, loaded off the GUI thread.
 #pragma once
 
 #include "ports/ISsaTimelinePort.h"

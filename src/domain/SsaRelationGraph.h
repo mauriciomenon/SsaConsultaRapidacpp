@@ -1,3 +1,5 @@
+// Direct relations of one SSA record: the SSA itself, the one it derives from and its related
+// SSAs, read from the record fields. Domain layer.
 #pragma once
 
 #include "domain/SsaTypes.h"

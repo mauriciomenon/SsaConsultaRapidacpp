@@ -1,3 +1,6 @@
+// FilterPanelAdvancedState: values of the advanced filters (text per column, year and week,
+// reprogramming, derivation mode). Validates input, converts to AdvancedFilterSpec and reads and
+// writes the preferences snapshot.
 #pragma once
 
 #include "domain/ColumnCatalog.h"

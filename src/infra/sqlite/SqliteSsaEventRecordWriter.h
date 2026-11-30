@@ -1,3 +1,5 @@
+// persistSsaEventRecords: writes the SSA event records of an import run into SQLite.
+
 #pragma once
 
 #include "domain/SsaEventRecords.h"

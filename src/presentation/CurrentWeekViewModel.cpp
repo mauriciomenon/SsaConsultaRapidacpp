@@ -1,3 +1,4 @@
+// Implementation of CurrentWeekViewModel: timer refresh of the ISO week and date/time label.
 #include "presentation/CurrentWeekViewModel.h"
 
 #include <QDateTime>

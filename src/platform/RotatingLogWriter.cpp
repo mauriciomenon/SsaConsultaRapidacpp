@@ -1,3 +1,5 @@
+// Implementation of RotatingLogWriter: line escaping and truncation, append and rotation.
+
 #include "platform/RotatingLogWriter.h"
 
 #include <algorithm>

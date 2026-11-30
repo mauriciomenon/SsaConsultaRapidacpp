@@ -1,3 +1,5 @@
+// SamUrlBuilder: builds the public SAM URL of an SSA from the configured SAM base URL.
+
 #pragma once
 
 #include <QUrl>

@@ -1,3 +1,5 @@
+// Implementation of SamUrlBuilder: the path and query of the SSA page on the base URL.
+
 #include "platform/SamUrlBuilder.h"
 
 #include <QUrlQuery>

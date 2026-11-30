@@ -1,3 +1,4 @@
+// Implementation of BrowsePageLifecycleCoordinator: status text and table update per query stage.
 #include "presentation/BrowsePageLifecycleCoordinator.h"
 
 #include <utility>

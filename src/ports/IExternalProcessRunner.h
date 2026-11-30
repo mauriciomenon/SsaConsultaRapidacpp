@@ -1,3 +1,5 @@
+// Port for running an external program with arguments, working directory, timeout and
+// cancellation; the result carries the status, the exit code and a diagnostic.
 #pragma once
 
 #include <chrono>

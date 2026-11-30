@@ -1,3 +1,4 @@
+// Catch2 tests of the search parser: exact cell value terms, modes, negation and escaped commas.
 #include "domain/TextFilterToken.h"
 #include "query/SearchParser.h"
 

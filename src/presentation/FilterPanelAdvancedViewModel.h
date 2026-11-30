@@ -1,3 +1,5 @@
+// FilterPanelAdvancedViewModel: groups the advanced filter view models (text, week, derivation,
+// macro) for QML and forwards their change and apply signals to the filter panel.
 #pragma once
 
 #include "ports/IExecutadasReportPort.h"

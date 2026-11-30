@@ -1,3 +1,7 @@
+// Base chart card: title, plot with legend and hover tooltip, optional table of the values and
+// the CSV, PNG and SVG export actions. The chart type selects how the plot is drawn.
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -29,6 +33,11 @@ Rectangle {
     property var fileWriter: null
     property var itemGrabber: null
     property var svgGrabber: null
+    // Palette of the next PNG/SVG export, chosen in the background menu.
+    property var exportColors: Theme.palette
+    property var pendingExport: null
+    readonly property var chartCanvas: chartSnapshot.canvas
+    readonly property var chartLegend: chartSnapshot.legend
 
     signal exportFinished(bool success)
     signal exportCsvRequested
@@ -85,9 +94,17 @@ Rectangle {
         return chartCanvas.badgeBoxWidth(valueText, Theme.fontSizeCaption + 1, Font.DemiBold, 4);
     }
 
-    function grabChartImage(callback) {
-        chartCanvas.refresh();
-        return chartSnapshot.grabToImage(callback);
+    // Runs action(copy) once the copy has drawn its plot. The copy is the card with the chosen
+    // palette and twice the pixels, out of sight, built for one export: the screen never changes.
+    // The action ends the export (exportFinished) and drops the copy.
+    function exportWith(action) {
+        root.pendingExport = action;
+        exportSnapshot.active = true;
+    }
+
+    function finishExport(succeeded) {
+        exportSnapshot.active = false;
+        root.exportFinished(succeeded);
     }
 
     function localExportPath(fileUrl) {
@@ -127,12 +144,12 @@ Rectangle {
             root.exportFinished(false);
             return;
         }
-        chartCanvas.refresh();
-        if (typeof root.itemGrabber === "function") {
-            root.exportFinished(root.itemGrabber(chartSnapshot, localPath));
-            return;
-        }
-        root.saveSnapshotPng(localPath);
+        root.exportWith(target => {
+            if (typeof root.itemGrabber === "function")
+                root.finishExport(root.itemGrabber(target, localPath));
+            else
+                root.saveSnapshotPng(target, localPath);
+        });
     }
 
     function saveSvg(fileUrl) {
@@ -145,12 +162,12 @@ Rectangle {
             root.exportFinished(false);
             return;
         }
-        chartCanvas.refresh();
-        if (typeof root.svgGrabber === "function") {
-            root.exportFinished(root.svgGrabber(chartSnapshot, localPath));
+        // The SVG embeds PNG bytes, which only the C++ grabber has; the app always passes it.
+        if (typeof root.svgGrabber !== "function") {
+            root.exportFinished(false);
             return;
         }
-        root.saveSnapshotSvg(localPath);
+        root.exportWith(target => root.finishExport(root.svgGrabber(target, localPath)));
     }
 
     function csvCell(value) {
@@ -191,37 +208,13 @@ Rectangle {
         root.saveCsvRows(fileUrl, root.xAxisTitle.length > 0 ? root.xAxisTitle : qsTr("Categoria"), root.tableHeaders, root.tableRows);
     }
 
-    function saveSnapshotPng(localPath) {
-        if (localPath.length === 0 || !root.hasData) {
-            root.exportFinished(false);
-            return;
-        }
-        const grabbed = chartSnapshot.grabToImage(function (result) {
-            root.exportFinished(!result.image.isNull() && result.saveToFile(localPath));
-        });
+    // Without a grabber from C++ (QML tests): the same 2x grab, asynchronous.
+    function saveSnapshotPng(target, localPath) {
+        // The result belongs to the copy: save before dropping it. saveToFile is false without an
+        // image (QML has no isNull on the grabbed image).
+        const grabbed = target.grabToImage(result => root.finishExport(result.saveToFile(localPath)), Qt.size(target.width * 2, target.height * 2));
         if (!grabbed)
-            root.exportFinished(false);
-    }
-
-    function saveSnapshotSvg(localPath) {
-        if (localPath.length === 0 || !root.hasData) {
-            root.exportFinished(false);
-            return;
-        }
-        const grabbed = chartSnapshot.grabToImage(function (result) {
-            if (result.image.isNull()) {
-                root.exportFinished(false);
-                return;
-            }
-            const buffer = result.image.toDataURL("image/png");
-            const comma = buffer.indexOf(",");
-            const payload = comma >= 0 ? buffer.slice(comma + 1) : buffer;
-            const svg = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" + "<svg xmlns=\"http://www.w3.org/2000/svg\" " + "xmlns:xlink=\"http://www.w3.org/1999/xlink\" " + "width=\"" + result.image.width + "\" height=\"" + result.image.height + "\">" + "<image width=\"" + result.image.width + "\" height=\"" + result.image.height + "\" " + "xlink:href=\"data:image/png;base64," + payload + "\"/></svg>";
-            const wrote = typeof root.fileWriter === "function" ? root.fileWriter(localPath, svg) : false;
-            root.exportFinished(wrote);
-        });
-        if (!grabbed)
-            root.exportFinished(false);
+            root.finishExport(false);
     }
 
     implicitWidth: 520
@@ -238,123 +231,13 @@ Rectangle {
         anchors.margins: Theme.cardGap
         spacing: Theme.gap
 
-        Item {
+        AnalyticsChartSnapshot {
             id: chartSnapshot
 
             objectName: "analyticsChartSnapshot"
             Layout.fillWidth: true
             Layout.fillHeight: !root.compact
-
-            ColumnLayout {
-                anchors.fill: parent
-                spacing: Theme.gap
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: Theme.spacingSm
-                    visible: root.title.length > 0 || root.subtitle.length > 0 || root.qualityText.length > 0
-
-                    Text {
-                        Layout.fillWidth: true
-                        visible: root.title.length > 0
-                        text: root.title
-                        textFormat: Text.PlainText
-                        color: Theme.text
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSizeTitle
-                        font.bold: true
-                        wrapMode: Text.Wrap
-                    }
-
-                    Text {
-                        Layout.fillWidth: true
-                        visible: root.subtitle.length > 0
-                        text: root.subtitle
-                        textFormat: Text.PlainText
-                        color: Theme.mutedText
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSizeCaption
-                        wrapMode: Text.Wrap
-                    }
-
-                    Text {
-                        Layout.fillWidth: true
-                        visible: root.qualityText.length > 0
-                        text: root.qualityText
-                        textFormat: Text.PlainText
-                        color: Theme.readableText(Theme.panel, Theme.dangerStrong)
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSizeCaption
-                        wrapMode: Text.Wrap
-                        Accessible.name: qsTr("Qualidade dos dados: ") + text
-                    }
-                }
-
-                Item {
-                    id: plotArea
-
-                    Layout.fillWidth: true
-                    Layout.fillHeight: !root.compact
-                    Layout.minimumHeight: root.compact ? 42 : 220
-                    Layout.preferredHeight: root.compact ? 42 : -1
-
-                    AnalyticsChartCanvas {
-                        id: chartCanvas
-
-                        objectName: "analyticsChartCanvas"
-                        anchors.fill: parent
-                        visible: !root.compact
-                        chartType: root.chartType
-                        categories: root.categories
-                        series: root.series
-                        trendValues: root.trendValues
-                        xAxisTitle: root.xAxisTitle
-                        yAxisTitle: root.yAxisTitle
-                        valueSuffix: root.valueSuffix
-                        showValueLabels: root.showValueLabels
-                        showSeriesTags: root.showSeriesTags
-                        tickCount: root.axisTickCount
-
-                        onPlotExportFinished: success => root.exportFinished(success)
-
-                        onHovered: (categoryIndex, seriesIndex, pointerX, pointerY) => {
-                            root.tooltipText = chartCanvas.tooltipText(categoryIndex, seriesIndex, root.emptyCategoryText, root.missingValueText);
-                            root.tooltipX = pointerX;
-                            root.tooltipY = pointerY;
-                        }
-                    }
-
-                    Text {
-                        anchors.centerIn: parent
-                        width: Math.max(0, parent.width - Theme.cardGap * 2)
-                        visible: root.compact || !root.hasData
-                        text: root.emptyMessage
-                        textFormat: Text.PlainText
-                        color: Theme.mutedText
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSizeBody
-                        horizontalAlignment: Text.AlignHCenter
-                        wrapMode: Text.Wrap
-                        Accessible.name: text
-                    }
-
-                    AnalyticsChartTooltip {
-                        text: root.tooltipText
-                        pointerX: root.tooltipX
-                        pointerY: root.tooltipY
-                    }
-                }
-
-                AnalyticsChartLegend {
-                    id: chartLegend
-
-                    objectName: "analyticsChartLegend"
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: implicitHeight
-                    visible: !root.compact
-                    entries: root.legendEntries
-                }
-            }
+            chart: root
         }
 
         RowLayout {
@@ -399,12 +282,14 @@ Rectangle {
 
                 objectName: "analyticsChartExportPng"
                 visible: root.showExportActions && root.hasData
+                // One export at a time: a second one would replace the pending action.
+                enabled: !exportSnapshot.active
                 text: qsTr("Exportar PNG")
                 flat: true
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontSizeCaption
                 Accessible.name: text
-                onClicked: root.exportPngRequested()
+                onClicked: exportMenu.openFor(exportPngButton, false)
 
                 contentItem: Text {
                     text: exportPngButton.text
@@ -427,6 +312,7 @@ Rectangle {
 
                 objectName: "analyticsChartExportSvg"
                 visible: root.showExportActions && root.hasData
+                enabled: !exportSnapshot.active
                 text: qsTr("Exportar SVG")
                 flat: true
                 font.family: Theme.fontFamily
@@ -435,7 +321,7 @@ Rectangle {
                 Accessible.description: ToolTip.text
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("SVG com a imagem do grafico embutida (raster, nao vetorial)")
-                onClicked: root.exportSvgRequested()
+                onClicked: exportMenu.openFor(exportSvgButton, true)
 
                 contentItem: Text {
                     text: exportSvgButton.text
@@ -490,6 +376,53 @@ Rectangle {
             headers: root.tableHeaders
             rows: root.tableRows
             categoryHeader: root.xAxisTitle.length > 0 ? root.xAxisTitle : qsTr("Categoria")
+        }
+    }
+
+    Loader {
+        id: exportSnapshot
+
+        // Out of sight: a grab renders the item even where the window does not show it.
+        x: -100000
+        width: chartSnapshot.width
+        height: chartSnapshot.height
+        active: false
+        sourceComponent: AnalyticsChartSnapshot {
+            objectName: "analyticsChartExportSnapshot"
+            chart: root
+            colors: root.exportColors
+            renderScale: 2
+        }
+    }
+
+    Connections {
+        target: exportSnapshot.item
+
+        // Outside the canvas paint: the C++ grabber waits for a frame in its own event loop.
+        function onReady() {
+            const action = root.pendingExport;
+            root.pendingExport = null;
+            if (action)
+                Qt.callLater(() => action(exportSnapshot.item));
+        }
+    }
+
+    ExportBackgroundMenu {
+        id: exportMenu
+
+        property bool svg: false
+
+        function openFor(button, svg) {
+            exportMenu.svg = svg;
+            exportMenu.openUnder(button);
+        }
+
+        onChosen: colors => {
+            root.exportColors = colors;
+            if (exportMenu.svg)
+                root.exportSvgRequested();
+            else
+                root.exportPngRequested();
         }
     }
 }

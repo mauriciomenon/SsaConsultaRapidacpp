@@ -1,3 +1,4 @@
+// Implementation of the SQL text helpers; an identifier is checked before it is quoted.
 #include "query/SqlQueryText.h"
 
 #include "domain/AsciiText.h"
@@ -39,9 +40,13 @@ namespace ssa::query {
     std::string statusLastSortExpression() {
         const auto statusColumn =
             quoteColumnIdentifier(std::string{domain::ColumnCatalog::statusColumnKey()});
-        const auto statusCode = uppercaseCopy(domain::ColumnCatalog::statusLastSortCode());
-        return "CASE WHEN UPPER(COALESCE(" + statusColumn + ", '')) <> '" + statusCode +
-               "' THEN 0 ELSE 1 END";
+        // Closed SSAs go last, as in the Python GUI; the text must match the index in schema.sql.
+        std::string closedCodes;
+        for (const auto code : domain::ColumnCatalog::closedStatusCodes()) {
+            closedCodes += (closedCodes.empty() ? "'" : ", '") + std::string{code} + "'";
+        }
+        return "CASE WHEN UPPER(COALESCE(" + statusColumn + ", '')) NOT IN (" + closedCodes +
+               ") THEN 0 ELSE 1 END";
     }
 
     void appendSqlAndSeparator(std::ostringstream& stream, const bool hasCondition) {

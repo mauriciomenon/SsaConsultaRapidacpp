@@ -1,3 +1,5 @@
+// AdvancedMacroFilterViewModel: macro card of the advanced filters. A chosen macro either applies
+// a filter preset or builds the executed-SSA report (text, rows, chart) off the GUI thread.
 #pragma once
 
 #include "application/SsaExecutadasReportService.h"

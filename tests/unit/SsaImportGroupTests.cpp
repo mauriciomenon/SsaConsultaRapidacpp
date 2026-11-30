@@ -1,3 +1,4 @@
+// Catch2 tests of the SSA import group: field winners, terminal state and originals in any order.
 #include "domain/SsaImportGroup.h"
 #include "domain/SsaImportPolicy.h"
 

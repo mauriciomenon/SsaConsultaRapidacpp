@@ -1,3 +1,6 @@
+// Shared file I/O of the JSON stores: bounded cancelable read, atomic write through QSaveFile
+// and the schema_version check.
+
 #pragma once
 
 #include <QByteArray>

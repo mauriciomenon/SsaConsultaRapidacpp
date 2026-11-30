@@ -1,3 +1,4 @@
+// Catch2 tests of the analytics projection: stock capture, division by sector, fingerprints.
 #include "infra/sqlite/SqliteActivityAnalyticsProjection.h"
 #include "infra/sqlite/SqliteSsaImportWriter.h"
 

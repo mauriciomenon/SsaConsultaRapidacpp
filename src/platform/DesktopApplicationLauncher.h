@@ -1,3 +1,6 @@
+// DesktopApplicationLauncher: ports::IApplicationLauncher that starts a new instance of the app
+// with another database or other configured targets, keeping the current startup options.
+
 #pragma once
 
 #include "platform/StartupOptions.h"

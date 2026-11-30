@@ -1,3 +1,5 @@
+// SsaTableModel: table model of the page of SSAs on screen. Gives QML the cell values, the column
+// keys, labels and widths, and the SSA number and text of a row.
 #pragma once
 
 #include "domain/ColumnCatalog.h"

@@ -1,3 +1,4 @@
+// Implementation of DetailsFieldsModel: field ordering, labels and row updates for a record.
 #include "presentation/DetailsFieldsModel.h"
 
 #include "presentation/SsaColumnDisplayCatalog.h"

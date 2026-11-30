@@ -1,3 +1,4 @@
+// QtTest integration tests of SAM refresh: preflight, process tree shutdown, no partial import.
 #include "application/SsaWorkflowService.h"
 #include "platform/ScrapReportSamRefreshPort.h"
 #include "platform/SupervisedProcess.h"

@@ -1,3 +1,5 @@
+// Implementation of SqliteSsaTimelinePort: the two table reads and the event payload parsing.
+
 #include "infra/sqlite/SqliteSsaTimelinePort.h"
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteProgressHandler.h"
@@ -65,13 +67,26 @@ namespace ssa::infra::sqlite {
         ports::SsaTimelineData data;
         // Both tables are created by the import; a database never imported here has neither.
         if (hasTable(connection.handle(), "ssa_situacao_observations", cancel)) {
+            // P1: entered_at exists once an import of this version wrote the database.
+            bool hasEntry = false;
+            {
+                SqliteStatement column(
+                    connection.handle(),
+                    "SELECT 1 FROM pragma_table_info('ssa_situacao_observations') "
+                    "WHERE name = 'entered_at'",
+                    cancel);
+                hasEntry = column.step();
+            }
             SqliteStatement rows(connection.handle(),
-                                 "SELECT observed_at, situacao FROM ssa_situacao_observations "
-                                 "WHERE numero_ssa = ? ORDER BY observed_at",
+                                 std::string{"SELECT observed_at, situacao, "} +
+                                     (hasEntry ? "COALESCE(entered_at, '')" : "''") +
+                                     " FROM ssa_situacao_observations WHERE numero_ssa = ? "
+                                     "ORDER BY observed_at, situacao",
                                  cancel);
             rows.bindTextOneBased(1, numeroSsa);
             while (rows.step()) {
-                data.situations.push_back({rows.columnText(0), rows.columnText(1)});
+                data.situations.push_back(
+                    {rows.columnText(0), rows.columnText(1), rows.columnText(2)});
             }
         }
         if (hasTable(connection.handle(), "ssa_event_records", cancel)) {

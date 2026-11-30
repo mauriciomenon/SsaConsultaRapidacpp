@@ -1,3 +1,5 @@
+// Macro filter card: the user picks a predefined macro; its report shows as rows in the card and
+// can open as a chart window.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -30,7 +32,7 @@ FilterCard {
     border.color: "transparent"
 
     function macroIndex() {
-        for (var index = 0; index < root.macro.options.length; ++index) {
+        for (let index = 0; index < root.macro.options.length; ++index) {
             if (root.macro.options[index].value === root.macro.selectedMacro)
                 return index;
         }
@@ -38,7 +40,7 @@ FilterCard {
     }
 
     function selectedLabel() {
-        for (var index = 0; index < root.macro.options.length; ++index) {
+        for (let index = 0; index < root.macro.options.length; ++index) {
             if (root.macro.options[index].value === root.macro.selectedMacro)
                 return root.macro.options[index].label;
         }

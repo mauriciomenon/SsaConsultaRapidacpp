@@ -1,3 +1,4 @@
+// StatusViewModel: message, error and loading flag shown in the status bar of a browse view.
 #pragma once
 
 #include <QObject>

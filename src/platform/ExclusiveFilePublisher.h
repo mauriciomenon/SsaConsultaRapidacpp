@@ -1,3 +1,6 @@
+// publishFileExclusively: moves a file to its destination only when nothing exists there
+// (OS-specific rename without replacement).
+
 #pragma once
 
 #include "ports/IDatabaseSwitchPorts.h"

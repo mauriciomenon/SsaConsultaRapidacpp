@@ -1,3 +1,5 @@
+// Implementation of LocalOpenCommandHandler through QDesktopServices.
+
 #include "platform/LocalOpenCommandHandler.h"
 
 #include "qt/FilesystemPath.h"

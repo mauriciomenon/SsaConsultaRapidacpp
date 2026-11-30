@@ -1,3 +1,4 @@
+// Implementation of MainViewModel: view model wiring, activity state, Cancel All and shutdown.
 #include "presentation/MainViewModel.h"
 
 #include "domain/SsaTypes.h"
@@ -22,7 +23,9 @@ namespace ssa::presentation {
         std::shared_ptr<const application::ActivityAnalyticsService> analyticsService,
         std::shared_ptr<ports::IDataSetupPort> dataSetupPort, QString defaultHomeRoot,
         const bool hasDatabase, std::shared_ptr<ports::IFrozenSearchPort> frozenSearchPort,
-        std::shared_ptr<const ports::ISsaTimelinePort> timelinePort)
+        std::shared_ptr<const ports::ISsaTimelinePort> timelinePort,
+        std::shared_ptr<const ports::ISamSitePort> samSitePort,
+        std::shared_ptr<ports::ISamSavedFilesPort> samSavedFilesPort)
         : QObject(parent), browse_(std::move(browsePort), std::move(reportPort), this),
           columns_(this), ui_(this), preferences_(std::move(preferencesStore), this),
           databaseSwitch_(std::move(databaseValidator), applicationLauncher, this),
@@ -31,7 +34,8 @@ namespace ssa::presentation {
           logs_(this), timeline_(std::move(timelinePort), this),
           actions_(
               std::move(commandPort), std::move(workflowService),
-              [this] { return browse_.displayedRequest(); }, *browse_.status(), preferences_, this),
+              [this] { return browse_.displayedRequest(); }, *browse_.status(), preferences_, this,
+              std::move(samSitePort), std::move(samSavedFilesPort)),
           preferencesFlow_(browse_, ui_, columns_, *actions_.workflows(), preferences_,
                            std::move(filterPresetStore), filterPresetService_),
           columnsFlow_(

@@ -1,3 +1,4 @@
+// Implementation of the filter summary and status filter helpers of FilterPanelStateHelpers.h.
 #include "presentation/FilterPanelStateHelpers.h"
 
 #include "domain/ColumnCatalog.h"

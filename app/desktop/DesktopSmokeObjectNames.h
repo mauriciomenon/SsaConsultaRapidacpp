@@ -1,3 +1,5 @@
+// Object names shared by C++ and QML so the smoke capture finds the preferences, theme and
+// details windows; QML reads them from a singleton.
 #pragma once
 
 #include <QObject>

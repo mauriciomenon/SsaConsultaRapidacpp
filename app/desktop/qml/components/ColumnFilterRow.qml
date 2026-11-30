@@ -1,3 +1,4 @@
+// One row of the per-column filters: column label, filter field and apply and clear buttons.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts

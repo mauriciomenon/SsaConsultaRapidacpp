@@ -1,3 +1,4 @@
+// Implementation of FilterPanelDistinctValuesController: request tokens and fetcher signal routing.
 #include "presentation/FilterPanelDistinctValuesController.h"
 
 #include <memory>

@@ -1,3 +1,4 @@
+// Implementation of SsaFieldRanks: rank text encoding, decoding with the stale check and row hash.
 #include "domain/SsaFieldRanks.h"
 
 #include "domain/WhitespaceTrim.h"

@@ -1,3 +1,4 @@
+// Maps the browse options of the CLI (columns, page, page size, search, sort) to a page request.
 #pragma once
 
 #include "domain/SsaTypes.h"

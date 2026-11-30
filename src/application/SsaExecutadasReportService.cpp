@@ -1,3 +1,4 @@
+// Implementation of SsaExecutadasReportService: maps the report port rows to the service result.
 #include "application/SsaExecutadasReportService.h"
 
 #include <utility>

@@ -1,3 +1,4 @@
+// Qt Quick Test of SsaTable accessibility: status cell name and description without hover.
 import QtQuick
 import QtTest
 import "../components" as Components

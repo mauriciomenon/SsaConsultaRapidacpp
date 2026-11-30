@@ -1,3 +1,5 @@
+// Port the browsing layers read SSAs through: page, count, details, direct derivations, distinct
+// values, maximum value length and the full read of a request.
 #pragma once
 
 #include "domain/SsaTypes.h"

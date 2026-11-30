@@ -1,3 +1,5 @@
+// Parses the smoke options, requests the window or probe through the controller, waits for its
+// report and captures the screenshot, ending the process with the result.
 #include "DesktopSmokeCapture.h"
 
 #include "DesktopSmokeCaptureFileSystem.h"

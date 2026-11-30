@@ -1,3 +1,5 @@
+// Derivation filter modes and their text keys: conversion between DerivationFilterMode and the key
+// used by preferences and QML; an unknown key is read as "all".
 #pragma once
 
 #include "domain/SsaTypes.h"

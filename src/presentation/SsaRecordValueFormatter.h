@@ -1,3 +1,5 @@
+// SsaRecordValueFormatter: converts a stored SSA field value to the value shown, by column type
+// (integers as numbers, dates as dd/MM/yyyy, other values as text).
 #pragma once
 
 #include "domain/ColumnCatalog.h"

@@ -1,3 +1,4 @@
+// QtTest smoke tests of the workflow progress dialog QML: progress, cancel, placement, report.
 #include "application/SsaWorkflowService.h"
 #include "ports/IWorkflowPorts.h"
 #include "presentation/WorkflowCommandViewModel.h"
@@ -367,6 +368,10 @@ ApplicationWindow {
             QVERIFY(qmlRegisterType(QUrl::fromLocalFile(
                                         components.filePath(QStringLiteral("ActionButton.qml"))),
                                     "SsaConsultaRapida", 1, 0, "ActionButton") >= 0);
+            // 2026-11-25: the dialog's bar moved to its own file (qmllint 6.12, no visual change).
+            QVERIFY(qmlRegisterType(QUrl::fromLocalFile(components.filePath(
+                                        QStringLiteral("WorkflowProgressBar.qml"))),
+                                    "SsaConsultaRapida", 1, 0, "WorkflowProgressBar") >= 0);
             const auto baseline = qEnvironmentVariable("SSA_PROGRESS_BASELINE_QML");
             QVERIFY(qmlRegisterType(QUrl::fromLocalFile(baseline.isEmpty()
                                                             ? components.filePath(QStringLiteral(

@@ -1,3 +1,6 @@
+// Implementation of JsonUserPreferencesStore: load, setting an unreadable file aside and the
+// key-by-key merge on save.
+
 #include "infra/preferences/JsonUserPreferencesStore.h"
 
 #include "domain/ColumnCatalog.h"
@@ -33,7 +36,12 @@ namespace ssa::infra::preferences {
         if (parseError.error != QJsonParseError::NoError) {
             throw std::runtime_error("invalid preferences json: " + qt::toUtf8(path_));
         }
-        return UserPreferencesJsonCodec{}.snapshotFromDocument(document);
+        auto loaded = UserPreferencesJsonCodec{}.snapshotFromDocument(document);
+        const std::scoped_lock lock(baselineMutex_);
+        // The file as read: a key this version migrated or bounded differs from it, so the next
+        // save writes the migrated value too.
+        baseline_ = document.object();
+        return loaded;
     }
 
     std::optional<ports::SetAsidePreferencesFile>
@@ -68,9 +76,27 @@ namespace ssa::infra::preferences {
             throw std::runtime_error("cannot create preferences directory: " + error.message());
         }
 
-        const auto document = UserPreferencesJsonCodec{}.documentFromSnapshot(snapshot);
-        json_persistence::writeAtomically(path_, document.toJson(QJsonDocument::Compact),
+        const auto written = UserPreferencesJsonCodec{}.documentFromSnapshot(snapshot).object();
+        const std::scoped_lock lock(baselineMutex_);
+        // Another window may have saved since this one read: keep the file and replace only the
+        // keys this window changed. A missing or unreadable file gets the whole snapshot.
+        QJsonObject merged = written;
+        if (!baseline_.isEmpty() && std::filesystem::exists(path_)) {
+            const auto current = QJsonDocument::fromJson(
+                json_persistence::readBounded(path_, "preferences file", stopToken));
+            if (current.isObject()) {
+                merged = current.object();
+                for (auto value = written.begin(); value != written.end(); ++value) {
+                    if (baseline_.value(value.key()) != *value) {
+                        merged.insert(value.key(), *value);
+                    }
+                }
+            }
+        }
+        json_persistence::writeAtomically(path_,
+                                          QJsonDocument(merged).toJson(QJsonDocument::Compact),
                                           "preferences file", stopToken);
+        baseline_ = written;
     }
 
 } // namespace ssa::infra::preferences

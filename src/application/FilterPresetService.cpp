@@ -1,3 +1,4 @@
+// Implementation of FilterPresetService: preset creation and application over preference snapshots.
 #include "application/FilterPresetService.h"
 
 namespace ssa::application {

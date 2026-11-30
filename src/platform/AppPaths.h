@@ -1,3 +1,6 @@
+// AppPaths: where the app keeps its files (preferences file, input, processed and redundant
+// folders, installation guide) under the project root and config directory, and their creation.
+
 #pragma once
 
 #include <QString>

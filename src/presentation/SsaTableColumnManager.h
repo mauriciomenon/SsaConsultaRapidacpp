@@ -1,3 +1,5 @@
+// SsaTableColumnManager: columns currently shown by the table model (key, label, width with user
+// overrides) and the cached lists QML reads.
 #pragma once
 
 #include "presentation/SsaColumnDisplayCatalog.h"

@@ -1,3 +1,6 @@
+// DerivadasSourceReader: reads the parent/child edges of a derivadas spreadsheet (by columns or
+// by the visual layout) for the derivation sync, with the result types of that read.
+
 #pragma once
 
 #include "domain/DerivationGraph.h"

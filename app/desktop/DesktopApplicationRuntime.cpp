@@ -1,3 +1,5 @@
+// Creates the log sink before the view model, hands the view model and build texts to Main.qml
+// and ends the process on a forced shutdown.
 #include "DesktopApplicationRuntime.h"
 
 #include "BuildInfo.h"

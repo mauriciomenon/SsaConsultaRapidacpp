@@ -1,3 +1,5 @@
+// Source values of the import: each distinct spreadsheet value of an SSA with its first and last
+// occurrence, plus the files and rows read, accumulated order-independently by SsaSourceValueSet.
 #pragma once
 
 #include <compare>
@@ -53,10 +55,14 @@ namespace ssa::domain {
     };
 
     // One accepted row (P103): its SSA and the digest of the header and every cell as they
-    // arrived. Equal rows under the same header have the same fingerprint.
+    // arrived. Equal rows under the same header have the same fingerprint. P1: the situation
+    // and the "Tempo Total / Desde" of this same row, as they arrived ('' when absent), so the
+    // entry time is never paired with another row's situation.
     struct SsaSourceRow {
         std::string numeroSsa;
         std::string fingerprint;
+        std::string situacao;
+        std::string tempoTotalDesde;
 
         bool operator==(const SsaSourceRow&) const = default;
     };

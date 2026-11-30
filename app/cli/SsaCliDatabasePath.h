@@ -1,3 +1,4 @@
+// Database file of a CLI command: the --db option, required to name an existing file.
 #pragma once
 
 #include <QCommandLineParser>

@@ -1,3 +1,4 @@
+// Catch2 tests of the application layer: layer dependencies, column labels, browse, workflow.
 #include "application/SsaBrowseService.h"
 #include "application/SsaColumnLabelCatalog.h"
 #include "application/SsaWorkflowService.h"

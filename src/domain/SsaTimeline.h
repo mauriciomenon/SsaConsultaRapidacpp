@@ -1,3 +1,5 @@
+// Timeline of one SSA: situation observations become bands, event rows become versions, and
+// consecutive bands give the situation transitions. Domain rule, pure computation.
 #pragma once
 
 #include <map>
@@ -10,6 +12,10 @@ namespace ssa::domain {
     struct SsaSituationObservation {
         std::string observedAt; // ISO "yyyy-MM-ddTHH:mm:ss" or "yyyy-MM-dd HH:mm:ss"
         std::string situacao;
+        // P1: "Tempo Total / Desde" of the same report row (entered_at); empty when none.
+        std::string enteredAt;
+        // P122: an end of a closed wait record that no snapshot saw, not a snapshot.
+        bool fromRecord = false;
     };
 
     // One stored row of ssa_event_records, payload already flattened to text.
@@ -25,6 +31,17 @@ namespace ssa::domain {
         enum class Kind { Situation, Event };
         Kind kind = Kind::Situation;
         std::string when; // ISO sort key: band start, or the event's own start
+        // P1: the band start came from the report's "Desde" instead of its first snapshot.
+        bool whenFromReport = false;
+        // P122, owner 2026-11-29: the band exists only in a closed wait record (deviation,
+        // partial or wait) with no snapshot inside; it runs from "desde" to "ate_2".
+        bool fromRecord = false;
+        // Owner 2026-11-25: a band seen first in a snapshot began after this instant, the last
+        // snapshot of the previous state; empty for the first band of the SSA.
+        std::string notBefore;
+        // Band start to the next band's start, or to its own last snapshot for the latest band;
+        // -1 for events and unreadable times.
+        long long stayedSeconds = -1;
         std::string situacao;
         std::string recordType;
         long long recordOrder = 0;
@@ -48,14 +65,22 @@ namespace ssa::domain {
     // "dd/MM/yyyy HH:mm:ss" or "yyyy-MM-dd HH:mm:ss" to "yyyy-MM-ddTHH:mm:ss"; empty if neither.
     [[nodiscard]] std::string timelineSortKey(const std::string& text);
 
-    // One change of situation: from a band to the next one, each at the first snapshot that
-    // showed it. seconds is the time between those snapshots (-1 when a time is unreadable).
+    // One change of situation: from a band to the next one, each at its start (the band's when:
+    // the report's "Desde" when P1 accepted it, else the first snapshot that showed it). seconds
+    // is the time between those starts (-1 when a time is unreadable). The notBefore of each side
+    // is the one of its band.
     struct SsaSituationTransition {
         std::string fromSituacao;
         std::string fromSeen;
+        std::string fromNotBefore;
         std::string toSituacao;
         std::string toSeen;
+        std::string toNotBefore;
         long long seconds = -1;
+        bool fromReport = false;
+        bool toReport = false;
+        bool fromRecord = false;
+        bool toRecord = false;
     };
 
     // Consecutive situation bands of a timeline (events ignored), oldest first.

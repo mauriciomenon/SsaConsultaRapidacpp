@@ -1,3 +1,5 @@
+// Domain rule for the display order of column values: priority sector codes first, then numbers
+// by value, then case-insensitive text. Also tells which columns use this order.
 #pragma once
 
 #include <array>

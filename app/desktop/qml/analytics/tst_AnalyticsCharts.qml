@@ -1,5 +1,7 @@
+// Qt Quick Test of the analytics charts: scales, bar labels and tags, legend, table and exports.
 import QtQuick
 import QtTest
+import SsaConsultaRapida
 
 TestCase {
     id: testCase
@@ -263,6 +265,32 @@ TestCase {
         verify(layout.tagPlacement === "inside" || layout.tagPlacement === "below");
     }
 
+    // Owner 2026-11-24: an export suggests a name with date and time, so it never overwrites the
+    // previous one; Windows refuses ':' in a file name.
+    function test_export_dialogs_suggest_a_timestamped_name_in_documents() {
+        const suggested = Theme.suggestedExportFile("analise", "png");
+        const fileName = suggested.substring(suggested.lastIndexOf("/") + 1);
+        verify(suggested.startsWith("file:"), suggested);
+        verify(/^analise-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.png$/.test(fileName), fileName);
+    }
+
+    // Owner captures 2026-11-24: the tag below a short bar ("MP") sat on the category name ("IEE2").
+    function test_tags_below_short_bars_stay_above_the_category_names() {
+        const item = createChart(shortTaggedGroupedBarComponent);
+        const canvas = findChildByObjectName(item, "analyticsChartCanvas");
+        verify(canvas !== null);
+        const layout = item.barSegmentLabelLayout(1, true, true);
+        compare(layout.tagPlacement, "below");
+        // drawTagBadge puts a tag below at the bar bottom + 2.
+        const tagBottom = canvas.topMargin + canvas.plotHeight + 2 + layout.tagBoxHeight;
+        verify(canvas.categoryLabelTop >= tagBottom + 2, "category names start " + canvas.categoryLabelTop + ", tag ends " + tagBottom);
+
+        // Without tags the names keep their place.
+        const plain = createChart(simpleBarComponent);
+        const plainCanvas = findChildByObjectName(plain, "analyticsChartCanvas");
+        compare(plainCanvas.categoryLabelTop, plainCanvas.topMargin + plainCanvas.plotHeight + 8);
+    }
+
     function test_percent_bars_use_fixed_scale_and_normalized_values() {
         const item = createChart(percentBarComponent);
 
@@ -357,14 +385,50 @@ TestCase {
         verify(snapshot !== null);
         verify(canvas !== null);
 
-        let grabbedItem = null;
+        // Owner 2026-11-23: the export draws a copy of the whole card (light or dark, 2x) so the
+        // screen never changes; the copy only lives during the grab.
+        let grabbed = null;
         item.itemGrabber = function (target, path) {
-            grabbedItem = target;
+            grabbed = {
+                "name": target.objectName,
+                "width": target.width,
+                "height": target.height,
+                "isCanvas": target === canvas
+            };
             return path.length > 0;
         };
         item.savePng("C:/tmp/analytics-export-test.png");
-        compare(grabbedItem, snapshot);
-        verify(grabbedItem !== canvas);
+        tryVerify(() => grabbed !== null, 3000); // after the copy has drawn its plot
+        compare(grabbed.name, "analyticsChartExportSnapshot");
+        compare(grabbed.width, snapshot.width);
+        compare(grabbed.height, snapshot.height);
+        verify(!grabbed.isCanvas);
+    }
+
+    function test_export_copy_uses_the_chosen_palette_at_twice_the_canvas_pixels() {
+        const item = createChart(shortTaggedStackedBarComponent);
+        item.title = "AFRA/LCC Export";
+        const snapshot = findChildByObjectName(item, "analyticsChartSnapshot");
+        const screenColor = String(snapshot.color);
+        item.exportColors = Theme.palettes["classico"];
+
+        let grabbed = null;
+        item.itemGrabber = function (target, path) {
+            const exportCanvas = findChildByObjectName(target, "analyticsChartExportCanvas");
+            grabbed = {
+                "color": String(target.color),
+                "renderScale": target.renderScale,
+                "canvasFound": exportCanvas !== null
+            };
+            return true;
+        };
+        item.savePng("C:/tmp/analytics-export-test.png");
+        tryVerify(() => grabbed !== null, 3000); // after the copy has drawn its plot
+        compare(grabbed.color, String(Qt.color(Theme.palettes["classico"].panel)));
+        compare(grabbed.renderScale, 2);
+        verify(grabbed.canvasFound);
+        compare(String(snapshot.color), screenColor); // the screen kept its theme
+        tryVerify(() => findChildByObjectName(item, "analyticsChartExportSnapshot") === null, 1000); // dropped
     }
 
     function test_export_snapshot_taller_than_plot_canvas() {

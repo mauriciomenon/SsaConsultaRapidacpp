@@ -1,3 +1,6 @@
+// Implementation of the derivadas sync: schema creation, comparison with the stored graph and
+// the write of the sync run and the ssa_derivada_* tables.
+
 #include "infra/sqlite/SqliteDerivadasSync.h"
 
 #include "domain/SsaImportPolicy.h"

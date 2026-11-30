@@ -1,3 +1,5 @@
+// Stand-in for the import, export, maintenance and derivadas ports when no adapter is available:
+// every workflow operation returns NotImplemented.
 #pragma once
 
 #include "ports/IWorkflowPorts.h"

@@ -65,7 +65,8 @@
   unchanged: `3`, `3.0`, `3e0` store 3; text that is not a number (`abc`,
   `Reprogramacao #1`, `Desvio #1`) is stored NULL without that warning. This
   differs from Python, where `astype("Int64")` raises on a fraction
-  (`extracao/extractor.py:648-653`). Still rejecting: a count value of that kind
+  (`extracao/extractor.py:648-653`). (Update 2026-11-26, P117: the Python survey of 2026-11-24
+  says Python now also stores NULL with the original text; not rechecked in the Python code.) Still rejecting: a count value of that kind
   already stored in an old database, met when the SSA is updated (writer path,
   test "sqlite legacy deviation counts use the same numeric coercion"); no case
   exists in the current data. Tests: "P88 SSA spreadsheet mapper stores an invalid
@@ -333,6 +334,9 @@ Equal snapshots and repeated rows:
 - Derivadas edges reject self-loops and conflicting parents, skip edges whose
   child SSA is absent from the database, deduplicate repeated edges, and
   preserve existing parents absent from a partial batch.
+- Correction (2026-11-26, P117): an edge whose child SSA is absent is not skipped
+  either: it stays in the matrix and counts in `orphan_child_count`
+  (`src/domain/DerivationGraph.cpp:393-400`).
 - Correction (2026-11-09): "conflicting parents" above is not what the code
   does. As in Python, a child with two parents keeps both edges and the run
   counts it in `multiparent_count` (test "derivadas import keeps every parent of

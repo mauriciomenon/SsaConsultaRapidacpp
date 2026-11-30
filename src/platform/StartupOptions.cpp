@@ -1,3 +1,6 @@
+// Implementation of StartupOptions: discovery of the default project root and the checks of
+// the values given on the command line.
+
 #include "platform/StartupOptions.h"
 
 #include "qt/FilesystemPath.h"
@@ -119,6 +122,11 @@ namespace ssa::platform {
             }
             if (url.scheme() != "http" && url.scheme() != "https") {
                 throw std::invalid_argument(std::string{label} + " must use http or https");
+            }
+            // P126: a password in the address would be kept in the settings and the logs.
+            if (url.host().isEmpty() || !url.userInfo().isEmpty()) {
+                throw std::invalid_argument(std::string{label} +
+                                            " needs a host and no user name in the address");
             }
             return value;
         }

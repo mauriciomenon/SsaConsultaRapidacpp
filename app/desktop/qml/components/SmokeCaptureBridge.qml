@@ -1,3 +1,5 @@
+// QML side of the smoke capture, with nothing on screen: answers the smoke controller by opening
+// the requested window or popup and reporting layout and popup metrics.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -28,7 +30,7 @@ QtObject {
     function findVisualItem(item, objectName) {
         if (item.objectName === objectName)
             return item;
-        for (var index = 0; index < item.children.length; ++index) {
+        for (let index = 0; index < item.children.length; ++index) {
             const match = root.findVisualItem(item.children[index], objectName);
             if (match !== null)
                 return match;
@@ -60,7 +62,7 @@ QtObject {
         var foundCount = 0;
         var visibleCount = 0;
         var fitCount = 0;
-        for (var index = 0; index < root.fitProbeNames.length; ++index) {
+        for (let index = 0; index < root.fitProbeNames.length; ++index) {
             const objectName = root.fitProbeNames[index];
             const item = root.findVisualItem(root.rootContentItem, objectName);
             if (item === null) {
@@ -253,7 +255,7 @@ QtObject {
 
         function onOpenAdvancedPopupRequested() {
             var values = [];
-            for (var index = 0; index < 5000; ++index)
+            for (let index = 0; index < 5000; ++index)
                 values.push("value-" + index);
             const popup = root.filterPanel.prepareSmokeValues("situacao", values);
             if (popup === null) {

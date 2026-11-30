@@ -1,3 +1,5 @@
+// SsaImportPolicy: domain rules of the SSA import - value normalization (numbers, dates, counts),
+// row validation, source profile, row precedence and merge. Contract: docs/contracts/ssa-import.md.
 #pragma once
 
 #include "domain/ColumnCatalog.h"

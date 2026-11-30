@@ -1,3 +1,5 @@
+// Entry point of the CLI executable: sets the application identity, answers --check-fts5 and
+// hands the arguments to the CLI runtime.
 #include "SsaCliApplicationRuntime.h"
 #include "infra/sqlite/SqliteSearchIndex.h"
 

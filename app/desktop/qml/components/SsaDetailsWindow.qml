@@ -17,6 +17,7 @@ ApplicationWindow {
     property string graphStatusMessage: ""
     // Field keys in display order (user preference); null keeps the model default.
     property var fieldOrder: null
+    readonly property int splitHandleSize: 7
     signal copyTextRequested(string text)
     title: detailsViewModel && detailsViewModel.selectedSsaNumber.length > 0 ? "Detalhes da SSA " + detailsViewModel.selectedSsaNumber : "Detalhes da SSA"
     width: Theme.clampedWindowDimension(Screen.desktopAvailableWidth, Theme.detailsWindowPreferredWidth, Theme.detailsWindowMinWidth)
@@ -58,19 +59,25 @@ ApplicationWindow {
         spacing: Theme.gap
 
         SplitView {
+            id: detailsSplit
             Layout.fillWidth: true
             Layout.fillHeight: true
             orientation: Qt.Vertical
             handle: Rectangle {
-                implicitWidth: 7
-                implicitHeight: 7
+                implicitWidth: root.splitHandleSize
+                implicitHeight: root.splitHandleSize
                 color: SplitHandle.pressed ? Theme.accent : SplitHandle.hovered ? Theme.accentSoft : Theme.borderSoft
                 border.color: SplitHandle.pressed || SplitHandle.hovered ? Theme.accentStrong : Theme.border
                 border.width: 1
             }
 
             Rectangle {
-                SplitView.preferredHeight: 290
+                id: graphPane
+                objectName: "detailsWindowGraphPane"
+                // Item 12 (d): the pane height that shows the whole diagram without scrolling.
+                readonly property real diagramHeight: graphColumn.anchors.margins * 2 + graphHeader.implicitHeight + graphSummary.implicitHeight + graphColumn.spacing * 2 + (root.detailsViewModel ? root.detailsViewModel.graphModel.graphHeight : 0)
+                // Never below the old 290 px nor taking the SSA information below its minimum.
+                SplitView.preferredHeight: Math.max(290, Math.min(detailsSplit.height - infoPane.SplitView.minimumHeight - root.splitHandleSize, graphPane.diagramHeight))
                 SplitView.minimumHeight: 210
                 color: Theme.panel
                 border.color: Theme.border
@@ -78,11 +85,13 @@ ApplicationWindow {
                 clip: true
 
                 ColumnLayout {
+                    id: graphColumn
                     anchors.fill: parent
                     anchors.margins: 8
                     spacing: 4
 
                     RowLayout {
+                        id: graphHeader
                         Layout.fillWidth: true
 
                         Label {
@@ -105,11 +114,13 @@ ApplicationWindow {
                         }
 
                         ActionButton {
+                            id: graphPngButton
+                            objectName: "graphPngButton"
                             text: "PNG"
                             implicitWidth: 54
                             implicitHeight: 26
-                            enabled: root.detailsViewModel && root.detailsViewModel.graphModel.nodeCount > 0
-                            onClicked: graphExportDialog.open()
+                            enabled: root.detailsViewModel && root.detailsViewModel.graphModel.nodeCount > 0 && !derivadasGraph.exporting
+                            onClicked: graphExportMenu.openUnder(graphPngButton)
                         }
                     }
 
@@ -126,6 +137,7 @@ ApplicationWindow {
 
                     DerivadasGraph {
                         id: derivadasGraph
+                        objectName: "detailsWindowGraph"
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         visible: root.detailsViewModel && root.detailsViewModel.graphModel.nodeCount > 0
@@ -135,6 +147,7 @@ ApplicationWindow {
                     }
 
                     Label {
+                        id: graphSummary
                         visible: root.detailsViewModel && root.detailsViewModel.graphModel.nodeCount > 0
                         text: root.detailsViewModel && root.detailsViewModel.relationError.length > 0 ? root.detailsViewModel.relationError : root.detailsViewModel && root.detailsViewModel.relationLoading ? "Carregando detalhes" : root.graphStatusMessage.length > 0 ? root.graphStatusMessage : root.detailsViewModel ? root.detailsViewModel.graphModel.summary + " | Cheia: derivada | tracejada: relacionada | faixa: papel da SSA" : ""
                         textFormat: Text.PlainText
@@ -146,6 +159,7 @@ ApplicationWindow {
 
             // SSA information: fields, timeline and transitions as tabs under the diagram.
             Rectangle {
+                id: infoPane
                 SplitView.fillHeight: true
                 SplitView.minimumHeight: 180
                 color: Theme.panel
@@ -305,6 +319,14 @@ ApplicationWindow {
                     }
                 }
             }
+        }
+    }
+
+    ExportBackgroundMenu {
+        id: graphExportMenu
+        onChosen: colors => {
+            derivadasGraph.exportColors = colors;
+            Theme.openExportDialog(graphExportDialog, "grafo-derivadas", "png");
         }
     }
 

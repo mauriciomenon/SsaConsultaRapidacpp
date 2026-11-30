@@ -1,3 +1,4 @@
+// Implementation of FilterPanelDistinctValueRequestBuilder: requests built from the filter state.
 #include "presentation/FilterPanelDistinctValueRequestBuilder.h"
 
 #include "domain/ColumnCatalog.h"

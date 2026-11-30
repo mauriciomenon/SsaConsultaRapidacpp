@@ -1,3 +1,6 @@
+// Implementation of DesktopApplicationLauncher: the command-line arguments of the new instance
+// and its detached start.
+
 #include "platform/DesktopApplicationLauncher.h"
 
 #include "qt/FilesystemPath.h"

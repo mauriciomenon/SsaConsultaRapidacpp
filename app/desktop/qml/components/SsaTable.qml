@@ -1,3 +1,5 @@
+// SSA results table: headers that sort, resize and reorder the columns, row selection by mouse
+// and keyboard, and context menus to copy, filter by a cell, open SAM or the details window.
 pragma ComponentBehavior: Bound
 
 import QtQuick

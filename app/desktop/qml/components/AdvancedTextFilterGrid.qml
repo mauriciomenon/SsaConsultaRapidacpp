@@ -1,3 +1,5 @@
+// Grid of the advanced filter cards (text columns, macro, reprogramming, weeks, derivation):
+// reflows with the width and leaves out the cards the user chose to hide.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -62,7 +64,7 @@ Item {
     }
 
     function prepareSmokeValues(columnKey, values) {
-        for (var index = 0; index < gridFlow.children.length; ++index) {
+        for (let index = 0; index < gridFlow.children.length; ++index) {
             const child = gridFlow.children[index];
             if (child.key === columnKey)
                 return child.prepareSmokeValues(values);

@@ -1,3 +1,5 @@
+// ColumnCatalog: the SSA column contract of the domain - keys, types, default visible and details
+// fields, filter and week columns and the situation codes. Schema: docs/contracts/sqlite-schema.md.
 #pragma once
 
 #include <array>
@@ -84,7 +86,6 @@ namespace ssa::domain {
         [[nodiscard]] static std::string_view executionWeekColumnKey();
         [[nodiscard]] static std::span<const std::string_view> reprogrammingColumnKeys();
         [[nodiscard]] static std::string_view primaryReprogrammingColumnKey();
-        [[nodiscard]] static std::string_view statusLastSortCode();
         [[nodiscard]] static bool isQuickSectorFilterColumn(std::string_view key);
         [[nodiscard]] static bool isStatusExclusionFilterColumn(std::string_view key);
         [[nodiscard]] static bool isReprogrammingColumn(std::string_view key);

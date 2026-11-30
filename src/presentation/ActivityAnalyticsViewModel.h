@@ -1,3 +1,6 @@
+// ActivityAnalyticsViewModel: view model of the activity analytics window. Gives QML the dashboard,
+// custom series, dimension values and metric availability, loaded off the GUI thread with one
+// latest-wins request per kind. Contract: docs/contracts/sam-ssa-analytics.md
 #pragma once
 
 #include "application/ActivityAnalyticsService.h"
@@ -36,6 +39,8 @@ namespace ssa::presentation {
         Q_PROPERTY(QVariantList availability READ availability NOTIFY availabilityChanged)
         Q_PROPERTY(
             QVariant warningWindowDays READ warningWindowDays NOTIFY warningWindowDaysChanged)
+        // Situation codes of the domain catalog ({code, description}) for the state filter.
+        Q_PROPERTY(QVariantList stateOptions READ stateOptions CONSTANT)
 
       public:
         enum class RequestKind : std::uint8_t {
@@ -62,6 +67,7 @@ namespace ssa::presentation {
         [[nodiscard]] const QVariantMap& dimensionValues() const noexcept;
         [[nodiscard]] const QVariantList& availability() const noexcept;
         [[nodiscard]] const QVariant& warningWindowDays() const noexcept;
+        [[nodiscard]] static QVariantList stateOptions();
         [[nodiscard]] bool hasActiveOperations() const noexcept;
 
         void loadDashboard(const domain::AnalyticsPeriod& reportPeriod,

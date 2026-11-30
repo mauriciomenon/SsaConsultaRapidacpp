@@ -1,3 +1,4 @@
+// Catch2 tests of SSA event records: capture grouping, payload boundaries, JSON, structure.
 #include "domain/SsaEventRecords.h"
 
 #include <catch2/catch_test_macros.hpp>

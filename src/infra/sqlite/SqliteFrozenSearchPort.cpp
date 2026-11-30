@@ -1,3 +1,6 @@
+// Implementation of SqliteFrozenSearchPort: the lock-owned work folder, cleanup of folders left
+// by dead instances and the row copy of a capture.
+
 #include "infra/sqlite/SqliteFrozenSearchPort.h"
 
 #include "infra/sqlite/SqliteConnection.h"

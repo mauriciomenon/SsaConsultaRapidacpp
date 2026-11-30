@@ -1,3 +1,5 @@
+// SqlPredicateBuilder: builds the WHERE clause and bindings of a request from the parsed search
+// and the filter expression. Query layer, no database access.
 #pragma once
 
 #include "domain/SsaTypes.h"

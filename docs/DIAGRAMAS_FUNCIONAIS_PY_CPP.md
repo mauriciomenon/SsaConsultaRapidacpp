@@ -2,6 +2,10 @@
 
 Data do levantamento: 2026-07-12
 
+> Nota 2026-11-26 (P93, acrescentada): este levantamento e anterior a 0.9.2. A consolidacao de
+> entrada e a troca de banco pela GUI existem no C++ desde a 0.9.2 (`docs/release-notes-v0.9.2.md`);
+> o estado atual de cada funcao esta em `docs/contracts/functional-coverage.md`.
+
 Escopo:
 
 - Python/PyQt6: repositorio irmao `SSA_Consulta_Rapida`, branch `dev`, HEAD observado `d8c4033c`.

@@ -1,3 +1,4 @@
+// Implementation of StatusViewModel: setters and the query-complete message.
 #include "presentation/StatusViewModel.h"
 
 namespace ssa::presentation {

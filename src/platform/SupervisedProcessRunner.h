@@ -1,3 +1,5 @@
+// SupervisedProcessRunner: ports::IExternalProcessRunner adapter over SupervisedProcess.
+
 #pragma once
 
 #include "ports/IExternalProcessRunner.h"

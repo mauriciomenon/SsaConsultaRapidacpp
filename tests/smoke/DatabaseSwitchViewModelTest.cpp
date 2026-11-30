@@ -1,3 +1,4 @@
+// QtTest smoke tests of the database switch view model: off-thread validation, launch, cancel.
 #include "presentation/DatabaseSwitchViewModel.h"
 #include "ports/IDatabaseSwitchPorts.h"
 

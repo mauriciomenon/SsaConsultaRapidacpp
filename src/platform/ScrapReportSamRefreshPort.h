@@ -1,3 +1,6 @@
+// ScrapReportSamRefreshPort: ports::ISamRefreshPort that fetches SAM report artifacts by running
+// the external scrap_report Python project through uv, into a temporary folder it owns.
+
 #pragma once
 
 #include "ports/IWorkflowPorts.h"

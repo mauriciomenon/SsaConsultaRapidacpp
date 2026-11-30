@@ -21,10 +21,16 @@ Menus
   orfas de derivadas.
 - SAM: abrir o SAM, abrir no SAM a SSA selecionada e configurar a atualizacao direta pelo SAM
   (desligada por padrao).
+- SAM no programa (Windows): "Abrir SAM no programa" e "Abrir SSA selecionada no programa" abrem
+  o SAM numa aba ao lado de "Consulta"; link que abriria nova janela vira aba. So o endereco do
+  SAM abre ali; o resto vai por "Abrir no navegador". Download, anexo e PDF vao para Downloads.
 - Filtros: desfazer ou voltar filtros, copiar o historico de filtros, aplicar, abrir os filtros
   avancados, exportar a lista, exportar e importar filtros e salvar as preferencias.
 - Exibir: preferencias, mostrar ou esconder os detalhes e abrir a janela de detalhes.
 - Analises: graficos e relatorios por divisao, setor, pessoa e semana.
+  Na analise customizada, "Situacao atual" conta so as SSAs que estao hoje nas situacoes
+  escolhidas (codigos separados por virgula, ou marcados na lista do botao "..."); vale para
+  Cadastradas, Executadas e Emitidas. Um codigo fora da lista de Situacoes nao gera o grafico.
 - Manutencao: atualizar dados, reescaneamento completo, contar referencias orfas, compactar o
   banco, historico de logs e erros e cancelar a consulta em andamento.
 - Ajuda: esta ajuda, o guia de instalacao e a janela Sobre (versao e dados do build).

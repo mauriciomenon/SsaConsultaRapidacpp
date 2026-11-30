@@ -1,3 +1,4 @@
+// Implementation of AdvancedDerivationFilterViewModel: property accessors over the advanced state.
 #include "presentation/AdvancedDerivationFilterViewModel.h"
 
 namespace ssa::presentation {

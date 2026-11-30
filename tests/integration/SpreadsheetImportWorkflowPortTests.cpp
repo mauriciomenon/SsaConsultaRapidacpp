@@ -1,4 +1,6 @@
+// Catch2 tests of the spreadsheet import workflow and SQLite writer: rescan, setup, recovery.
 #include "SqliteSsaImportWriterTestAccess.h"
+#include "SsaSourceValuesTestSql.h"
 #include "application/SsaWorkflowService.h"
 #include "domain/ColumnCatalog.h"
 #include "domain/SsaFieldRanks.h"
@@ -1587,9 +1589,11 @@ TEST_CASE("initial data setup publishes the database with its processed workbook
              std::filesystem::recursive_directory_iterator(projectRoot / "data")) {
             dataFiles.push_back(entry.path().filename());
         }
-        // The analytics the import built travel with the database, as in a rescan.
+        // The analytics and the import database (P103 step 3: the source values live there)
+        // the import built travel with the database, as in a rescan.
         std::ranges::sort(dataFiles);
-        REQUIRE(dataFiles == std::vector<std::filesystem::path>{"ssas.analytics.db", "ssas.db"});
+        REQUIRE(dataFiles == std::vector<std::filesystem::path>{"ssas.analytics.db", "ssas.db",
+                                                                "ssas.import.db"});
         // Only the processed workbook reaches docs_entrada, and no private area is left.
         std::vector<std::string> inputEntries;
         for (const auto& entry :
@@ -2831,6 +2835,60 @@ TEST_CASE("spreadsheet import keeps edge rows with null invalid fields and exact
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
+// Owner 2026-11-25 (log of the import): the real total, at most 20 examples, "e mais N" for the
+// rest; a row whose date cell is absent counts in the total without an example.
+TEST_CASE("import warning log keeps the real total and at most 20 examples") {
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto workbook = root / "Em Execucao_01-11-2026_1000AM.xlsx";
+    std::string rows = row(1, {inlineCell("A1", "numero_ssa"), inlineCell("B1", "descricao_ssa"),
+                               inlineCell("C1", "data_cadastro")});
+    std::vector<std::string> examples;
+    for (int index = 0; index < 22; ++index) {
+        const auto number = std::to_string(202691000 + index);
+        const auto line = std::to_string(index + 2);
+        rows += row(index + 2, {inlineCell(("A" + line).c_str(), number),
+                                inlineCell(("B" + line).c_str(), "Bad"),
+                                inlineCell(("C" + line).c_str(), "x")});
+        examples.push_back(number + "='x'");
+    }
+    // No date cell at all: counted, nothing to show.
+    rows += row(24, {inlineCell("A24", "202691100"), inlineCell("B24", "No cell")});
+    rows += row(25, {inlineCell("A25", "202691101"), inlineCell("B25", "No cell")});
+    writeWorkbook(workbook, rows);
+    Port port(root / "docs_entrada", root / "ssas.db", importColumns(), false);
+    struct WarningCapture final {
+        static QStringList& lines() {
+            static QStringList captured;
+            return captured;
+        }
+        QtMessageHandler previous =
+            qInstallMessageHandler([](QtMsgType, const QMessageLogContext&, const QString& text) {
+                if (text.startsWith("Importacao: ")) {
+                    lines() << text;
+                }
+            });
+        ~WarningCapture() {
+            qInstallMessageHandler(previous);
+            lines().clear();
+        }
+    } capture;
+    ssa::ports::ImportExternalFilesRequest request;
+    request.files = {workbook};
+    const auto result = port.importExternalFiles(request);
+
+    INFO(result.message);
+    REQUIRE(result.ok());
+    REQUIRE(result.importSummary->invalidDateRows == 24);
+    std::string expected =
+        "Importacao: 24 SSA(s) sem data_cadastro em " + workbook.filename().string() + ": ";
+    for (std::size_t index = 0; index < 20; ++index) {
+        expected += (index == 0 ? "" : "; ") + examples[index];
+    }
+    expected += "; e mais 4";
+    REQUIRE(WarningCapture::lines() == QStringList{QString::fromStdString(expected)});
+}
+
 TEST_CASE("P7 import captures Unicode and structural markers through workbook mapping") {
     TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
@@ -3071,9 +3129,11 @@ namespace {
 
     std::vector<std::string> sourceTableRows(const std::filesystem::path& dbPath) {
         const ssa::infra::sqlite::SqliteConnection db(dbPath);
+        ssa::infra::sqlite::SqliteImportRegistry::attach(db.handle(), nullptr);
         std::vector<std::string> rows;
-        for (const auto* sql : {"SELECT * FROM ssa_source_files ORDER BY 1, 2, 3",
-                                "SELECT * FROM ssa_source_values ORDER BY 1, 2, 3, 4, 5, 6"}) {
+        for (const auto& sql : {std::string{kSourceFilesAsBefore} + " ORDER BY 1, 2, 3",
+                                std::string{"SELECT * FROM ("} + kSourceValuesAsBefore +
+                                    ") ORDER BY 1, 2, 3, 4, 5, 6"}) {
             ssa::infra::sqlite::SqliteStatement select(db.handle(), sql);
             while (select.step()) {
                 std::string text;
@@ -3088,8 +3148,10 @@ namespace {
 
     int sourceValueCount(const std::filesystem::path& dbPath, const std::string& where) {
         const ssa::infra::sqlite::SqliteConnection db(dbPath);
-        ssa::infra::sqlite::SqliteStatement count(
-            db.handle(), "SELECT COUNT(*) FROM ssa_source_values WHERE " + where);
+        ssa::infra::sqlite::SqliteImportRegistry::attach(db.handle(), nullptr);
+        ssa::infra::sqlite::SqliteStatement count(db.handle(),
+                                                  std::string{"SELECT COUNT(*) FROM ("} +
+                                                      kSourceValuesAsBefore + ") WHERE " + where);
         REQUIRE(count.step());
         return static_cast<int>(count.columnInt64(0));
     }

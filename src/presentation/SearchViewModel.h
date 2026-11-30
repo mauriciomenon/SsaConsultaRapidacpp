@@ -1,3 +1,5 @@
+// SearchViewModel: text of the search field. Applies typed text after a pause and gives QML one
+// label per search term, each removable.
 #pragma once
 
 #include <QObject>

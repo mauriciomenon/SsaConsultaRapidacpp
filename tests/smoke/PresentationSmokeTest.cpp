@@ -1,3 +1,4 @@
+// QtTest smoke tests of the main view model: table, details, timeline, sort, columns, workflows.
 #include "PresentationSmokeFakes.h"
 #include "qt/FilesystemPath.h"
 
@@ -343,7 +344,9 @@ namespace {
             // Owner request 2026-11-12 (item 10) changed these assertions: newest first, no
             // "#" in the label, no seconds, no "situacao:" tag and no "visto em" line.
             QCOMPARE(rows[2].toMap().value("title").toString(), QStringLiteral("Situacao SEE"));
-            QCOMPARE(rows[2].toMap().value("when").toString(), QStringLiteral("01/07/2026 08:00"));
+            // Owner 2026-11-25: a snapshot time says what is known ("ate" for the first state).
+            QCOMPARE(rows[2].toMap().value("when").toString(),
+                     QStringLiteral("ate 01/07/2026 08:00"));
             const auto open = rows[1].toMap();
             // Owner 2026-11-12 (second review): "1 de 2" without "estado"; the partial's own
             // situation goes after the date (state), not in the detail.
@@ -384,19 +387,127 @@ namespace {
             const auto first = rows[0].toMap();
             QCOMPARE(first.value("fromCode").toString(), QStringLiteral("SPG"));
             QCOMPARE(first.value("fromName").toString(), QStringLiteral("Servico Programado"));
-            QCOMPARE(first.value("fromWhen").toString(), QStringLiteral("27/07/2026 09:00"));
+            // Owner 2026-11-25: snapshot times as the known span, elapsed time marked with "~".
+            QCOMPARE(first.value("fromWhen").toString(), QStringLiteral("ate 27/07/2026 09:00"));
             QCOMPARE(first.value("toCode").toString(), QStringLiteral("SEE"));
-            QCOMPARE(first.value("toWhen").toString(), QStringLiteral("29/07/2026 09:40"));
-            QCOMPARE(first.value("elapsed").toString(), QStringLiteral("2 d 0 h"));
-            QCOMPARE(rows[1].toMap().value("elapsed").toString(), QStringLiteral("25 min"));
+            QCOMPARE(first.value("toWhen").toString(),
+                     QStringLiteral("entre 28/07/2026 09:00 e 29/07/2026 09:40"));
+            QCOMPARE(first.value("elapsed").toString(), QStringLiteral("~2 d 0 h"));
+            QCOMPARE(rows[1].toMap().value("elapsed").toString(), QStringLiteral("~25 min"));
             const auto svg = model.transitionsSvg();
             QVERIFY(svg.startsWith(QStringLiteral("<svg ")));
             QCOMPARE(svg.count(QStringLiteral("<rect x=")), 4);
-            QVERIFY(svg.contains(QStringLiteral(">25 min</text>")));
+            QVERIFY(svg.contains(QStringLiteral(">~25 min</text>")));
 
             // A cleared SSA leaves no transitions behind.
             model.load({});
             QVERIFY(model.transitions().isEmpty());
+        }
+
+        // P1 (owner, 2026-11-24): each situation time says where it came from; the screen keeps
+        // hours and minutes (D3), the elapsed time runs between the times shown.
+        void timeline_shows_where_each_situation_time_came_from() {
+            class EntryPort final : public ssa::ports::ISsaTimelinePort {
+              public:
+                [[nodiscard]] ssa::ports::SsaTimelineData timeline(const std::string&,
+                                                                   std::stop_token) const override {
+                    return {{{"2026-07-27 09:00:00", "SPG", ""},
+                             {"2026-08-03 09:30:00", "SEE", "2026-07-29 08:03:45"}},
+                            {}};
+                }
+            };
+            ssa::presentation::SsaTimelineViewModel model(std::make_shared<EntryPort>());
+
+            model.load(QStringLiteral("202610534"));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 3000);
+
+            const auto transition = model.transitions().at(0).toMap();
+            // Owner 2026-11-25: "primeira planilha" gave way to the known span and "~".
+            QCOMPARE(transition.value("fromWhen").toString(),
+                     QStringLiteral("ate 27/07/2026 09:00"));
+            QCOMPARE(transition.value("fromSource").toString(), QString());
+            QCOMPARE(transition.value("toWhen").toString(), QStringLiteral("29/07/2026 08:03"));
+            QCOMPARE(transition.value("toSource").toString(), QStringLiteral("hora do relatorio"));
+            QCOMPARE(transition.value("elapsed").toString(), QStringLiteral("~1 d 23 h"));
+            const auto newest = model.entries().at(0).toMap();
+            QCOMPARE(newest.value("when").toString(), QStringLiteral("29/07/2026 08:03"));
+            QCOMPARE(newest.value("whenSource").toString(), QStringLiteral("hora do relatorio"));
+            const auto svg = model.transitionsSvg();
+            QVERIFY(svg.contains(QStringLiteral("29/07/2026 08:03 - hora do relatorio")));
+            QVERIFY(svg.contains(QStringLiteral(">ate 27/07/2026 09:00</text>")));
+        }
+
+        // Owner 2026-11-25: each situation says how long the SSA stayed there; the current one
+        // up to its last snapshot, "~" when a side is a snapshot time.
+        void timeline_shows_how_long_each_situation_lasted() {
+            class StayPort final : public ssa::ports::ISsaTimelinePort {
+              public:
+                [[nodiscard]] ssa::ports::SsaTimelineData timeline(const std::string&,
+                                                                   std::stop_token) const override {
+                    return {{{"2026-07-27 09:00:00", "SPG", ""},
+                             {"2026-08-03 09:30:00", "SEE", "2026-07-29 08:03:45"},
+                             {"2026-08-04 10:00:00", "SEE", ""}},
+                            {}};
+                }
+            };
+            ssa::presentation::SsaTimelineViewModel model(std::make_shared<StayPort>());
+
+            model.load(QStringLiteral("202610534"));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 3000);
+
+            const auto rows = model.entries();
+            QCOMPARE(rows.size(), 2);
+            QCOMPARE(rows[0].toMap().value("detail").toString(),
+                     QStringLiteral(
+                         "Tempo nesta situacao: 6 d 1 h ate a ultima planilha (04/08/2026 10:00)"));
+            QCOMPARE(rows[1].toMap().value("detail").toString(),
+                     QStringLiteral("Tempo nesta situacao: ~1 d 23 h"));
+            QCOMPARE(rows[1].toMap().value("whenSource").toString(), QString());
+        }
+
+        // P122 (owner, 2026-11-29): a closed wait record no snapshot saw shows as a band marked
+        // "pelo registro", its stay exact from its start to its end.
+        void timeline_marks_a_band_known_only_from_its_record() {
+            class RecordPort final : public ssa::ports::ISsaTimelinePort {
+              public:
+                [[nodiscard]] ssa::ports::SsaTimelineData timeline(const std::string&,
+                                                                   std::stop_token) const override {
+                    return {
+                        {{"2026-11-08 09:00:00", "SPG", ""}, {"2026-11-11 10:00:00", "SEE", ""}},
+                        {{"numero_desvios",
+                          1,
+                          "Desvio #1",
+                          {{"desde", "09/11/2026 07:50:39"},
+                           {"ate", "09/11/2029 07:50:39"},
+                           {"ate_2", "10/11/2026 09:39:02"},
+                           {"situacao_de_desvio", "(AMP)"}},
+                          "2026-11-25T09:07:00"}}};
+                }
+            };
+            ssa::presentation::SsaTimelineViewModel model(std::make_shared<RecordPort>());
+
+            model.load(QStringLiteral("202615865"));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 3000);
+
+            QVariantMap wait;
+            for (const auto& row : model.entries()) {
+                if (row.toMap().value("title").toString() == QStringLiteral("Situacao AMP")) {
+                    wait = row.toMap();
+                }
+            }
+            QCOMPARE(wait.value("when").toString(), QStringLiteral("09/11/2026 07:50"));
+            QCOMPARE(wait.value("whenSource").toString(), QStringLiteral("pelo registro"));
+            QCOMPARE(wait.value("detail").toString(),
+                     QStringLiteral("Tempo nesta situacao: 1 d 1 h"));
+            const auto transitions = model.transitions();
+            QCOMPARE(transitions.size(), 2);
+            QCOMPARE(transitions[0].toMap().value("toSource").toString(),
+                     QStringLiteral("pelo registro"));
+            const auto leaving = transitions[1].toMap();
+            QCOMPARE(leaving.value("fromSource").toString(), QStringLiteral("pelo registro"));
+            QCOMPARE(leaving.value("elapsed").toString(), QStringLiteral("1 d 1 h"));
+            QCOMPARE(leaving.value("toWhen").toString(),
+                     QStringLiteral("entre 10/11/2026 09:39 e 11/11/2026 10:00"));
         }
 
         void timeline_cleared_before_the_query_ends_stays_empty() {
@@ -1003,6 +1114,67 @@ namespace {
             restored.ui()->setDetailsViewportWidth(1580);
             QCOMPARE(restored.ui()->detailsPanelWidth(), 700);
             QCOMPARE(restored.ui()->detailsPreferredWidth(), 700);
+        }
+
+        void details_panel_width_share_follows_the_window_and_is_saved_and_restored() {
+            auto repository = std::make_shared<FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<FakeCommands>();
+            auto preferences = std::make_shared<FakePreferences>();
+            {
+                ssa::presentation::MainViewModel model(service, commands, preferences);
+                auto* ui = model.ui();
+                ui->setDetailsViewportWidth(1580);
+                ui->setDetailsPanelWidth(700);
+                QVERIFY(!ui->detailsWidthFollowsWindow());
+                QCOMPARE(ui->detailsWidthShare(), 44);
+
+                // Owner item 15: turning it on keeps the current width as a share of the window.
+                ui->setDetailsWidthFollowsWindow(true);
+                QCOMPARE(ui->detailsPanelWidthPercent(), 44);
+                QCOMPARE(ui->detailsPreferredWidth(), 695);
+                ui->setDetailsViewportWidth(2400);
+                QCOMPARE(ui->detailsPreferredWidth(), 1056);
+                ui->setDetailsViewportWidth(1180);
+                QCOMPARE(ui->detailsPreferredWidth(), 519);
+
+                // The share keeps the pixel bounds and the half-window ceiling.
+                ui->setDetailsPanelWidthPercent(80);
+                QCOMPARE(ui->detailsPanelWidthPercent(), 50);
+                QCOMPARE(ui->detailsPreferredWidth(), 590);
+                ui->setDetailsPanelWidthPercent(5);
+                QCOMPARE(ui->detailsPreferredWidth(), 320);
+                QCOMPARE(ui->detailsWidthShare(), 27);
+
+                // A drag (or a typed width) while following becomes the new share; the saved
+                // pixel width stays valid, even when the drag leaves it as it was.
+                ui->setDetailsViewportWidth(1580);
+                ui->setDetailsPanelWidth(632);
+                QCOMPARE(ui->detailsPanelWidthPercent(), 40);
+                QCOMPARE(ui->detailsPreferredWidth(), 632);
+                QCOMPARE(ui->detailsPanelWidth(), 632);
+                ui->setDetailsViewportWidth(2400);
+                QCOMPARE(ui->detailsPreferredWidth(), 960);
+                ui->setDetailsPanelWidth(632);
+                QCOMPARE(ui->detailsPanelWidthPercent(), 26);
+                QCOMPARE(ui->detailsPreferredWidth(), 624);
+
+                // Off again: the fixed width of before, whatever the window.
+                ui->setDetailsWidthFollowsWindow(false);
+                QCOMPARE(ui->detailsPanelWidthPercent(), 0);
+                QCOMPARE(ui->detailsPreferredWidth(), 632);
+
+                ui->setDetailsPanelWidthPercent(40);
+                QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().detailsPanelWidthPercent, 40,
+                                          1000);
+                QCOMPARE(preferences->snapshot().detailsPanelWidth, 632);
+            }
+
+            ssa::presentation::MainViewModel restored(service, commands, preferences);
+            restored.ui()->setDetailsViewportWidth(2400);
+            QVERIFY(restored.ui()->detailsWidthFollowsWindow());
+            QCOMPARE(restored.ui()->detailsPanelWidth(), 632);
+            QCOMPARE(restored.ui()->detailsPreferredWidth(), 960);
         }
 
         void hidden_advanced_filter_cards_are_saved_and_restored() {

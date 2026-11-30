@@ -1,3 +1,6 @@
+// Domain types and rules of activity analytics: metrics, ISO week periods, breakdowns, request and
+// result structs, division prefixes, deadline classes and request validation.
+// Knowledge base: docs/contracts/sam-ssa-analytics.md.
 #pragma once
 
 #include <array>

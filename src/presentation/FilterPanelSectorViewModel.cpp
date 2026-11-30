@@ -1,3 +1,4 @@
+// Implementation of FilterPanelSectorViewModel: sector options, selector values and selected index.
 #include "presentation/FilterPanelSectorViewModel.h"
 
 #include "domain/ColumnCatalog.h"

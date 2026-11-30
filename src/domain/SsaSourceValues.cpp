@@ -1,3 +1,4 @@
+// Implementation of SsaSourceValueSet: keeps the first and last occurrence per value, merges sets.
 #include "domain/SsaSourceValues.h"
 
 namespace ssa::domain {

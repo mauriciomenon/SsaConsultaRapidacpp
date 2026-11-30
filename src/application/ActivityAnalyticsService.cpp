@@ -1,3 +1,4 @@
+// Implementation of ActivityAnalyticsService: request validation, cancellation and dashboard load.
 #include "application/ActivityAnalyticsService.h"
 
 #include <stdexcept>

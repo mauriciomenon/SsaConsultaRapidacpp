@@ -1,3 +1,4 @@
+// Implementation of SsaTimelineViewModel: display rows, situation transitions, SVG and async load.
 #include "presentation/SsaTimelineViewModel.h"
 
 #include "domain/ColumnCatalog.h"
@@ -101,19 +102,76 @@ namespace ssa::presentation {
                              : QStringLiteral("%1 min").arg(minutes);
         }
 
+        // P1: where a situation time came from (owner, 2026-11-24); P122 (owner, 2026-11-29): a
+        // band only a closed wait record knows.
+        QString timeSource(const bool fromReport, const bool fromRecord) {
+            if (fromRecord) {
+                return QStringLiteral("pelo registro");
+            }
+            return fromReport ? QStringLiteral("hora do relatorio") : QString{};
+        }
+
+        // Owner 2026-11-25: a time not from the report is shown as what is known, the span between
+        // the previous state's last snapshot and the first one in this state.
+        QString situationWhen(const std::string& when, const bool fromReport,
+                              const std::string& notBefore) {
+            if (fromReport) {
+                return displayTime(when);
+            }
+            return notBefore.empty() ? QStringLiteral("ate %1").arg(displayTime(when))
+                                     : QStringLiteral("entre %1 e %2")
+                                           .arg(displayTime(notBefore), displayTime(when));
+        }
+
+        // "~" marks a time measured from or to a snapshot instead of the report's entry time.
+        QString approximateElapsed(const long long seconds, const bool approximate) {
+            const auto text = elapsedText(seconds);
+            return approximate && !text.isEmpty() ? QStringLiteral("~") + text : text;
+        }
+
         QVariantList transitionRows(const std::vector<domain::SsaTimelineEntry>& timeline) {
             QVariantList rows;
             for (const auto& transition : domain::situationTransitions(timeline)) {
                 rows.push_back(QVariantMap{
                     {QStringLiteral("fromCode"), QString::fromStdString(transition.fromSituacao)},
                     {QStringLiteral("fromName"), statusName(transition.fromSituacao)},
-                    {QStringLiteral("fromWhen"), displayTime(transition.fromSeen)},
+                    {QStringLiteral("fromWhen"),
+                     situationWhen(transition.fromSeen, transition.fromReport,
+                                   transition.fromNotBefore)},
+                    {QStringLiteral("fromSource"),
+                     timeSource(transition.fromReport, transition.fromRecord)},
                     {QStringLiteral("toCode"), QString::fromStdString(transition.toSituacao)},
                     {QStringLiteral("toName"), statusName(transition.toSituacao)},
-                    {QStringLiteral("toWhen"), displayTime(transition.toSeen)},
-                    {QStringLiteral("elapsed"), elapsedText(transition.seconds)}});
+                    {QStringLiteral("toWhen"),
+                     situationWhen(transition.toSeen, transition.toReport, transition.toNotBefore)},
+                    {QStringLiteral("toSource"),
+                     timeSource(transition.toReport, transition.toRecord)},
+                    {QStringLiteral("elapsed"),
+                     approximateElapsed(transition.seconds,
+                                        !transition.fromReport ||
+                                            (!transition.toReport && !transition.fromRecord))}});
             }
             return rows;
+        }
+
+        // Owner 2026-11-25: how long the SSA stayed in a situation; the latest one counts up to
+        // its last snapshot, not up to now.
+        QString stayText(const domain::SsaTimelineEntry& band,
+                         const domain::SsaTimelineEntry* next) {
+            // A band from its record (P122) has both ends exact.
+            const auto stayed = approximateElapsed(
+                band.stayedSeconds,
+                !band.whenFromReport || (next && !next->whenFromReport && !band.fromRecord));
+            if (stayed.isEmpty()) {
+                return {};
+            }
+            if (next) {
+                return QStringLiteral("Tempo nesta situacao: %1").arg(stayed);
+            }
+            return (band.fromRecord
+                        ? QStringLiteral("Tempo nesta situacao: %1 ate o fim do registro (%2)")
+                        : QStringLiteral("Tempo nesta situacao: %1 ate a ultima planilha (%2)"))
+                .arg(stayed, displayTime(band.lastSeen));
         }
 
     } // namespace
@@ -213,19 +271,29 @@ namespace ssa::presentation {
     QVariantList
     SsaTimelineViewModel::displayRows(const std::vector<domain::SsaTimelineEntry>& timeline) {
         QVariantList rows;
+        // Walking newest first, the situation seen last is the next one in time.
+        const domain::SsaTimelineEntry* nextSituation = nullptr;
         // Owner 2026-11-12: newest first, so a small window shows the current state on top.
         for (const auto& entry : std::views::reverse(timeline)) {
             const bool situation = entry.kind == domain::SsaTimelineEntry::Kind::Situation;
             QVariantMap row;
             row.insert(QStringLiteral("kind"),
                        situation ? QStringLiteral("situacao") : QStringLiteral("evento"));
-            row.insert(QStringLiteral("when"), displayTime(entry.when));
+            row.insert(QStringLiteral("when"),
+                       situation ? situationWhen(entry.when, entry.whenFromReport, entry.notBefore)
+                                 : displayTime(entry.when));
+            row.insert(QStringLiteral("whenSource"),
+                       situation ? timeSource(entry.whenFromReport, entry.fromRecord) : QString{});
             row.insert(
                 QStringLiteral("title"),
                 situation
                     ? QStringLiteral("Situacao %1").arg(QString::fromStdString(entry.situacao))
                     : QString::fromStdString(entry.label).remove(u'#'));
-            row.insert(QStringLiteral("detail"), situation ? QString{} : eventDetail(entry));
+            row.insert(QStringLiteral("detail"),
+                       situation ? stayText(entry, nextSituation) : eventDetail(entry));
+            if (situation) {
+                nextSituation = &entry;
+            }
             row.insert(QStringLiteral("state"), situation ? QString{} : eventState(entry));
             row.insert(QStringLiteral("version"),
                        entry.versionCount > 1
@@ -249,7 +317,7 @@ namespace ssa::presentation {
                           .arg(kWidth)
                           .arg(height);
         const auto card = [&svg](const int x, const int y, const QString& code, const QString& name,
-                                 const QString& when) {
+                                 const QString& when, const QString& source) {
             svg += QStringLiteral("  <rect x=\"%1\" y=\"%2\" width=\"%3\" height=\"%4\" rx=\"7\" "
                                   "fill=\"#151a1a\" stroke=\"#7b6f66\" stroke-width=\"1.5\"/>\n")
                        .arg(x)
@@ -266,17 +334,20 @@ namespace ssa::presentation {
                                   "font-size=\"12\" fill=\"#bfb3a5\">%3</text>\n")
                        .arg(x + 10)
                        .arg(y + 41)
-                       .arg(when.toHtmlEscaped());
+                       .arg((source.isEmpty() ? when : when + QStringLiteral(" - ") + source)
+                                .toHtmlEscaped());
         };
         int y = 10;
         for (const auto& value : transitions_) {
             const auto row = value.toMap();
             card(10, y, row.value(QStringLiteral("fromCode")).toString(),
                  row.value(QStringLiteral("fromName")).toString(),
-                 row.value(QStringLiteral("fromWhen")).toString());
+                 row.value(QStringLiteral("fromWhen")).toString(),
+                 row.value(QStringLiteral("fromSource")).toString());
             card(kToX, y, row.value(QStringLiteral("toCode")).toString(),
                  row.value(QStringLiteral("toName")).toString(),
-                 row.value(QStringLiteral("toWhen")).toString());
+                 row.value(QStringLiteral("toWhen")).toString(),
+                 row.value(QStringLiteral("toSource")).toString());
             const int middle = y + kCardHeight / 2;
             svg += QStringLiteral("  <path d=\"M %1 %2 H %3 M %3 %2 L %4 %5 M %3 %2 L %4 %6\" "
                                   "fill=\"none\" stroke=\"#ffbf00\" stroke-width=\"2\"/>\n")

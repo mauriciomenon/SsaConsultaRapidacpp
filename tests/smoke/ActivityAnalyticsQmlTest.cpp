@@ -1,3 +1,4 @@
+// QtTest smoke test of the simple bar chart QML: missing values and the accessible table.
 #include <QAccessible>
 #include <QCoreApplication>
 #include <QDir>
@@ -28,10 +29,11 @@ namespace {
         const char* typeName;
     };
 
-    constexpr std::array<QmlTypeRegistration, 9> kAnalyticsTypes{{
+    constexpr std::array<QmlTypeRegistration, 10> kAnalyticsTypes{{
         {"AnalyticsChart.qml", "AnalyticsChart"},
         {"AnalyticsChartCanvas.qml", "AnalyticsChartCanvas"},
         {"AnalyticsChartLegend.qml", "AnalyticsChartLegend"},
+        {"AnalyticsChartSnapshot.qml", "AnalyticsChartSnapshot"},
         {"AnalyticsChartTable.qml", "AnalyticsChartTable"},
         {"AnalyticsChartTooltip.qml", "AnalyticsChartTooltip"},
         {"SimpleBarChart.qml", "SimpleBarChart"},
@@ -148,6 +150,9 @@ namespace {
                              0,
                          registration.typeName);
             }
+            QVERIFY(qmlRegisterType(QUrl::fromLocalFile(root.filePath(QStringLiteral(
+                                        "app/desktop/qml/components/ExportBackgroundMenu.qml"))),
+                                    "SsaConsultaRapida", 1, 0, "ExportBackgroundMenu") >= 0);
             QAccessible::setActive(true);
         }
 

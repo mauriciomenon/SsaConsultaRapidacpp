@@ -1,3 +1,4 @@
+// QtTest smoke tests of the workflow command runner and view model: terminals, cancel, SAM timer.
 #include "presentation/WorkflowCommandRunner.h"
 #include "application/SsaWorkflowService.h"
 #include "presentation/WorkflowCommandViewModel.h"

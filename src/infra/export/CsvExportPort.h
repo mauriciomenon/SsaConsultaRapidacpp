@@ -1,3 +1,6 @@
+// CsvExportPort: ports::IExportPort that writes the filtered SSA list to a .csv file, reading
+// the rows from the repository.
+
 #pragma once
 
 #include "ports/IWorkflowPorts.h"

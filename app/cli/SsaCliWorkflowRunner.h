@@ -1,3 +1,5 @@
+// Database workflow commands of the CLI (rescan, reset, clean, vacuum/analyze, orphan count):
+// detects, validates and runs the one selected on the command line.
 #pragma once
 
 #include "application/SsaWorkflowService.h"

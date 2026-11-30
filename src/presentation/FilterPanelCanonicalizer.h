@@ -1,3 +1,5 @@
+// Rules that keep FilterPanelState in one canonical form when filters overlap: quick sector vs
+// executor text filter, column filter vs advanced text filter, status exclusion vs status filter.
 #pragma once
 
 #include "presentation/FilterPanelState.h"

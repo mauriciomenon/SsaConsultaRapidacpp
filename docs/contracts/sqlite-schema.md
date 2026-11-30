@@ -55,11 +55,25 @@ SQLite compara a tabela contra essa lista completa. O mapper de planilhas usa
   `campos_rank` na primeira escrita real. Um banco ja importado tem 86 colunas (o banco
   operacional confere). As 3 sao metadado interno: nao entram no catalogo visual nem no
   schema que o validador exige.
+- Atualizado 2026-11-26 (P117): a ordem acima nao e garantida. `valores_originais` so nasce quando
+  uma linha traz valor original (`SqliteSsaImportWriter.cpp:1130-1136`); `campos_rank` nasce na
+  primeira escrita real e pode vir antes dela.
 - `qtd_derivadas` e derivada e nao faz parte da escrita do snapshot importado.
 - Uma recriacao deve ocorrer em caminho novo ou depois de renomear o banco
   anterior. O banco anterior permanece disponivel para validacao e rollback.
+- Indice da ordem padrao (dono, 2026-11-24): `idx_ssa_table_status_last_numero_ssa_desc`
+  (`schema.sql:172`) usa o mesmo texto da consulta da lista (`query::statusLastSortExpression`):
+  encerradas `SCA`, `SCC`, `SES` e `STE` no fim; antes so `STE`. Quando o texto guardado difere,
+  a importacao refaz o indice (`ensureExactIndex`; 0,27 s no banco real). Sem ele, cada pagina da
+  lista leva 160 a 300 ms em vez de menos de 1 ms. O texto e DDL comum com o Python
+  (`config/schema.sql` e `armazenamento/ssa_table_parity.py`); o teste `DataSetupBootstrap: the
+  shared schema text builds the index the list order uses` confere o lado C++.
 
 ## Valores de origem
+
+Atualizado 2026-11-23: `ssa_source_files` e `ssa_source_values` saem do banco de consulta para
+`ssas.import.db`, com os mesmos dados; ver "Valores de origem no banco de importacao" abaixo. O
+texto desta secao continua valendo para o significado de cada coluna.
 
 Desde 2026-11-05 (fatia 1 de `docs/plans/2026-11-05-import-correction-plan.md`) cada valor das
 linhas validas de uma planilha aceita fica guardado como chegou, fora de `ssa_table`. Escrita:
@@ -93,7 +107,8 @@ Regras:
 - Ordem das ocorrencias: `(timestamp, file, sheet, row)`, comparacao por bytes. A ocorrencia e
   trocada inteira, nunca coluna por coluna. So minimo e maximo: o resultado e o mesmo em
   qualquer ordem de importacao, divisao em lotes, repeticao ou rescan.
-- Nunca apagadas pelo app; o rescan completo do Python/C++ recria `ssa_table` mas nao estas
+- (Nota 2026-11-24: exceto pelo reset total `--reset-db`, ver "Valores de origem no banco de
+  importacao".) Nunca apagadas pelo app; o rescan completo do Python/C++ recria `ssa_table` mas nao estas
   tabelas. Gravadas dentro do savepoint do arquivo, antes de as linhas entrarem na importacao:
   planilha rejeitada ou importacao desfeita nao deixam nada.
 - Fora: linha sem numero de SSA valido, segunda linha de uma SSA com celulas mescladas (vai
@@ -161,6 +176,206 @@ consulta nao muda nesta etapa (`ssa_source_values` e `ssa_situacao_observations`
   `ssas.db`; decisao do dono pendente. `scripts/install-new-database.ps1` leva o
   `ssas.import.db` quando a pasta nova tem um: confere `quick_check` e se a geracao bate com
   `ssa_import_link` do `ssas.db` novo, e guarda o atual como `.bak-<data>` como os outros.
+
+## Valores de origem no banco de importacao (P103 passo 3, 2026-11-23)
+
+Aprovado pelo dono em 2026-11-23 (opcao a). `ssa_source_values` (1.418 MiB de 1.803 no banco
+operacional, 4.244.444 linhas, nenhuma leitura no app) e `ssa_source_files` saem do banco de
+consulta e vao para `ssas.import.db`, com a procedencia por numero. Os dados sao os mesmos: a
+releitura por juncao da forma nova deu 0 diferencas nos dois sentidos contra a tabela antiga
+(copia do banco operacional, 2026-11-23). Tamanho medido: 222 MiB no banco de importacao; o
+banco de consulta fica perto de 385 MiB depois de "Compactar DB" (VACUUM existente).
+`ssa_situacao_observations` continua no banco de consulta (a linha do tempo le dela).
+
+Valem para os dois apps (C++ e Python) as mesmas tabelas e o mesmo SQL:
+
+```sql
+CREATE TABLE IF NOT EXISTS import_db.source_files (
+    file_id INTEGER PRIMARY KEY,
+    file_sha256 TEXT NOT NULL,
+    sheet TEXT NOT NULL,
+    file_timestamp TEXT NOT NULL,
+    file_name TEXT NOT NULL,
+    headers_json TEXT NOT NULL,
+    UNIQUE (file_sha256, sheet, file_timestamp)
+);
+CREATE TABLE IF NOT EXISTS import_db.source_headers (
+    header_id INTEGER PRIMARY KEY,
+    column_key TEXT NOT NULL,
+    source_header TEXT NOT NULL,
+    header_context TEXT NOT NULL,
+    header_occurrence INTEGER NOT NULL,
+    UNIQUE (column_key, source_header, header_context, header_occurrence)
+);
+CREATE TABLE IF NOT EXISTS import_db.source_values (
+    numero_ssa TEXT NOT NULL,
+    header_id INTEGER NOT NULL,
+    value TEXT NOT NULL,
+    first_file_id INTEGER NOT NULL,
+    first_row INTEGER NOT NULL,
+    last_file_id INTEGER NOT NULL,
+    last_row INTEGER NOT NULL,
+    PRIMARY KEY (numero_ssa, header_id, value)
+) WITHOUT ROWID;
+```
+
+- `source_files`: as colunas de `ssa_source_files`, mais `file_id`. Mesma regra: uma linha por
+  (conteudo, aba, data); `file_name` fica com o menor nome visto; `headers_json` o primeiro.
+- `source_headers`: as quatro colunas de identidade do cabecalho de `ssa_source_values`, uma vez.
+- `source_values`: um valor distinto por (SSA, cabecalho, valor). `first_*`/`last_*` apontam para
+  a linha de `source_files` (antes: `first_file` era o `file_sha256`, com `first_sheet` e
+  `first_timestamp` ao lado) e a linha do Excel.
+- Ordem das ocorrencias sem mudanca: `(file_timestamp, file_sha256, sheet, row)` da linha de
+  `source_files` apontada, comparacao por bytes; minimo e maximo, mesmo resultado em qualquer
+  ordem.
+- Nunca apagadas: a troca de geracao e o rescan completo esvaziam so o registro de impressoes
+  (`import_files`, `import_row_versions`, `import_row_sightings`, `import_meta`). Nenhum app
+  apaga ou recria o arquivo `ssas.import.db` inteiro.
+  Excecao (2026-11-24): o reset total pedido pelo usuario (`--reset-db`, sem `--keep-history`)
+  esvazia `source_values`, `source_headers` e `source_files`, como fazia quando os valores
+  estavam no banco principal (CHANGELOG 0.9.99); ver `external-commands.md`.
+- Acrescentado 2026-11-24: publicar por cima uma copia de trabalho que partiu do
+  `ssas.import.db` atual e aceito, porque o resultado e superconjunto (rescan do C++,
+  `SpreadsheetImportWorkflowPort.cpp:379-404`, com o anterior guardado como
+  `.before-publication` e posto de volta se a publicacao do banco falhar). O Python junta os
+  valores no arquivo existente; o resultado e o mesmo. Recriar vazio nunca. Gravacao do outro app
+  durante um rescan se perde: vale a regra de nunca gravar com os dois apps ao mesmo tempo.
+- Acrescentado 2026-11-24: a configuracao de dados e a copia de banco pela GUI (Python) guardam o
+  `ssas.import.db` que sobrou no destino como `ssas.import.db.anterior-<aaaammdd-hhmmss>`, como o
+  arquivo de analytics, e param sem mexer em nada se houver `-journal` ou `-wal` ao lado dele (o
+  journal seria aplicado ao arquivo novo de mesmo nome).
+- So rollback journal: a migracao numa transacao e atomica entre os dois arquivos; com o banco
+  principal em WAL um travamento entre os commits perderia dado. Nenhum dos apps liga WAL.
+
+Gravacao de um arquivo (no savepoint do arquivo, como antes):
+
+```sql
+INSERT INTO import_db.source_files (file_sha256, sheet, file_timestamp, file_name, headers_json)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (file_sha256, sheet, file_timestamp) DO UPDATE SET file_name = excluded.file_name
+WHERE excluded.file_name < file_name;
+SELECT file_id FROM import_db.source_files WHERE file_sha256 = ? AND sheet = ? AND file_timestamp = ?;
+
+INSERT OR IGNORE INTO import_db.source_headers (column_key, source_header, header_context, header_occurrence)
+VALUES (?, ?, ?, ?);
+SELECT header_id FROM import_db.source_headers
+WHERE column_key = ? AND source_header = ? AND header_context = ? AND header_occurrence = ?;
+
+INSERT INTO import_db.source_values VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (numero_ssa, header_id, value) DO UPDATE SET
+    first_file_id = iif(NEW_FIRST < OLD_FIRST, excluded.first_file_id, first_file_id),
+    first_row = iif(NEW_FIRST < OLD_FIRST, excluded.first_row, first_row),
+    last_file_id = iif(NEW_LAST > OLD_LAST, excluded.last_file_id, last_file_id),
+    last_row = iif(NEW_LAST > OLD_LAST, excluded.last_row, last_row)
+WHERE NEW_FIRST < OLD_FIRST OR NEW_LAST > OLD_LAST;
+```
+
+com (escrito por extenso no SQL; sao subconsultas de uma linha):
+
+```sql
+NEW_FIRST = (SELECT file_timestamp, file_sha256, sheet, excluded.first_row
+             FROM import_db.source_files WHERE file_id = excluded.first_file_id)
+OLD_FIRST = (SELECT file_timestamp, file_sha256, sheet, source_values.first_row
+             FROM import_db.source_files WHERE file_id = source_values.first_file_id)
+NEW_LAST  = (SELECT file_timestamp, file_sha256, sheet, excluded.last_row
+             FROM import_db.source_files WHERE file_id = excluded.last_file_id)
+OLD_LAST  = (SELECT file_timestamp, file_sha256, sheet, source_values.last_row
+             FROM import_db.source_files WHERE file_id = source_values.last_file_id)
+```
+
+Migracao (uma vez, na primeira sessao de escrita de qualquer app que ache
+`main.ssa_source_values`; dentro da transacao de escrita, com `import_db` anexado):
+
+1. Conferir que toda ocorrencia de `main.ssa_source_values` tem a sua linha em
+   `main.ssa_source_files` (`first_file`/`last_file` = `file_sha256`, mais aba e data). Se
+   faltar alguma: erro, nada muda (nao apagar dado que nao foi copiado).
+2. `INSERT INTO import_db.source_files (...) SELECT ... FROM main.ssa_source_files WHERE true`
+   com o mesmo `ON CONFLICT` da gravacao.
+3. `INSERT OR IGNORE INTO import_db.source_headers (...) SELECT DISTINCT ... FROM
+   main.ssa_source_values`.
+4. `INSERT INTO import_db.source_values SELECT v.numero_ssa, h.header_id, v.value, f.file_id,
+   v.first_row, l.file_id, v.last_row FROM main.ssa_source_values AS v JOIN
+   import_db.source_headers AS h USING (column_key, source_header, header_context,
+   header_occurrence) JOIN import_db.source_files AS f ON (f.file_sha256, f.sheet,
+   f.file_timestamp) = (v.first_file, v.first_sheet, v.first_timestamp) JOIN
+   import_db.source_files AS l ON (l.file_sha256, l.sheet, l.file_timestamp) = (v.last_file,
+   v.last_sheet, v.last_timestamp) WHERE true` com o mesmo `ON CONFLICT` da gravacao (junta
+   com o que o outro app ja tenha gravado na forma nova).
+5. `DROP TABLE main.ssa_source_values; DROP TABLE main.ssa_source_files;`
+6. O arquivo so encolhe com "Compactar DB" (VACUUM); a migracao nao compacta sozinha.
+
+Medido na copia do banco operacional (2026-11-23), com este SQL: passos 1-4 em ~13 s; 0
+ocorrencias sem arquivo; 4.244.444 valores, 1.615 arquivos, 79 cabecalhos; `ssas.import.db` de
+prova com 223 MiB; ida e volta contra as tabelas antigas com 0 diferencas nos dois sentidos.
+
+## Hora de entrada na situacao (P1, 2026-11-24)
+
+Aprovado pelo dono em 2026-11-24 (plano revisado por Codex e DeepSeek V4.1 Flash, os dois "GO WITH
+CHANGES"). `main.ssa_situacao_observations` ganha `entered_at TEXT` (nullable): o "Tempo Total /
+Desde" da MESMA linha do relatorio que deu a observacao, convertido de `dd/MM/yyyy HH:mm:ss` para
+`yyyy-MM-dd HH:mm:ss` (com segundos; a tela mostra so hh:mm, decisao D3). Celula sem esse formato
+grava NULL. O valor original continua intocado em `import_db.source_values`.
+
+- Gravacao (os dois apps): uma observacao por linha aceita com situacao, a partir da propria
+  linha (situacao e "Desde" juntos, nunca das faixas de valores agrupados).
+  `INSERT INTO main.ssa_situacao_observations (numero_ssa, observed_at, situacao, entered_at)
+  VALUES (?, ?, ?, ?) ON CONFLICT (numero_ssa, observed_at, situacao) DO UPDATE SET entered_at =
+  excluded.entered_at WHERE excluded.entered_at IS NOT NULL AND (entered_at IS NULL OR
+  excluded.entered_at < entered_at)`: linha vista de novo preenche o que faltava; duas linhas do
+  mesmo dia ficam com o menor, em qualquer ordem.
+- Banco antigo: na primeira gravacao, `ALTER TABLE ... ADD COLUMN entered_at TEXT` se faltar. A
+  leitura funciona sem a coluna. Dados antigos: releitura completa das planilhas (decisao D1),
+  sem SQL de preenchimento.
+- Leitura (so o C++ tem linha do tempo): a faixa de uma situacao comeca no `entered_at` da sua
+  primeira observacao quando (a) a situacao e SEE, SPG, APG, SAD, SAS ou APL (D2a, provisorio:
+  levantamento em andamento), (b) nao e a primeira faixa da SSA (D4a), e (c) o horario cai
+  depois da ultima observacao da situacao anterior e nao depois da primeira observacao desta;
+  senao, a hora da primeira planilha, como antes. Transicoes, tempo decorrido, PNG e SVG usam a
+  mesma hora, com a origem: "hora do relatorio" ou "primeira planilha". Duas situacoes no mesmo
+  instante ficam em ordem fixa (`observed_at`, depois `situacao`).
+- Atualizado 2026-11-24 (levantamento D2, aprovado pelo dono): APG e SAD saem da lista; ficam
+  SEE, SPG, SAS e APL. Em "Pendentes de Programar" o "Desde" repete "Emitida Em" em todas as
+  linhas (39.438 de 39.438); em SAD o relogio e o da fase de aprovacao, que comeca em SAS (278
+  de 278 SSAs vistas nos dois com o mesmo "Desde"). STE e SCA vem de "SSAs com Desvio na
+  Programacao", onde Desde/Ate sao o periodo de um desvio antigo. Segunda etapa (nao feita):
+  filtrar tambem pela familia do relatorio e tratar as esperas (AAT, AMP...).
+- Gravacao, alinhada com o Python em 2026-11-24: `entered_at` so com digito em todas as posicoes
+  de data e hora; senao NULL.
+- Atualizado 2026-11-25 (dono): (1) o `entered_at` pode vir de qualquer observacao da faixa, nao
+  so da primeira (a primeira planilha numa situacao costuma ser relatorio geral, sem a coluna); vale
+  o primeiro, em ordem de `observed_at`, que passa na trava (c), que nao muda. (2) Hora sem
+  `entered_at` aceito: a tela mostra o que se sabe, "entre <ultima observacao da situacao anterior>
+  e <primeira observacao desta>", ou "ate <primeira observacao>" na primeira faixa; o rotulo
+  "primeira planilha" sai. O tempo decorrido ganha "~" quando um dos lados e hora de planilha.
+  (3) Cada situacao da linha do tempo mostra quanto tempo a SSA ficou nela: ate a entrada na
+  seguinte, ou ate a ultima observacao para a situacao atual (nao ate a hora do computador).
+- Atualizado 2026-11-25 (dono, esperas so com o que ja esta gravado): as esperas AAD, AAT, ACC,
+  ACS, ADM, AIM, ALE, AMP, APV, ASL e ASO entram na lista da regra (a) (o `entered_at` delas vem
+  da "Execucao Parcial"). Uma faixa de espera sem `entered_at` aceito usa o `desde` mais antigo dos
+  registros de `ssa_event_records` (desvio, parcial ou espera) cuja situacao (`situacao_*`, sem
+  parenteses) e a da faixa, ainda abertos na primeira observacao dela (`ate` vazio ou depois) e
+  que passam na mesma trava (c). Nada muda na importacao nem no Python. No banco de 2026-11-24:
+  2.564 de 3.071 faixas de espera ganham a hora; com as duas fontes, o mesmo minuto em 95%.
+- Corrigido 2026-11-25 23h (auditoria de dados): no registro, `ate` e o PRAZO (inicio + 1 a 3
+  anos) e `ate_2` o fim real, nulo enquanto aberto; "aberto na primeira observacao" passa a ler
+  `ate_2` (o texto acima dizia `ate`). Recontado: 2.565 de 3.071 faixas; mesmo minuto em 94%.
+- Atualizado 2026-11-29 (dono, P123): duas situacoes no mesmo instante passam a seguir o
+  `entered_at`, so quando a situacao esta na lista da regra (a) (ali ele e a entrada); a ordem fica
+  `observed_at`, depois `entered_at` (vazio primeiro), depois `situacao`. No banco de 2026-11-26:
+  56 pares; os 54 de 2022 nao tem `entered_at` e os 2 de 2026 ja saiam na ordem certa, entao nada
+  muda hoje.
+- Atualizado 2026-11-29 (dono, P122): um registro de espera (desvio, parcial ou espera; situacao na
+  lista de esperas acima) com `desde` e `ate_2` legiveis e nenhuma observacao da SSA dentro de
+  [`desde`, `ate_2`] vira uma faixa propria marcada "pelo registro": comeca no `desde`, termina no
+  `ate_2` e o tempo nela e exato (sem "~"). Se ela cai entre duas observacoes da mesma situacao,
+  a faixa dessa situacao se divide em duas. A faixa seguinte tem como limite inferior o `ate_2`.
+  Excecao: se a observacao logo antes ou logo depois do periodo ja e da mesma espera, nao ha
+  faixa nova (essa faixa ja mostra a espera; o registro e uma espera passada dela, como no teste
+  de 2026-11-25 "ended before the band's first snapshot"). So leitura, so C++. No banco de
+  2026-11-26: 8.600 periodos (SSA, situacao, inicio, fim) em 8.121 SSAs, nenhum sobreposto a
+  outro; 851 caem na excecao; ficam 7.749 faixas novas em 7.395 SSAs. 7.502 dos 8.600 terminam
+  antes da primeira planilha da SSA (a primeira faixa observada dessas SSAs passa a ter um limite
+  inferior e pode aceitar o `entered_at`, como as outras faixas).
 
 ## API de referencia
 

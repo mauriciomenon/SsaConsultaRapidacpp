@@ -14,25 +14,34 @@ Item {
     required property var viewModel
     property string statusMessage: ""
     readonly property var rows: root.viewModel ? root.viewModel.transitions : []
+    // Palette of the next PNG export, chosen in the background menu.
+    property var exportColors: Theme.palette
     signal copyTextRequested(string text)
 
+    // PNG at twice the size, drawn with the chosen palette by a copy of the diagram placed out of
+    // sight, so the screen never changes colors.
     function savePng(fileUrl) {
-        const grabbed = diagram.grabToImage(result => {
-            root.statusMessage = result.saveToFile(fileUrl) ? "Diagrama exportado" : "Falha ao exportar diagrama";
-        });
-        if (!grabbed)
-            root.statusMessage = "Falha ao exportar diagrama";
+        exportLoader.fileUrl = fileUrl;
+        exportLoader.active = true;
+    }
+
+    function finishExport(succeeded) {
+        root.statusMessage = succeeded ? "Diagrama exportado" : "Falha ao exportar diagrama";
+        exportLoader.active = false;
     }
 
     component StateCard: Rectangle {
         id: card
+        required property var colors
         required property string code
         required property string name
         required property string when
+        // P1: "hora do relatorio", or empty when `when` is the span between two snapshots.
+        property string source
         Layout.fillWidth: true
         Layout.preferredHeight: 52
-        color: Theme.surface
-        border.color: Theme.border
+        color: card.colors.surface
+        border.color: card.colors.border
         radius: Theme.radius
 
         ColumnLayout {
@@ -44,16 +53,77 @@ Item {
                 Layout.fillWidth: true
                 text: card.code + "  " + card.name
                 textFormat: Text.PlainText
-                color: Theme.accentStrong
+                color: card.colors.accentStrong
                 font.bold: true
                 font.pixelSize: Theme.fontSizeLabel
                 elide: Text.ElideRight
             }
             Label {
-                text: card.when
+                text: card.source.length > 0 ? card.when + " - " + card.source : card.when
                 textFormat: Text.PlainText
-                color: Theme.mutedText
+                color: card.colors.mutedText
                 font.pixelSize: Theme.fontSizeMicro
+            }
+        }
+    }
+
+    component DiagramBody: Rectangle {
+        id: body
+        property var colors: Theme.palette
+        height: diagramRows.implicitHeight + 16
+        color: body.colors.panel
+
+        ColumnLayout {
+            id: diagramRows
+            x: 8
+            y: 8
+            width: parent.width - 16
+            spacing: 8
+
+            Repeater {
+                model: root.rows
+
+                delegate: RowLayout {
+                    id: transitionRow
+                    required property var modelData
+                    objectName: "transitionRow"
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    StateCard {
+                        colors: body.colors
+                        code: transitionRow.modelData.fromCode
+                        name: transitionRow.modelData.fromName
+                        when: transitionRow.modelData.fromWhen
+                        source: transitionRow.modelData.fromSource ?? ""
+                    }
+                    ColumnLayout {
+                        Layout.preferredWidth: 96
+                        spacing: 0
+
+                        Label {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: "→"
+                            color: body.colors.accent
+                            font.pixelSize: 22
+                        }
+                        Label {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: transitionRow.modelData.elapsed
+                            textFormat: Text.PlainText
+                            color: body.colors.text
+                            font.bold: true
+                            font.pixelSize: Theme.fontSizeMicro
+                        }
+                    }
+                    StateCard {
+                        colors: body.colors
+                        code: transitionRow.modelData.toCode
+                        name: transitionRow.modelData.toName
+                        when: transitionRow.modelData.toWhen
+                        source: transitionRow.modelData.toSource ?? ""
+                    }
+                }
             }
         }
     }
@@ -84,11 +154,14 @@ Item {
                 onClicked: root.copyTextRequested(root.viewModel.transitionsSvg)
             }
             ActionButton {
+                id: pngButton
+                objectName: "transitionsPngButton"
                 text: "PNG"
                 implicitWidth: 54
                 implicitHeight: 26
-                enabled: root.rows.length > 0
-                onClicked: pngDialog.open()
+                // One export at a time: a second one would reuse the loader and its file.
+                enabled: root.rows.length > 0 && !exportLoader.active
+                onClicked: exportMenu.openUnder(pngButton)
             }
         }
 
@@ -112,62 +185,10 @@ Item {
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar {}
 
-            Rectangle {
+            DiagramBody {
                 id: diagram
                 objectName: "transitionsDiagram"
                 width: flick.width
-                height: diagramRows.implicitHeight + 16
-                color: Theme.panel
-
-                ColumnLayout {
-                    id: diagramRows
-                    x: 8
-                    y: 8
-                    width: parent.width - 16
-                    spacing: 8
-
-                    Repeater {
-                        model: root.rows
-
-                        delegate: RowLayout {
-                            id: transitionRow
-                            required property var modelData
-                            objectName: "transitionRow"
-                            Layout.fillWidth: true
-                            spacing: 6
-
-                            StateCard {
-                                code: transitionRow.modelData.fromCode
-                                name: transitionRow.modelData.fromName
-                                when: transitionRow.modelData.fromWhen
-                            }
-                            ColumnLayout {
-                                Layout.preferredWidth: 96
-                                spacing: 0
-
-                                Label {
-                                    Layout.alignment: Qt.AlignHCenter
-                                    text: "→"
-                                    color: Theme.accent
-                                    font.pixelSize: 22
-                                }
-                                Label {
-                                    Layout.alignment: Qt.AlignHCenter
-                                    text: transitionRow.modelData.elapsed
-                                    textFormat: Text.PlainText
-                                    color: Theme.text
-                                    font.bold: true
-                                    font.pixelSize: Theme.fontSizeMicro
-                                }
-                            }
-                            StateCard {
-                                code: transitionRow.modelData.toCode
-                                name: transitionRow.modelData.toName
-                                when: transitionRow.modelData.toWhen
-                            }
-                        }
-                    }
-                }
             }
         }
 
@@ -176,6 +197,33 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: !flick.visible
+        }
+    }
+
+    Loader {
+        id: exportLoader
+        property var fileUrl
+        // Out of sight: a grab renders the item even where the window does not show it.
+        x: -100000
+        active: false
+        sourceComponent: DiagramBody {
+            objectName: "transitionsExportDiagram"
+            width: diagram.width
+            colors: root.exportColors
+        }
+        onLoaded: {
+            const body = exportLoader.item as Item;
+            const grabbed = body.grabToImage(result => root.finishExport(result.saveToFile(exportLoader.fileUrl)), Qt.size(body.width * 2, body.height * 2));
+            if (!grabbed)
+                root.finishExport(false);
+        }
+    }
+
+    ExportBackgroundMenu {
+        id: exportMenu
+        onChosen: colors => {
+            root.exportColors = colors;
+            Theme.openExportDialog(pngDialog, "transicoes", "png");
         }
     }
 

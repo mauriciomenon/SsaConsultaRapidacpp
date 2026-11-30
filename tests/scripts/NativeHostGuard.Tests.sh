@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# POSIX native host guard: WSL clone and temp paths, Windows tools refused, canonical database path.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"

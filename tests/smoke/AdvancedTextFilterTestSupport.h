@@ -1,3 +1,4 @@
+// Test helpers that read the keys and card state of the advanced text filter view model.
 #pragma once
 
 #include "presentation/AdvancedTextFilterViewModel.h"

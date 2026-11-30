@@ -1,3 +1,5 @@
+// Preferences window with tabs for appearance, details, table columns, advanced filter cards,
+// spreadsheet import and SAM refresh. Behavior contract: docs/contracts/gui-behavior.md.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -17,9 +19,11 @@ Window {
     // Cards of the advanced filter panel ([{key, label}]) and the keys it shows now.
     property var advancedCardChoices: []
     property var advancedShownKeys: []
-    readonly property int detailsCurrentWidth: root.viewModel.ui.detailsPanelWidth
+    // While the details follow the window the width shown is the one the share gives now.
+    readonly property int detailsCurrentWidth: root.viewModel.ui.detailsWidthFollowsWindow ? root.viewModel.ui.detailsPreferredWidth : root.viewModel.ui.detailsPanelWidth
     readonly property int detailsWidthMin: root.viewModel.ui.detailsMinimumWidth
     readonly property int detailsWidthMax: root.viewModel.ui.detailsMaximumWidth
+    readonly property string detailsWidthHelp: "Largura do painel de detalhes, em pixels: de " + root.detailsWidthMin + " a " + root.detailsWidthMax + " nesta janela (nunca mais que metade dela). Arrastar a divisoria entre os detalhes e os filtros tambem grava a largura. Com \"Acompanhar a janela\" a largura vira uma proporcao da janela."
     readonly property int availableScreenWidth: Screen.desktopAvailableWidth > 0 ? Screen.desktopAvailableWidth : 1280
     readonly property int availableScreenHeight: Screen.desktopAvailableHeight > 0 ? Screen.desktopAvailableHeight : 840
     readonly property int availableScreenX: Screen.virtualX
@@ -187,7 +191,15 @@ Window {
                     }
 
                     SettingsLabel {
+                        objectName: "detailsWidthLabel"
                         text: "Largura detalhes"
+                        ToolTip.visible: detailsWidthLabelHover.hovered
+                        ToolTip.text: root.detailsWidthHelp
+                        ToolTip.delay: 500
+
+                        HoverHandler {
+                            id: detailsWidthLabelHover
+                        }
                     }
                     AppSpinBox {
                         id: detailsWidthInput
@@ -196,7 +208,39 @@ Window {
                         modelValue: root.detailsCurrentWidth
                         stepSize: 5
                         Layout.preferredWidth: 120
+                        ToolTip.visible: hovered
+                        ToolTip.text: root.detailsWidthHelp
+                        ToolTip.delay: 500
                         onValueModified: root.viewModel.ui.detailsPanelWidth = value
+                    }
+
+                    // Item 15 (a): the width as a share of the window, so it grows and shrinks with it.
+                    SettingsLabel {
+                        text: "Proporcao detalhes"
+                    }
+                    RowLayout {
+                        spacing: Theme.gap
+
+                        AppCheckBox {
+                            objectName: "detailsWidthFollowsWindowCheck"
+                            text: "Acompanhar a janela"
+                            checked: root.viewModel.ui.detailsWidthFollowsWindow
+                            onToggled: root.viewModel.ui.detailsWidthFollowsWindow = checked
+                        }
+                        // Shows the share the details take now, also while it is off.
+                        AppSpinBox {
+                            objectName: "detailsWidthPercentInput"
+                            from: 1
+                            to: root.viewModel.ui.detailsMaximumWidthPercent
+                            modelValue: root.viewModel.ui.detailsWidthShare
+                            enabled: root.viewModel.ui.detailsWidthFollowsWindow
+                            Layout.preferredWidth: 120
+                            onValueModified: root.viewModel.ui.detailsPanelWidthPercent = value
+                        }
+                        Label {
+                            text: "% da largura da janela"
+                            color: Theme.mutedText
+                        }
                     }
 
                     SettingsLabel {

@@ -1,3 +1,4 @@
+// Implementation of SearchParser: splits the search text and parses each non-empty term.
 #include "query/SearchParser.h"
 
 #include "domain/TextFilterToken.h"

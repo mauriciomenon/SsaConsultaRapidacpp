@@ -1,3 +1,5 @@
+// BrowseQueryState: page, page size, sort, totals, visible columns and column widths of a browse
+// view; builds the SsaPageRequest sent to the browse port.
 #pragma once
 
 #include "domain/SsaTypes.h"

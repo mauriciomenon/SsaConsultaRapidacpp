@@ -1,3 +1,4 @@
+// Runs a command line through the controller built by the service factory.
 #include "SsaCliApplicationRuntime.h"
 
 namespace ssa::app::cli {

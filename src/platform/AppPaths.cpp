@@ -1,3 +1,5 @@
+// Implementation of AppPaths: the folder and file names below the project root.
+
 #include "platform/AppPaths.h"
 
 #include "qt/FilesystemPath.h"

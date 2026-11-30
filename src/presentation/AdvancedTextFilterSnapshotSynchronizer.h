@@ -1,3 +1,5 @@
+// AdvancedTextFilterSnapshotSynchronizer: brings the per-column state in line with the text
+// filters of the panel state and drops the columns that no longer have a filter.
 #pragma once
 
 #include "presentation/AdvancedTextFilterColumnState.h"

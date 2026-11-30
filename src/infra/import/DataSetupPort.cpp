@@ -1,3 +1,6 @@
+// Implementation of DataSetupPort: source checks, private build area, database backup or import,
+// and publication of the database, its sidecars and the processed workbooks.
+
 #include "infra/import/DataSetupPort.h"
 
 #include "domain/ColumnCatalog.h"
@@ -415,25 +418,51 @@ namespace ssa::infra::importing {
                     return complete({false, "Configuracao de dados cancelada", {}, databasePath});
                 }
 
-                // A sidecar left at the destination belongs to a removed database. The staged one
-                // (copied or built by the import) travels ahead of its database; without it the
-                // next start of the app builds the analytics again.
+                // A sidecar left at the destination belongs to a removed database (the setup
+                // refuses an existing one). It may hold what no rebuild recovers (weekly history;
+                // since P103 step 3 the source values) or belong to a database created meanwhile
+                // (P96 item 5): kept aside and reported, the user decides. A journal left next to
+                // it would be applied to the file published under its name, so it stops the setup.
                 const auto destinationSidecar =
                     sqlite::SqliteActivityAnalyticsProjection::sidecarPath(databasePath);
-                // It may hold weekly history no rebuild recovers, or belong to a database
-                // created meanwhile (P96 item 5): kept aside and reported, the user decides.
-                if (std::filesystem::exists(destinationSidecar)) {
-                    auto keptSidecar = destinationSidecar;
-                    keptSidecar += ".anterior-" + QDateTime::currentDateTime()
-                                                      .toString(QStringLiteral("yyyyMMdd-HHmmss"))
-                                                      .toStdString();
-                    std::filesystem::rename(destinationSidecar, keptSidecar);
-                    notices.push_back(
-                        "O arquivo de analytics que ja estava na pasta foi guardado como " +
-                        qt::toUtf8(keptSidecar) +
-                        " (historico semanal preservado; apague-o ou "
-                        "restaure-o se for de outro banco).");
+                const struct {
+                    std::filesystem::path path;
+                    const char* what;
+                    const char* keeps;
+                } leftovers[]{
+                    {destinationSidecar, "O arquivo de analytics", "historico semanal preservado"},
+                    {sqlite::SqliteImportRegistry::sidecarPath(databasePath),
+                     "O banco de importacao", "valores de origem das planilhas preservados"}};
+                for (const auto& leftover : leftovers) {
+                    for (const auto* suffix : {"-journal", "-wal"}) {
+                        auto journal = leftover.path;
+                        journal += suffix;
+                        if (std::filesystem::exists(journal)) {
+                            return complete(
+                                {false,
+                                 "A pasta de dados tem um journal pendente de um arquivo anterior",
+                                 qt::toUtf8(journal), databasePath});
+                        }
+                    }
                 }
+                const auto keptSuffix =
+                    ".anterior-" + QDateTime::currentDateTime()
+                                       .toString(QStringLiteral("yyyyMMdd-HHmmss"))
+                                       .toStdString();
+                for (const auto& leftover : leftovers) {
+                    if (!std::filesystem::exists(leftover.path)) {
+                        continue;
+                    }
+                    auto kept = leftover.path;
+                    kept += keptSuffix;
+                    std::filesystem::rename(leftover.path, kept);
+                    notices.push_back(std::string{leftover.what} +
+                                      " que ja estava na pasta foi guardado como " +
+                                      qt::toUtf8(kept) + " (" + leftover.keeps +
+                                      "; apague-o ou restaure-o se for de outro banco).");
+                }
+                // The staged one (copied or built by the import) travels ahead of its database;
+                // without it the next start of the app builds the analytics again.
                 if (const auto stagedSidecar =
                         sqlite::SqliteActivityAnalyticsProjection::sidecarPath(stagedDatabasePath);
                     std::filesystem::exists(stagedSidecar)) {
@@ -444,13 +473,12 @@ namespace ssa::infra::importing {
                                                   "sqlite backup data setup analytics "
                                                   "publication init"});
                 }
-                // P103: the registry can be rebuilt from the spreadsheets, so one left at the
-                // destination is replaced; with none staged, its generation no longer matches.
-                // shortcut: an XLSX setup does not publish its registry yet (the next import
-                // rebuilds it); the owner decides, the XLSX setup test pins the data folder.
+                // P103: the staged import database (copied or built by the import) travels with
+                // its database; since step 3 it holds the source values, so the XLSX setup
+                // publishes it too. One left at the destination was kept aside above.
                 if (const auto stagedRegistry =
                         sqlite::SqliteImportRegistry::sidecarPath(stagedDatabasePath);
-                    importsDatabase && std::filesystem::exists(stagedRegistry)) {
+                    std::filesystem::exists(stagedRegistry)) {
                     sqlite::backupSqliteDatabase(
                         stagedRegistry, sqlite::SqliteImportRegistry::sidecarPath(databasePath),
                         stopToken, std::chrono::milliseconds{3000},

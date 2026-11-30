@@ -1,3 +1,6 @@
+// Data carried through an SSA spreadsheet import: a mapped row, the batch read from one file,
+// the rows resolved per SSA for the writer and the write summaries.
+
 #pragma once
 
 #include "domain/SsaFieldRanks.h"

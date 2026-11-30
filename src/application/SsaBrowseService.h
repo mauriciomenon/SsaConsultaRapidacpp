@@ -1,3 +1,5 @@
+// Application service in front of the browse port: checks visible and sort columns against the
+// column catalog, clamps the page size and forwards paging, details and distinct-value reads.
 #pragma once
 
 #include "domain/ColumnCatalog.h"

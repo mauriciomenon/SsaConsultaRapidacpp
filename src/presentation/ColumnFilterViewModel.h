@@ -1,3 +1,5 @@
+// ColumnFilterViewModel: rows of the per-column filters of the filter panel (key, label, value)
+// and the table cell menu actions that filter by a cell value.
 #pragma once
 
 #include "presentation/FilterPanelState.h"

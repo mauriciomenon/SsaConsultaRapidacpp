@@ -1,3 +1,4 @@
+// Catch2 tests of the theme palette lab: base16 parsing, semantic palettes, contrast, output.
 #include "tools/theme_lab/ThemePaletteLab.hpp"
 
 #include <catch2/catch_test_macros.hpp>

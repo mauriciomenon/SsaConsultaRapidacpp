@@ -69,11 +69,13 @@ namespace {
     constexpr int kWorkerTimeoutMs = 60'000;
     constexpr std::string_view kStatusLastQuery =
         "SELECT numero_ssa, descricao_ssa, situacao FROM ssa_table ORDER BY CASE WHEN "
-        "UPPER(COALESCE(situacao, '')) <> 'STE' THEN 0 ELSE 1 END ASC, numero_ssa DESC LIMIT 50";
+        "UPPER(COALESCE(situacao, '')) NOT IN ('SCA', 'SCC', 'SES', 'STE') THEN 0 ELSE 1 END ASC, "
+        "numero_ssa DESC LIMIT 50";
     constexpr std::string_view kStatusLastIndexName = "idx_ssa_table_status_last_numero_ssa_desc";
     constexpr std::string_view kStatusLastIndexSql =
         "CREATE INDEX idx_ssa_table_status_last_numero_ssa_desc ON ssa_table(CASE WHEN "
-        "UPPER(COALESCE(situacao, '')) <> 'STE' THEN 0 ELSE 1 END ASC, numero_ssa DESC)";
+        "UPPER(COALESCE(situacao, '')) NOT IN ('SCA', 'SCC', 'SES', 'STE') THEN 0 ELSE 1 END ASC, "
+        "numero_ssa DESC)";
 
     struct Metric final {
         double wallMs{0.0};

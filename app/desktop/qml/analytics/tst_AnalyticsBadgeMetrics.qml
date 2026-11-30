@@ -1,3 +1,4 @@
+// Qt Quick Test of the chart badge metrics: badge width and label fit follow canvas metrics.
 import QtQuick
 import QtTest
 import SsaConsultaRapida

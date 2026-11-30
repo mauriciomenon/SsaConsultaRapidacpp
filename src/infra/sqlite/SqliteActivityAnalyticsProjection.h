@@ -1,3 +1,6 @@
+// SqliteActivityAnalyticsProjection: the weekly activity analytics tables kept in a sidecar
+// database (attach, schema reset, capture from the SSA table, source fingerprint).
+
 #pragma once
 
 #include <sqlite3.h>

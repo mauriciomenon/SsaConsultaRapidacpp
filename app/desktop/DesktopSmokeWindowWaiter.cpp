@@ -1,3 +1,4 @@
+// Locates the target window and hands it to the screenshot capture.
 #include "DesktopSmokeWindowWaiter.h"
 
 #include "DesktopSmokeCaptureFileSystem.h"

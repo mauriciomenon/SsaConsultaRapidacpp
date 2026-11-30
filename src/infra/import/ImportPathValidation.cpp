@@ -1,3 +1,5 @@
+// Implementation of the import path checks.
+
 #include "infra/import/ImportPathValidation.h"
 
 #include "domain/AsciiText.h"

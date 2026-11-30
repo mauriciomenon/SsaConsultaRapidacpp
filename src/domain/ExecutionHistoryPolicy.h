@@ -1,3 +1,5 @@
+// Domain rule of the import: picks the descricao_execucao column (the base one or a numbered
+// suffix) that receives the next execution text, given the stored row and the available columns.
 #pragma once
 
 #include "domain/SsaImportPolicy.h"

@@ -1,3 +1,5 @@
+// Repository port of the SSA store: paged and full reads, count, record by SSA number, direct
+// derivations, distinct values and maximum value length, with the full-read consumer and result.
 #pragma once
 
 #include "domain/SsaTypes.h"

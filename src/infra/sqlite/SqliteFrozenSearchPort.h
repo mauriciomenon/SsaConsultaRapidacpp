@@ -1,3 +1,7 @@
+// SqliteFrozenSearchPort: ports::IFrozenSearchPort that copies the rows of a search into a
+// private database in the application work folder, so the result stays as captured.
+// Contract: docs/contracts/frozen-search.md.
+
 #pragma once
 
 #include "ports/IFrozenSearchPort.h"

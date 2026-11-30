@@ -1,3 +1,5 @@
+// Value popup of a text filter card: searchable list of the column values where each one can be
+// marked to include or to exclude, with apply and clear.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -64,7 +66,7 @@ Popup {
         if (needle.length === 0)
             return root.allValues;
         var result = [];
-        for (var index = 0; index < root.allValues.length; ++index) {
+        for (let index = 0; index < root.allValues.length; ++index) {
             const value = String(root.allValues[index]);
             if (value.toLocaleLowerCase().indexOf(needle) >= 0)
                 result.push(value);
@@ -121,7 +123,7 @@ Popup {
 
     function activeDelegateCount() {
         var count = 0;
-        for (var index = 0; index < optionList.count; ++index) {
+        for (let index = 0; index < optionList.count; ++index) {
             if (optionList.itemAtIndex(index) !== null)
                 ++count;
         }

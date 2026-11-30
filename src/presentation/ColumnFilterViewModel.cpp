@@ -1,3 +1,4 @@
+// Implementation of ColumnFilterViewModel: filter rows and filtering by a table cell value.
 #include "presentation/ColumnFilterViewModel.h"
 
 #include "domain/ColumnCatalog.h"

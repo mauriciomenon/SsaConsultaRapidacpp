@@ -1,3 +1,4 @@
+// Resolves the docs_entrada folder when --docs-dir is absent and detects the rescan options.
 #include "SsaCliImportPaths.h"
 
 #include "qt/FilesystemPath.h"

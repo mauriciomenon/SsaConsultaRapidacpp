@@ -1,3 +1,4 @@
+// Text output of the CLI: a tab-separated page of SSA rows, or the fields of one SSA.
 #pragma once
 
 #include "domain/SsaTypes.h"

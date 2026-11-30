@@ -1,3 +1,5 @@
+// Builds the build identification text from the generated build configuration and the linked
+// Qt and SQLite libraries.
 #include "BuildInfo.h"
 
 #include "BuildInfoConfig.h"

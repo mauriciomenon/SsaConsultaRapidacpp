@@ -1,3 +1,5 @@
+// FilterPanelDistinctValueFetcher: reads the distinct values of a column from the browse port on
+// a worker thread, one request at a time; requests that arrive meanwhile wait in a queue.
 #pragma once
 
 #include "domain/SsaTypes.h"

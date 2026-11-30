@@ -1,3 +1,5 @@
+// Report panel tab: period and warning window controls above the fixed set of report charts
+// (executed, registered, pending, deadline and issued SSAs).
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -334,9 +336,12 @@ Item {
                                 }
                             }
                             AppSpinBox {
+                                objectName: "analyticsDashboardPeriodYear"
                                 Layout.preferredWidth: 88 * root.compactControlScale
                                 from: 2000
                                 to: 2200
+                                // P120: a year has no thousands separator ("2026", not "2.026").
+                                locale: Qt.locale("C")
                                 modelValue: root.periodYear
                                 editable: true
                                 onValueModified: root.applyCalendarMonth(value, root.periodMonth)
