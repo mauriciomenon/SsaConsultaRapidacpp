@@ -1,5 +1,6 @@
 // Catch2 tests of the SSA spreadsheet header catalog and mapper: sheets, originals, rows.
 #include "domain/ColumnCatalog.h"
+#include "infra/import/SamSpreadsheetAdapter.h"
 #include "infra/import/SsaSpreadsheetHeaderCatalog.h"
 #include "infra/import/SsaSpreadsheetMapper.h"
 #include "ports/OperationError.h"
@@ -433,4 +434,50 @@ TEST_CASE("P103 row fingerprint depends only on the header and the cells", "[P10
     renamed[3] = "Observacao";
     const auto otherHeader = fingerprints(renamed, rows, "dd", "2026-07-17 08:00:00");
     REQUIRE(otherHeader[0].second != day1[0].second);
+}
+
+TEST_CASE("P129 SAM refresh rows use the app situation catalog: ALE, ASL and SCC pass, AIP fails") {
+    // The real database has ALE 9, ASL 297 and SCC 1.156 SSAs and no AIP or ASI (2026-11-30).
+    const std::vector<std::string> header{"ssa_number",      "localization",      "description",
+                                          "issue_datetime",  "emission_datetime", "emitter_sector",
+                                          "executor_sector", "year_week",         "situation_desc",
+                                          "process_status",  "detail_present"};
+    const auto samRow = [](const std::string& number, const std::string& situation) {
+        return std::vector<std::string>{number,
+                                        "LOC",
+                                        "Descricao",
+                                        "2026-07-15T08:00:00Z",
+                                        "2026-07-15T09:00:00Z",
+                                        "IEE2",
+                                        "IEE3",
+                                        "202629",
+                                        situation,
+                                        "",
+                                        "true"};
+    };
+    const auto adapt = [&](std::vector<std::vector<std::string>> rows) {
+        ssa::infra::importing::SpreadsheetTable sheet;
+        sheet.rows.push_back(header);
+        const auto count = rows.size();
+        for (auto& row : rows) {
+            sheet.rows.push_back(std::move(row));
+        }
+        ssa::ports::SamArtifact artifact;
+        artifact.executorSector = "IEE3";
+        artifact.manifestRows = count;
+        artifact.detailRows = count;
+        return ssa::infra::importing::SamSpreadsheetAdapter::adapt({sheet}, artifact);
+    };
+
+    const auto accepted = adapt({samRow("202600001", "ALE - AGUARDANDO LIBERACAO DO EQUIPAMENTO"),
+                                 samRow("202600002", "AGUARDANDO SERVICOS DE LABORATORIO"),
+                                 samRow("202600003", "SCC")});
+    REQUIRE(accepted.ok());
+    REQUIRE(accepted.table.rows.size() == 4);
+    CHECK(accepted.table.rows[1][7] == "ALE");
+    CHECK(accepted.table.rows[2][7] == "ASL");
+    CHECK(accepted.table.rows[3][7] == "SCC");
+
+    const auto refused = adapt({samRow("202600004", "AIP - AGUARDANDO LIBERACAO DE PECAS")});
+    CHECK(refused.rejectionReason == "sam_row_contract_invalid");
 }
