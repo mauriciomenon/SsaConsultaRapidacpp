@@ -71,7 +71,8 @@ Item {
         name: "SamTabs"
         when: windowShown
 
-        readonly property string folder: String(StandardPaths.writableLocation(StandardPaths.TempLocation)).replace("file:///", "")
+        // Local path of the temp URL on both systems: file:///C:/x -> C:/x and file:///tmp -> /tmp.
+        readonly property string folder: decodeURIComponent(String(StandardPaths.writableLocation(StandardPaths.TempLocation)).replace(/^file:\/\/(\/(?=[A-Za-z]:))?/, ""))
 
         function loadedPage(index, title) {
             tryVerify(() => area.pageAt(index) !== null && area.pageAt(index).view !== null && !area.pageAt(index).view.loading && area.pageAt(index).title === title, 20000, "page " + index + " is " + title);
