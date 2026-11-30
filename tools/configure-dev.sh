@@ -113,6 +113,27 @@ qt_requirement_text() {
     "${QT_FALLBACK_FAMILY}"
 }
 
+# Owner decisions 2026-11-11 and 2026-11-29, same rule as Get-QtSelectionForPrefix in
+# configure-dev.ps1: an explicit Qt 6 outside the accepted families is still taken, with a
+# warning, when it is a newer minor (never older than QT_VERSION) or a patch of
+# QT_VERSION_FAMILY below QT_VERSION (6.12.0 has Qt WebEngine, the SAM tabs). Automatic
+# discovery keeps skipping both.
+accept_explicit_qt_version() {
+  local version="$1"
+  [[ -n "${version}" ]] || return 1
+  [[ "$(qt_version_rank "${version}")" == 0 ]] || return 0
+  if version_is_newer "${QT_VERSION}" "${version}"; then
+    version_in_family "${version}" "${QT_VERSION_FAMILY}" || return 1
+    printf 'WARNING: Using Qt %s from an explicit choice, older than the reference %s (allowed for Qt WebEngine, the SAM tabs).\n' \
+      "${version}" "${QT_VERSION}" >&2
+  elif [[ "${version}" == 6.* ]]; then
+    printf 'WARNING: Using Qt %s from an explicit choice; the preferred family is %s. A new Qt minor can change the interface: test it on screen.\n' \
+      "${version}" "${QT_VERSION_FAMILY}" >&2
+  else
+    return 1
+  fi
+}
+
 qt_prefix_from_cmake_dir() {
   local candidate="$1"
   if [[ "${candidate}" == */lib/cmake/Qt6 ]]; then
@@ -131,7 +152,7 @@ validate_explicit_qt_prefix() {
     return 1
   fi
   version="$(qt_version_for_prefix "${candidate}" || true)"
-  if [[ -z "${version}" ]] || ! qt_version_matches_family "${version}"; then
+  if ! accept_explicit_qt_version "${version}"; then
     printf '%s must point to %s; detected version: %s\n' \
       "${source_name}" "$(qt_requirement_text)" "${version:-unknown}" >&2
     return 1
@@ -373,7 +394,7 @@ check_qt_dependency() {
       return 1
     fi
     version="$(qt_version_for_prefix "${candidate}" || true)"
-    if [[ -z "${version}" ]] || ! qt_version_matches_family "${version}"; then
+    if ! accept_explicit_qt_version "${version}"; then
       print_check_record UNSUPPORTED qt "${candidate}" "${version:-unknown}"
       print_check_hint qt
       return 1

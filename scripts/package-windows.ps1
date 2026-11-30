@@ -451,6 +451,14 @@ if ($qtBinDir -and (Test-Path (Join-Path $qtBinDir "windeployqt.exe"))) {
                     throw "The build uses Qt WebEngine (SAM tabs), but windeployqt did not copy $required."
                 }
             }
+            # Where windeployqt puts the rest of the WebEngine runtime (checked on the 0.9.104
+            # package); without it the SAM tabs fail to start or render without text.
+            foreach ($required in @("resources\icudtl.dat", "resources\qtwebengine_resources*.pak",
+                    "translations\qtwebengine_locales\*.pak", "qml\QtWebEngine\qmldir", "qml\QtWebChannel\qmldir")) {
+                if (-not (Test-Path -Path (Join-Path $artifactDir $required) -PathType Leaf)) {
+                    throw "The build uses Qt WebEngine (SAM tabs), but windeployqt did not copy $required."
+                }
+            }
         }
     }
     finally {
@@ -465,6 +473,49 @@ if ($effectiveToolchain -eq "msvc" -or $effectiveToolchain -eq "llvm") {
         -EffectiveToolchain $effectiveToolchain
     Copy-VisualCppRuntime -Runtime $visualCppRuntime -Destination $artifactDir
     Test-VisualCppRuntimeImport -Runtime $visualCppRuntime -Executable (Join-Path $artifactDir "ssa_consulta_rapida.exe")
+}
+
+# The packaged app must load its interface from the package alone, as in package-debian.sh
+# (2026-11-30: a missing QML import was found only by opening the package). The package ships only
+# qwindows, so the offscreen plugin comes from the build Qt; a missing database is enough, and
+# --project-root keeps the run out of the user's profile.
+$hostArch = Resolve-WindowsArch
+if ($arch -eq "arm64" -and $hostArch -ne "arm64") {
+    Write-Warning "Start check of the packaged app skipped: an $hostArch host cannot run an arm64 executable."
+} else {
+    $offscreenPlugins = Join-Path (Split-Path $qtBinDir) "plugins\platforms"
+    if (-not (Test-Path -LiteralPath (Join-Path $offscreenPlugins "qoffscreen.dll") -PathType Leaf)) {
+        throw "The build Qt has no offscreen platform plugin for the start check: $offscreenPlugins"
+    }
+    $smokeRoot = Join-Path $runStage "smoke"
+    $smokeImage = Join-Path $smokeRoot "start.png"
+    $smokeLog = Join-Path $smokeRoot "start.log"
+    New-Item -ItemType Directory -Path $smokeRoot -Force | Out-Null
+    $previousPlatform = $env:QT_QPA_PLATFORM
+    $previousPlatformPath = $env:QT_QPA_PLATFORM_PLUGIN_PATH
+    try {
+        $env:QT_QPA_PLATFORM = "offscreen"
+        $env:QT_QPA_PLATFORM_PLUGIN_PATH = $offscreenPlugins
+        $smoke = Start-Process -FilePath (Join-Path $artifactDir "ssa_consulta_rapida.exe") -PassThru -NoNewWindow `
+            -RedirectStandardError $smokeLog -RedirectStandardOutput (Join-Path $smokeRoot "start.out") `
+            -ArgumentList @("--project-root", "`"$smokeRoot`"", "--db", "`"$(Join-Path $smokeRoot 'missing.db')`"",
+                "--screenshot", "`"$smokeImage`"", "--screenshot-delay-ms", "1000")
+        # Reading Handle keeps the exit code available after WaitForExit (Windows PowerShell 5.1).
+        $null = $smoke.Handle
+        if (-not $smoke.WaitForExit(120000)) {
+            $smoke.Kill()
+            throw "The packaged app did not exit within 120 s in the start check."
+        }
+        if ($smoke.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $smokeImage -PathType Leaf) -or
+            (Get-Item -LiteralPath $smokeImage).Length -eq 0) {
+            throw "The packaged app did not load its interface (exit code $($smoke.ExitCode)):`n$(Get-Content -LiteralPath $smokeLog -Raw)"
+        }
+    }
+    finally {
+        $env:QT_QPA_PLATFORM = $previousPlatform
+        $env:QT_QPA_PLATFORM_PLUGIN_PATH = $previousPlatformPath
+    }
+    Remove-Item -LiteralPath $smokeRoot -Recurse -Force
 }
 
 Set-Content -Path (Join-Path $artifactDir "run-ssa_consulta_rapida.bat") -Value '@echo off

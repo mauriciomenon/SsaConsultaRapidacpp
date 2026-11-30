@@ -141,13 +141,18 @@ HOME="${fixture_root}" \
 grep -Fxq -- '--fresh' "${cmake_args}" || \
   fail "configure must refresh a foreign Windows cache"
 
+# Owner decision 2026-11-30 (audit item 17a: configure-dev.sh follows the 2026-11-29 rule of
+# configure-dev.ps1, as QtDetection.Tests.ps1 did): was QT_DIR=.../6.12.0/macos with
+# "explicit Qt 6.12.0 must be rejected by the 6.11 family contract"; an explicit 6.12.0 is now
+# accepted with a warning (case at the end), so this contract covers an older minor, still refused.
+create_qt_prefix 6.10.2 macos
 if HOME="${fixture_root}" \
   QT_INSTALL_ROOT="${fixture_root}/Qt" \
-  QT_DIR="${fixture_root}/Qt/6.12.0/macos" \
+  QT_DIR="${fixture_root}/Qt/6.10.2/macos" \
   Qt6_DIR='' \
   CMAKE_PREFIX_PATH='' \
   "${fixture_configure}" --print-qt-prefix >"${fixture_root}/stdout" 2>"${fixture_root}/stderr"; then
-  fail "explicit Qt 6.12.0 must be rejected by the 6.11 family contract"
+  fail "explicit Qt 6.10.2 must be rejected by the 6.11 family contract"
 fi
 grep -q '6\.11' "${fixture_root}/stderr" || \
   fail "family rejection must explain the required Qt 6.11 family"
@@ -170,10 +175,12 @@ grep -Eq '^OK (cmake|ninja|compiler|sqlite) path=.+ version=.+$' <<<"${check_out
 cmp -s "${cache_snapshot}" "${fixture_repo}/build/dev/CMakeCache.txt" || \
   fail "check must leave CMakeCache.txt unchanged"
 
+# Owner decision 2026-11-30 (audit item 17a): was QT_DIR=.../6.12.0/macos expecting
+# "UNSUPPORTED qt path=.../6.12.0/macos version=6.12.0"; 6.12.0 is now an accepted explicit choice.
 if unsupported_output="$({
   HOME="${fixture_root}" \
     QT_INSTALL_ROOT="${fixture_root}/Qt" \
-    QT_DIR="${fixture_root}/Qt/6.12.0/macos" \
+    QT_DIR="${fixture_root}/Qt/6.10.2/macos" \
     Qt6_DIR='' \
     CMAKE_PREFIX_PATH='' \
     PATH="${mock_bin}:/usr/bin:/bin" \
@@ -181,7 +188,7 @@ if unsupported_output="$({
 } 2>&1)"; then
   fail "check must fail for an explicit Qt outside the supported family"
 fi
-grep -Eq "^UNSUPPORTED qt path=${fixture_root}/Qt/6\.12\.0/macos version=6\.12\.0$" \
+grep -Eq "^UNSUPPORTED qt path=${fixture_root}/Qt/6\.10\.2/macos version=6\.10\.2$" \
   <<<"${unsupported_output}" || fail "check must distinguish unsupported Qt from missing Qt"
 
 printf '%s\n' '#!/usr/bin/env bash' 'exit 0' >"${mock_bin}/pacman"
@@ -244,5 +251,47 @@ selected="$(
 )"
 [[ "${selected}" == "${fixture_root}/Qt/6.12.1/macos" ]] || \
   fail "expected the preferred Qt 6.12.1 over the 6.11 fallback, got ${selected}"
+
+# Owner decisions 2026-11-11 and 2026-11-29 (same rule as configure-dev.ps1): an explicit
+# QT_DIR with 6.12.0 (Qt WebEngine, the SAM tabs) or a newer minor is taken with a warning;
+# discovery never picks either.
+create_qt_prefix 6.13.0 macos
+selected="$(
+  HOME="${fixture_root}" \
+    QT_INSTALL_ROOT="${fixture_root}/Qt" \
+    QT_DIR='' \
+    Qt6_DIR='' \
+    CMAKE_PREFIX_PATH='' \
+    "${fixture_configure}" --print-qt-prefix
+)"
+[[ "${selected}" == "${fixture_root}/Qt/6.12.1/macos" ]] || \
+  fail "discovery must skip the newer minor 6.13.0, got ${selected}"
+for explicit_case in '6.12.0:older than the reference 6\.12\.1' \
+  '6.13.0:the preferred family is 6\.12'; do
+  explicit_version="${explicit_case%%:*}"
+  selected="$(
+    HOME="${fixture_root}" \
+      QT_INSTALL_ROOT="${fixture_root}/Qt" \
+      QT_DIR="${fixture_root}/Qt/${explicit_version}/macos" \
+      Qt6_DIR='' \
+      CMAKE_PREFIX_PATH='' \
+      "${fixture_configure}" --print-qt-prefix 2>"${fixture_root}/stderr"
+  )" || fail "explicit Qt ${explicit_version} must be accepted: $(cat "${fixture_root}/stderr")"
+  [[ "${selected}" == "${fixture_root}/Qt/${explicit_version}/macos" ]] || \
+    fail "explicit Qt ${explicit_version} must be selected, got ${selected}"
+  grep -Eq "^WARNING: .*${explicit_case#*:}" "${fixture_root}/stderr" || \
+    fail "explicit Qt ${explicit_version} must warn: $(cat "${fixture_root}/stderr")"
+done
+check_output="$({
+  HOME="${fixture_root}" \
+    QT_INSTALL_ROOT="${fixture_root}/Qt" \
+    QT_DIR="${fixture_root}/Qt/6.12.0/macos" \
+    Qt6_DIR='' \
+    CMAKE_PREFIX_PATH='' \
+    PATH="${mock_bin}:/usr/bin:/bin" \
+    "${fixture_configure}" --check dev
+} 2>&1)" || fail "check must accept an explicit Qt 6.12.0: ${check_output}"
+grep -Eq "^OK qt path=${fixture_root}/Qt/6\.12\.0/macos version=6\.12\.0$" <<<"${check_output}" || \
+  fail "check must report the explicit Qt 6.12.0 as OK: ${check_output}"
 
 printf 'PASS: POSIX Qt family detection\n'

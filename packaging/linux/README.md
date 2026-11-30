@@ -40,6 +40,14 @@ Sem esses modulos o build sai sem as abas, com aviso do CMake. Com eles o pacote
 `libexec/QtWebEngineProcess`, `resources/` e `translations/qtwebengine_locales` ao lado de `lib/`,
 e os imports `QtWebEngine` e `QtWebChannel`.
 
+Atualizado 2026-11-30 (auditoria do PR 12, item 17c): o pacote Linux com as abas do SAM exige
+um kit Qt relocavel (Qt Online Installer ou `aqt`), com `lib/`, `libexec/`, `resources/` e
+`translations/` sob o mesmo prefixo. O Qt da distribuicao (`/usr/lib/qt6`, pacotes `qt6-*`)
+nao e suportado para as abas do SAM: nele esses arquivos ficam em outros caminhos e
+`scripts/lib/package_common.sh` interrompe o pacote com
+`Qt WebEngine file missing in <prefix>`. Sem WebEngine o Qt da distribuicao continua valendo
+para o build sem as abas, se a versao atender ao preflight.
+
 Somente em uma distribuicao que realmente ofereca Qt 6.11.x, os equivalentes
 de sistema sao:
 
