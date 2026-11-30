@@ -43,6 +43,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Alterado
 
+- Build Windows (2026-11-29, dono): o build reaproveita o Qt da pasta de build ate um novo `-QtDir`
+  ou `-QtRoot`; antes, `-Toolchain msvc` sem `-QtDir` voltava ao Qt 6.12.1 e o app saia sem as abas
+  do SAM.
 - Qt (2026-11-29, dono): Qt 6.12.0 escolhido explicitamente (`-QtDir`) passa a ser aceito, com
   aviso, porque o Qt WebEngine das abas do SAM ainda nao saiu para o 6.12.1. A busca automatica
   continua pulando o 6.12.0.
