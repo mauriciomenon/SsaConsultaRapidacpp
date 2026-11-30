@@ -4,6 +4,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+## 0.9.105 - 2026-11-30 (tag `v0.9.105`; notas em `docs/release-notes-v0.9.105.md`)
+
 ### Adicionado
 
 - Abas do SAM: zoom com "-", "+" e o percentual (clique volta a 100%) na barra da aba, e Ctrl++,

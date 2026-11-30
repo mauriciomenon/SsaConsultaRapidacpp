@@ -1,5 +1,17 @@
 # Status Da Rodada
 
+## Release 0.9.105 - 2026-11-30
+
+- Correcoes da auditoria do agy da PR #12, conferida item a item no codigo por 4 verificadores
+  (P133; 4 achados eram falsos), com as decisoes do dono do mesmo dia, mais zoom e lista de
+  downloads nas abas do SAM. Notas: `docs/release-notes-v0.9.105.md`.
+- Feito por 5 agentes em arquivos separados e revisado linha a linha antes dos commits. Desvio da
+  decisao 14 do dono: o baseline das preferencias continua o que a janela gravou, nao o arquivo
+  mesclado, porque o mesclado fazia um save seguinte da janela desfazer a mudanca da outra
+  (provado por teste novo, que falha com o mesclado).
+- Validacao antes do pacote: suite dev Windows 503 testes (499 passaram, 4 pulados como antes) e
+  Linux 512/512, nenhum teste da 0.9.104 sumiu; prova de falha por sabotagem em 3 testes novos.
+
 ## Release 0.9.104 - 2026-11-30
 
 - Abas do SAM na janela principal (P126, so Windows amd64 com Qt 6.12.0 e WebEngine), catalogo
