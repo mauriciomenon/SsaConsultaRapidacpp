@@ -9,7 +9,7 @@
 - Plano antes de editar; teste vermelho antes da correcao; teste existente e contrato (nao afrouxar). Nao inventar regra de negocio.
 
 ## Onde estamos
-Repo `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp`, branch `rev`. `origin/rev` (GitLab e GitHub, mesmo hash) esta em `a2ef4e2`; qualquer commit depois disso e LOCAL e NAO foi publicado. PR #10 / MR !1 e CI: NAO lidos (token do `gh` invalido; so o dono: `gh auth refresh -h github.com`).
+Repo `%USERPROFILE%\gitlab\ssa_consulta_rapida_cpp`, branch `rev`. `origin/rev` (GitLab e GitHub, mesmo hash) esta em `a2ef4e2`; qualquer commit depois disso e LOCAL e NAO foi publicado. PR #10 / MR !1 e CI: NAO lidos (token do `gh` invalido; so o dono: `gh auth refresh -h github.com`).
 Publicados nesta sessao: `555d572` docs P63-P95; `dbea51a` setup aceita SSA repetida (P96-1); `5091b8b` `ssas.db` de 0 byte (P96-3 parcial); `2ba61d7` banco em uso / nao-SQLite / dados (P96-2,4,6); `87c5db0` mtime unico nos testes de lote (P97); `78f37c9` limpeza do setup com retry (P96-6); `a2ef4e2` timeouts maiores (P98).
 **Pacote de teste** de `a2ef4e2` em `dist\windows\amd64\msvc\final\` (instalador, `.exe` portatil, `.zip`, standalone, `SHA256SUMS`; o de `6d757e8` esta em `previous\`): Release 965/965, hashes conferidos, `--version` 0.9.98 + commit, standalone abre e sai com codigo 0 em ~6 s. NAO testado: instalar/desinstalar, extrair o zip, arm64, uso com banco real. Nao publicado.
 Suite: 965/965 em 6 de 6 rodadas com a maquina livre. Com 8 nucleos a 100% e ANTES dos timeouts novos: 4 rodadas com 1, 1, 8 e 10 falhas (volume do P55 e GUI/QML). Retest dos 13 que falharam: 13/13 livre; sob carga 13/13, 13/13, 12/13.

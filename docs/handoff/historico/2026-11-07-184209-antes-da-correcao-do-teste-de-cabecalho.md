@@ -3,7 +3,7 @@
 REGRA DO DONO: nada daqui se encurta sem arquivar a copia integral em `handoffs/done/`; atualizar a cada etapa.
 
 ## Onde estamos
-Repo `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp`, branch `rev`, HEAD `4a7be50` sobre `b82904f`. SEM PUSH (so com ordem do
+Repo `%USERPROFILE%\gitlab\ssa_consulta_rapida_cpp`, branch `rev`, HEAD `4a7be50` sobre `b82904f`. SEM PUSH (so com ordem do
 dono; commits locais livres). Commits locais: 3bffb9a fatia 1+2A | 7d910ad testes QML 180 s | b04e266 chave por planilha |
 0735020 4A lote | bad9064 4B gravacao por campo | 3491b2e revisao Codex | cd54f17 4C grafia de vazio | 03dc1ff hook cppcheck por
 host (`scripts/dev-build-dir.sh`) | daead4e fatia 5 (execucao so por `semana_executada`) | f37de10+084efd1 L1 (corte de 64 nao
@@ -85,7 +85,7 @@ com 6c8e080 e repetir uma releitura se quiser provar sem remover a Planilla; ref
 rejected=2115, nada gravado; provado com 3 planilhas boas +/- ela). Movido para `.clawness/work/excluded/`; relancado como
 `rel3` ~20:50 (2.119 arquivos). Achado a levar ao dono: um arquivo invalido bloqueia todo o lote (decisao/defeito?); se a sessao acabou, refazer: o script esta copiado em
 `.clawness\work\scripts\measure-full.ps1` com caminhos antigos.) Passos originais, ja feitos ate a releitura: copiar `release\ssa_consulta_rapida_cli.exe` para `release\ssa_cli_release_run.exe`; refazer a releitura:
-banco vazio + `--force-rescan --docs-dir C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp\.clawness\work\sheets`
+banco vazio + `--force-rescan --docs-dir %USERPROFILE%\gitlab\ssa_consulta_rapida_cpp\.clawness\work\sheets`
 (modelo: `scratchpad\measure-full.ps1`; ~26+ min); comparar com o banco operacional (contagem STE/SES e SSAs que mudam de
 situacao, consultas em `scratchpad\measure-l1.sql`); so entao `install-new-database.ps1 -Apply` (hoje so simulacao, exige ordem do dono).
 

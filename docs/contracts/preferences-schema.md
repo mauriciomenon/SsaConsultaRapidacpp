@@ -20,6 +20,11 @@ Current fields:
   bottom pane, the rest of the row going to the filters: default 560, set by "Largura detalhes"
   in Preferencias or by dragging the handle between the two areas. The layout bounds it to half
   of the window width without changing the saved value. Same key and range, no schema change.
+- `details_panel_width_percent`: optional integer (added for 0.9.104, no schema version change;
+  2026-11-30 audit, item F5). 0 or a missing key keeps the fixed `details_panel_width`; 1 to 50
+  makes the details area that share of the window ("Acompanhar a janela" in Preferencias >
+  Detalhes). Values above 50 are read as 50 and negative values as 0
+  (`ports::clampDetailsPanelWidthPercent`).
 - `details_field_order`: optional ordered list of column keys (added 2026-11-11, no schema
   version change). Order of the SSA fields in the details panel and in the details window; one
   list for both views, because both show the same field set. A field outside the list is shown
@@ -51,6 +56,9 @@ Current fields:
 - `execution_week_start`: string lower bound for execution `AnoSemana`, empty when disabled.
 - `execution_week_end`: string upper bound for execution `AnoSemana`, empty when disabled.
 - `derivation_mode`: `all`, `root`, or `derived`.
+  (Superseded in part, 2026-11-30 audit item F5: the accepted values are also `has`, SSAs with
+  at least one derived SSA, and `closed`, SSAs whose derived SSAs are all closed;
+  `src/domain/SsaDerivationMode.h`. An unknown value is read as `all`.)
 - `only_reprogrammed`: boolean for reprogrammed-only filter.
 - `saved_filters`: ordered array of named filter snapshots.
 - `sam_refresh`: optional object with the local SAM REST refresh settings:
@@ -62,15 +70,26 @@ Current fields:
   - `interval_minutes`: integer from 1 to 30000.
   - `enabled`: master feature switch, false by default.
   - `auto_refresh_enabled`: persisted timer switch, false by default.
+- `import_execution`: object added by schema 14 (see Migrations, 2026-11-30 audit item F5):
+  - `rows_per_chunk`: integer from 1 to 1000, default 1000.
+  - `sqlite_busy_wait_ms`: integer from 0 to 3000 in steps of 5, default 3000.
 
 ## Rules
 
 - Code defaults are the source of fallback.
 - Runtime preferences override defaults only when valid.
-- Invalid files must fail clearly at the persistence boundary. The desktop app
+- (Superseded in part by the P114 rule below, owner decision 2026-11-10; kept as written.)
+  Invalid files must fail clearly at the persistence boundary. The desktop app
   does not start with in-memory defaults over an invalid file: it writes
   `Startup failed: <reason>` to `<config>/logs/ssa.log` and exits with code 2,
   leaving the file untouched for the user to fix or remove.
+- P114 (owner decisions 2026-11-10 and 2026-11-25): an unreadable preferences file is moved
+  aside as `<file>.invalido-<yyyyMMdd-HHmmss>` (`JsonUserPreferencesStore::setAsideUnreadable`),
+  the app opens with the defaults and says so on screen with the reason and the kept file, so a
+  later save never overwrites it. Only a file written by a newer schema version stays in place,
+  and startup still fails with code 2 as above. If the move fails, startup fails too. A key whose
+  value has another type than the one this version writes uses its default, and the app names
+  the key in a warning (`UserPreferencesSnapshot::ignoredKeys`, never saved).
 - Missing, non-integer, non-positive, and future schema versions are invalid.
 - Preference and filter preset JSON files are limited to 1 MiB.
 - At most 200 saved filters are accepted. Names are limited to 128 characters and filter

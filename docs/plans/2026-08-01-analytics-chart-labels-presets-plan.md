@@ -37,7 +37,7 @@ isProject: false
 
 Estou usando **writing-plans** + **systematic-debugging** (evidencia de causa-raiz antes de patch). Spec operacional: integrar com working tree dirty de filtros analytics; **nao** reverter nem conflitar com esse trabalho.
 
-Referencia de qualidade: [`analytics_filtros_harness_27d1cf99.plan.md`](file:///c:/Users/<user>/.cursor/plans/analytics_filtros_harness_27d1cf99.plan.md).
+Referencia de qualidade: [`analytics_filtros_harness_27d1cf99.plan.md`](file:///%USERPROFILE%/.cursor/plans/analytics_filtros_harness_27d1cf99.plan.md).
 
 ---
 

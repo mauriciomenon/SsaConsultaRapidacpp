@@ -3,7 +3,7 @@
 REGRA DO DONO: nada daqui se encurta sem arquivar a copia integral em `handoffs/done/`; atualizar a cada etapa. LER os arquivos de verdade antes de avaliar; nada de relatorio de agente sem conferir.
 
 ## Onde estamos
-Repo `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp`, branch `rev`, HEAD `bc71d7f` (R2 parte 1), 22 commits LOCAIS sem push sobre `b82904f`
+Repo `%USERPROFILE%\gitlab\ssa_consulta_rapida_cpp`, branch `rev`, HEAD `bc71d7f` (R2 parte 1), 22 commits LOCAIS sem push sobre `b82904f`
 (PR #10 / MR !1 ainda em `b82904f`). Arvore: so DOCS editados e NAO commitados: `RECOVERY_BACKLOG.md` (P49 P52 P54 P55 P59 P60 P61 corrigidos;
 P63-P89 novos; marcadores L-A1/SEARCH-PYTHON-N6-N8/DERIVADAS-SYNC-COMPLETE como SUPERSEDED), `ROUND_STATUS.md` (bloco 2026-11-07),
 `docs/plans/2026-11-04-control-list.md` (R9, R4, D5 feitos), `docs/development/roadmap.md`, `docs/slice6_stability_closure.md`,
@@ -43,7 +43,7 @@ planilha, ou gravar em pedacos no savepoint (rollback nos caminhos `HeaderNotRec
 "shrink_to_fit" do plano antigo sao INUTEIS. Detalhe completo no handoff arquivado, secao "FUROS DO PLANO R2 PARTE 2".
 
 ## Uncommitted / meio feito / armadilhas
-- Scratchpad (ephemero, some com a sessao): `C:\Users\<user>\AppData\Local\Temp\claude\5de29ddbc3e467c5\30fc8365-2b84-4488-9866-1a95d9ad262a\scratchpad\`.
+- Scratchpad (ephemero, some com a sessao): `%USERPROFILE%\AppData\Local\Temp\claude\5de29ddbc3e467c5\30fc8365-2b84-4488-9866-1a95d9ad262a\scratchpad\`.
   O banco MAIS NOVO (2.119 planilhas) esta so em `r2new2\new.db` + `new.analytics.db`; `corpus2\` (copia do acervo), `bin\cli-base.exe`/`cli-new.exe`,
   `dbcompare.py`, `measure-r2.ps1`. COPIAR para pasta persistente se ainda forem precisar.
 - `gh` com token invalido: PR #10 e comentarios NAO foram lidos (`gh auth refresh -h github.com`, so o dono).

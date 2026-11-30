@@ -56,7 +56,7 @@ para o usuario esta no `CHANGELOG.md`, secao 0.9.98.
 
 - Suite completa Debug (`ctest -j 6`): 862/862 em `16aff16`.
 - Pacote de teste Windows (script oficial `scripts/package-windows.ps1`, preset `release`,
-  no clone `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp`, commit `547c7c5`): 870/870 testes
+  no clone `%USERPROFILE%\gitlab\ssa_consulta_rapida_cpp`, commit `547c7c5`): 870/870 testes
   e `--check-fts5` = SQLite 3.53.3 com FTS5 trigram. O pacote foi gerado antes da troca de
   versao e por isso se identifica como 0.9.20; o proximo build ja sai como 0.9.98.
 - Busca com e sem indice num banco real de 46.087 SSAs: exportacoes identicas (SHA-256);
@@ -73,7 +73,7 @@ para o usuario esta no `CHANGELOG.md`, secao 0.9.98.
 
 ## Pacote de teste gerado (nao publicado)
 
-Pasta: `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\`
+Pasta: `%USERPROFILE%\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\`
 
 - Pacote `0.9.98-8b0b2314a28c` (2026-11-03), 888/888 testes Release: pesquisas em abas, novo
   Resumo, analises por setor (solicitante no setor emissor, divisao pelo prefixo do setor) e

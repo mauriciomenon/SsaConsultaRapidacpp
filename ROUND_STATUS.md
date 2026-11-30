@@ -315,7 +315,7 @@
   em `8ad3f54`; `aabc7ad`, `8ad3f54`, `10f6d94` e `64d5714` com `ci` e `codeql` verdes.
 - **Build de teste Windows 0.9.98-64d57144530e** (nao publicado): 885/885 testes Release; conferido
   no executavel do pacote na tela real (abas "Pesquisa N", importacao nao muda a aba, Resumo
-  101.283 -> 101.439, Ajuda). Pasta `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\`;
+  101.283 -> 101.439, Ajuda). Pasta `%USERPROFILE%\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\`;
   o 9596d24 foi para `previous\`. Antes disso o script parou ao mover `final\` com o app antigo
   aberto; o dono autorizou encerrar o app.
 - Arquivo > Abrir pesquisa em nova aba ("Pesquisa N"): SQLite temporario por aba com todas as
@@ -342,7 +342,7 @@
   fronteira Qt nao fecham o app e janela de importacao nao modal com relatorio em tabela.
 - Validado: banco real copiado, derivadas `ignored=0` (antes 3); suite Release do pacote 875/875.
 - **Build de teste Windows** 0.9.98-b27e35560052 REPROVADO pelo dono (janela de importacao em texto com pipes). Janela refeita e conferida na tela real (UI Automation, 2 importacoes); pacote novo a seguir. Pacote reprovado em
-  `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\`:
+  `%USERPROFILE%\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\`:
   `...-installer.exe`, `...-msvc.exe`, `...-msvc.zip`, `...-standalone\`.
 - P35 ctest por camada entregue em `117ca8e` (`ctest -L infra`). P34 (pesquisa congelada em aba) aberto,
   contrato em `docs/contracts/frozen-search.md`.
@@ -352,7 +352,7 @@
 - **Build de teste Windows 0.9.98-9596d2411ecd** (nao publicado): 877/877 testes Release; conferido no executavel
   do pacote na tela real (UI Automation): rescan julho+agosto com somas por arquivo = Resumo, rodada com
   .xlsx ilegivel (Rejeitados 2, Falharam 1). Pasta:
-  `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\`.
+  `%USERPROFILE%\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\`.
 - Nao rodaram nesta rodada: semgrep e cppcheck (P38).
 
 ## Fidelidade do banco, FTS5 e versao 0.9.98 (branch `rev`) - 2026-11-01/02
@@ -365,12 +365,12 @@
 - Banco identico ao Python (cmp feito nas duas sessoes) em docs_bordas, docs_bordas_deriv,
   40 e 437 planilhas. Suite Debug 862/862.
 - **Build de teste Windows** (nao publicado), gerado por `scripts/package-windows.ps1` no clone
-  `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp` em `547c7c5`, 870/870 testes Release,
+  `%USERPROFILE%\gitlab\ssa_consulta_rapida_cpp` em `547c7c5`, 870/870 testes Release,
   SQLite 3.53.3 com FTS5. Identifica-se como 0.9.20 (gerado antes da troca de versao):
-  - `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\ssa_consulta_rapida_cpp-0.9.20-547c7c5025fe-windows-amd64-msvc-installer.exe`
-  - `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\ssa_consulta_rapida_cpp-0.9.20-547c7c5025fe-windows-amd64-msvc.exe`
-  - `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\ssa_consulta_rapida_cpp-0.9.20-547c7c5025fe-windows-amd64-msvc.zip`
-  - `C:\Users\<user>\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\ssa_consulta_rapida_cpp-0.9.20-547c7c5025fe-windows-amd64-msvc-standalone\`
+  - `%USERPROFILE%\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\ssa_consulta_rapida_cpp-0.9.20-547c7c5025fe-windows-amd64-msvc-installer.exe`
+  - `%USERPROFILE%\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\ssa_consulta_rapida_cpp-0.9.20-547c7c5025fe-windows-amd64-msvc.exe`
+  - `%USERPROFILE%\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\ssa_consulta_rapida_cpp-0.9.20-547c7c5025fe-windows-amd64-msvc.zip`
+  - `%USERPROFILE%\gitlab\ssa_consulta_rapida_cpp\dist\windows\amd64\msvc\final\ssa_consulta_rapida_cpp-0.9.20-547c7c5025fe-windows-amd64-msvc-standalone\`
 - Dependencia: Windows passa a usar `vcpkg install sqlite3[fts5]:<triplet>` (local, CI e
   release); Debian e macOS conferem `--check-fts5` no empacotamento.
 - Pendencias: tabela "Plano ativo" do `RECOVERY_BACKLOG.md` (consolidada nesta rodada).

@@ -8,7 +8,11 @@ Pasta de dados
 Dentro da pasta de dados
 - data\ssas.db: banco principal com as SSAs. Ao lado ficam ssas.search.db (indice de busca) e
   ssas.analytics.db (dados das analises).
+- data\ssas.import.db: valores de origem de cada planilha, como chegaram. Acompanha o ssas.db
+  numa copia ou backup (sem ele os valores de origem se perdem).
 - config\ssa_cpp_preferences.json: preferencias (colunas, filtros, tema, tamanhos).
+- config\sam_saved_files.jsonl: lista dos arquivos salvos pelas abas do SAM (download, anexo e
+  PDF), que vao para a pasta Downloads.
 - config\logs\ssa.log: registro de mensagens e erros (Manutencao > Historico de logs e erros).
 - docs_entrada: pasta de entrada. Coloque aqui as planilhas .xlsx exportadas do SAM.
 - docs_entrada\processadas: planilhas ja importadas com linhas validas.

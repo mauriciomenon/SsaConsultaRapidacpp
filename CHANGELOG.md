@@ -4,11 +4,60 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+### Adicionado
+
+- Abas do SAM: zoom com "-", "+" e o percentual (clique volta a 100%) na barra da aba, e Ctrl++,
+  Ctrl+- e Ctrl+0 na aba da frente; um zoom so para todas as abas, de 25% a 500%.
+- Abas do SAM: botao "Downloads (n)" com a lista dos downloads e PDFs da sessao (nome e
+  andamento). Nada abre sozinho: "Abrir" abre o arquivo so quando clicado e "Abrir pasta" abre a
+  pasta. Programa, instalador ou script (.exe, .msi, .bat, .cmd, .ps1, .vbs, .js, .sh, .deb,
+  .dmg e outros) nunca e aberto pelo programa: so "Abrir pasta".
+
+### Alterado
+
+- O numero da SSA segue uma regra so no programa todo: exatamente 9 digitos. "Abrir SSA
+  selecionada" (navegador ou aba) recusa outro numero.
+- Abas do SAM: fechar o programa espera um download ou PDF que ainda esta sendo gravado (ate o
+  fechamento forcado), para o arquivo nao ficar cortado.
+- Compactar DB e `--reset-db` compactam tambem `ssas.import.db` e `ssas.analytics.db`, nao so
+  `ssas.db` (no banco real, o `ssas.import.db` tem cerca de 360 MB).
+- Preferencias com duas janelas abertas: as mudancas de cada uma dentro de larguras de coluna,
+  filtros por coluna, filtros salvos, atualizacao do SAM e importacao tambem sao mantidas (antes
+  valia o objeto inteiro da ultima a salvar); a gravacao usa uma trava de arquivo, e um arquivo
+  que ficou ilegivel nao e mais sobrescrito: o erro aparece.
+
+### Corrigido
+
+- Linha do tempo: a segunda situacao vista no mesmo minuto mantem a hora do relatorio, e o tempo
+  da anterior fica certo; uma situacao sem hora do relatorio e uma encerrada (STE, SCA) ficam por
+  ultimo no seu instante (antes a encerrada podia aparecer antes da aberta); duas esperas da
+  mesma situacao e esperas sobrepostas viram faixas proprias, sem faixa de 0 s; um "Desde" igual
+  ao fim da espera anterior conta; horas, minutos ou segundos fora da faixa nao valem como hora.
+- Configuracao inicial de dados que falha ou e cancelada desfaz o que fez na pasta de dados:
+  apaga os bancos auxiliares novos e devolve o nome dos arquivos guardados como `.anterior-`.
+- Importacao de planilha exportada do SAM: situacao com acentos ou com espacos diferentes antes
+  do " - " e setor executor em minusculas passam a ser aceitos.
+- Abas do SAM: uma janela de fora do SAM aberta por uma aba e recusada nessa aba, mesmo com outra
+  aba ou "Consulta" na frente; uma falha ao gravar a lista de arquivos salvos aparece como aviso
+  da aba, em vez de travar todas as abas em erro; o caminho do PDF salvo usa a barra do sistema;
+  a falha ao abrir no navegador diz "o sistema" (antes "o Windows", tambem no Linux); falha ao
+  abrir as abas ou SSA invalida mostram uma janela de aviso.
+- Preferencias: valor de tipo errado dentro de um grupo (ex. `sam_refresh.interval_minutes`) e
+  numero com casas decimais onde se espera inteiro tambem sao avisados.
+- CLI: `--columns` ou `--sort` com coluna desconhecida saem com codigo 2 (comando a corrigir),
+  como os outros erros de digitacao.
+- Exportar SVG: se o grafico deixar de existir enquanto a imagem e gerada (janela fechada), a
+  exportacao falha com aviso no log em vez de ler o grafico ja fechado.
+- Pacotes: o pacote Arch leva as pastas do WebEngine; o pacote Windows confere todos os arquivos do
+  WebEngine e abre o programa empacotado antes de publicar; `configure-dev.sh` aceita Qt 6.12.0
+  escolhido explicitamente, como o Windows.
+
 ## 0.9.104 - 2026-11-30 (tag `v0.9.104`; notas em `docs/release-notes-v0.9.104.md`)
 
 ### Adicionado
 
-- Menu SAM (so Windows MSVC): o SAM abre em abas dentro da janela principal, no lugar da janela
+- Menu SAM (so Windows MSVC) (e Linux: linha abaixo): o SAM abre em abas dentro da janela
+  principal, no lugar da janela
   separada da linha abaixo. Cada item "no programa" abre uma aba; link ou formulario que abre nova
   janela vira aba nova, e "Consulta" volta para a pesquisa. Download, anexo e imprimir (PDF) vao
   para a pasta Downloads, e cada arquivo salvo entra na lista `sam_saved_files.jsonl` da pasta de
@@ -57,7 +106,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   explicitamente (`-QtDir`) passa a ser aceito, com
   aviso, porque o Qt WebEngine das abas do SAM ainda nao saiu para o 6.12.1. A busca automatica
   continua pulando o 6.12.0.
-- Qt: a compilacao prefere Qt 6.12.x a partir de 6.12.1 (LTS) e, sem ele, usa o maior Qt
+- (Substituido em parte pela linha acima: o Qt 6.12.0 escolhido explicitamente passa a ser aceito,
+  com aviso.) Qt: a compilacao prefere Qt 6.12.x a partir de 6.12.1 (LTS) e, sem ele, usa o maior Qt
   6.11.x instalado; Qt 6.12.0 nao e aceito. O CI e o release passam a instalar Qt 6.12.1. Um
   Qt mais novo escolhido explicitamente continua aceito com aviso.
 - Ordem padrao da lista (por numero da SSA): as encerradas SCA, SCC, SES e STE vao todas para o
@@ -65,7 +115,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   sozinhas o topo da lista (antes 1.387 encerradas apareciam no meio delas). O indice da ordem e
   refeito uma vez na primeira importacao depois da atualizacao (cerca de 0,3 s); ate la a lista
   fica mais lenta ao trocar de pagina (cerca de 0,2 a 0,3 s).
-- Linha do tempo e transicoes da SSA: quando o relatorio diario traz "Tempo Total / Desde" e esse
+- (Substituido em parte pelas linhas abaixo: as esperas tambem usam a hora do relatorio e o rotulo
+  "primeira planilha" saiu.) Linha do tempo e transicoes da SSA: quando o relatorio diario traz
+  "Tempo Total / Desde" e esse
   horario e coerente (depois da ultima vez em que a SSA foi vista no estado anterior e nao depois
   da primeira planilha do novo estado), a entrada na situacao usa esse horario em vez da data da
   primeira planilha. Por enquanto so para SEE, SPG, SAS e APL. Cada horario diz de onde

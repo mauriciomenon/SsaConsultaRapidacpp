@@ -290,7 +290,7 @@ calendar. Those reports cannot be reconstructed faithfully from the projection.
 | numero_desvios/situacao_de_desvio | Yes | No | Latest flattened value, not history |
 | Reprogramming count and dates | Yes | No | Some latest values exist, event history absent |
 | Partial execution/parciais/desde/ate | Yes | No | Flattened and variably formatted |
-| Execution week and responsible person | Yes | Yes | Current execution event has fallback semantics |
+| Execution week and responsible person | Yes | Yes | Current execution event has fallback semantics (fallback removido em daead4e; texto anterior mantido) |
 | Derived and related identifiers | Yes | Outside analytics | Graph feature is separate |
 | Approval level and rejection history | No complete canonical source | No | Insufficient |
 | Cancellation request instant | No confirmed canonical source | No | Insufficient |
@@ -627,7 +627,7 @@ Current repository:
 
 - Responsible person and executed counts exist.
 - Membership is STE/SES.
-- Event week uses fallback values when execution week is absent.
+- Event week uses fallback values when execution week is absent. (fallback removido em daead4e; texto anterior mantido)
 - Rescheduling and partial counts are ignored.
 - Classification is PARTIAL and DIVERGENT.
 
