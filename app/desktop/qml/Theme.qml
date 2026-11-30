@@ -1,5 +1,8 @@
+// Theme singleton: the color palettes of every theme, font and spacing tokens, and the shared
+// helpers for popup placement, grid layout and readable text contrast.
 pragma Singleton
 
+import QtCore
 import QtQuick
 
 QtObject {
@@ -1166,6 +1169,30 @@ QtObject {
         return Math.max(topLimit, Math.min(preferredY, bottomLimit));
     }
 
+    // Export save dialogs suggest <base>-<yyyy-MM-dd_HH-mm-ss>.<suffix> in Documents, the pattern of
+    // the import report: a new export never overwrites an earlier one (owner, 2026-11-24). ISO
+    // time with ':' is not a valid Windows file name.
+    function suggestedExportFile(baseName, suffix) {
+        return StandardPaths.writableLocation(StandardPaths.DocumentsLocation) + "/" + baseName + "-" + Qt.formatDateTime(new Date(), "yyyy-MM-dd_HH-mm-ss") + "." + suffix;
+    }
+
+    function openExportDialog(dialog, baseName, suffix) {
+        dialog.selectedFile = suggestedExportFile(baseName, suffix);
+        dialog.open();
+    }
+
+    // Opens a popup at a point of an item, in the window overlay (out of any clip), clamped to it.
+    // The caller passes its Overlay.overlay: the attached property does not resolve in a singleton.
+    function openPopupAt(popup, overlay, item, x, y) {
+        const host = overlay !== null ? overlay : item;
+        if (popup.parent !== host)
+            popup.parent = host;
+        const position = item.mapToItem(host, x, y);
+        popup.x = clampedPopupX(host.width, position.x + popup.width, popup.width);
+        popup.y = clampedPopupY(host.height, position.y, 0, popup.height);
+        popup.open();
+    }
+
     function clampedPopupHeight(boundsHeight, preferredHeight, minHeight) {
         const minH = minHeight !== undefined ? minHeight : popupMinContentHeight;
         return Math.max(minH, Math.min(preferredHeight, boundsHeight - popupMargin * 2));
@@ -1219,7 +1246,8 @@ QtObject {
         function linearChannel(channel) {
             return channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
         }
-        return 0.2126 * linearChannel(color.r) + 0.7152 * linearChannel(color.g) + 0.0722 * linearChannel(color.b);
+        const value = Qt.color(color); // palette entries are "#rrggbb" strings
+        return 0.2126 * linearChannel(value.r) + 0.7152 * linearChannel(value.g) + 0.0722 * linearChannel(value.b);
     }
 
     function contrastRatio(first, second) {
@@ -1228,10 +1256,11 @@ QtObject {
         return (Math.max(firstLuminance, secondLuminance) + 0.05) / (Math.min(firstLuminance, secondLuminance) + 0.05);
     }
 
-    function readableText(background, preferred) {
+    // colors: a palette other than the current theme (PNG export); the text candidates come from it.
+    function readableText(background, preferred, colors) {
         if (preferred !== undefined && contrastRatio(preferred, background) >= 4.5)
             return preferred;
-        const candidates = [text, accentText, panelRaised];
+        const candidates = colors === undefined ? [text, accentText, panelRaised] : [colors.text, colors.accentText, colors.panelRaised];
         let best = candidates[0];
         let bestContrast = contrastRatio(best, background);
         for (let index = 1; index < candidates.length; ++index) {

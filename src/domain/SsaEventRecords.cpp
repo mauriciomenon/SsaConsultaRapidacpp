@@ -1,3 +1,4 @@
+// Implementation of SsaEventCapture, the Python-compatible JSON writer and SsaEventRecordSet.
 #include "domain/SsaEventRecords.h"
 
 #include "domain/AsciiText.h"

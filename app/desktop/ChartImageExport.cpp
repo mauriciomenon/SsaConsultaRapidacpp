@@ -1,3 +1,5 @@
+// Grabs the item at export resolution and writes the file through QSaveFile, so a failed write
+// never leaves a truncated export; the SVG embeds the raster image.
 #include "ChartImageExport.h"
 
 #include <QBuffer>
@@ -12,6 +14,13 @@
 namespace ssa::app::desktop {
 
     namespace {
+
+        // Exports carry twice the screen pixels (owner, 2026-11-23: exports were low resolution).
+        constexpr qreal kExportScale = 2.0;
+
+        [[nodiscard]] QSize exportSize(const QQuickItem& item) {
+            return QSizeF{item.width() * kExportScale, item.height() * kExportScale}.toSize();
+        }
 
         [[nodiscard]] QImage waitForGrabImage(const QSharedPointer<QQuickItemGrabResult>& result) {
             if (result.isNull()) {
@@ -68,7 +77,7 @@ namespace ssa::app::desktop {
         if (item == nullptr || path.trimmed().isEmpty()) {
             return false;
         }
-        const QImage image = waitForGrabImage(item->grabToImage());
+        const QImage image = waitForGrabImage(item->grabToImage(exportSize(*item)));
         if (image.isNull()) {
             return false;
         }
@@ -80,10 +89,13 @@ namespace ssa::app::desktop {
         if (item == nullptr || path.trimmed().isEmpty()) {
             return false;
         }
-        const QImage image = waitForGrabImage(item->grabToImage());
+        const QImage image = waitForGrabImage(item->grabToImage(exportSize(*item)));
         if (image.isNull()) {
             return false;
         }
+        // Shown at the item size, with twice the pixels inside: sharp when zoomed.
+        const auto width = qRound(item->width());
+        const auto height = qRound(item->height());
         QByteArray pngBytes;
         QBuffer buffer(&pngBytes);
         if (!buffer.open(QIODevice::WriteOnly) || !image.save(&buffer, "PNG")) {
@@ -93,10 +105,10 @@ namespace ssa::app::desktop {
             QStringLiteral("<?xml version=\"1.0\" encoding=\"UTF-8\"?>") +
             QStringLiteral("<svg xmlns=\"http://www.w3.org/2000/svg\" ") +
             QStringLiteral("xmlns:xlink=\"http://www.w3.org/1999/xlink\" ") +
-            QStringLiteral("width=\"%1\" height=\"%2\">").arg(image.width()).arg(image.height()) +
+            QStringLiteral("width=\"%1\" height=\"%2\">").arg(width).arg(height) +
             QStringLiteral("<image width=\"%1\" height=\"%2\" xlink:href=\"data:image/png;base64,")
-                .arg(image.width())
-                .arg(image.height()) +
+                .arg(width)
+                .arg(height) +
             QString::fromLatin1(pngBytes.toBase64()) + QStringLiteral("\"/></svg>");
         return writeTextFile(path, svg);
     }

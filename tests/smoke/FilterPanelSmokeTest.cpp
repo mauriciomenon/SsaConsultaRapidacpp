@@ -1,3 +1,4 @@
+// QtTest smoke tests of the filter panel view models: distinct values, macro, weeks, sectors.
 #include "AdvancedTextFilterTestSupport.h"
 
 #include "domain/ColumnCatalog.h"

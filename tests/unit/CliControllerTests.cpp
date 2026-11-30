@@ -1,6 +1,8 @@
+// Catch2 tests of the CLI controller, request mapper and printer: arguments, output and workflows.
 #include "SsaCliController.h"
 #include "SsaCliPrinter.h"
 #include "SsaCliRequestMapper.h"
+#include "SsaCliUsageError.h"
 #include "ports/ISsaBrowsePort.h"
 #include "ports/IWorkflowPorts.h"
 #include "qt/FilesystemPath.h"
@@ -13,6 +15,7 @@
 
 #include <fstream>
 #include <iostream>
+#include <regex>
 #include <sstream>
 
 namespace {
@@ -164,6 +167,42 @@ TEST_CASE("cli treats rescan as full rescan compatibility alias") {
     REQUIRE(importPort->lastRequest.mode == ssa::ports::RescanMode::Full);
 }
 
+// Owner 2026-11-24: a full rescan runs for an hour; stderr names the workbook in progress.
+TEST_CASE("cli rescan prints the workbook in progress and the other stages on stderr") {
+    auto importPort = std::make_shared<CapturingImportPort>();
+    auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(importPort);
+    const auto controller = controllerWithWorkflow(workflows);
+    const auto databasePath = existingDatabaseArgument();
+    StderrCapture stderrCapture;
+
+    REQUIRE(controller.run({"ssa", "--incremental-rescan", "--db", databasePath.c_str(),
+                            "--docs-dir", "."}) == 0);
+    REQUIRE(importPort->lastRequest.progress);
+    using ssa::ports::WorkflowProgressLevel;
+    using ssa::ports::WorkflowProgressStage;
+    importPort->lastRequest.progress({.stage = WorkflowProgressStage::ProcessingFile,
+                                      .currentFile = 3,
+                                      .totalFiles = 2247,
+                                      .fileName = "SSAs Executadas_23-11-2026_1049AM.xlsx",
+                                      .status = "Arquivo 3/2247"});
+    importPort->lastRequest.progress({.stage = WorkflowProgressStage::ProcessingFile,
+                                      .level = WorkflowProgressLevel::Warning,
+                                      .status = "Setor novo fora do cadastro SAM: XYZ1"});
+    importPort->lastRequest.progress(
+        {.stage = WorkflowProgressStage::Committing, .status = "Gravando no banco"});
+    // The summary is the workflow result, printed once by the CLI; the stage does not repeat it.
+    importPort->lastRequest.progress(
+        {.stage = WorkflowProgressStage::Completed, .status = "import_xlsx_to_sqlite files=3"});
+
+    const std::regex expected{"\\d\\d:\\d\\d:\\d\\d planilha 3 de 2247: SSAs "
+                              "Executadas_23-11-2026_1049AM\\.xlsx\n"
+                              "\\d\\d:\\d\\d:\\d\\d aviso: Setor novo fora do cadastro SAM: XYZ1\n"
+                              "\\d\\d:\\d\\d:\\d\\d Gravando no banco\n$"};
+    CHECK(std::regex_search(stderrCapture.text(), expected));
+}
+
+// Owner decision 2026-11-25: a command line to fix exits with 2 (was 1 in the rejections of this
+// file); a failure while running keeps 1.
 TEST_CASE("cli rejects invalid import execution parameters before the workflow") {
     SECTION("nonnumeric chunk size") {
         auto importPort = std::make_shared<CapturingImportPort>();
@@ -176,7 +215,7 @@ TEST_CASE("cli rejects invalid import execution parameters before the workflow")
             controller.run({"ssa", "--incremental-rescan", "--import-chunk-rows", "many", "--db",
                             databasePath.c_str(), "--docs-dir", "."});
 
-        CHECK(exitCode == 1);
+        CHECK(exitCode == 2);
         CHECK_FALSE(importPort->called);
         CHECK(stderrCapture.text().find("invalid import execution options") != std::string::npos);
     }
@@ -191,7 +230,7 @@ TEST_CASE("cli rejects invalid import execution parameters before the workflow")
         const int exitCode = controller.run({"ssa", "--incremental-rescan", "--sqlite-busy-wait-ms",
                                              "7", "--db", databasePath.c_str(), "--docs-dir", "."});
 
-        CHECK(exitCode == 1);
+        CHECK(exitCode == 2);
         CHECK_FALSE(importPort->called);
         CHECK(stderrCapture.text().find("invalid import execution options") != std::string::npos);
     }
@@ -206,7 +245,7 @@ TEST_CASE("cli rejects invalid import execution parameters before the workflow")
         const int exitCode = controller.run(
             {"ssa", "--import-chunk-rows", "10", "--db", databasePath.c_str(), "--docs-dir", "."});
 
-        CHECK(exitCode == 1);
+        CHECK(exitCode == 2);
         CHECK_FALSE(importPort->called);
         CHECK(stderrCapture.text().find("require a rescan command") != std::string::npos);
     }
@@ -290,7 +329,8 @@ TEST_CASE("cli rejects legacy acao backfill with orphan cleanup guidance") {
     const int exitCode =
         controller.run({"ssa", "--acao", "backfill", "--db", databasePath.c_str()});
 
-    REQUIRE(exitCode == 1);
+    // Owner decision 2026-11-25: a command line to fix exits with 2 (was 1).
+    REQUIRE(exitCode == 2);
     REQUIRE_FALSE(derivadasPort->called);
     REQUIRE(stderrCapture.text().find("--clean-orphan-derivations") != std::string::npos);
 }
@@ -314,6 +354,31 @@ TEST_CASE("cli request mapper rejects ignored direction and negative page size")
     CHECK_THROWS_AS(mappedRequest({"--asc"}), std::invalid_argument);
     CHECK_THROWS_AS(mappedRequest({"--page-size", "-1"}), std::invalid_argument);
     CHECK(mappedRequest({"--page-size", "5"}).pageSize == 5);
+}
+
+// Owner decision 2026-11-25: "--page 0" showed page 1 without a word; a typo in the command line
+// exits with 2, a failure while running with 1.
+TEST_CASE("cli refuses a page below 1 and exits with 2 for a command line to fix") {
+    CHECK_THROWS_AS(mappedRequest({"--page", "0"}), ssa::app::cli::SsaCliUsageError);
+    CHECK_THROWS_AS(mappedRequest({"--page", "-3"}), ssa::app::cli::SsaCliUsageError);
+    CHECK(mappedRequest({"--page", "3"}).pageIndex == 2);
+
+    const auto browse =
+        std::make_shared<ssa::application::SsaBrowseService>(std::make_shared<UnusedBrowsePort>());
+    const auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(nullptr);
+    const ssa::app::cli::SsaCliController controller{
+        [browse](const std::filesystem::path&) { return browse; },
+        [workflows] { return workflows; },
+        [workflows](const std::filesystem::path&, const std::filesystem::path&) {
+            return workflows;
+        }};
+    const auto databasePath = existingDatabaseArgument();
+    StderrCapture stderrCapture;
+
+    CHECK(controller.run({"ssa", "--page", "0", "--db", databasePath.c_str()}) == 2);
+    CHECK(stderrCapture.text().find("--page must be at least 1") != std::string::npos);
+    CHECK(controller.run({"ssa", "--db", "C:/no/such/ssas.db"}) == 2);
+    CHECK(controller.run({"ssa", "--page", "1", "--db", databasePath.c_str()}) == 0);
 }
 
 TEST_CASE("cli printer keeps one line and fixed columns per record") {
@@ -346,13 +411,14 @@ TEST_CASE("cli rejects workflow commands combined with export or details") {
     REQUIRE(outputDir.isValid());
     const auto csvPath = outputDir.filePath(QStringLiteral("out.csv")).toStdString();
 
+    // Owner decision 2026-11-25: a command line to fix exits with 2 (was 1).
     REQUIRE(controller.run({"ssa", "--rescan", "--export", csvPath.c_str(), "--db",
-                            databasePath.c_str(), "--docs-dir", "."}) == 1);
+                            databasePath.c_str(), "--docs-dir", "."}) == 2);
     REQUIRE(controller.run({"ssa", "--incremental-rescan", "--details", "202600001", "--db",
-                            databasePath.c_str(), "--docs-dir", "."}) == 1);
+                            databasePath.c_str(), "--docs-dir", "."}) == 2);
 
     REQUIRE(controller.run({"ssa", "--export", csvPath.c_str(), "--details", "202600001", "--db",
-                            databasePath.c_str()}) == 1);
+                            databasePath.c_str()}) == 2);
 
     REQUIRE_FALSE(importPort->called);
     REQUIRE_FALSE(QFile::exists(QString::fromStdString(csvPath)));
@@ -366,10 +432,11 @@ TEST_CASE("cli refuses browse options and positional arguments next to a workflo
     const auto controller = controllerWithWorkflow(workflows);
     const auto databasePath = existingDatabaseArgument();
 
+    // Owner decision 2026-11-25: a command line to fix exits with 2 (was 1).
     REQUIRE(controller.run({"ssa", "--rescan", "--search", "STE", "--db", databasePath.c_str(),
-                            "--docs-dir", "."}) == 1);
+                            "--docs-dir", "."}) == 2);
     REQUIRE(controller.run({"ssa", "--incremental-rescan", "--page", "2", "--db",
-                            databasePath.c_str(), "--docs-dir", "."}) == 1);
+                            databasePath.c_str(), "--docs-dir", "."}) == 2);
     REQUIRE(controller.run({"ssa", "--force-rescan", "C:/intended-docs", "--db",
                             databasePath.c_str(), "--docs-dir", "."}) == 2);
 
@@ -414,8 +481,9 @@ TEST_CASE("cli reset is total and keeps the history only with --keep-history") {
     REQUIRE(controller.run({"ssa", "--reset-db", "--db", databasePath.c_str()}) == 0);
     REQUIRE(controller.run({"ssa", "--reset-db", "--keep-history", "--db", databasePath.c_str()}) ==
             0);
+    // Owner decision 2026-11-25: a command line to fix exits with 2 (was 1).
     REQUIRE(controller.run(
-                {"ssa", "--clean-data", "--keep-history", "--db", databasePath.c_str()}) == 1);
+                {"ssa", "--clean-data", "--keep-history", "--db", databasePath.c_str()}) == 2);
 
     REQUIRE(maintenance->calls == std::vector<std::string>{"reset", "reset keeping history"});
 }

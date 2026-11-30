@@ -1,3 +1,4 @@
+// Implementation of ColumnCatalog: the column table, the key lists and the situation code tables.
 #include "domain/ColumnCatalog.h"
 
 #include "domain/AsciiText.h"
@@ -128,7 +129,6 @@ namespace ssa::domain {
             "situacao_espera",
             "situacao_da_parcial",
         }};
-        constexpr std::string_view kStatusLastSortCode = "STE";
 
         const std::array<ColumnDef, 85> kColumns{{
             {"id", Integer, false},
@@ -442,10 +442,6 @@ namespace ssa::domain {
 
     std::string_view ColumnCatalog::primaryReprogrammingColumnKey() {
         return kReprogrammingColumnKeys.front();
-    }
-
-    std::string_view ColumnCatalog::statusLastSortCode() {
-        return kStatusLastSortCode;
     }
 
     bool ColumnCatalog::isQuickSectorFilterColumn(const std::string_view key) {

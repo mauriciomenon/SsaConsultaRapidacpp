@@ -4,6 +4,123 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+### Adicionado
+
+- Menu SAM (so Windows MSVC): o SAM abre em abas dentro da janela principal, no lugar da janela
+  separada da linha abaixo. Cada item "no programa" abre uma aba; link ou formulario que abre nova
+  janela vira aba nova, e "Consulta" volta para a pesquisa. Download, anexo e imprimir (PDF) vao
+  para a pasta Downloads, e cada arquivo salvo entra na lista `sam_saved_files.jsonl` da pasta de
+  configuracao. Dentro do app so abre o endereco do SAM (https, mesmo servidor e porta); o resto vai
+  para "Abrir no navegador". O app nao guarda senha: so os cookies do SAM. Usa o Qt WebEngine, que
+  ainda so existe para o Qt 6.12.0: o build Windows usa 6.12.0 escolhido com `-QtDir`.
+- (Substituido pela linha acima, nunca publicado: a janela separada com Qt WebView saiu.) Menu SAM
+  (so Windows MSVC, primeira versao para teste): "Abrir SAM no programa" e "Abrir SSA
+  selecionada no programa" abrem o SAM numa janela do proprio app, com Voltar, Recarregar e Abrir no
+  navegador (para imprimir ou baixar). A janela fica so no servidor do SAM, nao segue a tabela e
+  fechar minimiza, para o login do SAM durar enquanto o app estiver aberto. Os itens antigos
+  continuam abrindo o navegador.
+- Linha do tempo e Transicoes: uma espera encerrada que nenhuma planilha viu (registro de desvio,
+  parcial ou espera com "Tempo Total / Ate" preenchido e nenhuma planilha da SSA no periodo) vira
+  uma faixa propria, marcada "pelo registro", do inicio ao fim do registro e com o tempo exato
+  (salvo quando a planilha logo antes ou logo depois ja mostra a mesma espera).
+- Linha do tempo: duas situacoes vistas no mesmo minuto seguem o "Desde" do relatorio, quando ele e
+  a hora de entrada da situacao; sem ele continua a ordem alfabetica.
+- Painel de baixo: aba "Transicoes" ao lado de "Linha do tempo", com o mesmo diagrama da janela de
+  detalhes, Copiar e PNG.
+- Preferencias > Detalhes: "Acompanhar a janela" faz a largura do painel de detalhes ser uma
+  proporcao da janela (1 a 50%); desligado, vale a largura fixa de antes. "Largura detalhes" ganhou
+  dica com os limites reais.
+- Analise customizada, "Situacao atual": botao "..." para escolher entre os 26 codigos do catalogo;
+  um codigo desconhecido aparece em vermelho e bloqueia "Gerar grafico".
+- Janela de detalhes: o painel do grafo de derivadas cresce ate mostrar o diagrama inteiro (antes
+  ficava fixo em 290 px e rolava a partir de 4 filhas).
+- Diagrama de transicoes, grafo de derivadas e graficos da analise: os botoes PNG (e SVG da
+  analise) oferecem fundo claro ou escuro e gravam no dobro da resolucao da tela, com texto
+  legivel em qualquer tema; a tela nao muda de cor durante a exportacao. O SVG da analise continua
+  sendo uma imagem embutida, agora com o dobro de pixels, nitida ao ampliar.
+- CLI: `--rescan`, `--force-rescan` e `--incremental-rescan` mostram no stderr a planilha em
+  andamento (`HH:MM:SS planilha N de M: arquivo`), os avisos e as demais etapas, como a barra de
+  progresso do app; antes a releitura completa (cerca de 1h40 no banco real) ficava muda ate o fim.
+
+### Alterado
+
+- Build Windows (2026-11-29, dono): o build reaproveita o Qt da pasta de build ate um novo `-QtDir`
+  ou `-QtRoot`; antes, `-Toolchain msvc` sem `-QtDir` voltava ao Qt 6.12.1 e o app saia sem as abas
+  do SAM.
+- Qt (2026-11-29, dono; so no Windows, `tools/configure-dev.ps1`): Qt 6.12.0 escolhido
+  explicitamente (`-QtDir`) passa a ser aceito, com
+  aviso, porque o Qt WebEngine das abas do SAM ainda nao saiu para o 6.12.1. A busca automatica
+  continua pulando o 6.12.0.
+- Qt: a compilacao prefere Qt 6.12.x a partir de 6.12.1 (LTS) e, sem ele, usa o maior Qt
+  6.11.x instalado; Qt 6.12.0 nao e aceito. O CI e o release passam a instalar Qt 6.12.1. Um
+  Qt mais novo escolhido explicitamente continua aceito com aviso.
+- Ordem padrao da lista (por numero da SSA): as encerradas SCA, SCC, SES e STE vao todas para o
+  fim, como no app Python; antes so a STE ia. No banco real, as 6.213 SSAs abertas passam a ocupar
+  sozinhas o topo da lista (antes 1.387 encerradas apareciam no meio delas). O indice da ordem e
+  refeito uma vez na primeira importacao depois da atualizacao (cerca de 0,3 s); ate la a lista
+  fica mais lenta ao trocar de pagina (cerca de 0,2 a 0,3 s).
+- Linha do tempo e transicoes da SSA: quando o relatorio diario traz "Tempo Total / Desde" e esse
+  horario e coerente (depois da ultima vez em que a SSA foi vista no estado anterior e nao depois
+  da primeira planilha do novo estado), a entrada na situacao usa esse horario em vez da data da
+  primeira planilha. Por enquanto so para SEE, SPG, SAS e APL. Cada horario diz de onde
+  veio ("hora do relatorio" ou "primeira planilha"), tambem no PNG e no SVG, e o tempo entre as
+  situacoes usa os horarios mostrados. Dados antigos passam a ter o horario depois de reprocessar
+  todas as planilhas.
+- Linha do tempo e transicoes: o rotulo "primeira planilha" sai. Sem a hora do relatorio, a tela
+  mostra o intervalo em que a mudanca aconteceu ("entre 16/11/2026 14:28 e 16/11/2026 17:11":
+  ultima planilha na situacao anterior e primeira nesta; "ate ..." na primeira situacao da SSA), e
+  o tempo entre situacoes ganha "~" quando e aproximado. A hora do relatorio tambem e aceita quando
+  vem numa planilha posterior da mesma situacao (no banco real de 2026-11-24, de 5.004 para 7.768
+  situacoes com a hora exata). Cada situacao da linha do tempo mostra quanto tempo a SSA ficou
+  nela; a atual conta ate a ultima planilha.
+- Linha do tempo e transicoes: as esperas (AAT, AMP, AIM, APV, ADM, AAD, ASL, ACS, ASO, ALE,
+  ACC) tambem usam a hora do relatorio: o "Desde" da Execucao Parcial ou o inicio do desvio,
+  parcial ou espera ainda aberto da mesma situacao, ja gravados no banco (sem reprocessar
+  planilhas). No banco real de 2026-11-24, 2.565 de 3.071 entradas em espera ganham a hora
+  exata.
+- Banco de dados menor: os valores de cada planilha como chegaram (antes `ssa_source_values` e
+  `ssa_source_files` dentro de `ssas.db`) passam para `ssas.import.db`, com os mesmos dados e a
+  procedencia guardada por numero. A primeira importacao depois da atualizacao faz a mudanca uma
+  vez; o arquivo `ssas.db` so encolhe depois de "Compactar DB". No banco real medido, `ssas.db`
+  passa de cerca de 1,8 GB para cerca de 385 MB e `ssas.import.db` ganha cerca de 223 MB.
+- Configurar dados: o banco criado a partir de planilhas leva o seu `ssas.import.db`. Um
+  `ssas.import.db` que ja estava na pasta de dados e guardado como
+  `ssas.import.db.anterior-<data>`, como ja acontecia com o arquivo de analytics, e a
+  configuracao para sem mexer em nada se houver um journal pendente ao lado de um deles.
+
+### Corrigido
+
+- Preferencias: um valor de tipo errado no `preferences.json` usa o padrao e o app avisa qual
+  chave; antes trocava em silencio. Com duas janelas do app abertas, cada uma grava so o que
+  mudou, sem apagar a mudanca da outra (antes valia a ultima a salvar).
+- Linha do tempo, esperas: um desvio ja encerrado nao conta mais como aberto. O campo "Ate" do
+  registro de desvio e o prazo (inicio + 1 a 3 anos); o fim real e o segundo "Ate", que agora
+  decide se o registro estava aberto na primeira planilha da espera.
+- Filtros por coluna: a dica dizia "~ contem", mas o `~` compara o valor inteiro, com "." valendo
+  qualquer letra; a dica agora diz isso. O comportamento nao mudou.
+- Log da importacao: cada aviso mostra o total real e no maximo 20 exemplos ("e mais N"); antes uma
+  planilha com milhares de linhas ruins gravava todas numa linha, e "SSA(s) sem data_cadastro"
+  contava menos quando a celula da data nao existia.
+- Abas de pesquisa: fechar a aba ativa vai para a aba da esquerda, e fechar outra aba mantem a que
+  esta aberta; antes sempre voltava para a primeira aba.
+- CLI: comando mal digitado (opcao invalida, combinacao proibida, `--page 0`, banco inexistente)
+  sai com codigo 2; falha durante a execucao continua com 1. `--page` menor que 1 e recusado com
+  mensagem (antes mostrava a pagina 1 sem aviso).
+- Analises (Painel e Analise customizada): o ano do "Periodo mensal" aparecia como "2.026" no
+  Windows em portugues; agora "2026", como os outros campos de ano.
+- Executavel portatil do Windows: ao fechar o programa nao sobra mais uma pasta vazia
+  `nsXXXX.tmp\app` na pasta temporaria do usuario a cada abertura.
+- Graficos da analise: a etiqueta de uma barra baixa, desenhada abaixo dela, nao fica mais por
+  cima do nome da categoria; com etiquetas, os nomes das categorias descem uma linha.
+- Exportar (analise em CSV/PNG/SVG, lista de SSAs, filtros, grafo e transicoes): o dialogo de
+  salvar sugere em Documentos um nome com data e hora, como `analise-2026-11-24_11-52-30.png`,
+  para uma exportacao nova nao sobrescrever a anterior.
+- CLI `--reset-db`: volta a apagar os valores de origem das planilhas, que desde esta versao
+  ficam em `ssas.import.db`; `--reset-db --keep-history` continua mantendo.
+- Exportar PNG/SVG: o menu de fundo claro/escuro abre abaixo do botao, alinhado pela direita,
+  em vez de comecar na borda direita dele. Os botoes de exportar ficam desligados enquanto uma
+  exportacao grava, para um segundo pedido nao trocar o arquivo do primeiro.
+
 ## 0.9.103 - 2026-11-23 (tag `v0.9.103`; notas em `docs/release-notes-v0.9.103.md`)
 
 ### Corrigido

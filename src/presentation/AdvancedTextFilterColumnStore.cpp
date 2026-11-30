@@ -1,3 +1,4 @@
+// Implementation of AdvancedTextFilterColumnStore: operator modes and filter expression building.
 #include "presentation/AdvancedTextFilterColumnStore.h"
 
 #include <map>

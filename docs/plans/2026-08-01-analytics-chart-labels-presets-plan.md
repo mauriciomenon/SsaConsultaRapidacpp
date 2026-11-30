@@ -28,6 +28,13 @@ isProject: false
 
 # Plano: Tags on-chart, preset mensal ISO e presets rapidos Executadas por setor
 
+> Estado em 2026-11-26 (P91, acrescentado; o plano abaixo fica como estava): os `todos` acima
+> seguem `pending`, mas o codigo ja tem `isoReferenceMonthPeriod` (`ActivityAnalyticsTypes.cpp`),
+> `personInitialsTag`, `sectorCodeTag`, `chartSeriesTag`, `currentIsoWeekSelection` e
+> `currentIsoMonthSelection` (`ActivityAnalyticsViewModel.cpp`). `runQuickPreset` nao existe no
+> QML: os presets foram feitos com outro desenho. A regra de iniciais (secao 2.1) e a que o P50
+> quer trocar pelo login SOM.
+
 Estou usando **writing-plans** + **systematic-debugging** (evidencia de causa-raiz antes de patch). Spec operacional: integrar com working tree dirty de filtros analytics; **nao** reverter nem conflitar com esse trabalho.
 
 Referencia de qualidade: [`analytics_filtros_harness_27d1cf99.plan.md`](file:///c:/Users/<user>/.cursor/plans/analytics_filtros_harness_27d1cf99.plan.md).

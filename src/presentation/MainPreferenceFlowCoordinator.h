@@ -1,3 +1,6 @@
+// MainPreferenceFlowCoordinator: builds, applies and saves the user preferences snapshot across
+// the view models, and manages the saved filters (save, apply, remove, export and import of
+// preset files).
 #pragma once
 
 #include "application/FilterPresetService.h"

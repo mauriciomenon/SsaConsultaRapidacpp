@@ -1,3 +1,5 @@
+// Implementation of the activity analytics rules: ISO week and month math, bucket keys, tags,
+// linear trend, deadline classes and request validation.
 #include "domain/ActivityAnalyticsTypes.h"
 
 #include "domain/AsciiText.h"

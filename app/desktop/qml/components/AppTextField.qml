@@ -1,3 +1,4 @@
+// Themed single-line text field of the application.
 import QtQuick
 import QtQuick.Controls
 import SsaConsultaRapida

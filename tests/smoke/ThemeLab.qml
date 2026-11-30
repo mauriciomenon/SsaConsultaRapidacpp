@@ -1,3 +1,4 @@
+// Theme gallery window that ThemeGallerySmokeTest renders per theme: header, swatches, controls.
 import QtQuick
 import QtQuick.Layouts
 import SsaConsultaRapida

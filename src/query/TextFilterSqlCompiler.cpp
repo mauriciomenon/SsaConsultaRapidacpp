@@ -1,3 +1,4 @@
+// Implementation of TextFilterSqlCompiler: search term patterns, comparators and case folding.
 #include "query/TextFilterSqlCompiler.h"
 
 #include "domain/AsciiText.h"

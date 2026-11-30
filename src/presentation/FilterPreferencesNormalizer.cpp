@@ -1,3 +1,4 @@
+// Implementation of the saved filter normalization declared in FilterPreferencesNormalizer.h.
 #include "presentation/FilterPreferencesNormalizer.h"
 
 #include "domain/ColumnCatalog.h"

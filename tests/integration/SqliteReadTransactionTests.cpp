@@ -1,3 +1,4 @@
+// Catch2 tests of SQLite connections: query-only reads, runtime version, transactions.
 #include "infra/sqlite/SqliteConnection.h"
 
 #include <QTemporaryDir>

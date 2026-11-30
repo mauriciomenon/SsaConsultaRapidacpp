@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Contracts of the POSIX build and package scripts: clean and lazy builds, macdeployqt, release set.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

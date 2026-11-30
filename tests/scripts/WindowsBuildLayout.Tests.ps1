@@ -1,3 +1,4 @@
+# Pester tests of the Windows build layout: preset name checks and the short build\w folder names.
 $ErrorActionPreference = "Stop"
 
 # Build review 2026-11-11 (Codex F04): "-Preset .." resolved the build folder to the parent of every

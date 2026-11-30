@@ -1,0 +1,141 @@
+// QtTest tests of the SAM tabs view model (P126): availability, SSA page, PDF name, saved files.
+#include "presentation/SamPageViewModel.h"
+
+#include <QDir>
+#include <QFileInfo>
+#include <QRegularExpression>
+#include <QSignalSpy>
+#include <QTest>
+
+#include <memory>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace {
+
+    class FakeSamSite final : public ssa::ports::ISamSitePort {
+      public:
+        [[nodiscard]] std::string homeUrl() const override {
+            return "https://sam.example/SAM_SMA/";
+        }
+        [[nodiscard]] std::optional<std::string>
+        ssaUrl(const std::string_view ssaNumber) const override {
+            if (ssaNumber != "202600001") {
+                return std::nullopt;
+            }
+            return "https://sam.example/SAM_SMA/SSAPublicView.aspx?SerialNumber=202600001";
+        }
+        [[nodiscard]] bool isSamPage(const std::string_view url) const override {
+            return url.starts_with("https://sam.example/");
+        }
+    };
+
+    class FakeSavedFiles final : public ssa::ports::ISamSavedFilesPort {
+      public:
+        void append(const ssa::ports::SamSavedFile& file) override {
+            if (fail) {
+                throw std::runtime_error("disk full");
+            }
+            files.push_back(file);
+        }
+        bool fail{false};
+        std::vector<ssa::ports::SamSavedFile> files;
+    };
+
+    class SamPageViewModelTest final : public QObject {
+        Q_OBJECT
+
+      private slots:
+        void without_ports_the_sam_tabs_are_unavailable() {
+            const ssa::presentation::SamPageViewModel model{nullptr, nullptr};
+            QVERIFY(!model.available());
+            QVERIFY(model.homeUrl().isEmpty());
+            QVERIFY(model.ssaUrl(QStringLiteral("202600001")).isEmpty());
+            QVERIFY(!model.isSamPage(QUrl{QStringLiteral("https://sam.example/")}));
+        }
+
+        void ssa_page_and_sam_check_come_from_the_site_port() {
+            const ssa::presentation::SamPageViewModel model{std::make_shared<const FakeSamSite>(),
+                                                            std::make_shared<FakeSavedFiles>()};
+            QVERIFY(model.available());
+            QCOMPARE(model.homeUrl(), QUrl{QStringLiteral("https://sam.example/SAM_SMA/")});
+            QCOMPARE(model.ssaUrl(QStringLiteral("202600001")),
+                     QUrl{QStringLiteral(
+                         "https://sam.example/SAM_SMA/SSAPublicView.aspx?SerialNumber=202600001")});
+            QVERIFY(model.ssaUrl(QStringLiteral("12a")).isEmpty());
+            QVERIFY(model.isSamPage(QUrl{QStringLiteral("https://sam.example/SAM/Login.aspx")}));
+            QVERIFY(!model.isSamPage(QUrl{QStringLiteral("https://other.example/")}));
+        }
+
+        void pdf_name_drops_characters_a_windows_file_name_cannot_hold() {
+            const ssa::presentation::SamPageViewModel model{std::make_shared<const FakeSamSite>(),
+                                                            std::make_shared<FakeSavedFiles>()};
+            const QString folder = QDir::tempPath();
+            const QRegularExpression stamp{
+                QStringLiteral("_\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}-\\d{3}\\.pdf$")};
+
+            const QString named =
+                model.pdfFilePath(folder, QStringLiteral("SSA 1/2: \"Relatorio\"*?.."));
+            QCOMPARE(QFileInfo{named}.absolutePath(), QFileInfo{folder}.absoluteFilePath());
+            QVERIFY2(
+                QFileInfo{named}.fileName().startsWith(QStringLiteral("SSA 1_2_ _Relatorio___")),
+                qPrintable(named));
+            QVERIFY2(stamp.match(named).hasMatch(), qPrintable(named));
+
+            const QString untitled = model.pdfFilePath(folder, QStringLiteral("  "));
+            QVERIFY2(QFileInfo{untitled}.fileName().startsWith(QStringLiteral("SAM_")),
+                     qPrintable(untitled));
+        }
+
+        void saved_file_goes_to_the_history_and_a_failure_shows() {
+            const auto savedFiles = std::make_shared<FakeSavedFiles>();
+            ssa::presentation::SamPageViewModel model{std::make_shared<const FakeSamSite>(),
+                                                      savedFiles};
+            QSignalSpy errorChanged{&model, &ssa::presentation::SamPageViewModel::lastErrorChanged};
+
+            model.recordSavedFile(QStringLiteral("download"),
+                                  QUrl{QStringLiteral("https://sam.example/anexo.pdf")},
+                                  QStringLiteral("C:/Users/x/Downloads/anexo.pdf"));
+            QCOMPARE(savedFiles->files.size(), std::size_t{1});
+            QCOMPARE(savedFiles->files.front().kind, std::string{"download"});
+            QCOMPARE(savedFiles->files.front().sourceUrl,
+                     std::string{"https://sam.example/anexo.pdf"});
+            QCOMPARE(QString::fromStdString(savedFiles->files.front().filePath),
+                     QDir::toNativeSeparators(QStringLiteral("C:/Users/x/Downloads/anexo.pdf")));
+            QVERIFY(!savedFiles->files.front().savedAt.empty());
+            QVERIFY(model.lastError().isEmpty());
+
+            savedFiles->fail = true;
+            QTest::ignoreMessage(QtWarningMsg,
+                                 QRegularExpression{QStringLiteral("history not written")});
+            model.recordSavedFile(QStringLiteral("pdf"),
+                                  QUrl{QStringLiteral("https://sam.example/")},
+                                  QStringLiteral("C:/x.pdf"));
+            // The screen gets a fixed text; the system error stays in the log.
+            QVERIFY(!model.lastError().isEmpty());
+            QVERIFY(!model.lastError().contains(QStringLiteral("disk full")));
+            QCOMPARE(errorChanged.count(), 1);
+
+            savedFiles->fail = false;
+            model.recordSavedFile(QStringLiteral("pdf"),
+                                  QUrl{QStringLiteral("https://sam.example/")},
+                                  QStringLiteral("C:/x.pdf"));
+            QVERIFY(model.lastError().isEmpty());
+            QCOMPARE(errorChanged.count(), 2);
+
+            const QString where =
+                model.recordDownload(QUrl{QStringLiteral("https://sam.example/b.xlsx")},
+                                     QStringLiteral("C:/D"), QStringLiteral("b.xlsx"));
+            QCOMPARE(where, QDir::toNativeSeparators(QStringLiteral("C:/D/b.xlsx")));
+            QCOMPARE(savedFiles->files.back().kind, std::string{"download"});
+            QCOMPARE(QString::fromStdString(savedFiles->files.back().filePath), where);
+        }
+    };
+
+} // namespace
+
+QTEST_GUILESS_MAIN(SamPageViewModelTest)
+#include "SamPageViewModelTest.moc"

@@ -1,3 +1,4 @@
+// Implementation of SsaQueryService: delegation to the repository, details port and report port.
 #include "query/SsaQueryService.h"
 
 #include "ports/OperationError.h"

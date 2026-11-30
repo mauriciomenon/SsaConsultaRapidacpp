@@ -1,3 +1,4 @@
+// Implementation of FilterPanelViewModel: state synchronization, status shortcuts, active filters.
 #include "presentation/FilterPanelViewModel.h"
 
 #include "domain/ColumnCatalog.h"

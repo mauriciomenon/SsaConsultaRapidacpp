@@ -440,6 +440,16 @@ if ($qtBinDir -and (Test-Path (Join-Path $qtBinDir "windeployqt.exe"))) {
         if ($buildQtVersion -and $deployedQtVersion -ne $buildQtVersion) {
             throw "Packaged $($deployedQtCore.Name) is Qt $deployedQtVersion, but the build used Qt $buildQtVersion."
         }
+        # P126: a build with Qt WebEngine (the SAM tabs) must ship its runtime, or the SAM tabs
+        # fail to start on the user's machine.
+        $webEngineDir = if (Test-Path $cmakeCache) { Get-CMakeCacheValue -CachePath $cmakeCache -Name "Qt6WebEngineQuick_DIR" } else { "" }
+        if ($webEngineDir -and $webEngineDir -notmatch 'NOTFOUND$') {
+            foreach ($required in @("Qt6WebEngineCore*.dll", "QtWebEngineProcess*.exe")) {
+                if (-not (Get-ChildItem -Path $artifactDir -Filter $required -File -Recurse -ErrorAction SilentlyContinue)) {
+                    throw "The build uses Qt WebEngine (SAM tabs), but windeployqt did not copy $required."
+                }
+            }
+        }
     }
     finally {
         $env:Path = $previousPath
@@ -481,6 +491,8 @@ File /r "$artifactDir\*.*"
 ; own extraction, and this wrapper deletes only the one it made.
 System::Call 'Kernel32::SetEnvironmentVariable(t "SSA_PORTABLE_LAUNCHER", t "`$EXEPATH") i'
 ExecWait '"`$PLUGINSDIR\app\ssa_consulta_rapida.exe" `$0' `$1
+; Leave the extraction: NSIS cannot delete its own working folder and left an empty nsXXXX.tmp\app.
+SetOutPath "`$TEMP"
 SetErrorLevel `$1
 SectionEnd
 "@

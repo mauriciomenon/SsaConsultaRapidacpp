@@ -1,3 +1,6 @@
+// Folds the rows of an import run per SSA number (SsaImportRunRows, SsaImportConflictResolver),
+// so the outcome does not depend on file or row order; also validates each imported row.
+
 #pragma once
 
 #include "domain/SsaImportGroup.h"

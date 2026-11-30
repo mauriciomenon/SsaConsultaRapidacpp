@@ -1,3 +1,6 @@
+// Implementation of ScrapReportSamRefreshPort: request checks, the uv command line, the
+// supervised run and the reading of the produced artifacts.
+
 #include "platform/ScrapReportSamRefreshPort.h"
 
 #include "platform/SupervisedProcess.h"

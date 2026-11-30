@@ -1,5 +1,48 @@
 # Handoff (atualizado 2026-11-14 tarde), branch `dev` (criada da master 54fd883 com autorizacao do dono)
 
+## ESTADO 2026-11-26 06h30 (acrescentado; sessao fechada pelo dono)
+- Publicado: `dev` = `8d7e27d` no GitHub e no GitLab. Desde 00h10: correcoes da noite commitadas e
+  publicadas, features D8 (escolher entre os 26 codigos), D10 (aba Transicoes no painel), D15 (largura
+  proporcional dos detalhes) e D12 (d) (painel do grafo cresce); preferencias avisam chave invalida e duas
+  janelas nao se sobrescrevem; cabecalhos de 1-3 linhas em 418 arquivos de `src` e `app`.
+- Suite 466/468 (dois testes QML falharam sob carga e passam sozinhos), qmllint 0.
+- Pacote Windows de `a812bd3` (Qt 6.12.1) em `Downloads`, aberto numa copia do banco real sem erro.
+- Decisoes abertas do dono e proximo passo: `.clawness/handoff.md`, secao "AO DAR continue".
+
+## ESTADO 2026-11-26 00h10 (acrescentado; parada por cota)
+- Publicado: `dev` = `b233115` no GitHub e no GitLab (linha do tempo com intervalo real e duracao,
+  CLI "planilha N de M", Qt 6.12.1 com reserva 6.11, esperas pelos registros gravados, ano 2.026).
+- Commits locais sem push: `121f363` (registro aberto = sem `ate_2`), `7c34d06` (fechar aba vai para a
+  esquerda), `57c30a4` (CLI: uso errado sai com 2), `4d71182` (docs). Falta suite completa e checagem.
+- Em andamento sem commit: dica do `~`, qmllint 38 -> 0 (componente `WorkflowProgressBar.qml`), log da
+  importacao com 20 exemplos e total real; features D12, D15, D8, D10 (agente). Detalhe e proximos
+  passos: `.clawness/handoff.md`, secao "PARADA 2026-11-26 00h10".
+- Auditoria das transicoes: tudo o que a coluna Situacao das planilhas aceitas traz entra no banco;
+  as faltas vem de dias sem planilha e de etapas curtas entre exportacoes.
+
+## ESTADO 2026-11-25 manha (acrescentado; a secao de 2026-11-24 abaixo fica como registro)
+- Push feito em 2026-11-24 23h: `dev` = `480e368` no GitHub e no GitLab (14 commits; autoria, gitleaks
+  e dados pessoais conferidos antes). Este registro e um commit de docs depois dele.
+- Pacote Windows de `d2a53c1` (0.9.103, sem tag): suite Release 459/459; aberto numa copia do banco real
+  (103.897 SSAs, abertas no topo, 7,8 s com `ssas.analytics.db` presente).
+- Primeiro passo da proxima sessao: o dono diz que a linha do tempo e as transicoes "estao na mesma".
+  Conferir no exe novo a SSA 202616287 (SPG): no banco, primeira planilha 17/11 11:36 e hora do
+  relatorio 16/11 17:31:04. A tela deve mostrar a entrada em SPG as 16/11 17:31 com a origem "hora do
+  relatorio"; se mostrar a primeira planilha, e defeito de leitura ou exibicao.
+
+## ESTADO 2026-11-24 noite (acrescentado; o detalhe do dia esta em `.clawness/handoff.md`, fora do Git)
+- `dev` com commits locais sem push; o ultimo de codigo e `d2a53c1` (ordem padrao: SCA, SCC, SES e STE
+  no fim, como no Python). Suite completa 459/459 com Qt 6.11.3.
+- Banco real relido por inteiro em 2026-11-24 (2.247 planilhas, 0 falhas; 599.226 observacoes com a
+  hora de entrada na situacao). Checagem de integridade "ok".
+- Python com o mesmo texto do indice da ordem (`config/schema.sql:172` e
+  `armazenamento/ssa_table_parity.py:17`): commit local `3c98a941` no repo Python, com teste novo de que a
+  ordem do C++ usa o indice; push com o dono.
+- Aprovado e ainda nao feito: Qt 6.12.1 (LTS) com reserva automatica no maior 6.11.x instalado;
+  linha "planilha N de M" no CLI durante a releitura.
+- A decidir pelo dono: modo da busca do Python ("Modo da busca" em Preferencias) no C++; a
+  explicacao esta no handoff de `.clawness`.
+
 ## PROXIMA SESSAO (2026-11-17) - comecar aqui
 - Git: `master` = tag `v0.9.101` = `f3d96f0` + commit de docs seguinte, GitHub e GitLab; `~\gitlab`, `~\git` e WSL
   sincronizados. So existe a branch `master`.

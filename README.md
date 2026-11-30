@@ -11,15 +11,30 @@ instalacao dentro do programa).
 
 - Barra de busca geral no topo, tabela de SSAs no centro, detalhes da SSA selecionada ao lado e
   filtros na parte de baixo.
+- A lista abre pelo numero da SSA, da mais nova para a mais antiga, com as encerradas (SCA, SCC,
+  SES e STE) no fim, como no app Python.
 - Duplo clique numa SSA abre a janela de detalhes, com o diagrama das SSAs derivadas e a linha
   do tempo da SSA.
 - A janela de detalhes tem as abas Detalhes, Linha do tempo e Transicoes (cada mudanca de
-  situacao da SSA num diagrama, com Copiar e PNG).
+  situacao da SSA num diagrama, com Copiar e PNG). A entrada numa situacao usa a hora do
+  relatorio ("Tempo Total / Desde") quando ela e coerente, senao a data da primeira planilha;
+  cada hora diz de onde veio. Sem a hora do relatorio, a tela mostra o intervalo que as planilhas
+  provam ("entre 16/11/2026 14:28 e 16/11/2026 17:11", ou "ate ..." na primeira situacao) e o
+  tempo aproximado com "~"; cada situacao da linha do tempo diz quanto tempo a SSA ficou nela.
+  As esperas (AAT, AMP, AIM...) usam tambem o inicio do desvio, parcial ou espera ainda aberto.
+- Exportar (PNG, SVG, CSV, filtros) sugere em Documentos um nome com data e hora, para nao
+  sobrescrever uma exportacao anterior.
 - Clique no numero da SSA abre a SSA no SAM; clique em "derivada de" vai para a SSA de origem;
   clique na quantidade de derivadas abre a janela de detalhes.
 - Parar o mouse sobre a situacao mostra a descricao do codigo.
 - Botao direito numa celula da tabela: filtrar igual a ou diferente desse valor.
 - Varias pesquisas podem ficar abertas em abas (Arquivo > abrir a pesquisa atual em nova aba).
+- SAM dentro do programa (Windows): menu SAM > "Abrir SAM no programa" ou "Abrir SSA selecionada
+  no programa" abre o SAM numa aba da janela principal, ao lado da aba "Consulta". Link que abriria
+  nova janela vira aba nova. Dentro do programa so abre o endereco do SAM; o resto vai por "Abrir no
+  navegador". Download, anexo e imprimir (PDF) vao para a pasta Downloads, e cada arquivo entra na
+  lista `sam_saved_files.jsonl` da pasta de configuracao. O login fica guardado como cookie; o
+  programa nao guarda senha.
 
 ## Busca e filtros
 
@@ -47,7 +62,7 @@ instalacao dentro do programa).
 
 Planilhas importadas vao para `docs_entrada/processadas`; nenhum arquivo existente e
 sobrescrito. Uma mesma SSA pode aparecer em varias planilhas: o programa junta as informacoes
-numa linha so e guarda os valores de origem de cada planilha.
+numa linha so e guarda os valores de origem de cada planilha (em `data/ssas.import.db`).
 
 ## Analises
 
@@ -58,6 +73,8 @@ Menu Analises: graficos e relatorios por divisao, setor, pessoa e semana.
 Por padrao na pasta `.ssaconsultarapida` dentro da pasta do usuario:
 
 - `data/ssas.db`: banco com as SSAs (ao lado, o indice de busca e os dados das analises);
+- `data/ssas.import.db`: valores de origem de cada planilha, como chegaram; acompanha o
+  `ssas.db` numa copia ou backup (sem ele os valores de origem se perdem);
 - `config/ssa_cpp_preferences.json`: preferencias (colunas, filtros, tema, tamanhos);
 - `config/logs/ssa.log`: registro de mensagens e erros;
 - `docs_entrada`: pasta de entrada das planilhas.

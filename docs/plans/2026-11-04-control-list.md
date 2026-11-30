@@ -374,6 +374,12 @@ Tudo isto, mais as secoes B e D e o RECOVERY_BACKLOG.md, deve sobreviver ao merg
   regra antiga), `derivadas_graph_keeps_the_vertical_layout_when_the_horizontal_one_overflows`.
   Nao medido na tela: viewport real da janela (~850 x 226 pela leitura). TODO: (b) limiar
   configuravel; (c) escala automatica; (d) painel mais alto. Com 4+ filhas segue o scroll.
+  ATUALIZADO 2026-11-26: (d) FEITO (painel do grafo cresce ate o diagrama inteiro, minimo 290,
+  info da SSA nunca abaixo de 180; teste `details_window_graph_pane_grows_to_show_the_whole_diagram`).
+  (b) NAO FEITO: precisa de uma linha no `Main.qml` para levar a preferencia a janela (pergunta ao
+  dono). (c) NAO FEITO: ambiguo (escala minima legivel, PNG, clique nos nos).
+  DECIDIDO 2026-11-29 (dono seguiu as recomendacoes): (b) adiado, a regra "horizontal quando cabe"
+  ja cobre o caso medido; (c) sem escala, continua a barra de rolagem. Item 12 fechado sem codigo.
 - Item 20 FEITO (cobre parte de P51/P52): causa no `ActivityAnalyticsChartModelBuilder`
   (produto cartesiano pessoas x setores/divisoes e 0.0 para par ausente), o SQL ja estava
   certo. `build(..., keepEmptySelections = true)` preserva os testes antigos; o VM manda
@@ -426,6 +432,12 @@ Tudo isto, mais as secoes B e D e o RECOVERY_BACKLOG.md, deve sobreviver ao merg
   falharam antes). Medido offscreen: default 560 igual antes/depois em 1180 e 1580. TODO:
   (a) proporcao percentual que escala com a janela (chave nova); (b) teto 50% e minimo 520
   dos filtros sao constantes antigas; (c) tooltip em "Largura detalhes".
+  ATUALIZADO 2026-11-26: (a) FEITO, chave opcional `details_panel_width_percent` (0 = largura
+  fixa de antes; 1-50 = proporcao), "Acompanhar a janela" em Preferencias; (b) teto de 50% virou
+  `ports::kMaxDetailsPanelWidthPercent`, minimo 520 dos filtros igual; (c) FEITO. Pergunta ao dono:
+  no modo proporcional o teto de 1200 px continua valendo em telas largas?
+  DECIDIDO 2026-11-29 (dono seguiu a recomendacao A): o teto de 1200 px continua valendo tambem no
+  modo proporcional (como ja esta no codigo). Item 15 fechado sem codigo.
 - Revisao cruzada do porte Python (`092fd69`, branch import-paridade-cpp do repo Python):
   formato/hash do `campos_rank` iguais byte a byte; 5 divergencias de comportamento (M1 media:
   total/desvio invalido derruba o Python) enviadas a sessao Python. Doc
@@ -447,6 +459,9 @@ Tudo isto, mais as secoes B e D e o RECOVERY_BACKLOG.md, deve sobreviver ao merg
   codigos em vez de texto; (b) metrica "estoque de hoje por estado" que ignora o periodo;
   (c) historico por estado (exige situacao nos snapshots: mudanca de esquema do sidecar);
   (d) listas de areas filtradas pelo estado; (e) validar codigo digitado; (f) texto de ajuda.
+  ATUALIZADO 2026-11-26: (a) FEITO como botao "..." com os 26 codigos (o campo continua
+  digitavel); (e) FEITO (codigo desconhecido em vermelho bloqueia o grafico nas metricas de
+  evento); (f) FEITO (dica + 3 linhas na ajuda). (b), (c), (d) seguem abertos.
   Ambiente: um subagente da sessao Python rodou o CLI do NOSSO build dev (`run_cmp.sh`),
   travando o link (LNK1168) por um tempo; nao foi encerrado. Combinar com a sessao Python
   copiar o CLI para a pasta dela antes de usar.
@@ -571,7 +586,9 @@ estabilizar; 10 com as capturas do SAM (Historico de Alteracoes e Transicoes) e 
   sem "situacao:", sem "seen"). Testes novos: SsaTimelineTests `situation transitions pair
   consecutive bands with the time between first sightings`; PresentationSmokeTest
   `timeline_transitions_pair_situation_changes_with_the_time_between`; HelpAboutQmlTest
-  `details_window_opens_with_timeline_and_transition_tabs`. TODO: (a) aba Transicoes tambem no
+  `details_window_opens_with_timeline_and_transition_tabs`. ATUALIZADO 2026-11-26: (a) FEITO
+  (aba "Transicoes" no painel inferior, mesma carga da linha do tempo; teste
+  `details_panel_shows_the_transitions_of_the_selected_ssa_in_a_tab`). TODO: (a) aba Transicoes tambem no
   painel inferior; (b) ordem mais nova em cima tambem nas transicoes; (c) "Cancelar tudo" nao
   para a timeline de uma janela de detalhes (fechar a janela para e espera); (d) nao visto em
   tela real; (e) duvida do dono "23/01/2025 07:47 ... de 23/01/2025 07:47:09 ate ...": e o mesmo

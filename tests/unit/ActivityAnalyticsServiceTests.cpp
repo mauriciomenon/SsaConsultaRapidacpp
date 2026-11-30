@@ -1,3 +1,4 @@
+// Catch2 tests of the analytics service: deadline without configuration and cancellation.
 #include "application/ActivityAnalyticsService.h"
 #include "ports/IActivityAnalyticsSettingsPort.h"
 

@@ -1,3 +1,5 @@
+// Qt message handler of the desktop app: writes the log file and feeds the recent log list the
+// log history dialog shows.
 #pragma once
 
 #include <QtLogging>

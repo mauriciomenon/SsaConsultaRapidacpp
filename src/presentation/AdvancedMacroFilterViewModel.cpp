@@ -1,3 +1,4 @@
+// Implementation of AdvancedMacroFilterViewModel: macro presets and the async executed-SSA report.
 #include "presentation/AdvancedMacroFilterViewModel.h"
 
 #include "domain/ColumnCatalog.h"

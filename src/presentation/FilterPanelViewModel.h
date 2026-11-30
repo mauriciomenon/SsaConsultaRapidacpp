@@ -1,3 +1,6 @@
+// FilterPanelViewModel: view model of the filter panel. Gives QML the column filter, sector and
+// advanced filter sub-models, the status shortcuts, the active filter summary and the value
+// options of each column.
 #pragma once
 
 #include "domain/SsaTypes.h"

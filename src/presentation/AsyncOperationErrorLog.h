@@ -1,3 +1,5 @@
+// logAsyncOperationError: writes the exception of a failed background operation to the Qt log,
+// with the diagnostic text when it is a ports::OperationError.
 #pragma once
 
 #include "ports/OperationError.h"

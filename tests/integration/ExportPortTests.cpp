@@ -1,3 +1,4 @@
+// Catch2 tests of the CSV export port: full filtered list, partial output, formula prefixes.
 #include "infra/export/CsvExportPort.h"
 #include "ports/ISsaRepository.h"
 #include "qt/FilesystemPath.h"

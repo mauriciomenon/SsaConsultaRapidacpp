@@ -1,3 +1,5 @@
+// Details pane of the selected SSA: relation navigator, the fields with their copy menu and,
+// when a timeline is given, the timeline and transitions tabs.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -8,7 +10,7 @@ import SsaConsultaRapida
 Rectangle {
     id: root
     required property var viewModel
-    // P102: when given, a "Linha do tempo" tab sits beside the fields.
+    // P102: when given, "Linha do tempo" and "Transicoes" tabs sit beside the fields.
     property var timelineViewModel: null
     property string density: "normal"
     // Field keys in display order (user preference); null keeps the model default.
@@ -79,8 +81,13 @@ Rectangle {
                 objectName: "detailsTimelineTab"
                 text: "Linha do tempo"
             }
+            FilterTabButton {
+                objectName: "detailsTransitionsTab"
+                text: "Transicoes"
+            }
         }
 
+        // One load serves both tabs: the timeline view loads while either is shown.
         Loader {
             objectName: "detailsTimelineLoader"
             Layout.fillWidth: true
@@ -90,8 +97,20 @@ Rectangle {
             sourceComponent: SsaTimelineView {
                 viewModel: root.timelineViewModel
                 ssaNumber: root.viewModel.selectedSsaNumber
-                shown: detailsTabs.currentIndex === 1
+                shown: detailsTabs.currentIndex > 0
                 textSize: root.valueTextSize
+            }
+        }
+
+        Loader {
+            objectName: "detailsTransitionsLoader"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            active: root.timelineViewModel !== null
+            visible: active && detailsTabs.currentIndex === 2
+            sourceComponent: SsaTransitionsDiagram {
+                viewModel: root.timelineViewModel
+                onCopyTextRequested: text => root.copyTextRequested(text)
             }
         }
 

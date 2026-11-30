@@ -1,3 +1,4 @@
+// Catch2 tests of the SSA import policy: number and value normalization, originals, snapshot order.
 #include "domain/ExecutionHistoryPolicy.h"
 #include "domain/SsaImportPolicy.h"
 #include "domain/WhitespaceTrim.h"

@@ -1,3 +1,5 @@
+// SqlQueryBuilder: compiles browse requests into SQL with bindings - page, count, snapshot rows,
+// record by number, direct derivations, distinct values and the Executadas report.
 #pragma once
 
 #include "domain/SsaTypes.h"

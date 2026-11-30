@@ -1,3 +1,5 @@
+// Implementation of CsvExportPort: output path checks, CSV quoting and streamed row writing.
+
 #include "infra/export/CsvExportPort.h"
 
 #include "domain/ColumnCatalog.h"

@@ -1,3 +1,5 @@
+// Port for desktop integration commands (open SAM, an SSA, a path or an application folder) and
+// their result model. Contract: docs/contracts/external-commands.md.
 #pragma once
 
 #include <map>
@@ -14,6 +16,8 @@ namespace ssa::ports {
         OpenProcessedFolder,
         OpenRedundantFolder,
         OpenInstallationGuide,
+        // A page of the SAM tabs handed to the system browser (parameter "url", http or https).
+        OpenWebPage,
     };
 
     enum class ExternalCommandStatus {

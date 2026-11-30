@@ -1,3 +1,4 @@
+// Implementation of SsaImportPolicy: normalizers, row validation, precedence keys and row merge.
 #include "domain/SsaImportPolicy.h"
 
 #include "domain/AsciiText.h"

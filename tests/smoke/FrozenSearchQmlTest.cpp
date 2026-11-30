@@ -1,3 +1,4 @@
+// QtTest smoke tests of frozen search tabs and the cell menu in QML, and exit with a hidden report.
 #include "DesktopSmokeObjectNames.h"
 #include "PresentationSmokeFakes.h"
 

@@ -1,3 +1,6 @@
+// SqliteSsaTimelinePort: ports::ISsaTimelinePort that reads the situation observations and the
+// event records of one SSA.
+
 #pragma once
 
 #include "ports/ISsaTimelinePort.h"

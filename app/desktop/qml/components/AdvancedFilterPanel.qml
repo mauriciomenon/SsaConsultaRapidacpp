@@ -1,3 +1,4 @@
+// Advanced filters tab: the scrollable grid of the advanced filter cards.
 pragma ComponentBehavior: Bound
 
 import QtQuick

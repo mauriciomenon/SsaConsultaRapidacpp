@@ -1,3 +1,4 @@
+// Implementation of SqlQueryBuilder: the SQL text of each query (projection, order, paging).
 #include "query/SqlQueryBuilder.h"
 
 #include "domain/ColumnCatalog.h"

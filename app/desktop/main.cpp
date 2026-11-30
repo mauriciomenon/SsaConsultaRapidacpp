@@ -1,3 +1,5 @@
+// Entry point of the desktop executable: application identity, font and style, command line
+// options and user data directories, then the runtime and the main QML window.
 #include "BuildInfo.h"
 #include "DesktopApplicationRuntime.h"
 
@@ -18,6 +20,10 @@
 #include <memory>
 #include <thread>
 
+#ifdef SSA_SAM_PAGE
+#include <QtWebEngineQuick/qtwebenginequickglobal.h>
+#endif
+
 #if defined(_MSC_VER) && defined(_DEBUG)
 #include <crtdbg.h>
 #endif
@@ -35,6 +41,10 @@ int main(int argc, char* argv[]) {
         _CrtSetReportFile(report, _CRTDBG_FILE_STDERR);
     }
     _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+#endif
+#ifdef SSA_SAM_PAGE
+    // P126: the SAM tabs use Qt WebEngine, which asks for this before the application object.
+    QtWebEngineQuick::initialize();
 #endif
     QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationName("SSA Consulta Rapida");

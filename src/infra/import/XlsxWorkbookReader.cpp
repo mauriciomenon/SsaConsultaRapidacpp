@@ -1,3 +1,6 @@
+// Implementation of XlsxWorkbookReader: XML parsing of the workbook parts and conversion of
+// cell values, dates and durations to text.
+
 #include "infra/import/XlsxWorkbookReader.h"
 
 #include "infra/import/XlsxPackage.h"

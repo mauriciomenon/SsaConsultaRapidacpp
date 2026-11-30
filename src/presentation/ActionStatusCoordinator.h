@@ -1,3 +1,5 @@
+// ActionStatusCoordinator: shows in the status bar (StatusViewModel) the running state and last
+// result of external commands, exports and workflows, and a failed preferences save.
 #pragma once
 
 #include "presentation/CommandViewModel.h"

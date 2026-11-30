@@ -1,3 +1,6 @@
+// RotatingLogWriter: thread-safe log file writer, one record per line, that rotates the file by
+// size and keeps a limited number of rotated files.
+
 #pragma once
 
 #include <cstddef>

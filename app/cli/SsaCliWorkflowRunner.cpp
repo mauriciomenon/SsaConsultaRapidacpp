@@ -1,7 +1,14 @@
+// Table of the workflow options and their runners, the import execution options and the rescan
+// progress written to stderr.
 #include "SsaCliWorkflowRunner.h"
+
+#include "SsaCliUsageError.h"
+
+#include <QTime>
 
 #include <algorithm>
 #include <array>
+#include <iostream>
 #include <optional>
 #include <string>
 
@@ -65,15 +72,36 @@ namespace {
         return options;
     }
 
+    // Owner 2026-11-24: a rescan of the whole input folder runs for an hour; stderr shows which
+    // workbook it is on, as the app's progress bar does.
+    void printRescanProgress(const ssa::ports::WorkflowProgress& progress) {
+        using ssa::ports::WorkflowProgressLevel;
+        // The final summary is the workflow result, which the CLI prints once at the end.
+        if (progress.stage == ssa::ports::WorkflowProgressStage::Completed) {
+            return;
+        }
+        const auto time = QTime::currentTime().toString(QStringLiteral("HH:mm:ss")).toStdString();
+        if (progress.stage == ssa::ports::WorkflowProgressStage::ProcessingFile &&
+            progress.level == WorkflowProgressLevel::Information) {
+            std::cerr << time << " planilha " << progress.currentFile << " de "
+                      << progress.totalFiles << ": " << progress.fileName << '\n';
+            return;
+        }
+        const char* level = progress.level == WorkflowProgressLevel::Warning ? "aviso: "
+                            : progress.level == WorkflowProgressLevel::Error ? "erro: "
+                                                                             : "";
+        std::cerr << time << ' ' << level << progress.status << '\n';
+    }
+
     ssa::ports::WorkflowResult rescan(const QCommandLineParser& parser,
                                       const ssa::application::SsaWorkflowService& workflows,
                                       const ssa::ports::RescanMode mode) {
         std::string error;
         const auto execution = importExecutionOptions(parser, error);
         if (!execution) {
-            return {ssa::ports::WorkflowStatus::Rejected, std::move(error)};
+            throw ssa::app::cli::SsaCliUsageError(error);
         }
-        return workflows.rescan({mode, *execution});
+        return workflows.rescan({mode, *execution, printRescanProgress});
     }
 
     ssa::ports::WorkflowResult

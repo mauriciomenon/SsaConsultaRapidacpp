@@ -1,3 +1,5 @@
+// Application service for filter presets: builds a preset from the current filters without the
+// search text and applies a preset while keeping the current search text.
 #pragma once
 
 #include "ports/IFilterPresetStore.h"

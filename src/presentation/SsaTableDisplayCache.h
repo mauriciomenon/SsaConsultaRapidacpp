@@ -1,3 +1,5 @@
+// SsaTableDisplayCache: display values of the page on screen, already formatted for the table and
+// stored as one flat row-by-column array.
 #pragma once
 
 #include <QVariant>

@@ -1,3 +1,5 @@
+// MainColumnFlowCoordinator: applies, resets or discards the column settings and the direct
+// column actions (width, visibility, order) on a browse view, then saves the preferences.
 #pragma once
 
 #include <QObject>

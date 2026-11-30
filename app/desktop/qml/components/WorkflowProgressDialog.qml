@@ -1,7 +1,8 @@
+// Progress and report window of an import or maintenance workflow: current file and percentage
+// with cancel, then the summary, the per-file report, errors and warnings, and the log.
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Basic as Basic
 import QtQuick.Dialogs
 import QtQuick.Layouts
 import SsaConsultaRapida
@@ -330,14 +331,10 @@ ApplicationWindow {
             elide: Text.ElideMiddle
             visible: !root.terminal && text.length > 0
         }
-        Basic.ProgressBar {
+        WorkflowProgressBar {
             objectName: "workflowProgressBar"
             Layout.fillWidth: true
-            from: 0
-            to: 100
             value: root.percentage
-            palette.dark: Theme.accent
-            palette.midlight: Theme.panel
         }
         RowLayout {
             Layout.fillWidth: true

@@ -1,3 +1,4 @@
+// Implementation of SearchTabsViewModel: async capture, tab list and active tab selection.
 #include "presentation/SearchTabsViewModel.h"
 
 #include "presentation/AsyncOperationErrorLog.h"
@@ -158,7 +159,11 @@ namespace ssa::presentation {
         if (index < 1 || index > static_cast<int>(tabs_.size())) {
             return;
         }
-        activeIndex_ = 0;
+        // Owner 2026-11-25 (P74): closing the active tab moves to its left neighbor; closing
+        // another tab keeps the active one, whose index shifts when it sat to the right.
+        if (activeIndex_ >= index) {
+            --activeIndex_;
+        }
         auto closed = std::move(tabs_[index - 1]);
         tabs_.erase(tabs_.begin() + index - 1);
         emit entriesChanged();

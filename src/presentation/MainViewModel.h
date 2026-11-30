@@ -1,3 +1,6 @@
+// MainViewModel: root object given to QML. Owns the browse view, search tabs, actions, settings,
+// database switch, data setup, analytics, logs and timeline view models, and coordinates
+// Cancel All and application shutdown. Contract: docs/contracts/gui-behavior.md
 #pragma once
 
 #include "application/FilterPresetService.h"
@@ -69,7 +72,9 @@ namespace ssa::presentation {
             std::shared_ptr<ports::IDataSetupPort> dataSetupPort = nullptr,
             QString defaultHomeRoot = {}, bool hasDatabase = true,
             std::shared_ptr<ports::IFrozenSearchPort> frozenSearchPort = nullptr,
-            std::shared_ptr<const ports::ISsaTimelinePort> timelinePort = nullptr);
+            std::shared_ptr<const ports::ISsaTimelinePort> timelinePort = nullptr,
+            std::shared_ptr<const ports::ISamSitePort> samSitePort = nullptr,
+            std::shared_ptr<ports::ISamSavedFilesPort> samSavedFilesPort = nullptr);
         ~MainViewModel() override;
 
         [[nodiscard]] BrowseViewModel* browse();

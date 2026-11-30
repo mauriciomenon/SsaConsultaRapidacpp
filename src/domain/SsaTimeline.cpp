@@ -1,3 +1,4 @@
+// Implementation of the SSA timeline: band building, event versions, sort keys and transitions.
 #include "domain/SsaTimeline.h"
 
 #include "domain/AsciiText.h"
@@ -6,6 +7,7 @@
 #include <array>
 #include <charconv>
 #include <chrono>
+#include <iterator>
 #include <optional>
 #include <string_view>
 #include <tuple>
@@ -26,6 +28,130 @@ namespace ssa::domain {
         std::string normalizedTime(const std::string& text) {
             auto key = timelineSortKey(text);
             return key.empty() ? text : key;
+        }
+
+        std::optional<long long> keySeconds(const std::string& key); // defined below
+
+        // P1, owner decision D2a (2026-11-24): the states whose report "Desde" the audit showed
+        // to be the entry into the state (docs/audits/2026-11-23-hora-exata-de-entrada-na-
+        // situacao.md). STE and SCA stay on the snapshot (AAT joined with the waits below).
+        // Survey of 2026-11-24 (owner approved): APG ("Desde" repeats the emission in every row of
+        // "Pendentes de Programar") and SAD (the clock of the approval phase, started in SAS) out.
+        constexpr std::array<std::string_view, 4> kEntryByReport{"SEE", "SPG", "SAS", "APL"};
+
+        // Owner decision 2026-11-25: the waits too. Their report "Desde" (from "Execucao
+        // Parcial") is the entry, and so is the start of the deviation, partial or wait record
+        // of the same state still open (survey of 2026-11-24, both sources agree to the minute
+        // in 95% of the bands that have both).
+        constexpr std::array<std::string_view, 11> kWaits{"AAD", "AAT", "ACC", "ACS", "ADM", "AIM",
+                                                          "ALE", "AMP", "APV", "ASL", "ASO"};
+
+        bool sameCode(const std::string_view left, const std::string_view right) {
+            return std::ranges::equal(left, right, {}, ascii::toUpper, ascii::toUpper);
+        }
+
+        bool isWait(const std::string& situacao) {
+            return std::ranges::any_of(kWaits, [&situacao](const std::string_view code) {
+                return sameCode(code, situacao);
+            });
+        }
+
+        bool entersByReport(const std::string& situacao) {
+            return isWait(situacao) ||
+                   std::ranges::any_of(kEntryByReport, [&situacao](const std::string_view code) {
+                       return sameCode(code, situacao);
+                   });
+        }
+
+        // A start the reports give a band counts only when it falls after the last snapshot of
+        // the previous state and not after the band's first snapshot; the first band of an SSA
+        // has nothing to check against and keeps its snapshot (owner decision D4a, 2026-11-24).
+        // Empty when it does not count.
+        std::string plausibleStart(const SsaTimelineEntry& band, const std::string& text) {
+            auto since = timelineSortKey(text);
+            const auto sinceSeconds = keySeconds(since);
+            const auto after = keySeconds(band.notBefore);
+            const auto upTo = keySeconds(band.firstSeen);
+            const bool plausible =
+                sinceSeconds && after && upTo && *after < *sinceSeconds && *sinceSeconds <= *upTo;
+            return plausible ? since : std::string{};
+        }
+
+        // Owner 2026-11-25: any snapshot of the band may carry the report "Desde" (the first one
+        // is often a general report without the column); the first plausible one wins.
+        void takeReportStart(SsaTimelineEntry& band, const SsaSituationObservation& row) {
+            if (band.whenFromReport || !entersByReport(band.situacao)) {
+                return;
+            }
+            if (auto since = plausibleStart(band, row.enteredAt); !since.empty()) {
+                band.when = std::move(since);
+                band.whenFromReport = true;
+            }
+        }
+
+        // The state an event record says the SSA waits in ("(AAT)" in deviations, "AAT" in
+        // partials); empty when the record has none.
+        std::string recordState(const SsaEventObservation& event) {
+            const auto found = std::ranges::find_if(event.fields, [](const auto& field) {
+                return field.first.starts_with("situacao");
+            });
+            std::string code;
+            if (found != event.fields.end()) {
+                std::ranges::copy_if(
+                    found->second, std::back_inserter(code),
+                    [](const char letter) { return letter != '(' && letter != ')'; });
+            }
+            return code;
+        }
+
+        // A wait band without the report time takes the earliest plausible start of a record of
+        // the same wait still open at the band's first snapshot (no "ate_2", or one after it).
+        void takeRecordStarts(std::vector<SsaTimelineEntry>& bands,
+                              const std::vector<SsaEventObservation>& events) {
+            for (auto& band : bands) {
+                if (band.whenFromReport || !isWait(band.situacao)) {
+                    continue;
+                }
+                std::string earliest;
+                for (const auto& event : events) {
+                    const auto start = event.fields.find("desde");
+                    // "ate" is the record deadline (start + 1 to 3 years); the real end is
+                    // "ate_2", null while the record is open (data survey of 2026-11-25).
+                    const auto until = event.fields.find("ate_2");
+                    const auto closedAt = until == event.fields.end()
+                                              ? std::string{}
+                                              : timelineSortKey(until->second);
+                    if (start == event.fields.end() ||
+                        !sameCode(recordState(event), band.situacao) ||
+                        (!closedAt.empty() && closedAt <= band.firstSeen)) {
+                        continue;
+                    }
+                    if (auto since = plausibleStart(band, start->second);
+                        !since.empty() && (earliest.empty() || since < earliest)) {
+                        earliest = std::move(since);
+                    }
+                }
+                if (!earliest.empty()) {
+                    band.when = std::move(earliest);
+                    band.whenFromReport = true;
+                }
+            }
+        }
+
+        long long secondsBetween(const std::string& from, const std::string& to) {
+            const auto start = keySeconds(from);
+            const auto end = keySeconds(to);
+            return start && end ? *end - *start : -1;
+        }
+
+        // Band start to the next band's start, or to its own last snapshot for the latest band; a
+        // band known only from its record (P122) runs to the record end.
+        void measureStays(std::vector<SsaTimelineEntry>& bands) {
+            for (std::size_t index = 0; index < bands.size(); ++index) {
+                const bool ownEnd = index + 1 == bands.size() || bands[index].fromRecord;
+                bands[index].stayedSeconds = secondsBetween(
+                    bands[index].when, ownEnd ? bands[index].lastSeen : bands[index + 1].when);
+            }
         }
 
         // The state of an event: its fields without the running times and without the label
@@ -51,11 +177,62 @@ namespace ssa::domain {
             return firstSeen;
         }
 
-        std::vector<SsaTimelineEntry> situationBands(std::vector<SsaSituationObservation> rows) {
+        // P122, owner 2026-11-29: a closed wait record (deviation, partial or wait) whose whole
+        // period, "desde" to "ate_2", holds no snapshot of the SSA gives its two ends as rows,
+        // unless the snapshot right before or right after shows the same state (that band already
+        // shows the wait; the record is a past one, as in the P1 rule). rows sorted by observedAt.
+        std::vector<SsaSituationObservation>
+        unseenWaitRows(const std::vector<SsaSituationObservation>& rows,
+                       const std::vector<SsaEventObservation>& events) {
+            std::vector<SsaSituationObservation> waits;
+            for (const auto& event : events) {
+                const auto start = event.fields.find("desde");
+                const auto until = event.fields.find("ate_2");
+                auto state = recordState(event);
+                if (start == event.fields.end() || until == event.fields.end() || !isWait(state)) {
+                    continue;
+                }
+                auto since = timelineSortKey(start->second);
+                auto end = timelineSortKey(until->second);
+                const auto after =
+                    std::ranges::lower_bound(rows, since, {}, &SsaSituationObservation::observedAt);
+                const bool inside = after != rows.end() && after->observedAt <= end;
+                const bool nextSame = after != rows.end() && sameCode(after->situacao, state);
+                const bool previousSame =
+                    after != rows.begin() && sameCode(std::prev(after)->situacao, state);
+                if (since.empty() || end < since || inside || nextSame || previousSame) {
+                    continue;
+                }
+                waits.push_back({.observedAt = std::move(since),
+                                 .situacao = state,
+                                 .enteredAt = {},
+                                 .fromRecord = true});
+                waits.push_back({.observedAt = std::move(end),
+                                 .situacao = std::move(state),
+                                 .enteredAt = {},
+                                 .fromRecord = true});
+            }
+            return waits;
+        }
+
+        std::vector<SsaTimelineEntry>
+        situationBands(std::vector<SsaSituationObservation> rows,
+                       const std::vector<SsaEventObservation>& events) {
             for (auto& row : rows) {
                 row.observedAt = normalizedTime(row.observedAt);
+                // P123, owner 2026-11-29: the report "Desde" orders two states of one instant,
+                // only where it means the entry; without it the order stays alphabetical.
+                row.enteredAt =
+                    entersByReport(row.situacao) ? timelineSortKey(row.enteredAt) : std::string{};
             }
-            std::ranges::sort(rows, {}, &SsaSituationObservation::observedAt);
+            const auto order = [](const SsaSituationObservation& row) {
+                return std::tie(row.observedAt, row.enteredAt, row.situacao);
+            };
+            std::ranges::sort(rows, {}, order);
+            auto waits = unseenWaitRows(rows, events);
+            rows.insert(rows.end(), std::make_move_iterator(waits.begin()),
+                        std::make_move_iterator(waits.end()));
+            std::ranges::sort(rows, {}, order);
             std::vector<SsaTimelineEntry> bands;
             for (const auto& row : rows) {
                 // Status codes compare case-insensitively ("ste" == "STE"); the band keeps the
@@ -63,14 +240,21 @@ namespace ssa::domain {
                 if (!bands.empty() && std::ranges::equal(bands.back().situacao, row.situacao, {},
                                                          ascii::toUpper, ascii::toUpper)) {
                     bands.back().lastSeen = row.observedAt;
+                    bands.back().fromRecord = bands.back().fromRecord && row.fromRecord;
+                    takeReportStart(bands.back(), row);
                     continue;
                 }
                 SsaTimelineEntry band;
                 band.kind = SsaTimelineEntry::Kind::Situation;
                 band.when = row.observedAt;
+                // A record end is the exact time SAM gives, as a report entry time.
+                band.whenFromReport = row.fromRecord;
+                band.fromRecord = row.fromRecord;
+                band.notBefore = bands.empty() ? std::string{} : bands.back().lastSeen;
                 band.situacao = row.situacao;
                 band.firstSeen = row.observedAt;
                 band.lastSeen = row.observedAt;
+                takeReportStart(band, row);
                 bands.push_back(std::move(band));
             }
             return bands;
@@ -175,10 +359,17 @@ namespace ssa::domain {
                 continue;
             }
             if (previous != nullptr) {
-                const auto from = keySeconds(previous->firstSeen);
-                const auto to = keySeconds(entry.firstSeen);
-                transitions.push_back({previous->situacao, previous->firstSeen, entry.situacao,
-                                       entry.firstSeen, from && to ? *to - *from : -1});
+                transitions.push_back({.fromSituacao = previous->situacao,
+                                       .fromSeen = previous->when,
+                                       .fromNotBefore = previous->notBefore,
+                                       .toSituacao = entry.situacao,
+                                       .toSeen = entry.when,
+                                       .toNotBefore = entry.notBefore,
+                                       .seconds = previous->stayedSeconds,
+                                       .fromReport = previous->whenFromReport,
+                                       .toReport = entry.whenFromReport,
+                                       .fromRecord = previous->fromRecord,
+                                       .toRecord = entry.fromRecord});
             }
             previous = &entry;
         }
@@ -187,7 +378,9 @@ namespace ssa::domain {
 
     std::vector<SsaTimelineEntry> buildSsaTimeline(std::vector<SsaSituationObservation> situations,
                                                    std::vector<SsaEventObservation> events) {
-        auto entries = situationBands(std::move(situations));
+        auto entries = situationBands(std::move(situations), events);
+        takeRecordStarts(entries, events);
+        measureStays(entries);
         auto versions = eventVersions(std::move(events));
         entries.insert(entries.end(), std::make_move_iterator(versions.begin()),
                        std::make_move_iterator(versions.end()));

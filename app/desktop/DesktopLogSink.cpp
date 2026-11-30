@@ -1,3 +1,5 @@
+// Installs the message handler, appends each record to the rotating log file and forwards it to
+// the attached log model.
 #include "DesktopLogSink.h"
 
 #include "platform/RotatingLogWriter.h"

@@ -1,7 +1,9 @@
+// Implementation of UiSettingsViewModel: setting validation, details width layout and preferences.
 #include "presentation/UiSettingsViewModel.h"
 
 #include "domain/ColumnCatalog.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace ssa::presentation {
@@ -78,13 +80,55 @@ namespace ssa::presentation {
     }
 
     void UiSettingsViewModel::setDetailsPanelWidth(const int value) {
-        if (!applyDetailsPanelWidthValue(value)) {
+        const bool widthChanged = applyDetailsPanelWidthValue(value);
+        // While the details follow the window, a dragged or typed width becomes the new share.
+        const bool percentChanged =
+            detailsPanelWidthPercent_ > 0 &&
+            applyDetailsPanelWidthPercentValue(windowShareOf(detailsPanelWidth_));
+        if (!widthChanged && !percentChanged) {
             return;
         }
-        emit detailsPanelWidthChanged();
+        if (widthChanged) {
+            emit detailsPanelWidthChanged();
+        }
+        if (percentChanged) {
+            emit detailsPanelWidthPercentChanged();
+        }
         emitDetailsWidthLayoutChanged();
         schedulePreferencesSave();
         emit settingsChanged();
+    }
+
+    int UiSettingsViewModel::detailsPanelWidthPercent() const {
+        return detailsPanelWidthPercent_;
+    }
+
+    void UiSettingsViewModel::setDetailsPanelWidthPercent(const int value) {
+        if (!applyDetailsPanelWidthPercentValue(value)) {
+            return;
+        }
+        emit detailsPanelWidthPercentChanged();
+        emitDetailsWidthLayoutChanged();
+        schedulePreferencesSave();
+        emit settingsChanged();
+    }
+
+    bool UiSettingsViewModel::detailsWidthFollowsWindow() const {
+        return detailsPanelWidthPercent_ > 0;
+    }
+
+    void UiSettingsViewModel::setDetailsWidthFollowsWindow(const bool follow) {
+        if (follow != detailsWidthFollowsWindow()) {
+            setDetailsPanelWidthPercent(follow ? detailsWidthShare() : 0);
+        }
+    }
+
+    int UiSettingsViewModel::detailsMaximumWidthPercent() {
+        return ports::kMaxDetailsPanelWidthPercent;
+    }
+
+    int UiSettingsViewModel::detailsWidthShare() const {
+        return windowShareOf(detailsPreferredWidth());
     }
 
     int UiSettingsViewModel::detailsViewportWidth() const {
@@ -184,6 +228,7 @@ namespace ssa::presentation {
         const bool densityWasUpdated = applyDensityValue(density);
         detailsVisible_ = snapshot.detailsVisible;
         applyDetailsPanelWidthValue(snapshot.detailsPanelWidth);
+        applyDetailsPanelWidthPercentValue(snapshot.detailsPanelWidthPercent);
         emitDetailsWidthLayoutChanged();
         if (themeWasUpdated) {
             emit themeChanged();
@@ -194,6 +239,7 @@ namespace ssa::presentation {
         }
         emit detailsVisibleChanged();
         emit detailsPanelWidthChanged();
+        emit detailsPanelWidthPercentChanged();
         emit settingsChanged();
     }
 
@@ -202,13 +248,14 @@ namespace ssa::presentation {
         snapshot.density = density_.toStdString();
         snapshot.detailsVisible = detailsVisible_;
         snapshot.detailsPanelWidth = detailsPanelWidth_;
+        snapshot.detailsPanelWidthPercent = detailsPanelWidthPercent_;
         snapshot.detailsFieldOrder = detailsFieldOrder_.order();
         snapshot.advancedFilterHiddenCards = advancedFilterHiddenCards_;
     }
 
     details_layout::DetailsPanelGeometry UiSettingsViewModel::detailsLayoutGeometry() const {
-        return details_layout::computeDetailsPanelGeometry(detailsViewportWidth_,
-                                                           detailsPanelWidth_);
+        return details_layout::computeDetailsPanelGeometry(
+            detailsViewportWidth_, detailsPanelWidth_, detailsPanelWidthPercent_);
     }
 
     void UiSettingsViewModel::emitDetailsWidthLayoutChanged() {
@@ -238,6 +285,20 @@ namespace ssa::presentation {
         }
         detailsPanelWidth_ = bounded;
         return true;
+    }
+
+    bool UiSettingsViewModel::applyDetailsPanelWidthPercentValue(const int value) {
+        const int bounded = ports::clampDetailsPanelWidthPercent(value);
+        if (detailsPanelWidthPercent_ == bounded) {
+            return false;
+        }
+        detailsPanelWidthPercent_ = bounded;
+        return true;
+    }
+
+    // The rounded share of the window a width takes, at least 1 so it never turns the share off.
+    int UiSettingsViewModel::windowShareOf(const int width) const {
+        return std::max(1, (width * 100 + detailsViewportWidth_ / 2) / detailsViewportWidth_);
     }
 
     void UiSettingsViewModel::schedulePreferencesSave() {

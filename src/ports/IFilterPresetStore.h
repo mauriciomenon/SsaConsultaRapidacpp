@@ -1,3 +1,4 @@
+// Port for loading and saving a filter preset file; FilterPresetSnapshot carries its filters.
 #pragma once
 
 #include "ports/IUserPreferencesStore.h"

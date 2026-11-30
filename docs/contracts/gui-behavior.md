@@ -16,6 +16,8 @@
   reload the SQL page.
 - Header click sorts by that column and cycles ascending, descending, then no explicit sort.
 - Sorting by column `numero_ssa` applies status-last ordering before SSA ordering by design.
+  Owner 2026-11-24: status-last moves the closed statuses `SCA`, `SCC`, `SES` and `STE` to the
+  end, as the Python GUI does since 2026-10-23; before, only `STE` moved.
 - Header right-click exposes column filter focus, hide-current-column, and column selector actions.
 - The column selector is parented to `Overlay.overlay`, right-aligned to the
   actual menu item that opened it, and clamped on both axes. Position and size
@@ -145,6 +147,65 @@
   worker to finish.
 - Refresh success reloads the GUI only after the spreadsheet import commits.
   Stale or canceled operations cannot publish a terminal result.
+
+## SAM dentro do programa (P126, first slice 2026-11-29)
+
+- Only builds with Qt WebView (Windows MSVC, WebView2) show the SAM menu items
+  "Abrir SAM no programa" and "Abrir SSA selecionada no programa"; other builds
+  remove them and keep only the browser items, which are unchanged.
+- Both items load the page into one SAM window for the whole session: the SAM
+  home (`--sam-url`) or the same `SSAPublicView.aspx` URL the browser item opens.
+  The window does not follow the table selection (owner Q4 c).
+- The page stays on the SAM host (http or https). A page on another host or
+  scheme is stopped and named in the bar; "Abrir no navegador" hands the
+  current page (or the stopped one) to the browser, http and https only.
+- Closing the window minimizes it. A hidden window ends the WebView2 behind it
+  (Qt 6.12: the next call fails with ERROR_INVALID_STATE, measured), and the
+  SAM login with it.
+- First show: maximized on a monitor other than the main window's, or the right
+  half of the only monitor below a 40 px title bar allowance.
+
+### SAM em abas da janela principal (P126, 2026-11-29, substitui a janela acima)
+
+Owner 2026-11-29: tabs instead of new windows, inside the main window; Qt
+WebEngine instead of Qt WebView. The window rules above describe the first
+slice and no longer apply.
+
+- Only builds with Qt WebEngine (Windows MSVC or clang-cl, the `if(MSVC)` branch; today Qt
+  6.12.0, chosen with
+  `-QtDir`, because WebEngine is not yet published for 6.12.1) show the two
+  "no programa" SAM items. An MSVC build without WebEngine says so in a CMake
+  warning. QML reaches the SAM rules only through `SamPageViewModel`
+  (presentation) over `ISamSitePort` and `ISamSavedFilesPort`; the browser
+  hand-off is the `OpenWebPage` external command.
+- Each item opens a new SAM tab. Browser-style tabs (owner 2026-11-29: real
+  tabs, not buttons) appear above the search only while a SAM tab is open:
+  "Consulta" first and never closed, then one tab per SAM page with its title
+  and a close mark inside; the active SAM tab joins its page. With a SAM tab in
+  front the search, pager and table are hidden and the status line stays. Each
+  SAM page has one slim bar: back, forward, reload, the address (or what was
+  refused or saved) and "Abrir no navegador". The tabs do not follow the table
+  selection.
+- A link or form that opens a new window (`target=_blank`, `window.open`) opens
+  a new SAM tab, POST data included; `window.close()` closes its tab.
+- Only the SAM origin loads in a tab: the scheme, host and port of `--sam-url`
+  and no user name in the address (owner decision A); `about:blank` too. Any
+  other main-frame navigation, redirects included, is refused before it loads
+  and named in the bar; "Abrir no navegador" hands it (or the current page) to
+  the system browser, http or https with a host only, and a refusal shows in
+  the bar.
+- One web profile on disk (`storageName` "sam") keeps the SAM cookies; the app
+  stores no password and does not offer to save one. A second window of the
+  program cannot use the same profile and says so in the tab.
+- Downloads and attachments go to the downloads folder; printing (`window.print`)
+  saves a PDF there named after the page title and the time. Each saved file is
+  appended to `sam_saved_files.jsonl` in the configuration folder (time, kind,
+  SAM address, path): the list the SAM report automation reads later.
+- A certificate error is refused and named in the bar.
+- Review 2026-11-30 (Gemini): downloads are accepted only from the SAM origin (or a page saved
+  here); others are cancelled and named in the bar. A new window off the SAM opens no tab: the
+  page that asked names it for "Abrir no navegador". PDFs download instead of opening in a
+  viewer. A failure to write the saved files list shows a fixed text; the details go to the log.
 
 ## Importacao de derivadas
 

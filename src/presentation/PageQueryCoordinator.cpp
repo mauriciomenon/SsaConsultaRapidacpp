@@ -1,3 +1,4 @@
+// Implementation of PageQueryCoordinator: worker runs, latest-wins operations, page cache.
 #include "presentation/PageQueryCoordinator.h"
 
 #include "diagnostics/StartupTrace.h"

@@ -1,3 +1,5 @@
+// BrowsePageLifecycleCoordinator: applies each stage of a page query (started, canceling,
+// replaced, succeeded, canceled, failed) to the query state, table model and status bar.
 #pragma once
 
 #include "domain/SsaTypes.h"

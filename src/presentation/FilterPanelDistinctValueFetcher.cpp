@@ -1,3 +1,4 @@
+// Implementation of FilterPanelDistinctValueFetcher: worker run, request queue and cancellation.
 #include "presentation/FilterPanelDistinctValueFetcher.h"
 
 #include "ports/OperationError.h"

@@ -1,3 +1,6 @@
+// Implementation of SsaSpreadsheetMapper: header row detection, cell conversion per column and
+// the row checks that feed the import warnings.
+
 #include "infra/import/SsaSpreadsheetMapper.h"
 
 #include "domain/AsciiText.h"
@@ -468,6 +471,7 @@ namespace ssa::infra::importing {
             QCryptographicHash fingerprint(QCryptographicHash::Blake2b_160);
             addDigestField(fingerprint, sheetHeaderDigest);
             const SourceColumn noHeader;
+            domain::SsaSourceRow row{.numeroSsa = number};
             const auto width = (std::max)(columns.size(), cells.size());
             for (std::size_t index = 0; index < width; ++index) {
                 const auto& column = index < columns.size() ? columns[index] : noHeader;
@@ -478,18 +482,24 @@ namespace ssa::infra::importing {
                 }
                 addDigestField(fingerprint, std::to_string(index));
                 addDigestField(fingerprint, value);
-                values.add(
-                    {.numeroSsa = number,
-                     .columnKey = index < columnKeys.size() ? columnKeys[index] : std::string{},
-                     .sourceHeader = column.header,
-                     .headerContext = column.context,
-                     .headerOccurrence =
-                         labeled ? column.occurrence : static_cast<long long>(index) + 1,
-                     .value = value},
-                    at);
+                const auto& columnKey =
+                    index < columnKeys.size() ? columnKeys[index] : noHeader.header;
+                if (columnKey == "situacao") {
+                    row.situacao = value;
+                } else if (columnKey == "tempo_total_desde") {
+                    row.tempoTotalDesde = value;
+                }
+                values.add({.numeroSsa = number,
+                            .columnKey = columnKey,
+                            .sourceHeader = column.header,
+                            .headerContext = column.context,
+                            .headerOccurrence =
+                                labeled ? column.occurrence : static_cast<long long>(index) + 1,
+                            .value = value},
+                           at);
             }
-            values.addRow(at, {.numeroSsa = number,
-                               .fingerprint = fingerprint.result().toHex().toStdString()});
+            row.fingerprint = fingerprint.result().toHex().toStdString();
+            values.addRow(at, std::move(row));
         }
 
         // The cell as it arrived: the raw scalar spelling when the reader kept it.

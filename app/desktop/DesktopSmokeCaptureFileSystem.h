@@ -1,3 +1,4 @@
+// Path helpers of the smoke capture: the absolute screenshot path and its directory.
 #pragma once
 
 #include <QString>

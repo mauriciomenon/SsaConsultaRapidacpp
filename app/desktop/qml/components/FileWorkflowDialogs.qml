@@ -1,7 +1,10 @@
+// File and confirmation dialogs of the main window: load another database, export CSV, export
+// and import filters, import XLSX and derivadas spreadsheets.
 pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Dialogs
+import SsaConsultaRapida
 
 Item {
     id: root
@@ -10,11 +13,11 @@ Item {
     property var pendingDerivadasFiles: []
 
     function openExportResults() {
-        exportDialog.open();
+        Theme.openExportDialog(exportDialog, "ssas", "csv");
     }
 
     function openExportFilters() {
-        exportFiltersDialog.open();
+        Theme.openExportDialog(exportFiltersDialog, "filtros", "json");
     }
 
     function openImportFilters() {

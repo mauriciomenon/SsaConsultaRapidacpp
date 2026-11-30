@@ -1,3 +1,6 @@
+// Implementation of LegacySpreadsheetConverter: locating soffice, running the conversion and
+// publishing the converted workbook.
+
 #include "infra/import/LegacySpreadsheetConverter.h"
 
 #include "infra/import/CancelableFileCopy.h"

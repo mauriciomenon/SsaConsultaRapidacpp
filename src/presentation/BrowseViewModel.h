@@ -1,3 +1,6 @@
+// BrowseViewModel: root view model of one search view (the live one or a frozen tab). Gives QML
+// the search, filters, details, status and table model, plus paging, sort, row selection and
+// filter undo.
 #pragma once
 
 #include "domain/SsaTypes.h"

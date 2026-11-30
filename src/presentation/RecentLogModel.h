@@ -1,3 +1,5 @@
+// RecentLogModel: bounded list model of the most recent log entries (timestamp, severity, source,
+// message, detail) for QML, with the text of one entry or of all of them for copying.
 #pragma once
 
 #include <QAbstractListModel>

@@ -1,3 +1,5 @@
+// SQL text helpers of the query layer: validated quoting of column and table identifiers,
+// uppercase copy, the status-last sort expression and the AND separator.
 #pragma once
 
 #include <iosfwd>

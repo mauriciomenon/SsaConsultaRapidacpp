@@ -1,3 +1,4 @@
+// Implementation of SearchViewModel: typed-text delay, term labels and term removal.
 #include "presentation/SearchViewModel.h"
 
 #include "domain/TextFilterToken.h"

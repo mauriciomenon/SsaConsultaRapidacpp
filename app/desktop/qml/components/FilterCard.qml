@@ -1,3 +1,4 @@
+// Framed container with padding, base of the filter cards.
 pragma ComponentBehavior: Bound
 
 import QtQuick

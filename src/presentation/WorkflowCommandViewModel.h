@@ -1,3 +1,6 @@
+// WorkflowCommandViewModel: data workflows for QML (file and derivation imports, rescan, SAM
+// refresh, orphan cleanup, database compaction). Gives QML the progress session, the result
+// report and the SAM refresh and import execution settings.
 #pragma once
 
 #include "application/SsaWorkflowService.h"

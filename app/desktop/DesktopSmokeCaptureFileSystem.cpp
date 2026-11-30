@@ -1,3 +1,4 @@
+// Resolves the screenshot path and creates its parent directory.
 #include "DesktopSmokeCaptureFileSystem.h"
 
 #include <QDir>

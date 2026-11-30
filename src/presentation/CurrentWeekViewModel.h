@@ -1,3 +1,5 @@
+// CurrentWeekViewModel: current ISO week and live date/time label for the status bar, refreshed
+// by a timer.
 #pragma once
 
 #include <QDateTime>

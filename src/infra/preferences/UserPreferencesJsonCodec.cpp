@@ -1,3 +1,6 @@
+// Implementation of UserPreferencesJsonCodec: reading and checking each key, the schema
+// migrations and the document written back.
+
 #include "infra/preferences/UserPreferencesJsonCodec.h"
 
 #include "domain/ColumnCatalog.h"
@@ -542,6 +545,8 @@ namespace ssa::infra::preferences {
             root.insert("details_visible", snapshot.detailsVisible);
             root.insert("details_panel_width",
                         ports::clampDetailsPanelWidth(snapshot.detailsPanelWidth));
+            root.insert("details_panel_width_percent",
+                        ports::clampDetailsPanelWidthPercent(snapshot.detailsPanelWidthPercent));
             root.insert(
                 "advanced_filter_hidden_cards",
                 visibleColumnsToJson(domain::ColumnCatalog::normalizedHiddenAdvancedFilterCards(
@@ -581,6 +586,8 @@ namespace ssa::infra::preferences {
         snapshot.detailsVisible = root.value("details_visible").toBool(snapshot.detailsVisible);
         snapshot.detailsPanelWidth = ports::clampDetailsPanelWidth(
             root.value("details_panel_width").toInt(snapshot.detailsPanelWidth));
+        snapshot.detailsPanelWidthPercent = ports::clampDetailsPanelWidthPercent(
+            root.value("details_panel_width_percent").toInt(snapshot.detailsPanelWidthPercent));
         populateSortPreferences(root, snapshot);
         snapshot.filters = FilterPreferencesJsonCodec{}.filtersFromObject(root, snapshot.filters);
         snapshot.visibleColumns = readVisibleColumns(
@@ -605,6 +612,16 @@ namespace ssa::infra::preferences {
         migrateSchema11DerivationWidth(snapshot);
         migrateSchema12VisibleColumns(snapshot);
         snapshot.schemaVersion = ports::kCurrentUserPreferencesSchemaVersion;
+        // P114 (owner 2026-11-25): a value of another type than the one written for the defaults
+        // fell back to the default above; name it instead of hiding it. Null in the defaults
+        // means the key takes more than one shape and is not checked.
+        const auto written = documentFromSnapshot(ports::UserPreferencesSnapshot{}).object();
+        for (auto value = root.begin(); value != root.end(); ++value) {
+            const auto expected = written.value(value.key());
+            if (!expected.isUndefined() && !expected.isNull() && expected.type() != value->type()) {
+                snapshot.ignoredKeys.push_back(value.key().toStdString());
+            }
+        }
         return snapshot;
     }
 

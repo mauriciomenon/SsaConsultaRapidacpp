@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Tests of the POSIX Qt detection in configure-dev.sh: WSL guard, Qt prefix choice, cache refresh.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -229,5 +230,19 @@ else
 fi
 cmp -s "${cache_snapshot}" "${fixture_repo}/build/dev/CMakeCache.txt" || \
   fail "all check modes must leave CMakeCache.txt unchanged"
+
+# Owner decision 2026-11-24: Qt 6.12 from 6.12.1 on is preferred over any 6.11 (6.12.0 is not).
+create_qt_prefix 6.11.3 macos
+create_qt_prefix 6.12.1 macos
+selected="$(
+  HOME="${fixture_root}" \
+    QT_INSTALL_ROOT="${fixture_root}/Qt" \
+    QT_DIR='' \
+    Qt6_DIR='' \
+    CMAKE_PREFIX_PATH='' \
+    "${fixture_configure}" --print-qt-prefix
+)"
+[[ "${selected}" == "${fixture_root}/Qt/6.12.1/macos" ]] || \
+  fail "expected the preferred Qt 6.12.1 over the 6.11 fallback, got ${selected}"
 
 printf 'PASS: POSIX Qt family detection\n'

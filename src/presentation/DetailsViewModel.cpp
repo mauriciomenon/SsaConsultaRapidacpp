@@ -1,3 +1,4 @@
+// Implementation of DetailsViewModel: record display, relation list and async relation queries.
 #include "presentation/DetailsViewModel.h"
 
 #include "domain/ColumnCatalog.h"

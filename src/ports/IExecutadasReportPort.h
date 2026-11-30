@@ -1,3 +1,4 @@
+// Port for the grouped rows of the "SSA Executadas" report of a request, optionally by division.
 #pragma once
 
 #include "domain/SsaTypes.h"

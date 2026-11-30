@@ -1,3 +1,6 @@
+// Implementation of SqliteSsaImportWriter: schema creation and upgrade, the row inserts and
+// updates with their counts, the consolidation journal and the write session transaction.
+
 #include "infra/sqlite/SqliteSsaImportWriter.h"
 
 #include "domain/AsciiText.h"
@@ -868,6 +871,7 @@ namespace ssa::infra::sqlite {
                 bootstrapSchema(db, this->tableName, columns, busy.cancellationObserved());
                 importGeneration =
                     SqliteImportRegistry::prepare(db, replaceAll, busy.cancellationObserved());
+                migrateSsaSourceValues(db, busy.cancellationObserved());
                 if (replaceAll || normalizedExistingRows) {
                     if (replaceAll) {
                         dropLegacyDirtyCanonicalIndexes(db, this->tableName,

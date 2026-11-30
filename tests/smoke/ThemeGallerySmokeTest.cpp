@@ -1,3 +1,4 @@
+// QtTest smoke tests of the theme gallery: shared controls fit and new themes render at two widths.
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>

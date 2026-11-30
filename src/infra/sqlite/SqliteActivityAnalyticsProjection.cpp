@@ -1,3 +1,6 @@
+// Implementation of SqliteActivityAnalyticsProjection: sidecar schema, the SQL that writes the
+// snapshot and points of a week, and the source fingerprint.
+
 #include "infra/sqlite/SqliteActivityAnalyticsProjection.h"
 
 #include "domain/ActivityAnalyticsTypes.h"

@@ -1,3 +1,5 @@
+// Log history window: list of the recent events, the full text of the selected one and the
+// copy buttons.
 pragma ComponentBehavior: Bound
 
 import QtQuick

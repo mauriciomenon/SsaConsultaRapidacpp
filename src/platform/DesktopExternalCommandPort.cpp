@@ -1,3 +1,5 @@
+// Implementation of DesktopExternalCommandPort: the dispatch by command kind.
+
 #include "platform/DesktopExternalCommandPort.h"
 
 #include <QCoreApplication>
@@ -26,6 +28,8 @@ namespace ssa::platform {
              &DesktopExternalCommandPort::handleOpenSamHome},
             {ports::ExternalCommandKind::OpenSsa, &DesktopExternalCommandPort::handleOpenSsa},
             {ports::ExternalCommandKind::OpenPath, &DesktopExternalCommandPort::handleOpenPath},
+            {ports::ExternalCommandKind::OpenWebPage,
+             &DesktopExternalCommandPort::handleOpenWebPage},
         };
         if (const auto it = kHandlers.find(command.kind); it != kHandlers.end()) {
             return (this->*(it->second))(command);
@@ -59,6 +63,15 @@ namespace ssa::platform {
             return {ports::ExternalCommandStatus::Rejected, "path is required"};
         }
         return localOpen_.openPath(it->second);
+    }
+
+    ports::ExternalCommandResult
+    DesktopExternalCommandPort::handleOpenWebPage(const ports::ExternalCommand& command) {
+        const auto it = command.parameters.find("url");
+        if (it == command.parameters.end() || it->second.empty()) {
+            return {ports::ExternalCommandStatus::Rejected, "url is required"};
+        }
+        return SamCommandHandler::openWebPage(it->second);
     }
 
 } // namespace ssa::platform

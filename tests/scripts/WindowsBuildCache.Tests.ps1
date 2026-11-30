@@ -1,3 +1,4 @@
+# Pester tests of the Windows build cache: reconfigure or reuse, build locks, MSVC and LLVM caches.
 $ErrorActionPreference = "Stop"
 
 Describe "Windows build cache ownership" {
@@ -47,6 +48,7 @@ if ($PrintQtSelection) {
     return
 }
 Set-Content -LiteralPath $env:SSA_TEST_CONFIGURE_MARKER -Value "$Preset|$($CmakeExtraArgs -join ',')|$QtSubdir"
+if ($env:SSA_TEST_CONFIGURE_QTDIR_MARKER) { Set-Content -LiteralPath $env:SSA_TEST_CONFIGURE_QTDIR_MARKER -Value $QtDir }
 Set-Content -LiteralPath $env:SSA_TEST_CONFIGURE_BINARY_MARKER -Value $BinaryDir
 if (-not $env:SSA_TEST_SKIP_CONFIGURE_CACHE) {
     New-Item -ItemType Directory -Path $BinaryDir -Force | Out-Null
@@ -193,6 +195,33 @@ exit /b 0
         & $script:lazyBuildScript -ProjectRoot $script:repoRoot
 
         (Test-Path -LiteralPath $script:configureMarker -PathType Leaf) | Should -Be $Configured
+    }
+
+    It "keeps the cached Qt when the toolchain is given without -QtDir" {
+        # Owner decision 2026-11-29: an explicit Qt 6.12.0 (Qt WebEngine, the SAM tabs) must survive
+        # a later "-Toolchain msvc" build instead of discovering 6.12.1 again.
+        $qtPrefix = Join-Path (Get-PSDrive -Name TestDrive).Root "Qt/6.12.0/msvc2022_64"
+        New-Item -ItemType Directory -Path (Join-Path $qtPrefix "lib/cmake/Qt6") -Force | Out-Null
+        $windowsBuildDir = $script:buildDir.Replace('\', '/')
+        New-Item -ItemType Directory -Path (Join-Path $script:buildDir "CMakeFiles") -Force | Out-Null
+        New-Item -ItemType File -Path (Join-Path $script:buildDir "build.ninja"), (Join-Path $script:buildDir "CMakeFiles/rules.ninja") -Force | Out-Null
+        @(
+            "CMAKE_CACHEFILE_DIR:INTERNAL=$windowsBuildDir"
+            "CMAKE_GENERATOR:INTERNAL=Ninja"
+            "CMAKE_MAKE_PROGRAM:FILEPATH=C:/Qt/Tools/Ninja/ninja.exe"
+            "CMAKE_CXX_COMPILER:FILEPATH=$($script:fakeBin.Replace('\', '/'))/cl.exe"
+            "Qt6_DIR:UNINITIALIZED=$($qtPrefix.Replace('\', '/'))/lib/cmake/Qt6"
+            "VCPKG_TARGET_TRIPLET:STRING=x64-windows"
+        ) | Set-Content -LiteralPath (Join-Path $script:buildDir "CMakeCache.txt") -Encoding ASCII
+        $qtDirMarker = Join-Path (Get-PSDrive -Name TestDrive).Root "configure-qtdir.txt"
+        $env:SSA_TEST_CONFIGURE_QTDIR_MARKER = $qtDirMarker
+        try {
+            & $script:lazyBuildScript -ProjectRoot $script:repoRoot -Toolchain msvc
+        } finally {
+            Remove-Item Env:SSA_TEST_CONFIGURE_QTDIR_MARKER
+        }
+
+        (Get-Content -LiteralPath $qtDirMarker).Replace('\', '/') | Should -Be $qtPrefix.Replace('\', '/')
     }
 
     It "reuses the lock a package holds and leaves it held for the package" {

@@ -1,3 +1,4 @@
+// Implementation of BrowseQueryState: paging, sort, preferences mapping and request building.
 #include "presentation/BrowseQueryState.h"
 
 #include "domain/ColumnCatalog.h"

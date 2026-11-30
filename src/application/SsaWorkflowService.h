@@ -1,3 +1,5 @@
+// Application service for the long workflows: import, rescan, export, database maintenance,
+// derivations and SAM refresh. Delegates to the workflow ports; a missing port is NotImplemented.
 #pragma once
 
 #include "ports/IWorkflowPorts.h"

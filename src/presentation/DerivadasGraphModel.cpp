@@ -1,3 +1,4 @@
+// Implementation of DerivadasGraphModel: graph building, node layout, edge routing and SVG output.
 #include "presentation/DerivadasGraphModel.h"
 
 #include <algorithm>

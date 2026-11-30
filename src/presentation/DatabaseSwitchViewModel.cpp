@@ -1,3 +1,4 @@
+// Implementation of DatabaseSwitchViewModel: async database validation and application launch.
 #include "presentation/DatabaseSwitchViewModel.h"
 
 #include "presentation/AsyncOperationErrorLog.h"

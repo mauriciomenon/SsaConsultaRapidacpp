@@ -1,3 +1,5 @@
+// ExportViewModel: exports the filtered list to a file through SsaWorkflowService, off the GUI
+// thread and cancelable, and gives QML the running state and the last result.
 #pragma once
 
 #include "application/SsaWorkflowService.h"

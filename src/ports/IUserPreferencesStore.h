@@ -1,3 +1,5 @@
+// Port for loading and saving user preferences, with the snapshot structs it carries (filters,
+// saved filters, SAM refresh, import execution). Schema: docs/contracts/preferences-schema.md.
 #pragma once
 
 #include "domain/SsaTypes.h"
@@ -89,8 +91,13 @@ namespace ssa::ports {
         int schemaVersion{kCurrentUserPreferencesSchemaVersion};
         int pageSize{domain::kDefaultPageSize};
         int detailsPanelWidth{ports::kDefaultDetailsPanelWidth};
+        // Share of the window for the details panel; 0 keeps detailsPanelWidth (optional key).
+        int detailsPanelWidthPercent{0};
         bool detailsVisible{true};
         bool sortAscending{false};
+        // P114 (owner 2026-11-25): keys of the loaded file whose value had another type than the
+        // one this version writes; their default was used. Never saved.
+        std::vector<std::string> ignoredKeys;
     };
 
     // An unreadable preferences file moved out of the way (P114, owner decision 2026-11-10).

@@ -1,3 +1,4 @@
+// Implementation of the column value priority order: priority rank, numeric and text comparison.
 #include "domain/ColumnValuePriorityPolicy.h"
 
 #include "domain/AsciiText.h"

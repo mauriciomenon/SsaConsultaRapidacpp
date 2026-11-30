@@ -1,3 +1,6 @@
+// LocalOpenCommandHandler: opens a local path or one of the configured folders and files with
+// the desktop default application, after OpenPathPolicy accepts the path.
+
 #pragma once
 
 #include "platform/OpenPathPolicy.h"

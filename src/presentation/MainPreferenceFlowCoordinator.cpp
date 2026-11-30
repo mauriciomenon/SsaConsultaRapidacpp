@@ -1,3 +1,4 @@
+// Implementation of MainPreferenceFlowCoordinator: preferences snapshot, saved filters, presets.
 #include "presentation/MainPreferenceFlowCoordinator.h"
 
 #include "presentation/FilterPreferencesNormalizer.h"

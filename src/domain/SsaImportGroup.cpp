@@ -1,3 +1,4 @@
+// Implementation of SsaImportGroup: row ranking, per-field folding and interned column keys.
 #include "domain/SsaImportGroup.h"
 
 #include "domain/WhitespaceTrim.h"

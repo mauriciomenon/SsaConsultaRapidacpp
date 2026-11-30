@@ -1,3 +1,5 @@
+// FilterPanelDistinctValuesController: requests the value options of filter columns and of the
+// quick sector, and matches each answer to the request that asked for it.
 #pragma once
 
 #include "ports/ISsaBrowsePort.h"

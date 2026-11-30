@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Tests of smoke-macos-core.sh and the macOS build scripts with fake cmake, ctest and app.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

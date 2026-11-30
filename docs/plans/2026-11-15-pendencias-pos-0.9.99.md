@@ -130,3 +130,22 @@ sem marca = como esta na fonte, nao reconferido.
   75 observacoes do CodeQL local.
 - Nao lidos nesta lista: `~\gitlab\ssa_consulta_rapida_pyqt6\.clawness\pendencias.md` (Python)
   e o handoff do clone antigo `~\git\SSA_Consulta_Rapida_Cpp`.
+
+## 7. Rodada 2026-11-20 a 2026-11-23 (0.9.102, 0.9.103 e branch `dev`)
+
+Feito: nomes dos detalhes sem corte e ordem nova (0.9.102); botao direito nos detalhes e feedback
+de copia (0.9.102); "database is locked" ao abrir e "Carregar outro banco" na pasta do banco
+(0.9.103); exportacao PNG/SVG 2x com fundo claro ou escuro, montagem unica da janela nos testes
+QML (`dev`).
+
+Pendente:
+- Hora exata de entrada na situacao nas transicoes (`tempo_total_desde` quando plausivel):
+  `docs/audits/2026-11-23-hora-exata-de-entrada-na-situacao.md`; aguarda OK do dono.
+- Banco de 1,9 GB: reduzir (meta do dono <= 400 MB); comecar medindo tabela e indice (`dbstat`)
+  numa copia.
+- Nomes completos de rotulos curtos nos detalhes ("Prior. Emissao", "Prior. Planej.", "Resp.
+  Programacao", "Descricao Local", "Cadastro", "Servico"): o catalogo nao tem; nomes do dono.
+- Sobreposicao de etiquetas no grafico da analise (espera captura do dono) e suspeita P49
+  (processo vivo sem janela), herdadas da 0.9.101.
+- GitLab perde a autenticacao: PAT proposto, decisao do dono.
+- Revisao final do Codex sobre o diff de `dev`; pastas vazias `ns*.tmp` em %TEMP%.

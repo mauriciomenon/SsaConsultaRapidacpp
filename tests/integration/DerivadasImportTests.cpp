@@ -1,3 +1,4 @@
+// Catch2 tests of the derivadas import: TXT, TSV and XLSX sources, Python rules, edge sync.
 #include "DerivadasImportTestAccess.h"
 #include "infra/import/DerivadasSourceReader.h"
 #include "infra/import/LegacySpreadsheetConverter.h"

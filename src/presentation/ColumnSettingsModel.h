@@ -1,3 +1,5 @@
+// ColumnSettingsModel: list model of the table column settings. Visibility, width and order of
+// each column, with a text filter over the list.
 #pragma once
 
 #include "ports/IUserPreferencesStore.h"

@@ -1,3 +1,5 @@
+// Free functions of the filter panel: the active-filter summary (text and entries), the status
+// filter terms used by the status shortcuts, and small filter-expression helpers.
 #pragma once
 
 #include "domain/ColumnCatalog.h"

@@ -1,3 +1,4 @@
+// Implementation of FilterPanelState: setters, column filters and preferences mapping.
 #include "presentation/FilterPanelState.h"
 
 #include "domain/ColumnCatalog.h"

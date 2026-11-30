@@ -1,3 +1,4 @@
+// Implementation of SsaColumnDisplayCatalog: labels and defaults resolved from the column catalogs.
 #include "presentation/SsaColumnDisplayCatalog.h"
 
 #include "application/SsaColumnLabelCatalog.h"

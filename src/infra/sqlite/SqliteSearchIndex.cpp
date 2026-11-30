@@ -1,3 +1,6 @@
+// Implementation of SqliteSearchIndex: the currency check of the sidecar, the rebuild into a
+// temporary file and its publication, and the worker loop.
+
 #include "infra/sqlite/SqliteSearchIndex.h"
 
 #include "domain/ColumnCatalog.h"

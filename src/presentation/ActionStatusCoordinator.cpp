@@ -1,3 +1,4 @@
+// Implementation of ActionStatusCoordinator: status bar text for each action state and result.
 #include "presentation/ActionStatusCoordinator.h"
 
 namespace ssa::presentation {

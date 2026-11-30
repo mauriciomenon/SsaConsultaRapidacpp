@@ -1,3 +1,4 @@
+// Label style of a filter field.
 pragma ComponentBehavior: Bound
 
 import QtQuick.Controls

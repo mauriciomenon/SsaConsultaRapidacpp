@@ -1,3 +1,5 @@
+// MainSelectionFlowCoordinator: QML entry point that opens the selected SSA, or a given SSA
+// number, through CommandViewModel.
 #pragma once
 
 #include <QObject>

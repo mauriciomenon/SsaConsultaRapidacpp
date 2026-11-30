@@ -1,3 +1,5 @@
+// Implementation of the import row validation and of the per-SSA fold of an import run.
+
 #include "infra/import/SsaImportConflictResolver.h"
 
 #include "domain/SsaImportPolicy.h"

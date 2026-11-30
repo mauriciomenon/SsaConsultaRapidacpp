@@ -1,3 +1,6 @@
+// Top bar of a search: general search field with undo, clear and apply, current week and SSA
+// count, new tab, import, preferences and theme buttons, the filter summary, the saved filters
+// and the pager row.
 pragma ComponentBehavior: Bound
 
 import QtQuick

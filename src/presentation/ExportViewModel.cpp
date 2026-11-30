@@ -1,3 +1,4 @@
+// Implementation of ExportViewModel: async, cancelable export of the filtered list.
 #include "presentation/ExportViewModel.h"
 
 #include "presentation/AsyncOperationErrorLog.h"

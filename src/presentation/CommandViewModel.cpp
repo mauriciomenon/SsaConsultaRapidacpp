@@ -1,3 +1,4 @@
+// Implementation of CommandViewModel: deferred command execution and result publishing.
 #include "presentation/CommandViewModel.h"
 
 #include "presentation/AsyncOperationErrorLog.h"
@@ -87,6 +88,13 @@ namespace ssa::presentation {
 
     void CommandViewModel::openInstallationGuide() {
         executeCommand({ports::ExternalCommandKind::OpenInstallationGuide});
+    }
+
+    void CommandViewModel::openWebPage(const QUrl& url) {
+        ports::ExternalCommand command;
+        command.kind = ports::ExternalCommandKind::OpenWebPage;
+        command.parameters.emplace("url", url.toString(QUrl::FullyEncoded).toStdString());
+        executeCommand(command);
     }
 
     void CommandViewModel::applyResult(const ports::ExternalCommandResult& result) try {

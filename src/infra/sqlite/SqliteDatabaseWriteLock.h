@@ -1,3 +1,6 @@
+// SqliteDatabaseWriteLock: cross-process lock file in the temp folder, keyed by the database
+// path, that a writer tries to take (without waiting) before it changes the database.
+
 #pragma once
 
 #include "qt/FilesystemPath.h"

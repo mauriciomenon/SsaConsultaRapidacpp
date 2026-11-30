@@ -14,7 +14,8 @@ permissions:
   contents: read
 
 env:
-  QT_VERSION: "6.11.0"
+  # Same Qt as ci.yml (owner decision 2026-11-24: 6.12.1 preferred, 6.11 fallback).
+  QT_VERSION: "6.12.1"
 
 jobs:
   resolve:

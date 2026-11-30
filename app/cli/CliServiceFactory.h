@@ -1,3 +1,4 @@
+// Composition root of the CLI: builds the controller with the services each command needs.
 #pragma once
 
 #include "SsaCliController.h"

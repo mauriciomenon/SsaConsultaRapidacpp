@@ -1,7 +1,10 @@
+// Catch2 tests of startup and platform rules: project root, install guide, relaunch, SAM URL.
 #include "platform/AppPaths.h"
 #include "platform/DesktopApplicationLauncher.h"
 #include "platform/DesktopExternalCommandPort.h"
 #include "platform/OpenPathPolicy.h"
+#include "platform/SamCommandHandler.h"
+#include "platform/SamSite.h"
 #include "platform/SamUrlBuilder.h"
 #include "platform/StartupOptions.h"
 #include "ports/IExternalCommandPort.h"
@@ -243,6 +246,67 @@ TEST_CASE("SAM URL builder keeps a public view page written in another letter ca
 
     REQUIRE(url.toString() ==
             "https://osprd.itaipu/SAM_SMA/ssapublicview.aspx?SerialNumber=202600001&language=pt");
+}
+
+TEST_CASE("P126 SAM site gives the SAM pages and keeps the SAM tabs on the SAM origin") {
+    const ssa::platform::SamSite site{QUrl{"https://osprd.itaipu/SAM_SMA/"}};
+
+    CHECK(site.homeUrl() == "https://osprd.itaipu/SAM_SMA/");
+    CHECK(site.ssaUrl("202600001") ==
+          "https://osprd.itaipu/SAM_SMA/SSAPublicView.aspx?SerialNumber=202600001&language=pt");
+    // The same number rule as "Abrir SSA selecionada" in the browser (domain::isValidSsaNumber).
+    CHECK_FALSE(site.ssaUrl("").has_value());
+    CHECK_FALSE(site.ssaUrl(" 202600001").has_value());
+    CHECK_FALSE(site.ssaUrl("12a").has_value());
+
+    // The SAM login posts to Login.aspx on the SAM host itself (measured 2026-11-29).
+    CHECK(site.isSamPage("https://OSPRD.itaipu/SAM/Login.aspx"));
+    CHECK(site.isSamPage("https://osprd.itaipu:443/SAM/NoPermission.aspx"));
+    CHECK(site.isSamPage("about:blank"));
+    CHECK_FALSE(site.isSamPage(""));
+    // Owner 2026-11-29 (decision A): only the SAM origin, https and the same port.
+    CHECK_FALSE(site.isSamPage("http://osprd.itaipu/SAM_SMA/"));
+    CHECK_FALSE(site.isSamPage("https://osprd.itaipu:8443/SAM_SMA/"));
+    CHECK_FALSE(site.isSamPage("https://example.com/"));
+    CHECK_FALSE(site.isSamPage("https://osprd.itaipu.example.com/SAM_SMA/"));
+    CHECK_FALSE(site.isSamPage("https://osprd.itaipu@example.com/"));
+    CHECK_FALSE(site.isSamPage("https://someone@osprd.itaipu/SAM_SMA/"));
+    CHECK_FALSE(site.isSamPage("about:srcdoc"));
+    CHECK_FALSE(site.isSamPage("javascript:alert(1)"));
+    CHECK_FALSE(site.isSamPage("data:text/html,<b>x</b>"));
+    CHECK_FALSE(site.isSamPage("file:///C:/Windows/"));
+
+    // A SAM address without a host never matches a page without one.
+    const ssa::platform::SamSite noHost{QUrl{"https:"}};
+    CHECK_FALSE(noHost.isSamPage("http:///x"));
+
+    // An http --sam-url loads no SAM page in a tab: only https (decision A).
+    const ssa::platform::SamSite plainHttp{QUrl{"http://osprd.itaipu/SAM_SMA/"}};
+    CHECK_FALSE(plainHttp.isSamPage("http://osprd.itaipu/SAM_SMA/"));
+}
+
+TEST_CASE("P126 a SAM address with a user name or without a host is refused at startup") {
+    for (const char* url : {"https://someone@osprd.itaipu/SAM_SMA/", "https:"}) {
+        QCommandLineParser parser;
+        addStartupOptions(parser);
+        REQUIRE(parser.parse({"ssa_test", "--sam-url", url}));
+        CHECK_THROWS_AS(ssa::platform::StartupOptions::fromParser(parser), std::invalid_argument);
+    }
+}
+
+TEST_CASE("P126 a SAM tab page reaches the browser only as http or https with a host") {
+    // All refused before the desktop handler, so no program starts in the test.
+    using ssa::platform::SamCommandHandler;
+    using ssa::ports::ExternalCommandStatus;
+    CHECK(SamCommandHandler::openWebPage("file:///C:/Windows/").status ==
+          ExternalCommandStatus::Rejected);
+    CHECK(SamCommandHandler::openWebPage("ms-settings:display").status ==
+          ExternalCommandStatus::Rejected);
+    CHECK(SamCommandHandler::openWebPage("javascript:alert(1)").status ==
+          ExternalCommandStatus::Rejected);
+    CHECK(SamCommandHandler::openWebPage("https://").status == ExternalCommandStatus::Rejected);
+    CHECK(SamCommandHandler::openWebPage("https://someone@example.com/").status ==
+          ExternalCommandStatus::Rejected);
 }
 
 TEST_CASE("open path policy rejects paths outside allowed roots") {

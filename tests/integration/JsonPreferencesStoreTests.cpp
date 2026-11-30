@@ -1,5 +1,7 @@
+// Catch2 tests of the JSON preference and filter preset stores: schema, limits, safe writes.
 #include "domain/ColumnCatalog.h"
 #include "infra/preferences/JsonFilterPresetStore.h"
+#include "infra/preferences/JsonLinesSamSavedFilesStore.h"
 #include "infra/preferences/JsonPersistenceSupport.h"
 #include "infra/preferences/JsonUserPreferencesStore.h"
 #include "qt/FilesystemPath.h"
@@ -71,6 +73,33 @@ namespace {
     }
 
 } // namespace
+
+TEST_CASE("P126 SAM saved files history appends one JSON line per file and keeps the old ones") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto file = ssa::qt::toFileSystemPath(directory.filePath("sam_saved_files.jsonl"));
+    ssa::infra::preferences::JsonLinesSamSavedFilesStore store{file};
+
+    store.append({"2026-11-29T22:00:00", "download", "https://sam.example/a.pdf", "C:\\D\\a.pdf"});
+    store.append({"2026-11-29T22:01:00", "pdf", "https://sam.example/p", "C:\\D\\p.pdf"});
+
+    QFile saved{ssa::qt::toQString(file)};
+    REQUIRE(saved.open(QIODevice::ReadOnly));
+    const auto lines = saved.readAll().split('\n');
+    REQUIRE(lines.size() == 3); // two records and the empty text after the last newline
+    CHECK(lines[2].isEmpty());
+    const auto first = QJsonDocument::fromJson(lines[0]).object();
+    CHECK(first.value("saved_at").toString() == "2026-11-29T22:00:00");
+    CHECK(first.value("kind").toString() == "download");
+    CHECK(first.value("source_url").toString() == "https://sam.example/a.pdf");
+    CHECK(first.value("file_path").toString() == "C:\\D\\a.pdf");
+    CHECK(QJsonDocument::fromJson(lines[1]).object().value("kind").toString() == "pdf");
+
+    // A folder that does not exist is an error, never a silently lost record.
+    ssa::infra::preferences::JsonLinesSamSavedFilesStore missing{file.parent_path() / "no" /
+                                                                 "x.jsonl"};
+    CHECK_THROWS_AS(missing.append({"t", "pdf", "u", "p"}), std::runtime_error);
+}
 
 TEST_CASE("json preferences store saves user preference snapshot") {
     QTemporaryDir directory;
@@ -229,6 +258,44 @@ TEST_CASE("schema 12 preferences migrate to disabled SAM refresh defaults") {
             ssa::ports::ImportExecutionPreferencesSnapshot::kDefaultRowsPerChunk);
     REQUIRE(loaded.importExecution.sqliteBusyWaitMs ==
             ssa::ports::ImportExecutionPreferencesSnapshot::kDefaultSqliteBusyWaitMs);
+}
+
+// P114 (owner 2026-11-25): a value of the wrong type became the default in silence.
+TEST_CASE("json preferences name the keys whose value had the wrong type") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    writeObject(path, QJsonObject{{"schema_version", 14}, {"page_size", "abc"}, {"theme", 5}});
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+
+    const auto loaded = store.load();
+
+    REQUIRE(loaded.pageSize == ssa::domain::kDefaultPageSize);
+    REQUIRE(loaded.theme == "ssa-dark");
+    REQUIRE(loaded.ignoredKeys == std::vector<std::string>{"page_size", "theme"});
+    REQUIRE(ssa::infra::preferences::JsonUserPreferencesStore(path).load().ignoredKeys.size() == 2);
+}
+
+// P114 (owner 2026-11-25): two windows saving the same file used to keep only the last one.
+TEST_CASE("json preferences of two windows keep each other's changes") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    ssa::infra::preferences::JsonUserPreferencesStore(path).save({});
+    const ssa::infra::preferences::JsonUserPreferencesStore first(path);
+    const ssa::infra::preferences::JsonUserPreferencesStore second(path);
+    auto firstSnapshot = first.load();
+    auto secondSnapshot = second.load();
+
+    firstSnapshot.pageSize = 100;
+    first.save(firstSnapshot);
+    secondSnapshot.sortAscending = true;
+    second.save(secondSnapshot);
+
+    const auto loaded = ssa::infra::preferences::JsonUserPreferencesStore(path).load();
+    REQUIRE(loaded.pageSize == 100);
+    REQUIRE(loaded.sortAscending);
+    REQUIRE(loaded.ignoredKeys.empty());
 }
 
 TEST_CASE("json preferences store rejects missing invalid and future schemas") {
@@ -626,6 +693,44 @@ TEST_CASE("json preferences store bounds the details panel width and defaults it
                     .value("details_panel_width")
                     .toInt() == expected);
         REQUIRE(store.load().detailsPanelWidth == expected);
+    }
+}
+
+TEST_CASE("json preferences store keeps the details width share optional and bounded") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+
+    // A file written before the key existed keeps the fixed width it saved.
+    writeObject(
+        path,
+        QJsonObject{{"schema_version", 14}, {"theme", "gruvbox"}, {"details_panel_width", 650}});
+    const auto older = store.load();
+    REQUIRE(older.detailsPanelWidthPercent == 0);
+    REQUIRE(older.detailsPanelWidth == 650);
+    REQUIRE(older.theme == "gruvbox");
+
+    // Zero or less turns the share off; above the half-window ceiling it is bounded.
+    for (const auto& [stored, expected] :
+         {std::pair{-5, 0}, std::pair{0, 0}, std::pair{1, 1}, std::pair{35, 35}, std::pair{50, 50},
+          std::pair{80, 50}}) {
+        writeObject(path, QJsonObject{{"schema_version", 14},
+                                      {"details_panel_width", 650},
+                                      {"details_panel_width_percent", stored}});
+        const auto loaded = store.load();
+        REQUIRE(loaded.detailsPanelWidthPercent == expected);
+        REQUIRE(loaded.detailsPanelWidth == 650);
+
+        ssa::ports::UserPreferencesSnapshot snapshot;
+        snapshot.detailsPanelWidth = 700;
+        snapshot.detailsPanelWidthPercent = stored;
+        store.save(snapshot);
+        const auto saved = QJsonDocument::fromJson(readBytes(path)).object();
+        REQUIRE(saved.value("details_panel_width_percent").toInt() == expected);
+        REQUIRE(saved.value("details_panel_width").toInt() == 700);
+        REQUIRE(saved.value("schema_version").toInt() == 14);
+        REQUIRE(store.load().detailsPanelWidthPercent == expected);
     }
 }
 

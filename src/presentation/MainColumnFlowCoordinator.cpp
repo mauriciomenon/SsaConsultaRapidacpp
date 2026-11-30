@@ -1,3 +1,4 @@
+// Implementation of MainColumnFlowCoordinator: column changes applied to the browse view and saved.
 #include "presentation/MainColumnFlowCoordinator.h"
 
 #include "presentation/BrowseViewModel.h"

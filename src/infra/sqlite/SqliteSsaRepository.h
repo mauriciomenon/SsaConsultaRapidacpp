@@ -1,3 +1,6 @@
+// SqliteSsaRepository: ports::ISsaRepository over SQLite (pages, counts, record lookup, distinct
+// values, direct derivations, full reads) plus the executadas report. Synchronous.
+
 #pragma once
 
 #include "infra/sqlite/SqliteConnection.h"

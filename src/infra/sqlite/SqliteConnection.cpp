@@ -1,3 +1,6 @@
+// Implementation of the SQLite wrappers: open flags, error and cancel mapping to exceptions,
+// statement binding and stepping, transaction begin/commit/rollback.
+
 #include "infra/sqlite/SqliteConnection.h"
 
 #include "infra/sqlite/SqliteProgressHandler.h"
