@@ -126,6 +126,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   SCC eram recusadas, porque essa importacao tinha uma lista propria de situacoes com AIP e ASI no
   lugar de ALE e ASL e sem SCC; uma linha so com a descricao ficava com o codigo errado. Agora ela
   usa o catalogo de 26 situacoes do app (no banco real, 1.462 SSAs tem essas situacoes).
+- Pacote Windows (zip, instalador e portatil): deixa de levar o arquivo de compilacao
+  `SsaConsultaRapida/ssa_consulta_rapida_qml_module_dir_map.qrc`, que trazia o caminho da pasta
+  onde o pacote foi compilado (num pacote local, com o nome do usuario). O app nao usa esse arquivo.
 
 ## 0.9.103 - 2026-11-23 (tag `v0.9.103`; notas em `docs/release-notes-v0.9.103.md`)
 

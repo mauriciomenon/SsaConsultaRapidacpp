@@ -126,6 +126,22 @@ public static class PackageTool
             }
             return 0;
         }
+        if (tool == "robocopy") {
+            // Copies <source> into <target> and honors /XF; shortcut: only "*suffix" patterns,
+            // the form the package script uses.
+            var excluded = new System.Collections.Generic.List<string>();
+            for (var index = 2; index + 1 < args.Length; index++) {
+                if (args[index] == "/XF") excluded.Add(args[index + 1].TrimStart('*'));
+            }
+            foreach (var file in Directory.GetFiles(args[0], "*", SearchOption.AllDirectories)) {
+                var name = Path.GetFileName(file);
+                if (excluded.Exists(suffix => name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))) continue;
+                var target = Path.Combine(args[1], file.Substring(args[0].Length).TrimStart('\\', '/'));
+                Directory.CreateDirectory(Path.GetDirectoryName(target));
+                File.Copy(file, target, true);
+            }
+            return 1;
+        }
         if (tool == "makensis") {
             foreach (var line in File.ReadAllLines(args[0])) {
                 if (!line.StartsWith("OutFile \"", StringComparison.Ordinal)) continue;
@@ -189,6 +205,11 @@ public static class PackageTool
             "CMAKE_LINKER:FILEPATH=$($toolsetRoot.Replace('\', '/'))/bin/Hostx64/x64/link.exe"
         ) | Set-Content -LiteralPath (Join-Path $buildDir "CMakeCache.txt") -Encoding ASCII
         & $addToolVersions $buildDir
+        # 2026-11-30: the QML module folder of the build ships, but not its dir map .qrc, which names
+        # the build folder (the user's path on a local build).
+        Set-Content -LiteralPath (Join-Path $buildDir "SsaConsultaRapida/qmldir") -Value "module SsaConsultaRapida" -Encoding ASCII
+        Set-Content -LiteralPath (Join-Path $buildDir "SsaConsultaRapida/ssa_consulta_rapida_qml_module_dir_map.qrc") `
+            -Value "<file>$($buildDir.Replace('\', '/'))/SsaConsultaRapida</file>" -Encoding ASCII
 @'
 param([string]$Arch)
 Set-Content -LiteralPath $env:SSA_TEST_BUILD_ARCH -Value $Arch
@@ -227,6 +248,8 @@ exit /b 0
             (Test-Path -LiteralPath (Join-Path $testRoot "dist/amd64/.staging")) | Should -BeFalse
             # The workspace has data/ssas.db, but the package must not carry it.
             @(Get-ChildItem -LiteralPath $finalDir -Filter "ssas.db" -File -Recurse).Count | Should -Be 0
+            @(Get-ChildItem -LiteralPath $finalDir -Filter "qmldir" -File -Recurse).Count | Should -BeGreaterThan 0
+            @(Get-ChildItem -LiteralPath $finalDir -Filter "*_qml_module_dir_map.qrc" -File -Recurse).Count | Should -Be 0
 
             $env:VCToolsInstallDir = $toolsetRoot
             Remove-Item Env:VCToolsVersion -ErrorAction SilentlyContinue

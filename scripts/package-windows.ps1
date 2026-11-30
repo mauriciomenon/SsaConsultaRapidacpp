@@ -426,7 +426,9 @@ if ($qtBinDir -and (Test-Path (Join-Path $qtBinDir "windeployqt.exe"))) {
         }
         $qmlArtifactDir = Join-Path $artifactDir "SsaConsultaRapida"
         New-Item -ItemType Directory -Path $qmlArtifactDir -Force | Out-Null
-        & $robocopy.Source $qmlDir $qmlArtifactDir /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+        # The dir map .qrc is a build input that names the build folder (the user's path on a
+        # local build); the app embeds the module, so the package never needs it.
+        & $robocopy.Source $qmlDir $qmlArtifactDir /MIR /XF "*_qml_module_dir_map.qrc" /NFL /NDL /NJH /NJS /NP | Out-Null
         if ($LASTEXITCODE -gt 7) {
             throw "robocopy failed while mirroring QML resources with exit code $LASTEXITCODE."
         }
