@@ -5,7 +5,7 @@ completa esta no `CHANGELOG.md`, secao 0.9.104.
 
 ## Principais mudancas
 
-- SAM dentro do programa (so Windows amd64): os itens "no programa" do menu SAM abrem o SAM em
+- SAM dentro do programa (Windows amd64 e Debian amd64): os itens "no programa" do menu SAM abrem o SAM em
   abas na janela principal. Link ou formulario que abre nova janela vira aba nova; "Consulta"
   volta para a pesquisa. Download, anexo e imprimir (PDF) vao para a pasta Downloads, e cada
   arquivo salvo entra na lista `sam_saved_files.jsonl` da pasta de configuracao. Dentro do app so
@@ -26,13 +26,19 @@ completa esta no `CHANGELOG.md`, secao 0.9.104.
 - Windows amd64 (zip e instalador): pacote local compilado com Qt 6.12.0 e Qt WebEngine, do mesmo
   commit da tag; e o unico com as abas do SAM. Ele substitui o do CI, que usa Qt 6.12.1 (sem
   WebEngine) e por isso sai sem as abas.
-- Windows arm64, Debian amd64/arm64 e macOS: pacotes do CI (Qt 6.12.1), sem as abas do SAM; neles
-  o menu SAM continua abrindo o navegador.
+- Debian amd64 (.deb): pacote local compilado no WSL com Qt 6.11.1 e Qt WebEngine (o 6.12.1 do
+  Linux tambem nao tem WebEngine), do mesmo commit da tag; tem as abas do SAM. Ele substitui o .deb
+  amd64 do CI, que sai sem as abas.
+- Windows arm64, Debian arm64 e macOS: pacotes do CI (Qt 6.12.1), sem as abas do SAM; neles o menu
+  SAM continua abrindo o navegador.
 
 ## Validacao local
 
 - Pacote Windows local: suite Release completa e executavel aberto sobre copia do banco real
   antes de publicar (resultado no `ROUND_STATUS.md` e no handoff).
+- Pacote Debian local: suite completa no WSL, inclusive o teste das abas com o WebEngine.
+- Os pacotes locais (Windows e Debian) foram varridos por dados pessoais antes de publicar: o
+  Windows levava um arquivo de compilacao com o caminho da pasta de build, retirado nesta versao.
 - CI da PR #12: windows, linux, macos e Analysis verdes.
 - O teste das abas com o SAM real (login, sessao de cerca de 20 min, certificado interno) ainda
   depende do dono, na rede com VPN.

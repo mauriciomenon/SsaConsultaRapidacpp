@@ -8,6 +8,9 @@
 - O release do CI compila o Windows com Qt 6.12.1, sem WebEngine: o zip e o instalador Windows
   amd64 do release sao trocados pelo pacote local do mesmo commit, que tem as abas. Windows arm64,
   Debian e macOS sao os do CI, sem as abas.
+- Atualizado no mesmo dia (dono: "versao debian equivalente", um release so): as abas tambem no
+  Linux. O .deb amd64 do release e o pacote local do WSL (Qt 6.11.1 com WebEngine), no lugar do
+  .deb amd64 do CI. Windows arm64, Debian arm64 e macOS continuam os do CI, sem as abas.
 
 ## Branch `dev` - 2026-11-23 (publicada no GitLab e no GitHub, sem release)
 
