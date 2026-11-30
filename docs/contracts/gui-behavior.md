@@ -178,6 +178,11 @@ slice and no longer apply.
   warning. QML reaches the SAM rules only through `SamPageViewModel`
   (presentation) over `ISamSitePort` and `ISamSavedFilesPort`; the browser
   hand-off is the `OpenWebPage` external command.
+- 2026-11-30 (owner: the Debian version equivalent): Linux too, `if(MSVC OR (UNIX AND NOT
+  APPLE))`. Qt 6.12.1 for Linux has no WebEngine either, so the Debian package with the tabs uses
+  Qt 6.11.1 plus qtwebengine, qtpositioning and qtwebchannel. The Linux bundle carries
+  `libexec/QtWebEngineProcess`, `resources/` and `translations/qtwebengine_locales` beside `lib/`
+  (the relocatable Qt finds them there) and the `QtWebEngine` and `QtWebChannel` imports.
 - Each item opens a new SAM tab. Browser-style tabs (owner 2026-11-29: real
   tabs, not buttons) appear above the search only while a SAM tab is open:
   "Consulta" first and never closed, then one tab per SAM page with its title

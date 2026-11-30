@@ -32,6 +32,14 @@ https://doc.qt.io/qt-6/get-and-install-qt.html
 O caminho convencional e `~/Qt/<versao>/gcc_64`. WebEngine e modulos extras
 nao sao necessarios.
 
+Atualizado 2026-11-30 (P126, abas do SAM): para as abas do SAM o kit precisa de Qt WebEngine,
+Positioning e WebChannel. O Qt 6.12.1 do Linux nao tem WebEngine; use o 6.11.1. No WSL do dono
+foi instalado com
+`aqt install-qt linux desktop 6.11.1 linux_gcc_64 -m qtwebengine qtpositioning qtwebchannel --noarchives --outputdir ~`.
+Sem esses modulos o build sai sem as abas, com aviso do CMake. Com eles o pacote leva
+`libexec/QtWebEngineProcess`, `resources/` e `translations/qtwebengine_locales` ao lado de `lib/`,
+e os imports `QtWebEngine` e `QtWebChannel`.
+
 Somente em uma distribuicao que realmente ofereca Qt 6.11.x, os equivalentes
 de sistema sao:
 

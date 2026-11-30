@@ -15,6 +15,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   configuracao. Dentro do app so abre o endereco do SAM (https, mesmo servidor e porta); o resto vai
   para "Abrir no navegador". O app nao guarda senha: so os cookies do SAM. Usa o Qt WebEngine, que
   ainda so existe para o Qt 6.12.0: o build Windows usa 6.12.0 escolhido com `-QtDir`.
+- Abas do SAM tambem no Linux (pacote Debian amd64): o mesmo comportamento da linha acima. O Qt
+  6.12.1 do Linux tambem nao tem WebEngine, entao o pacote Debian com as abas usa o Qt 6.11.1 com
+  os modulos WebEngine, Positioning e WebChannel. O pacote leva o processo do WebEngine e os
+  recursos dele.
 - (Substituido pela linha acima, nunca publicado: a janela separada com Qt WebView saiu.) Menu SAM
   (so Windows MSVC, primeira versao para teste): "Abrir SAM no programa" e "Abrir SSA
   selecionada no programa" abrem o SAM numa janela do proprio app, com Voltar, Recarregar e Abrir no
