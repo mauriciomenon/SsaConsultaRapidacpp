@@ -2,7 +2,7 @@
 
 #include "platform/SamSite.h"
 
-#include "domain/SsaTypes.h"
+#include "domain/SsaImportPolicy.h"
 #include "platform/SamUrlBuilder.h"
 
 #include <utility>
@@ -34,7 +34,7 @@ namespace ssa::platform {
     }
 
     std::optional<std::string> SamSite::ssaUrl(const std::string_view ssaNumber) const {
-        if (!domain::isValidSsaNumber(ssaNumber)) {
+        if (!domain::SsaImportPolicy::isValidNumber(ssaNumber)) {
             return std::nullopt;
         }
         return SamUrlBuilder::publicSsaUrl(samBaseUrl_, std::string{ssaNumber})

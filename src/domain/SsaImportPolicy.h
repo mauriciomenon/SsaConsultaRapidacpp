@@ -59,6 +59,9 @@ namespace ssa::domain {
             bool openAfterTerminal = false;
         };
 
+        // An SSA number (the SAM SerialNumber) is exactly 9 ASCII digits: the one rule of the app,
+        // for the import, the SAM page and the browser hand-off alike.
+        [[nodiscard]] static bool isValidNumber(std::string_view value);
         [[nodiscard]] static std::string normalizeNumber(const std::string& value);
         // Python normalize_strict (shared/numero_ssa.py), used by its derivadas sync: 9 digits with
         // year 1980..2050; only digits, '-' and Unicode whitespace; "YYYY-" with five identical

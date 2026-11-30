@@ -50,6 +50,23 @@ TEST_CASE("strict SSA number matches the Python normalize_strict rules") {
     }
 }
 
+// Owner 2026-11-30 (9a): one SSA number rule for the import, the SAM tab and the browser.
+TEST_CASE("an SSA number is exactly nine ASCII digits") {
+    using ssa::domain::SsaImportPolicy;
+    CHECK(SsaImportPolicy::isValidNumber("202600001"));
+    CHECK(SsaImportPolicy::isValidNumber("000000000"));
+    for (const char* invalid :
+         {"", "1", "12345", "20260001", "2026000010", " 202600001", "2026-0001", "20260000a",
+          "202600\xC2\xB9"
+          "1"}) {
+        INFO(invalid);
+        CHECK_FALSE(SsaImportPolicy::isValidNumber(invalid));
+    }
+    // normalizeNumber keeps its clean-up and ends in the same rule.
+    CHECK(SsaImportPolicy::normalizeNumber(" 2026-00001.0") == "202600001");
+    CHECK(SsaImportPolicy::normalizeNumber("12345").empty());
+}
+
 TEST_CASE("SSA originals preserve scalar types and canonical UTF8 JSON") {
     using Policy = ssa::domain::SsaImportPolicy;
     Policy::Values row{

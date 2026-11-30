@@ -1652,6 +1652,76 @@ TEST_CASE("initial data setup publishes the database with its processed workbook
     }
 }
 
+// The sidecars are published before the database: a setup that fails at the database removes
+// them and gives the file it kept aside its name back, so the data folder is as it was found.
+TEST_CASE("a failed initial data setup leaves the data folder as it found it") {
+    TempDir tempDir;
+
+    const auto root = ssa::qt::toFileSystemPath(tempDir.path());
+    const auto source = root / "external" / "A_SSA_06-07-2026_0922AM.xlsx";
+    const auto projectRoot = root / "project";
+    const auto dataDirectory = projectRoot / "data";
+    std::filesystem::create_directories(source.parent_path());
+    std::filesystem::create_directories(dataDirectory);
+    writeWorkbook(source, row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
+                                  inlineCell("C1", "Descricao da SSA"),
+                                  inlineCell("D1", "Data de emissao")}) +
+                              row(2, {inlineCell("A2", "202600801"), inlineCell("B2", "APV"),
+                                      inlineCell("C2", "First"), inlineCell("D2", "2026-07-01")}));
+    std::ofstream{dataDirectory / "ssas.import.db"} << "marker";
+    ssa::infra::importing::DataSetupPort failingPort(publishAllButTheDatabase);
+
+    const auto result = failingPort.execute({.action = ssa::ports::DataSetupAction::ImportXlsx,
+                                             .projectRoot = projectRoot,
+                                             .xlsxFiles = {source}});
+
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE_FALSE(result.ok);
+    // The kept-aside notice would name a file that is gone again.
+    REQUIRE(result.message == "Falha ao publicar o banco de dados");
+    REQUIRE(readFile(dataDirectory / "ssas.import.db") == "marker");
+    REQUIRE_FALSE(std::filesystem::exists(dataDirectory / "ssas.analytics.db"));
+    REQUIRE_FALSE(std::filesystem::exists(dataDirectory / "ssas.db"));
+    for (const auto& entry : std::filesystem::directory_iterator(dataDirectory)) {
+        INFO(entry.path().filename().string());
+        REQUIRE(entry.path().filename().string().find(".anterior-") == std::string::npos);
+    }
+}
+
+// The kept name carries the second of the setup; a file kept by a setup in the same second
+// (or the next, should the clock turn meanwhile) is never replaced.
+TEST_CASE("initial data setup never replaces a file kept aside in the same second") {
+    TempDir tempDir;
+
+    const auto projectRoot = ssa::qt::toFileSystemPath(tempDir.path()) / "project";
+    const auto dataDirectory = projectRoot / "data";
+    std::filesystem::create_directories(dataDirectory);
+    std::ofstream{dataDirectory / "ssas.import.db"} << "leftover";
+    const auto now = QDateTime::currentDateTime();
+    for (const auto& moment : {now, now.addSecs(1)}) {
+        std::ofstream{dataDirectory /
+                      ("ssas.import.db.anterior-" +
+                       moment.toString(QStringLiteral("yyyyMMdd-HHmmss")).toStdString())}
+            << "earlier";
+    }
+    ssa::infra::importing::DataSetupPort port(ssa::platform::publishFileExclusively);
+
+    const auto result = port.execute(
+        {.action = ssa::ports::DataSetupAction::CreateEmpty, .projectRoot = projectRoot});
+
+    INFO(result.diagnostic);
+    REQUIRE(result.ok);
+    std::vector<std::string> kept;
+    for (const auto& entry : std::filesystem::directory_iterator(dataDirectory)) {
+        if (entry.path().filename().string().starts_with("ssas.import.db.anterior-")) {
+            kept.push_back(readFile(entry.path()));
+        }
+    }
+    std::ranges::sort(kept);
+    REQUIRE(kept == std::vector<std::string>{"earlier", "earlier", "leftover"});
+}
+
 TEST_CASE("P107 initial data setup hands the import warnings to the user") {
     TempDir tempDir;
     const auto root = ssa::qt::toFileSystemPath(tempDir.path());

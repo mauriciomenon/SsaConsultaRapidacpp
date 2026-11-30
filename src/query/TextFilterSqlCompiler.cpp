@@ -4,6 +4,7 @@
 #include "domain/AsciiText.h"
 #include "domain/ColumnCatalog.h"
 #include "domain/SafePattern.h"
+#include "domain/SsaImportPolicy.h"
 #include "query/SqlQueryText.h"
 
 #include <algorithm>
@@ -115,9 +116,7 @@ namespace ssa::query {
         CompiledSearchTerm compileColumnSearchTerm(const std::string& key, const SearchTerm& term) {
             auto compiled = compileSearchTerm(term.text, term.mode);
             if (key == domain::kSsaNumberColumnKey && term.mode == domain::MatchMode::Equals &&
-                term.text.size() == 9 && std::ranges::all_of(term.text, [](const char ch) {
-                    return ch >= '0' && ch <= '9';
-                })) {
+                domain::SsaImportPolicy::isValidNumber(term.text)) {
                 compiled.comparator = " = ? ";
             }
             return compiled;

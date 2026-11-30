@@ -481,3 +481,43 @@ TEST_CASE("P129 SAM refresh rows use the app situation catalog: ALE, ASL and SCC
     const auto refused = adapt({samRow("202600004", "AIP - AGUARDANDO LIBERACAO DE PECAS")});
     CHECK(refused.rejectionReason == "sam_row_contract_invalid");
 }
+
+namespace {
+
+    // One SAM row through the adapter: its situation code, or the rejection reason.
+    std::string adaptedSamSituation(const std::string& situation,
+                                    const std::string& artifactSector = "IEE3") {
+        ssa::infra::importing::SpreadsheetTable sheet;
+        sheet.rows.push_back({"ssa_number", "localization", "description", "issue_datetime",
+                              "emission_datetime", "emitter_sector", "executor_sector", "year_week",
+                              "situation_desc", "process_status", "detail_present"});
+        sheet.rows.push_back({"202600001", "LOC", "Descricao", "2026-07-15T08:00:00Z",
+                              "2026-07-15T09:00:00Z", "IEE2", "IEE3", "202629", situation, "",
+                              "true"});
+        ssa::ports::SamArtifact artifact;
+        artifact.executorSector = artifactSector;
+        artifact.manifestRows = 1;
+        artifact.detailRows = 1;
+        const auto result = ssa::infra::importing::SamSpreadsheetAdapter::adapt({sheet}, artifact);
+        return result.ok() ? result.table.rows.at(1).at(7) : result.rejectionReason;
+    }
+
+} // namespace
+
+TEST_CASE("SAM refresh rows read the situation code before \" - \" whatever the spaces") {
+    CHECK(adaptedSamSituation("ALE  - AGUARDANDO LIBERACAO DO EQUIPAMENTO") == "ALE");
+    CHECK(adaptedSamSituation("ALE\t- AGUARDANDO LIBERACAO DO EQUIPAMENTO") == "ALE");
+}
+
+TEST_CASE("SAM refresh rows match accented situation descriptions to the catalog") {
+    // UTF-8 "Servico Terminado" with c-cedilla, and "SERVICO EM EXECUCAO" with C-cedilla and
+    // A-tilde, written without the code.
+    CHECK(adaptedSamSituation("Servi\xC3\xA7o Terminado") == "STE");
+    CHECK(adaptedSamSituation("SERVI\xC3\x87O EM EXECU\xC3\x87\xC3\x83O") == "SEE");
+    CHECK(adaptedSamSituation("AGUARDANDO LIBERA\xC3\x87\xC3\x83O DO EQUIPAMENTO") == "ALE");
+}
+
+TEST_CASE("SAM refresh rows compare the executor sector without case") {
+    CHECK(adaptedSamSituation("ALE", "iee3") == "ALE");
+    CHECK(adaptedSamSituation("ALE", "IEE4") == "sam_row_contract_invalid");
+}

@@ -746,6 +746,10 @@ namespace ssa::domain {
         return !number.empty() && number == canonicalNumber(trimWhitespace(stored), 324);
     }
 
+    bool SsaImportPolicy::isValidNumber(const std::string_view value) {
+        return value.size() == 9 && std::ranges::all_of(value, ascii::isDigit);
+    }
+
     std::string SsaImportPolicy::normalizeNumber(const std::string& value) {
         auto text = trimWhitespace(value);
         if (text.ends_with(".0")) {
@@ -755,7 +759,7 @@ namespace ssa::domain {
         if (text.size() == 10 && text[4] == '-') {
             text.erase(4, 1);
         }
-        if (text.size() != 9 || !std::ranges::all_of(text, ascii::isDigit)) {
+        if (!isValidNumber(text)) {
             return {};
         }
         return text;
@@ -829,7 +833,7 @@ namespace ssa::domain {
                 return {};
             }
         }
-        if (digits.size() != 9) {
+        if (!isValidNumber(digits)) {
             return {};
         }
         const auto year = std::stoi(digits.substr(0, 4));

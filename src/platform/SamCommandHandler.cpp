@@ -2,7 +2,7 @@
 
 #include "platform/SamCommandHandler.h"
 
-#include "domain/SsaTypes.h"
+#include "domain/SsaImportPolicy.h"
 
 #include <QDesktopServices>
 
@@ -42,8 +42,8 @@ namespace ssa::platform {
         if (!hasConfiguredSamUrl(samBaseUrl_)) {
             return {ports::ExternalCommandStatus::Rejected, "SAM URL is not configured"};
         }
-        if (!domain::isValidSsaNumber(ssaNumber)) {
-            return {ports::ExternalCommandStatus::Rejected, "ssa_number must be numeric"};
+        if (!domain::SsaImportPolicy::isValidNumber(ssaNumber)) {
+            return {ports::ExternalCommandStatus::Rejected, "ssa_number must be 9 digits"};
         }
         const auto url = SamUrlBuilder::publicSsaUrl(samBaseUrl_, ssaNumber);
         if (!QDesktopServices::openUrl(url)) {
