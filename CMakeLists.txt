@@ -54,7 +54,8 @@ endif()
 # because a Qt kit with no WebEngine (e.g. 6.12.1 in 2026-11) would drop the SAM tabs unnoticed.
 set(SSA_SAM_PAGE OFF)
 if(MSVC)
-  find_package(Qt6 6.6 QUIET OPTIONAL_COMPONENTS WebEngineQuick)
+  # Not QUIET: a missing WebEngine dependency (Positioning, WebChannel) must name itself.
+  find_package(Qt6 6.6 OPTIONAL_COMPONENTS WebEngineQuick)
   if(TARGET Qt6::WebEngineQuick)
     set(SSA_SAM_PAGE ON)
   else()

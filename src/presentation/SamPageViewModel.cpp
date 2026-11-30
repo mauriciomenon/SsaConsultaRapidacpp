@@ -27,6 +27,7 @@ namespace ssa::presentation {
             stem = stem.left(kMaxTitleLength).trimmed();
             while (stem.endsWith('.')) {
                 stem.chop(1);
+                stem = stem.trimmed();
             }
             return stem.isEmpty() ? QStringLiteral("SAM") : stem;
         }
@@ -63,8 +64,9 @@ namespace ssa::presentation {
     }
 
     QString SamPageViewModel::pdfFilePath(const QString& folder, const QString& title) const {
+        // The date spelling of the other exports, plus milliseconds.
         const QString stamp =
-            QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
+            QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd_HH-mm-ss-zzz"));
         return QDir{folder}.filePath(fileNameStem(title) + QChar{'_'} + stamp +
                                      QStringLiteral(".pdf"));
     }
@@ -81,10 +83,17 @@ namespace ssa::presentation {
                                  QDir::toNativeSeparators(filePath).toStdString()});
             setLastError({});
         } catch (const std::exception& error) {
+            // The path and the system error go to the log only, not to the screen.
             qWarning() << "SAM saved files history not written:" << error.what();
-            setLastError(QStringLiteral("Historico de arquivos do SAM nao gravado: ") +
-                         QString::fromUtf8(error.what()));
+            setLastError(QStringLiteral("Lista de arquivos do SAM nao gravada (detalhes no log)"));
         }
+    }
+
+    QString SamPageViewModel::recordDownload(const QUrl& sourceUrl, const QString& directory,
+                                             const QString& fileName) {
+        const QString path = QDir{directory}.filePath(fileName);
+        recordSavedFile(QStringLiteral("download"), sourceUrl, path);
+        return QDir::toNativeSeparators(path);
     }
 
     void SamPageViewModel::setLastError(QString error) {

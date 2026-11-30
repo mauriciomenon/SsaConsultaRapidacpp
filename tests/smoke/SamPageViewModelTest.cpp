@@ -74,7 +74,8 @@ namespace {
             const ssa::presentation::SamPageViewModel model{std::make_shared<const FakeSamSite>(),
                                                             std::make_shared<FakeSavedFiles>()};
             const QString folder = QDir::tempPath();
-            const QRegularExpression stamp{QStringLiteral("_\\d{8}-\\d{6}\\.pdf$")};
+            const QRegularExpression stamp{
+                QStringLiteral("_\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}-\\d{3}\\.pdf$")};
 
             const QString named =
                 model.pdfFilePath(folder, QStringLiteral("SSA 1/2: \"Relatorio\"*?.."));
@@ -113,7 +114,9 @@ namespace {
             model.recordSavedFile(QStringLiteral("pdf"),
                                   QUrl{QStringLiteral("https://sam.example/")},
                                   QStringLiteral("C:/x.pdf"));
-            QVERIFY(model.lastError().contains(QStringLiteral("disk full")));
+            // The screen gets a fixed text; the system error stays in the log.
+            QVERIFY(!model.lastError().isEmpty());
+            QVERIFY(!model.lastError().contains(QStringLiteral("disk full")));
             QCOMPARE(errorChanged.count(), 1);
 
             savedFiles->fail = false;
@@ -122,6 +125,13 @@ namespace {
                                   QStringLiteral("C:/x.pdf"));
             QVERIFY(model.lastError().isEmpty());
             QCOMPARE(errorChanged.count(), 2);
+
+            const QString where =
+                model.recordDownload(QUrl{QStringLiteral("https://sam.example/b.xlsx")},
+                                     QStringLiteral("C:/D"), QStringLiteral("b.xlsx"));
+            QCOMPARE(where, QDir::toNativeSeparators(QStringLiteral("C:/D/b.xlsx")));
+            QCOMPARE(savedFiles->files.back().kind, std::string{"download"});
+            QCOMPARE(QString::fromStdString(savedFiles->files.back().filePath), where);
         }
     };
 

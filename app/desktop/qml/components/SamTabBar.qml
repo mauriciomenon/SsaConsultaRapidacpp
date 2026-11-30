@@ -15,7 +15,8 @@ TabBar {
     spacing: 2
     implicitHeight: Theme.controlHeight
 
-    // Tab 0 is the search; SAM tab N is tab N + 1. The SAM area owns the choice.
+    // Tab 0 is the search; SAM tab N is tab N + 1. The SAM area owns the choice: the tabs take no
+    // keyboard focus, so arrow keys cannot move the bar away from the page shown.
     function syncIndex() {
         root.currentIndex = root.area.currentIndex + 1;
     }
@@ -74,6 +75,7 @@ TabBar {
         id: searchTab
         objectName: "samSearchTabButton"
         text: "Consulta"
+        focusPolicy: Qt.NoFocus
         width: Math.min(root.maxTabWidth, implicitWidth)
         onClicked: root.area.currentIndex = -1
         background: TabFace {
@@ -92,6 +94,7 @@ TabBar {
             required property int index
             required property string title
             objectName: "samTabButton_" + samTab.index
+            focusPolicy: Qt.NoFocus
             width: Math.min(root.maxTabWidth, implicitWidth)
             Accessible.name: samTab.title
             onClicked: root.area.currentIndex = samTab.index
@@ -110,8 +113,9 @@ TabBar {
                 }
                 ToolButton {
                     objectName: "closeSamTabButton_" + samTab.index
-                    text: "×"
+                    text: String.fromCharCode(0xd7)
                     flat: true
+                    focusPolicy: Qt.NoFocus
                     implicitWidth: 20
                     implicitHeight: 20
                     Accessible.name: "Fechar " + samTab.title

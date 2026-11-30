@@ -17,20 +17,37 @@ Item {
     // -1 shows the search; 0 or more shows that SAM tab.
     property int currentIndex: -1
     property string notice: ""
+    // The folder name of the SAM profile on disk; tests use their own.
+    property string profileName: "sam"
     readonly property int count: tabList.count
     readonly property alias tabModel: tabList
-    // Null when another window of this program already holds the SAM profile folder. Made once the
-    // prototype has its storage name, so the profile is the one kept on disk.
+    // Null while another window of this program holds the SAM profile folder; tried again on the
+    // next tab, so closing that window is enough.
     property var profile: null
 
     Component.onCompleted: root.profile = profilePrototype.instance()
 
+    function pageAt(index) {
+        return pages.itemAt(index) as SamPage;
+    }
+
     function openTab(url, request) {
+        // A new window off the SAM opens no tab: the page that asked names it for the browser.
+        if (request !== null && !root.viewModel.isSamPage(request.requestedUrl)) {
+            const opener = root.pageAt(root.currentIndex);
+            if (opener !== null)
+                opener.blockedUrl = request.requestedUrl.toString();
+            return;
+        }
+        if (root.profile === null)
+            root.profile = profilePrototype.instance();
         tabList.append({
             "title": "Pagina do SAM"
         });
         const index = tabList.count - 1;
         const page = root.pageAt(index);
+        if (page === null)
+            return;
         if (request !== null && page.view !== null)
             page.view.acceptAsNewWindow(request);
         else
@@ -39,11 +56,9 @@ Item {
             root.currentIndex = index;
     }
 
-    function pageAt(index) {
-        return pages.itemAt(index) as SamPage;
-    }
-
     function closeTab(index) {
+        if (index < 0 || index >= tabList.count)
+            return;
         tabList.remove(index);
         if (tabList.count === 0)
             root.currentIndex = -1;
@@ -52,9 +67,6 @@ Item {
         else if (root.currentIndex > index)
             root.currentIndex -= 1;
     }
-
-    // The folder name of the SAM profile on disk; tests use their own.
-    property string profileName: "sam"
 
     WebEngineProfilePrototype {
         id: profilePrototype
@@ -65,20 +77,25 @@ Item {
         id: tabList
     }
 
+    // Downloads: only from the SAM (or a page saved here), to the profile's downloads folder.
     Connections {
         target: root.profile
         function onDownloadRequested(download) {
-            download.accept();
-            root.notice = "Baixando " + download.downloadFileName + " em " + download.downloadDirectory;
-        }
-        function onDownloadFinished(download) {
-            const filePath = download.downloadDirectory + "/" + download.downloadFileName;
-            if (download.state !== WebEngineDownloadRequest.DownloadCompleted) {
-                root.notice = "Download nao concluido: " + download.downloadFileName + " (" + download.interruptReasonString + ")";
+            if (!download.isSavePageDownload && !root.viewModel.isSamPage(download.url)) {
+                download.cancel();
+                root.notice = "Download fora do SAM recusado: " + download.url + " - use Abrir no navegador";
                 return;
             }
-            root.viewModel.recordSavedFile("download", download.url, filePath);
-            root.notice = "Baixado: " + filePath;
+            download.accept();
+            root.notice = "Baixando " + download.downloadFileName;
+        }
+        function onDownloadFinished(download) {
+            if (download.state !== WebEngineDownloadRequest.DownloadCompleted) {
+                if (download.state !== WebEngineDownloadRequest.DownloadCancelled)
+                    root.notice = "Download nao concluido: " + download.downloadFileName + " (" + download.interruptReasonString + ")";
+                return;
+            }
+            root.notice = "Baixado: " + root.viewModel.recordDownload(download.url, download.downloadDirectory, download.downloadFileName);
         }
     }
 
@@ -96,8 +113,13 @@ Item {
                 viewModel: root.viewModel
                 commands: root.commands
                 profile: root.profile
-                notice: root.notice
-                onTitleChanged: tabList.setProperty(tab.index, "title", tab.title)
+                areaNotice: root.notice
+                // A closing tab changes its title too; only a live row is renamed.
+                onTitleChanged: {
+                    if (tab.index >= 0 && tab.index < tabList.count)
+                        tabList.setProperty(tab.index, "title", tab.title);
+                }
+                onNavigationStarted: root.notice = ""
                 onNewTabRequested: function (request) {
                     root.openTab("", request);
                 }

@@ -12,7 +12,12 @@ namespace ssa::platform {
     namespace {
 
         QUrl toUrl(const std::string_view text) {
-            return QUrl{QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()))};
+            return QUrl{QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size())),
+                        QUrl::StrictMode};
+        }
+
+        bool isHttps(const QUrl& url) {
+            return url.scheme().compare(QStringLiteral("https"), Qt::CaseInsensitive) == 0;
         }
 
         int effectivePort(const QUrl& url) {
@@ -37,14 +42,16 @@ namespace ssa::platform {
             .toStdString();
     }
 
+    // Owner decision A (2026-11-29): only https, the SAM host and port; an http --sam-url loads no
+    // SAM page in a tab.
     bool SamSite::isSamPage(const std::string_view url) const {
-        if (url.empty() || url == "about:blank") {
+        if (url == "about:blank") {
             return true;
         }
         const QUrl page = toUrl(url);
         const QString samHost = samBaseUrl_.host(QUrl::FullyEncoded);
-        return page.isValid() && !samHost.isEmpty() && page.userInfo().isEmpty() &&
-               page.scheme().compare(samBaseUrl_.scheme(), Qt::CaseInsensitive) == 0 &&
+        return page.isValid() && !samHost.isEmpty() && page.userInfo().isEmpty() && isHttps(page) &&
+               isHttps(samBaseUrl_) &&
                page.host(QUrl::FullyEncoded).compare(samHost, Qt::CaseInsensitive) == 0 &&
                effectivePort(page) == effectivePort(samBaseUrl_);
     }
