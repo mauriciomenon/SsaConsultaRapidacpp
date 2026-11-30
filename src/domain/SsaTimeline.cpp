@@ -2,11 +2,13 @@
 #include "domain/SsaTimeline.h"
 
 #include "domain/AsciiText.h"
+#include "domain/SsaImportPolicy.h"
 
 #include <algorithm>
 #include <array>
 #include <charconv>
 #include <chrono>
+#include <functional>
 #include <iterator>
 #include <optional>
 #include <string_view>
@@ -63,17 +65,19 @@ namespace ssa::domain {
                    });
         }
 
-        // A start the reports give a band counts only when it falls after the last snapshot of
-        // the previous state and not after the band's first snapshot; the first band of an SSA
-        // has nothing to check against and keeps its snapshot (owner decision D4a, 2026-11-24).
-        // Empty when it does not count.
+        // A start the reports give a band counts only when it falls after the band's notBefore
+        // (at or after it when that is the exact end of a wait record, owner 2026-11-30) and not
+        // after the band's first snapshot; the first band of an SSA has nothing to check against
+        // and keeps its snapshot (owner decision D4a, 2026-11-24). Empty when it does not count.
         std::string plausibleStart(const SsaTimelineEntry& band, const std::string& text) {
             auto since = timelineSortKey(text);
             const auto sinceSeconds = keySeconds(since);
             const auto after = keySeconds(band.notBefore);
             const auto upTo = keySeconds(band.firstSeen);
             const bool plausible =
-                sinceSeconds && after && upTo && *after < *sinceSeconds && *sinceSeconds <= *upTo;
+                sinceSeconds && after && upTo &&
+                (band.notBeforeExact ? *after <= *sinceSeconds : *after < *sinceSeconds) &&
+                *sinceSeconds <= *upTo;
             return plausible ? since : std::string{};
         }
 
@@ -178,9 +182,11 @@ namespace ssa::domain {
         }
 
         // P122, owner 2026-11-29: a closed wait record (deviation, partial or wait) whose whole
-        // period, "desde" to "ate_2", holds no snapshot of the SSA gives its two ends as rows,
+        // period, "desde" to "ate_2", holds no snapshot of the SSA gives one row with both ends,
         // unless the snapshot right before or right after shows the same state (that band already
-        // shows the wait; the record is a past one, as in the P1 rule). rows sorted by observedAt.
+        // shows the wait; the record is a past one, as in the P1 rule). Owner 2026-11-30: each
+        // period is its own band; the same period seen in several snapshots is one row. rows
+        // sorted by observedAt.
         std::vector<SsaSituationObservation>
         unseenWaitRows(const std::vector<SsaSituationObservation>& rows,
                        const std::vector<SsaEventObservation>& events) {
@@ -200,17 +206,18 @@ namespace ssa::domain {
                 const bool nextSame = after != rows.end() && sameCode(after->situacao, state);
                 const bool previousSame =
                     after != rows.begin() && sameCode(std::prev(after)->situacao, state);
-                if (since.empty() || end < since || inside || nextSame || previousSame) {
+                const bool repeated = std::ranges::any_of(waits, [&](const auto& wait) {
+                    return wait.observedAt == since && wait.recordEnd == end &&
+                           sameCode(wait.situacao, state);
+                });
+                if (!keySeconds(since) || !keySeconds(end) || end < since || inside || nextSame ||
+                    previousSame || repeated) {
                     continue;
                 }
                 waits.push_back({.observedAt = std::move(since),
-                                 .situacao = state,
-                                 .enteredAt = {},
-                                 .fromRecord = true});
-                waits.push_back({.observedAt = std::move(end),
                                  .situacao = std::move(state),
                                  .enteredAt = {},
-                                 .fromRecord = true});
+                                 .recordEnd = std::move(end)});
             }
             return waits;
         }
@@ -221,12 +228,17 @@ namespace ssa::domain {
             for (auto& row : rows) {
                 row.observedAt = normalizedTime(row.observedAt);
                 // P123, owner 2026-11-29: the report "Desde" orders two states of one instant,
-                // only where it means the entry; without it the order stays alphabetical.
+                // only where it means the entry.
                 row.enteredAt =
                     entersByReport(row.situacao) ? timelineSortKey(row.enteredAt) : std::string{};
             }
+            // Owner 2026-11-30: a row without it counts at its own snapshot, after the states
+            // that entered earlier, and a terminal state (STE, SCA) after every open one.
             const auto order = [](const SsaSituationObservation& row) {
-                return std::tie(row.observedAt, row.enteredAt, row.situacao);
+                return std::make_tuple(
+                    std::cref(row.observedAt), SsaImportPolicy::isTerminalStatus(row.situacao),
+                    std::cref(row.enteredAt.empty() ? row.observedAt : row.enteredAt),
+                    std::cref(row.situacao), std::cref(row.recordEnd));
             };
             std::ranges::sort(rows, {}, order);
             auto waits = unseenWaitRows(rows, events);
@@ -234,28 +246,39 @@ namespace ssa::domain {
                         std::make_move_iterator(waits.end()));
             std::ranges::sort(rows, {}, order);
             std::vector<SsaTimelineEntry> bands;
+            std::string reached; // the latest snapshot or record end of the bands so far
+            std::string earlier; // reached before the instant of the row at hand
             for (const auto& row : rows) {
-                // Status codes compare case-insensitively ("ste" == "STE"); the band keeps the
-                // spelling SAM sent first.
-                if (!bands.empty() && std::ranges::equal(bands.back().situacao, row.situacao, {},
-                                                         ascii::toUpper, ascii::toUpper)) {
-                    bands.back().lastSeen = row.observedAt;
-                    bands.back().fromRecord = bands.back().fromRecord && row.fromRecord;
-                    takeReportStart(bands.back(), row);
-                    continue;
+                if (row.observedAt > reached) {
+                    earlier = reached;
                 }
-                SsaTimelineEntry band;
-                band.kind = SsaTimelineEntry::Kind::Situation;
-                band.when = row.observedAt;
-                // A record end is the exact time SAM gives, as a report entry time.
-                band.whenFromReport = row.fromRecord;
-                band.fromRecord = row.fromRecord;
-                band.notBefore = bands.empty() ? std::string{} : bands.back().lastSeen;
-                band.situacao = row.situacao;
-                band.firstSeen = row.observedAt;
-                band.lastSeen = row.observedAt;
-                takeReportStart(band, row);
-                bands.push_back(std::move(band));
+                const bool fromRecord = !row.recordEnd.empty();
+                // Status codes compare case-insensitively ("ste" == "STE"); the band keeps the
+                // spelling SAM sent first. A record band (P122) never takes another row.
+                if (!bands.empty() && !fromRecord && !bands.back().fromRecord &&
+                    sameCode(bands.back().situacao, row.situacao)) {
+                    bands.back().lastSeen = row.observedAt;
+                    takeReportStart(bands.back(), row);
+                } else {
+                    SsaTimelineEntry band;
+                    band.kind = SsaTimelineEntry::Kind::Situation;
+                    band.when = row.observedAt;
+                    // A record start is the exact time SAM gives, as a report entry time.
+                    band.whenFromReport = fromRecord;
+                    band.fromRecord = fromRecord;
+                    if (!bands.empty()) {
+                        // Owner 2026-11-30: a second state of one instant began after the first
+                        // one's start, not after that shared snapshot.
+                        band.notBefore = std::max(bands.back().when, earlier);
+                        band.notBeforeExact = bands.back().fromRecord;
+                    }
+                    band.situacao = row.situacao;
+                    band.firstSeen = row.observedAt;
+                    band.lastSeen = fromRecord ? row.recordEnd : row.observedAt;
+                    takeReportStart(band, row);
+                    bands.push_back(std::move(band));
+                }
+                reached = std::max(reached, bands.back().lastSeen);
             }
             return bands;
         }
@@ -323,7 +346,8 @@ namespace ssa::domain {
 
     namespace {
 
-        // Seconds since the epoch of a "yyyy-MM-ddTHH:mm:ss" key; nullopt when not one.
+        // Seconds since the epoch of a "yyyy-MM-ddTHH:mm:ss" key; nullopt when not one (a sign,
+        // an hour over 23, a minute or second over 59, a day the month does not have).
         std::optional<long long> keySeconds(const std::string& key) {
             int values[6]{};
             const std::array<std::pair<std::size_t, std::size_t>, 6> parts{
@@ -334,14 +358,15 @@ namespace ssa::domain {
             for (std::size_t index = 0; index < parts.size(); ++index) {
                 const auto [offset, length] = parts[index];
                 const auto* first = key.data() + offset;
-                if (std::from_chars(first, first + length, values[index]).ptr != first + length) {
+                if (*first == '-' ||
+                    std::from_chars(first, first + length, values[index]).ptr != first + length) {
                     return std::nullopt;
                 }
             }
             const std::chrono::year_month_day date{
                 std::chrono::year{values[0]}, std::chrono::month{static_cast<unsigned>(values[1])},
                 std::chrono::day{static_cast<unsigned>(values[2])}};
-            if (!date.ok()) {
+            if (!date.ok() || values[3] > 23 || values[4] > 59 || values[5] > 59) {
                 return std::nullopt;
             }
             const auto days = std::chrono::sys_days{date}.time_since_epoch().count();
