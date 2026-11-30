@@ -675,3 +675,63 @@ Describe "Windows release set publication" {
         (Test-Path -LiteralPath (Join-Path $invalidRelease "release.json")) | Should -BeTrue
     }
 }
+
+# Owner 2026-11-30: the portable spent 11.7 s extracting on every start. It runs a real NSIS
+# build, so it is skipped where NSIS is not installed (the CI test job).
+Describe "Windows portable wrapper" {
+    BeforeDiscovery {
+        # Same places as Resolve-MakeNsisPath; built step by step because Windows PowerShell 5.1
+        # dropped every element of the one-expression array form.
+        $candidates = @("C:\Tools\NSIS\makensis.exe")
+        if ($env:ProgramFiles) { $candidates = @(Join-Path $env:ProgramFiles "NSIS\makensis.exe") + $candidates }
+        if ($env:NSIS_HOME) { $candidates = @(Join-Path $env:NSIS_HOME "makensis.exe") + $candidates }
+        $command = Get-Command makensis.exe -ErrorAction SilentlyContinue
+        if ($command) { $candidates = @($command.Source) + $candidates }
+        $makensisPath = $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+    }
+
+    BeforeAll {
+        . (Join-Path (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path "scripts/lib/package_common.ps1")
+    }
+
+    It "extracts a build once and removes only the closed copies of other builds" -Skip:(-not $makensisPath) -ForEach @(@{ Makensis = $makensisPath }) {
+        $root = (Get-PSDrive -Name TestDrive).Root
+        $artifact = Join-Path $root "app"
+        $cache = Join-Path $root "cache"
+        New-Item -ItemType Directory -Force -Path $artifact, (Join-Path $cache "build-old"), (Join-Path $cache "build-busy"), (Join-Path $cache "partial-1") | Out-Null
+        Copy-Item -LiteralPath (Join-Path (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path "resources/app_icon.ico") -Destination (Join-Path $artifact "app_icon.ico")
+        # A copy of cmd.exe stands in for the program: "/c exit 7" shows the exit code passes on.
+        Copy-Item -LiteralPath $env:ComSpec -Destination (Join-Path $artifact "ssa_consulta_rapida.exe")
+        Set-Content -LiteralPath (Join-Path $artifact "extra.txt") -Value "extracted" -Encoding ASCII
+        Copy-Item -LiteralPath $env:ComSpec -Destination (Join-Path $cache "build-old/ssa_consulta_rapida.exe")
+        $busyExe = Join-Path $cache "build-busy/ssa_consulta_rapida.exe"
+        Copy-Item -LiteralPath (Join-Path $env:SystemRoot "System32/PING.EXE") -Destination $busyExe
+        # A running program cannot be deleted anyway; its other files show whether it was spared.
+        $busyData = Join-Path $cache "build-busy/data.txt"
+        Set-Content -LiteralPath $busyData -Value "in use" -Encoding ASCII
+        $portable = Join-Path $root "portable.exe"
+        $nsi = Join-Path $root "portable.nsi"
+        Set-Content -LiteralPath $nsi -Encoding UTF8 -Value (Get-PortableNsisScript -ArtifactDir $artifact -OutFile $portable -CacheRoot $cache -ContentId "build-new")
+        & $Makensis $nsi | Out-Null
+        $LASTEXITCODE | Should -Be 0
+
+        $busy = Start-Process -FilePath $busyExe -ArgumentList "-n 30 127.0.0.1" -WindowStyle Hidden -PassThru
+        try {
+            $first = Start-Process -FilePath $portable -ArgumentList "/c exit 7" -Wait -PassThru -WindowStyle Hidden
+            $first.ExitCode | Should -Be 7
+            (Test-Path -LiteralPath (Join-Path $cache "build-new/extra.txt")) | Should -BeTrue
+            (Test-Path -LiteralPath (Join-Path $cache "build-old")) | Should -BeFalse
+            (Test-Path -LiteralPath $busyData) | Should -BeTrue
+            @(Get-ChildItem -LiteralPath $cache -Directory -Filter "partial-*" | ForEach-Object Name) | Should -Be @("partial-1")
+
+            # The second start runs the published copy and does not extract it again.
+            Remove-Item -LiteralPath (Join-Path $cache "build-new/extra.txt")
+            $second = Start-Process -FilePath $portable -ArgumentList "/c exit 7" -Wait -PassThru -WindowStyle Hidden
+            $second.ExitCode | Should -Be 7
+            (Test-Path -LiteralPath (Join-Path $cache "build-new/extra.txt")) | Should -BeFalse
+        } finally {
+            if (-not $busy.HasExited) { $busy.Kill() }
+            $busy.WaitForExit()
+        }
+    }
+}

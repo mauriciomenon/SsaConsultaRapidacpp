@@ -77,6 +77,13 @@ compatibilidade. O executavel de teste e entrega direta fica em
 SQLite na mesma pasta. Ele pode ser chamado diretamente, sem `cmd`, shell
 wrapper, PATH de Qt ou extracao temporaria.
 
+Desde 2026-11-30 o portatil Windows extrai cada build uma so vez em
+`%LOCALAPPDATA%\SSAConsultaRapida\portable\<versao>-<id do conteudo>` (cerca de 400 MB) e as
+aberturas seguintes, e as reaberturas pelo proprio app, rodam dessa pasta. Medido no 0.9.105,
+mesma carga de maquina: 20,7 s ate o primeiro quadro em toda abertura antes, 2,0 s depois da
+primeira. A copia de outro build sai quando o programa dela esta fechado; uma pasta `partial-*`
+de uma abertura interrompida no meio da extracao fica e pode ser apagada a mao.
+
 Na primeira abertura normal, a aplicacao cria
 `~/.ssaconsultarapida` (Windows: `%USERPROFILE%\.ssaconsultarapida`). A falta
 de `data/ssas.db` abre o assistente "Configurar dados" (criar banco vazio, importar banco, importar XLSX ou banco mais XLSX). Texto anterior, mantido: "A falta de `data/ssas.db` e valida: a GUI abre para permitir a primeira carga."

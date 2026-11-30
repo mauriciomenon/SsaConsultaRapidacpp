@@ -526,29 +526,12 @@ set "exitCode=%ERRORLEVEL%"
 popd
 exit /b %exitCode%' -Encoding UTF8
 
-$portableNsisScript = @"
-!include "FileFunc.nsh"
-Name "SSA Consulta Rapida Cpp Portable"
-OutFile "$portableStagePath"
-RequestExecutionLevel user
-SilentInstall silent
-AutoCloseWindow true
-Icon "$artifactDir\app_icon.ico"
-SetCompressor /SOLID lzma
-Section
-InitPluginsDir
-SetOutPath "`$PLUGINSDIR\app"
-File /r "$artifactDir\*.*"
-`${GetParameters} `$0
-; The app relaunches through this wrapper (database switch, data setup): each instance gets its
-; own extraction, and this wrapper deletes only the one it made.
-System::Call 'Kernel32::SetEnvironmentVariable(t "SSA_PORTABLE_LAUNCHER", t "`$EXEPATH") i'
-ExecWait '"`$PLUGINSDIR\app\ssa_consulta_rapida.exe" `$0' `$1
-; Leave the extraction: NSIS cannot delete its own working folder and left an empty nsXXXX.tmp\app.
-SetOutPath "`$TEMP"
-SetErrorLevel `$1
-SectionEnd
-"@
+# The portable extracts into a folder named by the content of this build, never an older copy.
+$manifestBytes = [Text.Encoding]::UTF8.GetBytes(((Get-ReleaseSha256Manifest -Root $artifactDir) -join "`n"))
+$contentHash = (Get-FileHash -InputStream ([IO.MemoryStream]::new($manifestBytes)) -Algorithm SHA256).Hash
+$portableNsisScript = Get-PortableNsisScript -ArtifactDir $artifactDir -OutFile $portableStagePath `
+    -CacheRoot '$LOCALAPPDATA\SSAConsultaRapida\portable' `
+    -ContentId "$version-$($contentHash.Substring(0, 16).ToLowerInvariant())"
 Set-Content -Path $portableNsiPath -Value $portableNsisScript -Encoding UTF8
 & $makeNsisPath $portableNsiPath | Out-Null
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $portableStagePath -PathType Leaf)) {

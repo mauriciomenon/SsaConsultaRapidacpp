@@ -66,6 +66,79 @@ function Get-ReleaseSha256Manifest {
         })
 }
 
+# Owner 2026-11-30: extracting the ~400 MB app to TEMP on every start took 11.7 s of the 12.8 s
+# to the first frame. The portable now extracts each build once into <CacheRoot>\<ContentId>, and
+# later starts and relaunches (SSA_PORTABLE_LAUNCHER) run from there. CacheRoot is NSIS text
+# ('$LOCALAPPDATA\...' in the package); ContentId names one build.
+function Get-PortableNsisScript {
+    param(
+        [Parameter(Mandatory)]
+        [string]$ArtifactDir,
+        [Parameter(Mandatory)]
+        [string]$OutFile,
+        [Parameter(Mandatory)]
+        [string]$CacheRoot,
+        [Parameter(Mandatory)]
+        [string]$ContentId
+    )
+
+    return @"
+!include "FileFunc.nsh"
+Name "SSA Consulta Rapida Cpp Portable"
+OutFile "$OutFile"
+RequestExecutionLevel user
+SilentInstall silent
+AutoCloseWindow true
+Icon "$ArtifactDir\app_icon.ico"
+SetCompressor /SOLID lzma
+Section
+StrCpy `$2 "$CacheRoot"
+StrCpy `$3 "`$2\$ContentId"
+IfFileExists "`$3\ssa_consulta_rapida.exe" ready
+; Extracted aside and published with one rename, so no start runs a half-written copy.
+System::Call 'Kernel32::GetCurrentProcessId() i .r4'
+SetOutPath "`$2\partial-`$4"
+File /r "$ArtifactDir\*.*"
+SetOutPath "`$2"
+ClearErrors
+Rename "`$2\partial-`$4" "`$3"
+IfErrors 0 ready
+; Another start of this build published first: run its copy and drop ours.
+RMDir /r "`$2\partial-`$4"
+IfFileExists "`$3\ssa_consulta_rapida.exe" ready
+MessageBox MB_ICONSTOP "Nao foi possivel preparar o programa em `$3"
+SetErrorLevel 2
+Quit
+ready:
+; The copies of other builds go once their program is closed: a running program cannot be
+; opened for writing. A partial-* folder of a start that died while extracting stays.
+FindFirst `$5 `$6 "`$2\*"
+clean_loop:
+StrCmp `$6 "" clean_done
+StrCmp `$6 "." clean_next
+StrCmp `$6 ".." clean_next
+StrCmp `$6 "$ContentId" clean_next
+StrCpy `$7 `$6 8
+StrCmp `$7 "partial-" clean_next
+ClearErrors
+FileOpen `$8 "`$2\`$6\ssa_consulta_rapida.exe" a
+IfErrors clean_next
+FileClose `$8
+RMDir /r "`$2\`$6"
+clean_next:
+FindNext `$5 `$6
+Goto clean_loop
+clean_done:
+FindClose `$5
+`${GetParameters} `$0
+System::Call 'Kernel32::SetEnvironmentVariable(t "SSA_PORTABLE_LAUNCHER", t "`$EXEPATH") i'
+SetOutPath "`$3"
+ExecWait '"`$3\ssa_consulta_rapida.exe" `$0' `$1
+SetErrorLevel `$1
+SectionEnd
+"@
+}
+
 function Publish-WindowsReleaseSet {
     param(
         [Parameter(Mandatory)]

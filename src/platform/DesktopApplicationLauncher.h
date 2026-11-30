@@ -22,8 +22,8 @@ namespace ssa::platform {
         [[nodiscard]] QStringList
         argumentsForConfigured(const ports::ApplicationLaunchTargets& targets) const;
         // The portable wrapper exports its own path in SSA_PORTABLE_LAUNCHER: a relaunch through
-        // it extracts a fresh copy, so the old wrapper deletes only the tree it owns. Otherwise
-        // the running executable.
+        // it runs the copy its build extracted once, which the wrapper never deletes while the
+        // program runs. Otherwise the running executable.
         [[nodiscard]] static QString relaunchExecutable();
 
       private:
