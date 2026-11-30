@@ -36,7 +36,12 @@ completa esta no `CHANGELOG.md`, secao 0.9.104.
 
 - Pacote Windows local: suite Release completa e executavel aberto sobre copia do banco real
   antes de publicar (resultado no `ROUND_STATUS.md` e no handoff).
-- Pacote Debian local: suite completa no WSL, inclusive o teste das abas com o WebEngine.
+- Pacote Debian local: suite completa no WSL, inclusive o teste das abas com o WebEngine. O
+  `package-debian.sh` passou a abrir o app empacotado (offscreen) antes de gerar o .deb; isso achou
+  o import QML `QtCore` faltando no pacote Linux (entrou depois da 0.9.103), corrigido nesta versao.
+  O pacote abriu uma copia do banco atual (104.096 SSAs) e uma do banco de agosto (98.142 SSAs,
+  compatibilidade com banco antigo), e o teste das abas rodou com o processo e as bibliotecas do
+  WebEngine do proprio pacote.
 - Os pacotes locais (Windows e Debian) foram varridos por dados pessoais antes de publicar: o
   Windows levava um arquivo de compilacao com o caminho da pasta de build, e o binario Linux levava
   o caminho do Qt dentro da pasta do usuario (o "Kit Qt" do Sobre, agora `~/...`); os dois
