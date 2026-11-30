@@ -4,6 +4,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+### Alterado
+
+- Releases: o Windows amd64 e o Debian amd64 publicados sao os pacotes locais, com as abas do
+  SAM. macOS e arm64 entram depois, por um run manual do CI; a tag nao recompila mais tudo.
+
 ## 0.9.105 - 2026-11-30 (tag `v0.9.105`; notas em `docs/release-notes-v0.9.105.md`)
 
 ### Adicionado
