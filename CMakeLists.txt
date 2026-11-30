@@ -166,6 +166,15 @@ if(WIN32)
   set(SSA_USER_HOME "$ENV{USERPROFILE}")
 endif()
 file(TO_CMAKE_PATH "${SSA_USER_HOME}" SSA_USER_HOME)
+# Help > About and --version name the Qt kit as ~/... when it sits in the home folder.
+set(SSA_QT_KIT_LABEL "${SSA_QT_KIT}")
+if(SSA_USER_HOME)
+  cmake_path(IS_PREFIX SSA_USER_HOME "${SSA_QT_KIT}" NORMALIZE SSA_QT_KIT_IN_HOME)
+  if(SSA_QT_KIT_IN_HOME)
+    cmake_path(RELATIVE_PATH SSA_QT_KIT_LABEL BASE_DIRECTORY "${SSA_USER_HOME}")
+    set(SSA_QT_KIT_LABEL "~/${SSA_QT_KIT_LABEL}")
+  endif()
+endif()
 string(TIMESTAMP SSA_BUILD_TIMESTAMP "%Y-%m-%dT%H:%M:%SZ" UTC)
 configure_file(cmake/BuildInfoConfig.h.in generated/BuildInfoConfig.h
                @ONLY ESCAPE_QUOTES)
@@ -1283,7 +1292,7 @@ if(SSA_BUILD_TESTS)
             SSA_EXPECTED_GIT_COMMIT="${SSA_GIT_COMMIT}"
             SSA_EXPECTED_COMPILER="${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}"
             SSA_EXPECTED_CXX_STANDARD="${CMAKE_CXX_STANDARD}"
-            SSA_EXPECTED_QT_KIT="${SSA_QT_KIT}"
+            SSA_EXPECTED_QT_KIT="${SSA_QT_KIT_LABEL}"
             SSA_EXPECTED_BUILD_TYPE="$<CONFIG>")
   target_link_libraries(
     ssa_qml_help_about_tests PRIVATE ssa_presentation ssa_query ssa_infra Qt6::Qml
