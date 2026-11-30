@@ -400,3 +400,25 @@ TEST_CASE("open path policy with the downloads folder root opens a SAM download,
     CHECK(policy.validate(downloads / "anexo.pdf").status == ExternalCommandStatus::Succeeded);
     CHECK(policy.validate(downloads / "anexo.exe").status == ExternalCommandStatus::Rejected);
 }
+
+TEST_CASE("open path policy opens a folder whatever its name, and on Linux never an executable") {
+    // Review 2026-11-30: "Abrir pasta" of a folder named like a program was refused; on Linux and
+    // macOS a file runs by its execute permission, not by its name.
+    using ssa::ports::ExternalCommandStatus;
+    const TemporaryDirectoryPair directories;
+    const auto folder = directories.root / "Relatorios.app";
+    std::filesystem::create_directories(folder);
+    const auto plain = directories.root / "LEIAME";
+    {
+        std::ofstream plainFile{plain};
+    }
+    const ssa::platform::OpenPathPolicy policy({directories.root});
+
+    CHECK(policy.validate(folder).status == ExternalCommandStatus::Succeeded);
+    CHECK(policy.validate(plain).status == ExternalCommandStatus::Succeeded);
+#ifndef _WIN32
+    std::filesystem::permissions(plain, std::filesystem::perms::owner_exec,
+                                 std::filesystem::perm_options::add);
+    CHECK(policy.validate(plain).status == ExternalCommandStatus::Rejected);
+#endif
+}

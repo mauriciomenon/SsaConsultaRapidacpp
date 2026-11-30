@@ -227,6 +227,43 @@ TEST_CASE("P96 DataSetupPort keeps a destination that is not SQLite under anothe
     REQUIRE(ssa::infra::importing::hasSqliteHeader(databasePath));
 }
 
+namespace {
+
+    // Refuses only the new database (its source is not the kept-aside file).
+    ssa::ports::ExclusiveFilePublishResult
+    publishAllButTheNewDatabase(const std::filesystem::path& source,
+                                const std::filesystem::path& destination) {
+        if (destination.filename() == "ssas.db" &&
+            source.filename().string().find(".corrompido-") == std::string::npos) {
+            return {ssa::ports::ExclusiveFilePublishStatus::Failed, "test: database not published"};
+        }
+        return ssa::platform::publishFileExclusively(source, destination);
+    }
+
+} // namespace
+
+TEST_CASE("DataSetupPort renames a non-SQLite destination back when the new database fails") {
+    // Review 2026-11-30: the file kept as ssas.db.corrompido-* takes its name back with the rest.
+    const TemporaryDirectory temporary;
+    const auto projectRoot = temporary.path() / "selected-root";
+    const auto dataDirectory = projectRoot / "data";
+    const auto databasePath = dataDirectory / "ssas.db";
+    std::filesystem::create_directories(dataDirectory);
+    std::ofstream{databasePath, std::ios::binary} << "damaged-database-content";
+    const auto damaged = readBytes(databasePath);
+    ssa::infra::importing::DataSetupPort port(publishAllButTheNewDatabase);
+
+    const auto result = port.execute(
+        {.action = ssa::ports::DataSetupAction::CreateEmpty, .projectRoot = projectRoot});
+
+    INFO(result.diagnostic);
+    REQUIRE_FALSE(result.ok);
+    REQUIRE(readBytes(databasePath) == damaged);
+    for (const auto& entry : std::filesystem::directory_iterator(dataDirectory)) {
+        CHECK(entry.path().filename().string().find(".corrompido-") == std::string::npos);
+    }
+}
+
 TEST_CASE("DataSetupPort replaces an empty destination file left by a failed first write") {
     const TemporaryDirectory temporary;
     const auto projectRoot = temporary.path() / "selected-root";

@@ -298,24 +298,31 @@ namespace ssa::infra::importing {
             struct KeptLeftover {
                 std::filesystem::path original;
                 std::filesystem::path kept;
+                // Shown after a successful setup; empty for the non-SQLite ssas.db, which is
+                // named in the diagnostic only, as before.
                 std::string notice;
             };
             std::vector<KeptLeftover> keptLeftovers;
+            // Review 2026-11-30 (gui-behavior.md: a public error has no local path): the
+            // warnings of a setup that did not happen are left out, and a file that could not
+            // take its name back is named in the diagnostic (the log), not in the message.
             const auto failAndRollBack = [&](ports::DataSetupResult result) {
                 removeFiles(movedCopies, result.diagnostic);
                 removeFiles(publishedSidecars, result.diagnostic);
-                for (const auto& notice : notices) {
-                    result.message += "\n" + notice;
-                }
+                bool keptAsideStill = false;
                 for (const auto& leftover : keptLeftovers) {
                     if (const auto restored = filePublisher_(leftover.kept, leftover.original);
                         restored.status != ports::ExclusiveFilePublishStatus::Succeeded) {
                         result.diagnostic += (result.diagnostic.empty() ? "" : "; ") +
                                              std::string{"cannot restore "} +
-                                             qt::toUtf8(leftover.original) + ": " +
-                                             restored.diagnostic;
-                        result.message += "\n" + leftover.notice;
+                                             qt::toUtf8(leftover.original) + " from " +
+                                             qt::toUtf8(leftover.kept) + ": " + restored.diagnostic;
+                        keptAsideStill = true;
                     }
+                }
+                if (keptAsideStill) {
+                    result.message += "\nUm arquivo anterior da pasta de dados ficou com outro "
+                                      "nome; o caminho esta no log.";
                 }
                 return complete(std::move(result));
             };
@@ -474,27 +481,31 @@ namespace ssa::infra::importing {
                         }
                     }
                 }
-                const auto keptSuffix =
-                    ".anterior-" + QDateTime::currentDateTime()
-                                       .toString(QStringLiteral("yyyyMMdd-HHmmss"))
-                                       .toStdString();
-                for (const auto& leftover : leftovers) {
-                    if (!std::filesystem::exists(leftover.path)) {
-                        continue;
-                    }
-                    // A file kept by a setup in the same second has this name already: the
-                    // publisher never replaces it, the next free name is taken.
-                    auto kept = leftover.path;
+                const auto timestamp = QDateTime::currentDateTime()
+                                           .toString(QStringLiteral("yyyyMMdd-HHmmss"))
+                                           .toStdString();
+                // A file kept by a setup in the same second has this name already: the publisher
+                // never replaces it, the next free name is taken.
+                const auto keepAside = [this](const std::filesystem::path& original,
+                                              const std::string& suffix) {
+                    std::filesystem::path kept;
                     ports::ExclusiveFilePublishResult moved{
                         ports::ExclusiveFilePublishStatus::DestinationExists, {}};
                     for (std::size_t attempt = 0;
                          moved.status == ports::ExclusiveFilePublishStatus::DestinationExists &&
                          attempt < kMaxConsolidationDestinationAttempts;
                          ++attempt) {
-                        kept = leftover.path;
-                        kept += keptSuffix + (attempt == 0 ? "" : "-" + std::to_string(attempt));
-                        moved = filePublisher_(leftover.path, kept);
+                        kept = original;
+                        kept += suffix + (attempt == 0 ? "" : "-" + std::to_string(attempt));
+                        moved = filePublisher_(original, kept);
                     }
+                    return std::pair{moved, kept};
+                };
+                for (const auto& leftover : leftovers) {
+                    if (!std::filesystem::exists(leftover.path)) {
+                        continue;
+                    }
+                    const auto [moved, kept] = keepAside(leftover.path, ".anterior-" + timestamp);
                     if (moved.status != ports::ExclusiveFilePublishStatus::Succeeded) {
                         return failAndRollBack({false, "Falha ao configurar os dados",
                                                 qt::toUtf8(kept) + ": " + moved.diagnostic,
@@ -542,16 +553,14 @@ namespace ssa::infra::importing {
                 }
                 std::string keptDiagnostic;
                 if (keepsNonSqliteFile) {
-                    auto kept = databasePath;
-                    kept += ".corrompido-" + QDateTime::currentDateTime()
-                                                 .toString(QStringLiteral("yyyyMMdd-HHmmss"))
-                                                 .toStdString();
-                    const auto moved = filePublisher_(databasePath, kept);
+                    const auto [moved, kept] = keepAside(databasePath, ".corrompido-" + timestamp);
                     if (moved.status != ports::ExclusiveFilePublishStatus::Succeeded) {
                         return failAndRollBack(
                             {false, "Falha ao guardar o arquivo anterior, que nao e banco SQLite",
                              qt::toUtf8(kept) + ": " + moved.diagnostic, databasePath});
                     }
+                    // Review 2026-11-30: a failed publication below renames it back too.
+                    keptLeftovers.push_back({databasePath, kept, {}});
                     keptDiagnostic = "previous file is not SQLite, kept as " + qt::toUtf8(kept);
                 }
                 const auto published = filePublisher_(stagedDatabasePath, databasePath);
@@ -561,15 +570,17 @@ namespace ssa::infra::importing {
                          published.status == ports::ExclusiveFilePublishStatus::DestinationExists
                              ? "O banco de destino ja existe"
                              : "Falha ao publicar o banco de dados",
-                         published.diagnostic +
-                             (keptDiagnostic.empty() ? "" : "; " + keptDiagnostic),
-                         databasePath});
+                         // The non-SQLite file is renamed back by the rollback, so it is not
+                         // named as kept; a failed restore is in the diagnostic.
+                         published.diagnostic, databasePath});
                 }
 
                 ports::DataSetupResult done{true, "Configuracao de dados concluida", keptDiagnostic,
                                             databasePath};
                 for (const auto& leftover : keptLeftovers) {
-                    notices.push_back(leftover.notice);
+                    if (!leftover.notice.empty()) {
+                        notices.push_back(leftover.notice);
+                    }
                 }
                 for (const auto& notice : notices) {
                     done.notice += (done.notice.empty() ? "" : "\n") + notice;
