@@ -133,6 +133,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Pacote Windows (zip, instalador e portatil): deixa de levar o arquivo de compilacao
   `SsaConsultaRapida/ssa_consulta_rapida_qml_module_dir_map.qrc`, que trazia o caminho da pasta
   onde o pacote foi compilado (num pacote local, com o nome do usuario). O app nao usa esse arquivo.
+- Ajuda > Sobre e `--version`: o "Kit Qt" que fica dentro da pasta do usuario aparece como `~/...`
+  (por exemplo `~/6.11.1/gcc_64`); antes o programa levava o caminho com o nome do usuario, como
+  nos pacotes Debian compilados localmente.
 
 ## 0.9.103 - 2026-11-23 (tag `v0.9.103`; notas em `docs/release-notes-v0.9.103.md`)
 
