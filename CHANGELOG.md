@@ -13,7 +13,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   configuracao. Dentro do app so abre o endereco do SAM (https, mesmo servidor e porta); o resto vai
   para "Abrir no navegador". O app nao guarda senha: so os cookies do SAM. Usa o Qt WebEngine, que
   ainda so existe para o Qt 6.12.0: o build Windows usa 6.12.0 escolhido com `-QtDir`.
-- Menu SAM (so Windows MSVC, primeira versao para teste): "Abrir SAM no programa" e "Abrir SSA
+- (Substituido pela linha acima, nunca publicado: a janela separada com Qt WebView saiu.) Menu SAM
+  (so Windows MSVC, primeira versao para teste): "Abrir SAM no programa" e "Abrir SSA
   selecionada no programa" abrem o SAM numa janela do proprio app, com Voltar, Recarregar e Abrir no
   navegador (para imprimir ou baixar). A janela fica so no servidor do SAM, nao segue a tabela e
   fechar minimiza, para o login do SAM durar enquanto o app estiver aberto. Os itens antigos
@@ -46,7 +47,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Build Windows (2026-11-29, dono): o build reaproveita o Qt da pasta de build ate um novo `-QtDir`
   ou `-QtRoot`; antes, `-Toolchain msvc` sem `-QtDir` voltava ao Qt 6.12.1 e o app saia sem as abas
   do SAM.
-- Qt (2026-11-29, dono): Qt 6.12.0 escolhido explicitamente (`-QtDir`) passa a ser aceito, com
+- Qt (2026-11-29, dono; so no Windows, `tools/configure-dev.ps1`): Qt 6.12.0 escolhido
+  explicitamente (`-QtDir`) passa a ser aceito, com
   aviso, porque o Qt WebEngine das abas do SAM ainda nao saiu para o 6.12.1. A busca automatica
   continua pulando o 6.12.0.
 - Qt: a compilacao prefere Qt 6.12.x a partir de 6.12.1 (LTS) e, sem ele, usa o maior Qt

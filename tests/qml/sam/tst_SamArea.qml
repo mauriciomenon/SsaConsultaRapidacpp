@@ -31,6 +31,11 @@ Item {
         function recordSavedFile(kind, sourceUrl, filePath) {
             samViewModel.saved = samViewModel.saved.concat([kind + " " + filePath]);
         }
+        function recordDownload(sourceUrl, directory, fileName) {
+            const path = directory + "/" + fileName;
+            samViewModel.recordSavedFile("download", sourceUrl, path);
+            return path;
+        }
     }
 
     QtObject {
@@ -85,7 +90,10 @@ Item {
             loadedPage(1, "Relatorio teste");
             tryCompare(bar, "currentIndex", 2);
 
-            area.closeTab(1);
+            // The real close mark inside the tab, not the area function.
+            const closeMark = findChild(bar, "closeSamTabButton_1");
+            verify(closeMark !== null, "close mark of tab 1");
+            closeMark.click();
             compare(area.count, 1);
             compare(area.currentIndex, 0);
             tryCompare(bar, "currentIndex", 1);

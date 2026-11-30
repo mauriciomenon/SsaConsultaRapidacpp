@@ -263,7 +263,7 @@ TEST_CASE("P126 SAM site gives the SAM pages and keeps the SAM tabs on the SAM o
     CHECK(site.isSamPage("https://OSPRD.itaipu/SAM/Login.aspx"));
     CHECK(site.isSamPage("https://osprd.itaipu:443/SAM/NoPermission.aspx"));
     CHECK(site.isSamPage("about:blank"));
-    CHECK(site.isSamPage(""));
+    CHECK_FALSE(site.isSamPage(""));
     // Owner 2026-11-29 (decision A): only the SAM origin, https and the same port.
     CHECK_FALSE(site.isSamPage("http://osprd.itaipu/SAM_SMA/"));
     CHECK_FALSE(site.isSamPage("https://osprd.itaipu:8443/SAM_SMA/"));
@@ -279,6 +279,19 @@ TEST_CASE("P126 SAM site gives the SAM pages and keeps the SAM tabs on the SAM o
     // A SAM address without a host never matches a page without one.
     const ssa::platform::SamSite noHost{QUrl{"https:"}};
     CHECK_FALSE(noHost.isSamPage("http:///x"));
+
+    // An http --sam-url loads no SAM page in a tab: only https (decision A).
+    const ssa::platform::SamSite plainHttp{QUrl{"http://osprd.itaipu/SAM_SMA/"}};
+    CHECK_FALSE(plainHttp.isSamPage("http://osprd.itaipu/SAM_SMA/"));
+}
+
+TEST_CASE("P126 a SAM address with a user name or without a host is refused at startup") {
+    for (const char* url : {"https://someone@osprd.itaipu/SAM_SMA/", "https:"}) {
+        QCommandLineParser parser;
+        addStartupOptions(parser);
+        REQUIRE(parser.parse({"ssa_test", "--sam-url", url}));
+        CHECK_THROWS_AS(ssa::platform::StartupOptions::fromParser(parser), std::invalid_argument);
+    }
 }
 
 TEST_CASE("P126 a SAM tab page reaches the browser only as http or https with a host") {

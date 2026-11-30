@@ -171,7 +171,8 @@ Owner 2026-11-29: tabs instead of new windows, inside the main window; Qt
 WebEngine instead of Qt WebView. The window rules above describe the first
 slice and no longer apply.
 
-- Only builds with Qt WebEngine (Windows MSVC; today Qt 6.12.0, chosen with
+- Only builds with Qt WebEngine (Windows MSVC or clang-cl, the `if(MSVC)` branch; today Qt
+  6.12.0, chosen with
   `-QtDir`, because WebEngine is not yet published for 6.12.1) show the two
   "no programa" SAM items. An MSVC build without WebEngine says so in a CMake
   warning. QML reaches the SAM rules only through `SamPageViewModel`
@@ -201,6 +202,10 @@ slice and no longer apply.
   appended to `sam_saved_files.jsonl` in the configuration folder (time, kind,
   SAM address, path): the list the SAM report automation reads later.
 - A certificate error is refused and named in the bar.
+- Review 2026-11-30 (Gemini): downloads are accepted only from the SAM origin (or a page saved
+  here); others are cancelled and named in the bar. A new window off the SAM opens no tab: the
+  page that asked names it for "Abrir no navegador". PDFs download instead of opening in a
+  viewer. A failure to write the saved files list shows a fixed text; the details go to the log.
 
 ## Importacao de derivadas
 

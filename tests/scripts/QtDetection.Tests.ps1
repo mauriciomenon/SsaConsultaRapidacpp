@@ -123,8 +123,10 @@ Describe "Windows Qt detection" {
         # Owner decision 2026-11-29: was a throw ("Qt 6.12.1 or newer 6.12.x, or Qt 6.11.x is
         # required; detected 6.12.0"); an explicit 6.12.0 is now accepted with a warning, because Qt
         # WebEngine (the SAM tabs) exists for 6.12.0 and not yet for 6.12.1.
-        $explicit = & $script:configureScript -QtDir (Join-Path $script:qtRoot "6.12.0/msvc2022_64") -PrintQtSelection 3>$null
+        $explicit = & $script:configureScript -QtDir (Join-Path $script:qtRoot "6.12.0/msvc2022_64") -PrintQtSelection 3>&1
         $explicit | Should -Contain "QtVersion=6.12.0"
+        ($explicit | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { $_.Message }) |
+            Should -Match "older than the reference 6\.12\.1"
     }
 
     It "reports an unknown version file without a null dereference" {

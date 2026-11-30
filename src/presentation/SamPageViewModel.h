@@ -33,11 +33,15 @@ namespace ssa::presentation {
         Q_INVOKABLE [[nodiscard]] QUrl ssaUrl(const QString& ssaNumber) const;
         Q_INVOKABLE [[nodiscard]] bool isSamPage(const QUrl& url) const;
         // A page printed to PDF goes to the folder, named by its title without the characters a
-        // Windows file name cannot hold, plus the time, so a second print never replaces the first.
+        // Windows file name cannot hold, plus the time to the millisecond, so a second print
+        // never replaces the first.
         Q_INVOKABLE [[nodiscard]] QString pdfFilePath(const QString& folder,
                                                       const QString& title) const;
         Q_INVOKABLE void recordSavedFile(const QString& kind, const QUrl& sourceUrl,
                                          const QString& filePath);
+        // Records a finished download and returns where it went, in the system's own spelling.
+        Q_INVOKABLE QString recordDownload(const QUrl& sourceUrl, const QString& directory,
+                                           const QString& fileName);
 
       signals:
         void lastErrorChanged();

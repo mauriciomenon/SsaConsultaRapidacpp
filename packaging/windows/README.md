@@ -18,7 +18,11 @@ Build: `build-windows.ps1 -Toolchain msvc -QtDir C:\Qt\6.12.0\msvc2022_64` em TO
 (`scripts/build-windows.ps1:331-334`, medido 2026-11-29), e o build sai sem as abas do SAM, so
 com um aviso do CMake. CORRIGIDO no mesmo dia (dono): o build reaproveita o Qt do cache enquanto
 ele existir, ate um novo `-QtDir` ou `-QtRoot`; o `-QtDir` so e preciso na primeira vez ou numa
-pasta de build nova (caso em `tests/scripts/WindowsBuildCache.Tests.ps1`). O pacote precisa sair do mesmo Qt: conferir `Qt6WebEngineCore.dll` e
+pasta de build nova (caso em `tests/scripts/WindowsBuildCache.Tests.ps1`). Isso vale para o build
+incremental (`scripts/lazy_scripts/build-windows.ps1`); o build limpo (`scripts/build-windows.ps1`)
+e o `scripts/package-windows.ps1` apagam a pasta e precisam de `-QtDir C:\Qt\6.12.0\msvc2022_64`
+sempre. O `package-windows.ps1` falha se o build usou o WebEngine e o `windeployqt` nao copiou
+`Qt6WebEngineCore*.dll` ou `QtWebEngineProcess*.exe` (revisao Gemini 2026-11-30). O pacote precisa sair do mesmo Qt: conferir `Qt6WebEngineCore.dll` e
 `QtWebEngineProcess.exe` no pacote antes de uma tag.
 
 ## Dependencias obrigatorias para desenvolvimento

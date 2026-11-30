@@ -204,7 +204,11 @@ function Get-QtSelectionForPrefix {
         throw "$(Get-QtRequirementText) is required; detected $detectedVersion at $normalized"
     }
     if ($rank -eq 0) {
-        Write-Warning "Using Qt $version from an explicit choice; the preferred family is $($DetectConfig.QT_VERSION_FAMILY). A new Qt minor can change the interface: test it on screen."
+        if ($version -lt [version]$DetectConfig.QT_VERSION) {
+            Write-Warning "Using Qt $version from an explicit choice, older than the reference $($DetectConfig.QT_VERSION) (allowed for Qt WebEngine, the SAM tabs)."
+        } else {
+            Write-Warning "Using Qt $version from an explicit choice; the preferred family is $($DetectConfig.QT_VERSION_FAMILY). A new Qt minor can change the interface: test it on screen."
+        }
     }
     $subdir = Split-Path $normalized -Leaf
     if ($ExpectedSubdir -and $subdir -ne $ExpectedSubdir) {
