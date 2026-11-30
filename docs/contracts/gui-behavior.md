@@ -190,7 +190,8 @@ slice and no longer apply.
   front the search, pager and table are hidden and the status line stays. Each
   SAM page has one slim bar: back, forward, reload, the address (or what was
   refused or saved) and "Abrir no navegador". The tabs do not follow the table
-  selection.
+  selection. (Extended 2026-11-30, 0.9.105: the bar also has the zoom and the
+  downloads list; see the last bullets of this section.)
 - A link or form that opens a new window (`target=_blank`, `window.open`) opens
   a new SAM tab, POST data included; `window.close()` closes its tab.
 - Only the SAM origin loads in a tab: the scheme, host and port of `--sam-url`
@@ -211,6 +212,34 @@ slice and no longer apply.
   here); others are cancelled and named in the bar. A new window off the SAM opens no tab: the
   page that asked names it for "Abrir no navegador". PDFs download instead of opening in a
   viewer. A failure to write the saved files list shows a fixed text; the details go to the log.
+  (Superseded in part 2026-11-30, 0.9.105: that fixed text is a notice of the tab that saved,
+  not a failed state of every tab; see below.)
+- 2026-11-30 (owner, 0.9.105, review items 5, 7, 8, 9b, 9d, 9g, 19):
+  - A new window off the SAM is refused by the page that asked, and named in that page's bar,
+    whichever tab (or "Consulta") is in front.
+  - A failure to write the saved files list is a notice: a PDF's on its own tab, a download's
+    on the SAM area notice. The file itself is on disk. The notice goes away on the next load;
+    no tab turns red for it.
+  - The PDF path is in the system's own spelling (`\` on Windows), in the bar and in the list.
+  - Iframes are not checked: only the main frame, new windows and downloads follow the SAM
+    origin rule.
+  - A download or PDF print still writing counts as work in progress: closing the program waits
+    for it (the usual shutdown wait, with the forced close after 10 s).
+  - A SAM tab that does not open (no valid SSA number, or the SAM tabs failed to load) says so in
+    a dialog, besides the log.
+  - A failed hand-off to the browser says "o sistema nao abriu o endereco" (Linux has the tabs
+    too).
+  - Zoom: "-", the percent (a click returns to 100%) and "+" in the bar, steps of 10% from 25%
+    to 500%; Ctrl++ or Ctrl+=, Ctrl+- and Ctrl+0 act only while a SAM tab is in front. One zoom
+    for all SAM tabs, not kept after the session.
+  - "Downloads (n)" in the bar opens a popup with this session's downloads and saved PDFs: name,
+    progress or state, "Abrir" and "Abrir pasta". Nothing opens by itself. Both go through the
+    `OpenPath` external command (`CommandViewModel.openPath`). "Abrir" is off for a program,
+    script, installer or launcher (`SamPageViewModel.canOpenFile`, rule in
+    `domain/RunnableFile.h`: `.exe`, `.msi`, `.bat`, `.cmd`, `.ps1`, `.vbs`, `.js`, `.scr`,
+    `.com`, `.sh`, `.AppImage`, `.deb`, `.dmg`, `.pkg` and others, any case), which offers only
+    its folder; `OpenPath` refuses the same files. The downloads folder is an allowed root of
+    `OpenPath`.
 
 ## Importacao de derivadas
 

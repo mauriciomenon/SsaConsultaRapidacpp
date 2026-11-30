@@ -3,6 +3,8 @@
 
 #include "platform/OpenPathPolicy.h"
 
+#include "domain/RunnableFile.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cwctype>
@@ -140,6 +142,12 @@ namespace ssa::platform {
         });
         if (!allowed) {
             return {ports::ExternalCommandStatus::Rejected, "path is outside allowed roots"};
+        }
+        // The resolved name, so a link or a trailing dot cannot hide the program behind it.
+        const auto name = path->filename().u8string();
+        if (domain::isRunnableFileName({reinterpret_cast<const char*>(name.data()), name.size()})) {
+            return {ports::ExternalCommandStatus::Rejected,
+                    "path is a program or script and is never opened"};
         }
         return {ports::ExternalCommandStatus::Succeeded, {}};
     }

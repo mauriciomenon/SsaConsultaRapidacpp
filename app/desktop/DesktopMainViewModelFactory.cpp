@@ -34,6 +34,7 @@
 #include <QCoreApplication>
 #include <QDate>
 #include <QDebug>
+#include <QStandardPaths>
 #include <QUrl>
 
 #include <exception>
@@ -106,10 +107,14 @@ namespace ssa::app::desktop {
             commandPaths.installationGuide = paths.installationGuidePath(
                 ssa::qt::toFileSystemPath(QCoreApplication::applicationDirPath()));
             // The guide folder holds documents only, so opening it never reaches an executable.
+            // The downloads folder is where the SAM tabs save (the web profile's default download
+            // path); OpenPathPolicy refuses the programs and scripts in it.
             return std::make_shared<ssa::platform::DesktopExternalCommandPort>(
                 QUrl{options.samBaseUrl}, commandPaths,
-                std::vector<std::filesystem::path>{paths.projectRootPath(),
-                                                   commandPaths.installationGuide.parent_path()});
+                std::vector<std::filesystem::path>{
+                    paths.projectRootPath(), commandPaths.installationGuide.parent_path(),
+                    ssa::qt::toFileSystemPath(
+                        QStandardPaths::writableLocation(QStandardPaths::DownloadLocation))});
         }
 
     } // namespace

@@ -1,5 +1,5 @@
-// OpenPathPolicy: accepts a path to open only when it is absolute and resolves inside one of the
-// allowed roots.
+// OpenPathPolicy: accepts a path to open only when it is absolute, resolves inside one of the
+// allowed roots and is not a program or script (domain/RunnableFile.h).
 
 #pragma once
 
