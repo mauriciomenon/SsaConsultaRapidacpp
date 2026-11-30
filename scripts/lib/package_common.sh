@@ -650,7 +650,8 @@ package_copy_qt_resources() {
   if [[ "${binary_libraries}" == *libQt6WebEngineQuick* ]]; then
     webengine="true"
   fi
-  local -a qml_modules=(Qt QtQml QtQuick)
+  # QtCore: Theme.qml imports it (Settings, StandardPaths) since 2026-11-24.
+  local -a qml_modules=(Qt QtCore QtQml QtQuick)
   if [[ "${webengine}" == "true" ]]; then
     qml_modules+=(QtWebEngine QtWebChannel)
   fi
@@ -717,7 +718,7 @@ package_copy_qt_resources() {
     return 1
   fi
 
-  local -a required_qml=(QtQml QtQuick QtQuick/Controls QtQuick/Dialogs QtQuick/Layouts QtQuick/Window)
+  local -a required_qml=(QtCore QtQml QtQuick QtQuick/Controls QtQuick/Dialogs QtQuick/Layouts QtQuick/Window)
   if [[ "${webengine}" == "true" ]]; then
     required_qml+=(QtWebEngine QtWebChannel)
     # The relocatable Qt looks for these beside lib/ (libQt6Core's prefix): libexec, resources
