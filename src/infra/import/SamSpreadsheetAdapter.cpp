@@ -26,37 +26,6 @@ namespace ssa::infra::importing {
             "ssa_number",        "localization",   "description",     "issue_datetime",
             "emission_datetime", "emitter_sector", "executor_sector", "year_week",
             "situation_desc",    "process_status", "detail_present"};
-        struct StatusDescription {
-            std::string_view code;
-            std::string_view description;
-        };
-
-        constexpr std::array<StatusDescription, 25> kKnownStatuses{
-            StatusDescription{"AAD", "AGUARDANDO ATUALIZACAO DE DESENHOS"},
-            StatusDescription{"AAT", "AGUARDANDO ATENDIMENTO DE TERCEIROS"},
-            StatusDescription{"ACC", "AGUARDANDO CONDICOES CLIMATICAS"},
-            StatusDescription{"ACS", "AGUARDANDO CONDICOES DO SISTEMA"},
-            StatusDescription{"ADI", "AGUARDANDO APROVACAO DA DIVISAO NA EMISSAO"},
-            StatusDescription{"ADM", "AGUARDANDO DEPARTAMENTO DE MANUTENCAO"},
-            StatusDescription{"AIM", "AGUARDANDO DEPARTAMENTO DE ENGENHARIA DE MANUTENCAO"},
-            StatusDescription{"AIP", "AGUARDANDO LIBERACAO DO EQUIPAMENTO"},
-            StatusDescription{"AMP", "AGUARDANDO MANUTENCAO PERIODICA"},
-            StatusDescription{"APG", "AGUARDANDO PROGRAMACAO"},
-            StatusDescription{"APL", "AGUARDANDO PLANEJAMENTO"},
-            StatusDescription{"APV", "AGUARDANDO PROVISIONAMENTO"},
-            StatusDescription{"ASE", "AGUARDANDO APROVACAO DO SETOR NA EMISSAO"},
-            StatusDescription{"ASI", "AGUARDANDO SERVICOS DE LABORATORIO"},
-            StatusDescription{"ASO", "AGUARDANDO SERVICOS DE OFICINA"},
-            StatusDescription{"SAD", "AGUARDANDO APROVACAO DA DIVISAO NA EXECUCAO"},
-            StatusDescription{"SAS", "AGUARDANDO APROVACAO DO SETOR NA EXECUCAO"},
-            StatusDescription{"SCA", "SERVICO CANCELADO"},
-            StatusDescription{"SCD", "CANCELADA AGUARDANDO APROVACAO DA DIVISAO"},
-            StatusDescription{"SCS", "CANCELADA AGUARDANDO APROVACAO DO SETOR"},
-            StatusDescription{"SEE", "SERVICO EM EXECUCAO"},
-            StatusDescription{"SES", "SERVICO COM EXECUCAO SIMPLES"},
-            StatusDescription{"SPG", "SERVICO PROGRAMADO"},
-            StatusDescription{"SRP", "SERVICO REPROGRAMADO"},
-            StatusDescription{"STE", "SERVICO TERMINADO"}};
 
         void throwIfCanceled(const std::stop_token& stopToken) {
             if (stopToken.stop_requested()) {
@@ -110,10 +79,14 @@ namespace ssa::infra::importing {
             if (const auto separator = normalized.find(" - "); separator != std::string::npos) {
                 normalized.resize(separator);
             }
-            const auto status = std::ranges::find_if(kKnownStatuses, [&](const auto& entry) {
-                return normalized == entry.code || normalized == entry.description;
+            // The one situation catalog of the app (P129: a private copy here had AIP and ASI in
+            // place of ALE and ASL and no SCC, and refused 1.462 real SSAs with those codes).
+            const auto codes = domain::ColumnCatalog::statusShortcutCodes();
+            const auto status = std::ranges::find_if(codes, [&](const auto& entry) {
+                return normalized == entry.code ||
+                       normalized == uppercase(std::string{entry.description});
             });
-            return status == kKnownStatuses.end() ? std::string{} : std::string{status->code};
+            return status == codes.end() ? std::string{} : std::string{status->code};
         }
 
         bool validYearWeek(const std::string& value) {
