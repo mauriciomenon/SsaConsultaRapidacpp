@@ -88,7 +88,6 @@ Rectangle {
                 showSeriesTags: snapshot.chart.showSeriesTags
                 tickCount: snapshot.chart.axisTickCount
 
-                onPlotExportFinished: success => snapshot.chart.exportFinished(success)
                 onPainted: snapshot.ready()
 
                 onHovered: (categoryIndex, seriesIndex, pointerX, pointerY) => {

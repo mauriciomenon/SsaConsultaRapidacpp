@@ -98,7 +98,7 @@ Rectangle {
                 readonly property bool iconOnly: freeWithText < Theme.controlHeight
                 visible: root.selectedTabIndex === 1
                 secondary: true
-                text: iconOnly ? "☰" : "Campos..."
+                text: iconOnly ? String.fromCharCode(0x2630) : "Campos..." // trigram for heaven (menu)
                 implicitWidth: iconOnly ? filterTabs.height : textWidth
                 Layout.preferredHeight: filterTabs.height
                 ToolTip.visible: hovered

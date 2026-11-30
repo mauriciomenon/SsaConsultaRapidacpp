@@ -432,46 +432,6 @@ Item {
         return lines.join("\n");
     }
 
-    function grabImage(callback) {
-        chartCanvas.requestPaint();
-        return chartCanvas.grabToImage(callback);
-    }
-
-    function savePlotPng(localPath) {
-        if (localPath.length === 0 || !root.hasData) {
-            root.plotExportFinished(false);
-            return;
-        }
-        const grabbed = root.grabImage(function (result) {
-            root.plotExportFinished(!result.image.isNull() && result.saveToFile(localPath));
-        });
-        if (!grabbed)
-            root.plotExportFinished(false);
-    }
-
-    function savePlotSvg(localPath, fileWriter) {
-        if (localPath.length === 0 || !root.hasData) {
-            root.plotExportFinished(false);
-            return;
-        }
-        const grabbed = root.grabImage(function (result) {
-            if (result.image.isNull()) {
-                root.plotExportFinished(false);
-                return;
-            }
-            const buffer = result.image.toDataURL("image/png");
-            const comma = buffer.indexOf(",");
-            const payload = comma >= 0 ? buffer.slice(comma + 1) : buffer;
-            const svg = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" + "<svg xmlns=\"http://www.w3.org/2000/svg\" " + "xmlns:xlink=\"http://www.w3.org/1999/xlink\" " + "width=\"" + result.image.width + "\" height=\"" + result.image.height + "\">" + "<image width=\"" + result.image.width + "\" height=\"" + result.image.height + "\" " + "xlink:href=\"data:image/png;base64," + payload + "\"/></svg>";
-            const wrote = typeof fileWriter === "function" ? fileWriter(localPath, svg) : false;
-            root.plotExportFinished(wrote);
-        });
-        if (!grabbed)
-            root.plotExportFinished(false);
-    }
-
-    signal plotExportFinished(bool success)
-
     function refresh() {
         ++root.modelRevision;
         chartCanvas.requestPaint();

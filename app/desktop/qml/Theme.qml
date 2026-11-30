@@ -614,9 +614,9 @@ QtObject {
             },
             // Python theme imports (ipsis litteris from utils/themes.py THEME_ROLES).
             // Suffix "py" to distinguish from the C++ originals until refined.
-            // Mapping: accent→accent, accent_soft→accentSoft, label_color→text,
-            // support_text_color→mutedText, panel_bg→panel, panel_border→border,
-            // input_bg→surface, input_border_focus→accentStrong, tag_pressed→panelRaised.
+            // Mapping: accent->accent, accent_soft->accentSoft, label_color->text,
+            // support_text_color->mutedText, panel_bg->panel, panel_border->border,
+            // input_bg->surface, input_border_focus->accentStrong, tag_pressed->panelRaised.
             // Roles without Python source (danger*, link, header, tableHeader,
             // borderSoft, rowAlt, rowSelected, accentText) are derived to keep
             // the UI functional.
