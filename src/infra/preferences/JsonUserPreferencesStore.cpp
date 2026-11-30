@@ -44,7 +44,8 @@ namespace ssa::infra::preferences {
         // Saved filter names are unique (the app refuses a repeated one): the list merges by name.
         QJsonObject savedFiltersByName(const QJsonValue& value) {
             QJsonObject byName;
-            for (const auto& item : value.toArray()) {
+            const QJsonArray items = value.toArray(); // const: the loop never detaches it (clazy)
+            for (const auto& item : items) {
                 byName.insert(item.toObject().value(QLatin1StringView{"name"}).toString(), item);
             }
             return byName;
