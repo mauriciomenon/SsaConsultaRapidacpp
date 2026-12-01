@@ -1,5 +1,5 @@
 // OpenPathPolicy: accepts a path to open only when it is absolute, resolves inside one of the
-// allowed roots and is not a program or script (domain/RunnableFile.h).
+// allowed roots and is a folder or a file isOpenableFile accepts.
 
 #pragma once
 
@@ -11,6 +11,13 @@
 #include <vector>
 
 namespace ssa::platform {
+
+    // Owner 2026-11-30: a file opens with its default application only when it is a document,
+    // sheet, image, page or archive the SAM saves (pdf, xls, xlsx, docx, pptx, csv, txt, png,
+    // jpg, jpeg, gif, bmp, tif, tiff, htm, html, mhtml, xml, json, zip; any case). Anything
+    // else, a program or script above all, opens only as its folder. On Linux and macOS a file
+    // with an execute permission is refused too, whatever its name. Reads the file status.
+    [[nodiscard]] bool isOpenableFile(const std::filesystem::path& path);
 
     class OpenPathPolicy final {
       public:

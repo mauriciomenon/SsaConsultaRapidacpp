@@ -3,7 +3,9 @@
 #include "platform/SamSite.h"
 
 #include "domain/SsaImportPolicy.h"
+#include "platform/OpenPathPolicy.h"
 #include "platform/SamUrlBuilder.h"
+#include "qt/FilesystemPath.h"
 
 #include <utility>
 
@@ -54,6 +56,11 @@ namespace ssa::platform {
                isHttps(samBaseUrl_) &&
                page.host(QUrl::FullyEncoded).compare(samHost, Qt::CaseInsensitive) == 0 &&
                effectivePort(page) == effectivePort(samBaseUrl_);
+    }
+
+    bool SamSite::canOpenFile(const std::string_view filePath) const {
+        return !filePath.empty() && isOpenableFile(qt::toFileSystemPath(QString::fromUtf8(
+                                        filePath.data(), static_cast<qsizetype>(filePath.size()))));
     }
 
 } // namespace ssa::platform

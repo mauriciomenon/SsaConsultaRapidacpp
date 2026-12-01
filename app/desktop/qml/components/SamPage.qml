@@ -246,8 +246,11 @@ Item {
                     root.errorText = "Certificado do site recusado: " + error.description;
                 }
                 onPrintRequested: {
-                    if (root.printing)
+                    // Owner 2026-11-30 (audit): a second request says why nothing happens.
+                    if (root.printing) {
+                        root.pageNotice = "Ja ha um PDF sendo gerado nesta aba: aguarde ele terminar";
                         return;
+                    }
                     root.printing = true;
                     root.viewModel.transferStarted();
                     root.printedUrl = webView.url;
