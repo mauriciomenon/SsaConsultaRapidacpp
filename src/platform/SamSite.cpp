@@ -63,4 +63,24 @@ namespace ssa::platform {
                                         filePath.data(), static_cast<qsizetype>(filePath.size()))));
     }
 
+    // P132 (h): moved from SamPageViewModel; a file system rule belongs to the platform.
+    std::string SamSite::fileNameStem(const std::string_view title) const {
+        constexpr qsizetype kMaxTitleLength = 80;
+        const QString text = QString::fromUtf8(title.data(), static_cast<qsizetype>(title.size()));
+        QString stem;
+        stem.reserve(text.size());
+        for (const QChar character : text) {
+            const bool forbidden =
+                character.unicode() < 0x20 || QStringLiteral("\\/:*?\"<>|").contains(character);
+            stem.append(forbidden ? QChar{'_'} : character);
+        }
+        // Windows drops trailing dots and spaces from a file name.
+        stem = stem.left(kMaxTitleLength).trimmed();
+        while (stem.endsWith('.')) {
+            stem.chop(1);
+            stem = stem.trimmed();
+        }
+        return (stem.isEmpty() ? QStringLiteral("SAM") : stem).toStdString();
+    }
+
 } // namespace ssa::platform
