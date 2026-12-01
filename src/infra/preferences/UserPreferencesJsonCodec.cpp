@@ -544,6 +544,9 @@ namespace ssa::infra::preferences {
             root.insert("theme", QString::fromStdString(snapshot.theme));
             root.insert("density", QString::fromStdString(snapshot.density));
             root.insert("details_visible", snapshot.detailsVisible);
+            root.insert("details_relations_shown", snapshot.detailsRelationsShown);
+            root.insert("details_relations_below", snapshot.detailsRelationsBelow);
+            root.insert("details_compact_fields", snapshot.detailsCompactFields);
             root.insert("details_panel_width",
                         ports::clampDetailsPanelWidth(snapshot.detailsPanelWidth));
             root.insert("details_panel_width_percent",
@@ -608,6 +611,12 @@ namespace ssa::infra::preferences {
         snapshot.density =
             root.value("density").toString(QString::fromStdString(snapshot.density)).toStdString();
         snapshot.detailsVisible = root.value("details_visible").toBool(snapshot.detailsVisible);
+        snapshot.detailsRelationsShown =
+            root.value("details_relations_shown").toBool(snapshot.detailsRelationsShown);
+        snapshot.detailsRelationsBelow =
+            root.value("details_relations_below").toBool(snapshot.detailsRelationsBelow);
+        snapshot.detailsCompactFields =
+            root.value("details_compact_fields").toBool(snapshot.detailsCompactFields);
         snapshot.detailsPanelWidth = ports::clampDetailsPanelWidth(
             root.value("details_panel_width").toInt(snapshot.detailsPanelWidth));
         snapshot.detailsPanelWidthPercent = ports::clampDetailsPanelWidthPercent(

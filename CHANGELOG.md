@@ -49,6 +49,13 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   periodo do relatorio (antes mostravam so o proprio periodo do relatorio).
 - Tabela: o nome completo da coluna aparece ao passar o mouse no cabecalho (antes so com o botao
   pressionado).
+- Detalhes (painel de baixo): o diagrama de relacoes tem um cabecalho "Relacoes (n)" que o recolhe
+  e mostra de novo; recolhido vale so ate fechar o programa. Preferencias > Detalhes: "Diagrama de
+  relacoes aberto ao iniciar" (padrao ligado) e "abaixo dos campos" (padrao acima).
+- Detalhes, Campos: nomes, local, anomalia e outros campos medios nao sao mais cortados na primeira
+  linha. Opcao nova "Campos compactos (colunas pela largura)" (padrao desligado): 1 a 4 colunas
+  pela largura do painel, campos longos em linha inteira (so no painel; a janela de detalhes nao
+  muda).
 - Exportar lista (CSV da tabela): o arquivo sai com BOM UTF-8 e fim de linha CRLF, como o Python e
   o CSV do grafico; o Excel do Windows abre os acentos certos (antes sem BOM e com LF).
 - Abas do SAM: se o site pedir senha pelo navegador (HTTP 401), o pedido e recusado e a barra da

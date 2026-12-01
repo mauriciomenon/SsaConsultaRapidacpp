@@ -190,6 +190,31 @@ Window {
                         onToggled: root.viewModel.ui.detailsVisible = checked
                     }
 
+                    // Owner 2026-12-01 (lot E): only the details panel of the main window.
+                    AppCheckBox {
+                        objectName: "detailsRelationsShownCheck"
+                        Layout.columnSpan: 2
+                        text: "Diagrama de relacoes aberto ao iniciar"
+                        checked: root.viewModel.ui.detailsRelationsShown
+                        onToggled: root.viewModel.ui.detailsRelationsShown = checked
+                    }
+
+                    AppCheckBox {
+                        objectName: "detailsRelationsBelowCheck"
+                        Layout.columnSpan: 2
+                        text: "Diagrama de relacoes abaixo dos campos"
+                        checked: root.viewModel.ui.detailsRelationsBelow
+                        onToggled: root.viewModel.ui.detailsRelationsBelow = checked
+                    }
+
+                    AppCheckBox {
+                        objectName: "detailsCompactFieldsCheck"
+                        Layout.columnSpan: 2
+                        text: "Campos compactos (colunas pela largura)"
+                        checked: root.viewModel.ui.detailsCompactFields
+                        onToggled: root.viewModel.ui.detailsCompactFields = checked
+                    }
+
                     SettingsLabel {
                         objectName: "detailsWidthLabel"
                         text: "Largura detalhes"

@@ -75,6 +75,16 @@ namespace ssa::presentation {
         emit settingsChanged();
     }
 
+    void UiSettingsViewModel::updateDetailsOption(bool& option, const bool value) {
+        if (option == value) {
+            return;
+        }
+        option = value;
+        emit detailsOptionsChanged();
+        schedulePreferencesSave();
+        emit settingsChanged();
+    }
+
     int UiSettingsViewModel::detailsPanelWidth() const {
         return detailsPanelWidth_;
     }
@@ -227,6 +237,9 @@ namespace ssa::presentation {
         const QString density = QString::fromStdString(snapshot.density);
         const bool densityWasUpdated = applyDensityValue(density);
         detailsVisible_ = snapshot.detailsVisible;
+        detailsRelationsShown_ = snapshot.detailsRelationsShown;
+        detailsRelationsBelow_ = snapshot.detailsRelationsBelow;
+        detailsCompactFields_ = snapshot.detailsCompactFields;
         applyDetailsPanelWidthValue(snapshot.detailsPanelWidth);
         applyDetailsPanelWidthPercentValue(snapshot.detailsPanelWidthPercent);
         emitDetailsWidthLayoutChanged();
@@ -238,6 +251,7 @@ namespace ssa::presentation {
             emit densityChanged();
         }
         emit detailsVisibleChanged();
+        emit detailsOptionsChanged();
         emit detailsPanelWidthChanged();
         emit detailsPanelWidthPercentChanged();
         emit settingsChanged();
@@ -247,6 +261,9 @@ namespace ssa::presentation {
         snapshot.theme = theme_.toStdString();
         snapshot.density = density_.toStdString();
         snapshot.detailsVisible = detailsVisible_;
+        snapshot.detailsRelationsShown = detailsRelationsShown_;
+        snapshot.detailsRelationsBelow = detailsRelationsBelow_;
+        snapshot.detailsCompactFields = detailsCompactFields_;
         snapshot.detailsPanelWidth = detailsPanelWidth_;
         snapshot.detailsPanelWidthPercent = detailsPanelWidthPercent_;
         snapshot.detailsFieldOrder = detailsFieldOrder_.order();

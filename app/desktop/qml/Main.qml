@@ -534,6 +534,9 @@ ApplicationWindow {
                         timelineViewModel: root.vm.timeline
                         density: root.vm.ui.density
                         fieldOrder: root.vm.ui.detailsFieldOrder.orderedKeys
+                        relationsShownAtStart: root.vm.ui.detailsRelationsShown
+                        relationsBelow: root.vm.ui.detailsRelationsBelow
+                        compactFields: root.vm.ui.detailsCompactFields
                         onGraphWindowRequested: root.openDetailsWindow()
                         onCopyTextRequested: text => root.vm.copyTextToClipboard(text)
                         onLoadRelationRequested: relationIndex => root.activeBrowse.details.requestLoadRelationAt(relationIndex)

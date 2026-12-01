@@ -139,6 +139,28 @@ TEST_CASE("P132 SAM saved files history keeps every line when two writers append
     CHECK(whole == 2 * kPerWriter);
 }
 
+TEST_CASE("lot E details panel options default when missing and round trip") {
+    // Owner 2026-12-01: relations diagram shown at start, above the tabs, list (not compact).
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+    const auto defaults = store.load();
+    CHECK(defaults.detailsRelationsShown);
+    CHECK_FALSE(defaults.detailsRelationsBelow);
+    CHECK_FALSE(defaults.detailsCompactFields);
+
+    ssa::ports::UserPreferencesSnapshot snapshot;
+    snapshot.detailsRelationsShown = false;
+    snapshot.detailsRelationsBelow = true;
+    snapshot.detailsCompactFields = true;
+    store.save(snapshot);
+    const auto loaded = store.load();
+    CHECK_FALSE(loaded.detailsRelationsShown);
+    CHECK(loaded.detailsRelationsBelow);
+    CHECK(loaded.detailsCompactFields);
+}
+
 TEST_CASE("json preferences store saves user preference snapshot") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
