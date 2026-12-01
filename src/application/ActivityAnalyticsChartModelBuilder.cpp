@@ -3,6 +3,7 @@
 #include "application/ActivityAnalyticsChartModelBuilder.h"
 
 #include "application/ActivityAnalyticsService.h"
+#include "domain/ActivityAnalyticsTypes.h"
 
 #include <array>
 #include <cstddef>
@@ -77,8 +78,8 @@ namespace ssa::application {
                 throw std::invalid_argument("analytics period is invalid");
             }
             if (request.warningWindowDays.has_value() &&
-                (*request.warningWindowDays < 0 || *request.warningWindowDays > 365)) {
-                throw std::invalid_argument("warning window must be between 0 and 365 days");
+                !domain::isValidWarningWindowDays(*request.warningWindowDays)) {
+                throw std::invalid_argument(domain::kWarningWindowRangeError);
             }
             if (usesPeople(request.breakdown) && request.people.empty()) {
                 throw std::invalid_argument("person breakdown requires an explicit selection");

@@ -1235,9 +1235,10 @@ if(SSA_BUILD_TESTS)
 
   add_executable(ssa_qml_activity_analytics_window_tests
                  tests/smoke/ActivityAnalyticsWindowQmlTest.cpp)
+  # ssa_domain: the fake view model reads the domain warning window range (P130 item 4).
   target_link_libraries(
     ssa_qml_activity_analytics_window_tests
-    PRIVATE Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Test)
+    PRIVATE ssa_domain Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Test)
   add_test(NAME ssa_qml_activity_analytics_window_tests
            COMMAND ssa_qml_activity_analytics_window_tests)
   set_tests_properties(

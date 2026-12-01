@@ -3,6 +3,7 @@
 
 #include "infra/sqlite/SqliteSsaAnalyticsPort.h"
 
+#include "domain/ActivityAnalyticsTypes.h"
 #include "infra/sqlite/SqliteActivityAnalyticsProjection.h"
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteDatabaseWriteLock.h"
@@ -272,7 +273,7 @@ namespace ssa::infra::sqlite {
                 throwInvalidAnalyticsData("analytics warning window is not an integer");
             }
             const long long value = setting.columnInt64(0);
-            if (value < 0 || value > 365) {
+            if (!domain::isValidWarningWindowDays(value)) {
                 throwInvalidAnalyticsData("analytics warning window is outside 0..365");
             }
             return static_cast<int>(value);
@@ -597,8 +598,8 @@ namespace ssa::infra::sqlite {
 
     void SqliteSsaAnalyticsPort::setWarningWindowDays(const int days,
                                                       const std::stop_token stopToken) {
-        if (days < 0 || days > 365) {
-            throw std::invalid_argument("warning window must be between 0 and 365 days");
+        if (!domain::isValidWarningWindowDays(days)) {
+            throw std::invalid_argument(domain::kWarningWindowRangeError);
         }
         throwIfCanceled(stopToken);
         const SqliteDatabaseWriteLock writeLock(dbPath_);

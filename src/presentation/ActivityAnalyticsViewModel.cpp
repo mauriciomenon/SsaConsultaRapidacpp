@@ -244,8 +244,8 @@ namespace ssa::presentation {
                 return std::nullopt;
             }
             const int value = selectionInt(selection, key);
-            if (value < 0 || value > 365) {
-                throw std::invalid_argument("warning window must be between 0 and 365 days");
+            if (!domain::isValidWarningWindowDays(value)) {
+                throw std::invalid_argument(domain::kWarningWindowRangeError);
             }
             return value;
         }
@@ -694,8 +694,8 @@ namespace ssa::presentation {
     }
 
     bool ActivityAnalyticsViewModel::saveWarningWindowDays(const int days) {
-        if (days < 0 || days > 365) {
-            const std::invalid_argument error("warning window must be between 0 and 365 days");
+        if (!domain::isValidWarningWindowDays(days)) {
+            const std::invalid_argument error(domain::kWarningWindowRangeError);
             rejectSelection(error);
             return false;
         }

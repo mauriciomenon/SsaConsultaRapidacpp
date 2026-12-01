@@ -29,6 +29,11 @@ namespace ssa::infra::sqlite {
 
         constexpr std::string_view kDataset = "SSA";
 
+        // P130 item 4: the sidecar SQL here spells the warning window range (the meta CHECK and
+        // three reads of it); the build stops if the domain range changes without it.
+        static_assert(domain::kMaxWarningWindowDays == 365,
+                      "update 'BETWEEN 0 AND 365' in the analytics sidecar SQL");
+
         struct StockMetric final {
             std::string_view key;
             std::string_view predicate;

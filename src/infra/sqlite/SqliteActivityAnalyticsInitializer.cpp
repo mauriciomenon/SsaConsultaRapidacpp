@@ -147,7 +147,7 @@ namespace ssa::infra::sqlite {
                             sqlite3_column_type(meta.handle(), 2) == SQLITE_INTEGER &&
                             (sqlite3_column_type(meta.handle(), 3) == SQLITE_NULL ||
                              (sqlite3_column_type(meta.handle(), 3) == SQLITE_INTEGER &&
-                              meta.columnInt64(3) >= 0 && meta.columnInt64(3) <= 365)) &&
+                              domain::isValidWarningWindowDays(meta.columnInt64(3)))) &&
                             meta.columnInt64(0) == kSchemaVersion && !meta.columnText(1).empty() &&
                             meta.columnText(1) == latestSourceRevision &&
                             baselineWeek == firstWeek && domain::isValidIsoWeek(baseline) &&
