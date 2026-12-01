@@ -22,6 +22,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   cortado no meio, sem empurrar os botoes para fora; a lista guarda os ultimos 100.
 - Abas do SAM: pedir outro PDF enquanto um esta sendo gerado avisa na barra da aba, em vez de nao
   fazer nada.
+- Fechar o programa com um download ou PDF do SAM ainda gravando mostra "Fechando quando o download
+  ou o PDF do SAM terminar" (antes so "Cancelando..."); ele continua esperando, para o arquivo nao
+  ficar cortado.
 
 ## 0.9.105 - 2026-11-30 (tag `v0.9.105`; notas em `docs/release-notes-v0.9.105.md`)
 

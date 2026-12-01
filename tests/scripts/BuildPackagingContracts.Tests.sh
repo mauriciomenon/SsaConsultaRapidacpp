@@ -212,6 +212,14 @@ fi
 # It runs from the fixture, the only clone the native guard accepts under this HOME.
 cp "${repo_root}/scripts/package-debian.sh" "${fixture_repo}/scripts/"
 cp "${repo_root}/scripts/lib/package_common.sh" "${fixture_repo}/scripts/lib/"
+# The fake configure writes a CMake cache with the line the test sets: --release also needs a
+# build with the SAM tabs (Qt WebEngine). Written before the commit, so the tree stays clean.
+cat > "${fixture_repo}/tools/configure-dev.sh" <<'EOF_RELEASE_CONFIGURE'
+#!/usr/bin/env bash
+set -euo pipefail
+mkdir -p "${SSA_BUILD_DIR:?SSA_BUILD_DIR is required}"
+printf '%s\n' "${SSA_TEST_FAKE_CACHE:-}" > "${SSA_BUILD_DIR}/CMakeCache.txt"
+EOF_RELEASE_CONFIGURE
 printf 'build/\n' > "${fixture_repo}/.gitignore"
 git -C "${fixture_repo}" init -q
 git -C "${fixture_repo}" add -A
@@ -229,9 +237,16 @@ if [[ "${release_output}" != *"--release needs a clean working tree with HEAD at
   exit 1
 fi
 git -C "${fixture_repo}" tag v1.2.3
-release_output="$(release_run)"
+release_output="$(SSA_TEST_FAKE_CACHE='Qt6_DIR:PATH=/opt/qt/lib/cmake/Qt6' release_run)"
+if [[ "${release_output}" != *"--release needs a build with the SAM tabs (Qt WebEngine)"* ||
+  "${release_output}" == *"clean working tree"* ]]; then
+  echo "Debian --release at the tag accepted a build without the SAM tabs: ${release_output}" >&2
+  exit 1
+fi
+release_output="$(SSA_TEST_FAKE_CACHE='Qt6WebEngineQuick_DIR:PATH=/opt/qt/lib/cmake/Qt6WebEngineQuick' \
+  release_run)"
 if [[ "${release_output}" == *"--release needs"* ]]; then
-  echo "Debian --release refused HEAD at the version tag: ${release_output}" >&2
+  echo "Debian --release refused HEAD at the version tag with the SAM tabs: ${release_output}" >&2
   exit 1
 fi
 
