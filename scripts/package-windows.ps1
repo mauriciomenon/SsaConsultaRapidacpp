@@ -39,7 +39,8 @@ Defaults:
     -Toolchain, -QtDir, -QtRoot, -QtSubdir
   Optional switch: -SkipTests
   Optional switch: -Release (stops before building unless the working tree is clean and HEAD is
-    tag v<version>, so a release package always gets its releases\ folder)
+    tag v<version>, so a release package always gets its releases\ folder, and after the build
+    unless it has the SAM tabs, Qt WebEngine)
 
   Generated files:
   - final\<repo>-<version>-<commit>-windows-<arch>-<toolchain>.exe
@@ -313,6 +314,14 @@ try {
 & $buildScript @buildParams
 if ($LASTEXITCODE -ne 0) {
     throw "Windows build failed with exit code $LASTEXITCODE."
+}
+# Owner 2026-11-30 (audit): a release package always has the SAM tabs; a Qt kit without WebEngine
+# builds without them and only a CMake warning says so. Checked before the tests run.
+if ($Release) {
+    $releaseWebEngine = Get-CMakeCacheValue -CachePath (Join-Path $buildDir "CMakeCache.txt") -Name "Qt6WebEngineQuick_DIR"
+    if (-not $releaseWebEngine -or $releaseWebEngine -match 'NOTFOUND$') {
+        throw "-Release needs a build with the SAM tabs (Qt WebEngine), and this Qt kit has none"
+    }
 }
 if ($SkipTests) {
     cmake --build $buildDir --target ssa_consulta_rapida_cli

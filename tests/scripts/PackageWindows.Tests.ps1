@@ -66,21 +66,26 @@ placeholder
         }
     }
 
-    It "stops a -Release run before building unless HEAD is exactly the version tag" {
-        # Owner 2026-11-30: the 0.9.105 package was built off the tag and left releases\ empty.
+    It "stops a -Release run unless HEAD is exactly the version tag and the build has the SAM tabs" {
+        # Owner 2026-11-30: the 0.9.105 package was built off the tag and left releases\ empty;
+        # the audit asked that a release package never come out without the SAM tabs.
         $testRoot = (Get-PSDrive -Name TestDrive).Root
         $repoRoot = Join-Path $testRoot "release-repo"
         $nsisDir = Join-Path $testRoot "release-nsis"
         $buildMarker = Join-Path $testRoot "release-build-ran.txt"
+        $buildDir = Join-Path $repoRoot "build/w/amd64/msvc/msvc22/rel"
         $packageScript = Join-Path (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path "scripts/package-windows.ps1"
         $originalNsisHome = $env:NSIS_HOME
+        $originalFakeCache = $env:SSA_TEST_FAKE_CACHE
         New-Item -ItemType Directory -Path (Join-Path $repoRoot "scripts"), $nsisDir -Force | Out-Null
         Copy-Item -LiteralPath $env:ComSpec -Destination (Join-Path $nsisDir "makensis.exe")
         $env:NSIS_HOME = $nsisDir
-        # The fake build leaves a marker and fails, so a run that passes the check stops there.
+        # The fake build leaves a marker and a CMake cache with the line the test sets.
         Set-Content -LiteralPath (Join-Path $repoRoot "scripts/build-windows.ps1") -Encoding ASCII -Value @"
 Set-Content -LiteralPath '$buildMarker' -Value ran
-`$global:LASTEXITCODE = 23
+New-Item -ItemType Directory -Force -Path '$buildDir' | Out-Null
+Set-Content -LiteralPath '$buildDir\CMakeCache.txt' -Value `$env:SSA_TEST_FAKE_CACHE
+`$global:LASTEXITCODE = 0
 "@
         Set-Content -LiteralPath (Join-Path $repoRoot "CMakeLists.txt") -Value "placeholder" -Encoding ASCII
         Set-Content -LiteralPath (Join-Path $repoRoot ".gitignore") -Value "build/" -Encoding ASCII
@@ -97,8 +102,15 @@ Set-Content -LiteralPath '$buildMarker' -Value ran
             (Test-Path -LiteralPath $buildMarker) | Should -BeFalse
 
             & git -C $repoRoot tag v1.2.3
-            $run | Should -Throw -ExpectedMessage "*exit code 23*"
+            $env:SSA_TEST_FAKE_CACHE = "Qt6_DIR:PATH=C:/Qt/6.12.1/msvc2022_64/lib/cmake/Qt6"
+            $run | Should -Throw -ExpectedMessage "-Release needs a build with the SAM tabs (Qt WebEngine), and this Qt kit has none"
             (Test-Path -LiteralPath $buildMarker) | Should -BeTrue
+
+            # With WebEngine the run goes on (and stops later, at the fake build's missing tools).
+            $env:SSA_TEST_FAKE_CACHE = "Qt6WebEngineQuick_DIR:PATH=C:/Qt/6.12.0/msvc2022_64/lib/cmake/Qt6WebEngineQuick"
+            $later = $null
+            try { & $run } catch { $later = $_.Exception.Message }
+            $later | Should -Not -BeLike "-Release needs*"
         }
         finally {
             if ($null -eq $originalNsisHome) {
@@ -106,6 +118,12 @@ Set-Content -LiteralPath '$buildMarker' -Value ran
             }
             else {
                 $env:NSIS_HOME = $originalNsisHome
+            }
+            if ($null -eq $originalFakeCache) {
+                Remove-Item Env:SSA_TEST_FAKE_CACHE -ErrorAction SilentlyContinue
+            }
+            else {
+                $env:SSA_TEST_FAKE_CACHE = $originalFakeCache
             }
         }
     }

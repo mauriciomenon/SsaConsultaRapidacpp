@@ -346,6 +346,12 @@ namespace ssa::presentation {
             qWarning() << "Failed to build final preferences snapshot: unknown error";
         }
         requestCancelAll();
+        // Owner 2026-11-30 (external audit): closing waits for a SAM download or PDF still
+        // writing, so its file is not cut, and says that is what it waits for.
+        if (actions_.samPage()->activeTransfers() > 0) {
+            browse_.status()->setMessage(
+                QStringLiteral("Fechando quando o download ou o PDF do SAM terminar"));
+        }
         preferencesFlow_.shutdown();
         preferences_.beginShutdown(std::move(finalSnapshot));
         checkShutdownReady();

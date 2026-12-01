@@ -136,7 +136,9 @@ pacotes locais, que levam o Qt com WebEngine (abas do SAM). Ordem:
    checagem antes de publicar. Com a tag local ja criada, rodar com `-Release -Version X.Y.Z`
    (Windows) e `--release --version X.Y.Z` (Debian): o script para antes de compilar se a
    arvore nao estiver limpa ou o HEAD nao for a tag `vX.Y.Z`, e assim o pacote sempre ganha a
-   pasta `releases\` (na 0.9.105 ela faltou: `tagged_release: False` passou despercebido).
+   pasta `releases\` (na 0.9.105 ela faltou: `tagged_release: False` passou despercebido). A
+   chave tambem para o pacote cujo build saiu sem as abas do SAM (Qt sem WebEngine), antes dos
+   testes no Windows e antes de compilar no Debian.
 3. Push da tag; depois, no Git Bash, numa pasta so com o zip e o instalador Windows amd64
    e o `.deb` amd64 (`clone` = pasta do clone Windows, onde ficam as notas da versao):
 
