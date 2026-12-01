@@ -18,6 +18,7 @@
 #include <QTemporaryDir>
 
 #include <algorithm>
+#include <atomic>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -26,6 +27,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -101,6 +103,40 @@ TEST_CASE("P126 SAM saved files history appends one JSON line per file and keeps
     ssa::infra::preferences::JsonLinesSamSavedFilesStore missing{file.parent_path() / "no" /
                                                                  "x.jsonl"};
     CHECK_THROWS_AS(missing.append({"t", "pdf", "u", "p"}), std::runtime_error);
+}
+
+TEST_CASE("P132 SAM saved files history keeps every line when two writers append at once") {
+    // Two app windows are two processes writing the same list. On Windows QFile seeks to the end
+    // when it opens, so two appends at once could write over each other; two stores on two
+    // threads stand in for the two processes.
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto file = ssa::qt::toFileSystemPath(directory.filePath("sam_saved_files.jsonl"));
+    constexpr int kPerWriter = 300;
+    std::atomic_int failures{0};
+    const auto write = [&file, &failures](const std::string& kind) {
+        ssa::infra::preferences::JsonLinesSamSavedFilesStore store{file};
+        for (int index = 0; index < kPerWriter; ++index) {
+            try {
+                store.append({"2026-12-01T00:00:00", kind,
+                              "https://sam.example/" + std::to_string(index), "C:\\D\\f.pdf"});
+            } catch (const std::exception&) {
+                ++failures;
+            }
+        }
+    };
+    {
+        const std::jthread first{write, std::string{"a"}};
+        const std::jthread second{write, std::string{"b"}};
+    }
+
+    CHECK(failures == 0);
+    const auto lines = readBytes(file).split('\n');
+    REQUIRE(lines.size() == 2 * kPerWriter + 1);
+    const auto whole = std::count_if(lines.begin(), std::prev(lines.end()), [](const auto& line) {
+        return QJsonDocument::fromJson(line).isObject();
+    });
+    CHECK(whole == 2 * kPerWriter);
 }
 
 TEST_CASE("json preferences store saves user preference snapshot") {
