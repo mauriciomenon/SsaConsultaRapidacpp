@@ -1,5 +1,20 @@
 # Status Da Rodada
 
+## Auditoria externa da 0.9.105 - 2026-11-30 noite (commits locais, sem push)
+
+- Ordem do dono: 1 abertura, 2 release, 3 SAM e testes, 4 docs e limpeza, um commit por lote, sem
+  push. A `dev` local esta a frente do GitHub e do GitLab (`b1d2d62`) por: `27ddad1` e `0811da7`
+  (abertura), `cc219ef` (release), `ea166f0` (SAM), `aa49271` (docs), `c89fc75` (resto da lista:
+  pacote de release sem abas do SAM para; aviso ao fechar esperando o SAM), `8d34c3e` e este (docs).
+- Medido em Release na copia do banco real: primeira consulta 917 -> 474 ms; exe portatil 20,7 ->
+  2,0 s ate o primeiro quadro a partir da segunda abertura de cada versao.
+- Validado: suite dev Windows 508/508 (4 pulados de sempre); depois do `c89fc75`, presentation e
+  Pester do empacotador; no Linux (clone WSL), contrato de build e pacote, testes do SAM, da
+  politica de abertura e de presentation. O run manual do `release.yml` (arm64 com WebEngine) so
+  sera provado no 0.9.106.
+- Decisoes do dono abertas: P135 (dialogos em Loader), P136 (abas do SAM no macOS), P132 (o)
+  (apagar os pacotes Debian locais 0.9.99-0.9.103 do clone WSL) e o push.
+
 ## P134 release sem compilacao dupla - 2026-11-30
 
 - A tag nao dispara mais o `release.yml`: o release e criado com os pacotes locais Windows amd64

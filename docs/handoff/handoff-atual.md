@@ -19,7 +19,9 @@
   - Validado: suite dev Windows 508/508; no Linux, contrato bash, testes do SAM, da politica de
     abertura e de presentation.
 - Sem decisao ainda: 6 dialogos do `Main.qml` em `Loader` (ganho maximo medido ~45 ms; 4 sao achados
-  por testes existentes na abertura e 3 escutam sinais) e abas do SAM no macOS.
+  por testes existentes na abertura e 3 escutam sinais) e abas do SAM no macOS. Acrescimo: estao
+  no backlog como P135 e P136; tambem esperam o dono o P132 (o) (pacotes Debian locais 0.9.99 a
+  0.9.103 no clone WSL) e o push dos commits locais.
 
 ## ESTADO 2026-11-26 06h30 (acrescentado; sessao fechada pelo dono)
 - Publicado: `dev` = `8d7e27d` no GitHub e no GitLab. Desde 00h10: correcoes da noite commitadas e
