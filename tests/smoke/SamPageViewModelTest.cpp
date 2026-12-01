@@ -38,6 +38,10 @@ namespace {
         [[nodiscard]] bool canOpenFile(const std::string_view) const override {
             return false;
         }
+        // The file name rule is tested through the real SamSite too (P132 h).
+        [[nodiscard]] std::string fileNameStem(const std::string_view title) const override {
+            return std::string{title};
+        }
     };
 
     std::shared_ptr<const ssa::ports::ISamSitePort> realSite() {
@@ -82,8 +86,9 @@ namespace {
             QVERIFY(!model.isSamPage(QUrl{QStringLiteral("https://other.example/")}));
         }
 
+        // P132 (h), owner 2026-12-01: the rule moved to SamSite, so this slot uses the real one.
         void pdf_name_drops_characters_a_windows_file_name_cannot_hold() {
-            const ssa::presentation::SamPageViewModel model{std::make_shared<const FakeSamSite>(),
+            const ssa::presentation::SamPageViewModel model{realSite(),
                                                             std::make_shared<FakeSavedFiles>()};
             const QString folder = QDir::tempPath();
             const QRegularExpression stamp{

@@ -249,6 +249,10 @@ slice and no longer apply.
     written shows "Ja ha um PDF sendo gerado nesta aba: aguarde ele terminar". Closing the
     program while a SAM download or PDF is still writing waits for it (the file is not cut)
     and the status shows "Fechando quando o download ou o PDF do SAM terminar".
+- 2026-12-01 (owner, P132 h): the PDF name rule (characters a Windows file name cannot hold
+  become `_`, at most 80 characters, no trailing dot or space, "SAM" when empty) is asked
+  through the SAM site port (`ISamSitePort::fileNameStem`, `platform/SamSite`); the view model
+  only joins folder, name and time. Same names as before.
 
 ## Importacao de derivadas
 
