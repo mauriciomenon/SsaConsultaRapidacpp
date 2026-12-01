@@ -165,6 +165,13 @@ gh release view vX.Y.Z -R "$repo" --json assets --jq '.assets[] | select(.name !
    run falha se o pacote sair sem `QtWebEngineProcess`; no 6.12.1 o WebEngine e uma extensao que
    o aqtinstall fixado ainda nao instala. macOS continua sem as abas (o CMake so as liga no
    Windows MSVC e no Linux).
+   P136 (2026-11-30, substitui a frase acima): o CMake liga as abas tambem no macOS, e o job
+   macOS do `release.yml` usa Qt 6.11.1 com WebEngine (o aqtinstall 3.3 lista `qtwebengine` para
+   mac 6.11.1 e nao para 6.12.1). O run falha se o zip do macOS sair sem
+   `QtWebEngineCore.framework/.../QtWebEngineProcess.app`. O job `macos-sam-tabs` do `ci.yml`
+   compila e roda os testes das abas no macOS antes do release (`gh workflow run ci.yml --ref <branch>`).
+   A conferencia do Debian le a listagem inteira do `.deb`: com `grep -q` o `tar` morria de
+   SIGPIPE e o `pipefail` reprovava um pacote bom (3 de 3 no `.deb` 0.9.105).
 
 Texto anterior, mantido: o passo 3 usava `--generate-notes`; desde 2026-11-30 as notas vem do
 `docs/release-notes-vX.Y.Z.md` da versao.
