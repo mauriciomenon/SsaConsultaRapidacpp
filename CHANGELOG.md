@@ -32,8 +32,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   fazer nada.
 - Analises: o estoque de pendentes deixa de contar as SSAs SCC (Cancelada no Cadastramento),
   como a lista e o Python ja faziam (banco real: 6.252 pendentes em vez de 7.408). As semanas ja
-  guardadas no historico ficam com o numero antigo; a semana atual muda na proxima importacao ou
-  no dia seguinte.
+  guardadas no historico ficam com o numero antigo; o numero novo so entra na proxima importacao
+  com dados novos ou feita em outro dia (abrir o programa nao recalcula um historico valido, nem no
+  dia ou na semana seguinte).
 - Exportar lista (CSV da tabela): o arquivo sai com BOM UTF-8 e fim de linha CRLF, como o Python e
   o CSV do grafico; o Excel do Windows abre os acentos certos (antes sem BOM e com LF).
 - Abas do SAM: se o site pedir senha pelo navegador (HTTP 401), o pedido e recusado e a barra da
