@@ -28,74 +28,90 @@ Item {
     property var lastCompletePeriod: analyticsViewModel.currentMonthSelection()
     readonly property bool canNavigateNextMonth: root.periodScope === 0 && periodYear * 12 + periodMonth < lastCompletePeriod.year * 12 + lastCompletePeriod.month
 
+    // Lot F (owner 2026-12-01, "faxina"): the charts come in subject groups, same order as before.
+    readonly property var chartSections: [qsTr("Executadas"), qsTr("Cadastradas"), qsTr("Pendentes"), qsTr("Emitidas")]
     readonly property var chartDefinitions: [
         {
             "key": "executedBySector",
+            "section": 0,
             "title": qsTr("SSAs executadas no periodo"),
             "chartType": "stackedBar"
         },
         {
             "key": "executedMonthly",
+            "section": 0,
             "title": qsTr("Historico de executadas"),
             "chartType": "bar"
         },
         {
             "key": "registeredBySector",
+            "section": 1,
             "title": qsTr("SSAs cadastradas no periodo"),
             "chartType": "bar"
         },
         {
             "key": "registeredMonthly",
+            "section": 1,
             "title": qsTr("Historico de cadastradas"),
             "chartType": "bar"
         },
         {
             "key": "partialAttentionBySector",
+            "section": 2,
             "title": qsTr("Pendentes com atencao parcial"),
             "chartType": "stackedBar"
         },
         {
             "key": "spgBySector",
+            "section": 2,
             "title": qsTr("Estoque SPG"),
             "chartType": "stackedBar"
         },
         {
             "key": "apgBySector",
+            "section": 2,
             "title": qsTr("Estoque APG"),
             "chartType": "stackedBar"
         },
         {
             "key": "aplBySector",
+            "section": 2,
             "title": qsTr("Estoque APL"),
             "chartType": "stackedBar"
         },
         {
             "key": "pendingBySector",
+            "section": 2,
             "title": qsTr("Total pendente"),
             "chartType": "bar"
         },
         {
             "key": "pendingMonthly",
+            "section": 2,
             "title": qsTr("Historico pendente"),
             "chartType": "bar"
         },
         {
             "key": "pendingDeadlinePercentage",
-            "title": qsTr("Distribuicao percentual do prazo das pendentes"),
+            "section": 2,
+            "title": qsTr("Prazo das pendentes (percentual)"),
             "chartType": "percentStackedBar"
         },
         {
             "key": "pendingDeadlineQuantity",
-            "title": qsTr("Prazo das pendentes em quantidade"),
+            "section": 2,
+            "title": qsTr("Prazo das pendentes (quantidade)"),
             "chartType": "stackedBar"
         },
         {
             "key": "issuedByDivision",
+            "section": 3,
             "title": qsTr("SSAs emitidas"),
             "chartType": "bar"
         },
         {
             "key": "issuedMonthly",
+            "section": 3,
             "title": qsTr("Historico de emitidas"),
             "chartType": "bar"
         }
@@ -314,8 +330,9 @@ Item {
                             height: implicitHeight
                             spacing: root.compactControlSpacing
 
+                            // Lot F: the names say which calendar each control uses.
                             Label {
-                                text: qsTr("Periodo mensal")
+                                text: qsTr("Mes civil")
                                 color: Theme.text
                             }
                             ActionButton {
@@ -354,8 +371,8 @@ Item {
                                 onClicked: root.nextMonth()
                             }
                             ActionButton {
-                                Layout.preferredWidth: 160 * root.compactControlScale
-                                text: qsTr("Ultimo mes completo")
+                                Layout.preferredWidth: Math.max(implicitWidth, 160 * root.compactControlScale)
+                                text: qsTr("Ultimo mes civil completo")
                                 onClicked: root.useCurrentMonth()
                             }
                             ActionButton {
@@ -366,8 +383,8 @@ Item {
                             }
                             ActionButton {
                                 objectName: "analyticsDashboardIsoMonth"
-                                Layout.preferredWidth: 160 * root.compactControlScale
-                                text: qsTr("Mes ISO completo")
+                                Layout.preferredWidth: Math.max(implicitWidth, 160 * root.compactControlScale)
+                                text: qsTr("Ultimo mes ISO completo")
                                 onClicked: root.applyIsoMonth()
                             }
                         }
@@ -492,32 +509,58 @@ Item {
                 wrapMode: Text.Wrap
             }
 
-            GridLayout {
-                id: dashboardGrid
+            ColumnLayout {
+                id: dashboardSections
 
                 Layout.fillWidth: true
                 Layout.leftMargin: Theme.gap
                 Layout.rightMargin: Theme.gap
                 Layout.bottomMargin: Theme.gap
-                columns: root.columnCount
-                columnSpacing: Theme.cardGap
-                rowSpacing: Theme.cardGap
+                spacing: Theme.cardGap
 
                 Repeater {
-                    model: root.chartDefinitions
+                    model: root.chartSections
 
-                    AnalyticsChartCard {
-                        id: chartCard
+                    ColumnLayout {
+                        id: sectionBlock
 
                         required property int index
-                        required property var modelData
+                        required property string modelData
 
                         Layout.fillWidth: true
-                        Layout.preferredHeight: preferredCardHeight
-                        objectName: "analyticsChartCard-" + index
-                        title: modelData.title
-                        chartType: modelData.chartType
-                        chartModel: root.chartModel(modelData.key)
+                        spacing: Theme.gap
+
+                        Label {
+                            objectName: "analyticsDashboardSection-" + sectionBlock.index
+                            Layout.fillWidth: true
+                            Layout.topMargin: sectionBlock.index > 0 ? Theme.gap : 0
+                            text: sectionBlock.modelData
+                            color: Theme.text
+                            font.bold: true
+                            font.pixelSize: Theme.fontSizeBody + 1
+                        }
+
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: root.columnCount
+                            columnSpacing: Theme.cardGap
+                            rowSpacing: Theme.cardGap
+
+                            Repeater {
+                                model: root.chartDefinitions.filter(definition => definition.section === sectionBlock.index)
+
+                                AnalyticsChartCard {
+                                    required property var modelData
+
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: preferredCardHeight
+                                    objectName: "analyticsChartCard-" + modelData.key
+                                    title: modelData.title
+                                    chartType: modelData.chartType
+                                    chartModel: root.chartModel(modelData.key)
+                                }
+                            }
+                        }
                     }
                 }
             }
