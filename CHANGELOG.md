@@ -30,6 +30,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   cortado no meio, sem empurrar os botoes para fora; a lista guarda os ultimos 100.
 - Abas do SAM: pedir outro PDF enquanto um esta sendo gerado avisa na barra da aba, em vez de nao
   fazer nada.
+- Analises: o estoque de pendentes deixa de contar as SSAs SCC (Cancelada no Cadastramento),
+  como a lista e o Python ja faziam (banco real: 6.252 pendentes em vez de 7.408). As semanas ja
+  guardadas no historico ficam com o numero antigo; a semana atual muda na proxima importacao ou
+  no dia seguinte.
 - Fechar o programa com um download ou PDF do SAM ainda gravando mostra "Fechando quando o download
   ou o PDF do SAM terminar" (antes so "Cancelando..."); ele continua esperando, para o arquivo nao
   ficar cortado.
