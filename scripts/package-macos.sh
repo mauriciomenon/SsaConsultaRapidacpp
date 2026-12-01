@@ -261,7 +261,9 @@ fi
 
 # The app must load the bundled Homebrew SQLite, never the OS library.
 bundle_executable="${bundle_copy}/Contents/MacOS/ssa_consulta_rapida"
-if ! otool -L "${bundle_executable}" | grep -q '@executable_path/../Frameworks/libsqlite3'; then
+# awk reads the whole listing: grep -q under pipefail can fail a good bundle by SIGPIPE (b658754).
+if ! otool -L "${bundle_executable}" |
+  awk '/@executable_path\/\.\.\/Frameworks\/libsqlite3/ { found = 1 } END { exit !found }'; then
   echo "Bundled SQLite missing: ${bundle_executable} does not load Frameworks/libsqlite3." >&2
   exit 1
 fi

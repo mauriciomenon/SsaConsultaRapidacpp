@@ -23,7 +23,9 @@ namespace ssa::platform {
       public:
         explicit OpenPathPolicy(std::vector<std::filesystem::path> allowedRoots);
 
-        // Performs filesystem canonicalization; call from a background execution path.
+        // Performs filesystem canonicalization and one status read. The open command calls it on
+        // the GUI thread (DesktopExternalCommandPort requires that thread for QDesktopServices),
+        // so it stays a few path checks (audit 2026-12-01, E3c: this said background before).
         [[nodiscard]] ports::ExternalCommandResult
         validate(const std::filesystem::path& rawPath) const;
 

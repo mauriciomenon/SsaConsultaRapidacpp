@@ -84,6 +84,12 @@ if package_build_has_sam_tabs "${sam_build}"; then
   echo "A NOTFOUND WebEngine in the CMake cache counted as a build with the SAM tabs." >&2
   exit 1
 fi
+# Audit 2026-12-01 (E4b): an empty value is no WebEngine either.
+printf 'Qt6WebEngineQuick_DIR:PATH=\n' > "${sam_build}/CMakeCache.txt"
+if package_build_has_sam_tabs "${sam_build}"; then
+  echo "An empty WebEngine path in the CMake cache counted as a build with the SAM tabs." >&2
+  exit 1
+fi
 printf 'Qt6WebEngineQuick_DIR:PATH=/opt/qt/lib/cmake/Qt6WebEngineQuick\n' > "${sam_build}/CMakeCache.txt"
 if ! package_build_has_sam_tabs "${sam_build}"; then
   echo "A found WebEngine in the CMake cache did not count as a build with the SAM tabs." >&2
