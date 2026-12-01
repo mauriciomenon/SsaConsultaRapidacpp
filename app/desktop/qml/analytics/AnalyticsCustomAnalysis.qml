@@ -1009,6 +1009,10 @@ Item {
                                 }
                                 inputMethodHints: Qt.ImhDigitsOnly
                                 Accessible.name: qsTr("Janela de alerta em dias da analise customizada")
+                                // Lot F: it changes this analysis only; the saved one is set in the Painel.
+                                ToolTip.visible: hovered
+                                ToolTip.delay: 500
+                                ToolTip.text: qsTr("Vale so para esta analise; a janela salva e definida no Painel")
                             }
                             ActionButton {
                                 objectName: "analyticsRefreshOptions"

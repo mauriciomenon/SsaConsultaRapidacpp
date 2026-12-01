@@ -49,6 +49,12 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   periodo do relatorio (antes mostravam so o proprio periodo do relatorio).
 - Tabela: o nome completo da coluna aparece ao passar o mouse no cabecalho (antes so com o botao
   pressionado).
+- Analises, painel: os 14 graficos vem em grupos com titulo (Executadas, Cadastradas, Pendentes,
+  Emitidas), na mesma ordem; os dois de prazo viraram "Prazo das pendentes (percentual)" e
+  "(quantidade)"; os botoes de periodo dizem o calendario ("Mes civil", "Ultimo mes civil
+  completo", "Ultimo mes ISO completo"). Analise customizada: a janela de alerta explica que vale
+  so para aquela analise. Relatorio de executadas: "Periodo:" antes de Semana/Mes/Ano e "Fechar"
+  no canto.
 - Abas do SAM: com uma pagina do SAM na frente, a busca, a tabela e os detalhes continuam a
   esquerda e o SAM abre numa coluna a direita, na altura toda abaixo da busca, com divisor
   arrastavel (antes o SAM tomava a janela inteira e parecia outro programa). "Consulta" volta ao
