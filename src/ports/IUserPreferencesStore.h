@@ -94,6 +94,11 @@ namespace ssa::ports {
         // Share of the window for the details panel; 0 keeps detailsPanelWidth (optional key).
         int detailsPanelWidthPercent{0};
         bool detailsVisible{true};
+        // Owner 2026-12-01 (lot E): the relations diagram of the details panel starts shown (it
+        // can be collapsed for the session), above or below the tabs; "Campos" compact grid.
+        bool detailsRelationsShown{true};
+        bool detailsRelationsBelow{false};
+        bool detailsCompactFields{false};
         bool sortAscending{false};
         // P114 (owner 2026-11-25): keys of the loaded file whose value had another type than the
         // one this version writes; their default was used. Never saved.
