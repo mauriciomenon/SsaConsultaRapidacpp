@@ -14,6 +14,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Abertura depois de uma importacao com dados novos (inclusive a atualizacao automatica do SAM):
   nao confere de novo todo o historico das analises (na copia do banco real, essa conferencia
   levava 1,8 s antes da janela aparecer); a importacao mantem a conferencia valida.
+- App portatil (Windows): se faltar um arquivo na copia ja extraida (antivirus, limpeza), extrai
+  de novo na abertura, em vez de abrir um programa quebrado; pastas parciais de uma extracao
+  interrompida da mesma versao sao apagadas.
+- macOS: "Abrir pasta" e "Abrir" nunca abrem uma pasta que o macOS executa (`.app`, `.workflow`,
+  `.prefPane` e parecidas); o programa abre o caminho ja conferido, nao o texto recebido.
 - App portatil (Windows): extrai cada versao uma so vez em
   `%LOCALAPPDATA%\SSAConsultaRapida\portable` e as aberturas seguintes reaproveitam a pasta; na
   mesma maquina e carga, o primeiro quadro saiu em 2,0 s em vez de 20,7 s. A primeira abertura de

@@ -419,13 +419,38 @@ TEST_CASE("open path policy opens a folder whatever its name, and on Linux never
     }
     const ssa::platform::OpenPathPolicy policy({directories.root});
 
+#ifdef __APPLE__
+    // Audit 2026-12-01 (E1, owner approved lot B): macOS runs a bundle folder on open.
+    CHECK(policy.validate(folder).status == ExternalCommandStatus::Rejected);
+#else
     CHECK(policy.validate(folder).status == ExternalCommandStatus::Succeeded);
+#endif
     CHECK(policy.validate(plain).status == ExternalCommandStatus::Succeeded);
 #ifndef _WIN32
     std::filesystem::permissions(plain, std::filesystem::perms::owner_exec,
                                  std::filesystem::perm_options::add);
     CHECK(policy.validate(plain).status == ExternalCommandStatus::Rejected);
 #endif
+}
+
+TEST_CASE("open path policy opens a plain folder, and on macOS never a bundle folder") {
+    // Audit 2026-12-01 (E1): .app, .workflow, .prefPane and the like are folders macOS runs.
+    using ssa::ports::ExternalCommandStatus;
+    const TemporaryDirectoryPair directories;
+    const ssa::platform::OpenPathPolicy policy({directories.root});
+    const auto plain = directories.root / "Relatorios 2026";
+    std::filesystem::create_directories(plain);
+    CHECK(policy.validate(plain).status == ExternalCommandStatus::Succeeded);
+    for (const char* name :
+         {"Ferramenta.APP", "Rotina.workflow", "Painel.prefPane", "Acao.action"}) {
+        const auto bundle = directories.root / name;
+        std::filesystem::create_directories(bundle);
+#ifdef __APPLE__
+        CHECK(policy.validate(bundle).status == ExternalCommandStatus::Rejected);
+#else
+        CHECK(policy.validate(bundle).status == ExternalCommandStatus::Succeeded);
+#endif
+    }
 }
 
 TEST_CASE("open path policy opens only the listed document types") {

@@ -743,8 +743,10 @@ Describe "Windows release set publication" {
 Describe "Windows portable wrapper" {
     BeforeDiscovery {
         # Same places as Resolve-MakeNsisPath; built step by step because Windows PowerShell 5.1
-        # dropped every element of the one-expression array form.
+        # dropped every element of the one-expression array form. Audit 2026-12-01 (T4): it did not
+        # look in ProgramFiles(x86), where choco puts NSIS on the CI runner.
         $candidates = @("C:\Tools\NSIS\makensis.exe")
+        if (${env:ProgramFiles(x86)}) { $candidates = @(Join-Path ${env:ProgramFiles(x86)} "NSIS\makensis.exe") + $candidates }
         if ($env:ProgramFiles) { $candidates = @(Join-Path $env:ProgramFiles "NSIS\makensis.exe") + $candidates }
         if ($env:NSIS_HOME) { $candidates = @(Join-Path $env:NSIS_HOME "makensis.exe") + $candidates }
         $command = Get-Command makensis.exe -ErrorAction SilentlyContinue
@@ -760,7 +762,10 @@ Describe "Windows portable wrapper" {
         $root = (Get-PSDrive -Name TestDrive).Root
         $artifact = Join-Path $root "app"
         $cache = Join-Path $root "cache"
-        New-Item -ItemType Directory -Force -Path $artifact, (Join-Path $cache "build-old"), (Join-Path $cache "build-busy"), (Join-Path $cache "partial-1") | Out-Null
+        # Audit 2026-12-01 (E2.3): a dead start's partial folder of this build goes, another build's stays.
+        New-Item -ItemType Directory -Force -Path $artifact, (Join-Path $cache "build-old"), (Join-Path $cache "build-busy"), (Join-Path $cache "partial-1"), (Join-Path $cache "partial-build-new-999") | Out-Null
+        # E2.2: an old build folder without its program goes and gets no empty program created.
+        New-Item -ItemType Directory -Force -Path (Join-Path $cache "build-noexe") | Out-Null
         Copy-Item -LiteralPath (Join-Path (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path "resources/app_icon.ico") -Destination (Join-Path $artifact "app_icon.ico")
         # A copy of cmd.exe stands in for the program: "/c exit 7" shows the exit code passes on.
         Copy-Item -LiteralPath $env:ComSpec -Destination (Join-Path $artifact "ssa_consulta_rapida.exe")
@@ -785,12 +790,21 @@ Describe "Windows portable wrapper" {
             (Test-Path -LiteralPath (Join-Path $cache "build-old")) | Should -BeFalse
             (Test-Path -LiteralPath $busyData) | Should -BeTrue
             @(Get-ChildItem -LiteralPath $cache -Directory -Filter "partial-*" | ForEach-Object Name) | Should -Be @("partial-1")
+            (Test-Path -LiteralPath (Join-Path $cache "build-noexe")) | Should -BeFalse
 
             # The second start runs the published copy and does not extract it again.
-            Remove-Item -LiteralPath (Join-Path $cache "build-new/extra.txt")
+            # Last write, not creation: NTFS gives a folder recreated under the same name within
+            # seconds its old creation time (tunneling), so only a write time shows a new extraction.
+            $published = (Get-Item -LiteralPath (Join-Path $cache "build-new")).LastWriteTimeUtc
             $second = Start-Process -FilePath $portable -ArgumentList "/c exit 7" -Wait -PassThru -WindowStyle Hidden
             $second.ExitCode | Should -Be 7
-            (Test-Path -LiteralPath (Join-Path $cache "build-new/extra.txt")) | Should -BeFalse
+            (Get-Item -LiteralPath (Join-Path $cache "build-new")).LastWriteTimeUtc | Should -Be $published
+
+            # Audit 2026-12-01 (E2.1): a copy missing a file is extracted again (it was kept broken).
+            Remove-Item -LiteralPath (Join-Path $cache "build-new/extra.txt")
+            $third = Start-Process -FilePath $portable -ArgumentList "/c exit 7" -Wait -PassThru -WindowStyle Hidden
+            $third.ExitCode | Should -Be 7
+            (Test-Path -LiteralPath (Join-Path $cache "build-new/extra.txt")) | Should -BeTrue
         } finally {
             if (-not $busy.HasExited) { $busy.Kill() }
             $busy.WaitForExit()
