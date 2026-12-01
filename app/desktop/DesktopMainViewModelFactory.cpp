@@ -7,6 +7,7 @@
 #include "application/SsaWorkflowService.h"
 #include "diagnostics/StartupTrace.h"
 #include "domain/ColumnCatalog.h"
+#include "domain/SsaTypes.h"
 #include "infra/export/CsvExportPort.h"
 #include "infra/import/DataSetupPort.h"
 #include "infra/import/LegacySpreadsheetConverter.h"
@@ -66,7 +67,7 @@ namespace ssa::app::desktop {
             int observedIsoYear = 0;
             const int observedIsoWeek = observedDate.weekNumber(&observedIsoYear);
             static_cast<void>(ssa::infra::sqlite::SqliteActivityAnalyticsInitializer::initialize(
-                dbPath, observedIsoYear * 100 + observedIsoWeek,
+                dbPath, observedIsoYear * ssa::domain::kYearWeekMultiplier + observedIsoWeek,
                 observedDate.toString(Qt::ISODate).toStdString()));
             const auto analyticsPort =
                 std::make_shared<ssa::infra::sqlite::SqliteSsaAnalyticsPort>(dbPath);
