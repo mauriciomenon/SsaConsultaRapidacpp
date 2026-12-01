@@ -796,4 +796,42 @@ Describe "Windows portable wrapper" {
             $busy.WaitForExit()
         }
     }
+
+    # External audit 2026-11-30: a silent File only sets the error flag, and the portable published
+    # the half-written copy as the cache of the build (measured: exit 0, empty build-new kept).
+    It "never publishes a copy it could not extract" -Skip:(-not $makensisPath) -ForEach @(@{ Makensis = $makensisPath }) {
+        if (-not ("OffscreenDesktop" -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot "OffscreenDesktop.cs") }
+        $root = (Get-PSDrive -Name TestDrive).Root
+        $artifact = Join-Path $root "app-fail"
+        $cache = Join-Path $root "cache-fail"
+        New-Item -ItemType Directory -Force -Path $artifact, $cache | Out-Null
+        Copy-Item -LiteralPath (Join-Path (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path "resources/app_icon.ico") -Destination (Join-Path $artifact "app_icon.ico")
+        Copy-Item -LiteralPath $env:ComSpec -Destination (Join-Path $artifact "ssa_consulta_rapida.exe")
+        $portable = Join-Path $root "portable-fail.exe"
+        $nsi = Join-Path $root "portable-fail.nsi"
+        Set-Content -LiteralPath $nsi -Encoding UTF8 -Value (Get-PortableNsisScript -ArtifactDir $artifact -OutFile $portable -CacheRoot $cache -ContentId "build-new")
+        & $Makensis $nsi | Out-Null
+        $LASTEXITCODE | Should -Be 0
+
+        # No file can be created below the cache root, as with a full disk or an antivirus lock.
+        $acl = Get-Acl -LiteralPath $cache
+        $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+        $deny = New-Object System.Security.AccessControl.FileSystemAccessRule($user, "CreateFiles", "ContainerInherit", "InheritOnly", "Deny")
+        $acl.AddAccessRule($deny)
+        Set-Acl -LiteralPath $cache -AclObject $acl
+
+        # Hidden desktop: the failure message box is read and closed, never shown on screen.
+        $failed = [OffscreenDesktop]::Run("`"$portable`" /c exit 7", 15000)
+        $failed.Killed | Should -BeFalse
+        $failed.ExitCode | Should -Be 2
+        ($failed.Texts -join " ") | Should -Match "Nao foi possivel preparar o programa"
+        @(Get-ChildItem -LiteralPath $cache -Force | ForEach-Object Name) | Should -Be @()
+
+        # With the cause gone, the next start extracts and runs the program.
+        $acl.RemoveAccessRule($deny) | Out-Null
+        Set-Acl -LiteralPath $cache -AclObject $acl
+        $fixed = [OffscreenDesktop]::Run("`"$portable`" /c exit 7", 15000)
+        $fixed.ExitCode | Should -Be 7
+        (Test-Path -LiteralPath (Join-Path $cache "build-new/ssa_consulta_rapida.exe")) | Should -BeTrue
+    }
 }

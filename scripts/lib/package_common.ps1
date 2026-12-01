@@ -97,13 +97,16 @@ StrCpy `$3 "`$2\$ContentId"
 IfFileExists "`$3\ssa_consulta_rapida.exe" ready
 ; Extracted aside and published with one rename, so no start runs a half-written copy.
 System::Call 'Kernel32::GetCurrentProcessId() i .r4'
+ClearErrors
 SetOutPath "`$2\partial-`$4"
 File /r "$ArtifactDir\*.*"
 SetOutPath "`$2"
-ClearErrors
+; A silent File only sets the error flag on a file it could not write (disk full, antivirus).
+IfErrors drop_partial
 Rename "`$2\partial-`$4" "`$3"
 IfErrors 0 ready
-; Another start of this build published first: run its copy and drop ours.
+drop_partial:
+; Extraction failed, or another start of this build published first: run its copy, if any.
 RMDir /r "`$2\partial-`$4"
 IfFileExists "`$3\ssa_consulta_rapida.exe" ready
 MessageBox MB_ICONSTOP "Nao foi possivel preparar o programa em `$3"

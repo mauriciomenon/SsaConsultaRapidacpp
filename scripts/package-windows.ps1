@@ -374,8 +374,8 @@ New-Item -ItemType Directory -Path $guideDir -Force | Out-Null
 Copy-Item (Join-Path $repoRoot "docs/instalacao.txt") $guideDir
 Copy-Item (Join-Path $repoRoot "third_party\tinted-themes\LICENSE") (Join-Path $artifactDir "TINTED_SCHEMES_LICENSE.txt")
 # No database in the package, as on macOS and Debian: a data\ssas.db beside the
-# executable would make its folder the project root, and the portable EXE deletes
-# that folder on exit. The app uses %USERPROFILE%\.ssaconsultarapida instead.
+# executable would make its folder the project root, and the portable EXE runs from
+# a cache folder that the next build deletes. The app uses %USERPROFILE%\.ssaconsultarapida.
 
 $cmakeCache = Join-Path $buildDir "CMakeCache.txt"
 
