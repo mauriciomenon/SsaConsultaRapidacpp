@@ -34,6 +34,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   como a lista e o Python ja faziam (banco real: 6.252 pendentes em vez de 7.408). As semanas ja
   guardadas no historico ficam com o numero antigo; a semana atual muda na proxima importacao ou
   no dia seguinte.
+- Exportar lista (CSV da tabela): o arquivo sai com BOM UTF-8 e fim de linha CRLF, como o Python e
+  o CSV do grafico; o Excel do Windows abre os acentos certos (antes sem BOM e com LF).
 - Fechar o programa com um download ou PDF do SAM ainda gravando mostra "Fechando quando o download
   ou o PDF do SAM terminar" (antes so "Cancelando..."); ele continua esperando, para o arquivo nao
   ficar cortado.
