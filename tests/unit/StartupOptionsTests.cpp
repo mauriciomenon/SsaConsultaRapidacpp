@@ -394,6 +394,9 @@ TEST_CASE("open path policy with the downloads folder root opens a SAM download,
     const auto downloads = ssa::qt::toFileSystemPath(
         QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
     REQUIRE(downloads.is_absolute());
+    // The SAM creates the folder on its first download; CI runners (GitHub Linux) have none, and
+    // since ea166f0 a missing folder is judged by its name (owner 2026-11-30: create it here).
+    std::filesystem::create_directories(downloads);
     const ssa::platform::OpenPathPolicy policy({downloads});
 
     CHECK(policy.validate(downloads).status == ExternalCommandStatus::Succeeded);
