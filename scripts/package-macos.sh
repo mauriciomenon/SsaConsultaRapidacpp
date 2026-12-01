@@ -268,6 +268,26 @@ DYLD_LIBRARY_PATH="${frameworks_dir}${DYLD_LIBRARY_PATH:+:${DYLD_LIBRARY_PATH}}"
   "${build_dir}/ssa_consulta_rapida_cli" --check-fts5
 
 codesign --force --deep --sign "${codesign_identity}" "${bundle_copy}"
+# P136b (audit 2026-11-30): --deep must leave every nested part signed, the WebEngine helper
+# QtWebEngineProcess.app included.
+codesign --verify --deep --strict "${bundle_copy}"
+
+# The packaged app must load its interface from the bundle alone, as in package-debian.sh. Its
+# project, database and config go to a temp folder (AGENTS: HOME alone does not isolate). perl
+# alarm stands in for timeout, which macOS does not ship.
+smoke_root="$(mktemp -d)"
+if ! QT_QPA_PLATFORM=offscreen perl -e 'alarm shift; exec @ARGV' 120 \
+  "${bundle_copy}/Contents/MacOS/ssa_consulta_rapida" \
+  --project-root "${smoke_root}" --db "${smoke_root}/missing.db" \
+  --config-dir "${smoke_root}/config" --screenshot "${smoke_root}/start.png" \
+  --screenshot-delay-ms 1000 >"${smoke_root}/start.log" 2>&1 ||
+  [[ ! -s "${smoke_root}/start.png" ]]; then
+  echo "The packaged app did not load its interface:" >&2
+  cat "${smoke_root}/start.log" >&2
+  rm -rf "${smoke_root}"
+  exit 1
+fi
+rm -rf "${smoke_root}"
 
 ditto -c -k --sequesterRsrc --keepParent "${bundle_copy}" "${staged_zip_path}"
 

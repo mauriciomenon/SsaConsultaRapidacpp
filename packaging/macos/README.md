@@ -121,4 +121,11 @@ executa o smoke com fixture. Rode separadamente antes de publicar:
 ./run-macos-smoke-clean
 ```
 
+P136b (2026-11-30, completa o paragrafo acima): depois da assinatura o script roda
+`codesign --verify --deep --strict` no `.app` e abre o app empacotado offscreen, com projeto,
+banco e configuracao numa pasta temporaria; falha se a interface nao carregar (como o
+`package-debian.sh`). O smoke com fixture continua separado. O job `macos-sam-tabs` do `ci.yml`
+roda `package-macos.sh --skip-tests` (build release, `macdeployqt` com WebEngine, assinatura e
+abertura) antes de qualquer run do release.
+
 Nao inclua bancos reais, configuracoes locais, logs, screenshots ou segredos.
