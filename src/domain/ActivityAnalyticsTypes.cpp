@@ -442,8 +442,8 @@ namespace ssa::domain {
             return "warning window is required for deadline analytics";
         }
         if (request.warningWindowDays.has_value() &&
-            (*request.warningWindowDays < 0 || *request.warningWindowDays > 365)) {
-            return "warning window must be between 0 and 365 days";
+            !isValidWarningWindowDays(*request.warningWindowDays)) {
+            return kWarningWindowRangeError;
         }
         if (usesPeople(request.breakdown) && request.people.empty()) {
             return "person breakdown requires an explicit selection";
@@ -486,7 +486,7 @@ namespace ssa::domain {
             return DeadlineClass::Overdue;
         }
         if (stateIs({"NAO SE APLICA", "NAO APLICA", "N\xC3\xA3O APLICA", "N\xC3\x83O APLICA"}) ||
-            warningWindowDays < 0 || warningWindowDays > 365) {
+            !isValidWarningWindowDays(warningWindowDays)) {
             return DeadlineClass::NotApplicableOrUnknown;
         }
         if (!deadlineOffsetDays.has_value()) {

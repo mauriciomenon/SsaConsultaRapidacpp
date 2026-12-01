@@ -141,7 +141,7 @@ Item {
         if (customWarningField.text.trim().length === 0)
             return undefined;
         const value = Number(customWarningField.text);
-        return Number.isInteger(value) && value >= 0 && value <= 365 ? value : undefined;
+        return Number.isInteger(value) && value >= 0 && value <= root.analyticsViewModel.maxWarningWindowDays ? value : undefined;
     }
 
     function requestSelection() {
@@ -1005,7 +1005,7 @@ Item {
                                 placeholderText: qsTr("Sem valor")
                                 validator: IntValidator {
                                     bottom: 0
-                                    top: 365
+                                    top: root.analyticsViewModel.maxWarningWindowDays
                                 }
                                 inputMethodHints: Qt.ImhDigitsOnly
                                 Accessible.name: qsTr("Janela de alerta em dias da analise customizada")

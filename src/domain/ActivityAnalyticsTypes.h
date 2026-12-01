@@ -93,6 +93,16 @@ namespace ssa::domain {
         OnTimeByStatus,
     };
 
+    // The warning window of the deadline analytics, in days (P130 item 4: one source for the C++
+    // checks, the sidecar SQL and, through ActivityAnalyticsViewModel, the QML fields).
+    inline constexpr int kMaxWarningWindowDays = 365;
+    inline constexpr const char* kWarningWindowRangeError =
+        "warning window must be between 0 and 365 days";
+    static_assert(kMaxWarningWindowDays == 365, "kWarningWindowRangeError spells the range");
+    [[nodiscard]] constexpr bool isValidWarningWindowDays(const long long days) noexcept {
+        return days >= 0 && days <= kMaxWarningWindowDays;
+    }
+
     struct AnalyticsRequest final {
         AnalyticsMetric metric{AnalyticsMetric::Registered};
         AnalyticsPeriod period;

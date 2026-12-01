@@ -1,4 +1,6 @@
 // QtTest smoke tests of AnalyticsWindow.qml with a fake view model: reloads, custom charts.
+#include "domain/ActivityAnalyticsTypes.h"
+
 #include <QBuffer>
 #include <QCoreApplication>
 #include <QDate>
@@ -155,8 +157,13 @@ namespace {
             QVariant warningWindowDays READ warningWindowDays NOTIFY warningWindowDaysChanged)
         // A few codes of the catalog (the real list comes from ColumnCatalog).
         Q_PROPERTY(QVariantList stateOptions READ stateOptions CONSTANT)
+        // P130 item 4 (owner 2026-12-01): the warning fields read the domain range from here.
+        Q_PROPERTY(int maxWarningWindowDays READ maxWarningWindowDays CONSTANT)
 
       public:
+        [[nodiscard]] static int maxWarningWindowDays() noexcept {
+            return ssa::domain::kMaxWarningWindowDays;
+        }
         [[nodiscard]] static QVariantList stateOptions() {
             return {
                 QVariantMap{{"code", "AAD"}, {"description", "Aguardando Atualizacao de Desenhos"}},
