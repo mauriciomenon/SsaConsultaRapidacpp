@@ -4,6 +4,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+## 0.9.106 - 2026-12-01 (tag `v0.9.106`; notas em `docs/release-notes-v0.9.106.md`)
+
 ### Alterado
 
 - Releases: o Windows amd64 e o Debian amd64 publicados sao os pacotes locais, com as abas do
@@ -77,6 +79,13 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Fechar o programa com um download ou PDF do SAM ainda gravando mostra "Fechando quando o download
   ou o PDF do SAM terminar" (antes so "Cancelando..."); ele continua esperando, para o arquivo nao
   ficar cortado.
+- Analises, analise customizada: o grafico tem o dobro da altura (760 px em vez de 380), texto
+  maior (eixos, nomes e numeros de 10 para 14 px, titulo de 14 para 18 px) e o PNG/SVG sai com 3
+  vezes os pixels (antes 2). O titulo fica so metrica e periodo ("SSAs executadas de 202645 a
+  202648"; antes "... em Setor e pessoa (Execucao)"), e o arquivo exportado sugere esse nome
+  ("ssas-executadas-de-202645-a-202648-<data>.png", antes "analise-<data>"). Os nomes da legenda
+  ficam em colunas de largura igual. Opcao nova "Legenda": no grafico (padrao) ou separada dele,
+  em ordem alfabetica por setor, por divisao ou geral.
 
 ## 0.9.105 - 2026-11-30 (tag `v0.9.105`; notas em `docs/release-notes-v0.9.105.md`)
 

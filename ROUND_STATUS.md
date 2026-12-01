@@ -1,5 +1,18 @@
 # Status Da Rodada
 
+## Release 0.9.106 - 2026-12-01 (so Windows 11 amd64, sem CI/CD)
+
+- Auditoria externa de 2026-12-01: lotes A, C, B, D, E e F (ver `RECOVERY_BACKLOG.md` P140), mais
+  o grafico da analise customizada (P141 a): dobro da altura, texto maior, PNG/SVG 3x, titulo
+  "SSAs executadas de X a Y", arquivo exportado com esse nome e legenda separada em ordem A-Z.
+- Ordem do dono: tag e release sem rodar build no CI/CD. O passo 1 do "Release (tag)" de
+  `docs/development/build-run-test.md` (CI do `master` verde) nao foi feito; nenhum workflow roda
+  com tag ou com push na `dev` (conferido nos gatilhos de `.github/workflows/*.yml`; GitLab so pelo
+  botao). Pacote local Windows 11 amd64 com `-Release`; Debian, macOS e arm64 retidos (temporario).
+- A tag fica num commit da `dev`; o `master` nao foi mexido (merge so com ordem do dono).
+- Proxima sessao: proximo release (o dono decide o numero), P141 (b) com as sugestoes de codex e
+  opencode em `.clawness/work/sessao-2026-12-01/reviews-analise-customizada/`, e o P140.
+
 ## Auditoria externa da 0.9.105 - 2026-11-30 noite (commits locais, sem push)
 
 - Ordem do dono: 1 abertura, 2 release, 3 SAM e testes, 4 docs e limpeza, um commit por lote, sem
