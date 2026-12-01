@@ -43,6 +43,11 @@ Item {
     readonly property int personRoleIndex: roleCombo.currentIndex
     readonly property int categorySortIndex: sortCombo.currentIndex
     readonly property string chartTitle: root.analyticsViewModel.customChartTitle(root.requestSelection())
+    // Export file named after the chart: "ssas-executadas-de-202645-a-202648".
+    readonly property string exportBaseName: chartTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "analise"
+    // Legend in the chart (0) or apart from it, A-Z by sector (1), division (2) or name (3).
+    readonly property int legendModeIndex: legendCombo.currentIndex
+    readonly property var separateLegendEntries: legendModeIndex === 0 ? [] : analyticsViewModel.sortedLegendEntries(legendEntriesWithSector(), legendModeIndex - 1, breakdownIndex)
     readonly property bool requiresExplicitPeople: breakdownIndex === 2 || breakdownIndex === 3
     readonly property bool usesSectorSelection: breakdownIndex === 1 || breakdownIndex === 3
     readonly property bool usesPeopleSelection: requiresExplicitPeople
@@ -142,6 +147,20 @@ Item {
             return undefined;
         const value = Number(customWarningField.text);
         return Number.isInteger(value) && value >= 0 && value <= root.analyticsViewModel.maxWarningWindowDays ? value : undefined;
+    }
+
+    // Over the whole period a person's name carries no sector: the first sector with SSAs.
+    function legendEntriesWithSector() {
+        return customChart.legendEntries.map((entry, seriesIndex) => {
+            let sector = "";
+            for (let categoryIndex = 0; sector.length === 0 && categoryIndex < customChart.categories.length; ++categoryIndex) {
+                if (customChart.valueAt(seriesIndex, categoryIndex) > 0)
+                    sector = String(customChart.categories[categoryIndex]);
+            }
+            return Object.assign({
+                "sector": sector
+            }, entry);
+        });
     }
 
     function requestSelection() {
@@ -979,6 +998,18 @@ Item {
                                 onClicked: stateChooser.open()
                             }
                         }
+                        Label {
+                            text: qsTr("Legenda")
+                            color: Theme.text
+                        }
+                        AppComboBox {
+                            id: legendCombo
+
+                            objectName: "analyticsLegendMode"
+                            Layout.fillWidth: true
+                            model: [qsTr("No grafico"), qsTr("Separada por setor"), qsTr("Separada por divisao"), qsTr("Separada geral (A-Z)")]
+                            Accessible.name: qsTr("Legenda no grafico ou separada, em ordem alfabetica")
+                        }
                     }
 
                     ColumnLayout {
@@ -1411,6 +1442,13 @@ Item {
                 Layout.preferredHeight: customChart.implicitHeight
                 objectName: "customAnalysisChart"
                 title: root.chartTitle
+                // Owner 2026-12-01: twice the 380 of the other charts, readable text, a sharper
+                // export and the names in columns.
+                baseHeight: 760
+                fontSize: Theme.fontSizeTitle
+                exportScale: 3
+                alignedLegend: true
+                showLegend: root.legendModeIndex === 0
                 chartType: root.metricIndex === 8 ? "stackedBar" : "bar"
                 chartModel: root.analyticsViewModel.customSeries
                 hideZeroCategories: root.hideZeroCategories
@@ -1423,9 +1461,33 @@ Item {
                     if (!success)
                         root.analyticsViewModel.reportExportFailure();
                 }
-                onExportCsvRequested: Theme.openExportDialog(chartCsvExportDialog, "analise", "csv")
-                onExportPngRequested: Theme.openExportDialog(chartPngExportDialog, "analise", "png")
-                onExportSvgRequested: Theme.openExportDialog(chartSvgExportDialog, "analise", "svg")
+                onExportCsvRequested: Theme.openExportDialog(chartCsvExportDialog, root.exportBaseName, "csv")
+                onExportPngRequested: Theme.openExportDialog(chartPngExportDialog, root.exportBaseName, "png")
+                onExportSvgRequested: Theme.openExportDialog(chartSvgExportDialog, root.exportBaseName, "svg")
+            }
+
+            Rectangle {
+                objectName: "customAnalysisSeparateLegend"
+                Layout.fillWidth: true
+                Layout.leftMargin: Theme.gap
+                Layout.rightMargin: Theme.gap
+                Layout.bottomMargin: Theme.gap
+                Layout.preferredHeight: separateLegend.implicitHeight + Theme.cardGap * 2
+                visible: root.legendModeIndex > 0 && root.separateLegendEntries.length > 0
+                color: Theme.panel
+                border.color: Theme.border
+                radius: Theme.radiusSoft
+
+                AnalyticsChartLegend {
+                    id: separateLegend
+
+                    objectName: "customAnalysisSeparateLegendEntries"
+                    anchors.fill: parent
+                    anchors.margins: Theme.cardGap
+                    entries: root.separateLegendEntries
+                    fontSize: customChart.fontSize
+                    aligned: true
+                }
             }
 
             Rectangle {
