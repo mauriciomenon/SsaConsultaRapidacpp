@@ -14,6 +14,10 @@
     testes com a regra real e `init()` limpo, nome do teste da linha do tempo corrigido.
   - Lote 4, docs e limpeza: backlog (P126 e P133 feitos, P132 n fechado sem causa provada), regra de
     perfil limpo no `AGENTS.md`, pacotes antigos e intermediarios apagados com manifesto.
+  - Resto da lista, `c89fc75`: `-Release`/`--release` tambem param sem as abas do SAM (Qt sem
+    WebEngine); fechar com download ou PDF do SAM gravando diz que esta esperando por ele.
+  - Validado: suite dev Windows 508/508; no Linux, contrato bash, testes do SAM, da politica de
+    abertura e de presentation.
 - Sem decisao ainda: 6 dialogos do `Main.qml` em `Loader` (ganho maximo medido ~45 ms; 4 sao achados
   por testes existentes na abertura e 3 escutam sinais) e abas do SAM no macOS.
 
