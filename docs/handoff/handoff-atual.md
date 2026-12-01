@@ -1,5 +1,22 @@
 # Handoff (atualizado 2026-11-14 tarde), branch `dev` (criada da master 54fd883 com autorizacao do dono)
 
+## ESTADO 2026-11-30 noite (acrescentado; auditoria externa, lotes 1 a 4 em commits locais)
+- Publicado: tag `v0.9.105` = `master` = `8046f07`; `dev` = `b1d2d62` (P134) no GitHub e no GitLab.
+- Commits locais sem push, um por lote da ordem do dono:
+  - Lote 1, abertura: `27ddad1` (o analytics so varre os 161 mil pontos quando eles mudam; 1a consulta
+    917 -> 474 ms em Release na copia do banco real) e `0811da7` (portatil extrai cada build uma vez em
+    `%LOCALAPPDATA%\SSAConsultaRapida\portable`; 20,7 -> 2,0 s ate o primeiro quadro, mesma carga).
+  - Lote 2, release: `cc219ef` (`-Release`/`--release` param antes de compilar fora da tag exata; versao
+    por env no `release.yml`; arm64 com Qt 6.11.1 + WebEngine e checagem do `QtWebEngineProcess`;
+    notas por `--notes-file`).
+  - Lote 3, SAM e testes, `ea166f0`: lista de tipos que abrem em `platform` (sai `domain/RunnableFile.h`),
+    `ISamSitePort::canOpenFile`, elide e limite de 100 na lista de downloads, aviso de PDF repetido,
+    testes com a regra real e `init()` limpo, nome do teste da linha do tempo corrigido.
+  - Lote 4, docs e limpeza: backlog (P126 e P133 feitos, P132 n fechado sem causa provada), regra de
+    perfil limpo no `AGENTS.md`, pacotes antigos e intermediarios apagados com manifesto.
+- Sem decisao ainda: 6 dialogos do `Main.qml` em `Loader` (ganho maximo medido ~45 ms; 4 sao achados
+  por testes existentes na abertura e 3 escutam sinais) e abas do SAM no macOS.
+
 ## ESTADO 2026-11-26 06h30 (acrescentado; sessao fechada pelo dono)
 - Publicado: `dev` = `8d7e27d` no GitHub e no GitLab. Desde 00h10: correcoes da noite commitadas e
   publicadas, features D8 (escolher entre os 26 codigos), D10 (aba Transicoes no painel), D15 (largura

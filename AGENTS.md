@@ -168,6 +168,10 @@ Aplicar a TODO popup/dropdown do projeto:
 - Smoke QML para startup e fluxo basico.
 - Testes devem validar contrato real, nao apenas "nao trava".
 - Incluir novos testes em casos de omissao.
+- (Dono 2026-11-30, auditoria externa) Teste de perfil limpo, do app ou do pacote, passa
+  `--project-root`, `--db` e `--config-dir` numa pasta temporaria. Trocar so o HOME nao isola:
+  no Windows `QDir::home()` segue o perfil (USERPROFILE), e `StartupOptions` sobe as pastas do
+  cwd e do programa procurando `data/ssas.db` e le o `config/` de la.
 - Sempre se perguntar ao final de um ciclo: "Are you 100% confident in the current implementation? If not, identify all possible vulnerabilities, propose appropriate fixes, and then keep repeating this loop until you're factually 100% confident in the new implementation".
 
 ## Validacao Esperada
