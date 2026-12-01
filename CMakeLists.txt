@@ -1132,9 +1132,12 @@ if(SSA_BUILD_TESTS)
       PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/qml/sam"
               SSA_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/app/desktop/qml"
               SSA_QML_COMPONENTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/app/desktop/qml/components")
+    # Network (a WebEngine dependency already): the local server that answers HTTP 401 (P132 c).
+    find_package(Qt6 6.6 REQUIRED COMPONENTS Network)
     target_link_libraries(
-      ssa_qml_sam_tabs_tests PRIVATE ssa_presentation ssa_platform Qt6::QuickTest Qt6::Qml
-                                     Qt6::Quick Qt6::QuickControls2 Qt6::WebEngineQuick)
+      ssa_qml_sam_tabs_tests
+      PRIVATE ssa_presentation ssa_platform Qt6::QuickTest Qt6::Qml Qt6::Quick
+              Qt6::QuickControls2 Qt6::WebEngineQuick Qt6::Network)
     add_test(NAME ssa_qml_sam_tabs_tests COMMAND ssa_qml_sam_tabs_tests)
     set_tests_properties(
       ssa_qml_sam_tabs_tests
