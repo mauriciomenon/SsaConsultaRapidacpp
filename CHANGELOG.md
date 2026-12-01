@@ -49,6 +49,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   periodo do relatorio (antes mostravam so o proprio periodo do relatorio).
 - Tabela: o nome completo da coluna aparece ao passar o mouse no cabecalho (antes so com o botao
   pressionado).
+- Abas do SAM: com uma pagina do SAM na frente, a busca, a tabela e os detalhes continuam a
+  esquerda e o SAM abre numa coluna a direita, na altura toda abaixo da busca, com divisor
+  arrastavel (antes o SAM tomava a janela inteira e parecia outro programa). "Consulta" volta ao
+  layout de sempre, com as abas do SAM em cima para voltar.
 - Detalhes (painel de baixo): o diagrama de relacoes tem um cabecalho "Relacoes (n)" que o recolhe
   e mostra de novo; recolhido vale so ate fechar o programa. Preferencias > Detalhes: "Diagrama de
   relacoes aberto ao iniciar" (padrao ligado) e "abaixo dos campos" (padrao acima).

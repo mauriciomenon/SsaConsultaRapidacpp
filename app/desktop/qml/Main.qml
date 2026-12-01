@@ -421,26 +421,30 @@ ApplicationWindow {
         anchors.margins: 8
         spacing: Theme.gap
 
-        // Made with the first SAM tab: the bar needs the SAM area.
+        // Made with the first SAM tab: the bar needs the SAM area. On top while "Consulta" is in
+        // front; with a SAM page in front the same bar heads the SAM column on the right.
         Loader {
+            objectName: "samTabBarTop"
             Layout.fillWidth: true
             active: root.samArea !== null
-            visible: active && root.samArea.count > 0
+            visible: active && root.samArea.count > 0 && !root.samShown
             sourceComponent: SamTabBar {
                 area: root.samArea
             }
         }
 
+        // Owner 2026-12-01 (lot E, option A): the search, the table and the details stay in view
+        // with a SAM page in front; before, the SAM took the whole window and looked like another
+        // program.
         FrozenSearchTabBar {
             Layout.fillWidth: true
-            visible: !root.samShown && root.tabs.entries.length > 1
+            visible: root.tabs.entries.length > 1
             tabs: root.tabs
             onSwitching: columnSelectorPopup.close()
         }
 
         SearchAndPager {
             Layout.fillWidth: true
-            visible: !root.samShown
             viewModel: root.activeBrowse
             preferenceFlow: root.vm.preferenceFlow
             density: root.vm.ui.density
@@ -459,110 +463,147 @@ ApplicationWindow {
             onImportFiltersRequested: fileDialogs.openImportFilters()
         }
 
+        // Left: table over details and filters; right, with a SAM page in front: the SAM column
+        // in the whole height below the search (the filters step aside meanwhile).
         SplitView {
-            id: mainContentSplitView
-            objectName: "mainContentSplitView"
+            id: mainWorkSplitView
+            objectName: "mainWorkSplitView"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: !root.samShown
-            orientation: Qt.Vertical
+            orientation: Qt.Horizontal
             handle: Rectangle {
                 implicitWidth: 7
-                implicitHeight: 9
+                implicitHeight: 7
                 color: SplitHandle.pressed ? Theme.accent : SplitHandle.hovered ? Theme.accentSoft : Theme.borderSoft
                 border.color: SplitHandle.pressed || SplitHandle.hovered ? Theme.accentStrong : Theme.border
                 border.width: 1
             }
 
-            SsaTable {
-                id: mainSsaTableView
-                objectName: "mainSsaTable"
-                SplitView.fillWidth: true
-                SplitView.fillHeight: true
-                SplitView.minimumHeight: root.paneMinimumHeight
-                viewModel: root.activeBrowse
-                columnSettings: root.tabs.activeColumns
-                columnFlow: root.tabs.activeColumnFlow
-                density: root.vm.ui.density
-                onCopyDerivationSvgRequested: root.vm.copyTextToClipboard(root.activeBrowse.details.graphModel.svg)
-                onCopyTextRequested: text => root.vm.copyTextToClipboard(text)
-                onOpenRequested: {
-                    if (root.liveActive)
-                        root.vm.selectionFlow.openSelectedSsa();
-                }
-                onConfigureColumnsRequested: trigger => columnSelectorPopup.openForTrigger(trigger)
-                onNavigateToRelationRequested: ssaNumber => {
-                    if (root.liveActive)
-                        root.vm.selectionFlow.openSsa(ssaNumber);
-                }
-                onDetailsWindowRequested: root.openDetailsWindow()
-            }
-
             SplitView {
-                id: mainBottomPane
-                objectName: "mainBottomPane"
+                id: mainContentSplitView
+                objectName: "mainContentSplitView"
                 SplitView.fillWidth: true
-                SplitView.preferredHeight: root.bottomPaneHeight
-                SplitView.minimumHeight: root.paneMinimumHeight
-                orientation: Qt.Horizontal
+                SplitView.minimumWidth: 420
+                orientation: Qt.Vertical
                 handle: Rectangle {
                     implicitWidth: 7
-                    implicitHeight: 7
+                    implicitHeight: 9
                     color: SplitHandle.pressed ? Theme.accent : SplitHandle.hovered ? Theme.accentSoft : Theme.borderSoft
                     border.color: SplitHandle.pressed || SplitHandle.hovered ? Theme.accentStrong : Theme.border
                     border.width: 1
-                    // The width left by a drag is saved as "Largura detalhes" (details_panel_width);
-                    // a click that moves nothing keeps the saved width.
-                    SplitHandle.onPressedChanged: {
-                        if (!SplitHandle.pressed && root.vm.ui.detailsVisible && detailsPane.width !== root.vm.ui.detailsPreferredWidth)
-                            root.vm.ui.detailsPanelWidth = detailsPane.width;
-                    }
                 }
 
-                Loader {
-                    id: detailsPane
-                    objectName: "mainDetailsPane"
-                    SplitView.minimumWidth: root.vm.ui.detailsVisible ? root.vm.ui.detailsMinimumWidth : 0
-                    SplitView.preferredWidth: root.vm.ui.detailsVisible ? root.vm.ui.detailsPreferredWidth : 0
-                    SplitView.maximumWidth: root.vm.ui.detailsVisible ? root.vm.ui.detailsMaximumWidth : 0
-                    active: root.vm.ui.detailsVisible
-                    visible: root.vm.ui.detailsVisible
-                    focus: false
-
-                    sourceComponent: DetailsPanel {
-                        viewModel: root.activeBrowse.details
-                        timelineViewModel: root.vm.timeline
-                        density: root.vm.ui.density
-                        fieldOrder: root.vm.ui.detailsFieldOrder.orderedKeys
-                        relationsShownAtStart: root.vm.ui.detailsRelationsShown
-                        relationsBelow: root.vm.ui.detailsRelationsBelow
-                        compactFields: root.vm.ui.detailsCompactFields
-                        onGraphWindowRequested: root.openDetailsWindow()
-                        onCopyTextRequested: text => root.vm.copyTextToClipboard(text)
-                        onLoadRelationRequested: relationIndex => root.activeBrowse.details.requestLoadRelationAt(relationIndex)
-                    }
-                }
-
-                FilterPanel {
-                    id: mainFilterPanel
-                    SplitView.minimumWidth: 520
+                SsaTable {
+                    id: mainSsaTableView
+                    objectName: "mainSsaTable"
                     SplitView.fillWidth: true
-                    filterViewModel: root.activeBrowse.filters
-                    ui: root.vm.ui
-                    onApplyRequested: root.activeBrowse.apply()
+                    SplitView.fillHeight: true
+                    SplitView.minimumHeight: root.paneMinimumHeight
+                    viewModel: root.activeBrowse
+                    columnSettings: root.tabs.activeColumns
+                    columnFlow: root.tabs.activeColumnFlow
+                    density: root.vm.ui.density
+                    onCopyDerivationSvgRequested: root.vm.copyTextToClipboard(root.activeBrowse.details.graphModel.svg)
+                    onCopyTextRequested: text => root.vm.copyTextToClipboard(text)
+                    onOpenRequested: {
+                        if (root.liveActive)
+                            root.vm.selectionFlow.openSelectedSsa();
+                    }
+                    onConfigureColumnsRequested: trigger => columnSelectorPopup.openForTrigger(trigger)
+                    onNavigateToRelationRequested: ssaNumber => {
+                        if (root.liveActive)
+                            root.vm.selectionFlow.openSsa(ssaNumber);
+                    }
+                    onDetailsWindowRequested: root.openDetailsWindow()
+                }
+
+                SplitView {
+                    id: mainBottomPane
+                    objectName: "mainBottomPane"
+                    SplitView.fillWidth: true
+                    SplitView.preferredHeight: root.bottomPaneHeight
+                    SplitView.minimumHeight: root.paneMinimumHeight
+                    orientation: Qt.Horizontal
+                    handle: Rectangle {
+                        implicitWidth: 7
+                        implicitHeight: 7
+                        color: SplitHandle.pressed ? Theme.accent : SplitHandle.hovered ? Theme.accentSoft : Theme.borderSoft
+                        border.color: SplitHandle.pressed || SplitHandle.hovered ? Theme.accentStrong : Theme.border
+                        border.width: 1
+                        // The width left by a drag is saved as "Largura detalhes" (details_panel_width);
+                        // a click that moves nothing keeps the saved width.
+                        SplitHandle.onPressedChanged: {
+                            if (!SplitHandle.pressed && root.vm.ui.detailsVisible && detailsPane.width !== root.vm.ui.detailsPreferredWidth)
+                                root.vm.ui.detailsPanelWidth = detailsPane.width;
+                        }
+                    }
+
+                    Loader {
+                        id: detailsPane
+                        objectName: "mainDetailsPane"
+                        SplitView.minimumWidth: root.vm.ui.detailsVisible ? root.vm.ui.detailsMinimumWidth : 0
+                        SplitView.preferredWidth: root.vm.ui.detailsVisible ? root.vm.ui.detailsPreferredWidth : 0
+                        // With the SAM column open the details take the width the filters leave.
+                        SplitView.maximumWidth: !root.vm.ui.detailsVisible ? 0 : root.samShown ? Number.POSITIVE_INFINITY : root.vm.ui.detailsMaximumWidth
+                        SplitView.fillWidth: root.samShown
+                        active: root.vm.ui.detailsVisible
+                        visible: root.vm.ui.detailsVisible
+                        focus: false
+
+                        sourceComponent: DetailsPanel {
+                            viewModel: root.activeBrowse.details
+                            timelineViewModel: root.vm.timeline
+                            density: root.vm.ui.density
+                            fieldOrder: root.vm.ui.detailsFieldOrder.orderedKeys
+                            relationsShownAtStart: root.vm.ui.detailsRelationsShown
+                            relationsBelow: root.vm.ui.detailsRelationsBelow
+                            compactFields: root.vm.ui.detailsCompactFields
+                            onGraphWindowRequested: root.openDetailsWindow()
+                            onCopyTextRequested: text => root.vm.copyTextToClipboard(text)
+                            onLoadRelationRequested: relationIndex => root.activeBrowse.details.requestLoadRelationAt(relationIndex)
+                        }
+                    }
+
+                    FilterPanel {
+                        id: mainFilterPanel
+                        SplitView.minimumWidth: 520
+                        SplitView.fillWidth: !root.samShown
+                        visible: !root.samShown
+                        filterViewModel: root.activeBrowse.filters
+                        ui: root.vm.ui
+                        onApplyRequested: root.activeBrowse.apply()
+                    }
                 }
             }
-        }
 
-        // Loaded by file name: builds without Qt WebEngine have no SamArea.qml.
-        Loader {
-            id: samAreaLoader
-            objectName: "samAreaLoader"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            // No gap under the tabs: the active SAM tab joins its page.
-            Layout.topMargin: -Theme.gap
-            visible: root.samShown
+            ColumnLayout {
+                id: samColumn
+                objectName: "samColumn"
+                SplitView.preferredWidth: Math.round(root.width / 2)
+                SplitView.minimumWidth: 480
+                visible: root.samShown
+                spacing: Theme.gap
+
+                Loader {
+                    objectName: "samTabBarSide"
+                    Layout.fillWidth: true
+                    active: root.samArea !== null
+                    visible: active && root.samShown
+                    sourceComponent: SamTabBar {
+                        area: root.samArea
+                    }
+                }
+
+                // Loaded by file name: builds without Qt WebEngine have no SamArea.qml.
+                Loader {
+                    id: samAreaLoader
+                    objectName: "samAreaLoader"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    // No gap under the tabs: the active SAM tab joins its page.
+                    Layout.topMargin: -Theme.gap
+                }
+            }
         }
 
         StatusPill {
