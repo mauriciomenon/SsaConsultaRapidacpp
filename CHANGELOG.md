@@ -11,6 +11,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Abertura mais rapida: o historico das analises (161 mil pontos no banco real, crescendo toda
   semana) so e conferido por inteiro quando muda; na copia do banco real, a primeira consulta
   ficou pronta em 474 ms em vez de 917 ms.
+- Abertura depois de uma importacao com dados novos (inclusive a atualizacao automatica do SAM):
+  nao confere de novo todo o historico das analises (na copia do banco real, essa conferencia
+  levava 1,8 s antes da janela aparecer); a importacao mantem a conferencia valida.
 - App portatil (Windows): extrai cada versao uma so vez em
   `%LOCALAPPDATA%\SSAConsultaRapida\portable` e as aberturas seguintes reaproveitam a pasta; na
   mesma maquina e carga, o primeiro quadro saiu em 2,0 s em vez de 20,7 s. A primeira abertura de
