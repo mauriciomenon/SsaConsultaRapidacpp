@@ -29,8 +29,8 @@ Rectangle {
     property bool showExportActions: false
     property bool tableVisible: false
     property bool compact: false
-    // Card height without table or extra legend rows, text size of the plot and legend, pixels
-    // per point of a PNG/SVG export, and whether the legend sits in the card or apart from it.
+    // Card height without table or extra legend rows, text size of the plot, legend and buttons,
+    // pixels per point of a PNG/SVG export, and whether the legend sits in the card or apart.
     property real baseHeight: 380
     property int fontSize: Theme.fontSizeCaption
     property real exportScale: 2
@@ -266,7 +266,7 @@ Rectangle {
                 text: qsTr("Exportar CSV")
                 flat: true
                 font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontSizeCaption
+                font.pixelSize: root.fontSize
                 Accessible.name: text
                 onClicked: root.exportCsvRequested()
 
@@ -296,7 +296,7 @@ Rectangle {
                 text: qsTr("Exportar PNG")
                 flat: true
                 font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontSizeCaption
+                font.pixelSize: root.fontSize
                 Accessible.name: text
                 onClicked: exportMenu.openFor(exportPngButton, false)
 
@@ -325,7 +325,7 @@ Rectangle {
                 text: qsTr("Exportar SVG")
                 flat: true
                 font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontSizeCaption
+                font.pixelSize: root.fontSize
                 Accessible.name: text
                 Accessible.description: ToolTip.text
                 ToolTip.visible: hovered
@@ -356,7 +356,7 @@ Rectangle {
                 text: root.tableVisible ? qsTr("Ocultar tabela") : qsTr("Mostrar tabela")
                 flat: true
                 font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontSizeCaption
+                font.pixelSize: root.fontSize
                 Accessible.name: text
                 onClicked: root.tableVisible = !root.tableVisible
 

@@ -85,7 +85,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   202648"; antes "... em Setor e pessoa (Execucao)"), e o arquivo exportado sugere esse nome
   ("ssas-executadas-de-202645-a-202648-<data>.png", antes "analise-<data>"). Os nomes da legenda
   ficam em colunas de largura igual. Opcao nova "Legenda": no grafico (padrao) ou separada dele,
-  em ordem alfabetica por setor, por divisao ou geral.
+  em ordem alfabetica por setor, por divisao ou geral. Os botoes do cartao (Exportar CSV, PNG,
+  SVG, Mostrar tabela) tambem passam a 14 px; os graficos do painel nao mudam.
 
 ## 0.9.105 - 2026-11-30 (tag `v0.9.105`; notas em `docs/release-notes-v0.9.105.md`)
 
