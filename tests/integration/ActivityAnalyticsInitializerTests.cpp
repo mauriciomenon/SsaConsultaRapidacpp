@@ -353,6 +353,65 @@ TEST_CASE("import capture over a version 1 history restarts it and keeps the war
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
+TEST_CASE("P3 an import keeps a scanned history checked, so the next start does not rescan") {
+    // Audit 2026-12-01 (P3): capture() left the stored scan stale, so the first start after every
+    // import with new data scanned all points again on the GUI thread (1.8 s on the real copy).
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = createFixture(directory, "ssas.db");
+    const auto start = [&path] {
+        return ssa::infra::sqlite::SqliteActivityAnalyticsInitializer::initialize(path, 202605,
+                                                                                  "2026-02-01");
+    };
+    const auto signature = [](sqlite3* db) {
+        return scalarText(db, "SELECT active_source_revision FROM activity_analytics_meta") + "|" +
+               std::to_string(scalarInt(db, "SELECT COUNT(*) FROM activity_analytics_point")) +
+               "|" + std::to_string(scalarInt(db, "SELECT MAX(id) FROM activity_analytics_point"));
+    };
+    REQUIRE(start().changed);
+    REQUIRE_FALSE(start().changed); // scans once and stores the check
+
+    sqlite3* db = openReadWrite(path);
+    execute(db, "INSERT INTO ssa_table VALUES"
+                "('202600003','APL','SMIN-C','SMIN',202602,202603,'Sol C','Plan C','Exec C',"
+                "'2026-02-07','Dentro do Prazo')");
+    const auto before = signature(db);
+    const auto imported = ssa::infra::sqlite::SqliteActivityAnalyticsProjection::capture(
+        db, "ssa_table",
+        {.observedIsoYearWeek = 202605,
+         .observedDate = "2026-01-30",
+         .sourceRevision = "import-1",
+         .sourceFingerprint = "fingerprint-import-1"});
+    REQUIRE(imported.changed);
+
+    CHECK(signature(db) != before);
+    CHECK(scalarText(db, "SELECT signature FROM activity_analytics_check WHERE dataset='SSA'") ==
+          signature(db));
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
+TEST_CASE("P3 an import never marks a history the start did not scan as checked") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = createFixture(directory, "ssas.db");
+    REQUIRE(ssa::infra::sqlite::SqliteActivityAnalyticsInitializer::initialize(path, 202605,
+                                                                               "2026-02-01")
+                .changed);
+
+    sqlite3* db = openReadWrite(path);
+    REQUIRE(ssa::infra::sqlite::SqliteActivityAnalyticsProjection::capture(
+                db, "ssa_table",
+                {.observedIsoYearWeek = 202605,
+                 .observedDate = "2026-01-30",
+                 .sourceRevision = "import-1",
+                 .sourceFingerprint = "fingerprint-import-1"})
+                .changed);
+
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM analytics.sqlite_master "
+                        "WHERE name='activity_analytics_check'") == 0);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
 TEST_CASE("activity analytics initializer scans the points again only after they change") {
     // Owner 2026-11-30 (startup time): the two point scans took 0.5 s at every start of the real
     // database. A start that scanned a valid history stores what it scanned; a change in the

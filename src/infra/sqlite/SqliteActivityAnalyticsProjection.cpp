@@ -242,6 +242,47 @@ namespace ssa::infra::sqlite {
             statement.executeAndReset();
         }
 
+        // The text the initializer stores in activity_analytics_check after it scanned every point
+        // (latest revision|point count|highest point id); a start skips both scans while it holds.
+        std::string pointsSignature(sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
+            SqliteStatement statement(
+                db,
+                "SELECT COALESCE((SELECT active_source_revision FROM activity_analytics_meta "
+                "WHERE dataset=?), '') || '|' || COUNT(*) || '|' || IFNULL(MAX(id), 0) "
+                "FROM activity_analytics_point",
+                busyCancellationObserved);
+            statement.bindTextOneBased(1, std::string{kDataset});
+            return statement.step() ? statement.columnText(0) : std::string{};
+        }
+
+        bool pointsChecked(sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
+            {
+                SqliteStatement table(db,
+                                      "SELECT 1 FROM analytics.sqlite_master WHERE type='table' "
+                                      "AND name='activity_analytics_check'",
+                                      busyCancellationObserved);
+                if (!table.step()) {
+                    return false;
+                }
+            }
+            SqliteStatement checked(db,
+                                    "SELECT 1 FROM analytics.activity_analytics_check "
+                                    "WHERE dataset=? AND signature=?",
+                                    busyCancellationObserved);
+            checked.bindTextOneBased(1, std::string{kDataset});
+            checked.bindTextOneBased(2, pointsSignature(db, busyCancellationObserved));
+            return checked.step();
+        }
+
+        void recordPointsCheck(sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
+            SqliteStatement record(
+                db, "UPDATE analytics.activity_analytics_check SET signature=? WHERE dataset=?",
+                busyCancellationObserved);
+            record.bindTextOneBased(1, pointsSignature(db, busyCancellationObserved));
+            record.bindTextOneBased(2, std::string{kDataset});
+            record.executeAndReset();
+        }
+
         void writeSnapshot(sqlite3* db, const ActivityAnalyticsCaptureContext& context,
                            const StockMetric& metric,
                            const std::atomic_bool* busyCancellationObserved) {
@@ -404,6 +445,11 @@ namespace ssa::infra::sqlite {
             return {false, static_cast<int>(kMetrics.size())};
         }
 
+        // P3 (audit 2026-12-01): an import used to leave the stored scan stale, so the first start
+        // after it scanned every point again on the GUI thread (1.8 s measured on the real
+        // database). The points written here follow the projection contract, so a history the
+        // initializer had checked stays checked; one it never checked stays unchecked.
+        const bool checked = pointTablePresent && pointsChecked(db, busyCancellationObserved);
         replaceWeek(db, context, busyCancellationObserved);
         for (const auto& metric : kMetrics) {
             throwIfCanceled(stopToken);
@@ -418,6 +464,9 @@ namespace ssa::infra::sqlite {
         }
         writeMeta(db, context, busyCancellationObserved);
         restoreWarningWindow(db, outdated, busyCancellationObserved);
+        if (checked) {
+            recordPointsCheck(db, busyCancellationObserved);
+        }
         if (transaction) {
             transaction->commit();
         }

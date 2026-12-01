@@ -36,6 +36,8 @@ option(SSA_BUILD_TESTS "Build tests" ON)
 option(SSA_BUILD_ARROW_TOOL "Build the optional read-only Arrow inspector" OFF)
 option(SSA_ENABLE_WINDOWS_UNC_CONTRACT
        "Enable the external Windows UNC import contract test" OFF)
+# Local startup measurement with qmlprofiler (audit 2026-12-01, lot C); never on in a package.
+option(SSA_QML_PROFILE "Enable the QML debugger services for qmlprofiler" OFF)
 
 find_package(
   Qt6 6.6 REQUIRED
@@ -554,6 +556,9 @@ target_link_libraries(
 if(SSA_SAM_PAGE)
   target_link_libraries(ssa_consulta_rapida PRIVATE Qt6::WebEngineQuick)
   target_compile_definitions(ssa_consulta_rapida PRIVATE SSA_SAM_PAGE)
+endif()
+if(SSA_QML_PROFILE)
+  target_compile_definitions(ssa_consulta_rapida PRIVATE QT_QML_DEBUG)
 endif()
 if(APPLE)
   set_source_files_properties(resources/app_icon.icns
