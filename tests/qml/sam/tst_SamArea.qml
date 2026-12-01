@@ -135,13 +135,15 @@ Item {
             // The home tab comes from init().
             const home = loadedPage(0, "Inicio teste");
             compare(area.currentIndex, 0);
-            tryCompare(bar, "currentIndex", 1);
+            // P132 (l), owner 2026-12-01: these 5 waits went from the 5 s default to 20 s, as the
+            // other waits of this file (one failure on a cold start, not reproduced in 40 runs).
+            tryCompare(bar, "currentIndex", 1, 20000);
 
             home.view.runJavaScript("document.getElementById('blank').click()");
             tryCompare(area, "count", 2, 20000);
             compare(area.currentIndex, 1);
             loadedPage(1, "Relatorio teste");
-            tryCompare(bar, "currentIndex", 2);
+            tryCompare(bar, "currentIndex", 2, 20000);
 
             // The real close mark inside the tab, not the area function.
             const closeMark = findChild(bar, "closeSamTabButton_1");
@@ -149,7 +151,7 @@ Item {
             closeMark.click();
             compare(area.count, 1);
             compare(area.currentIndex, 0);
-            tryCompare(bar, "currentIndex", 1);
+            tryCompare(bar, "currentIndex", 1, 20000);
         }
 
         function test_2_window_open_becomes_a_tab_and_window_close_closes_it() {
@@ -299,7 +301,7 @@ Item {
             button.click();
             const popup = findChild(area, "samDownloadsPopup");
             verify(popup !== null, "downloads popup");
-            tryCompare(popup, "opened", true);
+            tryCompare(popup, "opened", true, 20000);
             const open = findChild(popup.contentItem, "samDownloadOpenButton_" + before);
             verify(open !== null && open.enabled, "Abrir of the saved page");
             open.click();
@@ -328,7 +330,7 @@ Item {
             tryVerify(() => area.downloads.length === 1 && area.downloads[0].done, 20000, String(area.downloads.length));
             findChild(home, "samDownloadsButton").click();
             const popup = findChild(area, "samDownloadsPopup");
-            tryCompare(popup, "opened", true);
+            tryCompare(popup, "opened", true, 20000);
             const label = findChild(popup.contentItem, "samDownloadName_0");
             const folderButton = findChild(popup.contentItem, "samDownloadFolderButton_0");
             verify(label !== null && folderButton !== null, "name and folder button of the row");
