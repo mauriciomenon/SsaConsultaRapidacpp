@@ -432,7 +432,9 @@ if ($qtBinDir -and (Test-Path (Join-Path $qtBinDir "windeployqt.exe"))) {
         if (-not (Test-Path $qmlDir)) {
             throw "Generated QML module not found: $qmlDir"
         }
-        $deployArgs = @("--no-compiler-runtime", "--qmldir", $qmlDir) + $deployArgs
+        # The NMEA position plugin needs Qt6SerialPort, which is not shipped, so it never loads
+        # (owner 2026-12-01: leave it out; the app uses no position source).
+        $deployArgs = @("--no-compiler-runtime", "--exclude-plugins", "qtposition_nmea", "--qmldir", $qmlDir) + $deployArgs
         & (Join-Path $qtBinDir "windeployqt.exe") @deployArgs | Out-Null
         if ($LASTEXITCODE -ne 0) {
             throw "windeployqt failed with exit code $LASTEXITCODE."

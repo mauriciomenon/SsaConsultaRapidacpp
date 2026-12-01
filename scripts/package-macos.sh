@@ -235,6 +235,9 @@ if [[ -d "${sql_drivers_dir}" ]]; then
     fi
   done < <(find "${sql_drivers_dir}" -maxdepth 1 -type f -name 'libqsql*.dylib' -print0)
 fi
+# The NMEA position plugin needs QtSerialPort, which is not shipped (the macdeployqt rpath ERROR),
+# so it never loads; owner 2026-12-01: leave it out, the app uses no position source.
+rm -f -- "${bundle_copy}/Contents/PlugIns/position/libqtposition_nmea.dylib"
 
 frameworks_dir="${bundle_copy}/Contents/Frameworks"
 if [[ -d "${frameworks_dir}" ]]; then
