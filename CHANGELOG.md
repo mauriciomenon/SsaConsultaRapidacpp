@@ -40,6 +40,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   aba mostra "Pedido de senha do site recusado: ... - use Abrir no navegador" (antes abria a janela
   de senha do WebEngine). O login do SAM e pelo formulario dele e nao muda; senha de proxy segue
   como antes.
+- Pacotes Windows e macOS: sai o plugin de posicao NMEA (`qtposition_nmea`), que pedia o Qt Serial
+  Port (fora do pacote) e nunca carregava; o programa nao usa posicao.
 - Fechar o programa com um download ou PDF do SAM ainda gravando mostra "Fechando quando o download
   ou o PDF do SAM terminar" (antes so "Cancelando..."); ele continua esperando, para o arquivo nao
   ficar cortado.
