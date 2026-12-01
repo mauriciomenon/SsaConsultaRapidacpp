@@ -206,6 +206,38 @@ jobs:
       - name: Test the SAM tabs
         run: ctest --preset dev -R "sam_tabs|sam_page"
 
+  # P136 (2026-11-30): the macOS twin of linux-sam-tabs. aqtinstall has Qt WebEngine for macOS in
+  # 6.11.1 and not in 6.12.1, so the macos job above builds without the SAM tabs; this one proves
+  # them on macOS before a release run, where a macOS failure also blocks the arm64 publish.
+  macos-sam-tabs:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730 # v4.3.1
+        with:
+          version: "6.11.1"
+          arch: clang_64
+          modules: qtwebengine qtpositioning qtwebchannel
+          cache: true
+      - name: Install dependencies
+        run: brew install cmake ninja sqlite
+      - name: Configure (the SAM tabs must be ON)
+        run: |
+          set -euo pipefail
+          cmake --preset dev -DCMAKE_PREFIX_PATH="$(qtpaths --query QT_INSTALL_PREFIX)" |
+            tee "$RUNNER_TEMP/configure.log"
+          if ! grep -Fq 'SAM tabs inside the app (Qt WebEngine): ON' "$RUNNER_TEMP/configure.log"; then
+            echo "::error::CMake did not enable the SAM tabs (Qt WebEngine) with this Qt kit."
+            exit 1
+          fi
+      - name: Build the SAM tests
+        run: cmake --build --preset dev --target ssa_qml_sam_tabs_tests ssa_qt_sam_page_tests
+      - name: Test the SAM tabs
+        run: ctest --preset dev -R "sam_tabs|sam_page"
+
   windows:
     runs-on: windows-2025
     timeout-minutes: 75

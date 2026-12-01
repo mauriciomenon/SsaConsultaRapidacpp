@@ -63,6 +63,11 @@ package_is_exact_release_tag() {
       grep -Fxq "v${version}"
 }
 
+# The configured build has the SAM tabs when CMake found Qt WebEngine (CMakeLists.txt, P126).
+package_build_has_sam_tabs() {
+  grep -E '^Qt6WebEngineQuick_DIR:[A-Z]+=' "$1/CMakeCache.txt" | grep -vq 'NOTFOUND$'
+}
+
 package_json_escape() {
   local value="$1"
   value="${value//\\/\\\\}"

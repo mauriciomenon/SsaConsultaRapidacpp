@@ -18,6 +18,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   Se a extracao falhar (disco cheio, antivirus travando um arquivo), o portatil apaga a copia
   incompleta, avisa e sai com codigo 2; a abertura seguinte extrai de novo (antes a copia
   incompleta ficava como definitiva e o programa nao abria mais).
+- macOS: o pacote passa a ter as abas do SAM (Qt 6.11.1 com Qt WebEngine), a partir do proximo
+  run do release para macOS; o pacote falha se sair sem o WebEngine dentro do `.app`.
 - Abas do SAM, lista de downloads: "Abrir" so para os tipos pdf, xls, xlsx, docx, pptx, csv, txt,
   imagens (png, jpg, jpeg, gif, bmp, tif, tiff), htm, html, mhtml, xml, json e zip; o resto abre so
   a pasta (antes valia uma lista dos tipos que rodam). No Linux, o botao agora tambem fica

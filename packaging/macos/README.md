@@ -100,6 +100,13 @@ preserva `ssa_consulta_rapida_cpp-<version>.app`,
 `ssa_consulta_rapida_cpp-<version>.zip`. Builds sem tag atualizam somente os
 nomes sem versao. `./scripts/make_clean` preserva `dist/`.
 
+P136 (2026-11-30): com um Qt que tem Qt WebEngine (6.11.1 com os modulos `qtwebengine`,
+`qtpositioning` e `qtwebchannel`) o build tem as abas do SAM, e o script falha se o
+`macdeployqt` nao deixar `QtWebEngineCore.framework` com `QtWebEngineProcess.app` dentro do
+`.app`. `--release` para antes de compilar se o `HEAD` nao for a tag `v<version>` com a arvore
+limpa, ou se o Qt nao tiver WebEngine (sem ele o build sai sem as abas e so um aviso do CMake
+diz isso), como no `package-debian.sh`.
+
 Para assinatura de distribuicao, informe `SSA_MACOS_CODESIGN_IDENTITY`. A
 assinatura ad-hoc valida integridade local, mas nao substitui Developer ID e
 notarizacao.

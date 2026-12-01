@@ -76,6 +76,20 @@ if PATH="${path_qt_bin}:${PATH}" package_resolve_macdeployqt "${deploy_build}" >
   exit 1
 fi
 
+# P136: one rule for "the build has the SAM tabs", shared by the Debian and macOS --release gates.
+sam_build="${test_root}/build-sam"
+mkdir -p "${sam_build}"
+printf 'Qt6WebEngineQuick_DIR:PATH=Qt6WebEngineQuick_DIR-NOTFOUND\n' > "${sam_build}/CMakeCache.txt"
+if package_build_has_sam_tabs "${sam_build}"; then
+  echo "A NOTFOUND WebEngine in the CMake cache counted as a build with the SAM tabs." >&2
+  exit 1
+fi
+printf 'Qt6WebEngineQuick_DIR:PATH=/opt/qt/lib/cmake/Qt6WebEngineQuick\n' > "${sam_build}/CMakeCache.txt"
+if ! package_build_has_sam_tabs "${sam_build}"; then
+  echo "A found WebEngine in the CMake cache did not count as a build with the SAM tabs." >&2
+  exit 1
+fi
+
 if ! command -v dpkg >/dev/null 2>&1; then
   echo "build contracts: OK (package checks skipped: they need dpkg, a Debian host)"
   exit 0
@@ -210,7 +224,8 @@ fi
 # Owner 2026-11-30: the 0.9.105 package was built before HEAD was the tag and left no
 # releases/ folder. With --release the script stops before building unless HEAD is the tag.
 # It runs from the fixture, the only clone the native guard accepts under this HOME.
-cp "${repo_root}/scripts/package-debian.sh" "${fixture_repo}/scripts/"
+cp "${repo_root}/scripts/package-debian.sh" "${repo_root}/scripts/package-macos.sh" \
+  "${fixture_repo}/scripts/"
 cp "${repo_root}/scripts/lib/package_common.sh" "${fixture_repo}/scripts/lib/"
 # The fake configure writes a CMake cache with the line the test sets: --release also needs a
 # build with the SAM tabs (Qt WebEngine). Written before the commit, so the tree stays clean.
@@ -247,6 +262,31 @@ release_output="$(SSA_TEST_FAKE_CACHE='Qt6WebEngineQuick_DIR:PATH=/opt/qt/lib/cm
   release_run)"
 if [[ "${release_output}" == *"--release needs"* ]]; then
   echo "Debian --release refused HEAD at the version tag with the SAM tabs: ${release_output}" >&2
+  exit 1
+fi
+
+# P136: package-macos.sh has the same --release gate. On this host it runs only up to the gate:
+# after it the fake cmake fails the build, which the last case does not look at.
+mac_release_run() {
+  HOME="${test_root}" PATH="${fake_bin}:${PATH}" "${fixture_repo}/scripts/package-macos.sh" \
+    --version 1.2.4 --dist-dir "${test_root}/mac-release-dist" --skip-tests --release 2>&1 || true
+}
+release_output="$(mac_release_run)"
+if [[ "${release_output}" != *"--release needs a clean working tree with HEAD at tag v1.2.4"* ]]; then
+  echo "macOS --release went on from a commit that is not the version tag: ${release_output}" >&2
+  exit 1
+fi
+git -C "${fixture_repo}" tag v1.2.4
+release_output="$(SSA_TEST_FAKE_CACHE='Qt6_DIR:PATH=/opt/qt/lib/cmake/Qt6' mac_release_run)"
+if [[ "${release_output}" != *"--release needs a build with the SAM tabs (Qt WebEngine)"* ||
+  "${release_output}" == *"clean working tree"* ]]; then
+  echo "macOS --release at the tag accepted a build without the SAM tabs: ${release_output}" >&2
+  exit 1
+fi
+release_output="$(SSA_TEST_FAKE_CACHE='Qt6WebEngineQuick_DIR:PATH=/opt/qt/lib/cmake/Qt6WebEngineQuick' \
+  mac_release_run)"
+if [[ "${release_output}" == *"--release needs"* ]]; then
+  echo "macOS --release refused HEAD at the version tag with the SAM tabs: ${release_output}" >&2
   exit 1
 fi
 

@@ -208,8 +208,7 @@ rm -rf "${build_dir}"
 SSA_BUILD_DIR="${build_dir}" "${repo_root}/tools/configure-dev.sh" "${preset}"
 # Owner 2026-11-30 (audit): a release package always has the SAM tabs; a Qt kit without
 # WebEngine builds without them and only a CMake warning says so. Checked before compiling.
-if [[ "${release}" == "true" ]] &&
-  ! grep -E '^Qt6WebEngineQuick_DIR:[A-Z]+=' "${build_dir}/CMakeCache.txt" | grep -v 'NOTFOUND$' >/dev/null; then
+if [[ "${release}" == "true" ]] && ! package_build_has_sam_tabs "${build_dir}"; then
   echo "--release needs a build with the SAM tabs (Qt WebEngine), and this Qt kit has none" >&2
   exit 1
 fi

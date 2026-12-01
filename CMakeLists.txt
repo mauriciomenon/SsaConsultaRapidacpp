@@ -49,11 +49,11 @@ find_package(
 if(SSA_BUILD_TESTS)
   find_package(Qt6 6.6 REQUIRED COMPONENTS QuickTest Test)
 endif()
-# P126: the SAM tabs of the main window use Qt WebEngine, on Windows MSVC and Linux (macOS not
-# yet). Builds without it keep opening the SAM in the browser only, and say so loudly, because a
+# P126: the SAM tabs of the main window use Qt WebEngine, on Windows MSVC, Linux and (P136) macOS.
+# Builds without it keep opening the SAM in the browser only, and say so loudly, because a
 # Qt kit with no WebEngine (e.g. 6.12.1 in 2026-11) would drop the SAM tabs unnoticed.
 set(SSA_SAM_PAGE OFF)
-if(MSVC OR (UNIX AND NOT APPLE))
+if(MSVC OR UNIX)
   # Not QUIET: a missing WebEngine dependency (Positioning, WebChannel) must name itself.
   find_package(Qt6 6.6 OPTIONAL_COMPONENTS WebEngineQuick)
   if(TARGET Qt6::WebEngineQuick)
