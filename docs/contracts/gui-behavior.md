@@ -257,6 +257,12 @@ slice and no longer apply.
   dialog and named in the bar: "Pedido de senha do site recusado: <address> - use Abrir no
   navegador". The SAM logs in by its own form and the app stores no password. A proxy password
   request keeps the WebEngine dialog.
+- 2026-12-01 (owner, lot E, option A): with a SAM page in front the SAM no longer takes the whole
+  window. The search bar, the table and the details stay on the left; the SAM tabs and page take a
+  column on the right in the whole height below the search, with a draggable divider; the filter
+  panel steps aside meanwhile and the details take the bottom width. "Consulta" puts back the usual
+  layout, with the SAM tabs on top to return. (Supersedes "With a SAM tab in front the search,
+  pager and table are hidden" above.)
 
 ## Importacao de derivadas
 
