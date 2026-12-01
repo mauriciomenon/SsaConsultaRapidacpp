@@ -237,6 +237,14 @@ jobs:
         run: cmake --build --preset dev --target ssa_qml_sam_tabs_tests ssa_qt_sam_page_tests
       - name: Test the SAM tabs
         run: ctest --preset dev -R "sam_tabs|sam_page"
+      # P136b (audit 2026-11-30): the release package path with WebEngine (release build,
+      # macdeployqt, signing check, opening the packaged app) runs here before any release run.
+      - name: Package macOS (deploy, sign, open)
+        run: |
+          qt_prefix="$(qtpaths --query QT_INSTALL_PREFIX)"
+          export CMAKE_PREFIX_PATH="${qt_prefix}"
+          export PATH="${qt_prefix}/bin:${PATH}"
+          ./scripts/package-macos.sh --skip-tests
 
   windows:
     runs-on: windows-2025
