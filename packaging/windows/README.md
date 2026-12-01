@@ -176,6 +176,9 @@ pasta: medido no 0.9.105, 20,7 s ate o primeiro quadro em toda abertura antes, 2
 primeira, com a mesma carga de maquina. A primeira abertura de cada versao continua extraindo.
 A copia de outro build sai quando o programa dela esta fechado; uma pasta `partial-*` de uma
 abertura interrompida no meio da extracao fica e pode ser apagada a mao.
+Auditoria externa 2026-11-30: se a extracao falhar sem interromper o processo (disco cheio,
+antivirus travando um arquivo), a pasta `partial-*` e apagada, o portatil avisa e sai com codigo
+2, sem publicar a copia incompleta como copia da versao.
 
 Cada conjunto completo tagueado e preservado em
 `releases\<version>-<commit>-windows-<arch>-<toolchain>\`.

@@ -15,6 +15,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   `%LOCALAPPDATA%\SSAConsultaRapida\portable` e as aberturas seguintes reaproveitam a pasta; na
   mesma maquina e carga, o primeiro quadro saiu em 2,0 s em vez de 20,7 s. A primeira abertura de
   cada versao continua extraindo. A copia de uma versao antiga sai quando ela esta fechada.
+  Se a extracao falhar (disco cheio, antivirus travando um arquivo), o portatil apaga a copia
+  incompleta, avisa e sai com codigo 2; a abertura seguinte extrai de novo (antes a copia
+  incompleta ficava como definitiva e o programa nao abria mais).
 - Abas do SAM, lista de downloads: "Abrir" so para os tipos pdf, xls, xlsx, docx, pptx, csv, txt,
   imagens (png, jpg, jpeg, gif, bmp, tif, tiff), htm, html, mhtml, xml, json e zip; o resto abre so
   a pasta (antes valia uma lista dos tipos que rodam). No Linux, o botao agora tambem fica
