@@ -19,6 +19,9 @@ namespace ssa::ports {
         // A page of the SAM site: the scheme, host and port of the SAM address and no user name in
         // the address. The blank page a new view starts on counts as one.
         [[nodiscard]] virtual bool isSamPage(std::string_view url) const = 0;
+        // A file the SAM tabs saved (UTF-8 path) that the program may open with its default
+        // application; the same rule the OpenPath command applies. Reads the file status.
+        [[nodiscard]] virtual bool canOpenFile(std::string_view filePath) const = 0;
     };
 
 } // namespace ssa::ports

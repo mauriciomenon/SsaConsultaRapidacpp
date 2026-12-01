@@ -31,8 +31,10 @@ Item {
         function ssaUrl(number) {
             return "";
         }
+        // Into the temp folder, never the profile's downloads folder (the user's Downloads), and
+        // the runner removes it at the end.
         function pdfFilePath(folder, title) {
-            return folder + "/sam_quick_test.pdf";
+            return decodeURIComponent(String(StandardPaths.writableLocation(StandardPaths.TempLocation)).replace(/^file:\/\/(\/(?=[A-Za-z]:))?/, "")) + "/sam_quick_test.pdf";
         }
         function recordSavedFile(kind, sourceUrl, filePath) {
             if (samViewModel.failRecord) {
@@ -47,9 +49,9 @@ Item {
             samViewModel.recordSavedFile("download", sourceUrl, path);
             return path;
         }
-        // Stands in for the runnable file rule, which SamPageViewModelTest checks on its list.
+        // The real rule (SamPageViewModel over the real SamSite, from the runner), never a copy.
         function canOpenFile(path) {
-            return String(path).length > 0 && !String(path).includes("runnable");
+            return realSamPage.canOpenFile(path);
         }
         function transferStarted() {
             samViewModel.activeTransfers += 1;
@@ -108,9 +110,24 @@ Item {
         }
 
         // Owner 2026-11-30 (item 20): every test starts from the home tab, so each runs alone.
+        // Owner 2026-11-30 (audit): and from a clean state: one tab, no downloads, zoom 100%,
+        // no notice and the stand-ins as new, so no test depends on the one before it.
         function init() {
+            while (area.count > 1)
+                area.closeTab(area.count - 1);
             if (area.count === 0)
                 area.openTab(samViewModel.homeUrl, null);
+            area.currentIndex = 0;
+            area.downloads = [];
+            area.notice = "";
+            area.setZoom(1);
+            samViewModel.saved = [];
+            samViewModel.lastError = "";
+            samViewModel.failRecord = false;
+            samCommands.opened = [];
+            samCommands.paths = [];
+            samCommands.lastSucceeded = true;
+            samCommands.lastStatus = "succeeded";
         }
 
         function test_1_new_window_link_becomes_a_tab_and_the_close_mark_closes_it() {
@@ -267,8 +284,9 @@ Item {
             findChild(popup.contentItem, "samDownloadFolderButton_" + before).click();
             compare(samCommands.paths[samCommands.paths.length - 1], entry.folder);
 
-            // A program or script offers only its folder.
-            home.view.save(folder + "/sam_quick_test_runnable.mhtml");
+            // A program or script offers only its folder (a page saved under a program's name:
+            // the real rule refuses ".exe", while ".mhtml" is a type it opens).
+            home.view.save(folder + "/sam_quick_test_runnable.exe");
             tryVerify(() => area.downloads.length === before + 2 && area.downloads[before + 1].done, 20000, String(area.downloads.length));
             verify(area.downloads[before + 1].ok, area.downloads[before + 1].stateText);
             const blocked = findChild(popup.contentItem, "samDownloadOpenButton_" + (before + 1));
@@ -276,6 +294,70 @@ Item {
             verify(!blocked.enabled, "Abrir of a runnable file is disabled");
             verify(findChild(popup.contentItem, "samDownloadFolderButton_" + (before + 1)).enabled);
             popup.close();
+        }
+
+        // Owner 2026-11-30 (audit): a long file name is cut in the middle and the buttons stay
+        // inside the popup.
+        function test_9c_a_long_file_name_is_cut_and_the_buttons_stay_in_the_popup() {
+            const home = loadedPage(0, "Inicio teste");
+            const name = "sam_quick_test_" + "relatorio_muito_longo_".repeat(6) + "fim.mhtml";
+            home.view.save(folder + "/" + name);
+            tryVerify(() => area.downloads.length === 1 && area.downloads[0].done, 20000, String(area.downloads.length));
+            findChild(home, "samDownloadsButton").click();
+            const popup = findChild(area, "samDownloadsPopup");
+            tryCompare(popup, "opened", true);
+            const label = findChild(popup.contentItem, "samDownloadName_0");
+            const folderButton = findChild(popup.contentItem, "samDownloadFolderButton_0");
+            verify(label !== null && folderButton !== null, "name and folder button of the row");
+            // The layout settles in its polish, after the popup opens.
+            const right = () => folderButton.mapToItem(popup.contentItem, folderButton.width, 0).x;
+            tryVerify(() => label.truncated && right() <= popup.contentItem.width + 0.5, 5000, "name " + label.width + " of " + label.implicitWidth + ", folder button ends at " + right() + ", popup content is " + popup.contentItem.width);
+            popup.close();
+        }
+
+        // Owner 2026-11-30 (audit): the list keeps the last 100 and never drops a running one,
+        // whose end must still find it.
+        function test_9e_the_downloads_list_keeps_the_last_100_and_never_a_running_one() {
+            area.listSaved({
+                "id": 1,
+                "download": {
+                    "totalBytes": 0,
+                    "receivedBytes": 0
+                },
+                "name": "baixando.pdf",
+                "folder": folder,
+                "path": "",
+                "done": false,
+                "ok": false,
+                "stateText": ""
+            });
+            for (let i = 0; i < 120; ++i)
+                area.listSaved({
+                    "id": -1,
+                    "download": null,
+                    "name": "pdf" + i + ".pdf",
+                    "folder": folder,
+                    "path": folder + "/pdf" + i + ".pdf",
+                    "done": true,
+                    "ok": true,
+                    "stateText": "PDF salvo"
+                });
+            compare(area.downloads.length, 100);
+            compare(area.downloads[0].name, "baixando.pdf");
+            compare(area.downloads[1].name, "pdf21.pdf");
+            compare(area.downloads[99].name, "pdf119.pdf");
+        }
+
+        // Owner 2026-11-30 (audit): a second PDF request while one is being written says so
+        // instead of doing nothing in silence.
+        function test_9d_a_second_pdf_request_while_one_is_written_shows_a_notice() {
+            const home = loadedPage(0, "Inicio teste");
+            home.view.printRequested();
+            home.view.printRequested();
+            verify(home.pageNotice.startsWith("Ja ha um PDF sendo gerado"), home.pageNotice);
+            tryVerify(() => !home.printing, 20000, "PDF still being written");
+            verify(home.pageNotice.startsWith("PDF salvo em "), home.pageNotice + " / " + home.errorText);
+            compare(samViewModel.activeTransfers, 0);
         }
     }
 }

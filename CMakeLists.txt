@@ -1118,7 +1118,8 @@ if(SSA_BUILD_TESTS)
                        PROPERTIES LABELS "presentation" TIMEOUT 10)
 
   add_executable(ssa_qt_sam_page_tests tests/smoke/SamPageViewModelTest.cpp)
-  target_link_libraries(ssa_qt_sam_page_tests PRIVATE ssa_presentation Qt6::Test)
+  # ssa_platform: the "Abrir" rule is tested through the real SamSite, never a stand-in.
+  target_link_libraries(ssa_qt_sam_page_tests PRIVATE ssa_presentation ssa_platform Qt6::Test)
   add_test(NAME ssa_qt_sam_page_tests COMMAND ssa_qt_sam_page_tests)
   set_tests_properties(ssa_qt_sam_page_tests PROPERTIES LABELS "presentation"
                                                         TIMEOUT 10)
@@ -1132,8 +1133,8 @@ if(SSA_BUILD_TESTS)
               SSA_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/app/desktop/qml"
               SSA_QML_COMPONENTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/app/desktop/qml/components")
     target_link_libraries(
-      ssa_qml_sam_tabs_tests PRIVATE Qt6::QuickTest Qt6::Qml Qt6::Quick Qt6::QuickControls2
-                                     Qt6::WebEngineQuick)
+      ssa_qml_sam_tabs_tests PRIVATE ssa_presentation ssa_platform Qt6::QuickTest Qt6::Qml
+                                     Qt6::Quick Qt6::QuickControls2 Qt6::WebEngineQuick)
     add_test(NAME ssa_qml_sam_tabs_tests COMMAND ssa_qml_sam_tabs_tests)
     set_tests_properties(
       ssa_qml_sam_tabs_tests

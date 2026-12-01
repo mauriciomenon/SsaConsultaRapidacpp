@@ -41,8 +41,8 @@ namespace ssa::presentation {
         // never replaces the first. In the system's own spelling.
         Q_INVOKABLE [[nodiscard]] QString pdfFilePath(const QString& folder,
                                                       const QString& title) const;
-        // False for a program or script (domain/RunnableFile.h): the downloads list then offers
-        // only its folder, and the OpenPath command refuses it anyway.
+        // True only for a file type the program opens (the site port, the same rule as the
+        // OpenPath command): otherwise the downloads list offers only its folder.
         Q_INVOKABLE [[nodiscard]] bool canOpenFile(const QString& path) const;
         Q_INVOKABLE void recordSavedFile(const QString& kind, const QUrl& sourceUrl,
                                          const QString& filePath);

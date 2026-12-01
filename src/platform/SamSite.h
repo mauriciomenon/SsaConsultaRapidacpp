@@ -14,6 +14,7 @@ namespace ssa::platform {
         [[nodiscard]] std::string homeUrl() const override;
         [[nodiscard]] std::optional<std::string> ssaUrl(std::string_view ssaNumber) const override;
         [[nodiscard]] bool isSamPage(std::string_view url) const override;
+        [[nodiscard]] bool canOpenFile(std::string_view filePath) const override;
 
       private:
         QUrl samBaseUrl_;

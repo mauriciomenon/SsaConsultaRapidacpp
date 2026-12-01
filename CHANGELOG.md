@@ -15,6 +15,13 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   `%LOCALAPPDATA%\SSAConsultaRapida\portable` e as aberturas seguintes reaproveitam a pasta; na
   mesma maquina e carga, o primeiro quadro saiu em 2,0 s em vez de 20,7 s. A primeira abertura de
   cada versao continua extraindo. A copia de uma versao antiga sai quando ela esta fechada.
+- Abas do SAM, lista de downloads: "Abrir" so para os tipos pdf, xls, xlsx, docx, pptx, csv, txt,
+  imagens (png, jpg, jpeg, gif, bmp, tif, tiff), htm, html, mhtml, xml, json e zip; o resto abre so
+  a pasta (antes valia uma lista dos tipos que rodam). No Linux, o botao agora tambem fica
+  desligado para arquivo com permissao de execucao, como o comando ja recusava. Nome longo
+  cortado no meio, sem empurrar os botoes para fora; a lista guarda os ultimos 100.
+- Abas do SAM: pedir outro PDF enquanto um esta sendo gerado avisa na barra da aba, em vez de nao
+  fazer nada.
 
 ## 0.9.105 - 2026-11-30 (tag `v0.9.105`; notas em `docs/release-notes-v0.9.105.md`)
 

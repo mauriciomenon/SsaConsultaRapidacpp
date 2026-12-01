@@ -408,7 +408,9 @@ TEST_CASE("open path policy opens a folder whatever its name, and on Linux never
     const TemporaryDirectoryPair directories;
     const auto folder = directories.root / "Relatorios.app";
     std::filesystem::create_directories(folder);
-    const auto plain = directories.root / "LEIAME";
+    // Owner 2026-11-30 (decision a): only listed types open, so the plain file got ".txt"; it
+    // was "LEIAME", which the list now refuses by name before the permission is read.
+    const auto plain = directories.root / "LEIAME.txt";
     {
         std::ofstream plainFile{plain};
     }
@@ -421,4 +423,30 @@ TEST_CASE("open path policy opens a folder whatever its name, and on Linux never
                                  std::filesystem::perm_options::add);
     CHECK(policy.validate(plain).status == ExternalCommandStatus::Rejected);
 #endif
+}
+
+TEST_CASE("open path policy opens only the listed document types") {
+    // Owner 2026-11-30 (decision a, after the audit): a file opens with its default application
+    // only when it is one of the listed types; anything else opens only as its folder.
+    using ssa::ports::ExternalCommandStatus;
+    const TemporaryDirectoryPair directories;
+    const ssa::platform::OpenPathPolicy policy({directories.root});
+    for (const char* name : {"anexo.pdf", "tabela.XLSX", "foto.jpeg", "foto.tiff", "pagina.mhtml",
+                             "dados.json", "pacote.zip"}) {
+        const auto path = directories.root / name;
+        {
+            std::ofstream file{path};
+        }
+        INFO(name);
+        CHECK(policy.validate(path).status == ExternalCommandStatus::Succeeded);
+    }
+    for (const char* name :
+         {"notas.md", "LEIAME", "desenho.svg", "foto.webp", "macro.docm", "consulta.iqy"}) {
+        const auto path = directories.root / name;
+        {
+            std::ofstream file{path};
+        }
+        INFO(name);
+        CHECK(policy.validate(path).status == ExternalCommandStatus::Rejected);
+    }
 }

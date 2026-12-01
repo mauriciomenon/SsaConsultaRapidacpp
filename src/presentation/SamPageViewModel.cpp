@@ -2,12 +2,9 @@
 // files ports.
 #include "presentation/SamPageViewModel.h"
 
-#include "domain/RunnableFile.h"
-
 #include <QDateTime>
 #include <QDebug>
 #include <QDir>
-#include <QFileInfo>
 
 #include <exception>
 #include <utility>
@@ -75,8 +72,7 @@ namespace ssa::presentation {
     }
 
     bool SamPageViewModel::canOpenFile(const QString& path) const {
-        return !path.isEmpty() &&
-               !domain::isRunnableFileName(QFileInfo{path}.fileName().toStdString());
+        return site_ != nullptr && site_->canOpenFile(path.toStdString());
     }
 
     void SamPageViewModel::recordSavedFile(const QString& kind, const QUrl& sourceUrl,
