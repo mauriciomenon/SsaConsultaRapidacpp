@@ -86,18 +86,20 @@ namespace ssa::infra::exporting {
                 }
                 appendCsvValue(output, record.valueOf(columns[index]));
             }
-            output.push_back('\n');
+            output += "\r\n";
         }
 
+        // P138: UTF-8 BOM and CRLF as the Python export (utf-8-sig) and the chart CSV, so Excel
+        // on Windows reads the accents right.
         std::string csvHeader(const std::vector<std::string>& labels) {
-            std::string output;
+            std::string output{"\xEF\xBB\xBF"};
             for (std::size_t index = 0; index < labels.size(); ++index) {
                 if (index > 0) {
                     output.push_back(',');
                 }
                 appendCsvValue(output, labels[index]);
             }
-            output.push_back('\n');
+            output += "\r\n";
             return output;
         }
 

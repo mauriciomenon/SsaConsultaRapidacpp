@@ -164,6 +164,14 @@ namespace {
         return buffer.str();
     }
 
+    // The exported bytes as written: a text-mode read would turn CRLF into LF on Windows.
+    std::string readBytes(const std::filesystem::path& path) {
+        std::ifstream input(path, std::ios::binary);
+        std::ostringstream buffer;
+        buffer << input.rdbuf();
+        return buffer.str();
+    }
+
 } // namespace
 
 TEST_CASE("csv export port exports complete filtered list from any current page") {
@@ -187,7 +195,10 @@ TEST_CASE("csv export port exports complete filtered list from any current page"
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
     // Export must emit the COMPLETE filtered list regardless of the current page,
     // not just the rows of page 1. Both rows must appear in the file.
-    REQUIRE(readFile(outputPath) == "No SSA,Descricao SSA\n202500001,\"A,B\"\n202500002,Plain\n");
+    // P138 (owner 2026-12-01): BOM + CRLF as the Python export; was LF without BOM.
+    REQUIRE(readBytes(outputPath) == "\xEF\xBB\xBF"
+                                     "No SSA,Descricao SSA\r\n202500001,\"A,B\"\r\n"
+                                     "202500002,Plain\r\n");
 }
 
 TEST_CASE("csv export port removes partial output after a repository failure") {
@@ -280,10 +291,34 @@ TEST_CASE("csv export port neutralizes formula prefixes and leading controls") {
     request.query.visibleColumns = {"descricao_ssa"};
 
     const auto result = port.exportFilteredList(request);
-    const auto exported = readFile(request.outputPath);
+    const auto exported = readBytes(request.outputPath);
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
     for (const auto& value : values) {
-        REQUIRE(exported.find("\"'" + value + "\"\n") != std::string::npos);
+        // P138 (owner 2026-12-01): rows end in CRLF; was "\"\n" read in text mode.
+        REQUIRE(exported.find("\"'" + value + "\"\r\n") != std::string::npos);
     }
+}
+
+TEST_CASE("P138 csv export starts with the UTF-8 BOM and ends every row with CRLF") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+
+    // "Descricao" with c-cedilla and a-tilde, and a value with a line break inside quotes.
+    const std::string accented = "Descri\xC3\xA7\xC3\xA3o";
+    const auto repository = std::make_shared<FakeRepository>(std::vector<ssa::domain::SsaRecord>{
+        ssa::domain::SsaRecord{{{"numero_ssa", "202500001"}, {"descricao_ssa", accented}}},
+        ssa::domain::SsaRecord{{{"numero_ssa", "202500002"}, {"descricao_ssa", "two\nlines"}}}});
+    ssa::infra::exporting::CsvExportPort port(repository);
+    ssa::ports::ExportFilteredListRequest request;
+    request.outputPath =
+        std::filesystem::path{tempDir.path().toStdString()} / "ssa_cpp_export_bom.csv";
+    request.query.visibleColumns = {"numero_ssa", "descricao_ssa"};
+    request.headerLabels = {"No SSA", accented};
+
+    REQUIRE(port.exportFilteredList(request).status == ssa::ports::WorkflowStatus::Succeeded);
+    REQUIRE(readBytes(request.outputPath) == "\xEF\xBB\xBF"
+                                             "No SSA," +
+                                                 accented + "\r\n202500001," + accented +
+                                                 "\r\n202500002,\"two\nlines\"\r\n");
 }
