@@ -37,16 +37,20 @@ namespace ssa::query {
         return upper;
     }
 
-    std::string statusLastSortExpression() {
-        const auto statusColumn =
-            quoteColumnIdentifier(std::string{domain::ColumnCatalog::statusColumnKey()});
-        // Closed SSAs go last, as in the Python GUI; the text must match the index in schema.sql.
+    std::string closedStatusSqlList() {
         std::string closedCodes;
         for (const auto code : domain::ColumnCatalog::closedStatusCodes()) {
             closedCodes += (closedCodes.empty() ? "'" : ", '") + std::string{code} + "'";
         }
-        return "CASE WHEN UPPER(COALESCE(" + statusColumn + ", '')) NOT IN (" + closedCodes +
-               ") THEN 0 ELSE 1 END";
+        return closedCodes;
+    }
+
+    std::string statusLastSortExpression() {
+        const auto statusColumn =
+            quoteColumnIdentifier(std::string{domain::ColumnCatalog::statusColumnKey()});
+        // Closed SSAs go last, as in the Python GUI; the text must match the index in schema.sql.
+        return "CASE WHEN UPPER(COALESCE(" + statusColumn + ", '')) NOT IN (" +
+               closedStatusSqlList() + ") THEN 0 ELSE 1 END";
     }
 
     void appendSqlAndSeparator(std::ostringstream& stream, const bool hasCondition) {

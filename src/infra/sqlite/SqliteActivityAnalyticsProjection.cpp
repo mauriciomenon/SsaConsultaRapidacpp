@@ -49,13 +49,18 @@ namespace ssa::infra::sqlite {
             StockMetric{"spg", "UPPER(TRIM(COALESCE(situacao, ''))) = 'SPG'", true, "", false},
             StockMetric{"apg", "UPPER(TRIM(COALESCE(situacao, ''))) = 'APG'", true, "", false},
             StockMetric{"apl", "UPPER(TRIM(COALESCE(situacao, ''))) = 'APL'", true, "", false},
-            StockMetric{"pending",
-                        "UPPER(TRIM(COALESCE(situacao, ''))) NOT IN ('SCA', 'SES', 'STE')", true,
-                        "", false},
-            StockMetric{"pending_deadline",
-                        "UPPER(TRIM(COALESCE(situacao, ''))) NOT IN ('SCA', 'SES', 'STE')", true,
-                        "", true},
+            // An empty predicate is every SSA that is not closed (openStatusPredicate).
+            StockMetric{"pending", "", true, "", false},
+            StockMetric{"pending_deadline", "", true, "", true},
         };
+
+        // P137 (owner 2026-12-01): pending uses the domain's closed codes, so SCC (cancelled at
+        // registration) is closed here as in the list and the Python GUI. kSchemaVersion stays 2:
+        // the weeks captured before keep their count with SCC, the history is not restarted.
+        std::string openStatusPredicate() {
+            return "UPPER(TRIM(COALESCE(situacao, ''))) NOT IN (" + query::closedStatusSqlList() +
+                   ")";
+        }
 
         constexpr std::array kPeople{
             PersonDimension{"requester", "solicitante", domain::PersonRole::Requester},
@@ -283,7 +288,8 @@ namespace ssa::infra::sqlite {
                    " AS deadline_source_state, " + deadlineOffset +
                    " AS deadline_offset_days FROM " + quotedTable +
                    " WHERE TRIM(COALESCE(numero_ssa, '')) <> '' AND (" +
-                   std::string{metric.predicate} +
+                   (metric.predicate.empty() ? openStatusPredicate()
+                                             : std::string{metric.predicate}) +
                    ")) GROUP BY division, sector, person, registration_iso_week, "
                    "deadline_source_state, deadline_offset_days";
         }
