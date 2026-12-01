@@ -253,6 +253,10 @@ slice and no longer apply.
   become `_`, at most 80 characters, no trailing dot or space, "SAM" when empty) is asked
   through the SAM site port (`ISamSitePort::fileNameStem`, `platform/SamSite`); the view model
   only joins folder, name and time. Same names as before.
+- 2026-12-01 (owner, P132 c): a site password request (HTTP 401) is refused without the WebEngine
+  dialog and named in the bar: "Pedido de senha do site recusado: <address> - use Abrir no
+  navegador". The SAM logs in by its own form and the app stores no password. A proxy password
+  request keeps the WebEngine dialog.
 
 ## Importacao de derivadas
 

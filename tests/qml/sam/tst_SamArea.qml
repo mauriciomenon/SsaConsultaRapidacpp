@@ -26,7 +26,8 @@ Item {
         function isSamPage(url) {
             // outside.html loads like any page, but stands for a page off the SAM site.
             const text = String(url);
-            return text === "about:blank" || (text.startsWith("file:") && !text.endsWith("outside.html"));
+            // P132 (c): the runner's local 401 server stands for a SAM page that asks a password.
+            return text === "about:blank" || (text.startsWith("file:") && !text.endsWith("outside.html")) || (authPageUrl.length > 0 && text.startsWith(authPageUrl));
         }
         function ssaUrl(number) {
             return "";
@@ -229,6 +230,28 @@ Item {
             verify(home.errorText.indexOf("o sistema") >= 0, home.errorText);
             verify(home.errorText.indexOf("Windows") < 0, home.errorText);
             home.reload();
+            compare(home.errorText, "");
+        }
+
+        // P132 (c), owner 2026-12-01: a site password request (HTTP 401) opens no dialog; the bar
+        // names it and "Abrir no navegador" hands that address to the browser.
+        function test_8b_a_site_password_request_is_refused_and_named_in_the_bar() {
+            verify(authPageUrl.length > 0, "the runner has no local 401 server");
+            const home = loadedPage(0, "Inicio teste");
+            home.load(authPageUrl);
+            // The home page comes back even when a check fails, so the next tests start there.
+            try {
+                tryVerify(() => home.errorText.startsWith("Pedido de senha do site recusado: " + authPageUrl), 20000, "bar: " + home.errorText);
+                verify(home.errorText.endsWith(" - use Abrir no navegador"), "bar: " + home.errorText);
+                verify(home.failed, "status: " + home.statusText);
+                compare(home.statusText, home.errorText);
+                home.openInBrowser();
+                compare(samCommands.opened.length, 1);
+                verify(samCommands.opened[0].startsWith(authPageUrl), "browser got: " + samCommands.opened[0]);
+            } finally {
+                home.load(samViewModel.homeUrl);
+                loadedPage(0, "Inicio teste");
+            }
             compare(home.errorText, "");
         }
 

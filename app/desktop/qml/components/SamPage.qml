@@ -245,6 +245,18 @@ Item {
                     error.rejectCertificate();
                     root.errorText = "Certificado do site recusado: " + error.description;
                 }
+                // P132 (c), owner 2026-12-01: the SAM logs in by its own form, so a server's
+                // password request (HTTP 401) is refused here and named in the bar, without the
+                // WebEngine dialog. A proxy password keeps the WebEngine dialog.
+                onAuthenticationDialogRequested: function (request) {
+                    // The QML name is AuthenticationDialogRequest (plugins.qmltypes); the docs'
+                    // WebEngineAuthenticationDialogRequest is undefined at run time.
+                    if (request.type !== AuthenticationDialogRequest.AuthenticationTypeHTTP)
+                        return;
+                    request.accepted = true;
+                    request.dialogReject();
+                    root.errorText = "Pedido de senha do site recusado: " + request.url + " - use Abrir no navegador";
+                }
                 onPrintRequested: {
                     // Owner 2026-11-30 (audit): a second request says why nothing happens.
                     if (root.printing) {

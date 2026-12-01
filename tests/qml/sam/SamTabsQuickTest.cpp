@@ -8,8 +8,11 @@
 #include <QDebug>
 #include <QDir>
 #include <QFile>
+#include <QHostAddress>
 #include <QQmlContext>
 #include <QQmlEngine>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QUrl>
 #include <QtQml/qqml.h>
 #include <QtQuickTest/quicktest.h>
@@ -23,8 +26,38 @@ namespace {
         Q_OBJECT
 
       public slots:
+        // P132 (c): a local server that answers every request with HTTP 401 (Basic), so a test
+        // sees what a SAM password request does in a tab.
+        void applicationAvailable() {
+            if (!authServer_.listen(QHostAddress::LocalHost)) {
+                qWarning() << "SAM tabs test: no local server for the password test";
+                return;
+            }
+            connect(&authServer_, &QTcpServer::newConnection, this, [this] {
+                QTcpSocket* socket = authServer_.nextPendingConnection();
+                connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+                // shortcut: answers on the first packet; a local GET fits in one.
+                connect(socket, &QTcpSocket::readyRead, socket, [socket] {
+                    socket->readAll();
+                    const QByteArray body =
+                        "<html><head><title>Senha pedida</title></head><body>401</body></html>";
+                    socket->write("HTTP/1.1 401 Unauthorized\r\n"
+                                  "WWW-Authenticate: Basic realm=\"SAM test\"\r\n"
+                                  "Content-Type: text/html\r\nContent-Length: " +
+                                  QByteArray::number(body.size()) +
+                                  "\r\nConnection: close\r\n\r\n" + body);
+                    socket->disconnectFromHost();
+                });
+            });
+        }
+
         void qmlEngineAvailable(QQmlEngine* engine) {
             engine->rootContext()->setContextProperty(QStringLiteral("realSamPage"), &realSamPage_);
+            engine->rootContext()->setContextProperty(
+                QStringLiteral("authPageUrl"),
+                authServer_.isListening()
+                    ? QStringLiteral("http://127.0.0.1:%1/protected").arg(authServer_.serverPort())
+                    : QString{});
             const QDir components{QStringLiteral(SSA_QML_COMPONENTS_DIR)};
             const QUrl theme =
                 QUrl::fromLocalFile(QDir{QStringLiteral(SSA_QML_DIR)}.filePath("Theme.qml"));
@@ -51,6 +84,7 @@ namespace {
         }
 
       private:
+        QTcpServer authServer_;
         ssa::presentation::SamPageViewModel realSamPage_{
             std::make_shared<const ssa::platform::SamSite>(
                 QUrl{QStringLiteral("https://sam.example/SAM_SMA/")}),
