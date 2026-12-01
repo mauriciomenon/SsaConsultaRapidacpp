@@ -274,7 +274,8 @@ namespace ssa::infra::sqlite {
             }
             const long long value = setting.columnInt64(0);
             if (!domain::isValidWarningWindowDays(value)) {
-                throwInvalidAnalyticsData("analytics warning window is outside 0..365");
+                throwInvalidAnalyticsData("analytics warning window is outside 0.." +
+                                          std::to_string(domain::kMaxWarningWindowDays));
             }
             return static_cast<int>(value);
         }

@@ -1141,7 +1141,8 @@ if(SSA_BUILD_TESTS)
     add_test(NAME ssa_qml_sam_tabs_tests COMMAND ssa_qml_sam_tabs_tests)
     set_tests_properties(
       ssa_qml_sam_tabs_tests
-      PROPERTIES LABELS "qml;sam" TIMEOUT 180 RUN_SERIAL TRUE ENVIRONMENT
+      # 540 as the other QML tests (audit 2026-12-01, T1): a cold Windows debug run took 146 s.
+      PROPERTIES LABELS "qml;sam" TIMEOUT 540 RUN_SERIAL TRUE ENVIRONMENT
                  "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Fusion")
   endif()
 

@@ -311,9 +311,11 @@ ln -sf "../lib/ssa_consulta_rapida/ssa_consulta_rapida" \
 # import was missing and only opening the package showed it). A missing database is enough.
 smoke_root="${stage_root}/smoke"
 mkdir -p "${smoke_root}/home"
+# P139: --project-root and --config-dir too, so no data/ or config/ above the cwd is read.
 if ! HOME="${smoke_root}/home" QT_QPA_PLATFORM=offscreen timeout 120 \
   "${install_prefix}/lib/ssa_consulta_rapida/ssa_consulta_rapida" \
-  --db "${smoke_root}/missing.db" --screenshot "${smoke_root}/start.png" \
+  --project-root "${smoke_root}" --db "${smoke_root}/missing.db" \
+  --config-dir "${smoke_root}/config" --screenshot "${smoke_root}/start.png" \
   --screenshot-delay-ms 1000 >"${smoke_root}/start.log" 2>&1 ||
   [[ ! -s "${smoke_root}/start.png" ]]; then
   echo "The packaged app did not load its interface:" >&2
