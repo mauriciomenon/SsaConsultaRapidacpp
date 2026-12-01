@@ -253,7 +253,9 @@ TEST_CASE("activity analytics initializer moves tables an older build kept in ma
     const auto migrated = ssa::infra::sqlite::SqliteActivityAnalyticsInitializer::initialize(
         path, 202605, "2026-02-01");
 
-    CHECK_FALSE(migrated.changed);
+    // P137 (owner 2026-12-01; was CHECK_FALSE): tables an older build kept in main carry no
+    // pending rule, so their current week is captured once more after the move.
+    CHECK(migrated.changed);
     db = openReadWrite(path);
     CHECK(scalarInt(db, "SELECT COUNT(*) FROM main.sqlite_master "
                         "WHERE name LIKE '%activity_analytics%'") == 0);
@@ -388,6 +390,41 @@ TEST_CASE("P3 an import keeps a scanned history checked, so the next start does 
     CHECK(scalarText(db, "SELECT signature FROM activity_analytics_check WHERE dataset='SSA'") ==
           signature(db));
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
+TEST_CASE("P137 a current week captured before SCC was closed is captured once more") {
+    // Owner 2026-12-01: SCC is closed; the week an older build captured (SCC still pending) is
+    // captured again at the next start of that week, once. Older weeks keep their counts.
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = createFixture(directory, "ssas.db");
+    sqlite3* db = openReadWrite(path);
+    execute(db, "INSERT INTO ssa_table VALUES('202600009','SCC','SMIN-C','SMIN',202601,NULL,"
+                "'Sol S','Plan S','Exec S',NULL,'')");
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+    const auto start = [&path] {
+        return ssa::infra::sqlite::SqliteActivityAnalyticsInitializer::initialize(path, 202605,
+                                                                                  "2026-02-01");
+    };
+    const std::string pending = "SELECT SUM(count) FROM activity_analytics_point "
+                                "WHERE metric='pending' AND person_role='executor'";
+    REQUIRE(start().changed);
+    db = openReadWrite(path);
+    REQUIRE(scalarInt(db, pending) == 2);
+    // What an older build left: no stored rule, and the SCC SSA counted as pending.
+    execute(db, "DROP TABLE analytics.activity_analytics_rule");
+    execute(db, "UPDATE activity_analytics_point SET count=count+1 WHERE id=(SELECT MIN(id) FROM "
+                "activity_analytics_point WHERE metric='pending' AND person_role='executor')");
+    REQUIRE(scalarInt(db, pending) == 3);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+
+    CHECK(start().changed);
+    db = openReadWrite(path);
+    CHECK(scalarInt(db, pending) == 2);
+    CHECK(scalarText(db, "SELECT pending_closed FROM activity_analytics_rule "
+                         "WHERE dataset='SSA'") == "'SCA', 'SCC', 'SES', 'STE'");
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+    CHECK_FALSE(start().changed);
 }
 
 TEST_CASE("P3 an import never marks a history the start did not scan as checked") {

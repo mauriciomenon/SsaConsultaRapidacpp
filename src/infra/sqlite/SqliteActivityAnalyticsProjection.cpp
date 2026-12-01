@@ -146,6 +146,9 @@ namespace ssa::infra::sqlite {
                 "activity_analytics_point(dataset, metric, observed_iso_week); "
                 "CREATE INDEX IF NOT EXISTS analytics.idx_activity_analytics_point_dimensions ON "
                 "activity_analytics_point(dataset, metric, division, sector, person_role, person)"},
+            AnalyticsTable{"activity_analytics_rule",
+                           "CREATE TABLE IF NOT EXISTS analytics.activity_analytics_rule("
+                           "dataset TEXT PRIMARY KEY NOT NULL, pending_closed TEXT NOT NULL)"},
         };
 
         void ensureSchema(sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
@@ -272,6 +275,16 @@ namespace ssa::infra::sqlite {
             checked.bindTextOneBased(1, std::string{kDataset});
             checked.bindTextOneBased(2, pointsSignature(db, busyCancellationObserved));
             return checked.step();
+        }
+
+        void recordPendingRule(sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
+            SqliteStatement record(db,
+                                   "INSERT OR REPLACE INTO analytics.activity_analytics_rule("
+                                   "dataset, pending_closed) VALUES(?, ?)",
+                                   busyCancellationObserved);
+            record.bindTextOneBased(1, std::string{kDataset});
+            record.bindTextOneBased(2, query::closedStatusSqlList());
+            record.executeAndReset();
         }
 
         void recordPointsCheck(sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
@@ -413,6 +426,26 @@ namespace ssa::infra::sqlite {
         restore.executeAndReset();
     }
 
+    bool SqliteActivityAnalyticsProjection::pendingRuleCurrent(
+        sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
+        {
+            SqliteStatement table(db,
+                                  "SELECT 1 FROM analytics.sqlite_master WHERE type='table' AND "
+                                  "name='activity_analytics_rule'",
+                                  busyCancellationObserved);
+            if (!table.step()) {
+                return false;
+            }
+        }
+        SqliteStatement rule(db,
+                             "SELECT 1 FROM analytics.activity_analytics_rule "
+                             "WHERE dataset=? AND pending_closed=?",
+                             busyCancellationObserved);
+        rule.bindTextOneBased(1, std::string{kDataset});
+        rule.bindTextOneBased(2, query::closedStatusSqlList());
+        return rule.step();
+    }
+
     ActivityAnalyticsCaptureResult
     SqliteActivityAnalyticsProjection::capture(sqlite3* db, const std::string_view sourceTable,
                                                const ActivityAnalyticsCaptureContext& context,
@@ -464,6 +497,7 @@ namespace ssa::infra::sqlite {
         }
         writeMeta(db, context, busyCancellationObserved);
         restoreWarningWindow(db, outdated, busyCancellationObserved);
+        recordPendingRule(db, busyCancellationObserved);
         if (checked) {
             recordPointsCheck(db, busyCancellationObserved);
         }

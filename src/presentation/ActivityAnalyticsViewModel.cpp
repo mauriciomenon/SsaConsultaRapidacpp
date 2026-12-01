@@ -897,7 +897,10 @@ namespace ssa::presentation {
     bool ActivityAnalyticsViewModel::requestDashboard(const QVariantMap& selection) {
         try {
             const auto reportPeriod = selectionPeriod(selection, QStringLiteral("report"));
-            loadDashboard(reportPeriod, reportPeriod, warningWindow(selection));
+            // P89 (a), owner 2026-12-01: the "Historico" charts cover the 12 ISO reference months
+            // up to the end of the report period; they reused the report period before.
+            loadDashboard(reportPeriod, domain::referenceMonthHistoryPeriod(reportPeriod.last, 12),
+                          warningWindow(selection));
             return true;
         } catch (const std::exception& error) {
             qWarning() << "ActivityAnalyticsViewModel::requestDashboard" << selection

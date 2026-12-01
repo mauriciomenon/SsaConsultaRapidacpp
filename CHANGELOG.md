@@ -43,6 +43,12 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   guardadas no historico ficam com o numero antigo; o numero novo so entra na proxima importacao
   com dados novos ou feita em outro dia (abrir o programa nao recalcula um historico valido, nem no
   dia ou na semana seguinte).
+  Atualizado no lote D (dono 2026-12-01): a primeira abertura desta versao recalcula uma vez a
+  semana atual gravada pela regra antiga; as semanas anteriores continuam com o numero antigo.
+- Analises, painel: os 4 graficos "Historico" mostram os 12 meses ISO de referencia ate o fim do
+  periodo do relatorio (antes mostravam so o proprio periodo do relatorio).
+- Tabela: o nome completo da coluna aparece ao passar o mouse no cabecalho (antes so com o botao
+  pressionado).
 - Exportar lista (CSV da tabela): o arquivo sai com BOM UTF-8 e fim de linha CRLF, como o Python e
   o CSV do grafico; o Excel do Windows abre os acentos certos (antes sem BOM e com LF).
 - Abas do SAM: se o site pedir senha pelo navegador (HTTP 401), o pedido e recusado e a barra da

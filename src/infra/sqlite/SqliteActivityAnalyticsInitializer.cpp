@@ -32,6 +32,17 @@ namespace ssa::infra::sqlite {
             std::string checkedPoints;
         };
 
+        bool currentWeekCaptured(sqlite3* db, const int observedIsoYearWeek,
+                                 const std::atomic_bool* busyCancellationObserved) {
+            SqliteStatement week(db,
+                                 "SELECT 1 FROM analytics.activity_analytics_snapshot "
+                                 "WHERE dataset=? AND observed_iso_week=? LIMIT 1",
+                                 busyCancellationObserved);
+            week.bindTextOneBased(1, std::string{kDataset});
+            week.bindInt64OneBased(2, observedIsoYearWeek);
+            return week.step();
+        }
+
         Baseline classifyBaseline(sqlite3* db, const int observedIsoYearWeek,
                                   const std::atomic_bool* busyCancellationObserved) {
             SqliteStatement tables(
@@ -331,8 +342,24 @@ namespace ssa::infra::sqlite {
                 record.bindTextOneBased(2, baseline.checkedPoints);
                 record.executeAndReset();
             }
-            transaction.commit();
-            return {};
+            if (SqliteActivityAnalyticsProjection::pendingRuleCurrent(
+                    connection.handle(), busy.cancellationObserved()) ||
+                !currentWeekCaptured(connection.handle(), observedIsoYearWeek,
+                                     busy.cancellationObserved())) {
+                transaction.commit();
+                return {};
+            }
+            // P137 (owner 2026-12-01): the current week was captured with another pending rule
+            // (SCC counted as open before); drop its snapshot so the capture below writes it once
+            // more. Older weeks keep their counts.
+            SqliteStatement stale(connection.handle(),
+                                  "DELETE FROM analytics.activity_analytics_snapshot "
+                                  "WHERE dataset=? AND observed_iso_week=?",
+                                  busy.cancellationObserved());
+            stale.bindTextOneBased(1, std::string{kDataset});
+            stale.bindInt64OneBased(2, observedIsoYearWeek);
+            stale.executeAndReset();
+            diagnostics::traceStartupEvent("analytics_pending_rule_recapture", "thread=gui");
         }
 
         throwIfCanceled(stopToken);

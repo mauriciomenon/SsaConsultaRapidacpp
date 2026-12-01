@@ -234,6 +234,8 @@ Rectangle {
                             id: headerMouseArea
                             anchors.fill: parent
                             anchors.rightMargin: 8
+                            // P73 (h): the full name tooltip shows on hover, not only while pressed.
+                            hoverEnabled: true
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
                             onClicked: function (mouse) {
                                 if (mouse.button === Qt.RightButton) {

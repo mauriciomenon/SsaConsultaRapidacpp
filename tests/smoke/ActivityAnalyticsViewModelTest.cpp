@@ -17,6 +17,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <functional>
@@ -263,6 +264,32 @@ namespace {
             QVERIFY(!model.dashboardLoading());
             QCOMPARE(model.dashboard().size(), 14);
             QCOMPARE(replacedSpy.count(), 0);
+        }
+
+        // P89 (a), owner 2026-12-01: the dashboard "Historico" charts get the 12 ISO reference
+        // months up to the end of the report period; they got the report period before.
+        void dashboardHistoryCoversTwelveIsoMonths() {
+            auto periods = std::make_shared<std::vector<AnalyticsPeriod>>();
+            auto guard = std::make_shared<std::mutex>();
+            auto port = std::make_shared<FunctionalAnalyticsPort>();
+            port->seriesFunction = [periods, guard](const AnalyticsRequest& request,
+                                                    const std::stop_token&) {
+                const std::scoped_lock lock(*guard);
+                periods->push_back(request.period);
+                return dashboardSeriesResult(request, 1);
+            };
+            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
+            QVERIFY(model.requestDashboard(
+                {{QStringLiteral("reportFirstYear"), 2026}, {QStringLiteral("reportFirstWeek"), 1},
+                 {QStringLiteral("reportLastYear"), 2026}, {QStringLiteral("reportLastWeek"), 13},
+                 {QStringLiteral("warningWindowDays"), 30}}));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.hasActiveOperations(), 2000);
+
+            const auto history = ssa::domain::referenceMonthHistoryPeriod({2026, 13}, 12);
+            const std::scoped_lock lock(*guard);
+            QVERIFY(std::ranges::find(*periods, history) != periods->end());
+            QVERIFY(std::ranges::find(*periods, testPeriod()) != periods->end());
+            QVERIFY(history.first != testPeriod().first);
         }
 
         void clearingCustomSeriesDropsThePendingCustomResult() {

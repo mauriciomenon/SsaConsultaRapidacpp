@@ -119,12 +119,19 @@ Item {
             if (area.count === 0)
                 area.openTab(samViewModel.homeUrl, null);
             area.currentIndex = 0;
+            // Audit 2026-12-01 (M2): the home tab itself starts clean as well, on the home page
+            // with no refusal, error or notice left by the test before.
+            const home = area.pageAt(0);
+            if (home !== null && (home.view === null || String(home.view.url) !== String(samViewModel.homeUrl) || home.blockedUrl.length > 0 || home.errorText.length > 0 || home.pageNotice.length > 0))
+                home.load(samViewModel.homeUrl);
             area.downloads = [];
             area.notice = "";
             area.setZoom(1);
             samViewModel.saved = [];
             samViewModel.lastError = "";
             samViewModel.failRecord = false;
+            samViewModel.activeTransfers = 0;
+            samViewModel.startedTransfers = 0;
             samCommands.opened = [];
             samCommands.paths = [];
             samCommands.lastSucceeded = true;
