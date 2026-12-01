@@ -29,6 +29,14 @@ Rectangle {
     property bool showExportActions: false
     property bool tableVisible: false
     property bool compact: false
+    // Card height without table or extra legend rows, text size of the plot and legend, pixels
+    // per point of a PNG/SVG export, and whether the legend sits in the card or apart from it.
+    property real baseHeight: 380
+    property int fontSize: Theme.fontSizeCaption
+    property real exportScale: 2
+    property bool showLegend: true
+    // Legend entries in columns of one width instead of each at its own text width.
+    property bool alignedLegend: false
     property int axisTickCount: 5
     property var fileWriter: null
     property var itemGrabber: null
@@ -52,7 +60,7 @@ Rectangle {
     readonly property var tableHeaders: chartCanvas.modelRevision >= 0 ? chartCanvas.legendEntries().map(entry => entry.name) : []
     readonly property var legendEntries: chartCanvas.modelRevision >= 0 ? chartCanvas.legendEntries() : []
     // A legend that wraps makes the card taller instead of running over its bottom edge.
-    readonly property real legendOverflowHeight: compact ? 0 : chartLegend.overflowHeight
+    readonly property real legendOverflowHeight: compact || !showLegend ? 0 : chartLegend.overflowHeight
 
     property string tooltipText: ""
     property real tooltipX: 0
@@ -91,11 +99,12 @@ Rectangle {
     }
 
     function badgeWidthFor(valueText) {
-        return chartCanvas.badgeBoxWidth(valueText, Theme.fontSizeCaption + 1, Font.DemiBold, 4);
+        return chartCanvas.badgeBoxWidth(valueText, root.fontSize + 1, Font.DemiBold, 4);
     }
 
     // Runs action(copy) once the copy has drawn its plot. The copy is the card with the chosen
-    // palette and twice the pixels, out of sight, built for one export: the screen never changes.
+    // palette and exportScale times the pixels, out of sight, built for one export: the screen
+    // never changes.
     // The action ends the export (exportFinished) and drops the copy.
     function exportWith(action) {
         root.pendingExport = action;
@@ -212,13 +221,13 @@ Rectangle {
     function saveSnapshotPng(target, localPath) {
         // The result belongs to the copy: save before dropping it. saveToFile is false without an
         // image (QML has no isNull on the grabbed image).
-        const grabbed = target.grabToImage(result => root.finishExport(result.saveToFile(localPath)), Qt.size(target.width * 2, target.height * 2));
+        const grabbed = target.grabToImage(result => root.finishExport(result.saveToFile(localPath)), Qt.size(target.width * root.exportScale, target.height * root.exportScale));
         if (!grabbed)
             root.finishExport(false);
     }
 
     implicitWidth: 520
-    implicitHeight: compact ? 140 : (tableVisible ? 560 : 380) + legendOverflowHeight
+    implicitHeight: compact ? 140 : (tableVisible ? baseHeight + 180 : baseHeight) + legendOverflowHeight
     color: Theme.panel
     border.color: Theme.border
     radius: Theme.radiusSoft
@@ -391,7 +400,7 @@ Rectangle {
             objectName: "analyticsChartExportSnapshot"
             chart: root
             colors: root.exportColors
-            renderScale: 2
+            renderScale: root.exportScale
         }
     }
 

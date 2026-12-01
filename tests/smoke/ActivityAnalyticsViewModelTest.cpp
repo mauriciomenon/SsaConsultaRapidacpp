@@ -570,6 +570,57 @@ namespace {
                      qPrintable(model.errorMessage()));
         }
 
+        // Owner 2026-12-01: the title is the metric and the period, and the legend shown apart
+        // from the chart is A-Z by sector, by division or by name alone.
+        void customTitleNamesMetricAndPeriodAndTheLegendSortsAToZ() {
+            ssa::presentation::ActivityAnalyticsViewModel model(
+                serviceFor(std::make_shared<FunctionalAnalyticsPort>()));
+            QVariantMap selection{
+                {QStringLiteral("metric"), 1},     {QStringLiteral("firstYear"), 2026},
+                {QStringLiteral("firstWeek"), 45}, {QStringLiteral("lastYear"), 2026},
+                {QStringLiteral("lastWeek"), 48},  {QStringLiteral("grain"), 0},
+                {QStringLiteral("breakdown"), 3},  {QStringLiteral("personRole"), 2},
+            };
+            QCOMPARE(model.customChartTitle(selection),
+                     QStringLiteral("SSAs executadas de 202645 a 202648"));
+            selection.insert(QStringLiteral("firstWeek"), 48);
+            QCOMPARE(model.customChartTitle(selection),
+                     QStringLiteral("SSAs executadas em 202648"));
+
+            const auto entry = [](const QString& name, const QString& sector) {
+                return QVariant{QVariantMap{{QStringLiteral("name"), name},
+                                            {QStringLiteral("sector"), sector}}};
+            };
+            const auto names = [](const QVariantList& entries) {
+                QStringList result;
+                for (const auto& item : entries) {
+                    result.push_back(item.toMap().value(QStringLiteral("name")).toString());
+                }
+                return result;
+            };
+            // Whole period: plain people. IEE is SMIN, IEQ is SMIE and MEL is SMME.
+            const QVariantList people{entry(QStringLiteral("Zeca"), QStringLiteral("IEE3")),
+                                      entry(QStringLiteral("ana"), QStringLiteral("MEL1")),
+                                      entry(QStringLiteral("Bia"), QStringLiteral("IEQ1"))};
+            constexpr int sectorPerson = 3;
+            QCOMPARE(names(model.sortedLegendEntries(people, 0, sectorPerson)),
+                     (QStringList{QStringLiteral("Zeca"), QStringLiteral("Bia"),
+                                  QStringLiteral("ana")}));
+            QCOMPARE(names(model.sortedLegendEntries(people, 1, sectorPerson)),
+                     (QStringList{QStringLiteral("Bia"), QStringLiteral("Zeca"),
+                                  QStringLiteral("ana")}));
+            QCOMPARE(names(model.sortedLegendEntries(people, 2, sectorPerson)),
+                     (QStringList{QStringLiteral("ana"), QStringLiteral("Bia"),
+                                  QStringLiteral("Zeca")}));
+            // Over time the series carry their sector: "sector / person".
+            const QVariantList overTime{entry(QStringLiteral("MEL1 / ana"), {}),
+                                        entry(QStringLiteral("IEE3 / Zeca"), {})};
+            QCOMPARE(names(model.sortedLegendEntries(overTime, 0, sectorPerson)),
+                     (QStringList{QStringLiteral("IEE3 / Zeca"), QStringLiteral("MEL1 / ana")}));
+            QCOMPARE(names(model.sortedLegendEntries(overTime, 2, sectorPerson)),
+                     (QStringList{QStringLiteral("MEL1 / ana"), QStringLiteral("IEE3 / Zeca")}));
+        }
+
         void stateOptionsListEveryCatalogSituationWithItsDescription() {
             // Owner item 8 (a): the state filter offers the 26 codes of the domain catalog.
             const auto codes = ssa::domain::ColumnCatalog::statusShortcutCodes();

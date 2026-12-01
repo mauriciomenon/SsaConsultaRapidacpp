@@ -92,6 +92,8 @@ namespace ssa::presentation {
         Q_INVOKABLE [[nodiscard]] QString organizationalUnitLabel(const QString& code) const;
         Q_INVOKABLE void clearCustomSeries();
         Q_INVOKABLE [[nodiscard]] QString customChartTitle(const QVariantMap& selection) const;
+        Q_INVOKABLE [[nodiscard]] QVariantList sortedLegendEntries(const QVariantList& entries,
+                                                                   int order, int breakdown) const;
         Q_INVOKABLE bool writeExportFile(const QString& path, const QString& content) const;
         // Chart and CSV exports run in QML; a failed one is shown in the window error message.
         Q_INVOKABLE void reportExportFailure();
