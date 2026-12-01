@@ -246,7 +246,9 @@ slice and no longer apply.
     included); other files show "(tipo que o programa nao abre: so a pasta)". A long name is cut
     in the middle and the state and buttons stay in the popup; the list keeps the last 100
     entries and never drops one still downloading. A second PDF request while one is being
-    written shows "Ja ha um PDF sendo gerado nesta aba: aguarde ele terminar".
+    written shows "Ja ha um PDF sendo gerado nesta aba: aguarde ele terminar". Closing the
+    program while a SAM download or PDF is still writing waits for it (the file is not cut)
+    and the status shows "Fechando quando o download ou o PDF do SAM terminar".
 
 ## Importacao de derivadas
 
