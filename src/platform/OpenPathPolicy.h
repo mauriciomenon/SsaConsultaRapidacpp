@@ -29,10 +29,11 @@ namespace ssa::platform {
         [[nodiscard]] ports::ExternalCommandResult
         validate(const std::filesystem::path& rawPath) const;
 
-      private:
+        // The resolved path validate checks; the opener opens this one, not the raw text.
         [[nodiscard]] static std::optional<std::filesystem::path>
         canonicalizePath(const std::filesystem::path& path);
 
+      private:
         std::vector<std::filesystem::path> canonicalAllowedRoots_;
         std::size_t rejectedAllowedRoots_{0};
     };

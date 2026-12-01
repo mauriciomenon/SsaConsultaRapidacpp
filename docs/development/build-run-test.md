@@ -87,6 +87,12 @@ Auditoria externa 2026-11-30: se a extracao falhar sem interromper o processo (d
 antivirus travando um arquivo), a pasta `partial-*` e apagada, o portatil avisa e sai com codigo
 2, sem publicar a copia incompleta; antes ela virava a copia da versao (teste Pester "never
 publishes a copy it could not extract", que roda o portatil num desktop oculto).
+Auditoria externa 2026-12-01 (E2): a cada abertura o portatil conta os arquivos da copia; se
+faltar algum (antivirus, limpeza), extrai de novo uma vez naquela abertura (antes rodava a copia
+quebrada para sempre). A pasta parcial agora se chama `partial-<versao>-<pid>`; as da propria
+versao sao apagadas assim que a copia dela esta publicada (as de outra versao ficam, como antes).
+Uma pasta de outra versao sem o programa e apagada sem criar um programa vazio. A caixa de erro
+continua sem `/SD`: o portatil e sempre silencioso, e um padrao esconderia o erro de todo usuario.
 
 Na primeira abertura normal, a aplicacao cria
 `~/.ssaconsultarapida` (Windows: `%USERPROFILE%\.ssaconsultarapida`). A falta

@@ -21,11 +21,17 @@ namespace ssa::platform {
 
     ports::ExternalCommandResult
     LocalOpenCommandHandler::openFileSystemPath(const std::filesystem::path& path) const {
-        auto validation = policy_.validate(path);
+        // Audit 2026-12-01 (E1): open the resolved path that was validated, not the raw text,
+        // so a link or ".." in the request cannot point the open somewhere else afterwards.
+        const auto resolved = OpenPathPolicy::canonicalizePath(path);
+        if (!resolved) {
+            return {ports::ExternalCommandStatus::Rejected, "path cannot be resolved"};
+        }
+        auto validation = policy_.validate(*resolved);
         if (!validation.ok()) {
             return validation;
         }
-        if (!QDesktopServices::openUrl(QUrl::fromLocalFile(qt::toQString(path)))) {
+        if (!QDesktopServices::openUrl(QUrl::fromLocalFile(qt::toQString(*resolved)))) {
             return {ports::ExternalCommandStatus::Failed, "failed to open path"};
         }
         return {ports::ExternalCommandStatus::Succeeded, "path opened"};

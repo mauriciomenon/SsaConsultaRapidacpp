@@ -34,6 +34,23 @@ namespace ssa::platform {
 #endif
         }
 
+#ifdef __APPLE__
+        // Folders LaunchServices runs or installs instead of showing them (any case).
+        bool isMacBundleFolder(const std::filesystem::path& path) {
+            constexpr std::array<std::string_view, 11> kBundleExtensions{
+                "app",     "appex",  "action", "workflow", "prefpane", "saver",
+                "service", "bundle", "plugin", "kext",     "xpc"};
+            std::string extension;
+            for (const char value : path.extension().string()) {
+                if (value != '.') {
+                    extension.push_back(domain::ascii::toLower(value));
+                }
+            }
+            return std::ranges::find(kBundleExtensions, std::string_view{extension}) !=
+                   kBundleExtensions.end();
+        }
+#endif
+
         bool samePathComponent(const std::filesystem::path& left,
                                const std::filesystem::path& right) {
 #ifdef _WIN32
@@ -200,7 +217,17 @@ namespace ssa::platform {
         // link or a trailing dot cannot hide the program behind it.
         std::error_code statusError; // a path it cannot read is judged by its name, as before
         const auto status = std::filesystem::status(*path, statusError);
-        if (!std::filesystem::is_directory(status) && !isOpenableFile(*path)) {
+        if (std::filesystem::is_directory(status)) {
+#ifdef __APPLE__
+            // Audit 2026-12-01 (E1): macOS runs a bundle folder (x.app and the like) on open.
+            if (isMacBundleFolder(*path)) {
+                return {ports::ExternalCommandStatus::Rejected,
+                        "a macOS application bundle is never opened"};
+            }
+#endif
+            return {ports::ExternalCommandStatus::Succeeded, {}};
+        }
+        if (!isOpenableFile(*path)) {
             return {ports::ExternalCommandStatus::Rejected,
                     "path is not a document type the program opens"};
         }

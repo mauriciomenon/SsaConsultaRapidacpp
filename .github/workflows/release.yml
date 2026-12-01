@@ -141,7 +141,8 @@ jobs:
           qt_prefix="$(qtpaths --query QT_INSTALL_PREFIX)"
           export CMAKE_PREFIX_PATH="${qt_prefix}"
           export PATH="${qt_prefix}/bin:${PATH}"
-          ./scripts/package-macos.sh --version "${RELEASE_VERSION}" --arch "${{ matrix.arch }}"
+          # --release (audit 2026-12-01, E4a): the tag and SAM tabs gates fail fast here too.
+          ./scripts/package-macos.sh --release --version "${RELEASE_VERSION}" --arch "${{ matrix.arch }}"
       - name: Validate macOS artifacts
         env:
           RELEASE_VERSION: ${{ needs.resolve.outputs.version }}
@@ -232,7 +233,8 @@ jobs:
             "-DVCPKG_TARGET_TRIPLET=${{ matrix.vcpkg_triplet }}"
           )
           $global:LASTEXITCODE = 0
-          .\scripts\package-windows.ps1 -Arch ${{ matrix.artifact }} `
+          # -Release (audit 2026-12-01, E4a): the tag and SAM tabs gates fail fast here too.
+          .\scripts\package-windows.ps1 -Release -Arch ${{ matrix.artifact }} `
             -Version $env:RELEASE_VERSION `
             -QtDir $env:QT_ROOT_DIR `
             -CmakeExtraArgs $cmakeArgs
@@ -304,7 +306,8 @@ jobs:
           # configure-dev.sh only accepts an explicit Qt prefix through QT_DIR.
           export QT_DIR="${QT_ROOT_DIR}"
           export CMAKE_PREFIX_PATH="${QT_ROOT_DIR}"
-          ./scripts/package-debian.sh \
+          # --release (audit 2026-12-01, E4a): the tag and SAM tabs gates fail fast here too.
+          ./scripts/package-debian.sh --release \
             --version "${RELEASE_VERSION}" \
             --arch "${{ matrix.arch }}"
       - name: Validate Debian artifact

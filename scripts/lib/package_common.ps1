@@ -82,6 +82,10 @@ function Get-PortableNsisScript {
         [string]$ContentId
     )
 
+    # Audit 2026-12-01 (E2.1): a copy missing a file (antivirus, a cleanup tool) is extracted
+    # again; the file count of the build is the check, a few ms against the 400 MB to extract.
+    $fileCount = @(Get-ChildItem -LiteralPath $ArtifactDir -Recurse -File).Count
+    $ownPartial = "partial-$ContentId-"
     return @"
 !include "FileFunc.nsh"
 Name "SSA Consulta Rapida Cpp Portable"
@@ -91,42 +95,66 @@ SilentInstall silent
 AutoCloseWindow true
 Icon "$ArtifactDir\app_icon.ico"
 SetCompressor /SOLID lzma
+; Own variables: Locate saves and restores the numbered registers around its callback.
+Var CacheFiles
+Var ExtractedAgain
+Function CountCacheFile
+IntOp `$CacheFiles `$CacheFiles + 1
+Push "continue"
+FunctionEnd
 Section
 StrCpy `$2 "$CacheRoot"
 StrCpy `$3 "`$2\$ContentId"
-IfFileExists "`$3\ssa_consulta_rapida.exe" ready
+IfFileExists "`$3\ssa_consulta_rapida.exe" check_copy
+extract:
 ; Extracted aside and published with one rename, so no start runs a half-written copy.
 System::Call 'Kernel32::GetCurrentProcessId() i .r4'
 ClearErrors
-SetOutPath "`$2\partial-`$4"
+SetOutPath "`$2\$ownPartial`$4"
 File /r "$ArtifactDir\*.*"
 SetOutPath "`$2"
 ; A silent File only sets the error flag on a file it could not write (disk full, antivirus).
 IfErrors drop_partial
-Rename "`$2\partial-`$4" "`$3"
+Rename "`$2\$ownPartial`$4" "`$3"
 IfErrors 0 ready
 drop_partial:
 ; Extraction failed, or another start of this build published first: run its copy, if any.
-RMDir /r "`$2\partial-`$4"
+RMDir /r "`$2\$ownPartial`$4"
 IfFileExists "`$3\ssa_consulta_rapida.exe" ready
+; No /SD: the portable is always silent, so a default answer would hide this from every user.
 MessageBox MB_ICONSTOP "Nao foi possivel preparar o programa em `$3"
 SetErrorLevel 2
 Quit
+check_copy:
+StrCpy `$CacheFiles 0
+`${Locate} "`$3" "/L=F" "CountCacheFile"
+IntCmp `$CacheFiles $fileCount ready
+; One new extraction per start: a file that keeps vanishing must not loop the start.
+StrCmp `$ExtractedAgain "yes" ready
+StrCpy `$ExtractedAgain "yes"
+RMDir /r "`$3"
+Goto extract
 ready:
 ; The copies of other builds go once their program is closed: a running program cannot be
-; opened for writing. A partial-* folder of a start that died while extracting stays.
+; opened for writing. This build's own partial-* folders go too: its copy is published, so no
+; start of it can publish another. A partial-* folder of another build stays.
 FindFirst `$5 `$6 "`$2\*"
 clean_loop:
 StrCmp `$6 "" clean_done
 StrCmp `$6 "." clean_next
 StrCmp `$6 ".." clean_next
 StrCmp `$6 "$ContentId" clean_next
+StrCpy `$7 `$6 $($ownPartial.Length)
+StrCmp `$7 "$ownPartial" clean_remove
 StrCpy `$7 `$6 8
 StrCmp `$7 "partial-" clean_next
+; A folder without the program runs nothing; FileOpen "a" would create an empty one (E2.2).
+IfFileExists "`$2\`$6\ssa_consulta_rapida.exe" 0 clean_remove
 ClearErrors
 FileOpen `$8 "`$2\`$6\ssa_consulta_rapida.exe" a
 IfErrors clean_next
 FileClose `$8
+clean_remove:
 RMDir /r "`$2\`$6"
 clean_next:
 FindNext `$5 `$6
