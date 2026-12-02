@@ -698,6 +698,7 @@ Item {
     onWidthChanged: chartCanvas.requestPaint()
     onHeightChanged: chartCanvas.requestPaint()
     onColorsChanged: chartCanvas.requestPaint()
+    onFontSizeChanged: chartCanvas.requestPaint()
 
     Connections {
         target: Theme

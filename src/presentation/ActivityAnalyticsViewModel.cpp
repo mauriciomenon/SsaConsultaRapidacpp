@@ -911,6 +911,10 @@ namespace ssa::presentation {
         }
         std::ranges::stable_sort(keyed, [](const Keyed& left, const Keyed& right) {
             for (qsizetype index = 0; index < left.keys.size(); ++index) {
+                // A person without SSAs has no sector or division: last, not first.
+                if (left.keys.at(index).isEmpty() != right.keys.at(index).isEmpty()) {
+                    return right.keys.at(index).isEmpty();
+                }
                 if (const int compared = QString::compare(left.keys.at(index), right.keys.at(index),
                                                           Qt::CaseInsensitive);
                     compared != 0) {
