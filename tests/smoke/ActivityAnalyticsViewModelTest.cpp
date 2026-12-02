@@ -293,6 +293,46 @@ namespace {
             QVERIFY(history.first != testPeriod().first);
         }
 
+        // Audit 2026-12-02 (1d / P89a): compare dashboard history and report periods against fixed
+        // literal ISO weeks instead of calling referenceMonthHistoryPeriod() inside the test.
+        void dashboardHistoryUsesLiteralTwelveIsoMonthsWindow() {
+            auto monthlyPeriods = std::make_shared<std::vector<AnalyticsPeriod>>();
+            auto reportPeriods = std::make_shared<std::vector<AnalyticsPeriod>>();
+            auto guard = std::make_shared<std::mutex>();
+            auto port = std::make_shared<FunctionalAnalyticsPort>();
+            port->seriesFunction = [monthlyPeriods, reportPeriods, guard](
+                                       const AnalyticsRequest& request, const std::stop_token&) {
+                const std::scoped_lock lock(*guard);
+                if (request.grain == ssa::domain::TimeGrain::IsoReferenceMonth) {
+                    monthlyPeriods->push_back(request.period);
+                } else {
+                    reportPeriods->push_back(request.period);
+                }
+                return dashboardSeriesResult(request, 1);
+            };
+            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
+            QVERIFY(model.requestDashboard({{QStringLiteral("reportFirstYear"), 2026},
+                                            {QStringLiteral("reportFirstWeek"), 1},
+                                            {QStringLiteral("reportLastYear"), 2026},
+                                            {QStringLiteral("reportLastWeek"), 13},
+                                            {QStringLiteral("warningWindowDays"), 30}}));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.hasActiveOperations(), 2000);
+
+            // 12 ISO reference months ending in 2026-W13 (Mar/2026): Apr/2025 starts on 2025-04-03
+            // (first Thursday of Apr/2025 -> 2025-W14).
+            const AnalyticsPeriod expectedHistory{{2025, 14}, {2026, 13}};
+            const AnalyticsPeriod expectedReport{{2026, 1}, {2026, 13}};
+            const std::scoped_lock lock(*guard);
+            QVERIFY(!monthlyPeriods->empty());
+            QVERIFY(!reportPeriods->empty());
+            for (const auto& period : *monthlyPeriods) {
+                QCOMPARE(period, expectedHistory);
+            }
+            for (const auto& period : *reportPeriods) {
+                QCOMPARE(period, expectedReport);
+            }
+        }
+
         void clearingCustomSeriesDropsThePendingCustomResult() {
             struct Gate final {
                 std::atomic_int calls{0};

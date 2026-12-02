@@ -464,6 +464,151 @@ TEST_CASE("P137 startup recapture never overwrites a historical week when a newe
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
+TEST_CASE("P137 startup recapture of the newest week preserves older historical weeks") {
+    // Audit 2026-12-02 (1c): when an older build captured both 202604 and 202605 without a stored
+    // pending rule, opening in 202605 recaptures 202605 without SCC while keeping 202604 intact.
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = createFixture(directory, "ssas.db");
+    sqlite3* db = openReadWrite(path);
+    execute(db, "INSERT INTO ssa_table VALUES('202600009','SCC','SMIN-C','SMIN',202601,NULL,"
+                "'Sol S','Plan S','Exec S',NULL,'')");
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+    REQUIRE(ssa::infra::sqlite::SqliteActivityAnalyticsInitializer::initialize(path, 202604,
+                                                                               "2026-01-25")
+                .changed);
+    db = openReadWrite(path);
+    REQUIRE(ssa::infra::sqlite::SqliteActivityAnalyticsProjection::capture(
+                db, "ssa_table",
+                {.observedIsoYearWeek = 202605,
+                 .observedDate = "2026-02-01",
+                 .sourceRevision = "import-202605",
+                 .sourceFingerprint = "fingerprint-202605"})
+                .changed);
+    const std::string pendingWeek4 = "SELECT SUM(count) FROM activity_analytics_point "
+                                     "WHERE observed_iso_week=202604 AND metric='pending' AND "
+                                     "person_role='executor'";
+    const std::string pendingWeek5 = "SELECT SUM(count) FROM activity_analytics_point "
+                                     "WHERE observed_iso_week=202605 AND metric='pending' AND "
+                                     "person_role='executor'";
+    const auto week4Before = scalarInt(db, pendingWeek4);
+    REQUIRE(scalarInt(db, pendingWeek5) == 2);
+    execute(db, "DROP TABLE analytics.activity_analytics_rule");
+    execute(db, "UPDATE activity_analytics_point SET count=count+1 WHERE id=(SELECT MIN(id) FROM "
+                "activity_analytics_point WHERE observed_iso_week=202604 AND metric='pending' AND "
+                "person_role='executor')");
+    execute(db, "UPDATE activity_analytics_point SET count=count+1 WHERE id=(SELECT MIN(id) FROM "
+                "activity_analytics_point WHERE observed_iso_week=202605 AND metric='pending' AND "
+                "person_role='executor')");
+    REQUIRE(scalarInt(db, pendingWeek4) == week4Before + 1);
+    REQUIRE(scalarInt(db, pendingWeek5) == 3);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+
+    const auto recaptured = ssa::infra::sqlite::SqliteActivityAnalyticsInitializer::initialize(
+        path, 202605, "2026-02-01");
+    CHECK(recaptured.changed);
+
+    db = openReadWrite(path);
+    CHECK(scalarInt(db, pendingWeek5) == 2);
+    CHECK(scalarInt(db, pendingWeek4) == week4Before + 1);
+    CHECK(scalarInt(db, "SELECT baseline_iso_week FROM activity_analytics_meta "
+                        "WHERE dataset='SSA'") == 202604);
+    CHECK(scalarText(db, "SELECT pending_closed FROM activity_analytics_rule "
+                         "WHERE dataset='SSA'") == "'SCA', 'SCC', 'SES', 'STE'");
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+
+    CHECK_FALSE(ssa::infra::sqlite::SqliteActivityAnalyticsInitializer::initialize(path, 202605,
+                                                                                   "2026-02-01")
+                    .changed);
+}
+
+TEST_CASE("P3 initialize skips full point scans after capture preserves the check signature") {
+    // Audit 2026-12-02 (1b): prove the start right after an import capture trusts the stored
+    // activity_analytics_check signature instead of rescanning every point row.
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = createFixture(directory, "ssas.db");
+    REQUIRE(ssa::infra::sqlite::SqliteActivityAnalyticsInitializer::initialize(path, 202605,
+                                                                               "2026-02-01")
+                .changed);
+    REQUIRE_FALSE(ssa::infra::sqlite::SqliteActivityAnalyticsInitializer::initialize(path, 202605,
+                                                                                     "2026-02-01")
+                      .changed);
+
+    sqlite3* db = openReadWrite(path);
+    execute(db, "INSERT INTO ssa_table VALUES('202600010','SPG','SMIN-C','SMIN',202601,NULL,"
+                "'Sol X','Plan X','Exec X',NULL,'')");
+    REQUIRE(ssa::infra::sqlite::SqliteActivityAnalyticsProjection::capture(
+                db, "ssa_table",
+                {.observedIsoYearWeek = 202605,
+                 .observedDate = "2026-01-31",
+                 .sourceRevision = "import-p3",
+                 .sourceFingerprint = "fingerprint-p3"})
+                .changed);
+    const std::string checkedSignature =
+        scalarText(db, "SELECT signature FROM activity_analytics_check WHERE dataset='SSA'");
+    REQUIRE_FALSE(checkedSignature.empty());
+    // In-place edit keeps COUNT(*), MAX(id) and active_source_revision unchanged: a rescan would
+    // fail with OperationError ("division=''"), whereas a skipped scan returns Ready without error.
+    execute(db, "UPDATE activity_analytics_point SET division='' "
+                "WHERE id=(SELECT MIN(id) FROM activity_analytics_point)");
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+
+    const auto nextStart = ssa::infra::sqlite::SqliteActivityAnalyticsInitializer::initialize(
+        path, 202605, "2026-01-31");
+    CHECK_FALSE(nextStart.changed);
+
+    db = openReadWrite(path);
+    CHECK(scalarText(db, "SELECT signature FROM activity_analytics_check WHERE dataset='SSA'") ==
+          checkedSignature);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
+TEST_CASE("activity analytics initializer moves tables from main to sidecar without recapturing "
+          "on a later week") {
+    // Audit 2026-12-02 (4A): prove moveTablesOutOfMain() itself copies rows and indexes into the
+    // sidecar without relying on capture() regenerating them from ssa_table.
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = createFixture(directory, "ssas.db");
+    REQUIRE(ssa::infra::sqlite::SqliteActivityAnalyticsInitializer::initialize(path, 202605,
+                                                                               "2026-02-01")
+                .changed);
+    sqlite3* db = openReadWrite(path);
+    const auto points = scalarInt(db, "SELECT COUNT(*) FROM activity_analytics_point");
+    REQUIRE(points > 0);
+    // Distinct marker in main.* that capture() from ssa_table would never recreate.
+    execute(db, "UPDATE activity_analytics_point SET count=count+7 "
+                "WHERE id=(SELECT MIN(id) FROM activity_analytics_point)");
+    const auto markedSum = scalarInt(db, "SELECT SUM(count) FROM activity_analytics_point");
+    for (const std::string table :
+         {"activity_analytics_meta", "activity_analytics_snapshot", "activity_analytics_point"}) {
+        execute(db, "CREATE TABLE main." + table + " AS SELECT * FROM analytics." + table);
+    }
+    execute(db, "CREATE INDEX main.idx_activity_analytics_point_lookup ON "
+                "activity_analytics_point(dataset, metric, observed_iso_week)");
+    execute(db, std::string{
+                    ssa::infra::sqlite::SqliteActivityAnalyticsProjection::kDropSidecarTablesSql});
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+    REQUIRE(std::filesystem::remove(
+        ssa::infra::sqlite::SqliteActivityAnalyticsProjection::sidecarPath(path)));
+
+    // Opening in the next week (202606) leaves 202605 untouched (no P137 recapture, no capture()).
+    const auto migrated = ssa::infra::sqlite::SqliteActivityAnalyticsInitializer::initialize(
+        path, 202606, "2026-02-08");
+    CHECK_FALSE(migrated.changed);
+
+    db = openReadWrite(path);
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM main.sqlite_master "
+                        "WHERE name LIKE '%activity_analytics%'") == 0);
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM analytics.activity_analytics_point") == points);
+    CHECK(scalarInt(db, "SELECT SUM(count) FROM analytics.activity_analytics_point") == markedSum);
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM analytics.activity_analytics_snapshot") == 6);
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM analytics.sqlite_master WHERE type='index' "
+                        "AND name LIKE 'idx_activity_analytics_point_%'") == 2);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
 TEST_CASE("P3 an import never marks a history the start did not scan as checked") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
