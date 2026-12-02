@@ -115,6 +115,7 @@ Rectangle {
 
             // Only on screen: an export never carries the pointer tooltip (empty text hides it).
             AnalyticsChartTooltip {
+                fontSize: snapshot.chart.fontSize
                 text: snapshot.renderScale === 1 ? snapshot.chart.tooltipText : ""
                 pointerX: snapshot.chart.tooltipX
                 pointerY: snapshot.chart.tooltipY
@@ -127,7 +128,9 @@ Rectangle {
             objectName: "analyticsChartLegend"
             Layout.fillWidth: true
             Layout.preferredHeight: implicitHeight
-            visible: !snapshot.chart.compact && snapshot.chart.showLegend
+            // An export always carries its legend: the separate one on screen is not in the image
+            // (audit 2026-12-01 night, N1).
+            visible: !snapshot.chart.compact && (snapshot.chart.showLegend || snapshot.renderScale !== 1)
             colors: snapshot.colors
             fontSize: snapshot.chart.fontSize
             aligned: snapshot.chart.alignedLegend

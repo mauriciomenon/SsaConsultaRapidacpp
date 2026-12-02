@@ -1758,6 +1758,61 @@ namespace {
             QCOMPARE(QImage(path).size(), (snapshot->size() * 3).toSize());
         }
 
+        void analytics_chart_cpp_svg_export_embeds_the_chart_export_scale() {
+            // Audit 2026-12-01 night (N7): the 3x export was tested for the PNG only.
+            QQmlEngine engine;
+            ssa::app::desktop::ChartImageExport exporter;
+            engine.rootContext()->setContextProperty(QStringLiteral("chartExporter"), &exporter);
+            QQmlComponent component(&engine);
+            component.setData(R"QML(
+                import QtQuick
+                import SsaConsultaRapida
+
+                AnalyticsChart {
+                    width: 400
+                    height: 380
+                    exportScale: 3
+                    svgGrabber: (item, path) => chartExporter.grabItemToSvgFile(item, path)
+                    categories: ["202645", "202646"]
+                    series: [{"name": "SSAs", "values": [4, 9]}]
+                }
+            )QML",
+                              QUrl(QStringLiteral("inmemory:/ChartSvgScaleHarness.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            std::unique_ptr<QObject> chart(component.create());
+            QVERIFY2(chart != nullptr, qPrintable(component.errorString()));
+            QQuickWindow window;
+            window.setGeometry(0, 0, 400, 380);
+            qobject_cast<QQuickItem*>(chart.get())->setParentItem(window.contentItem());
+            window.show();
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(chart->property("hasData").toBool(), 1000);
+            auto* snapshot =
+                chart->findChild<QQuickItem*>(QStringLiteral("analyticsChartSnapshot"));
+            QVERIFY(snapshot != nullptr);
+            QSignalSpy exportSpy(chart.get(), SIGNAL(exportFinished(bool)));
+
+            const QTemporaryDir directory;
+            QVERIFY(directory.isValid());
+            const auto path = directory.filePath(QStringLiteral("scale3.svg"));
+            QVERIFY(QMetaObject::invokeMethod(chart.get(), "saveSvg",
+                                              Q_ARG(QVariant, QUrl::fromLocalFile(path))));
+            QTRY_COMPARE_WITH_TIMEOUT(exportSpy.count(), 1, 3000);
+            QVERIFY2(exportSpy.front().at(0).toBool(), qPrintable(path));
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            const QByteArray svg = file.readAll();
+            const QByteArray prefix("data:image/png;base64,");
+            const auto start = svg.indexOf(prefix);
+            QVERIFY(start >= 0);
+            const auto end = svg.indexOf('"', start);
+            const auto image = QImage::fromData(
+                QByteArray::fromBase64(svg.mid(start + prefix.size(), end - start - prefix.size())),
+                "PNG");
+            QCOMPARE(image.size(), (snapshot->size() * 3).toSize());
+        }
+
         void analytics_chart_svg_embeds_a_2x_png_and_blocks_a_second_export() {
             // Codex review 2026-11-23: no test wrote an SVG, and a second export while one ran
             // replaced the pending one.

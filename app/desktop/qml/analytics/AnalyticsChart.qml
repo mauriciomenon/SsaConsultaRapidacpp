@@ -385,6 +385,7 @@ Rectangle {
             headers: root.tableHeaders
             rows: root.tableRows
             categoryHeader: root.xAxisTitle.length > 0 ? root.xAxisTitle : qsTr("Categoria")
+            fontSize: root.fontSize
         }
     }
 

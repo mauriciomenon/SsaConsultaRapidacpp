@@ -96,7 +96,7 @@ Item {
     }
 
     function categoryLabelStride(maxLabelWidth) {
-        const targetWidth = Math.min(260, Math.max(70, maxLabelWidth + 12));
+        const targetWidth = Math.min(260 * root.fontScale, Math.max(70 * root.fontScale, maxLabelWidth + 12));
         const visibleLabels = Math.max(1, Math.floor(root.plotWidth / targetWidth));
         return Math.max(1, Math.ceil(root.categoryCount / visibleLabels));
     }
@@ -487,7 +487,8 @@ Item {
                 maxLabelWidth = Math.max(maxLabelWidth, context.measureText(lines[lineIndex]).width);
         }
         const labelStride = categoryLabelStride(maxLabelWidth);
-        const labelWidth = Math.min(260, Math.max(30, root.plotWidth / Math.max(1, root.categoryCount) * labelStride - 12));
+        // The caps grow with the text, as the margins do (audit 2026-12-01 night, N4).
+        const labelWidth = Math.min(260 * root.fontScale, Math.max(30, root.plotWidth / Math.max(1, root.categoryCount) * labelStride - 12));
         context.textAlign = "center";
         context.textBaseline = "top";
         const labelIndices = categoryLabelIndices(labelStride);

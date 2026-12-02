@@ -33,8 +33,9 @@ Item {
         return Math.min(Math.ceil(widest), root.width);
     }
     readonly property real entryHeight: Math.max(swatchSize, Math.ceil(entryFont.height))
-    // The name cap grows with the text, so a larger legend cuts names at the same length.
-    readonly property real maximumTextWidth: Math.max(0, Math.min(Theme.chartLegendTextMaxWidth * fontSize / Theme.fontSizeCaption, width - swatchSize - Theme.spacingSm))
+    // The name cap was measured at fontSizeMicro (Theme.qml:1021-1025); it grows with a larger text
+    // and never shrinks, so the dashboard legends keep their cap (audit 2026-12-01 night, N3).
+    readonly property real maximumTextWidth: Math.max(0, Math.min(Theme.chartLegendTextMaxWidth * Math.max(1, fontSize / Theme.fontSizeMicro), width - swatchSize - Theme.spacingSm))
     // Height the legend needs beyond its first row, so the card can grow by exactly that much.
     readonly property real overflowHeight: Math.max(0, implicitHeight - Math.max(18, entryHeight))
 
@@ -76,6 +77,8 @@ Item {
 
                 width: root.aligned ? root.alignedEntryWidth : implicitWidth
                 height: root.entryHeight
+                // FontMetrics and the drawn text can differ by a pixel: a column never paints on the next.
+                clip: root.aligned
                 spacing: Theme.spacingSm
                 Accessible.role: Accessible.StaticText
                 Accessible.name: tag.length > 0 ? tag + " " + modelData.name : modelData.name
@@ -105,8 +108,9 @@ Item {
 
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    // In a narrow legend the tag takes its room first: the name is cut, not the row.
-                    width: Math.max(0, Math.min(implicitWidth, root.maximumTextWidth, root.width - root.swatchSize - legendEntry.spacing - (tagText.visible ? tagText.implicitWidth + legendEntry.spacing : 0)))
+                    // In a narrow legend or an aligned column the tag takes its room first: the name
+                    // is cut, not the row.
+                    width: Math.max(0, Math.min(implicitWidth, root.maximumTextWidth, (root.aligned ? root.alignedEntryWidth : root.width) - root.swatchSize - legendEntry.spacing - (tagText.visible ? tagText.implicitWidth + legendEntry.spacing : 0)))
                     text: root.entryText(legendEntry.modelData)
                     textFormat: Text.PlainText
                     color: root.colors.text

@@ -11,6 +11,8 @@ Rectangle {
     required property var headers
     required property var rows
     property string categoryHeader: qsTr("Categoria")
+    // The text size of its chart (audit 2026-12-01 night, N4: it stayed at 10 px under 14 px charts).
+    property int fontSize: Theme.fontSizeCaption
 
     readonly property real horizontalPadding: Theme.spacingSm * 2
     readonly property real minimumCategoryColumnWidth: Theme.controlHeight * 4
@@ -36,7 +38,7 @@ Rectangle {
         id: tableFontMetrics
 
         font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontSizeCaption
+        font.pixelSize: root.fontSize
     }
 
     function displayCategory(value) {
@@ -100,7 +102,7 @@ Rectangle {
                         textFormat: Text.PlainText
                         color: Theme.text
                         font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSizeCaption
+                        font.pixelSize: root.fontSize
                         font.bold: true
                         verticalAlignment: Text.AlignVCenter
                         elide: Text.ElideRight
@@ -128,7 +130,7 @@ Rectangle {
                             textFormat: Text.PlainText
                             color: Theme.text
                             font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontSizeCaption
+                            font.pixelSize: root.fontSize
                             font.bold: true
                             verticalAlignment: Text.AlignVCenter
                             horizontalAlignment: Text.AlignRight
@@ -163,7 +165,7 @@ Rectangle {
                             textFormat: Text.PlainText
                             color: Theme.text
                             font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontSizeCaption
+                            font.pixelSize: root.fontSize
                             verticalAlignment: Text.AlignVCenter
                             elide: Text.ElideRight
                         }
@@ -189,7 +191,7 @@ Rectangle {
                                 textFormat: Text.PlainText
                                 color: Theme.text
                                 font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fontSizeCaption
+                                font.pixelSize: root.fontSize
                                 verticalAlignment: Text.AlignVCenter
                                 horizontalAlignment: Text.AlignRight
                                 elide: Text.ElideRight

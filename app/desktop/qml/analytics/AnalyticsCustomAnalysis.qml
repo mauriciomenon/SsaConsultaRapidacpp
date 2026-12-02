@@ -44,10 +44,12 @@ Item {
     readonly property int categorySortIndex: sortCombo.currentIndex
     readonly property string chartTitle: root.analyticsViewModel.customChartTitle(root.requestSelection())
     // Export file named after the chart: "ssas-executadas-de-202645-a-202648".
-    readonly property string exportBaseName: chartTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "analise"
+    // At most 80 characters: many states in the title made a name long enough for MAX_PATH (N6).
+    readonly property string exportBaseName: chartTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 80).replace(/^-+|-+$/g, "") || "analise"
     // Legend in the chart (0) or apart from it, A-Z by sector (1), division (2) or name (3).
     readonly property int legendModeIndex: legendCombo.currentIndex
-    readonly property var separateLegendEntries: legendModeIndex === 0 ? [] : analyticsViewModel.sortedLegendEntries(legendEntriesWithSector(), legendModeIndex - 1, breakdownIndex)
+    // "Prazo das pendentes" names deadline classes, not people or sectors: they keep their order.
+    readonly property var separateLegendEntries: legendModeIndex === 0 ? [] : metricIndex === 8 ? customChart.legendEntries : analyticsViewModel.sortedLegendEntries(legendEntriesWithSector(), legendModeIndex - 1, breakdownIndex)
     readonly property bool requiresExplicitPeople: breakdownIndex === 2 || breakdownIndex === 3
     readonly property bool usesSectorSelection: breakdownIndex === 1 || breakdownIndex === 3
     readonly property bool usesPeopleSelection: requiresExplicitPeople
@@ -149,13 +151,18 @@ Item {
         return Number.isInteger(value) && value >= 0 && value <= root.analyticsViewModel.maxWarningWindowDays ? value : undefined;
     }
 
-    // Over the whole period a person's name carries no sector: the first sector with SSAs.
+    // Over the whole period a person's name carries no sector: the sector with most of the
+    // person's SSAs, so the order of the axis does not change it (audit 2026-12-01 night, N2).
     function legendEntriesWithSector() {
         return customChart.legendEntries.map((entry, seriesIndex) => {
             let sector = "";
-            for (let categoryIndex = 0; sector.length === 0 && categoryIndex < customChart.categories.length; ++categoryIndex) {
-                if (customChart.valueAt(seriesIndex, categoryIndex) > 0)
+            let most = 0;
+            for (let categoryIndex = 0; categoryIndex < customChart.categories.length; ++categoryIndex) {
+                const value = customChart.valueAt(seriesIndex, categoryIndex);
+                if (value > most) {
+                    most = value;
                     sector = String(customChart.categories[categoryIndex]);
+                }
             }
             return Object.assign({
                 "sector": sector
@@ -1044,6 +1051,10 @@ Item {
                                 ToolTip.visible: hovered
                                 ToolTip.delay: 500
                                 ToolTip.text: qsTr("Vale so para esta analise; a janela salva e definida no Painel")
+                                // Only "Prazo das pendentes" reads it; a new value drops the chart
+                                // drawn with the old one (audit 2026-12-01 night, A5).
+                                enabled: root.requiresWarning
+                                onTextEdited: root.invalidateCustomChart()
                             }
                             ActionButton {
                                 objectName: "analyticsRefreshOptions"
