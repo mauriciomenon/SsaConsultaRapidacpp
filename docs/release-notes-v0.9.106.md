@@ -34,6 +34,12 @@ continuam mantidas no codigo, nos scripts e no CI). Nenhum build de CI/CD rodou 
 - macOS: "Abrir" e "Abrir pasta" nunca abrem pastas que o macOS executa.
 - Pacotes: sem o plugin de posicao NMEA, que nunca carregava.
 
+## Correcao posterior (2026-12-01, 21h40)
+
+- O PNG/SVG da analise customizada desta versao sai com 2 vezes os pixels, nao 3 como dito acima:
+  o exportador do programa (`ChartImageExport.cpp`) usava escala fixa 2. Corrigido na `dev` depois
+  da tag; entra no proximo release.
+
 ## Validacao
 
 - Suite completa Windows (Debug) no codigo desta tag; testes novos do titulo, da ordem da legenda e
