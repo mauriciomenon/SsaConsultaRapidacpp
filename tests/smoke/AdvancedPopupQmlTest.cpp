@@ -1712,6 +1712,52 @@ namespace {
             QCOMPARE(snapshot->property("color").value<QColor>(), screenColor);
         }
 
+        void analytics_chart_cpp_export_follows_the_chart_export_scale() {
+            // agy review 2026-12-01: the custom analysis asks exportScale 3, but ChartImageExport
+            // grabbed at a fixed 2x, so the saved PNG stayed at 2x.
+            QQmlEngine engine;
+            ssa::app::desktop::ChartImageExport exporter;
+            engine.rootContext()->setContextProperty(QStringLiteral("chartExporter"), &exporter);
+            QQmlComponent component(&engine);
+            component.setData(R"QML(
+                import QtQuick
+                import SsaConsultaRapida
+
+                AnalyticsChart {
+                    width: 400
+                    height: 380
+                    exportScale: 3
+                    itemGrabber: (item, path) => chartExporter.grabItemToFile(item, path)
+                    categories: ["202645", "202646"]
+                    series: [{"name": "SSAs", "values": [4, 9]}]
+                }
+            )QML",
+                              QUrl(QStringLiteral("inmemory:/ChartExportScaleHarness.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            std::unique_ptr<QObject> chart(component.create());
+            QVERIFY2(chart != nullptr, qPrintable(component.errorString()));
+            QQuickWindow window;
+            window.setGeometry(0, 0, 400, 380);
+            qobject_cast<QQuickItem*>(chart.get())->setParentItem(window.contentItem());
+            window.show();
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(chart->property("hasData").toBool(), 1000);
+            auto* snapshot =
+                chart->findChild<QQuickItem*>(QStringLiteral("analyticsChartSnapshot"));
+            QVERIFY(snapshot != nullptr);
+            QSignalSpy exportSpy(chart.get(), SIGNAL(exportFinished(bool)));
+
+            const QTemporaryDir directory;
+            QVERIFY(directory.isValid());
+            const auto path = directory.filePath(QStringLiteral("scale3.png"));
+            QVERIFY(QMetaObject::invokeMethod(chart.get(), "savePng",
+                                              Q_ARG(QVariant, QUrl::fromLocalFile(path))));
+            QTRY_COMPARE_WITH_TIMEOUT(exportSpy.count(), 1, 3000);
+            QVERIFY2(exportSpy.front().at(0).toBool(), qPrintable(path));
+            QCOMPARE(QImage(path).size(), (snapshot->size() * 3).toSize());
+        }
+
         void analytics_chart_svg_embeds_a_2x_png_and_blocks_a_second_export() {
             // Codex review 2026-11-23: no test wrote an SVG, and a second export while one ran
             // replaced the pending one.

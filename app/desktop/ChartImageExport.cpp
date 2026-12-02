@@ -17,11 +17,14 @@ namespace ssa::app::desktop {
 
     namespace {
 
-        // Exports carry twice the screen pixels (owner, 2026-11-23: exports were low resolution).
+        // Exports carry twice the screen pixels (owner, 2026-11-23: exports were low resolution),
+        // or the renderScale of the chart export copy (3 in the custom analysis, owner 2026-12-01).
         constexpr qreal kExportScale = 2.0;
 
         [[nodiscard]] QSize exportSize(const QQuickItem& item) {
-            return QSizeF{item.width() * kExportScale, item.height() * kExportScale}.toSize();
+            const qreal asked = item.property("renderScale").toReal();
+            const qreal scale = asked > 0 ? asked : kExportScale;
+            return QSizeF{item.width() * scale, item.height() * scale}.toSize();
         }
 
         [[nodiscard]] QImage waitForGrabImage(const QSharedPointer<QQuickItemGrabResult>& result) {
@@ -91,7 +94,7 @@ namespace ssa::app::desktop {
         if (item.isNull() || path.trimmed().isEmpty()) {
             return false;
         }
-        // Shown at the item size, with twice the pixels inside: sharp when zoomed. Read before
+        // Shown at the item size, with more pixels inside: sharp when zoomed. Read before
         // the grab: its event loop can destroy the item (window closed meanwhile).
         const auto width = qRound(item->width());
         const auto height = qRound(item->height());

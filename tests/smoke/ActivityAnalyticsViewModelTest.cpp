@@ -279,10 +279,11 @@ namespace {
                 return dashboardSeriesResult(request, 1);
             };
             ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
-            QVERIFY(model.requestDashboard(
-                {{QStringLiteral("reportFirstYear"), 2026}, {QStringLiteral("reportFirstWeek"), 1},
-                 {QStringLiteral("reportLastYear"), 2026}, {QStringLiteral("reportLastWeek"), 13},
-                 {QStringLiteral("warningWindowDays"), 30}}));
+            QVERIFY(model.requestDashboard({{QStringLiteral("reportFirstYear"), 2026},
+                                            {QStringLiteral("reportFirstWeek"), 1},
+                                            {QStringLiteral("reportLastYear"), 2026},
+                                            {QStringLiteral("reportLastWeek"), 13},
+                                            {QStringLiteral("warningWindowDays"), 30}}));
             QTRY_VERIFY_WITH_TIMEOUT(!model.hasActiveOperations(), 2000);
 
             const auto history = ssa::domain::referenceMonthHistoryPeriod({2026, 13}, 12);
@@ -619,6 +620,25 @@ namespace {
                      (QStringList{QStringLiteral("IEE3 / Zeca"), QStringLiteral("MEL1 / ana")}));
             QCOMPARE(names(model.sortedLegendEntries(overTime, 2, sectorPerson)),
                      (QStringList{QStringLiteral("MEL1 / ana"), QStringLiteral("IEE3 / Zeca")}));
+        }
+
+        // agy review 2026-12-01: a person with no SSAs (no sector) went to the top of the legend.
+        void legendPutsPeopleWithoutSectorLast() {
+            ssa::presentation::ActivityAnalyticsViewModel model(
+                serviceFor(std::make_shared<FunctionalAnalyticsPort>()));
+            const QVariantList people{
+                QVariantMap{{QStringLiteral("name"), QStringLiteral("Ana")},
+                            {QStringLiteral("sector"), QString{}}},
+                QVariantMap{{QStringLiteral("name"), QStringLiteral("Bia")},
+                            {QStringLiteral("sector"), QStringLiteral("MEL1")}},
+            };
+            for (const int order : {0, 1}) {
+                const auto sorted = model.sortedLegendEntries(people, order, 3);
+                QCOMPARE(sorted.at(0).toMap().value(QStringLiteral("name")).toString(),
+                         QStringLiteral("Bia"));
+                QCOMPARE(sorted.at(1).toMap().value(QStringLiteral("name")).toString(),
+                         QStringLiteral("Ana"));
+            }
         }
 
         void stateOptionsListEveryCatalogSituationWithItsDescription() {
