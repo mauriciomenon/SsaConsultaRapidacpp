@@ -1,4 +1,32 @@
-# Handoff (atualizado 2026-11-14 tarde), branch `dev` (criada da master 54fd883 com autorizacao do dono)
+# Handoff (atualizado 2026-12-02), branch `dev` (criada da master 54fd883 com autorizacao do dono)
+
+## ESTADO 2026-12-02 tarde (acrescentado; Bloco 1 pos-v0.9.106 fechado e publicado na `dev`)
+- Publicado: `dev` = `3d226eb` no GitLab (`origin`) e no GitHub (`github`), confirmado via
+  `git ls-remote`; `master` permanece em `8046f07` (`v0.9.105`); tag `v0.9.106` em `5496765`
+  (pacote local Windows 11 amd64 sem CI; nota no GitHub ainda diz 3x enquanto o binario da tag
+  gravava 2x, corrigido depois em `186c0c6`).
+- O que entrou desde `2026-11-30 noite`:
+  - Lotes A-F da auditoria de 2026-12-01 (`c565cac..4e51f23`), grafico customizado P141(a)
+    (`d18a1ef`, `5496765`), fix `build-windows.ps1:404` (`7a1ce60`), rodada P142 (`cfcd17f` T1 SAM
+    143 -> 12 s; `186c0c6` export C++ 3x real + legenda) e fechamento do Bloco 1 P143
+    (`93ed3ca..c2d14eb` + `3d226eb`).
+  - Commit `3d226eb` (supervisionado em 2 portoes `pro`, APROVADO 9,6/10): N1 altura completa da
+    legenda separada no PNG/SVG (`implicitHeight + Theme.gap` + espera de `paintedWidth/Height`),
+    C3 protecao de semanas historicas no P137 via `Baseline.lastWeek`, A1 `mainBottomPane.visible`
+    + `Abrir filtros avancados` voltando para Consulta com guarda `samArea !== null` + largura
+    arrastada `samColumnWidth` preservada com clamp (`splitHandleWidth`), A4 `SamPage.load()`
+    limpando `pageNotice` + `init()` isolado em `tst_SamArea.qml`, e remocao de `longField` e
+    `ExtractedAgain` mortos.
+- Validado localmente em Windows Debug: 518/518 `ctest` (4 pulados de ambiente) + suites afetadas
+  pos-ajuste fino 100% verdes, `PackageWindows.Tests.ps1` 15/15, `all_qmllint` 0 avisos,
+  `clang-format` 0 erros, `qmlformat` 6/6 OK, `gitleaks` 0 vazamentos, `semgrep` 0 achados.
+- Pendente antes de merge em `master` / proximo release:
+  - Suite Linux (WSL ext4 parado em `b592089`) e run manual do CI na `dev` (compilacao macOS A3).
+  - Decisoes do dono: texto 3x da `v0.9.106` no GitHub, restaurar `CHECK_FALSE` em
+    `ActivityAnalyticsInitializerTests.cpp:258`, `CRCCheck` no portatil (P1), layout 3a aba SAM vs
+    coluna direita, P89(b) `loadAvailability`, P141(b) reorganizacao da analise customizada.
+  - Limpeza de ~1,7 GB acumulados em `.clawness/work/` (deixando manifesto) e investigacao da
+    falha intermitente `isExposed` (N8).
 
 ## ESTADO 2026-11-30 noite (acrescentado; auditoria externa, lotes 1 a 4 em commits locais)
 - Publicado: tag `v0.9.105` = `master` = `8046f07`; `dev` = `b1d2d62` (P134) no GitHub e no GitLab.

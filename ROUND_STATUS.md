@@ -1,5 +1,21 @@
 # Status Da Rodada
 
+## Fechamento do Bloco 1 pos-v0.9.106 - 2026-12-02 (branch `dev` em `3d226eb`)
+
+- Publicado na `dev` (GitLab e GitHub confirmados via `git ls-remote` em `3d226eb`; `master` segue em
+  `8046f07` sem merge): rodada de correcoes `cfcd17f..3d226eb` sobre `v0.9.106` (`5496765`),
+  cobrindo P142 (T1 downloads do SAM 143 -> 12 s, PNG/SVG 3x real no `ChartImageExport.cpp`) e P143
+  (C1/C2/C3, A1/A2/A4/A5/A6, N1-N7 e remocao de codigo morto).
+- Commit `3d226eb` validado localmente com 2 portoes de revisao `pro` (Portao 1 filtro de falsos
+  positivos + Portao 2 APROVADO 9,6/10), build `dev` MSVC 6.12.0 limpo, `ctest` Windows Debug
+  518/518 (4 pulados de ambiente) + suites afetadas apos ajuste fino 100% verdes,
+  `PackageWindows.Tests.ps1` 15/15, `all_qmllint` 0 avisos, `clang-format` 0 erros, `qmlformat`
+  6/6 OK, `gitleaks` 0 vazamentos e `semgrep` 0 achados.
+- Ainda pendente antes de merge em `master` ou release corretivo: validacao Linux (WSL ext4 parado em
+  `b592089`), compilacao/CI macOS (A3 nunca compilado), CI remoto na `dev` (sem run desde `f3eff7f`),
+  investigacao da falha intermitente `isExposed` (N8), nota 3x da `v0.9.106` no GitHub Release,
+  limpeza de ~1,7 GB em `.clawness/work/` e itens P140/P141(b).
+
 ## Release 0.9.106 - 2026-12-01 (so Windows 11 amd64, sem CI/CD)
 
 - Auditoria externa de 2026-12-01: lotes A, C, B, D, E e F (ver `RECOVERY_BACKLOG.md` P140), mais
