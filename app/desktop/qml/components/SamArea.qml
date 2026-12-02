@@ -322,7 +322,9 @@ Item {
                     font.pixelSize: Theme.fontSizeBody
                 }
                 Repeater {
-                    model: root.downloads
+                    // Rows only while open: each new download rebuilt every row (and its file
+                    // check) even with the popup closed; 121 downloads took 124 s in tests (T1).
+                    model: downloadsPopup.visible ? root.downloads : []
 
                     delegate: RowLayout {
                         id: row
