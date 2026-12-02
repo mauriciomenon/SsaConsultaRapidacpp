@@ -11,13 +11,14 @@
     `tests/integration/ActivityAnalyticsInitializerTests.cpp` (16/16 filtrado em build Qt 6.12.1),
     e P89a janela literal de 12 meses ISO em `tests/smoke/ActivityAnalyticsViewModelTest.cpp`
     (17/17 slots). Candidato 3 (`isExposed` 1000 ms) mantido sem subir timeout por ordem do dono.
+  - `4fc3d33`: integracao dos 3 comentarios de Qt 6.12.1 WebEngine (`CMakeLists.txt`,
+    `scripts/build-windows.ps1`, `tools/configure-dev.ps1`, `+6 / -6`, sintaxe PowerShell validada
+    e build Qt 6.12.1 com WebEngine ON ja comprovado).
   - `master` segue em `8046f07` (`v0.9.105`); tag `v0.9.106` segue em `5496765`.
-- ATENCAO working tree Windows: outra sessao paralela possui 3 arquivos modificados e nao
-  commitados (`CMakeLists.txt`, `scripts/build-windows.ps1`, `tools/configure-dev.ps1`, ajuste de
-  Qt 6.12.1). NAO reverter nem misturar sem coordenar. Alem disso, o ultimo rebuild usou
-  `-Target ssa_integration_tests` (limpou `build\w\amd64\msvc\msvc22\dev` e compilou apenas
-  `ssa_integration_tests` em Qt 6.12.1); para rodar a suite completa depois, rodar um build dev
-  completo.
+- Estado do working tree Windows: 100% limpo (`CMakeLists.txt` livre para P144). Observacao de
+  build local: o ultimo rebuild usou `-Target ssa_integration_tests` (limpou
+  `build\w\amd64\msvc\msvc22\dev` e compilou apenas `ssa_integration_tests` em Qt 6.12.1); para
+  rodar a suite completa na proxima sessao, rodar um build dev completo antes do `ctest`.
 - Novo item P144 registrado em `RECOVERY_BACKLOG.md` (verificado hoje no codigo):
   1. `CMakeLists.txt:1150` ainda tem `TIMEOUT 540` em `ssa_qml_sam_tabs_tests` (roda em ~12.4s),
      mais 5 alvos QML em `:976, :1069, :1286, :1416, :1458`. Baixar apos `CMakeLists.txt` ficar livre.
