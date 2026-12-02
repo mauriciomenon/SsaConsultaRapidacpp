@@ -119,11 +119,18 @@ Item {
             if (area.count === 0)
                 area.openTab(samViewModel.homeUrl, null);
             area.currentIndex = 0;
-            // Audit 2026-12-01 (M2): the home tab itself starts clean as well, on the home page
-            // with no refusal, error or notice left by the test before.
+            // Audit 2026-12-01 (M2) + 2026-12-02 (A4): the home tab starts clean as well, on the
+            // home page with no refusal, error, notice or stale transfer flags left behind.
             const home = area.pageAt(0);
-            if (home !== null && (home.view === null || String(home.view.url) !== String(samViewModel.homeUrl) || home.blockedUrl.length > 0 || home.errorText.length > 0 || home.pageNotice.length > 0))
-                home.load(samViewModel.homeUrl);
+            if (home !== null) {
+                home.pageNotice = "";
+                home.printing = false;
+                home.handOffPending = false;
+                const onHome = home.view !== null && !home.view.loading && String(home.view.url) === String(samViewModel.homeUrl);
+                home.lastSamUrl = onHome ? samViewModel.homeUrl : "";
+                if (!onHome || home.blockedUrl.length > 0 || home.errorText.length > 0)
+                    home.load(samViewModel.homeUrl);
+            }
             area.downloads = [];
             area.notice = "";
             area.setZoom(1);
@@ -390,6 +397,16 @@ Item {
             tryVerify(() => !home.printing, 20000, "PDF still being written");
             verify(home.pageNotice.startsWith("PDF salvo em "), home.pageNotice + " / " + home.errorText);
             compare(samViewModel.activeTransfers, 0);
+        }
+
+        // Audit 2026-12-02 (A4): loading a URL (even the current one) clears any stale page notice.
+        function test_9f_loading_same_url_clears_page_notice() {
+            const home = loadedPage(0, "Inicio teste");
+            home.pageNotice = "Aviso anterior";
+            compare(home.notice, "Aviso anterior");
+            home.load(samViewModel.homeUrl);
+            compare(home.pageNotice, "");
+            compare(home.notice, "");
         }
     }
 }

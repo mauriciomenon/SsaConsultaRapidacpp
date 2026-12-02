@@ -23,6 +23,10 @@ ApplicationWindow {
     readonly property bool samShown: root.samArea !== null && root.samArea.currentIndex >= 0
     // The details panel is destroyed while hidden: the collapsed relations of the session live here.
     property bool detailsRelationsCollapsed: !root.vm.ui.detailsRelationsShown
+    // User-dragged width of the SAM column; zero keeps the default 50/50 split.
+    readonly property int splitHandleWidth: 7
+    property real samColumnWidth: 0
+    property real samColumnDragStartWidth: 0
     readonly property var tabs: root.vm.tabs
     readonly property var activeBrowse: root.tabs.activeBrowse
     readonly property bool liveActive: !root.tabs.frozenActive
@@ -254,7 +258,11 @@ ApplicationWindow {
             }
             MenuItem {
                 text: "Abrir filtros avancados"
-                onTriggered: mainFilterPanel.showAdvancedFilters()
+                onTriggered: {
+                    if (root.samArea !== null)
+                        root.samArea.currentIndex = -1;
+                    mainFilterPanel.showAdvancedFilters();
+                }
             }
             MenuItem {
                 text: "Exportar lista"
@@ -474,11 +482,18 @@ ApplicationWindow {
             Layout.fillHeight: true
             orientation: Qt.Horizontal
             handle: Rectangle {
-                implicitWidth: 7
-                implicitHeight: 7
+                implicitWidth: root.splitHandleWidth
+                implicitHeight: root.splitHandleWidth
                 color: SplitHandle.pressed ? Theme.accent : SplitHandle.hovered ? Theme.accentSoft : Theme.borderSoft
                 border.color: SplitHandle.pressed || SplitHandle.hovered ? Theme.accentStrong : Theme.border
                 border.width: 1
+                // Keep a user-dragged SAM width across resizes; a click without drag keeps 50/50.
+                SplitHandle.onPressedChanged: {
+                    if (SplitHandle.pressed)
+                        root.samColumnDragStartWidth = samColumn.width;
+                    else if (root.samShown && Math.abs(samColumn.width - root.samColumnDragStartWidth) >= 1)
+                        root.samColumnWidth = samColumn.width;
+                }
             }
 
             SplitView {
@@ -522,6 +537,7 @@ ApplicationWindow {
                 SplitView {
                     id: mainBottomPane
                     objectName: "mainBottomPane"
+                    visible: root.vm.ui.detailsVisible || !root.samShown
                     SplitView.fillWidth: true
                     SplitView.preferredHeight: root.bottomPaneHeight
                     SplitView.minimumHeight: root.paneMinimumHeight
@@ -583,7 +599,7 @@ ApplicationWindow {
             ColumnLayout {
                 id: samColumn
                 objectName: "samColumn"
-                SplitView.preferredWidth: Math.round(root.width / 2)
+                SplitView.preferredWidth: root.samColumnWidth > 0 ? Math.max(480, Math.min(root.samColumnWidth, mainWorkSplitView.width > 0 ? mainWorkSplitView.width - mainContentSplitView.SplitView.minimumWidth - root.splitHandleWidth : root.samColumnWidth)) : Math.round(root.width / 2)
                 SplitView.minimumWidth: 480
                 visible: root.samShown
                 spacing: Theme.gap

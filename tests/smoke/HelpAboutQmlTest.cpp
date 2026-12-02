@@ -2056,6 +2056,116 @@ namespace {
             importPort->holdRescans(false);
             QTRY_VERIFY_WITH_TIMEOUT(!viewModel.actions()->workflows()->running(), 2000);
         }
+
+        void
+        sam_column_hides_empty_bottom_pane_keeps_dragged_width_and_advanced_menu_returns_to_consulta() {
+            // Audit 2026-12-02 (A1): hiding details while SAM is open must collapse mainBottomPane,
+            // dragging the SAM divider must survive window resizes (clamped on shrink and restored
+            // on widen), and "Abrir filtros avancados" must work both before and while SAM is open.
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* window = harness.show();
+            QVERIFY(window != nullptr);
+
+            QObject* openAdvancedMenu = nullptr;
+            QObject* filterPanel = nullptr;
+            for (auto* child : window->findChildren<QObject*>()) {
+                if (openAdvancedMenu == nullptr && child->property("text").toString() ==
+                                                       QStringLiteral("Abrir filtros avancados")) {
+                    openAdvancedMenu = child;
+                }
+                if (filterPanel == nullptr &&
+                    child->metaObject()->indexOfMethod("showColumnFilters()") >= 0) {
+                    filterPanel = child;
+                }
+            }
+            QVERIFY(openAdvancedMenu != nullptr && filterPanel != nullptr);
+
+            // Guard check when samArea is still null: switches from tab 0 to tab 1 with zero
+            // warnings.
+            QSignalSpy qmlWarnings(&harness.engine, &QQmlEngine::warnings);
+            QVERIFY(QMetaObject::invokeMethod(filterPanel, "showColumnFilters"));
+            QCOMPARE(filterPanel->property("selectedTabIndex").toInt(), 0);
+            QVERIFY(QMetaObject::invokeMethod(openAdvancedMenu, "triggered"));
+            QTRY_COMPARE_WITH_TIMEOUT(filterPanel->property("selectedTabIndex").toInt(), 1, 1000);
+            QCOMPARE(qmlWarnings.count(), 0);
+
+            auto* samAreaLoader = window->findChild<QObject*>(QStringLiteral("samAreaLoader"));
+            auto* bottomPane = window->findChild<QQuickItem*>(QStringLiteral("mainBottomPane"));
+            auto* samColumn = window->findChild<QQuickItem*>(QStringLiteral("samColumn"));
+            auto* workSplit = window->findChild<QQuickItem*>(QStringLiteral("mainWorkSplitView"));
+            QVERIFY(samAreaLoader != nullptr && bottomPane != nullptr && samColumn != nullptr &&
+                    workSplit != nullptr);
+
+            QQmlComponent fakeSamComponent(&harness.engine);
+            fakeSamComponent.setData(R"QML(
+                import QtQuick
+                import QtQml.Models
+                Item {
+                    property int count: 1
+                    property int currentIndex: 0
+                    property var tabModel: ListModel { ListElement { title: "SAM teste" } }
+                    function closeTab(index) { count = 0; currentIndex = -1; }
+                }
+            )QML",
+                                     QUrl(QStringLiteral("inmemory:/FakeSamArea.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(fakeSamComponent.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(fakeSamComponent.isReady(), qPrintable(fakeSamComponent.errorString()));
+            samAreaLoader->setProperty("sourceComponent", QVariant::fromValue(&fakeSamComponent));
+            QTRY_VERIFY_WITH_TIMEOUT(window->property("samShown").toBool(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(samColumn->isVisible(), 1000);
+            QVERIFY(bottomPane->isVisible());
+
+            // 3a: hiding details while SAM is active hides mainBottomPane (no empty 200-280 px
+            // gap).
+            viewModel.ui()->setDetailsVisible(false);
+            QTRY_VERIFY_WITH_TIMEOUT(!bottomPane->isVisible(), 1000);
+
+            // 3c: dragging the SAM handle preserves width across resize (clamped on shrink).
+            const auto resizeTo = [window](const QSize size) {
+                window->resize(size);
+                return QTest::qWaitFor(
+                    [&] { return window->contentItem()->size() == QSizeF{size}; }, 1000);
+            };
+            QVERIFY(resizeTo(QSize{1580, 940}));
+            QTRY_VERIFY_WITH_TIMEOUT(samColumn->width() > 600, 1000);
+            const qreal initialSamWidth = samColumn->width();
+            constexpr int dragLeft = 100;
+            constexpr qreal handleWidth = 7;
+            const auto handleCenter =
+                samColumn->mapToScene(QPointF{-handleWidth / 2, samColumn->height() / 2}).toPoint();
+            const auto dropPoint = handleCenter - QPoint{dragLeft, 0};
+            QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, handleCenter);
+            QTest::mouseMove(window, handleCenter - QPoint{dragLeft / 2, 0});
+            QTest::mouseMove(window, dropPoint);
+            QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, dropPoint);
+            const qreal expectedDragged = initialSamWidth + dragLeft;
+            QTRY_VERIFY_WITH_TIMEOUT(std::abs(samColumn->width() - expectedDragged) <= 2.0, 1000);
+            const qreal savedDragged = window->property("samColumnWidth").toReal();
+            QVERIFY2(
+                std::abs(savedDragged - expectedDragged) <= 2.0,
+                qPrintable(
+                    QStringLiteral("saved=%1 expected=%2").arg(savedDragged).arg(expectedDragged)));
+
+            QVERIFY(resizeTo(QSize{1180, 760}));
+            const qreal maxAt1180 = workSplit->width() - 420.0 - handleWidth;
+            QTRY_VERIFY_WITH_TIMEOUT(
+                std::abs(samColumn->width() - std::min(savedDragged, maxAt1180)) <= 2.0, 1000);
+
+            QVERIFY(resizeTo(QSize{1580, 940}));
+            QTRY_VERIFY_WITH_TIMEOUT(std::abs(samColumn->width() - savedDragged) <= 2.0, 1000);
+
+            // 3b: triggering "Abrir filtros avancados" while SAM is open switches back to Consulta.
+            QVERIFY(QMetaObject::invokeMethod(openAdvancedMenu, "triggered"));
+            QTRY_VERIFY_WITH_TIMEOUT(!window->property("samShown").toBool(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(bottomPane->isVisible(), 1000);
+            samAreaLoader->setProperty("sourceComponent", QVariant{});
+        }
     };
 
 } // namespace

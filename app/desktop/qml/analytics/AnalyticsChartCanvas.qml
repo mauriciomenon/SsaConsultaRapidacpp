@@ -42,6 +42,8 @@ Item {
     // A lone series keeps the theme accent; several need colors that tell them apart.
     readonly property var defaultColors: seriesCount === 1 ? [colors.accent] : Theme.chartSeriesColors
     property var hitRegions: []
+    property real paintedWidth: 0
+    property real paintedHeight: 0
 
     signal hovered(int categoryIndex, int seriesIndex, real pointerX, real pointerY)
     // The plot is in the canvas image: an export grabs only after this.
@@ -667,6 +669,8 @@ Item {
         context.reset();
         context.scale(root.renderScale, root.renderScale);
         context.clearRect(0, 0, root.width, root.height);
+        root.paintedWidth = root.width;
+        root.paintedHeight = root.height;
         const minimum = root.axisMinimum;
         const maximum = root.axisMaximum > minimum ? root.axisMaximum : minimum + 1;
         drawAxes(context, minimum, maximum);

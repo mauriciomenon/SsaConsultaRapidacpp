@@ -427,6 +427,43 @@ TEST_CASE("P137 a current week captured before SCC was closed is captured once m
     CHECK_FALSE(start().changed);
 }
 
+TEST_CASE("P137 startup recapture never overwrites a historical week when a newer week exists") {
+    // Audit 2026-12-02 (C3): a history with 202604 and 202605 opened at 202604 (clock behind)
+    // must never delete or rewrite historical week 202604 even when the stored rule is absent.
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = createFixture(directory, "ssas.db");
+    REQUIRE(ssa::infra::sqlite::SqliteActivityAnalyticsInitializer::initialize(path, 202604,
+                                                                               "2026-01-25")
+                .changed);
+    sqlite3* db = openReadWrite(path);
+    const auto captured = ssa::infra::sqlite::SqliteActivityAnalyticsProjection::capture(
+        db, "ssa_table",
+        {.observedIsoYearWeek = 202605,
+         .observedDate = "2026-02-01",
+         .sourceRevision = "import-202605",
+         .sourceFingerprint = "fingerprint-202605"});
+    REQUIRE(captured.changed);
+    const std::string pendingWeek4 = "SELECT SUM(count) FROM activity_analytics_point "
+                                     "WHERE observed_iso_week=202604 AND metric='pending' AND "
+                                     "person_role='executor'";
+    const auto week4Before = scalarInt(db, pendingWeek4);
+    execute(db, "DROP TABLE analytics.activity_analytics_rule");
+    execute(db, "UPDATE activity_analytics_point SET count=count+1 WHERE id=(SELECT MIN(id) FROM "
+                "activity_analytics_point WHERE observed_iso_week=202604 AND metric='pending' AND "
+                "person_role='executor')");
+    REQUIRE(scalarInt(db, pendingWeek4) == week4Before + 1);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+
+    const auto historicalStart = ssa::infra::sqlite::SqliteActivityAnalyticsInitializer::initialize(
+        path, 202604, "2026-01-25");
+    CHECK_FALSE(historicalStart.changed);
+
+    db = openReadWrite(path);
+    CHECK(scalarInt(db, pendingWeek4) == week4Before + 1);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
 TEST_CASE("P3 an import never marks a history the start did not scan as checked") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());

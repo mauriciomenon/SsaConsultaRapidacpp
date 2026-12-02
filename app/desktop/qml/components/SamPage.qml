@@ -51,6 +51,7 @@ Item {
     function load(url) {
         root.blockedUrl = "";
         root.errorText = "";
+        root.pageNotice = "";
         root.requestedUrl = url;
         if (root.view !== null)
             root.view.url = url;

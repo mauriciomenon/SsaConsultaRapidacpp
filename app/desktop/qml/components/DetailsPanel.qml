@@ -128,7 +128,6 @@ Rectangle {
             required property string label
             required property var value
             property string rowValue: value === undefined || value === null ? "" : String(value)
-            property bool longField: root.isLongField(key)
             readonly property int span: root.compactFields ? root.compactSpan(key, label, rowValue) : 1
 
             width: root.compactFields ? span * root.compactCellWidth + (span - 1) * Theme.gap : Math.max(0, detailsList.width - detailsVerticalScrollBar.width - Theme.gap)
