@@ -46,6 +46,8 @@ Rectangle {
     }
 
     function measuredCategoryColumnWidth() {
+        if (!root.visible)
+            return root.minimumCategoryColumnWidth;
         let measured = tableFontMetrics.advanceWidth(root.categoryHeader);
         for (let index = 0; index < root.rows.length; ++index)
             measured = Math.max(measured, tableFontMetrics.advanceWidth(root.displayCategory(root.rows[index].category)));
@@ -53,6 +55,8 @@ Rectangle {
     }
 
     function valueColumnWidths() {
+        if (!root.visible)
+            return [];
         const widths = [];
         for (let column = 0; column < root.headers.length; ++column) {
             let measured = tableFontMetrics.advanceWidth(String(root.headers[column]));
@@ -110,7 +114,7 @@ Rectangle {
                 }
 
                 Repeater {
-                    model: root.headers
+                    model: root.visible ? root.headers : []
 
                     Rectangle {
                         id: headerCell
@@ -141,7 +145,7 @@ Rectangle {
             }
 
             Repeater {
-                model: root.rows
+                model: root.visible ? root.rows : []
 
                 Row {
                     id: dataRow
@@ -172,7 +176,7 @@ Rectangle {
                     }
 
                     Repeater {
-                        model: root.headers.length
+                        model: root.visible ? root.headers.length : 0
 
                         Rectangle {
                             id: valueCell

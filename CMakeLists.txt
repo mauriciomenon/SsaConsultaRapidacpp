@@ -973,7 +973,7 @@ if(SSA_BUILD_TESTS)
   target_link_libraries(ssa_qml_frozen_search_tests PRIVATE ssa_presentation ssa_query
     Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Test)
   add_test(NAME ssa_qml_frozen_search_tests COMMAND ssa_qml_frozen_search_tests)
-  set_tests_properties(ssa_qml_frozen_search_tests PROPERTIES LABELS "qml;search" TIMEOUT 540
+  set_tests_properties(ssa_qml_frozen_search_tests PROPERTIES LABELS "qml;search" TIMEOUT 180
     RUN_SERIAL TRUE ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Fusion")
   add_executable(ssa_qt_presentation_tests
                  tests/smoke/PresentationSmokeTest.cpp)
@@ -1066,7 +1066,7 @@ if(SSA_BUILD_TESTS)
            COMMAND ssa_qml_screenshot_boundary_tests)
   set_tests_properties(
     ssa_qml_screenshot_boundary_tests
-    PROPERTIES LABELS "qml" TIMEOUT 540 ENVIRONMENT
+    PROPERTIES LABELS "qml" TIMEOUT 120 ENVIRONMENT
                "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 
   add_executable(ssa_qt_presentation_filter_tests
@@ -1146,8 +1146,8 @@ if(SSA_BUILD_TESTS)
     add_test(NAME ssa_qml_sam_tabs_tests COMMAND ssa_qml_sam_tabs_tests)
     set_tests_properties(
       ssa_qml_sam_tabs_tests
-      # 540 as the other QML tests (audit 2026-12-01, T1): a cold Windows debug run took 146 s.
-      PROPERTIES LABELS "qml;sam" TIMEOUT 540 RUN_SERIAL TRUE ENVIRONMENT
+      # P144: lowered from 540 after T1 reduced Windows debug runtime from 146 s to ~8-12 s.
+      PROPERTIES LABELS "qml;sam" TIMEOUT 120 RUN_SERIAL TRUE ENVIRONMENT
                  "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Fusion")
   endif()
 
@@ -1283,7 +1283,7 @@ if(SSA_BUILD_TESTS)
                                         Qt6::Test)
   add_test(NAME ssa_qml_theme_gallery_tests COMMAND ssa_qml_theme_gallery_tests)
   set_tests_properties(ssa_qml_theme_gallery_tests
-                       PROPERTIES LABELS "qml" TIMEOUT 540 RUN_SERIAL TRUE)
+                       PROPERTIES LABELS "qml" TIMEOUT 120 RUN_SERIAL TRUE)
   set_property(
     TEST ssa_qml_theme_gallery_tests
     PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
@@ -1413,7 +1413,7 @@ if(SSA_BUILD_TESTS)
   add_test(NAME ssa_qml_details_legacy_tests
            COMMAND ssa_qml_details_legacy_tests)
   set_tests_properties(ssa_qml_details_legacy_tests
-                       PROPERTIES LABELS "qml" TIMEOUT 540 RUN_SERIAL TRUE)
+                       PROPERTIES LABELS "qml" TIMEOUT 120 RUN_SERIAL TRUE)
 
   add_test(
     NAME ssa_qml_details_timeout
