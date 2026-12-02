@@ -319,8 +319,8 @@ if ($QtDir) {
     $configureParams.QtDir = $QtDir
 } elseif (-not $QtRoot -and $cacheIsReusable -and $cachedQtPrefix) {
     # Owner decision 2026-11-29: the Qt of a reusable cache stays until a new -QtDir or -QtRoot, so
-    # a later "-Toolchain msvc" build keeps an explicit Qt 6.12.0 (Qt WebEngine, the SAM tabs)
-    # instead of discovering 6.12.1 again.
+    # an incremental "-Toolchain msvc" build keeps the explicitly configured Qt patch instead of
+    # switching automatically.
     $configureParams.QtDir = $cachedQtPrefix
 }
 if ($QtRoot) { $configureParams.QtRoot = $QtRoot }
