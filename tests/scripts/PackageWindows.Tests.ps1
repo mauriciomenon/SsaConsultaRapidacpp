@@ -811,6 +811,42 @@ Describe "Windows portable wrapper" {
         }
     }
 
+    # Audit 2026-12-01 night (C1): an extra file in the copy (WebEngine debug.log) extracted it again
+    # on every start, and a missing file deleted the copy even while another start was running it.
+    It "keeps a copy with an extra file and never deletes a copy that is running" -Skip:(-not $makensisPath) -ForEach @(@{ Makensis = $makensisPath }) {
+        $root = (Get-PSDrive -Name TestDrive).Root
+        $artifact = Join-Path $root "app-c1"
+        $cache = Join-Path $root "cache-c1"
+        New-Item -ItemType Directory -Force -Path $artifact, $cache | Out-Null
+        Copy-Item -LiteralPath (Join-Path (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path "resources/app_icon.ico") -Destination (Join-Path $artifact "app_icon.ico")
+        Copy-Item -LiteralPath $env:ComSpec -Destination (Join-Path $artifact "ssa_consulta_rapida.exe")
+        Set-Content -LiteralPath (Join-Path $artifact "extra.txt") -Value "extracted" -Encoding ASCII
+        $portable = Join-Path $root "portable-c1.exe"
+        $nsi = Join-Path $root "portable-c1.nsi"
+        Set-Content -LiteralPath $nsi -Encoding UTF8 -Value (Get-PortableNsisScript -ArtifactDir $artifact -OutFile $portable -CacheRoot $cache -ContentId "build-c1")
+        & $Makensis $nsi | Out-Null
+        $LASTEXITCODE | Should -Be 0
+        $copy = Join-Path $cache "build-c1"
+
+        (Start-Process -FilePath $portable -ArgumentList "/c exit 7" -Wait -PassThru -WindowStyle Hidden).ExitCode | Should -Be 7
+        Set-Content -LiteralPath (Join-Path $copy "debug.log") -Value "written by the program" -Encoding ASCII
+        $published = (Get-Item -LiteralPath $copy).LastWriteTimeUtc
+        (Start-Process -FilePath $portable -ArgumentList "/c exit 7" -Wait -PassThru -WindowStyle Hidden).ExitCode | Should -Be 7
+        (Get-Item -LiteralPath $copy).LastWriteTimeUtc | Should -Be $published
+        (Test-Path -LiteralPath (Join-Path $copy "debug.log")) | Should -BeTrue
+
+        # A start still running this copy: the next start finds a file missing but keeps the copy.
+        $running = Start-Process -FilePath (Join-Path $copy "ssa_consulta_rapida.exe") -ArgumentList "/c ping -n 30 127.0.0.1 > nul" -WindowStyle Hidden -PassThru
+        try {
+            Remove-Item -LiteralPath (Join-Path $copy "extra.txt")
+            (Start-Process -FilePath $portable -ArgumentList "/c exit 7" -Wait -PassThru -WindowStyle Hidden).ExitCode | Should -Be 7
+            (Test-Path -LiteralPath (Join-Path $copy "debug.log")) | Should -BeTrue
+        } finally {
+            if (-not $running.HasExited) { $running.Kill() }
+            $running.WaitForExit()
+        }
+    }
+
     # External audit 2026-11-30: a silent File only sets the error flag, and the portable published
     # the half-written copy as the cache of the build (measured: exit 0, empty build-new kept).
     It "never publishes a copy it could not extract" -Skip:(-not $makensisPath) -ForEach @(@{ Makensis = $makensisPath }) {
