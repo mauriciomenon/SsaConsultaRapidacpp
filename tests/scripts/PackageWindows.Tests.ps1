@@ -884,4 +884,49 @@ Describe "Windows portable wrapper" {
         $fixed.ExitCode | Should -Be 7
         (Test-Path -LiteralPath (Join-Path $cache "build-new/ssa_consulta_rapida.exe")) | Should -BeTrue
     }
+
+    # Audit 2026-12-02 (E2.2): prove clean_loop skips FileOpen "a" when ssa_consulta_rapida.exe is
+    # absent (neither failing removal when file creation is denied nor creating a 0-byte exe when
+    # deletion is denied).
+    It "removes an old build folder without an executable and never creates an empty one" -Skip:(-not $makensisPath) -ForEach @(@{ Makensis = $makensisPath }) {
+        $root = (Get-PSDrive -Name TestDrive).Root
+        $artifact = Join-Path $root "app-e22"
+        $cache = Join-Path $root "cache-e22"
+        $denyCreateDir = Join-Path $cache "noexe-deny-create"
+        $denyDeleteDir = Join-Path $cache "noexe-deny-delete"
+        New-Item -ItemType Directory -Force -Path $artifact, $cache, $denyCreateDir, $denyDeleteDir | Out-Null
+        Copy-Item -LiteralPath (Join-Path (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path "resources/app_icon.ico") -Destination (Join-Path $artifact "app_icon.ico")
+        Copy-Item -LiteralPath $env:ComSpec -Destination (Join-Path $artifact "ssa_consulta_rapida.exe")
+        $portable = Join-Path $root "portable-e22.exe"
+        $nsi = Join-Path $root "portable-e22.nsi"
+        Set-Content -LiteralPath $nsi -Encoding UTF8 -Value (Get-PortableNsisScript -ArtifactDir $artifact -OutFile $portable -CacheRoot $cache -ContentId "build-e22")
+        & $Makensis $nsi | Out-Null
+        $LASTEXITCODE | Should -Be 0
+
+        $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+        $denyCreateRule = New-Object System.Security.AccessControl.FileSystemAccessRule($user, "CreateFiles", "None", "None", "Deny")
+        $denyDeleteRule = New-Object System.Security.AccessControl.FileSystemAccessRule($user, "DeleteSubdirectoriesAndFiles,Delete", "ContainerInherit,ObjectInherit", "None", "Deny")
+        $createAcl = Get-Acl -LiteralPath $denyCreateDir
+        $createAcl.AddAccessRule($denyCreateRule)
+        Set-Acl -LiteralPath $denyCreateDir -AclObject $createAcl
+        $deleteAcl = Get-Acl -LiteralPath $denyDeleteDir
+        $deleteAcl.AddAccessRule($denyDeleteRule)
+        Set-Acl -LiteralPath $denyDeleteDir -AclObject $deleteAcl
+        try {
+            (Start-Process -FilePath $portable -ArgumentList "/c exit 7" -Wait -PassThru -WindowStyle Hidden).ExitCode | Should -Be 7
+            # Without IfFileExists, FileOpen "a" fails on Deny CreateFiles and leaves the folder behind.
+            (Test-Path -LiteralPath $denyCreateDir) | Should -BeFalse
+            # Without IfFileExists, FileOpen "a" creates a 0-byte exe and RMDir cannot remove it.
+            (Test-Path -LiteralPath (Join-Path $denyDeleteDir "ssa_consulta_rapida.exe")) | Should -BeFalse
+        } finally {
+            if (Test-Path -LiteralPath $denyCreateDir) {
+                $createAcl.RemoveAccessRule($denyCreateRule) | Out-Null
+                Set-Acl -LiteralPath $denyCreateDir -AclObject $createAcl
+            }
+            if (Test-Path -LiteralPath $denyDeleteDir) {
+                $deleteAcl.RemoveAccessRule($denyDeleteRule) | Out-Null
+                Set-Acl -LiteralPath $denyDeleteDir -AclObject $deleteAcl
+            }
+        }
+    }
 }
