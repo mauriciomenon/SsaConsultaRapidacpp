@@ -15,6 +15,25 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Abas do SAM, lista de downloads: as linhas so sao montadas com a lista aberta. Antes cada
   download novo refazia todas as linhas (e a checagem de cada arquivo) mesmo com a lista fechada;
   no teste de 121 downloads, 124 s viraram menos de 1 s (teste do SAM inteiro: 143 s -> 22 s).
+- Auditoria externa da noite de 2026-12-01 (bloco 1):
+  - "Abrir" e "Abrir pasta" voltam a recusar caminho relativo antes de resolve-lo (na 0.9.106 um
+    caminho relativo passava se a pasta atual estivesse dentro de uma pasta permitida).
+  - App portatil: um arquivo a mais na copia extraida (o debug.log do WebEngine) nao extrai tudo de
+    novo a cada abertura, e uma copia em uso por outra abertura do mesmo programa nunca e apagada.
+  - Exportar PNG/SVG com a legenda separada leva a legenda na imagem (antes saia sem legenda).
+  - Legenda separada: o setor de cada pessoa e o de mais SSAs dela (nao muda com a ordem do eixo);
+    em "Prazo das pendentes" a legenda fica na ordem do grafico; colunas alinhadas nunca se
+    sobrepoem; o limite do nome segue a medida do Theme (11 px).
+  - Grafico da analise customizada: a tabela e o tooltip tambem em 14 px; nome sugerido do arquivo
+    exportado com no maximo 80 caracteres.
+  - Analise customizada: a janela de alerta so fica ativa em "Prazo das pendentes" e mudar o valor
+    apaga o grafico feito com o valor antigo.
+  - Abas do SAM: se cada arquivo da lista abre aqui e conferido uma vez, quando ele termina, nao a
+    cada vez que a lista e montada.
+  - Detalhes, Campos compactos: colunas com largura inteira (a linha cheia nao quebra mais em
+    duas) e um campo pode ocupar 3 colunas; o diagrama de relacoes recolhido continua recolhido
+    depois de esconder e mostrar os detalhes.
+  - Tabela: o nome completo da coluna aparece tambem sobre os 14 px da esquerda do cabecalho.
 
 ## 0.9.106 - 2026-12-01 (tag `v0.9.106`; notas em `docs/release-notes-v0.9.106.md`)
 
