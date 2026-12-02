@@ -1,5 +1,41 @@
 # Status Da Rodada
 
+## Fechamento da Etapa 2 e auditoria pos-v0.9.106 - 2026-12-02 (branch `dev` em `af6e846`)
+
+- Publicado na `dev` (GitLab `origin` e GitHub `github` confirmados via `git ls-remote` em
+  `af6e846`; `master` segue em `8046f07` sem merge): sequencia completa `3d226eb` (fechamento
+  Bloco 1), `fd8e18f` (sincronizacao de docs Etapa 1) e `af6e846` (Etapa 2: 5 testes novos
+  discriminantes em 3 arquivos de teste, `+230 / -0`, zero alteracao em codigo de producao ou em
+  testes existentes).
+- Etapa 2 (`af6e846`, revisao `pro` Portao 1 + Portao 2 APROVADO 9.5/10):
+  - `PackageWindows.Tests.ps1`: contrato E2.2 com ACLs NTFS temporarias em `TestDrive` (16/16
+    no Windows PowerShell 5.1 em 46.23s).
+  - `ActivityAnalyticsInitializerTests.cpp`: 3 novos `TEST_CASE` para P137 (recaptura preserva
+    semanas anteriores), P3 (pulo de rescan via `activity_analytics_check` apos captura) e
+    Candidato 4A (`moveTablesOutOfMain` copia linhas e indices para o sidecar sem `capture()`,
+    mantendo intacto o teste existente da linha 258). Validado em `ctest` filtrado no build
+    Qt 6.12.1 `[252/252]`: 16/16 em 2.71s.
+  - `ActivityAnalyticsViewModelTest.cpp`: novo slot `dashboardHistoryUsesLiteralTwelveIsoMonthsWindow`
+    (P89a com literais `{{2025, 14}, {2026, 13}}` e `{{2026, 1}, {2026, 13}}`). Validado em
+    `ctest -V`: 17/17 slots em 1.12s.
+  - Pre-publicacao: `clang-format --dry-run --Werror` 0 erros, `gitleaks` 0 vazamentos, diff
+    100% ASCII e sem dados pessoais.
+  - Candidato 3 (`isExposed` timeouts): nao alterado por ordem do dono (`1000 ms` preservado).
+- Achados verificados e registrados como P144 em `RECOVERY_BACKLOG.md` para a proxima sessao:
+  - `CMakeLists.txt:1150` ainda mantem `TIMEOUT 540` em `ssa_qml_sam_tabs_tests` (hoje roda em
+    ~12.4s), alem de outros 5 alvos QML com `TIMEOUT 540` (`:976, :1069, :1286, :1416, :1458`).
+    Nao alterado agora porque outra sessao ativa possui edicoes abertas em `CMakeLists.txt`,
+    `scripts/build-windows.ps1` e `tools/configure-dev.ps1` (Qt 6.12.1).
+  - Classe de bug `Repeater` oculto sem guarda `visible ? ... : []`: 4 arquivos protegidos
+    (`AppComboBox`, `AdvancedTextValuePopup`, `ReprogrammingValuePopup`, `SamArea`), mas ainda
+    desprotegidos `AnalyticsChartTable.qml:112,143,174` (14 tabelas ocultas no painel via
+    `AnalyticsChart.qml:394-403`) e `SavedFilterControls.qml:92,105,155,267,280` (menus fechados).
+- Pendente antes de merge `dev` -> `master` ou proxima release: P144 (guardas de `Repeater`
+  oculto + ajuste de `TIMEOUT 540`), validacao Linux (WSL ext4 em `b592089`), compilacao/CI
+  macOS (A3), run manual do CI na `dev` (sem run desde `f3eff7f`), limpeza de ~1.7 GB em
+  `.clawness/work/` com manifesto, e decisoes do dono (nota 3x da `v0.9.106`, `CRCCheck` P1,
+  layout 3a aba SAM vs coluna direita, P89b, P141b, `MenuBarItem.qml:33`).
+
 ## Fechamento do Bloco 1 pos-v0.9.106 - 2026-12-02 (branch `dev` em `3d226eb`)
 
 - Publicado na `dev` (GitLab e GitHub confirmados via `git ls-remote` em `3d226eb`; `master` segue em

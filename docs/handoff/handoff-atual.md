@@ -1,5 +1,42 @@
 # Handoff (atualizado 2026-12-02), branch `dev` (criada da master 54fd883 com autorizacao do dono)
 
+## ESTADO 2026-12-02 15h50 (acrescentado; Etapa 2 em `af6e846`, fechamento limpo por cota Google)
+- Publicado na `dev` (GitLab `origin` e GitHub `github` conferidos via `git ls-remote`):
+  - `3d226eb`: fechamento Bloco 1 (N1, C3, A1, A4, codigo morto, 4 testes novos; Portao 2 `pro` 9.6/10).
+  - `fd8e18f`: docs Etapa 1 (`CHANGELOG.md`, `RECOVERY_BACKLOG.md`, `ROUND_STATUS.md`, `docs/handoff/handoff-atual.md`).
+  - `af6e846`: Etapa 2 (5 testes discriminantes novos em 3 arquivos, `+230 / -0`, zero mudanca em
+    codigo de producao ou testes antigos; Portao 2 `pro` 9.5/10): E2.2 ACLs NTFS em
+    `tests/scripts/PackageWindows.Tests.ps1` (16/16 WinPS 5.1), P137 + P3 + 4A
+    (`moveTablesOutOfMain` sem `capture()`, mantendo `:258` intacto) em
+    `tests/integration/ActivityAnalyticsInitializerTests.cpp` (16/16 filtrado em build Qt 6.12.1),
+    e P89a janela literal de 12 meses ISO em `tests/smoke/ActivityAnalyticsViewModelTest.cpp`
+    (17/17 slots). Candidato 3 (`isExposed` 1000 ms) mantido sem subir timeout por ordem do dono.
+  - `master` segue em `8046f07` (`v0.9.105`); tag `v0.9.106` segue em `5496765`.
+- ATENCAO working tree Windows: outra sessao paralela possui 3 arquivos modificados e nao
+  commitados (`CMakeLists.txt`, `scripts/build-windows.ps1`, `tools/configure-dev.ps1`, ajuste de
+  Qt 6.12.1). NAO reverter nem misturar sem coordenar. Alem disso, o ultimo rebuild usou
+  `-Target ssa_integration_tests` (limpou `build\w\amd64\msvc\msvc22\dev` e compilou apenas
+  `ssa_integration_tests` em Qt 6.12.1); para rodar a suite completa depois, rodar um build dev
+  completo.
+- Novo item P144 registrado em `RECOVERY_BACKLOG.md` (verificado hoje no codigo):
+  1. `CMakeLists.txt:1150` ainda tem `TIMEOUT 540` em `ssa_qml_sam_tabs_tests` (roda em ~12.4s),
+     mais 5 alvos QML em `:976, :1069, :1286, :1416, :1458`. Baixar apos `CMakeLists.txt` ficar livre.
+  2. `Repeater` oculto sem guarda `visible ? ... : []`: `AnalyticsChartTable.qml:112,143,174`
+     (14 tabelas ocultas no painel em `AnalyticsChart.qml:394-403`) e
+     `SavedFilterControls.qml:92,105,155,267,280` (menus fechados). Os 4 popups principais
+     (`AppComboBox`, `AdvancedTextValuePopup`, `ReprogrammingValuePopup`, `SamArea`) ja estao
+     protegidos.
+- Pendencias para a proxima sessao (nesta ordem sugerida):
+  1. Quando `CMakeLists.txt` estiver livre: implementar P144 (`AnalyticsChartTable.qml` com
+     guarda de visibilidade + teste QML; revisar `SavedFilterControls.qml`; reduzir `TIMEOUT 540`
+     excessivos) e rodar suite dev completa no Windows (Qt 6.12.1).
+  2. Atualizar clone Linux WSL ext4 (ainda em `b592089`, 19+ commits atras) e rodar suite Linux +
+     run manual do CI na `dev` (compilacao macOS A3).
+  3. Limpar ~1.7 GB em `.clawness/work/` deixando manifesto.
+  4. Decisoes do dono: texto 3x da `v0.9.106` no GitHub, `CRCCheck` (P1), 3a aba SAM vs coluna
+     direita, P89(b), P141(b), `MenuBarItem.qml:33` perfil nativo, merge `dev` -> `master` e
+     proximo release.
+
 ## ESTADO 2026-12-02 tarde (acrescentado; Bloco 1 pos-v0.9.106 fechado e publicado na `dev`)
 - Publicado: `dev` = `3d226eb` no GitLab (`origin`) e no GitHub (`github`), confirmado via
   `git ls-remote`; `master` permanece em `8046f07` (`v0.9.105`); tag `v0.9.106` em `5496765`

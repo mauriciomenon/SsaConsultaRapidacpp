@@ -49,6 +49,14 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   - Remocao de codigo morto comprovado (`longField` em `DetailsPanel.qml` e `ExtractedAgain` em
     `scripts/lib/package_common.ps1`).
 
+### Testes
+
+- Etapa 2 de contratos discriminantes (commit `af6e846`, sem alterar codigo de producao ou testes
+  existentes): limpeza do portatil sem executavel com ACLs NTFS (`PackageWindows.Tests.ps1`, E2.2),
+  recaptura P137 preservando semanas historicas, pulo de rescan P3 apos captura e migracao
+  `moveTablesOutOfMain` sem `capture()` (`ActivityAnalyticsInitializerTests.cpp`), e janela literal
+  de 12 meses ISO no painel (`ActivityAnalyticsViewModelTest.cpp`, P89a).
+
 ## 0.9.106 - 2026-12-01 (tag `v0.9.106`; notas em `docs/release-notes-v0.9.106.md`)
 
 ### Alterado
