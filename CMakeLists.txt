@@ -53,7 +53,7 @@ if(SSA_BUILD_TESTS)
 endif()
 # P126: the SAM tabs of the main window use Qt WebEngine, on Windows MSVC, Linux and (P136) macOS.
 # Builds without it keep opening the SAM in the browser only, and say so loudly, because a
-# Qt kit with no WebEngine (e.g. 6.12.1 in 2026-11) would drop the SAM tabs unnoticed.
+# Qt kit without WebEngine installed would drop the SAM tabs unnoticed.
 set(SSA_SAM_PAGE OFF)
 if(MSVC OR UNIX)
   # Not QUIET: a missing WebEngine dependency (Positioning, WebChannel) must name itself.
