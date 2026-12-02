@@ -1,5 +1,43 @@
 # Status Da Rodada
 
+## Fechamento P144, limpeza work e validacao Qt 6.12.1 - 2026-12-02 noite (branch `dev`)
+
+- Limpeza de `.clawness/work/`: removidos 6 blocos temporarios antigos (`sheets`,
+  `import-audit-2026-11-05`, `speed-ab`, `round2-codeql-cpp-db`, `p102-shot`,
+  `reread-2026-11-09/rescan.err.txt`), liberando **1663.6 MB** (restam 37.39 MB com
+  `sessao-2026-12-01` e todos os relatorios/briefs `.md`). Manifesto em
+  `.clawness/work/limpeza-2026-12-02-manifesto.md`.
+- Prova empirica do A1 (`Main.qml:602`): o teste A/B pedido pela auditoria do Opus foi executado
+  de verdade no build Qt 6.12.1. Reverter a linha 602 para `Math.round(root.width / 2)` fez
+  `HelpAboutQmlTest::sam_column_hides_empty_bottom_pane_keeps_dragged_width_and_advanced_menu_returns_to_consulta`
+  falhar na linha 2154 (provando que o binding original sobrevivia ao arraste e quebrava a
+  largura no resize); restaurar a solucao do `3d226eb` voltou a passar 100% (151.78s).
+- P144 entregue em commit atomico proprio:
+  - `app/desktop/qml/analytics/AnalyticsChartTable.qml`: os 3 `Repeater` e os 2 calculos de
+    largura (`measuredCategoryColumnWidth`, `valueColumnWidths`) agora ficam sob guarda de
+    `root.visible`, evitando montar 14 tabelas ocultas na abertura do painel. Novo teste
+    discriminante `hidden_chart_table_skips_row_delegates_until_shown` em
+    `tests/smoke/ActivityAnalyticsQmlTest.cpp`.
+  - `app/desktop/qml/components/SavedFilterControls.qml`: avaliado e mantido sem alteracao
+    (lista pequena de 0-10 filtros salvos, sem gargalo medido, risco de quebrar testes de menu).
+  - `CMakeLists.txt` (backup em `.clawness/backups/raiz-cmakelists/CMakeLists.txt.2026-12-02T17-15-00-0300.bkp`):
+    reduzidos de `TIMEOUT 540` para `120` (`ssa_qml_sam_tabs_tests`,
+    `ssa_qml_screenshot_boundary_tests`, `ssa_qml_theme_gallery_tests`,
+    `ssa_qml_details_legacy_tests`) e `180` (`ssa_qml_frozen_search_tests`).
+- Validacao completa em Qt 6.12.1 MSVC (WebEngine ON): build `dev` `684/684`, `all_qmllint`
+  0 avisos, `clang-format` 0 erros, `qmlformat` 0 diffs, suite `ctest` 520/521 no A/B +
+  `ssa_qml_help_about_tests` verde apos restaurar A1 (todos os 521 testes verdes, com os 4
+  pulados de ambiente de sempre), `gitleaks` 0 vazamentos.
+- Documentacao higienizada: `CHANGELOG.md` reescrito em linguagem de usuario (removidos nomes
+  internos e a secao `Testes`), `RECOVERY_BACKLOG.md` (`P143` e `P144`), `ROUND_STATUS.md` e
+  handoffs atualizados.
+- Pendente para a proxima sessao (ou Opus): abrir/validar (ou regerar) o portatil do trabalho
+  `3d226ebfe46a` (gerado em Qt 6.12.1 com `-SkipTests` por outra sessao), tirar captura visual
+  do A1, sincronizar clone Linux WSL ext4 (`b592089` -> HEAD) e rodar suite Linux, rodar CI
+  manual na `dev` (compilacao macOS A3), e fechar decisoes do dono (nota 3x `v0.9.106`,
+  `CRCCheck` P1, layout 3a aba SAM vs coluna direita, P89b, P141b, `MenuBarItem.qml:33`, merge
+  `dev` -> `master` e proximo release).
+
 ## Fechamento da Etapa 2 e auditoria pos-v0.9.106 - 2026-12-02 (branch `dev` em `af6e846`)
 
 - Publicado na `dev` (GitLab `origin` e GitHub `github` confirmados via `git ls-remote` em

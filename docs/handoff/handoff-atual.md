@@ -1,5 +1,40 @@
 # Handoff (atualizado 2026-12-02), branch `dev` (criada da master 54fd883 com autorizacao do dono)
 
+## ESTADO 2026-12-02 20h02 (acrescentado; P144 fechado, A1 provado em A/B, suite Qt 6.12.1 verde)
+- Publicado na `dev` (GitLab `origin` e GitHub `github` conferidos via `git ls-remote`):
+  - Cadeia do dia: `3d226eb` (Bloco 1) -> `fd8e18f` (docs) -> `af6e846` (Etapa 2 testes) ->
+    `74ef21a` (docs) -> `4fc3d33` (comentarios Qt 6.12.1 WebEngine) -> `5473741` (docs) ->
+    commit atomico P144 (`AnalyticsChartTable.qml`, `ActivityAnalyticsQmlTest.cpp`,
+    `CMakeLists.txt`) -> commit de docs final. `master` segue em `8046f07` (`v0.9.105`); tag
+    `v0.9.106` em `5496765`.
+- Feito nesta rodada final:
+  1. Limpeza de `.clawness/work/`: **1663.6 MB liberados** (restam 37.39 MB com `sessao-2026-12-01`
+     e todos os `.md`), manifesto em `.clawness/work/limpeza-2026-12-02-manifesto.md`.
+  2. Prova A/B real do A1 em Qt 6.12.1: reverter `Main.qml:602` para `Math.round(root.width / 2)`
+     fez `HelpAboutQmlTest.cpp:2154` falhar (refutando a hipotese do Opus de que o binding seria
+     morto); restaurar `3d226eb` voltou a passar 100% (151.78s).
+  3. P144 entregue: `AnalyticsChartTable.qml` guarda os 3 `Repeater` e os 2 calculos de largura
+     por `root.visible` + teste discriminante `hidden_chart_table_skips_row_delegates_until_shown`
+     em `ActivityAnalyticsQmlTest.cpp`; `SavedFilterControls.qml` avaliado e mantido (0-10 itens,
+     sem gargalo medido); `CMakeLists.txt` (backup em `.clawness/backups/raiz-cmakelists/CMakeLists.txt.2026-12-02T17-15-00-0300.bkp`)
+     baixou 4 `TIMEOUT 540` para `120` e `ssa_qml_frozen_search_tests` para `180`.
+  4. Validacao completa em Qt 6.12.1 (WebEngine ON): build `dev` `684/684` (inteiro presente em
+     `build\w\amd64\msvc\msvc22\dev`), `all_qmllint` 0 avisos, `clang-format` 0 erros,
+     `qmlformat` 0 diffs, suite `ctest` 520/521 no A/B + `ssa_qml_help_about_tests` verde apos
+     restaurar A1 (todos os 521 testes verdes, 4 pulados de ambiente), `gitleaks` 0 vazamentos.
+  5. `CHANGELOG.md` limpo (linguagem de usuario, sem nomes internos e sem secao `Testes`).
+- Proxima sessao (para Opus ou Gemini):
+  1. Validar o portatil do trabalho (`Downloads\Temp\binarios_recentes\ssa_consulta_rapida_cpp-0.9.106-3d226ebfe46a-windows-amd64-msvc.exe`
+     foi gerado com Qt 6.12.1 e `-SkipTests` sem abrir no banco copia; considerar regerar a
+     partir do HEAD atual com P144 incluido e abrir em copia isolada com `--project-root`, `--db`
+     e `--config-dir`).
+  2. Captura de tela do layout A1 (regra de evidencia visual).
+  3. Atualizar clone Linux WSL ext4 (`b592089` -> HEAD) e rodar suite Linux + run manual do CI na
+     `dev` (compilacao macOS A3).
+  4. Decisoes do dono abertas: texto 3x da `v0.9.106` no GitHub, `CRCCheck` (P1), layout 3a aba
+     SAM vs coluna direita, P89(b), P141(b), `MenuBarItem.qml:33` perfil nativo, merge `dev` ->
+     `master` e proximo release.
+
 ## ESTADO 2026-12-02 15h50 (acrescentado; Etapa 2 em `af6e846`, fechamento limpo por cota Google)
 - Publicado na `dev` (GitLab `origin` e GitHub `github` conferidos via `git ls-remote`):
   - `3d226eb`: fechamento Bloco 1 (N1, C3, A1, A4, codigo morto, 4 testes novos; Portao 2 `pro` 9.6/10).

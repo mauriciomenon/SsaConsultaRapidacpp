@@ -34,28 +34,17 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
     duas) e um campo pode ocupar 3 colunas; o diagrama de relacoes recolhido continua recolhido
     depois de esconder e mostrar os detalhes.
   - Tabela: o nome completo da coluna aparece tambem sobre os 14 px da esquerda do cabecalho.
-- Auditoria externa de 2026-12-02 (fechamento do bloco 1, commit `3d226eb`):
-  - Exportar PNG/SVG com legenda separada (`showLegend: false`): a copia de exportacao cresce pela
-    altura completa da legenda (`implicitHeight + Theme.gap`) e aguarda o layout e o repaint nas
-    dimensoes finais antes de capturar, evitando corte ou esmagamento do grafico.
-  - Analises (P137): a recaptura unica na abertura verifica `Baseline.lastWeek == observedIsoYearWeek`,
-    impedindo sobrescrita de semanas historicas e removendo a consulta extra `currentWeekCaptured()`.
+- Auditoria externa de 2026-12-02:
+  - Exportar PNG/SVG com legenda separada: a imagem cresce pela altura completa da legenda e
+    aguarda o desenho final antes de capturar, evitando corte ou esmagamento do grafico.
+  - Analises (P137): a recaptura unica na abertura verifica a semana mais recente gravada,
+    impedindo sobrescrita de semanas historicas sem consulta extra ao banco.
   - Abas do SAM na coluna direita: ocultar Detalhes com o SAM aberto esconde o painel inferior
-    vazio (`mainBottomPane`); o menu Filtros > Abrir filtros avancados volta para Consulta (com
-    guarda para `samArea === null`); a largura arrastada da coluna do SAM sobrevive ao
-    redimensionamento da janela com limite seguro (`splitHandleWidth`).
-  - Abas do SAM: `SamPage.load()` limpa `pageNotice` tambem ao recarregar a mesma URL; isolamento
-    de `tst_SamArea.qml` reforcado.
-  - Remocao de codigo morto comprovado (`longField` em `DetailsPanel.qml` e `ExtractedAgain` em
-    `scripts/lib/package_common.ps1`).
-
-### Testes
-
-- Etapa 2 de contratos discriminantes (commit `af6e846`, sem alterar codigo de producao ou testes
-  existentes): limpeza do portatil sem executavel com ACLs NTFS (`PackageWindows.Tests.ps1`, E2.2),
-  recaptura P137 preservando semanas historicas, pulo de rescan P3 apos captura e migracao
-  `moveTablesOutOfMain` sem `capture()` (`ActivityAnalyticsInitializerTests.cpp`), e janela literal
-  de 12 meses ISO no painel (`ActivityAnalyticsViewModelTest.cpp`, P89a).
+    vazio, o menu Filtros > Abrir filtros avancados volta para a aba Consulta, e a largura
+    arrastada da coluna do SAM e preservada ao redimensionar a janela.
+  - Abas do SAM: recarregar a mesma pagina limpa avisos antigos da barra da aba.
+  - Painel de analises (P144): as tabelas textuais dos graficos so montam suas linhas quando o
+    usuario clica em Mostrar tabela, evitando trabalho oculto na abertura do painel.
 
 ## 0.9.106 - 2026-12-01 (tag `v0.9.106`; notas em `docs/release-notes-v0.9.106.md`)
 
