@@ -19,8 +19,9 @@ Rectangle {
     property bool relationsShownAtStart: true
     property bool relationsBelow: false
     property bool compactFields: false
-    // Collapsing the relations lasts for the session; each start follows the preference.
-    property bool relationsCollapsed: false
+    // Collapsing the relations lasts for the session; each start follows the preference. The main
+    // window keeps it, since hiding the details destroys this panel (audit 2026-12-01 night, A2).
+    property bool relationsCollapsed: !relationsShownAtStart
     readonly property bool relationsPresent: root.viewModel.relationCount > 0 || root.viewModel.relationLoading || root.viewModel.relationError.length > 0
     readonly property int labelTextSize: Theme.densityValue(root.density, 12, 13, 14)
     readonly property int valueTextSize: Theme.densityValue(root.density, 12, 13, 15)
@@ -28,7 +29,8 @@ Rectangle {
     // Compact "Campos": 1 to 4 columns by the panel width (like the advanced filter grid).
     readonly property int compactMinimumCell: Theme.densityValue(root.density, 215, 235, 260)
     readonly property int compactColumns: Math.max(1, Math.min(4, Math.floor((compactFlow.width + Theme.gap) / (root.compactMinimumCell + Theme.gap))))
-    readonly property real compactCellWidth: (compactFlow.width - (root.compactColumns - 1) * Theme.gap) / root.compactColumns
+    // Whole pixels: fractional cells added up past the Flow width and broke a full row in two.
+    readonly property int compactCellWidth: Math.floor((compactFlow.width - (root.compactColumns - 1) * Theme.gap) / root.compactColumns)
     // "Grafo" and the relation pager beside the SSA number (the widths of the delegate below).
     readonly property int numberControlsWidth: 42 + 20 + 24 + 20 + 4 + 2 * 5
     signal graphWindowRequested
@@ -48,14 +50,12 @@ Rectangle {
         let needed = labelMetrics.advanceWidth(label + ":") + 5 + valueMetrics.advanceWidth(value) + Theme.gap;
         if (key === "numero_ssa" && root.viewModel.relationCount > 0)
             needed += root.numberControlsWidth;
-        if (needed <= root.compactCellWidth)
-            return 1;
-        if (root.compactColumns >= 2 && needed <= 2 * root.compactCellWidth + Theme.gap)
-            return 2;
+        for (let span = 1; span < root.compactColumns; ++span) {
+            if (needed <= span * root.compactCellWidth + (span - 1) * Theme.gap)
+                return span;
+        }
         return root.compactColumns;
     }
-
-    Component.onCompleted: root.relationsCollapsed = !root.relationsShownAtStart
 
     color: Theme.panel
     border.color: Theme.border

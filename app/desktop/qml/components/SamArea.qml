@@ -29,7 +29,8 @@ Item {
     // Zoom of every SAM tab, 25% to 500% (the WebEngineView range); not kept after the session.
     property real zoomFactor: 1.0
     // This session's downloads and saved PDFs, oldest first, as {id, download, name, folder,
-    // path, done, ok, stateText}. The list only offers to open them; nothing opens by itself.
+    // path, done, ok, stateText, openable}. The list only offers to open them; nothing opens by
+    // itself.
     property var downloads: []
     property bool openPending: false
 
@@ -82,8 +83,15 @@ Item {
 
     // Owner 2026-11-30 (audit): the list keeps the last 100. Only finished entries leave it: a
     // running one must be found again when it ends, or its transfer would never stop counting.
+    // Whether a finished file opens here is checked once, when it is listed or ends, not by every
+    // row each time the list is built (audit 2026-12-01 night, N5).
+    function withOpenable(entry) {
+        entry.openable = entry.done === true && entry.ok === true && root.viewModel.canOpenFile(entry.path);
+        return entry;
+    }
+
     function listSaved(entry) {
-        const list = root.downloads.concat([entry]);
+        const list = root.downloads.concat([root.withOpenable(entry)]);
         while (list.length > 100) {
             const finished = list.findIndex(saved => saved.done);
             if (finished < 0)
@@ -95,7 +103,7 @@ Item {
 
     function replaceSaved(index, entry) {
         const list = root.downloads.slice();
-        list[index] = entry;
+        list[index] = root.withOpenable(entry);
         root.downloads = list;
     }
 
@@ -331,7 +339,7 @@ Item {
                         required property var modelData
                         required property int index
                         // Only a listed document type opens here; anything else, its folder.
-                        readonly property bool openable: row.modelData.ok && root.viewModel.canOpenFile(row.modelData.path)
+                        readonly property bool openable: row.modelData.openable === true
                         Layout.fillWidth: true
                         spacing: Theme.spacingSm
 
