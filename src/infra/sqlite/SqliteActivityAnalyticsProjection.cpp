@@ -464,11 +464,15 @@ namespace ssa::infra::sqlite {
             transaction = std::make_unique<SqliteWriteTransaction>(db, busyCancellationObserved);
         }
         const auto outdated = dropOutdatedSchema(db, busyCancellationObserved);
-        SqliteStatement pointTable(db,
-                                   "SELECT 1 FROM analytics.sqlite_master WHERE type='table' AND "
-                                   "name='activity_analytics_point'",
-                                   busyCancellationObserved);
-        const bool pointTablePresent = pointTable.step();
+        // Read and closed before the schema changes below: an open read of sqlite_master during
+        // CREATE, DML and COMMIT is how a DROP got SQLITE_LOCKED here before (audit 2026-12-01 C3).
+        const bool pointTablePresent = [&] {
+            SqliteStatement pointTable(db,
+                                       "SELECT 1 FROM analytics.sqlite_master WHERE type='table' "
+                                       "AND name='activity_analytics_point'",
+                                       busyCancellationObserved);
+            return pointTable.step();
+        }();
         ensureSchema(db, busyCancellationObserved);
         throwIfCanceled(stopToken);
         if (pointTablePresent && alreadyCaptured(db, context, busyCancellationObserved)) {
