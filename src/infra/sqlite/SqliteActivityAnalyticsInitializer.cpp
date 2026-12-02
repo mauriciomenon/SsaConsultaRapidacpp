@@ -30,18 +30,8 @@ namespace ssa::infra::sqlite {
             // Set when the points were scanned in full and the history is Ready: stored, it lets
             // the next start skip that scan while the points stay the same.
             std::string checkedPoints;
+            int lastWeek{0};
         };
-
-        bool currentWeekCaptured(sqlite3* db, const int observedIsoYearWeek,
-                                 const std::atomic_bool* busyCancellationObserved) {
-            SqliteStatement week(db,
-                                 "SELECT 1 FROM analytics.activity_analytics_snapshot "
-                                 "WHERE dataset=? AND observed_iso_week=? LIMIT 1",
-                                 busyCancellationObserved);
-            week.bindTextOneBased(1, std::string{kDataset});
-            week.bindInt64OneBased(2, observedIsoYearWeek);
-            return week.step();
-        }
 
         Baseline classifyBaseline(sqlite3* db, const int observedIsoYearWeek,
                                   const std::atomic_bool* busyCancellationObserved) {
@@ -207,7 +197,7 @@ namespace ssa::infra::sqlite {
                 checked.bindTextOneBased(1, std::string{kDataset});
                 checked.bindTextOneBased(2, signature);
                 if (checked.step()) {
-                    return {BaselineState::Ready, {}};
+                    return {BaselineState::Ready, {}, lastWeek};
                 }
             }
             const auto registrationWeek =
@@ -276,7 +266,7 @@ namespace ssa::infra::sqlite {
                 }
                 return {BaselineState::RepairCurrent, {}};
             }
-            return {BaselineState::Ready, signature};
+            return {BaselineState::Ready, signature, lastWeek};
         }
 
     } // namespace
@@ -342,10 +332,9 @@ namespace ssa::infra::sqlite {
                 record.bindTextOneBased(2, baseline.checkedPoints);
                 record.executeAndReset();
             }
-            if (SqliteActivityAnalyticsProjection::pendingRuleCurrent(
-                    connection.handle(), busy.cancellationObserved()) ||
-                !currentWeekCaptured(connection.handle(), observedIsoYearWeek,
-                                     busy.cancellationObserved())) {
+            if (baseline.lastWeek != observedIsoYearWeek ||
+                SqliteActivityAnalyticsProjection::pendingRuleCurrent(
+                    connection.handle(), busy.cancellationObserved())) {
                 transaction.commit();
                 return {};
             }

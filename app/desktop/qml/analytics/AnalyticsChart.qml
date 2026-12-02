@@ -46,6 +46,7 @@ Rectangle {
     property var pendingExport: null
     readonly property var chartCanvas: chartSnapshot.canvas
     readonly property var chartLegend: chartSnapshot.legend
+    readonly property AnalyticsChartSnapshot exportItem: exportSnapshot.item as AnalyticsChartSnapshot
 
     signal exportFinished(bool success)
     signal exportCsvRequested
@@ -114,6 +115,19 @@ Rectangle {
     function finishExport(succeeded) {
         exportSnapshot.active = false;
         root.exportFinished(succeeded);
+    }
+
+    function tryFinishPendingExport() {
+        const item = root.exportItem;
+        if (item === null || root.pendingExport === null)
+            return;
+        const legendReady = !item.legend.visible || root.showLegend || Math.abs(item.legend.height - item.legend.implicitHeight) < 0.5;
+        const canvasReady = item.canvas.paintedWidth > 0 && item.canvas.paintedHeight > 0 && Math.abs(item.canvas.paintedWidth - item.canvas.width) < 0.5 && Math.abs(item.canvas.paintedHeight - item.canvas.height) < 0.5;
+        if (!legendReady || !canvasReady)
+            return;
+        const action = root.pendingExport;
+        root.pendingExport = null;
+        action(item);
     }
 
     function localExportPath(fileUrl) {
@@ -395,7 +409,8 @@ Rectangle {
         // Out of sight: a grab renders the item even where the window does not show it.
         x: -100000
         width: chartSnapshot.width
-        height: chartSnapshot.height
+        // Separate legend sits outside the screen card, so the export copy grows for the full legend.
+        height: chartSnapshot.height + (root.showLegend || root.exportItem === null ? 0 : root.exportItem.legend.implicitHeight + Theme.gap)
         active: false
         sourceComponent: AnalyticsChartSnapshot {
             objectName: "analyticsChartExportSnapshot"
@@ -406,14 +421,19 @@ Rectangle {
     }
 
     Connections {
-        target: exportSnapshot.item
+        target: root.exportItem
 
         // Outside the canvas paint: the C++ grabber waits for a frame in its own event loop.
         function onReady() {
-            const action = root.pendingExport;
-            root.pendingExport = null;
-            if (action)
-                Qt.callLater(() => action(exportSnapshot.item));
+            Qt.callLater(root.tryFinishPendingExport);
+        }
+    }
+
+    Connections {
+        target: root.exportItem !== null ? root.exportItem.legend : null
+
+        function onHeightChanged() {
+            Qt.callLater(root.tryFinishPendingExport);
         }
     }
 

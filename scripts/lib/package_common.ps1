@@ -97,7 +97,6 @@ Icon "$ArtifactDir\app_icon.ico"
 SetCompressor /SOLID lzma
 ; Own variables: Locate saves and restores the numbered registers around its callback.
 Var CacheFiles
-Var ExtractedAgain
 Function CountCacheFile
 IntOp `$CacheFiles `$CacheFiles + 1
 Push "continue"
@@ -131,14 +130,11 @@ StrCpy `$CacheFiles 0
 ; Only a missing file means a broken copy: a file the program writes beside itself (the WebEngine
 ; debug.log) must not extract it again on every start (audit 2026-12-01 night, C1).
 IntCmp `$CacheFiles $fileCount ready 0 ready
-; One new extraction per start: a file that keeps vanishing must not loop the start.
-StrCmp `$ExtractedAgain "yes" ready
 ; A copy another start of this build is running is never deleted under it: it runs as it is.
 ClearErrors
 FileOpen `$8 "`$3\ssa_consulta_rapida.exe" a
 IfErrors ready
 FileClose `$8
-StrCpy `$ExtractedAgain "yes"
 RMDir /r "`$3"
 Goto extract
 ready:

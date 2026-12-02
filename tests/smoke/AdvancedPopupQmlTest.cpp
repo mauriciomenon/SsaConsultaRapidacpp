@@ -1813,6 +1813,78 @@ namespace {
             QCOMPARE(image.size(), (snapshot->size() * 3).toSize());
         }
 
+        void analytics_chart_export_grows_to_fit_separate_legend_when_screen_hides_it() {
+            // Audit 2026-12-02 (N1): when showLegend is false (separate legend on screen), the
+            // export copy still renders the legend and must grow beyond chartSnapshot.height.
+            QQmlEngine engine;
+            ssa::app::desktop::ChartImageExport exporter;
+            engine.rootContext()->setContextProperty(QStringLiteral("chartExporter"), &exporter);
+            QQmlComponent component(&engine);
+            component.setData(R"QML(
+                import QtQuick
+                import SsaConsultaRapida
+
+                AnalyticsChart {
+                    width: 400
+                    height: 380
+                    title: "SSAs executadas de 202645 a 202646"
+                    subtitle: "Divisao SMIN - periodo semanal com legenda separada"
+                    qualityText: "Amostra completa para verificacao de altura no export"
+                    showLegend: false
+                    exportScale: 2
+                    itemGrabber: (item, path) => chartExporter.grabItemToFile(item, path)
+                    categories: ["202645", "202646"]
+                    series: [
+                        {"name": "IEE1 / Pessoa Numero Um", "values": [2, 1]},
+                        {"name": "IEE2 / Pessoa Numero Dois", "values": [1, 2]},
+                        {"name": "IEE3 / Pessoa Numero Tres", "values": [3, 1]},
+                        {"name": "IEE4 / Pessoa Numero Quatro", "values": [1, 3]},
+                        {"name": "MEL1 / Pessoa Numero Cinco", "values": [2, 2]},
+                        {"name": "MEL2 / Pessoa Numero Seis", "values": [1, 1]},
+                        {"name": "MEL3 / Pessoa Numero Sete", "values": [2, 1]},
+                        {"name": "MEL4 / Pessoa Numero Oito", "values": [1, 2]},
+                        {"name": "IEQ1 / Pessoa Numero Nove", "values": [3, 2]},
+                        {"name": "IEQ2 / Pessoa Numero Dez", "values": [2, 3]},
+                        {"name": "IEQ3 / Pessoa Numero Onze", "values": [1, 4]},
+                        {"name": "IEQ4 / Pessoa Numero Doze", "values": [4, 1]}
+                    ]
+                }
+            )QML",
+                              QUrl(QStringLiteral("inmemory:/ChartSeparateLegendExport.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            std::unique_ptr<QObject> chart(component.create());
+            QVERIFY2(chart != nullptr, qPrintable(component.errorString()));
+            QQuickWindow window;
+            window.setGeometry(0, 0, 400, 380);
+            qobject_cast<QQuickItem*>(chart.get())->setParentItem(window.contentItem());
+            window.show();
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(chart->property("hasData").toBool(), 1000);
+            auto* snapshot =
+                chart->findChild<QQuickItem*>(QStringLiteral("analyticsChartSnapshot"));
+            QVERIFY(snapshot != nullptr);
+            QCOMPARE(chart->property("legendOverflowHeight").toReal(), 0.0);
+            QSignalSpy exportSpy(chart.get(), SIGNAL(exportFinished(bool)));
+
+            const QTemporaryDir directory;
+            QVERIFY(directory.isValid());
+            const auto path = directory.filePath(QStringLiteral("separate-legend.png"));
+            QVERIFY(QMetaObject::invokeMethod(chart.get(), "savePng",
+                                              Q_ARG(QVariant, QUrl::fromLocalFile(path))));
+            QTRY_COMPARE_WITH_TIMEOUT(exportSpy.count(), 1, 3000);
+            QVERIFY2(exportSpy.front().at(0).toBool(), qPrintable(path));
+            const QSize exported = QImage(path).size();
+            const QSize screenScaled = (snapshot->size() * 2).toSize();
+            QCOMPARE(exported.width(), screenScaled.width());
+            QVERIFY2(exported.height() > screenScaled.height() + 80,
+                     qPrintable(QStringLiteral("exported=%1x%2 screenScaled=%3x%4")
+                                    .arg(exported.width())
+                                    .arg(exported.height())
+                                    .arg(screenScaled.width())
+                                    .arg(screenScaled.height())));
+        }
+
         void analytics_chart_svg_embeds_a_2x_png_and_blocks_a_second_export() {
             // Codex review 2026-11-23: no test wrote an SVG, and a second export while one ran
             // replaced the pending one.
