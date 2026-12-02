@@ -2,6 +2,7 @@
 #include "platform/AppPaths.h"
 #include "platform/DesktopApplicationLauncher.h"
 #include "platform/DesktopExternalCommandPort.h"
+#include "platform/LocalOpenCommandHandler.h"
 #include "platform/OpenPathPolicy.h"
 #include "platform/SamCommandHandler.h"
 #include "platform/SamSite.h"
@@ -337,6 +338,27 @@ TEST_CASE("open path policy rejects paths outside allowed roots") {
 
     REQUIRE(accepted.status == ssa::ports::ExternalCommandStatus::Succeeded);
     REQUIRE(rejected.status == ssa::ports::ExternalCommandStatus::Rejected);
+}
+
+// Audit 2026-12-01 night (C2): the opener resolved the request before validating it, so a relative
+// path became absolute and passed while the current folder was inside an allowed root.
+TEST_CASE("local opener rejects a relative path and control characters before resolving them") {
+    const TemporaryDirectoryPair directories;
+    {
+        std::ofstream inside{directories.root / "child.txt"};
+    }
+    const ssa::platform::LocalOpenCommandHandler opener(
+        {}, ssa::platform::OpenPathPolicy({directories.root}));
+    const auto previous = std::filesystem::current_path();
+    std::filesystem::current_path(directories.root);
+    const auto relative = opener.openPath("child.txt");
+    const auto control = opener.openPath((directories.root / "chi\nld.txt").string());
+    std::filesystem::current_path(previous);
+
+    CHECK(relative.status == ssa::ports::ExternalCommandStatus::Rejected);
+    CHECK(relative.message == "path must be absolute");
+    CHECK(control.status == ssa::ports::ExternalCommandStatus::Rejected);
+    CHECK(control.message == "path contains illegal control characters");
 }
 
 TEST_CASE("open path policy rejects filesystem root as allowed root") {
