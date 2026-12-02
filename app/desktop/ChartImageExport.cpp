@@ -78,11 +78,16 @@ namespace ssa::app::desktop {
     }
 
     bool ChartImageExport::grabItemToFile(QObject* itemObject, const QString& path) const {
-        auto* item = qobject_cast<QQuickItem*>(itemObject);
-        if (item == nullptr || path.trimmed().isEmpty()) {
+        // Guarded like the SVG export: the grab's event loop can destroy the item (window closed).
+        const QPointer<QQuickItem> item = qobject_cast<QQuickItem*>(itemObject);
+        if (item.isNull() || path.trimmed().isEmpty()) {
             return false;
         }
         const QImage image = waitForGrabImage(item->grabToImage(exportSize(*item)));
+        if (item.isNull()) {
+            qWarning() << "PNG export failed: the chart closed before its image was ready:" << path;
+            return false;
+        }
         if (image.isNull()) {
             return false;
         }
