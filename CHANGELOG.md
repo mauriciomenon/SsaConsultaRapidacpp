@@ -4,6 +4,18 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+### Corrigido
+
+- Analises, analise customizada: o PNG/SVG exportado pelo programa sai de fato com 3 vezes os
+  pixels. Na 0.9.106 o exportador ainda gravava 2 vezes (a nota da 0.9.106 dizia 3; achado na
+  revisao do agy, conferido em `ChartImageExport.cpp`).
+- Analise customizada, legenda separada: pessoa sem SSAs no periodo (sem setor) vai para o fim,
+  nao para o topo; numa legenda estreita o nome e cortado antes de empurrar a linha para fora; o
+  limite do nome cresce com o texto de 14 px.
+- Abas do SAM, lista de downloads: as linhas so sao montadas com a lista aberta. Antes cada
+  download novo refazia todas as linhas (e a checagem de cada arquivo) mesmo com a lista fechada;
+  no teste de 121 downloads, 124 s viraram menos de 1 s (teste do SAM inteiro: 143 s -> 22 s).
+
 ## 0.9.106 - 2026-12-01 (tag `v0.9.106`; notas em `docs/release-notes-v0.9.106.md`)
 
 ### Alterado
