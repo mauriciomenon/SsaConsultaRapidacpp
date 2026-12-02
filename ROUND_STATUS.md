@@ -24,8 +24,8 @@
 - Achados verificados e registrados como P144 em `RECOVERY_BACKLOG.md` para a proxima sessao:
   - `CMakeLists.txt:1150` ainda mantem `TIMEOUT 540` em `ssa_qml_sam_tabs_tests` (hoje roda em
     ~12.4s), alem de outros 5 alvos QML com `TIMEOUT 540` (`:976, :1069, :1286, :1416, :1458`).
-    Nao alterado agora porque outra sessao ativa possui edicoes abertas em `CMakeLists.txt`,
-    `scripts/build-windows.ps1` e `tools/configure-dev.ps1` (Qt 6.12.1).
+    As 3 edicoes de comentarios Qt 6.12.1 WebEngine (`CMakeLists.txt`, `scripts/build-windows.ps1`,
+    `tools/configure-dev.ps1`) foram integradas em `4fc3d33` (working tree 100% limpo).
   - Classe de bug `Repeater` oculto sem guarda `visible ? ... : []`: 4 arquivos protegidos
     (`AppComboBox`, `AdvancedTextValuePopup`, `ReprogrammingValuePopup`, `SamArea`), mas ainda
     desprotegidos `AnalyticsChartTable.qml:112,143,174` (14 tabelas ocultas no painel via
