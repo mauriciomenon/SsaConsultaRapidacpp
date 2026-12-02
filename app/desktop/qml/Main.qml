@@ -21,6 +21,8 @@ ApplicationWindow {
     // P126: the SAM tabs, only in builds with Qt WebEngine; loaded on the first SAM tab.
     readonly property var samArea: samAreaLoader.item
     readonly property bool samShown: root.samArea !== null && root.samArea.currentIndex >= 0
+    // The details panel is destroyed while hidden: the collapsed relations of the session live here.
+    property bool detailsRelationsCollapsed: !root.vm.ui.detailsRelationsShown
     readonly property var tabs: root.vm.tabs
     readonly property var activeBrowse: root.tabs.activeBrowse
     readonly property bool liveActive: !root.tabs.frozenActive
@@ -556,6 +558,8 @@ ApplicationWindow {
                             density: root.vm.ui.density
                             fieldOrder: root.vm.ui.detailsFieldOrder.orderedKeys
                             relationsShownAtStart: root.vm.ui.detailsRelationsShown
+                            relationsCollapsed: root.detailsRelationsCollapsed
+                            onRelationsCollapsedChanged: root.detailsRelationsCollapsed = relationsCollapsed
                             relationsBelow: root.vm.ui.detailsRelationsBelow
                             compactFields: root.vm.ui.detailsCompactFields
                             onGraphWindowRequested: root.openDetailsWindow()

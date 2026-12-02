@@ -226,7 +226,8 @@ Rectangle {
                             font.pixelSize: Math.max(9, root.textSize - 3)
                         }
 
-                        ToolTip.visible: headerMouseArea.containsMouse
+                        // The reorder handle covers the left 14 px: the name shows there too, not while dragging.
+                        ToolTip.visible: (headerMouseArea.containsMouse || reorderDragArea.containsMouse) && !reorderDragArea.pressed
                         ToolTip.text: headerCell.modelData.labelFull !== undefined && headerCell.modelData.labelFull.length > 0 ? headerCell.modelData.labelFull : headerCell.effectiveLabel
                         ToolTip.delay: 500
 
