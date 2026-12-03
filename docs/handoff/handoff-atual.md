@@ -1,5 +1,25 @@
 # Handoff (atualizado 2026-12-03), branch `dev` (criada da master 54fd883 com autorizacao do dono)
 
+## ESTADO 2026-12-03 15h40 (acrescentado; lote do PR 13 publicado, dois testes ajustados, merge condicionado ao CI)
+- Push da `dev` as 15h30 por ordem do dono: GitLab e GitHub em `9a50e6d` (cinco commits de
+  correcao da revisao e o ajuste do teste do lancador). As 75 conversas dos revisores foram
+  respondidas; cinco minutos depois do push nao havia comentario novo.
+- Dois testes antigos ajustados por ordem do dono, sem mudar assercao nem produto (detalhes e
+  provas A/B no `ROUND_STATUS.md`, secao "Revisao do PR 13", atualizacoes de 15h30 e 15h40):
+  `tests/scripts/PackageWindows.Tests.ps1` (o programa falso do lancador e de janela: a copia do
+  `cmd.exe` abria uma aba de terminal na tela a cada partida) e
+  `tests/integration/JsonPreferencesStoreTests.cpp` (P132 dos dois escritores: lote de 50 no lugar
+  de 300, que nao cabia na espera de 3 s da trava num CI lento; falha reproduzida aqui).
+- Ordem do dono para o que vem: publicar o que faltar, compilar com tudo pronto, merge do PR 13
+  se ele estabilizar (CI do ultimo commit verde e nenhum comentario novo), e abrir um branch novo
+  para os dois pedidos de 2026-12-03 (interface e busca automatizada de relatorios), incluindo a
+  verificacao de qualidade grafica e de fontes. O plano desses dois pedidos esta fora do Git, em
+  `.clawness/work/sessao-2026-12-03/plano-ui-relatorios-v2.md`.
+- Regra nova para testes locais (dono, 2026-12-03): com o dono na maquina, nada de teste que
+  inicie programa de console a partir de um processo de janela ou com console novo; conferir com
+  um vigia de janelas antes.
+- Release 0.9.107 continua sem tag e sem publicacao.
+
 ## ESTADO 2026-12-03 13h (acrescentado; PR 13 aberto, revisao respondida, release ainda NAO publicado)
 - PR 13 (`dev` -> `master`, https://github.com/mauriciomenon/SsaConsultaRapidacpp/pull/13) aberto
   as 12h37 por ordem do dono. 75 comentarios de revisores automaticos triados um a um (lista com
