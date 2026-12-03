@@ -6,6 +6,8 @@
 #include "application/ActivityAnalyticsService.h"
 #include "domain/ColumnCatalog.h"
 #include "ports/IActivityAnalyticsPort.h"
+#include "ports/ISamSavedFilesPort.h"
+#include "ports/ISamSitePort.h"
 #include "presentation/DetailsFieldsModel.h"
 #include "presentation/MainViewModel.h"
 #include "presentation/RecentLogModel.h"
@@ -36,8 +38,10 @@
 #include <algorithm>
 #include <atomic>
 #include <memory>
+#include <optional>
 #include <stop_token>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -161,6 +165,34 @@ namespace {
         availability(std::stop_token) const override {
             return {};
         }
+    };
+
+    // A SAM site that has a page for every number: with it and the saved files port the view
+    // model reports the SAM tabs as available.
+    class EverySsaSamSite final : public ssa::ports::ISamSitePort {
+      public:
+        [[nodiscard]] std::string homeUrl() const override {
+            return "https://sam.example/SAM_SMA/";
+        }
+        [[nodiscard]] std::optional<std::string>
+        ssaUrl(const std::string_view ssaNumber) const override {
+            return "https://sam.example/SAM_SMA/SSAPublicView.aspx?SerialNumber=" +
+                   std::string{ssaNumber};
+        }
+        [[nodiscard]] bool isSamPage(const std::string_view url) const override {
+            return url.starts_with("https://sam.example/");
+        }
+        [[nodiscard]] bool canOpenFile(const std::string_view) const override {
+            return false;
+        }
+        [[nodiscard]] std::string fileNameStem(const std::string_view title) const override {
+            return std::string{title};
+        }
+    };
+
+    class DiscardingSamSavedFiles final : public ssa::ports::ISamSavedFilesPort {
+      public:
+        void append(const ssa::ports::SamSavedFile&) override {}
     };
 
     // Main.qml from the source tree over a view model the test built. Members are destroyed in
@@ -1714,6 +1746,109 @@ namespace {
                     1.0);
             QVERIFY(popupBounds.top() < resizedTriggerOrigin.y());
             QVERIFY(popupBounds.x() != initialPopupX);
+            window->hide();
+        }
+
+        // Owner 2026-12-02: in a build with the SAM tabs a click on the SSA number copies it, a
+        // double click opens the SSA in a SAM tab, and the browser is a second cell menu item.
+        void ssa_number_click_copies_and_double_click_opens_a_sam_tab() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences, nullptr,
+                                                       nullptr, nullptr, nullptr, nullptr, nullptr,
+                                                       nullptr, nullptr, {}, true, nullptr, nullptr,
+                                                       std::make_shared<const EverySsaSamSite>(),
+                                                       std::make_shared<DiscardingSamSavedFiles>());
+            QVERIFY(viewModel.actions()->samPage()->available());
+            MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* window = harness.show({1180, 760});
+            QVERIFY(window != nullptr);
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.browse()->totalRows(), 1, 1000);
+
+            // Stands in for SamArea.qml, which needs Qt WebEngine: it records the tabs asked for
+            // and stays behind "Consulta" (no tab in front), so the layout does not change.
+            QQmlComponent recordingSamArea(&harness.engine);
+            recordingSamArea.setData(R"QML(
+                import QtQuick
+                import QtQml.Models
+                Item {
+                    property int count: 0
+                    property int currentIndex: -1
+                    property var tabModel: ListModel {}
+                    property int openCount: 0
+                    property string lastOpened: ""
+                    function openTab(url, request) {
+                        lastOpened = url.toString();
+                        openCount += 1;
+                    }
+                    function closeTab(index) {}
+                }
+            )QML",
+                                     QUrl(QStringLiteral("inmemory:/RecordingSamArea.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(recordingSamArea.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(recordingSamArea.isReady(), qPrintable(recordingSamArea.errorString()));
+            auto* samAreaLoader = window->findChild<QObject*>(QStringLiteral("samAreaLoader"));
+            QVERIFY(samAreaLoader != nullptr);
+            samAreaLoader->setProperty("sourceComponent", QVariant::fromValue(&recordingSamArea));
+            QTRY_VERIFY_WITH_TIMEOUT(
+                qvariant_cast<QObject*>(window->property("samArea")) != nullptr, 1000);
+            QPointer<QObject> samArea = qvariant_cast<QObject*>(window->property("samArea"));
+
+            auto* mainTable = window->findChild<QQuickItem*>(QStringLiteral("mainSsaTable"));
+            QVERIFY(mainTable != nullptr);
+            QVERIFY(mainTable->property("internalBrowserAvailable").toBool());
+            QVERIFY(QQuickTest::qWaitForPolish(window));
+            QVariant firstCellCenter;
+            QTRY_VERIFY_WITH_TIMEOUT(
+                QMetaObject::invokeMethod(mainTable, "firstCellCenterForSmoke",
+                                          Q_RETURN_ARG(QVariant, firstCellCenter)) &&
+                    firstCellCenter.toPointF().x() >= 0.0,
+                1000);
+            const auto numberCell =
+                mainTable->mapToItem(window->contentItem(), firstCellCenter.toPointF()).toPoint();
+            const QString ssaNumber = QStringLiteral("202500001");
+            const QString ssaPage =
+                QStringLiteral("https://sam.example/SAM_SMA/SSAPublicView.aspx?SerialNumber=") +
+                ssaNumber;
+            const auto commandCount = commands->commands().size();
+
+            QGuiApplication::clipboard()->clear();
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, numberCell);
+            QTRY_COMPARE_WITH_TIMEOUT(QGuiApplication::clipboard()->text(), ssaNumber, 1000);
+            QCOMPARE(viewModel.browse()->currentRow(), 0);
+            QCOMPARE(samArea->property("openCount").toInt(), 0);
+            QCOMPARE(commands->commands().size(), commandCount);
+
+            QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier, numberCell);
+            QTRY_COMPARE_WITH_TIMEOUT(samArea->property("openCount").toInt(), 1, 1000);
+            QCOMPARE(samArea->property("lastOpened").toString(), ssaPage);
+            QCOMPARE(commands->commands().size(), commandCount);
+
+            auto* openInProgram = window->findChild<QQuickItem*>(QStringLiteral("openSamAction"));
+            auto* openInBrowser =
+                window->findChild<QQuickItem*>(QStringLiteral("openSamExternalAction"));
+            QVERIFY(openInProgram != nullptr);
+            QVERIFY(openInBrowser != nullptr);
+            QCOMPARE(openInProgram->property("text").toString(),
+                     QStringLiteral("Abrir SSA no programa"));
+
+            QVERIFY(QMetaObject::invokeMethod(openInBrowser, "triggered"));
+            QTRY_COMPARE_WITH_TIMEOUT(commands->commands().size(), commandCount + 1, 1000);
+            QCOMPARE(commands->commands().back().kind, ssa::ports::ExternalCommandKind::OpenSsa);
+            QCOMPARE(
+                QString::fromStdString(commands->commands().back().parameters.at("ssa_number")),
+                ssaNumber);
+            QCOMPARE(samArea->property("openCount").toInt(), 1);
+
+            QVERIFY(QMetaObject::invokeMethod(openInProgram, "triggered"));
+            QTRY_COMPARE_WITH_TIMEOUT(samArea->property("openCount").toInt(), 2, 1000);
+            QCOMPARE(samArea->property("lastOpened").toString(), ssaPage);
+            QCOMPARE(commands->commands().size(), commandCount + 1);
+
+            samAreaLoader->setProperty("sourceComponent", QVariant{});
             window->hide();
         }
 

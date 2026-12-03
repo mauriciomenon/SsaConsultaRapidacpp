@@ -7,10 +7,12 @@ Tela principal
 - Barra de busca geral no topo, tabela de SSAs no centro, detalhes da SSA selecionada ao lado e
   filtros na parte de baixo.
 - Duplo clique numa SSA abre a janela de detalhes, com o diagrama das SSAs derivadas.
-- Clique no numero da SSA abre a SSA no SAM; clique em "derivada de" vai para a SSA de origem;
-  clique na quantidade de derivadas abre a janela de detalhes.
+- Clique no numero da SSA copia o numero; duplo clique no numero abre a SSA no SAM, numa aba do
+  programa (no navegador, nas versoes sem as abas do SAM). Clique em "derivada de" abre a SSA de
+  origem do mesmo modo; clique na quantidade de derivadas abre a janela de detalhes.
 - Parar o mouse sobre a situacao mostra a descricao do codigo (ver Situacoes).
-- Botao direito numa celula da tabela: Filtrar igual a / Filtrar diferente de esse valor.
+- Botao direito numa celula da tabela: Filtrar igual a / Filtrar diferente de esse valor, e
+  Abrir SSA no programa ou Abrir SSA no navegador externo.
 
 Menus
 - Arquivo: abrir a pesquisa atual em nova aba, recarregar os dados, configurar a pasta de dados,
