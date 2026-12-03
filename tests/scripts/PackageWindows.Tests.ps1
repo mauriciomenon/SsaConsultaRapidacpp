@@ -847,6 +847,29 @@ Describe "Windows portable wrapper" {
         }
     }
 
+    # A published copy whose program file is gone (antivirus quarantine) must be extracted again:
+    # the partial copy could not replace the folder, and every later start failed with exit 2.
+    It "extracts again a copy whose program file is gone" -Skip:(-not $makensisPath) -ForEach @(@{ Makensis = $makensisPath }) {
+        $root = (Get-PSDrive -Name TestDrive).Root
+        $artifact = Join-Path $root "app-exe"
+        $cache = Join-Path $root "cache-exe"
+        New-Item -ItemType Directory -Force -Path $artifact, $cache | Out-Null
+        Copy-Item -LiteralPath (Join-Path (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path "resources/app_icon.ico") -Destination (Join-Path $artifact "app_icon.ico")
+        Copy-Item -LiteralPath $env:ComSpec -Destination (Join-Path $artifact "ssa_consulta_rapida.exe")
+        Set-Content -LiteralPath (Join-Path $artifact "extra.txt") -Value "extracted" -Encoding ASCII
+        $portable = Join-Path $root "portable-exe.exe"
+        $nsi = Join-Path $root "portable-exe.nsi"
+        Set-Content -LiteralPath $nsi -Encoding UTF8 -Value (Get-PortableNsisScript -ArtifactDir $artifact -OutFile $portable -CacheRoot $cache -ContentId "build-exe")
+        & $Makensis $nsi | Out-Null
+        $LASTEXITCODE | Should -Be 0
+        (Start-Process -FilePath $portable -ArgumentList "/c exit 7" -Wait -PassThru -WindowStyle Hidden).ExitCode | Should -Be 7
+
+        Remove-Item -LiteralPath (Join-Path $cache "build-exe/ssa_consulta_rapida.exe")
+        (Start-Process -FilePath $portable -ArgumentList "/c exit 7" -Wait -PassThru -WindowStyle Hidden).ExitCode | Should -Be 7
+        (Test-Path -LiteralPath (Join-Path $cache "build-exe/ssa_consulta_rapida.exe")) | Should -BeTrue
+        (Test-Path -LiteralPath (Join-Path $cache "build-exe/extra.txt")) | Should -BeTrue
+    }
+
     # External audit 2026-11-30: a silent File only sets the error flag, and the portable published
     # the half-written copy as the cache of the build (measured: exit 0, empty build-new kept).
     It "never publishes a copy it could not extract" -Skip:(-not $makensisPath) -ForEach @(@{ Makensis = $makensisPath }) {
