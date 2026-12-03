@@ -20,20 +20,24 @@
      baixou 4 `TIMEOUT 540` para `120` e `ssa_qml_frozen_search_tests` para `180`.
   4. Validacao completa em Qt 6.12.1 (WebEngine ON): build `dev` `684/684` (inteiro presente em
      `build\w\amd64\msvc\msvc22\dev`), `all_qmllint` 0 avisos, `clang-format` 0 erros,
-     `qmlformat` 0 diffs, suite `ctest` 520/521 no A/B + `ssa_qml_help_about_tests` verde apos
-     restaurar A1 (todos os 521 testes verdes, 4 pulados de ambiente), `gitleaks` 0 vazamentos.
-  5. `CHANGELOG.md` limpo (linguagem de usuario, sem nomes internos e sem secao `Testes`).
+     `qmlformat` 0 diffs, suite `ctest` Debug 521/521 e suite Windows Release 521/521 em 134.83s
+     (4 pulados de ambiente), `gitleaks` 0 vazamentos.
+  5. Pacote Windows Release e portatil do `22facd2` gerados por `scripts/package-windows.ps1`
+     (sem `-SkipTests`), validados em copia isolada do banco real (`quick_check: ok`, 1a abertura
+     20.0s, 2a abertura 5.0s com `--smoke-exit-ms 3000`, 0 processos sobrando, captura
+     `.clawness/work/smoke-22facd2-real-db.png`, copia temporaria apagada) e copiados para
+     `Downloads\Temp\binarios_recentes\ssa_consulta_rapida_cpp-0.9.106-22facd22f972-windows-amd64-msvc.exe`
+     (116.43 MB, SHA-256 `58dc79a1...28456142949` conferido com `SHA256SUMS`).
+  6. `CHANGELOG.md` limpo (linguagem de usuario, sem nomes internos e sem secao `Testes`).
 - Proxima sessao (para Opus ou Gemini):
-  1. Validar o portatil do trabalho (`Downloads\Temp\binarios_recentes\ssa_consulta_rapida_cpp-0.9.106-3d226ebfe46a-windows-amd64-msvc.exe`
-     foi gerado com Qt 6.12.1 e `-SkipTests` sem abrir no banco copia; considerar regerar a
-     partir do HEAD atual com P144 incluido e abrir em copia isolada com `--project-root`, `--db`
-     e `--config-dir`).
-  2. Captura de tela do layout A1 (regra de evidencia visual).
-  3. Atualizar clone Linux WSL ext4 (`b592089` -> HEAD) e rodar suite Linux + run manual do CI na
+  1. Captura visual especifica com a coluna do SAM aberta e Detalhes oculto (A1; a captura
+     `.clawness/work/smoke-22facd2-real-db.png` ja valida a janela principal no banco real).
+  2. Atualizar clone Linux WSL ext4 (`b592089` -> HEAD) e rodar suite Linux + run manual do CI na
      `dev` (compilacao macOS A3).
-  4. Decisoes do dono abertas: texto 3x da `v0.9.106` no GitHub, `CRCCheck` (P1), layout 3a aba
-     SAM vs coluna direita, P89(b), P141(b), `MenuBarItem.qml:33` perfil nativo, merge `dev` ->
-     `master` e proximo release.
+  3. Decisoes do dono abertas: texto 3x da `v0.9.106` no GitHub vs release corretivo, `CRCCheck`
+     (P1), layout 3a aba SAM vs coluna direita, P89(b), P141(b), `MenuBarItem.qml:33` perfil
+     nativo, itens de alto custo da secao 8.4 (13x SQLite no dashboard, 14 Canvas, N+1 writer),
+     merge `dev` -> `master` e proximo release.
 
 ## ESTADO 2026-12-02 15h50 (acrescentado; Etapa 2 em `af6e846`, fechamento limpo por cota Google)
 - Publicado na `dev` (GitLab `origin` e GitHub `github` conferidos via `git ls-remote`):
