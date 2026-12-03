@@ -6,6 +6,36 @@
   busca automatizada de relatorios) e incluir a verificacao de qualidade grafica e de fontes.
   Branch `interface-relatorios` criado da `dev` em `ccfdb59`. O plano fica fora do Git
   (`.clawness/work/sessao-2026-12-03/plano-ui-relatorios-v2.md`, secoes 0 a 9).
+- Atualizacao 17h10, resposta do dono ao MOCKUP 1 ("bem feito, especialmente no tema claro") e
+  tres correcoes pedidas, aplicadas: `icons/backspace.svg` mais longo (13 por 8 no lugar de 11,5
+  por 9); o botao pequeno era pouco legivel, entao o desenho passa a ter um tamanho so (16 px) e
+  o pequeno so tem a caixa menor (20 px): saiu a medida `iconSizeSmall` do `Theme.qml` (ficam
+  cinco medidas novas, nao seis) e a propriedade `drawing` do `IconButton.qml`;
+  `tst_IconButton.qml` confere o desenho do pequeno contra `iconSize`; na galeria, a bola do tema
+  vira um quadrado de 14 px dentro da caixa do botao de icone, e a secao 4 ganhou a linha "Hoje".
+  O dono aprovou as abas de pesquisa, a barra e os chips como estavam no mockup.
+- Atualizacao 17h10, analise customizada (P141 b; o dono cobrou e mandou incluir nesta etapa):
+  `app/desktop/qml/analytics/AnalyticsCustomAnalysis.qml` reorganizado em tres areas com titulo
+  (componente interno `AreaBox`, mesmo desenho das caixas de Divisoes, Setores e Pessoas):
+  Periodo (linha 1 "Ano inicial", "Ano final", "Ano ate agora", "Ultimos 12 meses"; linha 2 o
+  periodo mensal; linha 3 "Semana inicial" e "Semana final"; os tres rotulos da esquerda com a
+  mesma largura, para os campos comecarem no mesmo x), Metricas (grade de sempre mais a janela de
+  alerta e "Atualizar opcoes") e Relatorios rapidos (os cinco botoes). Contradicao removida: ano
+  ou semana digitados a mao chamam `onRangeTyped()`, que zera o mes (`periodMonth` 0, `periodScope`
+  0) e faz o ano do periodo mensal seguir o "Ano final"; o campo do mes mostra "-". Antes o campo
+  continuava mostrando o mes antigo e a nota "Mes ISO de referencia" continuava na tela.
+  Nenhum `objectName` antigo mudou; `analyticsCustomActionControls` continua ancestral dos botoes
+  rapidos (o teste antigo mede o botao dentro dele). Teste novo em slot novo:
+  `custom_form_areas_follow_the_owner_order_and_a_typed_range_shows_no_month`
+  (`tests/smoke/ActivityAnalyticsWindowQmlTest.cpp`), em 1180 e 760 px de largura; nenhum slot
+  antigo mudou. Antes de compilar, os 22 slots antigos passaram contra a tela nova (o teste le o
+  QML da pasta de fontes); depois de compilar so esse programa de teste, 23 de 23. Falta de
+  P141 (b): relatorios rapidos com a divisao e o setor escolhidos e padrao SMIN.DT / IEE3, e a
+  decisao de separar ou nao anuais, mensais e semanais (ver a linha do P141 no backlog).
+- Atualizacao 17h05, CI do push na `master` (`604d8ab`, run `47184864409`): `windows`, `linux`,
+  `linux-sam-tabs` e `macos-sam-tabs` verdes (primeira vez que um job de macOS roda desde o
+  P145); o job `macos` foi cancelado de novo pelo GitHub por falta de maquina, sem rodar nenhum
+  passo. Pedido de nova rodada so desse job feito as 17h06 (`gh run rerun --failed`).
 - Atualizacao 16h26: PR 13 mesclado na `master` por ordem do dono ("Merge agora", depois de
   avisado de que os dois jobs de macOS do CI nao rodaram: o GitHub cancelou por falta de
   maquina, "The job was not acquired by Runner of type hosted even after multiple attempts").
