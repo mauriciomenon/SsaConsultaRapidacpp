@@ -13,7 +13,6 @@ ToolButton {
     property bool danger: false
     property string density: "normal"
     readonly property int box: small ? Theme.iconBoxSmall : Theme.densityValue(density, Theme.iconBox - 4, Theme.iconBox, Theme.iconBox + 4)
-    readonly property int drawing: small ? Theme.iconSizeSmall : Theme.iconSize
     readonly property color fill: down ? (danger ? Theme.dangerSoft : Theme.accentSoft) : hovered ? Theme.rowAlt : "transparent"
     readonly property color preferredForeground: danger && (hovered || down) ? Theme.dangerStrong : Theme.text
     readonly property color foreground: !enabled ? Theme.mutedText : hovered || down ? Theme.readableText(fill, preferredForeground) : preferredForeground
@@ -23,8 +22,8 @@ ToolButton {
     padding: 0
     opacity: enabled ? 1.0 : 0.5
     icon.source: symbol.length > 0 ? Qt.resolvedUrl("../icons/" + symbol + ".svg") : ""
-    icon.width: drawing
-    icon.height: drawing
+    icon.width: Theme.iconSize
+    icon.height: Theme.iconSize
     icon.color: foreground
     palette.buttonText: foreground
     font.family: Theme.fontFamily

@@ -18,7 +18,7 @@ Window {
     readonly property list<string> chipTexts: ["Setor: IEE3", "Situacao: APL, AAL", "Semana: 202648 a 202649"]
 
     width: 980
-    height: 560
+    height: 600
     visible: true
     color: Theme.window
     title: "Controles"
@@ -378,7 +378,21 @@ Window {
             RowLayout {
                 spacing: Theme.gap
                 RowTag {
-                    text: "Proposta"
+                    text: "Hoje"
+                }
+                ActionButton {
+                    text: "+"
+                    implicitWidth: 32
+                    implicitHeight: 28
+                    padding: 8
+                    font.pixelSize: Theme.fontSizeLabel
+                }
+                ActionButton {
+                    text: "Preferencias"
+                    padding: 8
+                    font.pixelSize: Theme.fontSizeLabel
+                    implicitWidth: implicitContentWidth + leftPadding + rightPadding
+                    implicitHeight: 28
                 }
                 Rectangle {
                     Layout.preferredWidth: 28
@@ -386,6 +400,31 @@ Window {
                     radius: 14
                     color: Theme.accent
                     border.color: Theme.border
+                }
+            }
+            RowLayout {
+                spacing: Theme.gap
+                RowTag {
+                    text: "Proposta"
+                }
+                ActionButton {
+                    text: "Preferencias"
+                    secondary: true
+                    padding: 8
+                    implicitWidth: implicitContentWidth + leftPadding + rightPadding
+                    implicitHeight: 28
+                }
+                // The theme button: the icon button box with a color sample in place of a drawing.
+                IconButton {
+                    hint: "Tema"
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 14
+                        height: 14
+                        radius: 3
+                        color: Theme.accent
+                        border.color: Theme.border
+                    }
                 }
                 ActionButton {
                     text: "+ Aba"
