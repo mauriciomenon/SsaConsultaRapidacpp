@@ -18,7 +18,7 @@ Window {
     readonly property list<string> chipTexts: ["Setor: IEE3", "Situacao: APL, AAL", "Semana: 202648 a 202649"]
 
     width: 980
-    height: 600
+    height: 622
     visible: true
     color: Theme.window
     title: "Controles"
@@ -328,7 +328,9 @@ Window {
                     }
                     Rectangle {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 34
+                        // Owner 2026-12-03: the page of the chosen tab read too small here. On the
+                        // real screen it is the table, in the text size of the table.
+                        Layout.preferredHeight: 56
                         color: Theme.window
                         border.color: Theme.border
                         Label {
@@ -336,8 +338,8 @@ Window {
                             anchors.left: parent.left
                             anchors.leftMargin: Theme.cardPadding
                             text: "conteudo da aba escolhida"
-                            color: Theme.mutedText
-                            font.pixelSize: Theme.fontSizeMicro
+                            color: Theme.text
+                            font.pixelSize: Theme.fontSizeLabel
                         }
                     }
                 }

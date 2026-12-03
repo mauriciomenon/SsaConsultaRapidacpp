@@ -410,21 +410,43 @@ ApplicationWindow {
         // filters, drawn to scale for him to choose from. The numbers under each drawing come
         // from its panes, so the panes are checked: inside the work area, none over another.
         void layout_gallery_draws_today_and_five_options_with_their_table_rows() {
+            // Whole 30 px rows under the 30 px header; today is the 392 px table of the capture.
+            drawLayoutStudy(QStringLiteral("LayoutLab.qml"), QStringLiteral("layout"),
+                            {{QStringLiteral("today"), 12},
+                             {QStringLiteral("a"), 14},
+                             {QStringLiteral("b"), 16},
+                             {QStringLiteral("c"), 15},
+                             {QStringLiteral("d"), 23},
+                             {QStringLiteral("e"), 14}});
+        }
+
+        // Owner 2026-12-03, after the first page: splits that mix the details column with the
+        // filter drawer, with the SAM browser of the program open, and splits that join details,
+        // filters and indicators in one pane. Today's window with the SAM open is the reference.
+        void layout_gallery_draws_the_mixed_splits_with_the_sam_browser() {
+            drawLayoutStudy(QStringLiteral("LayoutMixLab.qml"), QStringLiteral("layout-mix"),
+                            {{QStringLiteral("today"), 12},
+                             {QStringLiteral("f"), 20},
+                             {QStringLiteral("g"), 20},
+                             {QStringLiteral("h"), 20},
+                             {QStringLiteral("i"), 23},
+                             {QStringLiteral("j"), 14}});
+        }
+
+      private:
+        // Draws a page of the layout study and checks what its numbers stand on: the table rows
+        // of each drawing, and its panes inside the work area with none over another.
+        static void drawLayoutStudy(const QString& file, const QString& folder,
+                                    const QList<std::pair<QString, int>>& expectedRows) {
             QTest::failOnWarning(QRegularExpression(QStringLiteral("Cannot open|Binding loop")));
             QQmlEngine engine;
             std::unique_ptr<QObject> page;
-            drawGalleryPage(engine, QStringLiteral("LayoutLab.qml"), QStringLiteral("layout"),
-                            page);
+            drawGalleryPage(engine, file, folder, page);
             if (QTest::currentTestFailed()) {
                 return;
             }
             auto* window = qobject_cast<QQuickWindow*>(page.get());
 
-            // Whole 30 px rows under the 30 px header; today is the 392 px table of the capture.
-            const QList<std::pair<QString, int>> expectedRows{
-                {QStringLiteral("today"), 12}, {QStringLiteral("a"), 14},
-                {QStringLiteral("b"), 16},     {QStringLiteral("c"), 15},
-                {QStringLiteral("d"), 23},     {QStringLiteral("e"), 14}};
             for (const auto& [key, rows] : expectedRows) {
                 const auto* scheme =
                     findVisualChild(*window->contentItem(), QStringLiteral("layoutScheme_") + key);
@@ -464,7 +486,6 @@ ApplicationWindow {
             window->hide();
         }
 
-      private:
         // Loads a gallery page of tests/smoke, draws it in both themes and saves one image per
         // theme under theme-gallery/<folder>. The caller returns when QTest::currentTestFailed().
         static void drawGalleryPage(QQmlEngine& engine, const QString& file, const QString& folder,
