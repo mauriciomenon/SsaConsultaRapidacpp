@@ -5,6 +5,7 @@
 #include <QFont>
 #include <QGuiApplication>
 #include <QImage>
+#include <QList>
 #include <QObject>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -73,6 +74,13 @@ namespace {
                                     "SsaConsultaRapida", 1, 0, "AppSpinBox") >= 0);
             QVERIFY(qmlRegisterType(QUrl::fromLocalFile(components.filePath("AppCheckBox.qml")),
                                     "SsaConsultaRapida", 1, 0, "AppCheckBox") >= 0);
+            // The gallery pages also draw these.
+            for (const char* name :
+                 {"IconButton", "FilterTabButton", "FrozenSearchTabBar", "SummaryTag"}) {
+                const QString file = QString::fromLatin1(name) + QStringLiteral(".qml");
+                QVERIFY(qmlRegisterType(QUrl::fromLocalFile(components.filePath(file)),
+                                        "SsaConsultaRapida", 1, 0, name) >= 0);
+            }
         }
 
         void shared_controls_use_pixel_sizes_and_fit_content() {
@@ -332,52 +340,16 @@ ApplicationWindow {
         // under today's buttons, and this renders the page per theme for the owner to compare.
         void controls_gallery_draws_every_icon_button_in_the_theme_box() {
             QTest::failOnWarning(QRegularExpression(QStringLiteral("Cannot open|Binding loop")));
-            const QDir root = repositoryRoot();
-            const QDir components(root.filePath(QStringLiteral("app/desktop/qml/components")));
-            for (const char* name :
-                 {"IconButton", "FilterTabButton", "FrozenSearchTabBar", "SummaryTag"}) {
-                const QString file = QString::fromLatin1(name) + QStringLiteral(".qml");
-                QVERIFY(qmlRegisterType(QUrl::fromLocalFile(components.filePath(file)),
-                                        "SsaConsultaRapida", 1, 0, name) >= 0);
-            }
             QQmlEngine engine;
-            const auto* theme = engine.singletonInstance<QObject*>("SsaConsultaRapida", "Theme");
-            QVERIFY(theme != nullptr);
-            // The application sets its family in main() and Windows gives it 9 pt; without both
-            // the page of today's controls would be drawn in another family and size.
-            QFont applicationFont(theme->property("fontFamily").toString());
-            applicationFont.setPointSize(9);
-            QGuiApplication::setFont(applicationFont);
-            QQmlComponent component(&engine, QUrl::fromLocalFile(root.filePath(
-                                                 QStringLiteral("tests/smoke/ControlsLab.qml"))));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
-            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-
-            std::unique_ptr<QObject> object(component.create());
-            QVERIFY2(object != nullptr, qPrintable(component.errorString()));
-            auto* window = qobject_cast<QQuickWindow*>(object.get());
-            QVERIFY(window != nullptr);
-            auto* content = window->findChild<QQuickItem*>(QStringLiteral("galleryContent"));
-            QVERIFY(content != nullptr);
-
-            const QString output = QDir(QCoreApplication::applicationDirPath())
-                                       .filePath(QStringLiteral("theme-gallery/controls"));
-            QVERIFY(QDir().mkpath(output));
-            window->show();
-            for (const QString& name : {QStringLiteral("paper"), QStringLiteral("ssa-dark")}) {
-                QSignalSpy frameSpy(window, &QQuickWindow::frameSwapped);
-                QVERIFY(window->setProperty("selectedTheme", name));
-                window->requestUpdate();
-                QTRY_COMPARE_WITH_TIMEOUT(window->property("renderedTheme").toString(), name, 1000);
-                // ActionButton animates its color for 90 ms: the image is of the settled page.
-                QTest::qWait(250);
-                QTRY_VERIFY_WITH_TIMEOUT(frameSpy.count() > 0, 1000);
-                // The page is one column: taller than the window means a cut section.
-                QVERIFY(content->childItems().constFirst()->implicitHeight() <= content->height());
-                const QImage image = window->grabWindow();
-                QVERIFY(!image.isNull());
-                QVERIFY(image.save(QDir(output).filePath(name + QStringLiteral(".png"))));
+            std::unique_ptr<QObject> page;
+            drawGalleryPage(engine, QStringLiteral("ControlsLab.qml"), QStringLiteral("controls"),
+                            page);
+            if (QTest::currentTestFailed()) {
+                return;
             }
+            auto* window = qobject_cast<QQuickWindow*>(page.get());
+            auto* content = window->findChild<QQuickItem*>(QStringLiteral("galleryContent"));
+            const auto* theme = engine.singletonInstance<QObject*>("SsaConsultaRapida", "Theme");
 
             int boxes = 0;
             for (const char* prefix : {"labIcon_", "labSmallIcon_"}) {
@@ -395,6 +367,83 @@ ApplicationWindow {
             }
             QCOMPARE(boxes, 17);
             window->hide();
+        }
+
+        // Owner 2026-12-03: the detail tabs, the SAM browser bar and the two filter panels as they
+        // are today and as proposed, for him to compare before any of those screens changes.
+        void areas_gallery_draws_every_proposed_icon_button_in_the_theme_box() {
+            // "Cannot open" is a drawing the page names and the icons folder does not have.
+            QTest::failOnWarning(QRegularExpression(QStringLiteral("Cannot open|Binding loop")));
+            QQmlEngine engine;
+            std::unique_ptr<QObject> page;
+            drawGalleryPage(engine, QStringLiteral("AreasLab.qml"), QStringLiteral("areas"), page);
+            if (QTest::currentTestFailed()) {
+                return;
+            }
+            auto* window = qobject_cast<QQuickWindow*>(page.get());
+            const auto* theme = engine.singletonInstance<QObject*>("SsaConsultaRapida", "Theme");
+
+            int boxes = 0;
+            QList<QQuickItem*> pending{window->contentItem()};
+            while (!pending.isEmpty()) {
+                const auto* item = pending.takeLast();
+                pending.append(item->childItems());
+                if (!item->property("symbol").isValid() || !item->property("small").isValid()) {
+                    continue; // not an icon button
+                }
+                const char* token = item->property("small").toBool() ? "iconBoxSmall" : "iconBox";
+                QCOMPARE(item->width(), theme->property(token).toReal());
+                QCOMPARE(item->height(), theme->property(token).toReal());
+                ++boxes;
+            }
+            // 7 in the browser bar, 2 in each of the 4 column filters and of the 6 advanced
+            // filters.
+            QCOMPARE(boxes, 27);
+            window->hide();
+        }
+
+      private:
+        // Loads a gallery page of tests/smoke, draws it in both themes and saves one image per
+        // theme under theme-gallery/<folder>. The caller returns when QTest::currentTestFailed().
+        static void drawGalleryPage(QQmlEngine& engine, const QString& file, const QString& folder,
+                                    std::unique_ptr<QObject>& page) {
+            const auto* theme = engine.singletonInstance<QObject*>("SsaConsultaRapida", "Theme");
+            QVERIFY(theme != nullptr);
+            // The application sets its family in main() and Windows gives it 9 pt; without both
+            // the page of today's controls would be drawn in another family and size.
+            QFont applicationFont(theme->property("fontFamily").toString());
+            applicationFont.setPointSize(9);
+            QGuiApplication::setFont(applicationFont);
+            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
+                                                 QStringLiteral("tests/smoke/") + file)));
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+
+            page.reset(component.create());
+            QVERIFY2(page != nullptr, qPrintable(component.errorString()));
+            auto* window = qobject_cast<QQuickWindow*>(page.get());
+            QVERIFY(window != nullptr);
+            const auto* content = window->findChild<QQuickItem*>(QStringLiteral("galleryContent"));
+            QVERIFY(content != nullptr);
+
+            const QString output = QDir(QCoreApplication::applicationDirPath())
+                                       .filePath(QStringLiteral("theme-gallery/") + folder);
+            QVERIFY(QDir().mkpath(output));
+            window->show();
+            for (const QString& name : {QStringLiteral("paper"), QStringLiteral("ssa-dark")}) {
+                QSignalSpy frameSpy(window, &QQuickWindow::frameSwapped);
+                QVERIFY(window->setProperty("selectedTheme", name));
+                window->requestUpdate();
+                QTRY_COMPARE_WITH_TIMEOUT(window->property("renderedTheme").toString(), name, 1000);
+                // ActionButton animates its color for 90 ms: the image is of the settled page.
+                QTest::qWait(250);
+                QTRY_VERIFY_WITH_TIMEOUT(frameSpy.count() > 0, 1000);
+                // The page is one column: taller than the window means a cut section.
+                QVERIFY(content->childItems().constFirst()->implicitHeight() <= content->height());
+                const QImage image = window->grabWindow();
+                QVERIFY(!image.isNull());
+                QVERIFY(image.save(QDir(output).filePath(name + QStringLiteral(".png"))));
+            }
         }
     };
 
