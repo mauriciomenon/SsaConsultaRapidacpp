@@ -951,6 +951,7 @@ QtObject {
     readonly property int radiusSoft: 6
     readonly property int gap: 8
     readonly property int cardGap: 10
+    readonly property int cardPadding: 12 // between the border of a card and what it holds
     readonly property int controlHeight: 30
     readonly property int detailsLabelWidth: 190
 
