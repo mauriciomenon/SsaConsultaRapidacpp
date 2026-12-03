@@ -34,6 +34,32 @@
 - A FileDialog for selecting another SQLite database and a SAM refresh settings
   dialog backed by view-model commands.
 
+### Table gestures, checkable menu entries and Preferences window (owner 2026-12-02, 0.9.107)
+
+Added on 2026-12-03; the lines above stay as they were written.
+
+- SSA number cell of the table: a left click copies the number and opens nothing (until 0.9.106
+  it opened the SSA in the system browser). A double click on the number opens the SSA in a SAM
+  tab inside the program; a double click on any other cell still opens the details window.
+- Right click on any cell of a row: "Abrir SSA no programa" (SAM tab) and "Abrir SSA no
+  navegador externo" (system browser). In builds without the SAM tabs (no Qt WebEngine: macOS,
+  MinGW) the menu keeps the single entry "Abrir SAM", the double click opens the system browser
+  and nothing else changes.
+- Opening inside the program is the default wherever the table opens an SSA, the "derivada de"
+  link included. The SAM menu and the toolbar are unchanged.
+- Checkable menu entries ("Mostrar detalhes" in Exibir, "Atualizacao automatica" in SAM) start
+  their label where the plain entries start and draw the check box at the right edge of the row,
+  in the colors of the menu.
+- Preferences window: six tabs, each as wide as its own title; the window is centered once and
+  then stays where the user puts it (resizing does not move it); it does not ask for a minimize
+  button, because it is modal (Windows draws the button disabled beside maximize); the label and control columns start at the left of each card; every tab
+  sits in a card with `Theme.cardPadding`; Tema and Densidade are as wide as their longest choice
+  and Densidade lists "Compacta", "Normal" and "Confortavel" (stored values unchanged); the
+  column width box shows the four digits of the widest width.
+- Views inside hidden containers hold no rows (P144): the "Erros e avisos" list of the import
+  window while the log covers it, the relations diagram while collapsed and the saved filter
+  menus while closed. The table is told that its headers changed only when they did.
+
 ## Cancellation And Shutdown
 
 - Cancelable view models expose `running`, `canceling`, `canCancel`, and an
