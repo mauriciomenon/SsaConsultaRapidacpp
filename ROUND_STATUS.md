@@ -6,6 +6,45 @@
   busca automatizada de relatorios) e incluir a verificacao de qualidade grafica e de fontes.
   Branch `interface-relatorios` criado da `dev` em `ccfdb59`. O plano fica fora do Git
   (`.clawness/work/sessao-2026-12-03/plano-ui-relatorios-v2.md`, secoes 0 a 9).
+- Atualizacao 19h35, validacao e commits locais dos lotes das 17h10: a primeira suite completa
+  atravessou a espera do laptop (tampa fechada, maquina congelada das 17:14:02 as 18:58) e foi
+  descartada; a segunda rodou das 19:00:37 as 19:10:11 com 522 de 522 (572,99 s), `all_qmllint`
+  exit 0 e nenhuma entrada em espera no intervalo. Commits locais, sem push: `499e56b`
+  (correcoes do MOCKUP 1), `d3b6a05` (analise customizada em tres areas), `25b298c` (docs). O CI
+  da `master` (`604d8ab`) ficou todo verde depois da nova rodada do job `macos` (20,7 min).
+- Atualizacao 19h35, mockup das outras areas (o dono perguntou se o mesmo tratamento do MOCKUP 1
+  tinha sido avaliado para detalhes, navegador do SAM e filtros: nao tinha): pagina nova
+  `tests/smoke/AreasLab.qml`, desenhada pelo slot novo
+  `areas_gallery_draws_every_proposed_icon_button_in_the_theme_box` de
+  `tests/smoke/ThemeGallerySmokeTest.cpp` nos temas paper e ssa-dark, com "Hoje" e "Proposta"
+  de: abas de detalhes (Campos, Linha do tempo, Transicoes), barra do navegador do SAM, filtros
+  por coluna e filtros avancados com uma faixa de indicadores por familia de relatorio. Os
+  numeros dos indicadores sao EXEMPLO: o que conta como atrasada em cada etapa e definicao do
+  dono. As linhas "Hoje" foram redesenhadas com os componentes e as medidas lidas no codigo
+  (`FilterTabButton`, `SamPage.qml:107-188`, `ColumnFilterRow.qml:20-72`,
+  `AdvancedTextFilterCard.qml:58-164`), nao sao captura da tela real. Seis desenhos novos em
+  `app/desktop/qml/icons/` (`arrow-left`, `arrow-right`, `reload`, `minus`, `download`,
+  `external`), ainda fora do `CMakeLists.txt` porque nenhuma tela do programa os usa. Mudanca em
+  teste existente, sem afrouxar nada: o slot `controls_gallery_draws_every_icon_button_in_the_theme_box`
+  passou a chamar o auxiliar privado `drawGalleryPage` (carregar a pagina, desenhar nos dois
+  temas, conferir que cabe, salvar a imagem: as mesmas verificacoes, agora usadas pelas duas
+  paginas) e o registro de `IconButton`, `FilterTabButton`, `FrozenSearchTabBar` e `SummaryTag`
+  foi para `initTestCase`. `tests/smoke/ControlsLab.qml` usa `tests/smoke/LabTabFace.qml` no
+  lugar da copia interna. Prova de ida e volta: com um desenho inexistente na pagina o slot novo
+  falha pelo aviso do Qt.
+- Atualizacao 19h35, relatorios rapidos da analise customizada (resto do P141 b): mantem a
+  divisao e o setor escolhidos e, sem nada escolhido, comecam em SMIN / IEE3 quando os dois
+  estao nas listas; sem eles, todos os setores, como antes (o teste antigo
+  `executed_by_person_preset_fills_current_dimension_values_without_running` continua igual e
+  verde). O padrao mora no dominio (`src/domain/ActivityAnalyticsTypes.h`) e chega a tela pelo
+  view model; a tela so compara com as listas. Efeito colateral medido no teste: com o padrao
+  o relatorio faz um pedido de listas a mais (o das pessoas do setor padrao). Testes novos
+  `quick_report_starts_on_the_default_scope_and_keeps_a_chosen_one` (janela) e
+  `quickReportDefaultScopeIsTheOwnerDivisionAndSector` (view model real); o
+  `FakeAnalyticsViewModel` ganhou as duas propriedades. Provas de ida e volta: padrao desligado
+  falha com "selectedDivisions size 0, esperado SMIN"; relatorio limpando a divisao falha com
+  "size 0, esperado SMME". Suite completa dos dois lotes: 19:23:47 a 19:31:14, 522 de 522
+  (446,44 s), `all_qmllint` exit 0, nenhuma entrada em espera.
 - Atualizacao 17h10, resposta do dono ao MOCKUP 1 ("bem feito, especialmente no tema claro") e
   tres correcoes pedidas, aplicadas: `icons/backspace.svg` mais longo (13 por 8 no lugar de 11,5
   por 9); o botao pequeno era pouco legivel, entao o desenho passa a ter um tamanho so (16 px) e
