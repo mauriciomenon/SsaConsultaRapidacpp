@@ -112,7 +112,10 @@ TEST_CASE("P132 SAM saved files history keeps every line when two writers append
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
     const auto file = ssa::qt::toFileSystemPath(directory.filePath("sam_saved_files.jsonl"));
-    constexpr int kPerWriter = 300;
+    // One writer finishes its whole batch before the other gets in (QLockFile retries at 100 ms,
+    // 200 ms, 400 ms...), so a batch must stay far below the 3 s lock wait: 300 took longer on a
+    // slow CI runner and one append timed out (PR 13). Without the lock 50 still lose lines.
+    constexpr int kPerWriter = 50;
     std::atomic_int failures{0};
     const auto write = [&file, &failures](const std::string& kind) {
         ssa::infra::preferences::JsonLinesSamSavedFilesStore store{file};
