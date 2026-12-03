@@ -1,5 +1,41 @@
 # Status Da Rodada
 
+## Revisao da rodada do P144 - 2026-12-02 22h-23h (branch `dev`, leitura + docs)
+
+- Confere (verificado de novo, sem build): `fe379de` nos dois remotes (`git ls-remote origin` e
+  `github`), autoria noreply sem trailer de ferramenta nos 4 commits `feb9b7f..fe379de`,
+  `gitleaks` 0 no intervalo, portatil `22facd22f972` em
+  `%USERPROFILE%\Downloads\Temp\binarios_recentes\` com SHA-256 igual ao `SHA256SUMS`,
+  `22facd2..fe379de` so com docs, backup de `CMakeLists.txt` identico ao blob anterior
+  (`f6e9ae9`), unico `TIMEOUT 540` restante em `CMakeLists.txt:1458`, `clang-format` e
+  `qmlformat` limpos, nenhum caminho de usuario no executavel do pacote.
+- Folga dos timeouts novos contra o ultimo CI verde (`4d43473`, run 46558506049):
+  `ssa_qml_frozen_search_tests` 41.97 s no Windows contra 180; `ssa_qml_screenshot_boundary_tests`,
+  `ssa_qml_theme_gallery_tests` e `ssa_qml_details_legacy_tests` ate 4.31 s contra 120;
+  `ssa_qml_sam_tabs_tests` 7.38 s (macOS) e 8.53 s (Linux) contra 120.
+- Corrigido nesta revisao (so docs): a linha P144 do `RECOVERY_BACKLOG.md` dizia "Texto anterior,
+  mantido" mas tinha perdido as referencias `arquivo:linha`; a linha P143 tinha perdido
+  `Pester 15/15`, `(16/16 filtrado)` e `(17/17)`. Os textos voltaram ao lado do texto novo.
+  "0-10 filtros salvos" era suposicao: o limite real e 200
+  (`src/ports/IUserPreferencesStore.h:19`) e nada foi medido.
+- Varredura de `Repeater` (leitura, sem medicao): `app/desktop/qml` tem 37 `Repeater` e 1
+  `Instantiator` fora dos `tst_*` (a rodada anterior falou em 31). Sem guarda em recipiente
+  oculto, com listas pequenas: `SavedFilterControls.qml:155,267,280`, `Main.qml:237`,
+  `DetailsRelationNavigator.qml:126`, `SsaTransitionsDiagram.qml:83` e
+  `WorkflowProgressDialog.qml:404,498`. A janela de Analises so e criada sob demanda
+  (`Main.qml:756-760`, `Loader` com `active: false`).
+- Sem prova no disco: a pasta `build\w\amd64\msvc\msvc22\rel` nao existe, porque
+  `scripts/package-windows.ps1:706-708` apaga o build Release ao terminar; com ela foi o log da
+  suite Release (521/521 em 134.83s so consta na saida da sessao que empacotou). O `LastTest.log`
+  do `dev` so tem a reexecucao de `ssa_qml_help_about_tests` (151 s, passou): "Debug 521/521" e a
+  soma de 520/521 (com o A1 revertido) mais essa reexecucao. O teste novo do P144 nao foi rodado
+  sem a guarda.
+- Risco anotado do P144: a guarda usa a visibilidade efetiva (`root.visible`); uma tabela aberta
+  pelo usuario e remontada quando o painel some e volta (troca de aba, janela fechada e
+  reaberta). Custo baixo, nao medido.
+- Ultimo CI na `dev` antes desta revisao: `f3eff7f` falhou so no job `macos`, por erro de download
+  (`curl: (56) The requested URL returned error: 618`), nao por codigo.
+
 ## Fechamento P144, limpeza work e validacao Qt 6.12.1 - 2026-12-02 noite (branch `dev`)
 
 - Limpeza de `.clawness/work/`: removidos 6 blocos temporarios antigos (`sheets`,
@@ -20,6 +56,8 @@
     `tests/smoke/ActivityAnalyticsQmlTest.cpp`.
   - `app/desktop/qml/components/SavedFilterControls.qml`: avaliado e mantido sem alteracao
     (lista pequena de 0-10 filtros salvos, sem gargalo medido, risco de quebrar testes de menu).
+    Correcao da revisao de 2026-12-02 22h: "0-10" era suposicao; o limite real e 200
+    (`src/ports/IUserPreferencesStore.h:19`) e nada foi medido.
   - `CMakeLists.txt` (backup em `.clawness/backups/raiz-cmakelists/CMakeLists.txt.2026-12-02T17-15-00-0300.bkp`):
     reduzidos de `TIMEOUT 540` para `120` (`ssa_qml_sam_tabs_tests`,
     `ssa_qml_screenshot_boundary_tests`, `ssa_qml_theme_gallery_tests`,

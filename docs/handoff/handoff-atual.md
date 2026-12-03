@@ -1,5 +1,20 @@
 # Handoff (atualizado 2026-12-02), branch `dev` (criada da master 54fd883 com autorizacao do dono)
 
+## ESTADO 2026-12-02 23h (acrescentado; revisao da rodada do P144, so docs)
+- Revisao so leitura dos commits `feb9b7f..fe379de`: codigo, remotes, portatil e SHA-256 conferem
+  (detalhe em `ROUND_STATUS.md`, secao "Revisao da rodada do P144").
+- Corrigido nos docs: linhas P143 e P144 do `RECOVERY_BACKLOG.md` recuperaram o texto cortado
+  (referencias `arquivo:linha` e contagens de teste); "0-10 filtros salvos" virou "limite real
+  200, sem medicao".
+- Atencao ao ler o estado de 21h39 abaixo:
+  - o build `rel` NAO esta no disco, ao contrario do texto de passagem das 21h43 e de
+    `.clawness/handoff.md:6`: `scripts/package-windows.ps1:706-708` apaga o build Release ao
+    terminar; so existe `build\w\amd64\msvc\msvc22\dev`;
+  - "suite `ctest` Debug 521/521" e a soma de 520/521 (com o A1 revertido) mais a reexecucao de
+    `ssa_qml_help_about_tests`; nao houve uma corrida unica de 521 no HEAD;
+  - a varredura de `Repeater` tem 37 mais 1 `Instantiator` (nao 31); os que seguem sem guarda
+    estao listados na linha P144 do `RECOVERY_BACKLOG.md`.
+
 ## ESTADO 2026-12-02 21h39 (acrescentado; P144 fechado, Release 521/521 e portatil `22facd22f972` entregues)
 - Publicado na `dev` (GitLab `origin` e GitHub `github` conferidos via `git ls-remote`):
   - Cadeia do dia: `3d226eb` (Bloco 1) -> `fd8e18f` (docs) -> `af6e846` (Etapa 2 testes) ->
@@ -16,7 +31,8 @@
   3. P144 entregue: `AnalyticsChartTable.qml` guarda os 3 `Repeater` e os 2 calculos de largura
      por `root.visible` + teste discriminante `hidden_chart_table_skips_row_delegates_until_shown`
      em `ActivityAnalyticsQmlTest.cpp`; `SavedFilterControls.qml` avaliado e mantido (0-10 itens,
-     sem gargalo medido); `CMakeLists.txt` (backup em `.clawness/backups/raiz-cmakelists/CMakeLists.txt.2026-12-02T17-15-00-0300.bkp`)
+     sem gargalo medido; correcao da revisao 22h: "0-10" era suposicao, o limite real e 200 em
+     `src/ports/IUserPreferencesStore.h:19`, sem medicao); `CMakeLists.txt` (backup em `.clawness/backups/raiz-cmakelists/CMakeLists.txt.2026-12-02T17-15-00-0300.bkp`)
      baixou 4 `TIMEOUT 540` para `120` e `ssa_qml_frozen_search_tests` para `180`.
   4. Validacao completa em Qt 6.12.1 (WebEngine ON): build `dev` `684/684` (inteiro presente em
      `build\w\amd64\msvc\msvc22\dev`), `all_qmllint` 0 avisos, `clang-format` 0 erros,
