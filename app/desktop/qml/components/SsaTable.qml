@@ -583,7 +583,10 @@ Rectangle {
                         }
                     }
                     // The first click of a double click on the number has already copied it.
-                    onDoubleClicked: {
+                    // Only the left button opens: a second right press belongs to the cell menu.
+                    onDoubleClicked: function (mouse) {
+                        if (mouse.button !== Qt.LeftButton)
+                            return;
                         if (cellDelegate.isDerivationLink || cellDelegate.opensDerivationGraph)
                             return;
                         if (cellDelegate.opensSam)

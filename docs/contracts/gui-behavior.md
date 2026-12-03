@@ -41,6 +41,10 @@ Added on 2026-12-03; the lines above stay as they were written.
 - SSA number cell of the table: a left click copies the number and opens nothing (until 0.9.106
   it opened the SSA in the system browser). A double click on the number opens the SSA in a SAM
   tab inside the program; a double click on any other cell still opens the details window.
+  Correction 2026-12-03 (review of pull request 13): the "derivada de" link and the derived
+  count act on the single click and ignore the double click, so "any other cell" leaves those
+  two out; and only the left button counts as a double click (a second right press belongs to
+  the cell menu).
 - Right click on any cell of a row: "Abrir SSA no programa" (SAM tab) and "Abrir SSA no
   navegador externo" (system browser). In builds without the SAM tabs (no Qt WebEngine: macOS,
   MinGW) the menu keeps the single entry "Abrir SAM", the double click opens the system browser
