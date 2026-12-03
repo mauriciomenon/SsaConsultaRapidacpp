@@ -295,6 +295,7 @@ FilterCard {
                 Label {
                     text: "Periodo:"
                     color: Theme.mutedText
+                    font.pixelSize: Theme.fontSizeBody
                 }
 
                 // Quick periods: rerun the report only; the grid filters stay as they are.
