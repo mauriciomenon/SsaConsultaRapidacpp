@@ -36,6 +36,8 @@ Item {
     property bool initialDimensionsRequested: false
     property bool metricInitialized: false
     property bool quickPresetWaitingForDimensions: false
+    // The waiting quick report had no division and no sector chosen: it tries the default ones.
+    property bool quickPresetDefaultScopePending: false
 
     readonly property int metricIndex: metricCombo.currentIndex
     readonly property int grainIndex: grainCombo.currentIndex
@@ -239,13 +241,18 @@ Item {
 
     function endQuickPreset() {
         root.quickPresetWaitingForDimensions = false;
+        root.quickPresetDefaultScopePending = false;
+    }
+
+    function requestDimensions() {
+        return root.analyticsViewModel.requestDimensionValues(root.requestSelection());
     }
 
     function refreshDimensions() {
         // Any new refresh (a manual change, a cancel and retry) ends a pending preset; the
         // preset sets its wait only after its own refresh.
         root.endQuickPreset();
-        return root.analyticsViewModel.requestDimensionValues(root.requestSelection());
+        return root.requestDimensions();
     }
 
     // Any manual change (a person, the sort) also ends a pending quick preset, so its late
@@ -474,20 +481,21 @@ Item {
 
     // Sectors are listed for the selected divisions and people for both; when a selected
     // ancestor is gone the dependent lists are stale, so they are asked again before pruning.
-    // Returns false when it started that refresh.
+    // Returns false when it started that refresh. A waiting quick report keeps waiting: the scope
+    // it kept from the user can be gone from the lists of its metric.
     function pruneOrphanSelections() {
         const divisions = root.dimensionList("divisions");
         const keptDivisions = root.selectedDivisions.filter(value => divisions.indexOf(value) >= 0);
         if (keptDivisions.length !== root.selectedDivisions.length) {
             root.selectedDivisions = keptDivisions;
-            root.refreshDimensions();
+            root.requestDimensions();
             return false;
         }
         const sectors = root.dimensionList("sectors");
         const keptSectors = root.selectedSectors.filter(value => sectors.indexOf(value) >= 0);
         if (keptSectors.length !== root.selectedSectors.length) {
             root.selectedSectors = keptSectors;
-            root.refreshDimensions();
+            root.requestDimensions();
             return false;
         }
         const people = root.dimensionList("people");
@@ -495,13 +503,12 @@ Item {
         return true;
     }
 
+    // The quick reports keep the divisions and sectors the user chose (owner 2026-12-01); the
+    // people follow them, so applyQuickPreset clears the people for all five.
     function configureOverdueByArea() {
         metricCombo.currentIndex = 8;
         grainCombo.currentIndex = 0;
         breakdownCombo.currentIndex = 1;
-        root.selectedDivisions = [];
-        root.selectedSectors = [];
-        root.selectedPeople = [];
         return root.invalidateCustomAnalysis();
     }
 
@@ -510,9 +517,6 @@ Item {
         grainCombo.currentIndex = 0;
         breakdownCombo.currentIndex = 3;
         roleCombo.currentIndex = 2;
-        root.selectedDivisions = [];
-        root.selectedSectors = [];
-        root.selectedPeople = [];
         return root.invalidateCustomAnalysis();
     }
 
@@ -521,9 +525,6 @@ Item {
         grainCombo.currentIndex = 0;
         breakdownCombo.currentIndex = 1;
         roleCombo.currentIndex = 2;
-        root.selectedDivisions = [];
-        root.selectedSectors = [];
-        root.selectedPeople = [];
         root.applyPeriod(root.analyticsViewModel.currentIsoWeekSelection());
     }
 
@@ -532,9 +533,6 @@ Item {
         grainCombo.currentIndex = 0;
         breakdownCombo.currentIndex = 1;
         roleCombo.currentIndex = 2;
-        root.selectedDivisions = [];
-        root.selectedSectors = [];
-        root.selectedPeople = [];
         root.applyPeriod(root.analyticsViewModel.currentIsoMonthSelection(), 2);
     }
 
@@ -543,9 +541,6 @@ Item {
         grainCombo.currentIndex = 0;
         breakdownCombo.currentIndex = 3;
         roleCombo.currentIndex = 2;
-        root.selectedDivisions = [];
-        root.selectedSectors = [];
-        root.selectedPeople = [];
         root.applyPeriod(root.analyticsViewModel.currentIsoWeekSelection());
     }
 
@@ -555,9 +550,28 @@ Item {
 
     // A preset only fills the selection; the user starts the analysis, which can be slow.
     function applyQuickPreset(configureFn) {
+        const nothingChosen = root.selectedDivisions.length === 0 && root.selectedSectors.length === 0;
+        root.selectedPeople = [];
         configureFn();
         // configureFn refreshes the dimensions; onDimensionValuesChanged completes the selection.
         root.quickPresetWaitingForDimensions = root.requiresExplicitPeople || root.analyticsViewModel.loading;
+        root.quickPresetDefaultScopePending = nothingChosen && root.quickPresetWaitingForDimensions;
+    }
+
+    // Owner 2026-12-01: with nothing chosen a quick report starts on the default division and
+    // sector, when the lists have both. Returns true when it chose them: their own lists, asked
+    // here, complete the selection.
+    function chooseDefaultQuickScope() {
+        const division = root.analyticsViewModel.quickReportDefaultDivision;
+        const sector = root.analyticsViewModel.quickReportDefaultSector;
+        if (root.dimensionList("divisions").indexOf(division) < 0 || root.dimensionList("sectors").indexOf(sector) < 0)
+            return false;
+        root.selectedDivisions = [division];
+        root.selectedSectors = [sector];
+        // The view model shows a refused request; the people of the old lists are not taken.
+        if (!root.requestDimensions())
+            root.endQuickPreset();
+        return true;
     }
 
     function isSelected(values, value) {
@@ -612,8 +626,13 @@ Item {
                 return;
             if (!root.pruneOrphanSelections() || !root.quickPresetWaitingForDimensions)
                 return;
+            // The default scope is tried once; its own lists then complete the selection below.
+            const tryDefaultScope = root.quickPresetDefaultScopePending;
+            root.quickPresetDefaultScopePending = false;
+            if (tryDefaultScope && root.chooseDefaultQuickScope())
+                return;
             root.quickPresetWaitingForDimensions = false;
-            if (root.usesSectorSelection)
+            if (root.usesSectorSelection && root.selectedSectors.length === 0)
                 root.selectedSectors = root.dimensionList("sectors").slice();
             if (root.usesPeopleSelection)
                 root.selectedPeople = root.dimensionList("people").slice();

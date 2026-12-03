@@ -13,6 +13,14 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   a mao deixam de conviver com um mes que nao vale mais: o campo do mes mostra "-" ate um mes ser
   escolhido de novo, e o ano ao lado dele acompanha o "Ano final". A janela de alerta e
   "Atualizar opcoes" ficam na area Metricas. Nenhuma opcao saiu da tela.
+- Analise customizada, relatorios rapidos (pedido do dono de 2026-12-01, P141 b): os cinco botoes
+  passam a manter as divisoes e os setores ja marcados (antes limpavam tudo e marcavam todos os
+  setores). Com uma divisao marcada e nenhum setor, entram todos os setores dela. Sem nada
+  marcado, o relatorio comeca na divisao SMIN (SMIN.DT) e no setor IEE3, quando os dois existem
+  nos dados do periodo; se nao existem, continua valendo "todos os setores". As pessoas seguem o
+  setor: nos relatorios por pessoa entram todas as do setor escolhido. O relatorio continua sem
+  rodar sozinho: o botao so preenche a selecao. "Ano ate agora" nao mudou (ainda limpa a
+  selecao).
 
 ## 0.9.107 - 2026-12-03 (tag `v0.9.107`; notas em `docs/release-notes-v0.9.107.md`)
 

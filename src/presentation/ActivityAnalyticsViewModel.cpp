@@ -573,6 +573,14 @@ namespace ssa::presentation {
         return warningWindowDays_;
     }
 
+    QString ActivityAnalyticsViewModel::quickReportDefaultDivision() {
+        return stringViewText(domain::kQuickReportDefaultDivision);
+    }
+
+    QString ActivityAnalyticsViewModel::quickReportDefaultSector() {
+        return stringViewText(domain::kQuickReportDefaultSector);
+    }
+
     QVariantList ActivityAnalyticsViewModel::stateOptions() {
         QVariantList options;
         for (const auto& status : domain::ColumnCatalog::statusShortcutCodes()) {

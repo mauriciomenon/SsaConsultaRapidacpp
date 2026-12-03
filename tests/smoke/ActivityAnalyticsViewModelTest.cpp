@@ -27,6 +27,7 @@
 #include <stdexcept>
 #include <stop_token>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -695,6 +696,21 @@ namespace {
                 QCOMPARE(option.value(QStringLiteral("description")).toString().toStdString(),
                          std::string{status.description});
             }
+        }
+
+        void quickReportDefaultScopeIsTheOwnerDivisionAndSector() {
+            // Owner 2026-12-01 (P141 b): "o padrao SMIN.DT / IEE3"; SMIN is the division the
+            // analysis already gives to the IEE sectors.
+            using ssa::presentation::ActivityAnalyticsViewModel;
+            QCOMPARE(ActivityAnalyticsViewModel::quickReportDefaultDivision(),
+                     QStringLiteral("SMIN"));
+            QCOMPARE(ActivityAnalyticsViewModel::quickReportDefaultSector(),
+                     QStringLiteral("IEE3"));
+            const auto prefix =
+                std::ranges::find(ssa::domain::kDivisionPrefixes, std::string_view{"IEE"},
+                                  &ssa::domain::DivisionPrefix::prefix);
+            QVERIFY(prefix != ssa::domain::kDivisionPrefixes.end());
+            QCOMPARE(std::string{prefix->division}, std::string{"SMIN"});
         }
     };
 
