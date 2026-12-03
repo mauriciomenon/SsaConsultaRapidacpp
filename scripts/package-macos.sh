@@ -4,7 +4,7 @@ set -euo pipefail
 show_help() {
   cat <<'EOF'
 Usage:
-  ./scripts/package-macos.sh [--preset <preset>] [--arch <arch>] [--dist-dir <dir>] [--project-root <dir>] [--version <version>] [--skip-tests]
+  ./scripts/package-macos.sh [--preset <preset>] [--arch <arch>] [--dist-dir <dir>] [--project-root <dir>] [--version <version>] [--skip-tests] [--release]
 
 Build and package macOS release artifacts with no arguments.
 
@@ -20,6 +20,8 @@ Parameters:
   --project-root <dir>
   --version <version>
   --skip-tests
+  --release      stop before building unless the working tree is clean and HEAD is tag
+                 v<version>, and unless the configured build has the SAM tabs (Qt WebEngine)
 
 Generated files:
   - dist/macos/<arch>/<repo>-macos-<arch>-<version>.zip and .dmg
@@ -54,6 +56,7 @@ dist_root=""
 version=""
 dmg_stage_root=""
 codesign_identity="${SSA_MACOS_CODESIGN_IDENTITY:--}"
+release="false"
 
 while [[ $# -gt 0 ]]; do
   case "${1}" in
@@ -84,6 +87,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --skip-tests)
       run_tests="false"
+      shift
+      ;;
+    --release)
+      release="true"
       shift
       ;;
     --help|-h)
@@ -117,6 +124,11 @@ if [[ -z "${version}" ]]; then
   echo "Could not read project version from ${repo_root}/CMakeLists.txt." >&2
   exit 1
 fi
+# Same release gate as package-debian.sh: a release package is built at the tag.
+if [[ "${release}" == "true" ]] && ! package_is_exact_release_tag "${repo_root}" "${version}"; then
+  echo "--release needs a clean working tree with HEAD at tag v${version}" >&2
+  exit 1
+fi
 build_dir="${repo_root}/build/${preset}"
 repo_name="$(package_repo_name "${repo_root}")"
 artifact_name="${repo_name}-macos-${arch}-${version}"
@@ -141,7 +153,13 @@ cleanup_package_stage() {
 trap cleanup_package_stage EXIT
 
 rm -rf "${build_dir}"
-"${repo_root}/tools/configure-dev.sh" "${preset}"
+SSA_BUILD_DIR="${build_dir}" "${repo_root}/tools/configure-dev.sh" "${preset}"
+# P136: a release package has the SAM tabs; a Qt kit without WebEngine (6.12.1 from aqtinstall
+# in 2026-11) builds without them and only a CMake warning says so. Checked before compiling.
+if [[ "${release}" == "true" ]] && ! package_build_has_sam_tabs "${build_dir}"; then
+  echo "--release needs a build with the SAM tabs (Qt WebEngine), and this Qt kit has none" >&2
+  exit 1
+fi
 (cd "${repo_root}"
 if [[ "${run_tests}" == "true" ]]; then
   cmake --build "${build_dir}"
@@ -217,6 +235,9 @@ if [[ -d "${sql_drivers_dir}" ]]; then
     fi
   done < <(find "${sql_drivers_dir}" -maxdepth 1 -type f -name 'libqsql*.dylib' -print0)
 fi
+# The NMEA position plugin needs QtSerialPort, which is not shipped (the macdeployqt rpath ERROR),
+# so it never loads; owner 2026-12-01: leave it out, the app uses no position source.
+rm -f -- "${bundle_copy}/Contents/PlugIns/position/libqtposition_nmea.dylib"
 
 frameworks_dir="${bundle_copy}/Contents/Frameworks"
 if [[ -d "${frameworks_dir}" ]]; then
@@ -228,9 +249,21 @@ if [[ -d "${frameworks_dir}" ]]; then
   )
 fi
 
+# P136: with the SAM tabs the bundle must carry the WebEngine runtime, or the tabs never open.
+webengine_core="${frameworks_dir}/QtWebEngineCore.framework"
+if package_build_has_sam_tabs "${build_dir}" &&
+  { [[ ! -d "${webengine_core}" ]] ||
+    [[ -z "$(find "${webengine_core}" -type d -name QtWebEngineProcess.app -print)" ]]; }; then
+  echo "The build has the SAM tabs, but the bundle has no QtWebEngineCore.framework with" \
+    "QtWebEngineProcess.app: macdeployqt did not deploy the Qt WebEngine runtime." >&2
+  exit 1
+fi
+
 # The app must load the bundled Homebrew SQLite, never the OS library.
 bundle_executable="${bundle_copy}/Contents/MacOS/ssa_consulta_rapida"
-if ! otool -L "${bundle_executable}" | grep -q '@executable_path/../Frameworks/libsqlite3'; then
+# awk reads the whole listing: grep -q under pipefail can fail a good bundle by SIGPIPE (b658754).
+if ! otool -L "${bundle_executable}" |
+  awk '/@executable_path\/\.\.\/Frameworks\/libsqlite3/ { found = 1 } END { exit !found }'; then
   echo "Bundled SQLite missing: ${bundle_executable} does not load Frameworks/libsqlite3." >&2
   exit 1
 fi
@@ -240,6 +273,26 @@ DYLD_LIBRARY_PATH="${frameworks_dir}${DYLD_LIBRARY_PATH:+:${DYLD_LIBRARY_PATH}}"
   "${build_dir}/ssa_consulta_rapida_cli" --check-fts5
 
 codesign --force --deep --sign "${codesign_identity}" "${bundle_copy}"
+# P136b (audit 2026-11-30): --deep must leave every nested part signed, the WebEngine helper
+# QtWebEngineProcess.app included.
+codesign --verify --deep --strict "${bundle_copy}"
+
+# The packaged app must load its interface from the bundle alone, as in package-debian.sh. Its
+# project, database and config go to a temp folder (AGENTS: HOME alone does not isolate). perl
+# alarm stands in for timeout, which macOS does not ship.
+smoke_root="$(mktemp -d)"
+if ! QT_QPA_PLATFORM=offscreen perl -e 'alarm shift; exec @ARGV' 120 \
+  "${bundle_copy}/Contents/MacOS/ssa_consulta_rapida" \
+  --project-root "${smoke_root}" --db "${smoke_root}/missing.db" \
+  --config-dir "${smoke_root}/config" --screenshot "${smoke_root}/start.png" \
+  --screenshot-delay-ms 1000 >"${smoke_root}/start.log" 2>&1 ||
+  [[ ! -s "${smoke_root}/start.png" ]]; then
+  echo "The packaged app did not load its interface:" >&2
+  cat "${smoke_root}/start.log" >&2
+  rm -rf "${smoke_root}"
+  exit 1
+fi
+rm -rf "${smoke_root}"
 
 ditto -c -k --sequesterRsrc --keepParent "${bundle_copy}" "${staged_zip_path}"
 

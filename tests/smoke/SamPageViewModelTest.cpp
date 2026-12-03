@@ -1,10 +1,13 @@
 // QtTest tests of the SAM tabs view model (P126): availability, SSA page, PDF name, saved files.
 #include "presentation/SamPageViewModel.h"
+#include "platform/SamSite.h"
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
 
 #include <memory>
@@ -31,7 +34,20 @@ namespace {
         [[nodiscard]] bool isSamPage(const std::string_view url) const override {
             return url.starts_with("https://sam.example/");
         }
+        // The "Abrir" rule is tested through the real SamSite (realSite below), never here.
+        [[nodiscard]] bool canOpenFile(const std::string_view) const override {
+            return false;
+        }
+        // The file name rule is tested through the real SamSite too (P132 h).
+        [[nodiscard]] std::string fileNameStem(const std::string_view title) const override {
+            return std::string{title};
+        }
     };
+
+    std::shared_ptr<const ssa::ports::ISamSitePort> realSite() {
+        return std::make_shared<const ssa::platform::SamSite>(
+            QUrl{QStringLiteral("https://sam.example/SAM_SMA/")});
+    }
 
     class FakeSavedFiles final : public ssa::ports::ISamSavedFilesPort {
       public:
@@ -70,8 +86,9 @@ namespace {
             QVERIFY(!model.isSamPage(QUrl{QStringLiteral("https://other.example/")}));
         }
 
+        // P132 (h), owner 2026-12-01: the rule moved to SamSite, so this slot uses the real one.
         void pdf_name_drops_characters_a_windows_file_name_cannot_hold() {
-            const ssa::presentation::SamPageViewModel model{std::make_shared<const FakeSamSite>(),
+            const ssa::presentation::SamPageViewModel model{realSite(),
                                                             std::make_shared<FakeSavedFiles>()};
             const QString folder = QDir::tempPath();
             const QRegularExpression stamp{
@@ -167,17 +184,20 @@ namespace {
         }
 
         // Owner 2026-11-30: "Abrir" never runs a program or script, in any case or spelling.
+        // Owner 2026-11-30 (decision a, after the audit): only the listed document types open,
+        // so "LEIAME" (no extension) moved from the second list to the first.
         void a_program_or_script_is_never_offered_to_open() {
-            const ssa::presentation::SamPageViewModel model{std::make_shared<const FakeSamSite>(),
+            const ssa::presentation::SamPageViewModel model{realSite(),
                                                             std::make_shared<FakeSavedFiles>()};
-            for (const char* name :
-                 {"setup.exe", "SETUP.EXE", "a.msi", "a.bat", "a.Cmd", "a.ps1", "a.vbs", "a.js",
-                  "a.scr", "a.com", "a.sh", "a.AppImage", "a.deb", "a.dmg", "a.pkg",
-                  "relatorio.pdf.exe", "a.exe.", "a.exe ", "a.txt:b.exe"}) {
+            for (const char* name : {"setup.exe", "SETUP.EXE", "a.msi",       "a.bat",
+                                     "a.Cmd",     "a.ps1",     "a.vbs",       "a.js",
+                                     "a.scr",     "a.com",     "a.sh",        "a.AppImage",
+                                     "a.deb",     "a.dmg",     "a.pkg",       "relatorio.pdf.exe",
+                                     "a.exe.",    "a.exe ",    "a.txt:b.exe", "LEIAME"}) {
                 QVERIFY2(!model.canOpenFile(QStringLiteral("C:/D/") + QString::fromLatin1(name)),
                          name);
             }
-            for (const char* name : {"anexo.pdf", "planilha.XLSX", "pagina.mhtml", "LEIAME",
+            for (const char* name : {"anexo.pdf", "planilha.XLSX", "pagina.mhtml",
                                      "relatorio.exe.pdf", "script.json"}) {
                 QVERIFY2(model.canOpenFile(QStringLiteral("C:/D/") + QString::fromLatin1(name)),
                          name);
@@ -188,7 +208,7 @@ namespace {
         // Review 2026-11-30: more Windows types that run or mount are never opened, and a colon
         // is refused only on Windows (an NTFS stream there, an ordinary character elsewhere).
         void disk_images_and_libraries_are_never_opened_and_a_colon_only_on_windows() {
-            const ssa::presentation::SamPageViewModel model{std::make_shared<const FakeSamSite>(),
+            const ssa::presentation::SamPageViewModel model{realSite(),
                                                             std::make_shared<FakeSavedFiles>()};
             for (const char* name : {"a.dll", "a.ISO", "a.img", "a.vhd", "a.vhdx", "a.cab",
                                      "a.psm1", "a.inf", "a.diagcab", "a.library-ms"}) {
@@ -199,6 +219,36 @@ namespace {
             QVERIFY(!model.canOpenFile(QStringLiteral("C:/D/relatorio_14:30.pdf")));
 #else
             QVERIFY(model.canOpenFile(QStringLiteral("/d/relatorio_14:30.pdf")));
+#endif
+        }
+
+        // Owner 2026-11-30 (audit): the rule on real files, through the real SamSite, so the
+        // downloads list never enables "Abrir" for a file the OpenPath command then refuses.
+        void only_the_listed_types_open_and_never_a_file_that_can_run() {
+            QTemporaryDir directory;
+            QVERIFY(directory.isValid());
+            const ssa::presentation::SamPageViewModel model{realSite(),
+                                                            std::make_shared<FakeSavedFiles>()};
+            const auto created = [&directory](const char* name) {
+                const QString path = directory.filePath(QString::fromLatin1(name));
+                QFile file{path};
+                return file.open(QIODevice::WriteOnly) ? path : QString{};
+            };
+            for (const char* name : {"anexo.pdf", "foto.JPEG", "digitalizado.tiff", "dados.csv"}) {
+                const QString path = created(name);
+                QVERIFY2(!path.isEmpty() && model.canOpenFile(path), name);
+            }
+            for (const char* name :
+                 {"setup.exe", "notas.md", "LEIAME", "desenho.svg", "foto.webp"}) {
+                const QString path = created(name);
+                QVERIFY2(!path.isEmpty() && !model.canOpenFile(path), name);
+            }
+#ifndef Q_OS_WIN
+            // Linux and macOS run a file by its execute permission, whatever its name.
+            const QString runnable = directory.filePath(QStringLiteral("anexo.pdf"));
+            QVERIFY(QFile::setPermissions(runnable,
+                                          QFile::permissions(runnable) | QFileDevice::ExeOwner));
+            QVERIFY(!model.canOpenFile(runnable));
 #endif
         }
     };

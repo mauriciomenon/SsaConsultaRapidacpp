@@ -11,6 +11,8 @@ namespace ssa::query {
     [[nodiscard]] std::string quoteColumnIdentifier(const std::string& key);
     [[nodiscard]] std::string quoteTableIdentifier(const std::string& name);
     [[nodiscard]] std::string uppercaseCopy(std::string_view value);
+    // The domain's closed status codes as an SQL list: 'SCA', 'SCC', 'SES', 'STE'.
+    [[nodiscard]] std::string closedStatusSqlList();
     [[nodiscard]] std::string statusLastSortExpression();
     void appendSqlAndSeparator(std::ostringstream& stream, bool hasCondition);
 

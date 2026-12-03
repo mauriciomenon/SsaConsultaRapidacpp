@@ -1,4 +1,6 @@
 // QtTest smoke tests of AnalyticsWindow.qml with a fake view model: reloads, custom charts.
+#include "domain/ActivityAnalyticsTypes.h"
+
 #include <QBuffer>
 #include <QCoreApplication>
 #include <QDate>
@@ -155,8 +157,13 @@ namespace {
             QVariant warningWindowDays READ warningWindowDays NOTIFY warningWindowDaysChanged)
         // A few codes of the catalog (the real list comes from ColumnCatalog).
         Q_PROPERTY(QVariantList stateOptions READ stateOptions CONSTANT)
+        // P130 item 4 (owner 2026-12-01): the warning fields read the domain range from here.
+        Q_PROPERTY(int maxWarningWindowDays READ maxWarningWindowDays CONSTANT)
 
       public:
+        [[nodiscard]] static int maxWarningWindowDays() noexcept {
+            return ssa::domain::kMaxWarningWindowDays;
+        }
         [[nodiscard]] static QVariantList stateOptions() {
             return {
                 QVariantMap{{"code", "AAD"}, {"description", "Aguardando Atualizacao de Desenhos"}},
@@ -339,16 +346,8 @@ namespace {
 
         Q_INVOKABLE QString customChartTitle(const QVariantMap& selection) const {
             const int metric = selection.value(QStringLiteral("metric"), 0).toInt();
-            const int breakdown = selection.value(QStringLiteral("breakdown"), 0).toInt();
-            const int personRole = selection.value(QStringLiteral("personRole"), 2).toInt();
             static const QStringList metrics{QStringLiteral("SSAs cadastradas"),
                                              QStringLiteral("SSAs executadas")};
-            static const QStringList breakdowns{
-                QStringLiteral("Divisao"), QStringLiteral("Divisao e setor"),
-                QStringLiteral("Divisao e pessoa"), QStringLiteral("Setor e pessoa")};
-            static const QStringList roles{QStringLiteral("Solicitante"),
-                                           QStringLiteral("Planejamento/programacao"),
-                                           QStringLiteral("Execucao")};
             const QString firstWeek =
                 QStringLiteral("%1%2")
                     .arg(selection.value(QStringLiteral("firstYear")).toInt())
@@ -358,12 +357,24 @@ namespace {
                     .arg(selection.value(QStringLiteral("lastYear")).toInt())
                     .arg(selection.value(QStringLiteral("lastWeek")).toInt(), 2, 10, QChar('0'));
             const QString period = firstWeek == lastWeek
-                                       ? firstWeek
+                                       ? QStringLiteral("em %1").arg(firstWeek)
                                        : QStringLiteral("de %1 a %2").arg(firstWeek, lastWeek);
-            return QStringLiteral("%1 %2 em %3 (%4)")
-                .arg(metrics.value(metric), period, breakdowns.value(breakdown),
-                     roles.value(personRole));
+            return QStringLiteral("%1 %2").arg(metrics.value(metric), period);
         }
+
+        // The real order is tested in ActivityAnalyticsViewModelTest; here: reversed, so a test
+        // sees the separate legend take this order.
+        Q_INVOKABLE QVariantList sortedLegendEntries(const QVariantList& entries, int order,
+                                                     int breakdown) const {
+            lastLegendOrder = order;
+            lastLegendBreakdown = breakdown;
+            // Not reversed{entries}: GCC and Clang read the braces as a list of one element.
+            QVariantList reversed = entries;
+            std::ranges::reverse(reversed);
+            return reversed;
+        }
+        mutable int lastLegendOrder{-1};
+        mutable int lastLegendBreakdown{-1};
 
         Q_INVOKABLE void reportExportFailure() {
             errorMessage_ = QStringLiteral("Falha ao exportar: o arquivo nao foi gravado.");
@@ -1264,13 +1275,71 @@ namespace {
                     << "legend" << legend->width() << "x" << legend->height() << "bottom"
                     << legendBottom << "widest entry" << widestEntry << "colors" << colors.size();
 
+            // Owner 2026-12-01: the custom chart is twice the 380 px of the other charts.
             QCOMPARE(chart->implicitHeight(),
-                     380 + chart->property("legendOverflowHeight").toReal());
+                     760 + chart->property("legendOverflowHeight").toReal());
             QCOMPARE(legend->height(), legend->implicitHeight());
             QVERIFY(legendBottom <= chart->height());
             QVERIFY(widestEntry > 0);
             QVERIFY(widestEntry <= legend->width());
             QCOMPARE(colors.size(), 12);
+        }
+
+        // Owner 2026-12-01: readable text, a sharper export named after the title, and the legend
+        // apart from the chart in the order the view model gives.
+        void custom_chart_reads_larger_and_moves_the_legend_apart_on_request() {
+            QQmlEngine engine;
+            FakeAnalyticsViewModel viewModel;
+            QString error;
+            auto object = loadWindow(engine, viewModel, error);
+            QVERIFY2(object != nullptr, qPrintable(error));
+            QVERIFY(invoke(*object, "selectTab", 1));
+            viewModel.publishCustomSeries({
+                {QStringLiteral("categories"),
+                 QStringList{QStringLiteral("IEE2"), QStringLiteral("IEE3")}},
+                {QStringLiteral("series"),
+                 QVariantList{QVariantMap{{QStringLiteral("name"), QStringLiteral("Ana")},
+                                          {QStringLiteral("values"), QVariantList{0.0, 3.0}}},
+                              QVariantMap{{QStringLiteral("name"), QStringLiteral("Bia")},
+                                          {QStringLiteral("values"), QVariantList{2.0, 0.0}}}}},
+                {QStringLiteral("subtitle"), QString{}},
+                {QStringLiteral("qualityText"), QString{}},
+                {QStringLiteral("available"), true},
+            });
+
+            auto* custom = object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
+            auto* chart = object->findChild<QObject*>(QStringLiteral("customAnalysisChart"));
+            auto* legendMode = object->findChild<QObject*>(QStringLiteral("analyticsLegendMode"));
+            auto* apart =
+                object->findChild<QObject*>(QStringLiteral("customAnalysisSeparateLegend"));
+            QVERIFY(custom != nullptr && chart != nullptr && legendMode != nullptr &&
+                    apart != nullptr);
+            auto* canvas = chart->findChild<QObject*>(QStringLiteral("analyticsChartCanvas"));
+            QVERIFY(canvas != nullptr);
+            QCOMPARE(canvas->property("fontSize").toInt(), chart->property("fontSize").toInt());
+            QVERIFY(chart->property("fontSize").toInt() > 10);
+            QCOMPARE(chart->property("exportScale").toReal(), 3.0);
+            const QString base = custom->property("exportBaseName").toString();
+            QVERIFY2(base.startsWith(QStringLiteral("ssas-")) && !base.contains(QLatin1Char(' ')),
+                     qPrintable(base));
+            QVERIFY(chart->property("showLegend").toBool());
+            QVERIFY(!apart->property("visible").toBool());
+
+            legendMode->setProperty("currentIndex", 2); // apart, by division
+            QTRY_VERIFY_WITH_TIMEOUT(!chart->property("showLegend").toBool(), 1000);
+            QCOMPARE(chart->property("legendOverflowHeight").toReal(), 0.0);
+            QCOMPARE(viewModel.lastLegendOrder, 1);
+            QCOMPARE(viewModel.lastLegendBreakdown, custom->property("breakdownIndex").toInt());
+            const QVariantList entries = custom->property("separateLegendEntries").toList();
+            QCOMPARE(entries.size(), 2);
+            // The fake reverses; each person carries the first sector with SSAs.
+            QCOMPARE(entries.at(0).toMap().value(QStringLiteral("name")).toString(),
+                     QStringLiteral("Bia"));
+            QCOMPARE(entries.at(0).toMap().value(QStringLiteral("sector")).toString(),
+                     QStringLiteral("IEE2"));
+            QCOMPARE(entries.at(1).toMap().value(QStringLiteral("sector")).toString(),
+                     QStringLiteral("IEE3"));
+            QVERIFY(apart->property("visible").toBool());
         }
 
         // Control list item 8: SSAs per division in a state, for one or more areas.

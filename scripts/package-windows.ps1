@@ -12,6 +12,7 @@ param(
     [ValidateSet("auto", "msvc", "llvm", "mingw", "llvm-mingw")]
     [string]$Toolchain = "auto",
     [switch]$SkipTests,
+    [switch]$Release,
     [string[]]$CmakeExtraArgs = @()
 )
 
@@ -37,6 +38,9 @@ Defaults:
   Optional parameters: -Preset, -ProjectRoot, -Arch, -DistDir, -Version,
     -Toolchain, -QtDir, -QtRoot, -QtSubdir
   Optional switch: -SkipTests
+  Optional switch: -Release (stops before building unless the working tree is clean and HEAD is
+    tag v<version>, so a release package always gets its releases\ folder, and after the build
+    unless it has the SAM tabs, Qt WebEngine)
 
   Generated files:
   - final\<repo>-<version>-<commit>-windows-<arch>-<toolchain>.exe
@@ -246,6 +250,11 @@ $version = Resolve-PackageVersion -RepoRoot $repoRoot -ExplicitVersion $Version
 if ($version -notmatch '^[A-Za-z0-9._-]+$') {
     throw "Windows release version contains unsupported characters: $version"
 }
+# Owner 2026-11-30: the 0.9.105 package was built before HEAD was exactly the tag, so releases\
+# stayed empty and only "tagged_release: False" at the end said so.
+if ($Release -and -not (Test-ExactReleaseTag -RepoRoot $repoRoot -Version $version)) {
+    throw "-Release needs a clean working tree with HEAD at tag v$version"
+}
 $arch = Resolve-WindowsArch -RequestedArch $Arch
 $layout = Resolve-WindowsBuildLayout -RepoRoot $repoRoot -Preset $preset -Arch $arch `
     -QtDir $QtDir -QtSubdir $QtSubdir -Toolchain $Toolchain
@@ -306,6 +315,14 @@ try {
 if ($LASTEXITCODE -ne 0) {
     throw "Windows build failed with exit code $LASTEXITCODE."
 }
+# Owner 2026-11-30 (audit): a release package always has the SAM tabs; a Qt kit without WebEngine
+# builds without them and only a CMake warning says so. Checked before the tests run.
+if ($Release) {
+    $releaseWebEngine = Get-CMakeCacheValue -CachePath (Join-Path $buildDir "CMakeCache.txt") -Name "Qt6WebEngineQuick_DIR"
+    if (-not $releaseWebEngine -or $releaseWebEngine -match 'NOTFOUND$') {
+        throw "-Release needs a build with the SAM tabs (Qt WebEngine), and this Qt kit has none"
+    }
+}
 if ($SkipTests) {
     cmake --build $buildDir --target ssa_consulta_rapida_cli
     if ($LASTEXITCODE -ne 0) {
@@ -357,8 +374,8 @@ New-Item -ItemType Directory -Path $guideDir -Force | Out-Null
 Copy-Item (Join-Path $repoRoot "docs/instalacao.txt") $guideDir
 Copy-Item (Join-Path $repoRoot "third_party\tinted-themes\LICENSE") (Join-Path $artifactDir "TINTED_SCHEMES_LICENSE.txt")
 # No database in the package, as on macOS and Debian: a data\ssas.db beside the
-# executable would make its folder the project root, and the portable EXE deletes
-# that folder on exit. The app uses %USERPROFILE%\.ssaconsultarapida instead.
+# executable would make its folder the project root, and the portable EXE runs from
+# a cache folder that the next build deletes. The app uses %USERPROFILE%\.ssaconsultarapida.
 
 $cmakeCache = Join-Path $buildDir "CMakeCache.txt"
 
@@ -415,7 +432,9 @@ if ($qtBinDir -and (Test-Path (Join-Path $qtBinDir "windeployqt.exe"))) {
         if (-not (Test-Path $qmlDir)) {
             throw "Generated QML module not found: $qmlDir"
         }
-        $deployArgs = @("--no-compiler-runtime", "--qmldir", $qmlDir) + $deployArgs
+        # The NMEA position plugin needs Qt6SerialPort, which is not shipped, so it never loads
+        # (owner 2026-12-01: leave it out; the app uses no position source).
+        $deployArgs = @("--no-compiler-runtime", "--exclude-plugins", "qtposition_nmea", "--qmldir", $qmlDir) + $deployArgs
         & (Join-Path $qtBinDir "windeployqt.exe") @deployArgs | Out-Null
         if ($LASTEXITCODE -ne 0) {
             throw "windeployqt failed with exit code $LASTEXITCODE."
@@ -526,29 +545,12 @@ set "exitCode=%ERRORLEVEL%"
 popd
 exit /b %exitCode%' -Encoding UTF8
 
-$portableNsisScript = @"
-!include "FileFunc.nsh"
-Name "SSA Consulta Rapida Cpp Portable"
-OutFile "$portableStagePath"
-RequestExecutionLevel user
-SilentInstall silent
-AutoCloseWindow true
-Icon "$artifactDir\app_icon.ico"
-SetCompressor /SOLID lzma
-Section
-InitPluginsDir
-SetOutPath "`$PLUGINSDIR\app"
-File /r "$artifactDir\*.*"
-`${GetParameters} `$0
-; The app relaunches through this wrapper (database switch, data setup): each instance gets its
-; own extraction, and this wrapper deletes only the one it made.
-System::Call 'Kernel32::SetEnvironmentVariable(t "SSA_PORTABLE_LAUNCHER", t "`$EXEPATH") i'
-ExecWait '"`$PLUGINSDIR\app\ssa_consulta_rapida.exe" `$0' `$1
-; Leave the extraction: NSIS cannot delete its own working folder and left an empty nsXXXX.tmp\app.
-SetOutPath "`$TEMP"
-SetErrorLevel `$1
-SectionEnd
-"@
+# The portable extracts into a folder named by the content of this build, never an older copy.
+$manifestBytes = [Text.Encoding]::UTF8.GetBytes(((Get-ReleaseSha256Manifest -Root $artifactDir) -join "`n"))
+$contentHash = (Get-FileHash -InputStream ([IO.MemoryStream]::new($manifestBytes)) -Algorithm SHA256).Hash
+$portableNsisScript = Get-PortableNsisScript -ArtifactDir $artifactDir -OutFile $portableStagePath `
+    -CacheRoot '$LOCALAPPDATA\SSAConsultaRapida\portable' `
+    -ContentId "$version-$($contentHash.Substring(0, 16).ToLowerInvariant())"
 Set-Content -Path $portableNsiPath -Value $portableNsisScript -Encoding UTF8
 & $makeNsisPath $portableNsiPath | Out-Null
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $portableStagePath -PathType Leaf)) {

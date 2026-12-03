@@ -25,6 +25,15 @@ Current fields:
   makes the details area that share of the window ("Acompanhar a janela" in Preferencias >
   Detalhes). Values above 50 are read as 50 and negative values as 0
   (`ports::clampDetailsPanelWidthPercent`).
+- `details_relations_shown`: optional boolean, default true (added 2026-12-01, lot E, no schema
+  version change; recorded here on 2026-12-03, review of pull request 13). Whether the relations
+  diagram of the details panel starts open. Collapsing it in the panel lasts only for the
+  session and is not saved.
+- `details_relations_below`: optional boolean, default false (same lot, no schema version
+  change). Places the relations diagram below the fields instead of above them.
+- `details_compact_fields`: optional boolean, default false (same lot, no schema version
+  change). Lays the detail fields out in columns by the panel width. A value that is not a
+  boolean keeps the default in the three keys.
 - `details_field_order`: optional ordered list of column keys (added 2026-11-11, no schema
   version change). Order of the SSA fields in the details panel and in the details window; one
   list for both views, because both show the same field set. A field outside the list is shown

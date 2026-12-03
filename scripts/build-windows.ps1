@@ -319,8 +319,8 @@ if ($QtDir) {
     $configureParams.QtDir = $QtDir
 } elseif (-not $QtRoot -and $cacheIsReusable -and $cachedQtPrefix) {
     # Owner decision 2026-11-29: the Qt of a reusable cache stays until a new -QtDir or -QtRoot, so
-    # a later "-Toolchain msvc" build keeps an explicit Qt 6.12.0 (Qt WebEngine, the SAM tabs)
-    # instead of discovering 6.12.1 again.
+    # an incremental "-Toolchain msvc" build keeps the explicitly configured Qt patch instead of
+    # switching automatically.
     $configureParams.QtDir = $cachedQtPrefix
 }
 if ($QtRoot) { $configureParams.QtRoot = $QtRoot }
@@ -401,7 +401,9 @@ if ((-not $Target -or $Target -eq "ssa_consulta_rapida") -and
         "QtKit=$qtKit"
         "Preset=$preset"
         "Qt6Dir=$((Select-String -LiteralPath $cacheFile -Pattern '^Qt6_DIR:[^=]+=(.+)$' | Select-Object -First 1).Matches.Groups[1].Value)"
-        "CMakeVersion=$(((& $cmakeExecutable --version | Select-Object -First 1) -replace '^cmake version\s+', '').Trim())"
+        # No "| Select-Object -First 1": in Windows PowerShell it stops cmake early and leaves
+        # $LASTEXITCODE at -1 (9 of 10 runs, 2026-12-01), which package-windows.ps1 reads as a failed build.
+        "CMakeVersion=$(((& $cmakeExecutable --version)[0] -replace '^cmake version\s+', '').Trim())"
     )
     $buildInfoPath = Join-Path $buildDir "BUILD_INFO.txt"
     $buildInfo | Set-Content -LiteralPath $buildInfoPath -Encoding utf8

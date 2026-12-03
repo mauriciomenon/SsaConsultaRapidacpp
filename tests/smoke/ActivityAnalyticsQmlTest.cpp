@@ -204,6 +204,34 @@ namespace {
             QVERIFY(accessibleByName(*chartItem, QStringLiteral("Nao atribuido: Sem dado")) !=
                     nullptr);
         }
+
+        void hidden_chart_table_skips_row_delegates_until_shown() {
+            // P144: dashboard charts keep AnalyticsChartTable hidden by default; do not instantiate
+            // table row delegates until tableVisible turns true.
+            QQuickWindow window;
+            window.setGeometry(0, 0, 640, 420);
+            QQmlEngine engine;
+            QString error;
+            auto chart = loadQml(engine, kSimpleBarHarness, error);
+            QVERIFY2(chart != nullptr, qPrintable(error));
+            chart->setProperty("tableVisible", false);
+            auto* chartItem = qobject_cast<QQuickItem*>(chart.get());
+            QVERIFY(chartItem != nullptr);
+            chartItem->setParentItem(window.contentItem());
+
+            window.show();
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            auto* tableItem =
+                chartItem->findChild<QQuickItem*>(QStringLiteral("analyticsChartTable"));
+            QVERIFY(tableItem != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(!tableItem->isVisible(), 1000);
+            QVERIFY(accessibleByName(*chartItem, QStringLiteral("SEE: 5")) == nullptr);
+
+            chart->setProperty("tableVisible", true);
+            QTRY_VERIFY_WITH_TIMEOUT(tableItem->isVisible(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(
+                accessibleByName(*chartItem, QStringLiteral("SEE: 5")) != nullptr, 1000);
+        }
     };
 
 } // namespace

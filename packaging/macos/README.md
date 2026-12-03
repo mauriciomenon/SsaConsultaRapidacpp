@@ -100,6 +100,13 @@ preserva `ssa_consulta_rapida_cpp-<version>.app`,
 `ssa_consulta_rapida_cpp-<version>.zip`. Builds sem tag atualizam somente os
 nomes sem versao. `./scripts/make_clean` preserva `dist/`.
 
+P136 (2026-11-30): com um Qt que tem Qt WebEngine (6.11.1 com os modulos `qtwebengine`,
+`qtpositioning` e `qtwebchannel`) o build tem as abas do SAM, e o script falha se o
+`macdeployqt` nao deixar `QtWebEngineCore.framework` com `QtWebEngineProcess.app` dentro do
+`.app`. `--release` para antes de compilar se o `HEAD` nao for a tag `v<version>` com a arvore
+limpa, ou se o Qt nao tiver WebEngine (sem ele o build sai sem as abas e so um aviso do CMake
+diz isso), como no `package-debian.sh`.
+
 Para assinatura de distribuicao, informe `SSA_MACOS_CODESIGN_IDENTITY`. A
 assinatura ad-hoc valida integridade local, mas nao substitui Developer ID e
 notarizacao.
@@ -113,5 +120,12 @@ executa o smoke com fixture. Rode separadamente antes de publicar:
 ```bash
 ./run-macos-smoke-clean
 ```
+
+P136b (2026-11-30, completa o paragrafo acima): depois da assinatura o script roda
+`codesign --verify --deep --strict` no `.app` e abre o app empacotado offscreen, com projeto,
+banco e configuracao numa pasta temporaria; falha se a interface nao carregar (como o
+`package-debian.sh`). O smoke com fixture continua separado. O job `macos-sam-tabs` do `ci.yml`
+roda `package-macos.sh --skip-tests` (build release, `macdeployqt` com WebEngine, assinatura e
+abertura) antes de qualquer run do release.
 
 Nao inclua bancos reais, configuracoes locais, logs, screenshots ou segredos.

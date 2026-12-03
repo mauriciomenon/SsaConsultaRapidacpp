@@ -11,7 +11,7 @@ endif()
 
 project(
   SSAConsultaRapidaCpp
-  VERSION 0.9.105
+  VERSION 0.9.107
   LANGUAGES CXX)
 
 if(MSVC
@@ -36,6 +36,8 @@ option(SSA_BUILD_TESTS "Build tests" ON)
 option(SSA_BUILD_ARROW_TOOL "Build the optional read-only Arrow inspector" OFF)
 option(SSA_ENABLE_WINDOWS_UNC_CONTRACT
        "Enable the external Windows UNC import contract test" OFF)
+# Local startup measurement with qmlprofiler (audit 2026-12-01, lot C); never on in a package.
+option(SSA_QML_PROFILE "Enable the QML debugger services for qmlprofiler" OFF)
 
 find_package(
   Qt6 6.6 REQUIRED
@@ -49,11 +51,11 @@ find_package(
 if(SSA_BUILD_TESTS)
   find_package(Qt6 6.6 REQUIRED COMPONENTS QuickTest Test)
 endif()
-# P126: the SAM tabs of the main window use Qt WebEngine, on Windows MSVC and Linux (macOS not
-# yet). Builds without it keep opening the SAM in the browser only, and say so loudly, because a
-# Qt kit with no WebEngine (e.g. 6.12.1 in 2026-11) would drop the SAM tabs unnoticed.
+# P126: the SAM tabs of the main window use Qt WebEngine, on Windows MSVC, Linux and (P136) macOS.
+# Builds without it keep opening the SAM in the browser only, and say so loudly, because a
+# Qt kit without WebEngine installed would drop the SAM tabs unnoticed.
 set(SSA_SAM_PAGE OFF)
-if(MSVC OR (UNIX AND NOT APPLE))
+if(MSVC OR UNIX)
   # Not QUIET: a missing WebEngine dependency (Positioning, WebChannel) must name itself.
   find_package(Qt6 6.6 OPTIONAL_COMPONENTS WebEngineQuick)
   if(TARGET Qt6::WebEngineQuick)
@@ -555,6 +557,9 @@ if(SSA_SAM_PAGE)
   target_link_libraries(ssa_consulta_rapida PRIVATE Qt6::WebEngineQuick)
   target_compile_definitions(ssa_consulta_rapida PRIVATE SSA_SAM_PAGE)
 endif()
+if(SSA_QML_PROFILE)
+  target_compile_definitions(ssa_consulta_rapida PRIVATE QT_QML_DEBUG)
+endif()
 if(APPLE)
   set_source_files_properties(resources/app_icon.icns
                               PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
@@ -968,7 +973,7 @@ if(SSA_BUILD_TESTS)
   target_link_libraries(ssa_qml_frozen_search_tests PRIVATE ssa_presentation ssa_query
     Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Test)
   add_test(NAME ssa_qml_frozen_search_tests COMMAND ssa_qml_frozen_search_tests)
-  set_tests_properties(ssa_qml_frozen_search_tests PROPERTIES LABELS "qml;search" TIMEOUT 540
+  set_tests_properties(ssa_qml_frozen_search_tests PROPERTIES LABELS "qml;search" TIMEOUT 180
     RUN_SERIAL TRUE ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Fusion")
   add_executable(ssa_qt_presentation_tests
                  tests/smoke/PresentationSmokeTest.cpp)
@@ -1061,7 +1066,7 @@ if(SSA_BUILD_TESTS)
            COMMAND ssa_qml_screenshot_boundary_tests)
   set_tests_properties(
     ssa_qml_screenshot_boundary_tests
-    PROPERTIES LABELS "qml" TIMEOUT 540 ENVIRONMENT
+    PROPERTIES LABELS "qml" TIMEOUT 120 ENVIRONMENT
                "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 
   add_executable(ssa_qt_presentation_filter_tests
@@ -1118,7 +1123,8 @@ if(SSA_BUILD_TESTS)
                        PROPERTIES LABELS "presentation" TIMEOUT 10)
 
   add_executable(ssa_qt_sam_page_tests tests/smoke/SamPageViewModelTest.cpp)
-  target_link_libraries(ssa_qt_sam_page_tests PRIVATE ssa_presentation Qt6::Test)
+  # ssa_platform: the "Abrir" rule is tested through the real SamSite, never a stand-in.
+  target_link_libraries(ssa_qt_sam_page_tests PRIVATE ssa_presentation ssa_platform Qt6::Test)
   add_test(NAME ssa_qt_sam_page_tests COMMAND ssa_qt_sam_page_tests)
   set_tests_properties(ssa_qt_sam_page_tests PROPERTIES LABELS "presentation"
                                                         TIMEOUT 10)
@@ -1131,13 +1137,17 @@ if(SSA_BUILD_TESTS)
       PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/qml/sam"
               SSA_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/app/desktop/qml"
               SSA_QML_COMPONENTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/app/desktop/qml/components")
+    # Network (a WebEngine dependency already): the local server that answers HTTP 401 (P132 c).
+    find_package(Qt6 6.6 REQUIRED COMPONENTS Network)
     target_link_libraries(
-      ssa_qml_sam_tabs_tests PRIVATE Qt6::QuickTest Qt6::Qml Qt6::Quick Qt6::QuickControls2
-                                     Qt6::WebEngineQuick)
+      ssa_qml_sam_tabs_tests
+      PRIVATE ssa_presentation ssa_platform Qt6::QuickTest Qt6::Qml Qt6::Quick
+              Qt6::QuickControls2 Qt6::WebEngineQuick Qt6::Network)
     add_test(NAME ssa_qml_sam_tabs_tests COMMAND ssa_qml_sam_tabs_tests)
     set_tests_properties(
       ssa_qml_sam_tabs_tests
-      PROPERTIES LABELS "qml;sam" TIMEOUT 180 RUN_SERIAL TRUE ENVIRONMENT
+      # P144: lowered from 540 after T1 reduced Windows debug runtime from 146 s to ~8-12 s.
+      PROPERTIES LABELS "qml;sam" TIMEOUT 120 RUN_SERIAL TRUE ENVIRONMENT
                  "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Fusion")
   endif()
 
@@ -1231,9 +1241,10 @@ if(SSA_BUILD_TESTS)
 
   add_executable(ssa_qml_activity_analytics_window_tests
                  tests/smoke/ActivityAnalyticsWindowQmlTest.cpp)
+  # ssa_domain: the fake view model reads the domain warning window range (P130 item 4).
   target_link_libraries(
     ssa_qml_activity_analytics_window_tests
-    PRIVATE Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Test)
+    PRIVATE ssa_domain Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Test)
   add_test(NAME ssa_qml_activity_analytics_window_tests
            COMMAND ssa_qml_activity_analytics_window_tests)
   set_tests_properties(
@@ -1272,7 +1283,7 @@ if(SSA_BUILD_TESTS)
                                         Qt6::Test)
   add_test(NAME ssa_qml_theme_gallery_tests COMMAND ssa_qml_theme_gallery_tests)
   set_tests_properties(ssa_qml_theme_gallery_tests
-                       PROPERTIES LABELS "qml" TIMEOUT 540 RUN_SERIAL TRUE)
+                       PROPERTIES LABELS "qml" TIMEOUT 120 RUN_SERIAL TRUE)
   set_property(
     TEST ssa_qml_theme_gallery_tests
     PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
@@ -1402,7 +1413,7 @@ if(SSA_BUILD_TESTS)
   add_test(NAME ssa_qml_details_legacy_tests
            COMMAND ssa_qml_details_legacy_tests)
   set_tests_properties(ssa_qml_details_legacy_tests
-                       PROPERTIES LABELS "qml" TIMEOUT 540 RUN_SERIAL TRUE)
+                       PROPERTIES LABELS "qml" TIMEOUT 120 RUN_SERIAL TRUE)
 
   add_test(
     NAME ssa_qml_details_timeout

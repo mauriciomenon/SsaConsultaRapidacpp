@@ -29,7 +29,8 @@ Item {
     // Zoom of every SAM tab, 25% to 500% (the WebEngineView range); not kept after the session.
     property real zoomFactor: 1.0
     // This session's downloads and saved PDFs, oldest first, as {id, download, name, folder,
-    // path, done, ok, stateText}. The list only offers to open them; nothing opens by itself.
+    // path, done, ok, stateText, openable}. The list only offers to open them; nothing opens by
+    // itself.
     property var downloads: []
     property bool openPending: false
 
@@ -80,13 +81,29 @@ Item {
         root.commands.openPath(path);
     }
 
+    // Owner 2026-11-30 (audit): the list keeps the last 100. Only finished entries leave it: a
+    // running one must be found again when it ends, or its transfer would never stop counting.
+    // Whether a finished file opens here is checked once, when it is listed or ends, not by every
+    // row each time the list is built (audit 2026-12-01 night, N5).
+    function withOpenable(entry) {
+        entry.openable = entry.done === true && entry.ok === true && root.viewModel.canOpenFile(entry.path);
+        return entry;
+    }
+
     function listSaved(entry) {
-        root.downloads = root.downloads.concat([entry]);
+        const list = root.downloads.concat([root.withOpenable(entry)]);
+        while (list.length > 100) {
+            const finished = list.findIndex(saved => saved.done);
+            if (finished < 0)
+                break;
+            list.splice(finished, 1);
+        }
+        root.downloads = list;
     }
 
     function replaceSaved(index, entry) {
         const list = root.downloads.slice();
-        list[index] = entry;
+        list[index] = root.withOpenable(entry);
         root.downloads = list;
     }
 
@@ -176,7 +193,7 @@ Item {
                 return;
             root.openPending = false;
             if (!root.commands.lastSucceeded)
-                root.notice = root.commands.lastStatus === "rejected" ? "Nao abriu: programa, script ou pasta fora das permitidas" : "Nao abriu: o sistema nao abriu o arquivo";
+                root.notice = root.commands.lastStatus === "rejected" ? "Nao abriu: tipo de arquivo que o programa nao abre, ou pasta fora das permitidas" : "Nao abriu: o sistema nao abriu o arquivo";
         }
     }
 
@@ -273,6 +290,9 @@ Item {
             downloadsPopup.open();
         }
 
+        // The rows can measure their text between openFor() and the popup becoming visible, a
+        // change the handlers below then skip: measured once more when open (2026-11-30).
+        onOpened: downloadsPopup.updateGeometry()
         // A download added or finished while open changes the content size.
         onImplicitWidthChanged: {
             if (downloadsPopup.visible)
@@ -292,9 +312,14 @@ Item {
         }
 
         contentItem: ScrollView {
+            id: downloadsScroll
             clip: true
+            // Owner 2026-11-30 (audit): the rows take the popup width (the popup is as wide as
+            // its content, clamped to the window), so a long name is cut, never scrolled sideways.
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
             ColumnLayout {
+                width: downloadsScroll.availableWidth
                 spacing: Theme.spacingSm
 
                 Label {
@@ -305,26 +330,33 @@ Item {
                     font.pixelSize: Theme.fontSizeBody
                 }
                 Repeater {
-                    model: root.downloads
+                    // Rows only while open: each new download rebuilt every row (and its file
+                    // check) even with the popup closed; 121 downloads took 124 s in tests (T1).
+                    model: downloadsPopup.visible ? root.downloads : []
 
                     delegate: RowLayout {
                         id: row
                         required property var modelData
                         required property int index
-                        // A program or script is never opened here, only its folder.
-                        readonly property bool openable: row.modelData.ok && root.viewModel.canOpenFile(row.modelData.path)
+                        // Only a listed document type opens here; anything else, its folder.
+                        readonly property bool openable: row.modelData.openable === true
+                        Layout.fillWidth: true
                         spacing: Theme.spacingSm
 
+                        // The name takes what the state and buttons leave, cut in the middle.
                         Label {
+                            objectName: "samDownloadName_" + row.index
+                            Layout.fillWidth: true
                             text: row.modelData.name
                             textFormat: Text.PlainText
+                            elide: Text.ElideMiddle
                             color: Theme.text
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fontSizeBody
                         }
                         Label {
                             objectName: "samDownloadState_" + row.index
-                            text: !row.modelData.done ? (row.modelData.download.totalBytes > 0 ? "Baixando " + Math.round(100 * row.modelData.download.receivedBytes / row.modelData.download.totalBytes) + "%" : "Baixando") : row.modelData.ok && !row.openable ? row.modelData.stateText + " (programa ou script: so a pasta)" : row.modelData.stateText
+                            text: !row.modelData.done ? (row.modelData.download.totalBytes > 0 ? "Baixando " + Math.round(100 * row.modelData.download.receivedBytes / row.modelData.download.totalBytes) + "%" : "Baixando") : row.modelData.ok && !row.openable ? row.modelData.stateText + " (tipo que o programa nao abre: so a pasta)" : row.modelData.stateText
                             textFormat: Text.PlainText
                             color: Theme.mutedText
                             font.family: Theme.fontFamily

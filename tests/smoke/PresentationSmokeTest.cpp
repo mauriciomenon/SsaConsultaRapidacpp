@@ -549,6 +549,23 @@ namespace {
             QVERIFY(model.timeline()->entries().isEmpty());
         }
 
+        void shutdown_says_it_waits_for_a_sam_download_or_pdf() {
+            // Owner 2026-11-30 (external audit): closing waits for a SAM download or PDF still
+            // writing, so its file is not cut, and the status says that is what it waits for.
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>());
+            model.actions()->samPage()->transferStarted();
+
+            model.requestShutdown();
+            QTest::qWait(200);
+            QVERIFY(!model.shutdownReady());
+            QCOMPARE(model.browse()->status()->message(),
+                     QStringLiteral("Fechando quando o download ou o PDF do SAM terminar"));
+            model.actions()->samPage()->transferFinished();
+            QTRY_VERIFY_WITH_TIMEOUT(model.shutdownReady(), 3000);
+        }
+
         void tests_load_the_qt_they_were_built_with() {
             // Build review 2026-11-11: tests built with Qt 6.11.3 loaded the 6.11.1 DLLs found
             // first in the machine PATH, so they validated a Qt the package never ships.

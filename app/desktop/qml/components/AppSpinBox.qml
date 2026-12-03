@@ -6,10 +6,14 @@ import SsaConsultaRapida
 SpinBox {
     id: root
 
-    readonly property int reservedDigitCount: 3
     readonly property int horizontalTextPadding: 8
     readonly property int indicatorWidth: 27
-    readonly property string reservedDigitProbe: "888"
+    // Room for the widest value the box holds: "to" as shown, every digit as wide as an 8, and
+    // never less than three digits. With three fixed digits a width of 1000 lost its first one.
+    readonly property string reservedDigitProbe: {
+        const widest = root.textFromValue(root.to, root.locale).replace(/[0-9]/g, "8");
+        return widest.length > 3 ? widest : "888";
+    }
 
     // The model owns the value. A typed value the model clamps or rounds (or leaves unchanged)
     // snaps back to what the model kept once the consumer's onValueModified has run.
@@ -24,7 +28,9 @@ SpinBox {
     onValueModified: Qt.callLater(root.syncToModel)
 
     implicitHeight: Math.max(Theme.controlHeight, implicitContentHeight + topPadding + bottomPadding)
-    implicitWidth: Math.max(Theme.controlHeight * 2, Math.ceil(reservedDigitMetrics.width) + root.indicatorWidth + (root.horizontalTextPadding * 2))
+    // The advance, as the text field lays its text out: the ink alone is narrower by the side
+    // bearings, more than a pixel in some fonts.
+    implicitWidth: Math.max(Theme.controlHeight * 2, Math.ceil(reservedDigitMetrics.advanceWidth) + root.indicatorWidth + (root.horizontalTextPadding * 2))
     leftPadding: root.horizontalTextPadding
     rightPadding: root.indicatorWidth + root.horizontalTextPadding
     editable: true
@@ -35,7 +41,7 @@ SpinBox {
     TextMetrics {
         id: reservedDigitMetrics
         font: root.font
-        text: root.reservedDigitProbe.substring(0, Math.max(0, root.reservedDigitCount))
+        text: root.reservedDigitProbe
     }
 
     contentItem: TextInput {

@@ -100,6 +100,7 @@ namespace ssa::query {
 
         // Executed membership follows closed executed statuses already used by pending
         // stock (NOT IN SCA/SES/STE), minus SCA which is cancellation rather than execution.
+        // Since P137 pending also leaves out SCC (cancelled at registration, not executed).
         std::string executedMembershipSql() {
             return "UPPER(TRIM(COALESCE(" + quoteColumnIdentifier("situacao") +
                    ", ''))) IN ('STE', 'SES')";

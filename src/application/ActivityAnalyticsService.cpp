@@ -1,6 +1,8 @@
 // Implementation of ActivityAnalyticsService: request validation, cancellation and dashboard load.
 #include "application/ActivityAnalyticsService.h"
 
+#include "domain/ActivityAnalyticsTypes.h"
+
 #include <stdexcept>
 #include <system_error>
 #include <utility>
@@ -28,8 +30,8 @@ namespace ssa::application {
                 throw std::invalid_argument("analytics period is invalid");
             }
             if (warningWindowDays.has_value() &&
-                (*warningWindowDays < 0 || *warningWindowDays > 365)) {
-                throw std::invalid_argument("warning window must be between 0 and 365 days");
+                !domain::isValidWarningWindowDays(*warningWindowDays)) {
+                throw std::invalid_argument(domain::kWarningWindowRangeError);
             }
         }
 
@@ -108,8 +110,8 @@ namespace ssa::application {
 
     void ActivityAnalyticsService::setWarningWindowDays(const int days,
                                                         const std::stop_token& stopToken) const {
-        if (days < 0 || days > 365) {
-            throw std::invalid_argument("warning window must be between 0 and 365 days");
+        if (!domain::isValidWarningWindowDays(days)) {
+            throw std::invalid_argument(domain::kWarningWindowRangeError);
         }
         throwIfCanceled(stopToken);
         if (!settingsPort_) {

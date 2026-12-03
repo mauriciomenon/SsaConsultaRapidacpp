@@ -29,6 +29,11 @@ namespace ssa::infra::sqlite {
 
         constexpr std::string_view kDataset = "SSA";
 
+        // P130 item 4: the sidecar SQL here spells the warning window range (the meta CHECK and
+        // three reads of it); the build stops if the domain range changes without it.
+        static_assert(domain::kMaxWarningWindowDays == 365,
+                      "update 'BETWEEN 0 AND 365' in the analytics sidecar SQL");
+
         struct StockMetric final {
             std::string_view key;
             std::string_view predicate;
@@ -49,13 +54,18 @@ namespace ssa::infra::sqlite {
             StockMetric{"spg", "UPPER(TRIM(COALESCE(situacao, ''))) = 'SPG'", true, "", false},
             StockMetric{"apg", "UPPER(TRIM(COALESCE(situacao, ''))) = 'APG'", true, "", false},
             StockMetric{"apl", "UPPER(TRIM(COALESCE(situacao, ''))) = 'APL'", true, "", false},
-            StockMetric{"pending",
-                        "UPPER(TRIM(COALESCE(situacao, ''))) NOT IN ('SCA', 'SES', 'STE')", true,
-                        "", false},
-            StockMetric{"pending_deadline",
-                        "UPPER(TRIM(COALESCE(situacao, ''))) NOT IN ('SCA', 'SES', 'STE')", true,
-                        "", true},
+            // An empty predicate is every SSA that is not closed (openStatusPredicate).
+            StockMetric{"pending", "", true, "", false},
+            StockMetric{"pending_deadline", "", true, "", true},
         };
+
+        // P137 (owner 2026-12-01): pending uses the domain's closed codes, so SCC (cancelled at
+        // registration) is closed here as in the list and the Python GUI. kSchemaVersion stays 2:
+        // the weeks captured before keep their count with SCC, the history is not restarted.
+        std::string openStatusPredicate() {
+            return "UPPER(TRIM(COALESCE(situacao, ''))) NOT IN (" + query::closedStatusSqlList() +
+                   ")";
+        }
 
         constexpr std::array kPeople{
             PersonDimension{"requester", "solicitante", domain::PersonRole::Requester},
@@ -136,6 +146,9 @@ namespace ssa::infra::sqlite {
                 "activity_analytics_point(dataset, metric, observed_iso_week); "
                 "CREATE INDEX IF NOT EXISTS analytics.idx_activity_analytics_point_dimensions ON "
                 "activity_analytics_point(dataset, metric, division, sector, person_role, person)"},
+            AnalyticsTable{"activity_analytics_rule",
+                           "CREATE TABLE IF NOT EXISTS analytics.activity_analytics_rule("
+                           "dataset TEXT PRIMARY KEY NOT NULL, pending_closed TEXT NOT NULL)"},
         };
 
         void ensureSchema(sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
@@ -232,6 +245,57 @@ namespace ssa::infra::sqlite {
             statement.executeAndReset();
         }
 
+        // The text the initializer stores in activity_analytics_check after it scanned every point
+        // (latest revision|point count|highest point id); a start skips both scans while it holds.
+        std::string pointsSignature(sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
+            SqliteStatement statement(
+                db,
+                "SELECT COALESCE((SELECT active_source_revision FROM activity_analytics_meta "
+                "WHERE dataset=?), '') || '|' || COUNT(*) || '|' || IFNULL(MAX(id), 0) "
+                "FROM activity_analytics_point",
+                busyCancellationObserved);
+            statement.bindTextOneBased(1, std::string{kDataset});
+            return statement.step() ? statement.columnText(0) : std::string{};
+        }
+
+        bool pointsChecked(sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
+            {
+                SqliteStatement table(db,
+                                      "SELECT 1 FROM analytics.sqlite_master WHERE type='table' "
+                                      "AND name='activity_analytics_check'",
+                                      busyCancellationObserved);
+                if (!table.step()) {
+                    return false;
+                }
+            }
+            SqliteStatement checked(db,
+                                    "SELECT 1 FROM analytics.activity_analytics_check "
+                                    "WHERE dataset=? AND signature=?",
+                                    busyCancellationObserved);
+            checked.bindTextOneBased(1, std::string{kDataset});
+            checked.bindTextOneBased(2, pointsSignature(db, busyCancellationObserved));
+            return checked.step();
+        }
+
+        void recordPendingRule(sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
+            SqliteStatement record(db,
+                                   "INSERT OR REPLACE INTO analytics.activity_analytics_rule("
+                                   "dataset, pending_closed) VALUES(?, ?)",
+                                   busyCancellationObserved);
+            record.bindTextOneBased(1, std::string{kDataset});
+            record.bindTextOneBased(2, query::closedStatusSqlList());
+            record.executeAndReset();
+        }
+
+        void recordPointsCheck(sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
+            SqliteStatement record(
+                db, "UPDATE analytics.activity_analytics_check SET signature=? WHERE dataset=?",
+                busyCancellationObserved);
+            record.bindTextOneBased(1, pointsSignature(db, busyCancellationObserved));
+            record.bindTextOneBased(2, std::string{kDataset});
+            record.executeAndReset();
+        }
+
         void writeSnapshot(sqlite3* db, const ActivityAnalyticsCaptureContext& context,
                            const StockMetric& metric,
                            const std::atomic_bool* busyCancellationObserved) {
@@ -283,7 +347,8 @@ namespace ssa::infra::sqlite {
                    " AS deadline_source_state, " + deadlineOffset +
                    " AS deadline_offset_days FROM " + quotedTable +
                    " WHERE TRIM(COALESCE(numero_ssa, '')) <> '' AND (" +
-                   std::string{metric.predicate} +
+                   (metric.predicate.empty() ? openStatusPredicate()
+                                             : std::string{metric.predicate}) +
                    ")) GROUP BY division, sector, person, registration_iso_week, "
                    "deadline_source_state, deadline_offset_days";
         }
@@ -361,6 +426,26 @@ namespace ssa::infra::sqlite {
         restore.executeAndReset();
     }
 
+    bool SqliteActivityAnalyticsProjection::pendingRuleCurrent(
+        sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
+        {
+            SqliteStatement table(db,
+                                  "SELECT 1 FROM analytics.sqlite_master WHERE type='table' AND "
+                                  "name='activity_analytics_rule'",
+                                  busyCancellationObserved);
+            if (!table.step()) {
+                return false;
+            }
+        }
+        SqliteStatement rule(db,
+                             "SELECT 1 FROM analytics.activity_analytics_rule "
+                             "WHERE dataset=? AND pending_closed=?",
+                             busyCancellationObserved);
+        rule.bindTextOneBased(1, std::string{kDataset});
+        rule.bindTextOneBased(2, query::closedStatusSqlList());
+        return rule.step();
+    }
+
     ActivityAnalyticsCaptureResult
     SqliteActivityAnalyticsProjection::capture(sqlite3* db, const std::string_view sourceTable,
                                                const ActivityAnalyticsCaptureContext& context,
@@ -379,11 +464,15 @@ namespace ssa::infra::sqlite {
             transaction = std::make_unique<SqliteWriteTransaction>(db, busyCancellationObserved);
         }
         const auto outdated = dropOutdatedSchema(db, busyCancellationObserved);
-        SqliteStatement pointTable(db,
-                                   "SELECT 1 FROM analytics.sqlite_master WHERE type='table' AND "
-                                   "name='activity_analytics_point'",
-                                   busyCancellationObserved);
-        const bool pointTablePresent = pointTable.step();
+        // Read and closed before the schema changes below: an open read of sqlite_master during
+        // CREATE, DML and COMMIT is how a DROP got SQLITE_LOCKED here before (audit 2026-12-01 C3).
+        const bool pointTablePresent = [&] {
+            SqliteStatement pointTable(db,
+                                       "SELECT 1 FROM analytics.sqlite_master WHERE type='table' "
+                                       "AND name='activity_analytics_point'",
+                                       busyCancellationObserved);
+            return pointTable.step();
+        }();
         ensureSchema(db, busyCancellationObserved);
         throwIfCanceled(stopToken);
         if (pointTablePresent && alreadyCaptured(db, context, busyCancellationObserved)) {
@@ -393,6 +482,11 @@ namespace ssa::infra::sqlite {
             return {false, static_cast<int>(kMetrics.size())};
         }
 
+        // P3 (audit 2026-12-01): an import used to leave the stored scan stale, so the first start
+        // after it scanned every point again on the GUI thread (1.8 s measured on the real
+        // database). The points written here follow the projection contract, so a history the
+        // initializer had checked stays checked; one it never checked stays unchecked.
+        const bool checked = pointTablePresent && pointsChecked(db, busyCancellationObserved);
         replaceWeek(db, context, busyCancellationObserved);
         for (const auto& metric : kMetrics) {
             throwIfCanceled(stopToken);
@@ -407,6 +501,10 @@ namespace ssa::infra::sqlite {
         }
         writeMeta(db, context, busyCancellationObserved);
         restoreWarningWindow(db, outdated, busyCancellationObserved);
+        recordPendingRule(db, busyCancellationObserved);
+        if (checked) {
+            recordPointsCheck(db, busyCancellationObserved);
+        }
         if (transaction) {
             transaction->commit();
         }

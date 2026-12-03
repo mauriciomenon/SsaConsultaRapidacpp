@@ -77,6 +77,31 @@ compatibilidade. O executavel de teste e entrega direta fica em
 SQLite na mesma pasta. Ele pode ser chamado diretamente, sem `cmd`, shell
 wrapper, PATH de Qt ou extracao temporaria.
 
+Desde 2026-11-30 o portatil Windows extrai cada build uma so vez em
+`%LOCALAPPDATA%\SSAConsultaRapida\portable\<versao>-<id do conteudo>` (cerca de 400 MB) e as
+aberturas seguintes, e as reaberturas pelo proprio app, rodam dessa pasta. Medido no 0.9.105,
+mesma carga de maquina: 20,7 s ate o primeiro quadro em toda abertura antes, 2,0 s depois da
+primeira. A copia de outro build sai quando o programa dela esta fechado; uma pasta `partial-*`
+de uma abertura interrompida no meio da extracao fica e pode ser apagada a mao.
+Auditoria externa 2026-11-30: se a extracao falhar sem interromper o processo (disco cheio,
+antivirus travando um arquivo), a pasta `partial-*` e apagada, o portatil avisa e sai com codigo
+2, sem publicar a copia incompleta; antes ela virava a copia da versao (teste Pester "never
+publishes a copy it could not extract", que roda o portatil num desktop oculto).
+Auditoria externa 2026-12-01 (E2): a cada abertura o portatil conta os arquivos da copia; se
+faltar algum (antivirus, limpeza), extrai de novo uma vez naquela abertura (antes rodava a copia
+quebrada para sempre). A pasta parcial agora se chama `partial-<versao>-<pid>`; as da propria
+versao sao apagadas assim que a copia dela esta publicada (as de outra versao ficam, como antes).
+Uma pasta de outra versao sem o programa e apagada sem criar um programa vazio. A caixa de erro
+continua sem `/SD`: o portatil e sempre silencioso, e um padrao esconderia o erro de todo usuario.
+Revisao do PR 13 (2026-12-03): a conferencia deixou de ser por contagem e passou a ser arquivo por
+arquivo (um `IfFileExists` por arquivo do pacote, gerado em `Get-PortableNsisScript`). A contagem
+aceitava a copia quebrada quando um arquivo gravado pelo programa ao lado (o `debug.log` do
+WebEngine) compensava um arquivo do pacote que faltava. E a pasta da propria versao que ficou sem o
+programa e apagada antes da extracao: antes ela impedia a troca de nome da copia nova e toda
+abertura saia com codigo 2. Testes Pester novos: "extracts again when the cache folder of the build
+lost its program" e "extracts again a copy missing a packaged file even with an extra file beside
+it"; os dois falham com o lancador anterior.
+
 Na primeira abertura normal, a aplicacao cria
 `~/.ssaconsultarapida` (Windows: `%USERPROFILE%\.ssaconsultarapida`). A falta
 de `data/ssas.db` abre o assistente "Configurar dados" (criar banco vazio, importar banco, importar XLSX ou banco mais XLSX). Texto anterior, mantido: "A falta de `data/ssas.db` e valida: a GUI abre para permitir a primeira carga."
@@ -117,6 +142,57 @@ Execucao manual do binario, quando necessaria:
 ./build/dev/ssa_consulta_rapida.app/Contents/MacOS/ssa_consulta_rapida \
   --db /caminho/para/ssas.db
 ```
+
+## Release (tag)
+
+Desde o P134 (2026-11-30) a tag nao compila nada no CI: o release e criado com os
+pacotes locais, que levam o Qt com WebEngine (abas do SAM). Ordem:
+
+1. CI do `master` verde no commit da tag (`ci.yml` e os workflows de seguranca).
+2. Pacotes locais desse commit: Windows amd64 (`scripts/package-windows.ps1`) e Debian
+   amd64 (`scripts/package-debian.sh` no clone WSL), abertos no banco e varridos pela
+   checagem antes de publicar. Com a tag local ja criada, rodar com `-Release -Version X.Y.Z`
+   (Windows) e `--release --version X.Y.Z` (Debian): o script para antes de compilar se a
+   arvore nao estiver limpa ou o HEAD nao for a tag `vX.Y.Z`, e assim o pacote sempre ganha a
+   pasta `releases\` (na 0.9.105 ela faltou: `tagged_release: False` passou despercebido). A
+   chave tambem para o pacote cujo build saiu sem as abas do SAM (Qt sem WebEngine), antes dos
+   testes no Windows e antes de compilar no Debian.
+3. Push da tag; depois, no Git Bash, numa pasta so com o zip e o instalador Windows amd64
+   e o `.deb` amd64 (`clone` = pasta do clone Windows, onde ficam as notas da versao):
+
+```bash
+repo=mauriciomenon/SsaConsultaRapidacpp
+sha256sum -- *.zip *.exe *.deb > SHA256SUMS
+gh release create vX.Y.Z -R "$repo" --verify-tag --title "SSA Consulta Rapida X.Y.Z" \
+  --notes-file "$clone/docs/release-notes-vX.Y.Z.md" *.zip *.exe *.deb SHA256SUMS
+# Sem saida = o que o GitHub guardou e igual ao SHA256SUMS local.
+gh release view vX.Y.Z -R "$repo" --json assets --jq '.assets[] | select(.name != "SHA256SUMS")
+  | "\(.digest | ltrimstr("sha256:"))  \(.name)"' | LC_ALL=C sort \
+  | diff - <(LC_ALL=C sort SHA256SUMS)
+```
+
+4. Opcional, macOS e arm64 (nao ha build local): `gh workflow run release.yml -R "$repo"
+   -f version=X.Y.Z`. O run compila macOS arm64/x86_64, Windows arm64 e Debian arm64, envia
+   os 7 arquivos ao release que ja existe e refaz o `SHA256SUMS` pelos digests do GitHub.
+   Sem o release criado no passo 3, o run falha.
+   Desde 2026-11-30 Windows arm64 e Debian arm64 usam Qt 6.11.1 com WebEngine (abas do SAM) e o
+   run falha se o pacote sair sem `QtWebEngineProcess`; no 6.12.1 o WebEngine e uma extensao que
+   o aqtinstall fixado ainda nao instala. macOS continua sem as abas (o CMake so as liga no
+   Windows MSVC e no Linux). [Frase substituida em 2026-11-30 pelo P136, logo abaixo; mantida
+   como registro.]
+   P136 (2026-11-30, substitui a frase acima): o CMake liga as abas tambem no macOS, e o job
+   macOS do `release.yml` usa Qt 6.11.1 com WebEngine (o aqtinstall 3.3 lista `qtwebengine` para
+   mac 6.11.1 e nao para 6.12.1). O run falha se o zip do macOS sair sem
+   `QtWebEngineCore.framework/.../QtWebEngineProcess.app`. O job `macos-sam-tabs` do `ci.yml`
+   compila e roda os testes das abas no macOS antes do release (`gh workflow run ci.yml --ref <branch>`).
+   A conferencia do Debian le a listagem inteira do `.deb`: com `grep -q` o `tar` morria de
+   SIGPIPE e o `pipefail` reprovava um pacote bom (3 de 3 no `.deb` 0.9.105).
+
+Texto anterior, mantido: o passo 3 usava `--generate-notes`; desde 2026-11-30 as notas vem do
+`docs/release-notes-vX.Y.Z.md` da versao.
+
+Tag num commit anterior ao P134 ainda dispara o `release.yml` antigo (o workflow de tag
+e o do commit marcado).
 
 ## Linux
 

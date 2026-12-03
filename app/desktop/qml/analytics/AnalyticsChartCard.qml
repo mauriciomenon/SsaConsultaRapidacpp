@@ -17,7 +17,7 @@ AnalyticsChart {
     readonly property var zeroRows: collectZeroRows()
     readonly property int hiddenZeroCategoryCount: Math.max(0, sourceCategories().length - presentedCategories.length)
     readonly property bool unavailable: chartModel && chartModel.available === false
-    readonly property real preferredCardHeight: unavailable ? 140 : 380 + legendOverflowHeight
+    readonly property real preferredCardHeight: unavailable ? 140 : baseHeight + legendOverflowHeight
 
     function seriesLabel(name) {
         const labels = {

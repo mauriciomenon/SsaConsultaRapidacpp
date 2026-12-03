@@ -614,7 +614,9 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.preferredHeight: Math.min(contentHeight, root.height * 0.17)
                     visible: root.issueRows.length > 0 && !root.logExpanded && !root.helpVisible
-                    model: root.issueRows
+                    // P144: no rows while hidden. During a run the list is hidden (the log is
+                    // open) and each warning line replaces the whole array, with no cap.
+                    model: issuesView.visible ? root.issueRows : []
                     clip: true
                     reuseItems: true
                     boundsBehavior: Flickable.StopAtBounds

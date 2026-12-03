@@ -288,8 +288,15 @@ FilterCard {
             }
 
             RowLayout {
-                Layout.alignment: Qt.AlignRight
+                Layout.fillWidth: true
                 spacing: Theme.gap
+
+                // Lot F: the trio says it is the period of this report; "Fechar" sits apart.
+                Label {
+                    text: "Periodo:"
+                    color: Theme.mutedText
+                    font.pixelSize: Theme.fontSizeBody
+                }
 
                 // Quick periods: rerun the report only; the grid filters stay as they are.
                 Repeater {
@@ -315,6 +322,10 @@ FilterCard {
                         enabled: !root.macro.reportLoading
                         onClicked: root.macro.showReportPeriod(modelData.period)
                     }
+                }
+
+                Item {
+                    Layout.fillWidth: true
                 }
 
                 ActionButton {

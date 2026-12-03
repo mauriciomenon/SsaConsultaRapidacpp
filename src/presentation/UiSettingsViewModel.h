@@ -25,6 +25,14 @@ namespace ssa::presentation {
         Q_PROPERTY(QString density READ density WRITE setDensity NOTIFY densityChanged)
         Q_PROPERTY(bool detailsVisible READ detailsVisible WRITE setDetailsVisible NOTIFY
                        detailsVisibleChanged)
+        // Owner 2026-12-01 (lot E): the relations diagram starts shown (collapsing it lasts only
+        // for the session), above or below the tabs; "Campos" in a compact grid.
+        Q_PROPERTY(bool detailsRelationsShown READ detailsRelationsShown WRITE
+                       setDetailsRelationsShown NOTIFY detailsOptionsChanged)
+        Q_PROPERTY(bool detailsRelationsBelow READ detailsRelationsBelow WRITE
+                       setDetailsRelationsBelow NOTIFY detailsOptionsChanged)
+        Q_PROPERTY(bool detailsCompactFields READ detailsCompactFields WRITE setDetailsCompactFields
+                       NOTIFY detailsOptionsChanged)
         Q_PROPERTY(int detailsPanelWidth READ detailsPanelWidth WRITE setDetailsPanelWidth NOTIFY
                        detailsPanelWidthChanged)
         // Share of the window for the details (1..50); 0 keeps the fixed detailsPanelWidth.
@@ -62,6 +70,24 @@ namespace ssa::presentation {
         void setSystemTheme(const QString& theme);
         [[nodiscard]] bool detailsVisible() const;
         void setDetailsVisible(bool value);
+        [[nodiscard]] bool detailsRelationsShown() const {
+            return detailsRelationsShown_;
+        }
+        void setDetailsRelationsShown(bool value) {
+            updateDetailsOption(detailsRelationsShown_, value);
+        }
+        [[nodiscard]] bool detailsRelationsBelow() const {
+            return detailsRelationsBelow_;
+        }
+        void setDetailsRelationsBelow(bool value) {
+            updateDetailsOption(detailsRelationsBelow_, value);
+        }
+        [[nodiscard]] bool detailsCompactFields() const {
+            return detailsCompactFields_;
+        }
+        void setDetailsCompactFields(bool value) {
+            updateDetailsOption(detailsCompactFields_, value);
+        }
         [[nodiscard]] int detailsPanelWidth() const;
         void setDetailsPanelWidth(int value);
         [[nodiscard]] int detailsPanelWidthPercent() const;
@@ -93,6 +119,7 @@ namespace ssa::presentation {
         void resolvedThemeChanged();
         void densityChanged();
         void detailsVisibleChanged();
+        void detailsOptionsChanged();
         void detailsPanelWidthChanged();
         void detailsPanelWidthPercentChanged();
         void advancedFilterHiddenCardsChanged();
@@ -109,6 +136,7 @@ namespace ssa::presentation {
         [[nodiscard]] int windowShareOf(int width) const;
         void emitDetailsWidthLayoutChanged();
         void schedulePreferencesSave();
+        void updateDetailsOption(bool& option, bool value);
         void detailsFieldOrderEdited(bool changed);
         bool applyAdvancedFilterHiddenCards(const std::vector<std::string>& keys);
         void saveAdvancedFilterHiddenCards(const std::vector<std::string>& keys);
@@ -119,6 +147,9 @@ namespace ssa::presentation {
         QString systemTheme_ = "light";
         QString density_ = "compact";
         bool detailsVisible_ = true;
+        bool detailsRelationsShown_ = true;
+        bool detailsRelationsBelow_ = false;
+        bool detailsCompactFields_ = false;
         int detailsPanelWidth_ = ports::kDefaultDetailsPanelWidth;
         int detailsPanelWidthPercent_ = 0;
         int detailsViewportWidth_ = 1280;

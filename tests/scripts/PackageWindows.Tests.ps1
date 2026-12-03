@@ -66,6 +66,68 @@ placeholder
         }
     }
 
+    It "stops a -Release run unless HEAD is exactly the version tag and the build has the SAM tabs" {
+        # Owner 2026-11-30: the 0.9.105 package was built off the tag and left releases\ empty;
+        # the audit asked that a release package never come out without the SAM tabs.
+        $testRoot = (Get-PSDrive -Name TestDrive).Root
+        $repoRoot = Join-Path $testRoot "release-repo"
+        $nsisDir = Join-Path $testRoot "release-nsis"
+        $buildMarker = Join-Path $testRoot "release-build-ran.txt"
+        $buildDir = Join-Path $repoRoot "build/w/amd64/msvc/msvc22/rel"
+        $packageScript = Join-Path (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path "scripts/package-windows.ps1"
+        $originalNsisHome = $env:NSIS_HOME
+        $originalFakeCache = $env:SSA_TEST_FAKE_CACHE
+        New-Item -ItemType Directory -Path (Join-Path $repoRoot "scripts"), $nsisDir -Force | Out-Null
+        Copy-Item -LiteralPath $env:ComSpec -Destination (Join-Path $nsisDir "makensis.exe")
+        $env:NSIS_HOME = $nsisDir
+        # The fake build leaves a marker and a CMake cache with the line the test sets.
+        Set-Content -LiteralPath (Join-Path $repoRoot "scripts/build-windows.ps1") -Encoding ASCII -Value @"
+Set-Content -LiteralPath '$buildMarker' -Value ran
+New-Item -ItemType Directory -Force -Path '$buildDir' | Out-Null
+Set-Content -LiteralPath '$buildDir\CMakeCache.txt' -Value `$env:SSA_TEST_FAKE_CACHE
+`$global:LASTEXITCODE = 0
+"@
+        Set-Content -LiteralPath (Join-Path $repoRoot "CMakeLists.txt") -Value "placeholder" -Encoding ASCII
+        Set-Content -LiteralPath (Join-Path $repoRoot ".gitignore") -Value "build/" -Encoding ASCII
+        # Plumbing commit: no user hooks run, so the result does not depend on the machine.
+        & git -C $repoRoot init -q
+        & git -C $repoRoot add -A
+        $tree = & git -C $repoRoot write-tree
+        $commit = & git -C $repoRoot -c user.name=test -c user.email=test@example.invalid commit-tree $tree -m fixture
+        & git -C $repoRoot update-ref HEAD $commit
+        $run = { & $packageScript -ProjectRoot $repoRoot -Arch amd64 -DistDir (Join-Path $testRoot "release-dist") -Version "1.2.3" -SkipTests -Release }
+
+        try {
+            $run | Should -Throw -ExpectedMessage "-Release needs a clean working tree with HEAD at tag v1.2.3"
+            (Test-Path -LiteralPath $buildMarker) | Should -BeFalse
+
+            & git -C $repoRoot tag v1.2.3
+            $env:SSA_TEST_FAKE_CACHE = "Qt6_DIR:PATH=C:/Qt/6.12.1/msvc2022_64/lib/cmake/Qt6"
+            $run | Should -Throw -ExpectedMessage "-Release needs a build with the SAM tabs (Qt WebEngine), and this Qt kit has none"
+            (Test-Path -LiteralPath $buildMarker) | Should -BeTrue
+
+            # With WebEngine the run goes on (and stops later, at the fake build's missing tools).
+            $env:SSA_TEST_FAKE_CACHE = "Qt6WebEngineQuick_DIR:PATH=C:/Qt/6.12.0/msvc2022_64/lib/cmake/Qt6WebEngineQuick"
+            $later = $null
+            try { & $run } catch { $later = $_.Exception.Message }
+            $later | Should -Not -BeLike "-Release needs*"
+        }
+        finally {
+            if ($null -eq $originalNsisHome) {
+                Remove-Item Env:NSIS_HOME -ErrorAction SilentlyContinue
+            }
+            else {
+                $env:NSIS_HOME = $originalNsisHome
+            }
+            if ($null -eq $originalFakeCache) {
+                Remove-Item Env:SSA_TEST_FAKE_CACHE -ErrorAction SilentlyContinue
+            }
+            else {
+                $env:SSA_TEST_FAKE_CACHE = $originalFakeCache
+            }
+        }
+    }
+
     It "packages matching MSVC and LLVM runtimes from their authoritative toolsets" {
         $testRoot = (Get-PSDrive -Name TestDrive).Root
         $repoRoot = Join-Path $testRoot "repo"
@@ -673,5 +735,270 @@ Describe "Windows release set publication" {
         ((Get-Content -LiteralPath (Join-Path $script:distRoot "current.json") -Raw | ConvertFrom-Json).release) | Should -Be "1.2.4-def456-windows-amd64-msvc"
         (Test-Path -LiteralPath (Join-Path $script:distRoot "previous/ssa_consulta_rapida.exe")) | Should -BeTrue
         (Test-Path -LiteralPath (Join-Path $invalidRelease "release.json")) | Should -BeTrue
+    }
+}
+
+# Owner 2026-11-30: the portable spent 11.7 s extracting on every start. It runs a real NSIS
+# build, so it is skipped where NSIS is not installed (the CI test job).
+Describe "Windows portable wrapper" {
+    BeforeDiscovery {
+        # Same places as Resolve-MakeNsisPath; built step by step because Windows PowerShell 5.1
+        # dropped every element of the one-expression array form. Audit 2026-12-01 (T4): it did not
+        # look in ProgramFiles(x86), where choco puts NSIS on the CI runner.
+        $candidates = @("C:\Tools\NSIS\makensis.exe")
+        if (${env:ProgramFiles(x86)}) { $candidates = @(Join-Path ${env:ProgramFiles(x86)} "NSIS\makensis.exe") + $candidates }
+        if ($env:ProgramFiles) { $candidates = @(Join-Path $env:ProgramFiles "NSIS\makensis.exe") + $candidates }
+        if ($env:NSIS_HOME) { $candidates = @(Join-Path $env:NSIS_HOME "makensis.exe") + $candidates }
+        $command = Get-Command makensis.exe -ErrorAction SilentlyContinue
+        if ($command) { $candidates = @($command.Source) + $candidates }
+        $makensisPath = $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+    }
+
+    BeforeAll {
+        . (Join-Path (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path "scripts/lib/package_common.ps1")
+        # Owner 2026-12-03: the stand-in for the program was a copy of cmd.exe. The launcher is a
+        # windowed process, so a console program it starts gets a new console, which Windows hands to
+        # the default terminal: every start opened and closed a terminal tab on the owner's desktop
+        # (measured: 11 per run of this block). A windowed stand-in has no console, like the program.
+        # "exit N" ends with code N; "wait N" stays N seconds first.
+        $standIn = Join-Path (Get-PSDrive -Name TestDrive).Root "stand-in.exe"
+        Add-Type -TypeDefinition @'
+public static class StandIn
+{
+    public static int Main(string[] args)
+    {
+        int code = 0;
+        for (int index = 0; index + 1 < args.Length; ++index)
+        {
+            if (args[index] == "wait") System.Threading.Thread.Sleep(int.Parse(args[index + 1]) * 1000);
+            if (args[index] == "exit") code = int.Parse(args[index + 1]);
+        }
+        return code;
+    }
+}
+'@ -OutputAssembly $standIn -OutputType WindowsApplication
+    }
+
+    It "extracts a build once and removes only the closed copies of other builds" -Skip:(-not $makensisPath) -ForEach @(@{ Makensis = $makensisPath }) {
+        $root = (Get-PSDrive -Name TestDrive).Root
+        $artifact = Join-Path $root "app"
+        $cache = Join-Path $root "cache"
+        # Audit 2026-12-01 (E2.3): a dead start's partial folder of this build goes, another build's stays.
+        New-Item -ItemType Directory -Force -Path $artifact, (Join-Path $cache "build-old"), (Join-Path $cache "build-busy"), (Join-Path $cache "partial-1"), (Join-Path $cache "partial-build-new-999") | Out-Null
+        # E2.2: an old build folder without its program goes and gets no empty program created.
+        New-Item -ItemType Directory -Force -Path (Join-Path $cache "build-noexe") | Out-Null
+        Copy-Item -LiteralPath (Join-Path (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path "resources/app_icon.ico") -Destination (Join-Path $artifact "app_icon.ico")
+        # The windowed stand-in is the program: "/c exit 7" shows the exit code passes on.
+        Copy-Item -LiteralPath $standIn -Destination (Join-Path $artifact "ssa_consulta_rapida.exe")
+        Set-Content -LiteralPath (Join-Path $artifact "extra.txt") -Value "extracted" -Encoding ASCII
+        Copy-Item -LiteralPath $env:ComSpec -Destination (Join-Path $cache "build-old/ssa_consulta_rapida.exe")
+        $busyExe = Join-Path $cache "build-busy/ssa_consulta_rapida.exe"
+        Copy-Item -LiteralPath (Join-Path $env:SystemRoot "System32/PING.EXE") -Destination $busyExe
+        # A running program cannot be deleted anyway; its other files show whether it was spared.
+        $busyData = Join-Path $cache "build-busy/data.txt"
+        Set-Content -LiteralPath $busyData -Value "in use" -Encoding ASCII
+        $portable = Join-Path $root "portable.exe"
+        $nsi = Join-Path $root "portable.nsi"
+        Set-Content -LiteralPath $nsi -Encoding UTF8 -Value (Get-PortableNsisScript -ArtifactDir $artifact -OutFile $portable -CacheRoot $cache -ContentId "build-new")
+        & $Makensis $nsi | Out-Null
+        $LASTEXITCODE | Should -Be 0
+
+        $busy = Start-Process -FilePath $busyExe -ArgumentList "-n 30 127.0.0.1" -WindowStyle Hidden -PassThru
+        try {
+            $first = Start-Process -FilePath $portable -ArgumentList "/c exit 7" -Wait -PassThru -WindowStyle Hidden
+            $first.ExitCode | Should -Be 7
+            (Test-Path -LiteralPath (Join-Path $cache "build-new/extra.txt")) | Should -BeTrue
+            (Test-Path -LiteralPath (Join-Path $cache "build-old")) | Should -BeFalse
+            (Test-Path -LiteralPath $busyData) | Should -BeTrue
+            @(Get-ChildItem -LiteralPath $cache -Directory -Filter "partial-*" | ForEach-Object Name) | Should -Be @("partial-1")
+            (Test-Path -LiteralPath (Join-Path $cache "build-noexe")) | Should -BeFalse
+
+            # The second start runs the published copy and does not extract it again.
+            # Last write, not creation: NTFS gives a folder recreated under the same name within
+            # seconds its old creation time (tunneling), so only a write time shows a new extraction.
+            $published = (Get-Item -LiteralPath (Join-Path $cache "build-new")).LastWriteTimeUtc
+            $second = Start-Process -FilePath $portable -ArgumentList "/c exit 7" -Wait -PassThru -WindowStyle Hidden
+            $second.ExitCode | Should -Be 7
+            (Get-Item -LiteralPath (Join-Path $cache "build-new")).LastWriteTimeUtc | Should -Be $published
+
+            # Audit 2026-12-01 (E2.1): a copy missing a file is extracted again (it was kept broken).
+            Remove-Item -LiteralPath (Join-Path $cache "build-new/extra.txt")
+            $third = Start-Process -FilePath $portable -ArgumentList "/c exit 7" -Wait -PassThru -WindowStyle Hidden
+            $third.ExitCode | Should -Be 7
+            (Test-Path -LiteralPath (Join-Path $cache "build-new/extra.txt")) | Should -BeTrue
+        } finally {
+            if (-not $busy.HasExited) { $busy.Kill() }
+            $busy.WaitForExit()
+        }
+    }
+
+    # Audit 2026-12-01 night (C1): an extra file in the copy (WebEngine debug.log) extracted it again
+    # on every start, and a missing file deleted the copy even while another start was running it.
+    It "keeps a copy with an extra file and never deletes a copy that is running" -Skip:(-not $makensisPath) -ForEach @(@{ Makensis = $makensisPath }) {
+        $root = (Get-PSDrive -Name TestDrive).Root
+        $artifact = Join-Path $root "app-c1"
+        $cache = Join-Path $root "cache-c1"
+        New-Item -ItemType Directory -Force -Path $artifact, $cache | Out-Null
+        Copy-Item -LiteralPath (Join-Path (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path "resources/app_icon.ico") -Destination (Join-Path $artifact "app_icon.ico")
+        Copy-Item -LiteralPath $standIn -Destination (Join-Path $artifact "ssa_consulta_rapida.exe")
+        Set-Content -LiteralPath (Join-Path $artifact "extra.txt") -Value "extracted" -Encoding ASCII
+        $portable = Join-Path $root "portable-c1.exe"
+        $nsi = Join-Path $root "portable-c1.nsi"
+        Set-Content -LiteralPath $nsi -Encoding UTF8 -Value (Get-PortableNsisScript -ArtifactDir $artifact -OutFile $portable -CacheRoot $cache -ContentId "build-c1")
+        & $Makensis $nsi | Out-Null
+        $LASTEXITCODE | Should -Be 0
+        $copy = Join-Path $cache "build-c1"
+
+        (Start-Process -FilePath $portable -ArgumentList "/c exit 7" -Wait -PassThru -WindowStyle Hidden).ExitCode | Should -Be 7
+        Set-Content -LiteralPath (Join-Path $copy "debug.log") -Value "written by the program" -Encoding ASCII
+        $published = (Get-Item -LiteralPath $copy).LastWriteTimeUtc
+        (Start-Process -FilePath $portable -ArgumentList "/c exit 7" -Wait -PassThru -WindowStyle Hidden).ExitCode | Should -Be 7
+        (Get-Item -LiteralPath $copy).LastWriteTimeUtc | Should -Be $published
+        (Test-Path -LiteralPath (Join-Path $copy "debug.log")) | Should -BeTrue
+
+        # A start still running this copy: the next start finds a file missing but keeps the copy.
+        $running = Start-Process -FilePath (Join-Path $copy "ssa_consulta_rapida.exe") -ArgumentList "wait 30" -WindowStyle Hidden -PassThru
+        try {
+            Remove-Item -LiteralPath (Join-Path $copy "extra.txt")
+            (Start-Process -FilePath $portable -ArgumentList "/c exit 7" -Wait -PassThru -WindowStyle Hidden).ExitCode | Should -Be 7
+            (Test-Path -LiteralPath (Join-Path $copy "debug.log")) | Should -BeTrue
+        } finally {
+            if (-not $running.HasExited) { $running.Kill() }
+            $running.WaitForExit()
+        }
+    }
+
+    # External audit 2026-11-30: a silent File only sets the error flag, and the portable published
+    # the half-written copy as the cache of the build (measured: exit 0, empty build-new kept).
+    It "never publishes a copy it could not extract" -Skip:(-not $makensisPath) -ForEach @(@{ Makensis = $makensisPath }) {
+        if (-not ("OffscreenDesktop" -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot "OffscreenDesktop.cs") }
+        $root = (Get-PSDrive -Name TestDrive).Root
+        $artifact = Join-Path $root "app-fail"
+        $cache = Join-Path $root "cache-fail"
+        New-Item -ItemType Directory -Force -Path $artifact, $cache | Out-Null
+        Copy-Item -LiteralPath (Join-Path (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path "resources/app_icon.ico") -Destination (Join-Path $artifact "app_icon.ico")
+        Copy-Item -LiteralPath $standIn -Destination (Join-Path $artifact "ssa_consulta_rapida.exe")
+        $portable = Join-Path $root "portable-fail.exe"
+        $nsi = Join-Path $root "portable-fail.nsi"
+        Set-Content -LiteralPath $nsi -Encoding UTF8 -Value (Get-PortableNsisScript -ArtifactDir $artifact -OutFile $portable -CacheRoot $cache -ContentId "build-new")
+        & $Makensis $nsi | Out-Null
+        $LASTEXITCODE | Should -Be 0
+
+        # No file can be created below the cache root, as with a full disk or an antivirus lock.
+        $acl = Get-Acl -LiteralPath $cache
+        $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+        $deny = New-Object System.Security.AccessControl.FileSystemAccessRule($user, "CreateFiles", "ContainerInherit", "InheritOnly", "Deny")
+        $acl.AddAccessRule($deny)
+        Set-Acl -LiteralPath $cache -AclObject $acl
+
+        # Hidden desktop: the failure message box is read and closed, never shown on screen.
+        $failed = [OffscreenDesktop]::Run("`"$portable`" /c exit 7", 15000)
+        $failed.Killed | Should -BeFalse
+        $failed.ExitCode | Should -Be 2
+        ($failed.Texts -join " ") | Should -Match "Nao foi possivel preparar o programa"
+        @(Get-ChildItem -LiteralPath $cache -Force | ForEach-Object Name) | Should -Be @()
+
+        # With the cause gone, the next start extracts and runs the program.
+        $acl.RemoveAccessRule($deny) | Out-Null
+        Set-Acl -LiteralPath $cache -AclObject $acl
+        $fixed = [OffscreenDesktop]::Run("`"$portable`" /c exit 7", 15000)
+        $fixed.ExitCode | Should -Be 7
+        (Test-Path -LiteralPath (Join-Path $cache "build-new/ssa_consulta_rapida.exe")) | Should -BeTrue
+    }
+
+    # Audit 2026-12-02 (E2.2): prove clean_loop skips FileOpen "a" when ssa_consulta_rapida.exe is
+    # absent (neither failing removal when file creation is denied nor creating a 0-byte exe when
+    # deletion is denied).
+    It "removes an old build folder without an executable and never creates an empty one" -Skip:(-not $makensisPath) -ForEach @(@{ Makensis = $makensisPath }) {
+        $root = (Get-PSDrive -Name TestDrive).Root
+        $artifact = Join-Path $root "app-e22"
+        $cache = Join-Path $root "cache-e22"
+        $denyCreateDir = Join-Path $cache "noexe-deny-create"
+        $denyDeleteDir = Join-Path $cache "noexe-deny-delete"
+        New-Item -ItemType Directory -Force -Path $artifact, $cache, $denyCreateDir, $denyDeleteDir | Out-Null
+        Copy-Item -LiteralPath (Join-Path (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path "resources/app_icon.ico") -Destination (Join-Path $artifact "app_icon.ico")
+        Copy-Item -LiteralPath $standIn -Destination (Join-Path $artifact "ssa_consulta_rapida.exe")
+        $portable = Join-Path $root "portable-e22.exe"
+        $nsi = Join-Path $root "portable-e22.nsi"
+        Set-Content -LiteralPath $nsi -Encoding UTF8 -Value (Get-PortableNsisScript -ArtifactDir $artifact -OutFile $portable -CacheRoot $cache -ContentId "build-e22")
+        & $Makensis $nsi | Out-Null
+        $LASTEXITCODE | Should -Be 0
+
+        $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+        $denyCreateRule = New-Object System.Security.AccessControl.FileSystemAccessRule($user, "CreateFiles", "None", "None", "Deny")
+        $denyDeleteRule = New-Object System.Security.AccessControl.FileSystemAccessRule($user, "DeleteSubdirectoriesAndFiles,Delete", "ContainerInherit,ObjectInherit", "None", "Deny")
+        $createAcl = Get-Acl -LiteralPath $denyCreateDir
+        $createAcl.AddAccessRule($denyCreateRule)
+        Set-Acl -LiteralPath $denyCreateDir -AclObject $createAcl
+        $deleteAcl = Get-Acl -LiteralPath $denyDeleteDir
+        $deleteAcl.AddAccessRule($denyDeleteRule)
+        Set-Acl -LiteralPath $denyDeleteDir -AclObject $deleteAcl
+        try {
+            (Start-Process -FilePath $portable -ArgumentList "/c exit 7" -Wait -PassThru -WindowStyle Hidden).ExitCode | Should -Be 7
+            # Without IfFileExists, FileOpen "a" fails on Deny CreateFiles and leaves the folder behind.
+            (Test-Path -LiteralPath $denyCreateDir) | Should -BeFalse
+            # Without IfFileExists, FileOpen "a" creates a 0-byte exe and RMDir cannot remove it.
+            (Test-Path -LiteralPath (Join-Path $denyDeleteDir "ssa_consulta_rapida.exe")) | Should -BeFalse
+        } finally {
+            if (Test-Path -LiteralPath $denyCreateDir) {
+                $createAcl.RemoveAccessRule($denyCreateRule) | Out-Null
+                Set-Acl -LiteralPath $denyCreateDir -AclObject $createAcl
+            }
+            if (Test-Path -LiteralPath $denyDeleteDir) {
+                $deleteAcl.RemoveAccessRule($denyDeleteRule) | Out-Null
+                Set-Acl -LiteralPath $denyDeleteDir -AclObject $deleteAcl
+            }
+        }
+    }
+
+    # Review of pull request 13: a cache folder left without its program (antivirus, an interrupted
+    # cleanup) blocked the rename of the new copy, so every later start ended with exit 2.
+    It "extracts again when the cache folder of the build lost its program" -Skip:(-not $makensisPath) -ForEach @(@{ Makensis = $makensisPath }) {
+        if (-not ("OffscreenDesktop" -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot "OffscreenDesktop.cs") }
+        $root = (Get-PSDrive -Name TestDrive).Root
+        $artifact = Join-Path $root "app-noprogram"
+        $cache = Join-Path $root "cache-noprogram"
+        New-Item -ItemType Directory -Force -Path $artifact, $cache | Out-Null
+        Copy-Item -LiteralPath (Join-Path (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path "resources/app_icon.ico") -Destination (Join-Path $artifact "app_icon.ico")
+        Copy-Item -LiteralPath $standIn -Destination (Join-Path $artifact "ssa_consulta_rapida.exe")
+        Set-Content -LiteralPath (Join-Path $artifact "extra.txt") -Value "extracted" -Encoding ASCII
+        $portable = Join-Path $root "portable-noprogram.exe"
+        $nsi = Join-Path $root "portable-noprogram.nsi"
+        Set-Content -LiteralPath $nsi -Encoding UTF8 -Value (Get-PortableNsisScript -ArtifactDir $artifact -OutFile $portable -CacheRoot $cache -ContentId "build-noprogram")
+        & $Makensis $nsi | Out-Null
+        $LASTEXITCODE | Should -Be 0
+        $program = Join-Path $cache "build-noprogram/ssa_consulta_rapida.exe"
+
+        # Hidden desktop: a failure message box is read and closed, never shown on screen.
+        ([OffscreenDesktop]::Run("`"$portable`" /c exit 7", 15000)).ExitCode | Should -Be 7
+        Remove-Item -LiteralPath $program
+        $again = [OffscreenDesktop]::Run("`"$portable`" /c exit 7", 15000)
+        $again.Killed | Should -BeFalse
+        $again.ExitCode | Should -Be 7
+        (Test-Path -LiteralPath $program) | Should -BeTrue
+    }
+
+    # Review of pull request 13: the file count took a file the program wrote beside itself
+    # (debug.log) for a packaged file that was missing, and ran the broken copy.
+    It "extracts again a copy missing a packaged file even with an extra file beside it" -Skip:(-not $makensisPath) -ForEach @(@{ Makensis = $makensisPath }) {
+        $root = (Get-PSDrive -Name TestDrive).Root
+        $artifact = Join-Path $root "app-offset"
+        $cache = Join-Path $root "cache-offset"
+        New-Item -ItemType Directory -Force -Path (Join-Path $artifact "sub"), $cache | Out-Null
+        Copy-Item -LiteralPath (Join-Path (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path "resources/app_icon.ico") -Destination (Join-Path $artifact "app_icon.ico")
+        Copy-Item -LiteralPath $standIn -Destination (Join-Path $artifact "ssa_consulta_rapida.exe")
+        Set-Content -LiteralPath (Join-Path $artifact "sub/extra.txt") -Value "extracted" -Encoding ASCII
+        $portable = Join-Path $root "portable-offset.exe"
+        $nsi = Join-Path $root "portable-offset.nsi"
+        Set-Content -LiteralPath $nsi -Encoding UTF8 -Value (Get-PortableNsisScript -ArtifactDir $artifact -OutFile $portable -CacheRoot $cache -ContentId "build-offset")
+        & $Makensis $nsi | Out-Null
+        $LASTEXITCODE | Should -Be 0
+        $copy = Join-Path $cache "build-offset"
+
+        (Start-Process -FilePath $portable -ArgumentList "/c exit 7" -Wait -PassThru -WindowStyle Hidden).ExitCode | Should -Be 7
+        Set-Content -LiteralPath (Join-Path $copy "debug.log") -Value "written by the program" -Encoding ASCII
+        Remove-Item -LiteralPath (Join-Path $copy "sub/extra.txt")
+        (Start-Process -FilePath $portable -ArgumentList "/c exit 7" -Wait -PassThru -WindowStyle Hidden).ExitCode | Should -Be 7
+        (Test-Path -LiteralPath (Join-Path $copy "sub/extra.txt")) | Should -BeTrue
     }
 }

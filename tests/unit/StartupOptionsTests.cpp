@@ -2,6 +2,7 @@
 #include "platform/AppPaths.h"
 #include "platform/DesktopApplicationLauncher.h"
 #include "platform/DesktopExternalCommandPort.h"
+#include "platform/LocalOpenCommandHandler.h"
 #include "platform/OpenPathPolicy.h"
 #include "platform/SamCommandHandler.h"
 #include "platform/SamSite.h"
@@ -339,6 +340,47 @@ TEST_CASE("open path policy rejects paths outside allowed roots") {
     REQUIRE(rejected.status == ssa::ports::ExternalCommandStatus::Rejected);
 }
 
+// Review of pull request 13: the opener resolved the request a second time after the policy had
+// checked it. The policy now hands over the path it checked.
+TEST_CASE("open path policy returns the resolved path it checked, and only on success") {
+    const TemporaryDirectoryPair directories;
+    {
+        std::ofstream inside{directories.root / "anexo.pdf"};
+        std::ofstream program{directories.root / "anexo.exe"};
+    }
+    const ssa::platform::OpenPathPolicy policy({directories.root});
+
+    std::filesystem::path resolved;
+    const auto accepted =
+        policy.validate(directories.root / "missing" / ".." / "anexo.pdf", &resolved);
+    REQUIRE(accepted.status == ssa::ports::ExternalCommandStatus::Succeeded);
+    CHECK(resolved == std::filesystem::weakly_canonical(directories.root) / "anexo.pdf");
+
+    std::filesystem::path untouched{"untouched"};
+    const auto rejected = policy.validate(directories.root / "anexo.exe", &untouched);
+    REQUIRE(rejected.status == ssa::ports::ExternalCommandStatus::Rejected);
+    CHECK(untouched == std::filesystem::path{"untouched"});
+}
+
+// Audit 2026-12-01 night (C2): the opener resolved the request before validating it, so a relative
+// path became absolute and passed while the current folder was inside an allowed root.
+TEST_CASE("local opener rejects a relative path and control characters before resolving them") {
+    const TemporaryDirectoryPair directories;
+    {
+        std::ofstream inside{directories.root / "child.txt"};
+    }
+    const ssa::platform::LocalOpenCommandHandler opener(
+        {}, ssa::platform::OpenPathPolicy({directories.root}));
+    const CurrentDirectoryGuard currentDirectory{QString::fromStdString(directories.root.string())};
+    const auto relative = opener.openPath("child.txt");
+    const auto control = opener.openPath((directories.root / "chi\nld.txt").string());
+
+    CHECK(relative.status == ssa::ports::ExternalCommandStatus::Rejected);
+    CHECK(relative.message == "path must be absolute");
+    CHECK(control.status == ssa::ports::ExternalCommandStatus::Rejected);
+    CHECK(control.message == "path contains illegal control characters");
+}
+
 TEST_CASE("open path policy rejects filesystem root as allowed root") {
     const TemporaryDirectoryPair directories;
     const auto insideFile = directories.root / "child.txt";
@@ -394,6 +436,9 @@ TEST_CASE("open path policy with the downloads folder root opens a SAM download,
     const auto downloads = ssa::qt::toFileSystemPath(
         QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
     REQUIRE(downloads.is_absolute());
+    // The SAM creates the folder on its first download; CI runners (GitHub Linux) have none, and
+    // since ea166f0 a missing folder is judged by its name (owner 2026-11-30: create it here).
+    std::filesystem::create_directories(downloads);
     const ssa::platform::OpenPathPolicy policy({downloads});
 
     CHECK(policy.validate(downloads).status == ExternalCommandStatus::Succeeded);
@@ -408,17 +453,70 @@ TEST_CASE("open path policy opens a folder whatever its name, and on Linux never
     const TemporaryDirectoryPair directories;
     const auto folder = directories.root / "Relatorios.app";
     std::filesystem::create_directories(folder);
-    const auto plain = directories.root / "LEIAME";
+    // Owner 2026-11-30 (decision a): only listed types open, so the plain file got ".txt"; it
+    // was "LEIAME", which the list now refuses by name before the permission is read.
+    const auto plain = directories.root / "LEIAME.txt";
     {
         std::ofstream plainFile{plain};
     }
     const ssa::platform::OpenPathPolicy policy({directories.root});
 
+#ifdef __APPLE__
+    // Audit 2026-12-01 (E1, owner approved lot B): macOS runs a bundle folder on open.
+    CHECK(policy.validate(folder).status == ExternalCommandStatus::Rejected);
+#else
     CHECK(policy.validate(folder).status == ExternalCommandStatus::Succeeded);
+#endif
     CHECK(policy.validate(plain).status == ExternalCommandStatus::Succeeded);
 #ifndef _WIN32
     std::filesystem::permissions(plain, std::filesystem::perms::owner_exec,
                                  std::filesystem::perm_options::add);
     CHECK(policy.validate(plain).status == ExternalCommandStatus::Rejected);
 #endif
+}
+
+TEST_CASE("open path policy opens a plain folder, and on macOS never a bundle folder") {
+    // Audit 2026-12-01 (E1): .app, .workflow, .prefPane and the like are folders macOS runs.
+    using ssa::ports::ExternalCommandStatus;
+    const TemporaryDirectoryPair directories;
+    const ssa::platform::OpenPathPolicy policy({directories.root});
+    const auto plain = directories.root / "Relatorios 2026";
+    std::filesystem::create_directories(plain);
+    CHECK(policy.validate(plain).status == ExternalCommandStatus::Succeeded);
+    for (const char* name :
+         {"Ferramenta.APP", "Rotina.workflow", "Painel.prefPane", "Acao.action"}) {
+        const auto bundle = directories.root / name;
+        std::filesystem::create_directories(bundle);
+#ifdef __APPLE__
+        CHECK(policy.validate(bundle).status == ExternalCommandStatus::Rejected);
+#else
+        CHECK(policy.validate(bundle).status == ExternalCommandStatus::Succeeded);
+#endif
+    }
+}
+
+TEST_CASE("open path policy opens only the listed document types") {
+    // Owner 2026-11-30 (decision a, after the audit): a file opens with its default application
+    // only when it is one of the listed types; anything else opens only as its folder.
+    using ssa::ports::ExternalCommandStatus;
+    const TemporaryDirectoryPair directories;
+    const ssa::platform::OpenPathPolicy policy({directories.root});
+    for (const char* name : {"anexo.pdf", "tabela.XLSX", "foto.jpeg", "foto.tiff", "pagina.mhtml",
+                             "dados.json", "pacote.zip"}) {
+        const auto path = directories.root / name;
+        {
+            std::ofstream file{path};
+        }
+        INFO(name);
+        CHECK(policy.validate(path).status == ExternalCommandStatus::Succeeded);
+    }
+    for (const char* name :
+         {"notas.md", "LEIAME", "desenho.svg", "foto.webp", "macro.docm", "consulta.iqy"}) {
+        const auto path = directories.root / name;
+        {
+            std::ofstream file{path};
+        }
+        INFO(name);
+        CHECK(policy.validate(path).status == ExternalCommandStatus::Rejected);
+    }
 }

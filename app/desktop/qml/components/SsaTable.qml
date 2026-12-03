@@ -1,5 +1,7 @@
 // SSA results table: headers that sort, resize and reorder the columns, row selection by mouse
 // and keyboard, and context menus to copy, filter by a cell, open SAM or the details window.
+// Owner 2026-12-02: a click on the SSA number copies it, a double click opens the SSA (in the
+// program when it has the SAM tabs), and the cell menu offers the program and the browser.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -12,7 +14,11 @@ Rectangle {
     property var columnSettings: null
     property var columnFlow: null
     required property string density
+    // True in builds with the SAM tabs: openRequested then opens a tab and the browser gets
+    // its own menu item.
+    property bool internalBrowserAvailable: false
     signal openRequested
+    signal openExternalRequested
     signal configureColumnsRequested(var trigger)
     signal copyDerivationSvgRequested
     signal copyTextRequested(string text)
@@ -83,6 +89,12 @@ Rectangle {
         objectName: "cellContextMenu"
         parent: root
 
+        // Without the SAM tabs "Abrir SAM" already goes to the browser: no second item.
+        Component.onCompleted: {
+            if (!root.internalBrowserAvailable)
+                cellContextMenu.removeItem(openSamExternalAction);
+        }
+
         MenuItem {
             objectName: "copyCellAction"
             property string actionId: "copy_cell"
@@ -130,9 +142,17 @@ Rectangle {
         MenuItem {
             objectName: "openSamAction"
             property string actionId: "open_sam"
-            text: "Abrir SAM"
+            text: root.internalBrowserAvailable ? "Abrir SSA no programa" : "Abrir SAM"
             enabled: root.contextSsaNumber.length > 0
             onTriggered: root.openRequested()
+        }
+        MenuItem {
+            id: openSamExternalAction
+            objectName: "openSamExternalAction"
+            property string actionId: "open_sam_external"
+            text: "Abrir SSA no navegador externo"
+            enabled: root.contextSsaNumber.length > 0
+            onTriggered: root.openExternalRequested()
         }
         MenuItem {
             objectName: "openDetailsAction"
@@ -226,7 +246,8 @@ Rectangle {
                             font.pixelSize: Math.max(9, root.textSize - 3)
                         }
 
-                        ToolTip.visible: headerMouseArea.containsMouse
+                        // The reorder handle covers the left 14 px: the name shows there too, not while dragging.
+                        ToolTip.visible: (headerMouseArea.containsMouse || reorderDragArea.containsMouse) && !reorderDragArea.pressed
                         ToolTip.text: headerCell.modelData.labelFull !== undefined && headerCell.modelData.labelFull.length > 0 ? headerCell.modelData.labelFull : headerCell.effectiveLabel
                         ToolTip.delay: 500
 
@@ -234,6 +255,8 @@ Rectangle {
                             id: headerMouseArea
                             anchors.fill: parent
                             anchors.rightMargin: 8
+                            // P73 (h): the full name tooltip shows on hover, not only while pressed.
+                            hoverEnabled: true
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
                             onClicked: function (mouse) {
                                 if (mouse.button === Qt.RightButton) {
@@ -552,17 +575,24 @@ Rectangle {
                             return;
                         }
                         if (cellDelegate.opensSam) {
-                            root.openRequested();
+                            root.copyTextRequested(root.viewModel.tableModel.ssaNumberAt(cellDelegate.row));
                         } else if (cellDelegate.isDerivationLink) {
                             root.navigateToRelationRequested(cellDelegate.cellText);
                         } else if (cellDelegate.opensDerivationGraph) {
                             root.detailsWindowRequested();
                         }
                     }
-                    onDoubleClicked: {
-                        if (cellDelegate.opensSam || cellDelegate.isDerivationLink || cellDelegate.opensDerivationGraph)
+                    // The first click of a double click on the number has already copied it.
+                    // Only the left button opens: a second right press belongs to the cell menu.
+                    onDoubleClicked: function (mouse) {
+                        if (mouse.button !== Qt.LeftButton)
                             return;
-                        root.detailsWindowRequested();
+                        if (cellDelegate.isDerivationLink || cellDelegate.opensDerivationGraph)
+                            return;
+                        if (cellDelegate.opensSam)
+                            root.openRequested();
+                        else
+                            root.detailsWindowRequested();
                     }
                 }
             }

@@ -21,9 +21,6 @@ namespace ssa::infra::preferences {
 
     namespace {
 
-        // Another window holds the lock only while it reads, merges and writes (milliseconds).
-        constexpr int kFileLockTimeoutMs = 3000;
-
         // The entries of written that differ from baseline replace those of current and the ones
         // this window removed are removed; the entries another window changed meanwhile stay.
         QJsonObject mergeEntries(QJsonObject current, const QJsonObject& written,
@@ -157,7 +154,8 @@ namespace ssa::infra::preferences {
         // Owner 2026-11-30: two windows (two processes) can save at the same moment; the lock
         // file beside the preferences keeps each read, merge and write whole.
         QLockFile fileLock(qt::toQString(path_) + QStringLiteral(".lock"));
-        if (!fileLock.tryLock(kFileLockTimeoutMs)) {
+        // Another window holds it only while it reads, merges and writes (milliseconds).
+        if (!fileLock.tryLock(json_persistence::kFileLockTimeoutMs)) {
             throw std::runtime_error(
                 json_persistence::errorMessage("cannot lock", "preferences file", path_));
         }

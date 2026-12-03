@@ -488,9 +488,12 @@ TEST_CASE("P123 the second state of one instant keeps its report entry time") {
     CHECK(bands[1].stayedSeconds == 3600);
 }
 
-// Owner 2026-11-30 (0.9.105, agy audit 2B): in one instant a state without report entry time
-// counts at its snapshot (after the ones that entered earlier) and a terminal state comes last.
-TEST_CASE("P123 a state without entry time and a terminal state come last in their instant") {
+// Owner 2026-11-30 (0.9.105, agy audit 2B, then the review): in one instant a terminal state
+// comes last and an open state without report entry time comes first, as up to 0.9.104. Name and
+// comment fixed 2026-11-30 (external audit): they said the open state came last, which the
+// assertions below never checked; no assertion changed.
+TEST_CASE("P123 in one instant a terminal state comes last and an open one without entry time "
+          "first") {
     const auto codes = [](std::vector<SsaSituationObservation> rows) {
         const auto inOrder = codesOf(situationsOf(ssa::domain::buildSsaTimeline(rows, {})));
         std::ranges::reverse(rows);
