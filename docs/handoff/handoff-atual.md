@@ -1,5 +1,24 @@
 # Handoff (atualizado 2026-12-02), branch `dev` (criada da master 54fd883 com autorizacao do dono)
 
+## ESTADO 2026-12-03 08h (acrescentado; lote corretivo da 0.9.107, P145)
+- Pedido do dono de 2026-12-02 noite atendido no codigo da `dev`: gestos da tabela (clique no
+  numero copia, duplo clique abre aba do SAM, botao direito oferece programa e navegador externo,
+  padrao o programa), `CheckMenuItem` nos menus Exibir e SAM, Preferencias (abas, janela, campos,
+  cartao da aba Tabela, Tema/Densidade, largura de coluna) e a classe do P144 em mais quatro
+  lugares. Lista completa, prova A/B e itens abertos: `RECOVERY_BACKLOG.md` P145 e
+  `ROUND_STATUS.md`, secao "Lote corretivo da 0.9.107".
+- Validado so no Windows 11 amd64 (Qt 6.12.1 MSVC, Debug): suite completa 521/521. Linux e macOS
+  sem build nem suite deste codigo.
+- Um teste antigo mudou: `tests/smoke/HelpAboutQmlTest.cpp`, slot
+  `preferences_hold_the_rows_per_page_and_the_sam_refresh_options`, ganhou um `qWaitForPolish`
+  (o contrato e o mesmo).
+- Perguntas para o dono (nada foi inventado): quais opcoes faltam em Preferencias (candidatas:
+  janela de alerta em dias, alvo do duplo clique, atraso da busca); se o intervalo padrao da
+  atualizacao SAM de 30000 minutos (`src/ports/IUserPreferencesStore.h:57`) e mesmo em minutos;
+  merge `dev` -> `master`.
+- Ao continuar: o release 0.9.107 (commit `release: 0.9.107`, tag e pacote) fica registrado na
+  secao "Release 0.9.107" do `ROUND_STATUS.md`; se ela nao existir, o release nao saiu.
+
 ## ESTADO 2026-12-02 23h (acrescentado; revisao da rodada do P144, so docs)
 - Revisao so leitura dos commits `feb9b7f..fe379de`: codigo, remotes, portatil e SHA-256 conferem
   (detalhe em `ROUND_STATUS.md`, secao "Revisao da rodada do P144").

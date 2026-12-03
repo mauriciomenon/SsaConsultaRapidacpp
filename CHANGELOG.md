@@ -4,7 +4,44 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+### Alterado
+
+- Tabela de SSAs (pedido do dono, 2026-12-02): clique no numero da SSA copia o numero (antes
+  abria a SSA no navegador); duplo clique no numero abre a SSA numa aba do SAM dentro do
+  programa; o botao direito em qualquer celula da linha oferece "Abrir SSA no programa" e "Abrir
+  SSA no navegador externo". Abrir no programa passa a ser o padrao, tambem no clique em
+  "derivada de". Nas versoes sem as abas do SAM (macOS, MinGW) tudo continua indo para o
+  navegador, com o item unico "Abrir SAM". O menu SAM nao mudou.
+- Preferencias, aba Aparencia: a lista de densidade mostra "Compacta", "Normal" e "Confortavel"
+  (antes os valores internos compact/normal/comfortable). O valor gravado nao mudou.
+- Preferencias: o botao de minimizar da janela fica desativado (minimizada, ela deixava a janela
+  principal bloqueada e sem alcance).
+
 ### Corrigido
+
+- Preferencias (pedido do dono, 2026-12-02):
+  - Abas: cada aba tem a largura do proprio titulo. Antes a barra dividia a largura por igual e
+    "Filtros avancados", "Importar planilhas" e "Atualizacao SAM" saiam cortados, um por cima do
+    outro e alem do fim da barra.
+  - A janela fica onde foi posta: antes, a cada redimensionamento, ela voltava sozinha para o
+    centro da tela.
+  - Os campos ficam logo depois dos rotulos, na mesma posicao em todas as abas (antes a coluna de
+    campos flutuava no meio da janela, num ponto diferente em cada aba).
+  - Aba Tabela dentro do mesmo cartao das outras, com margem (antes o conteudo encostava na borda).
+  - Tema e Densidade com a largura da maior opcao (o nome do tema saia cortado).
+  - Largura de coluna com 4 digitos (1000 a 2400) aparece inteira; antes o primeiro digito sumia.
+- Menus Exibir e SAM: "Mostrar detalhes" e "Atualizacao automatica" alinham o texto com os outros
+  itens e mostram a caixa de marcacao a direita, visivel nos temas claro e escuro. Antes a caixa
+  quase invisivel empurrava so esses dois textos para a direita.
+- Travadinhas ao digitar e ao importar (mesma causa das linhas de download da 0.9.106: tela
+  refeita sem necessidade):
+  - Digitar no filtro por coluna refazia todos os cabecalhos da tabela (e o menu de cada um) a cada
+    tecla; agora so quando um filtro de coluna realmente muda.
+  - Durante a importacao, cada linha de erro/aviso refazia a lista "Erros e avisos" que esta
+    escondida atras do log; agora ela so e montada quando aparece.
+  - O diagrama de relacoes recolhido (ou com os detalhes escondidos) nao e mais refeito a cada SSA
+    selecionada.
+  - Menus de filtros salvos: os itens so sao montados com o menu aberto.
 
 - Analises, analise customizada: o PNG/SVG exportado pelo programa sai de fato com 3 vezes os
   pixels. Na 0.9.106 o exportador ainda gravava 2 vezes (a nota da 0.9.106 dizia 3; achado na

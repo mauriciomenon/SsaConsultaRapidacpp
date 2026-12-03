@@ -1,5 +1,51 @@
 # Status Da Rodada
 
+## Lote corretivo da 0.9.107 - 2026-12-03 madrugada e manha (branch `dev`)
+
+- Pedido do dono (2026-12-02 noite): estabilizacao e erros crassos, fechar de vez a classe da
+  tela refeita escondida (a causa do debate do timeout), Preferencias (sobreposicao, texto
+  cortado, opcoes), caixa de marcacao estranha no menu, gestos da tabela e um release corretivo.
+  Permissoes dadas antes de dormir: editar e compilar, mudar testes antigos, push na `dev`, 1 CI
+  manual na `dev`; release: "publicar se tudo verde".
+- Entregue no codigo (detalhe, arquivos e itens abertos em `RECOVERY_BACKLOG.md`, P145): gestos da
+  tabela; `CheckMenuItem` nos menus Exibir e SAM; Preferencias (abas pela largura do titulo,
+  janela fica onde foi posta, campos depois dos rotulos, aba Tabela em cartao, Tema/Densidade
+  inteiros, largura de coluna com 4 digitos); classe do P144 em mais quatro lugares (cabecalhos
+  da tabela a cada tecla do filtro por coluna, lista "Erros e avisos" da importacao, diagrama de
+  relacoes, menus de filtros salvos).
+- Validado localmente (Windows 11 amd64, Qt 6.12.1 MSVC, WebEngine ligado, build Debug
+  `build\w\amd64\msvc\msvc22\dev`): suite completa `ctest` 521/521, 0 falhas, 526.71 s; 4 testes
+  saem "Skipped" pelo proprio teste (#200, #287, #388 e #394; o motivo de cada um nao foi
+  conferido nesta rodada). Depois da suite um teste novo mudou de lugar no arquivo (sem mudar o
+  texto): rebuild e `ssa_qml_help_about_tests` (177.81 s), `ssa_qt_presentation_filter_tests` e
+  `ssa_qml_analytics_charts_tests` de novo, 3/3. `clang-format --dry-run --Werror` nos 4 `.cpp`
+  alterados, `qmlformat` (comparacao sem gravar) nos 11 QML, `all_qmllint` 0 avisos,
+  `detect-secrets-hook` e `trufflehog filesystem` nos 18 arquivos: limpos.
+- Prova A/B (correcao retirada de proposito, build, teste novo roda e falha; correcao de volta,
+  passa): `table_headers_are_notified_only_when_they_change` viu 1 aviso em vez de 0;
+  `preferences_show_every_title_and_choice_whole` viu "Filtros avancados" mais estreito que o
+  texto; `preferences_window_stays_where_it_was_put_when_resized` viu a janela em QPoint(2,40) em
+  vez de QPoint(42,90); `checkable_menu_entry_lines_up_with_the_entries_around_it` viu o texto em
+  35 em vez de 15. Os dois testes Qt Quick novos (`tst_SsaTableGestures.qml`,
+  `tst_SavedFilterControlsMenu.qml`) nao tiveram A/B nesta rodada.
+- Teste antigo alterado (1, com a permissao acima): `tests/smoke/HelpAboutQmlTest.cpp`, slot
+  `preferences_hold_the_rows_per_page_and_the_sam_refresh_options`, ganhou
+  `QVERIFY(QQuickTest::qWaitForPolish(dialog))` antes do clique na seta. Motivo: a aba Tabela
+  virou cartao e o layout dentro dele so se arruma no polish seguinte. As linhas de contrato nao
+  mudaram.
+- Evidencia visual: capturas da janela real (perfil isolado com `--project-root`, `--db` e
+  `--config-dir`, copia do banco real) antes e depois, das 6 abas de Preferencias no tamanho
+  padrao e no minimo e dos menus SAM, Exibir e Filtros, em `.clawness/work/sessao-2026-12-03/`.
+- Decisoes tomadas sem perguntar (dono dormindo; sempre a mais conservadora): duplo clique abre o
+  SAM so na celula do numero da SSA; o clique em "derivada de" vai para a aba do programa; o menu
+  SAM nao mudou; sem WebEngine fica o item unico "Abrir SAM"; Preferencias continua com 6 abas e
+  nenhuma chave nova de preferencia foi criada (janela de alerta em dias, alvo do duplo clique e
+  atraso da busca ficam como pergunta ao dono); a aba Atualizacao SAM manteve o desenho ancorado
+  antigo; `SsaTransitionsDiagram.qml` ficou sem guarda (a exportacao usa o mesmo `Repeater`).
+- Nao feito nesta rodada: Linux (clone WSL) e macOS sem build nem suite deste codigo; nenhum CI
+  rodou ate este ponto; medicao de desempenho em Release das quatro guardas novas (o ganho e
+  argumento de codigo mais teste de contagem, nao tempo medido).
+
 ## Revisao da rodada do P144 - 2026-12-02 22h-23h (branch `dev`, leitura + docs)
 
 - Confere (verificado de novo, sem build): `fe379de` nos dois remotes (`git ls-remote origin` e
