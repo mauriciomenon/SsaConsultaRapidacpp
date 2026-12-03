@@ -1852,6 +1852,52 @@ namespace {
             window->hide();
         }
 
+        void checkable_menu_entry_lines_up_with_the_entries_around_it() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            const auto& mainWindow = harness.mainWindow;
+            auto* window = harness.show({1180, 760});
+            QVERIFY(window != nullptr);
+            auto* viewMenu = mainWindow->findChild<QObject*>(QStringLiteral("viewMenu"));
+            auto* plain =
+                mainWindow->findChild<QQuickItem*>(QStringLiteral("openPreferencesMenuItem"));
+            auto* checkable =
+                mainWindow->findChild<QQuickItem*>(QStringLiteral("toggleDetailsMenuItem"));
+            QVERIFY(viewMenu != nullptr && plain != nullptr && checkable != nullptr);
+            QVERIFY(QMetaObject::invokeMethod(viewMenu, "popup"));
+            QTRY_VERIFY_WITH_TIMEOUT(checkable->isVisible() && checkable->width() > 0, 1000);
+
+            // The label starts where the label of a plain entry starts: the box of the style
+            // pushed only the checkable label to the right.
+            const auto* label = checkable->property("contentItem").value<QQuickItem*>();
+            const auto* plainLabel = plain->property("contentItem").value<QQuickItem*>();
+            QVERIFY(label != nullptr && plainLabel != nullptr);
+            const auto textLeft = [](const QQuickItem& text) {
+                return text.mapToScene(QPointF{}).x() + text.property("leftPadding").toReal();
+            };
+            QCOMPARE(textLeft(*label), textLeft(*plainLabel));
+
+            // The box sits inside the row, after the text.
+            const auto* box = findVisualChild(*checkable, QStringLiteral("checkMenuItemBox"));
+            QVERIFY(box != nullptr);
+            QVERIFY(box->x() >= label->x() + label->property("contentWidth").toReal());
+            QVERIFY(box->x() + box->width() <= checkable->width());
+            QVERIFY(box->y() >= 0 && box->y() + box->height() <= checkable->height());
+
+            // A click on the entry shows or hides the details, and the box follows.
+            const bool shown = viewModel.ui()->detailsVisible();
+            QCOMPARE(checkable->property("checked").toBool(), shown);
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                              checkable->mapToScene(checkable->boundingRect().center()).toPoint());
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.ui()->detailsVisible(), !shown, 1000);
+            QCOMPARE(checkable->property("checked").toBool(), !shown);
+        }
+
         void main_window_menus_dialogs_and_cancel_with_running_work() {
             QGuiApplication::setApplicationVersion(QStringLiteral("9.8.7-test"));
             auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();

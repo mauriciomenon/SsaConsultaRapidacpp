@@ -67,6 +67,47 @@ ApplicationWindow {
         color: Theme.window
     }
 
+    // Checkable menu entry whose label lines up with the entries around it: the box sits at the
+    // right. The box of the style pushed only this label to the right and barely showed. Drawn
+    // with the menu palette, the colors the other entries use.
+    component CheckMenuItem: MenuItem {
+        id: checkItem
+        readonly property color ink: checkItem.highlighted ? checkItem.palette.highlightedText : checkItem.palette.text
+
+        checkable: true
+
+        contentItem: Text {
+            rightPadding: checkItem.indicator.width + checkItem.spacing
+            text: checkItem.text
+            textFormat: Text.PlainText
+            font: checkItem.font
+            color: checkItem.ink
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+        }
+
+        // Same shape as AppCheckBox, at the size of the style's box.
+        indicator: Rectangle {
+            objectName: "checkMenuItemBox"
+            x: checkItem.width - width - checkItem.rightPadding
+            y: Math.round((checkItem.height - height) / 2)
+            width: 14
+            height: 14
+            radius: Theme.radius
+            color: "transparent"
+            border.color: checkItem.ink
+
+            Rectangle {
+                visible: checkItem.checked
+                anchors.centerIn: parent
+                width: 8
+                height: 8
+                radius: 2
+                color: checkItem.ink
+            }
+        }
+    }
+
     menuBar: MenuBar {
         Menu {
             title: "Arquivo"
@@ -208,9 +249,9 @@ ApplicationWindow {
                 enabled: root.liveActive && root.vm.actions.workflows.samRefreshEnabled && !root.vm.actions.workflows.running
                 onTriggered: root.vm.actions.workflows.refreshSamNow()
             }
-            MenuItem {
+            CheckMenuItem {
+                objectName: "samAutoRefreshMenuItem"
                 text: "Atualizacao automatica"
-                checkable: true
                 checked: root.vm.actions.workflows.samAutoRefreshEnabled
                 enabled: root.liveActive && root.vm.actions.workflows.samRefreshEnabled
                 onTriggered: root.vm.actions.workflows.samAutoRefreshEnabled = checked
@@ -291,18 +332,19 @@ ApplicationWindow {
         }
 
         Menu {
+            objectName: "viewMenu"
             title: "Exibir"
 
             MenuItem {
+                objectName: "openPreferencesMenuItem"
                 text: "Preferencias"
                 enabled: root.liveActive
                 onTriggered: mainPreferencesDialog.open()
             }
-            MenuItem {
+            CheckMenuItem {
                 objectName: "toggleDetailsMenuItem"
                 text: "Mostrar detalhes"
                 enabled: root.liveActive
-                checkable: true
                 checked: root.vm.ui.detailsVisible
                 onTriggered: root.vm.ui.detailsVisible = checked
             }
