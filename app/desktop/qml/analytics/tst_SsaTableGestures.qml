@@ -151,7 +151,26 @@ Item {
             compare(detailsSpy.count, 0);
         }
 
+        function test_right_double_click_on_the_number_opens_nothing() {
+            tryVerify(() => numberCell(tabbedTable) !== null);
+            const menu = findChild(tabbedTable, "cellContextMenu");
+            const cell = numberCell(tabbedTable);
+            // The menu opens at the pointer and normally takes the second press. Dismissed at once,
+            // it stands for a second press that lands beside the menu (the pointer moved a little)
+            // and reaches the cell as a double click.
+            const dismiss = () => {
+                if (menu.visible)
+                    menu.visible = false;
+            };
+            menu.visibleChanged.connect(dismiss);
+            mouseDoubleClickSequence(cell, cell.width / 2, cell.height / 2, Qt.RightButton);
+            menu.visibleChanged.disconnect(dismiss);
+            compare(openSpy.count, 0);
+            compare(detailsSpy.count, 0);
+        }
+
         function test_cell_menu_offers_the_browser_only_beside_the_sam_tabs() {
+            const menu = findChild(tabbedTable, "cellContextMenu");
             const open = findChild(tabbedTable, "openSamAction");
             const external = findChild(tabbedTable, "openSamExternalAction");
             verify(open !== null);
@@ -159,11 +178,20 @@ Item {
             compare(open.text, "Abrir SSA no programa");
             compare(external.text, "Abrir SSA no navegador externo");
             compare(external.actionId, "open_sam_external");
+            // The entries are enabled only for the row the right click fell on.
+            verify(!external.enabled);
+            tryVerify(() => numberCell(tabbedTable) !== null);
+            const cell = numberCell(tabbedTable);
+            mouseClick(cell, cell.width / 2, cell.height / 2, Qt.RightButton);
+            tryVerify(() => menu.opened);
+            verify(open.enabled);
+            verify(external.enabled);
             external.triggered();
             compare(externalSpy.count, 1);
             compare(openSpy.count, 0);
             open.triggered();
             compare(openSpy.count, 1);
+            menu.close();
 
             compare(findChild(plainTable, "openSamAction").text, "Abrir SAM");
             tryVerify(() => findChild(plainTable, "openSamExternalAction") === null);
