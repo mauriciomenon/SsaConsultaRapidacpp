@@ -6,6 +6,49 @@
   busca automatizada de relatorios) e incluir a verificacao de qualidade grafica e de fontes.
   Branch `interface-relatorios` criado da `dev` em `ccfdb59`. O plano fica fora do Git
   (`.clawness/work/sessao-2026-12-03/plano-ui-relatorios-v2.md`, secoes 0 a 9).
+- Atualizacao 20h55, respostas do dono das 20h30 (MOCKUP 1 e mockup das areas APROVADOS, "so o
+  conteudo da aba escolhida esta pequeno"; divisao A como padrao e pedido de mais opcoes "que
+  misturasse B e C com o navegador de SSA e juntando os demais dados, filtros e indicadores";
+  "Ano ate agora" para de limpar: sim; padrao dos rapidos fixo em SMIN / IEE3; lembrar a altura
+  da faixa de baixo e esconder os filtros em "Exibir": sim; push do branch e release 0.9.107:
+  sim). Feito neste lote, no working tree e depois em commit local, sem push:
+  (1) analise customizada (`app/desktop/qml/analytics/AnalyticsCustomAnalysis.qml`): o Periodo
+  virou uma grade so (rotulo, primeiro campo, segundo rotulo e ultimo campo alinhados entre as
+  tres linhas, cinco campos de uma largura, atalhos em botoes de uma largura ao lado da linha,
+  ou embaixo dela abaixo de 900 px); area nova "Grafico" com as tres opcoes de marcar na
+  vertical, uma coluna reservada e "Gerar grafico" / "Cancelar" no canto inferior direito;
+  "Ano ate agora" nao limpa mais divisoes, setores e pessoas. Tres slots novos em
+  `tests/smoke/ActivityAnalyticsWindowQmlTest.cpp`:
+  `period_fields_and_shortcuts_stand_in_columns_of_one_width`,
+  `chart_area_holds_three_options_in_a_column_and_the_two_commands` e
+  `year_to_date_keeps_the_chosen_scope_and_fills_an_empty_one`. Nenhuma linha de slot antigo
+  desse arquivo foi removida.
+  (2) mockups: a caixa "conteudo da aba escolhida" (`tests/smoke/ControlsLab.qml`) e "campos da
+  SSA escolhida" (`tests/smoke/AreasLab.qml`) passou de 34 / 30 px com letra de 10 px para 56 px
+  com a letra da tabela. Leitura minha do pedido: "conteudo da aba" e a caixa sob as abas.
+  (3) pagina nova `tests/smoke/LayoutMixLab.qml` (desenhada pela `LayoutLab.qml`, que ganhou
+  `heading`, `schemes` gravavel, o painel "Navegador do SAM", rotulo proprio por painel e o nome
+  da tabela a esquerda da gaveta): hoje com o SAM aberto (12 linhas, tabela de 775 px) e cinco
+  mistas: F = B + C (detalhes na lateral, filtros em gaveta, indicadores em faixa; 20 linhas,
+  1136 px), G = F com o SAM aberto (20 linhas, 774 px), H = F com o SAM em aba da lateral
+  (20 linhas, 1036 px), I = lateral unica com abas Detalhes, SAM, Filtros e Indicadores
+  (23 linhas, 1036 px), J = SAM a direita e faixa de baixo com abas (14 linhas, 774 px). Leitura
+  minha do pedido: "navegador de SSA" e a pagina do SAM dentro do programa. Slot novo
+  `layout_gallery_draws_the_mixed_splits_with_the_sam_browser`
+  (`tests/smoke/ThemeGallerySmokeTest.cpp`). Mudanca em slot antigo a declarar: o corpo de
+  `layout_gallery_draws_today_and_five_options_with_their_table_rows` (criado hoje em `e4ebbfc`)
+  foi para a funcao `drawLayoutStudy`, que os dois slots chamam, com as mesmas verificacoes e as
+  mesmas seis contagens de linhas.
+  Validacao deste lote: um build (dois alvos de teste, 62 s e 6 s, na trava compartilhada);
+  `ssa_qml_activity_analytics_window_tests` 27 de 27 e `ssa_qml_theme_gallery_tests` 8 de 8, sem
+  tela. Prova de ida e volta, uma quebra por slot novo, cada uma derruba o seu: limpar a selecao
+  em `applyYearToDate` ("Actual size 0, Expected SMME"), campo "Semana inicial" 10 px mais largo
+  (`same(box(name).width(), firstYear.width())`), `rows: 2` nas opcoes do grafico (terceira opcao
+  em x 254 em vez de 26), detalhes de G por cima do SAM (`!rect.intersects(other)`). A suite
+  completa NAO foi rodada depois deste lote: fica para o fim do lote seguinte, num build so.
+  Push: o `git push -u origin interface-relatorios` foi negado pelo classificador do modo
+  automatico do Claude Code; fica para o dono rodar. Release 0.9.107: nao comecado (pede arvore
+  limpa na `master`, um build Release e janela real para conferir o pacote).
 - Atualizacao 19h58, estudo da divisao da tela principal (pedido novo do dono as 19h32: "estudar
   melhores divisoes da tela principal que o esquema atual com detalhes embaixo do lado esquerdo
   filtros do lado direito ... oferecer algumas opcoes"): pagina nova `tests/smoke/LayoutLab.qml`,

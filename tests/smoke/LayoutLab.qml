@@ -28,11 +28,14 @@ Window {
             "filters": "Filtros",
             "indicators": "Indicadores",
             "drawer": "Filtros (gaveta)",
-            "tabs": "Detalhes | Filtros | Indicadores"
+            "tabs": "Detalhes | Filtros | Indicadores",
+            "sam": "Navegador do SAM"
         })
+    property string heading: "10. Divisao da tela principal: hoje e cinco opcoes (janela de 1580 por 940, em escala)"
     // Each pane in pixels of the work area. Today's bottom band is 34% of the window height
-    // (Theme.bottomPaneHeightRatio) and the saved details width.
-    readonly property var schemes: [
+    // (Theme.bottomPaneHeightRatio) and the saved details width. The first drawing is the one
+    // the others are compared with; LayoutMixLab.qml draws other splits with this page.
+    property var schemes: [
         {
             "key": "today",
             "title": "Hoje",
@@ -219,6 +222,8 @@ Window {
             return Theme.accentSoft;
         if (kind === "indicators")
             return Theme.rowAlt;
+        if (kind === "sam")
+            return Theme.borderSoft;
         return Theme.panelRaised;
     }
 
@@ -247,7 +252,7 @@ Window {
 
             Label {
                 Layout.fillWidth: true
-                text: "10. Divisao da tela principal: hoje e cinco opcoes (janela de 1580 por 940, em escala)"
+                text: root.heading
                 color: Theme.text
                 font.pixelSize: Theme.fontSizeTitle
                 font.weight: Font.DemiBold
@@ -268,6 +273,7 @@ Window {
                         required property var modelData
                         readonly property int tableRows: root.tableRows(modelData)
                         readonly property int tableWidth: root.tablePane(modelData).w
+                        readonly property var drawerPane: modelData.panes.find(pane => pane.kind === "drawer")
 
                         objectName: "layoutScheme_" + modelData.key
                         Layout.alignment: Qt.AlignTop
@@ -317,6 +323,8 @@ Window {
 
                                     required property var modelData
                                     readonly property bool drawer: modelData.kind === "drawer"
+                                    // The name of a table stays left of the drawer that opens over it.
+                                    readonly property real clearWidth: modelData.kind === "table" && scheme.drawerPane ? Math.round((scheme.drawerPane.x - modelData.x) * root.drawingScale) : width
 
                                     x: Math.round((root.workArea.x + modelData.x) * root.drawingScale)
                                     y: Math.round((root.workArea.y + modelData.y) * root.drawingScale)
@@ -343,7 +351,7 @@ Window {
                                         }
                                     }
                                     Rectangle {
-                                        anchors.centerIn: parent
+                                        anchors.centerIn: paneText
                                         width: paneText.implicitWidth + Theme.gap
                                         height: paneText.implicitHeight + 2
                                         color: pane.color
@@ -352,11 +360,12 @@ Window {
                                     Label {
                                         id: paneText
 
-                                        anchors.centerIn: parent
-                                        width: Math.min(implicitWidth, pane.width - 4)
+                                        x: Math.round((pane.clearWidth - width) / 2)
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: Math.min(implicitWidth, pane.clearWidth - 4)
                                         horizontalAlignment: Text.AlignHCenter
-                                        // A low pane has room for one line only.
-                                        text: root.paneNames[pane.modelData.kind] + (pane.height < 2 * (Theme.fontSizeCaption + 6) ? "  " : "\n") + pane.modelData.w + " x " + pane.modelData.h
+                                        // A pane can name its own tabs. A low pane has room for one line only.
+                                        text: (pane.modelData.label || root.paneNames[pane.modelData.kind]) + (pane.height < 2 * (Theme.fontSizeCaption + 6) ? "  " : "\n") + pane.modelData.w + " x " + pane.modelData.h
                                         color: Theme.readableText(pane.color, Theme.text)
                                         font.pixelSize: Theme.fontSizeCaption
                                         wrapMode: Text.WordWrap

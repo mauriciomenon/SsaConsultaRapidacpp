@@ -50,7 +50,7 @@ Window {
     ]
 
     width: 980
-    height: 790
+    height: 816
     visible: true
     color: Theme.window
     title: "Areas"
@@ -262,7 +262,9 @@ Window {
                     }
                     Rectangle {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 30
+                        // Owner 2026-12-03: the page of the chosen tab read too small here. On the
+                        // real screen it is the list of fields, in the text size of the fields.
+                        Layout.preferredHeight: 56
                         color: Theme.window
                         border.color: Theme.border
                         Label {
@@ -270,8 +272,8 @@ Window {
                             anchors.left: parent.left
                             anchors.leftMargin: Theme.cardPadding
                             text: "campos da SSA escolhida"
-                            color: Theme.mutedText
-                            font.pixelSize: Theme.fontSizeMicro
+                            color: Theme.text
+                            font.pixelSize: Theme.fontSizeLabel
                         }
                     }
                 }
