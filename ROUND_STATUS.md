@@ -58,6 +58,29 @@
   nada foi mexido nele nem na espera; a decisao fica com o dono (pergunta no relatorio).
   `DeepSource` marcou erro do proprio servico (nao investigado).
 - Nada foi publicado: sem push, sem merge, sem tag. O push unico e o merge esperam a ordem do dono.
+- Atualizacao 2026-12-03 15h30 (dono: abas de terminal abrindo e fechando sozinhas; "se precisar,
+  faca" para o teste antigo; "push e espere um ciclo mais"):
+  - Causa medida com um vigia de janelas (so leitura; registra toda janela que fica visivel e todo
+    console novo): o bloco Pester "Windows portable wrapper" entregava 11 consoles ao Windows
+    Terminal por rodada (`OpenConsole.exe`, 40 a 82 ms cada). O lancador e um processo de janela e
+    o programa falso do teste era uma copia do `cmd.exe`; console novo vai para o terminal padrao,
+    que nesta maquina abre como aba na janela ja aberta. Comandos comuns (git, gh, cmd, ctest,
+    PowerShell 5.1 filho) nao criam console; `Start-Process -WindowStyle Hidden` cria um oculto.
+  - Testes antigos alterados (contrato mantido: o codigo de saida 7 continua passando pelo
+    lancador): `tests/scripts/PackageWindows.Tests.ps1`, bloco "Windows portable wrapper". O
+    `BeforeAll` compila um programa falso de janela (`:764-779`, `Add-Type -OutputType
+    WindowsApplication`, como as ferramentas falsas que o arquivo ja compila); as seis linhas
+    `Copy-Item` do programa (`:792`, `:843`, `:880`, `:920`, `:963`, `:989`) copiam ele no lugar
+    do `cmd.exe`; a copia em uso do teste "keeps a copy with an extra file and never deletes a
+    copy that is running" (`:860`) passa a ficar viva com `wait 30` no lugar de `/c ping -n 30`.
+    Nenhuma assercao mudou.
+  - Validado (Windows PowerShell 5.1, Pester 5.7.1, com o vigia): 6 de 6, 0 consoles entregues ao
+    Terminal (antes 11) e nenhuma janela visivel do teste.
+  - Suite Debug inteira com o vigia ligado (15h18 a 15h27): 522 de 522 em 538.67 s; nenhuma
+    janela visivel dos testes e nenhum console entregue ao Terminal (so o console oculto do
+    proprio `ctest`).
+  - Push da `dev` ordenado pelo dono; o resultado do push e do novo ciclo de revisao entra na
+    proxima atualizacao. O teste P132 acima fica para o commit seguinte (em andamento).
 
 ## CI manual e release 0.9.107 preparado, NAO publicado - 2026-12-03 09h45 (branch `dev`)
 

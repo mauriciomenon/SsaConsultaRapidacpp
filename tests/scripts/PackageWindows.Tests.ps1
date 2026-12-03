@@ -756,6 +756,27 @@ Describe "Windows portable wrapper" {
 
     BeforeAll {
         . (Join-Path (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path "scripts/lib/package_common.ps1")
+        # Owner 2026-12-03: the stand-in for the program was a copy of cmd.exe. The launcher is a
+        # windowed process, so a console program it starts gets a new console, which Windows hands to
+        # the default terminal: every start opened and closed a terminal tab on the owner's desktop
+        # (measured: 11 per run of this block). A windowed stand-in has no console, like the program.
+        # "exit N" ends with code N; "wait N" stays N seconds first.
+        $standIn = Join-Path (Get-PSDrive -Name TestDrive).Root "stand-in.exe"
+        Add-Type -TypeDefinition @'
+public static class StandIn
+{
+    public static int Main(string[] args)
+    {
+        int code = 0;
+        for (int index = 0; index + 1 < args.Length; ++index)
+        {
+            if (args[index] == "wait") System.Threading.Thread.Sleep(int.Parse(args[index + 1]) * 1000);
+            if (args[index] == "exit") code = int.Parse(args[index + 1]);
+        }
+        return code;
+    }
+}
+'@ -OutputAssembly $standIn -OutputType WindowsApplication
     }
 
     It "extracts a build once and removes only the closed copies of other builds" -Skip:(-not $makensisPath) -ForEach @(@{ Makensis = $makensisPath }) {
@@ -767,8 +788,8 @@ Describe "Windows portable wrapper" {
         # E2.2: an old build folder without its program goes and gets no empty program created.
         New-Item -ItemType Directory -Force -Path (Join-Path $cache "build-noexe") | Out-Null
         Copy-Item -LiteralPath (Join-Path (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path "resources/app_icon.ico") -Destination (Join-Path $artifact "app_icon.ico")
-        # A copy of cmd.exe stands in for the program: "/c exit 7" shows the exit code passes on.
-        Copy-Item -LiteralPath $env:ComSpec -Destination (Join-Path $artifact "ssa_consulta_rapida.exe")
+        # The windowed stand-in is the program: "/c exit 7" shows the exit code passes on.
+        Copy-Item -LiteralPath $standIn -Destination (Join-Path $artifact "ssa_consulta_rapida.exe")
         Set-Content -LiteralPath (Join-Path $artifact "extra.txt") -Value "extracted" -Encoding ASCII
         Copy-Item -LiteralPath $env:ComSpec -Destination (Join-Path $cache "build-old/ssa_consulta_rapida.exe")
         $busyExe = Join-Path $cache "build-busy/ssa_consulta_rapida.exe"
@@ -819,7 +840,7 @@ Describe "Windows portable wrapper" {
         $cache = Join-Path $root "cache-c1"
         New-Item -ItemType Directory -Force -Path $artifact, $cache | Out-Null
         Copy-Item -LiteralPath (Join-Path (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path "resources/app_icon.ico") -Destination (Join-Path $artifact "app_icon.ico")
-        Copy-Item -LiteralPath $env:ComSpec -Destination (Join-Path $artifact "ssa_consulta_rapida.exe")
+        Copy-Item -LiteralPath $standIn -Destination (Join-Path $artifact "ssa_consulta_rapida.exe")
         Set-Content -LiteralPath (Join-Path $artifact "extra.txt") -Value "extracted" -Encoding ASCII
         $portable = Join-Path $root "portable-c1.exe"
         $nsi = Join-Path $root "portable-c1.nsi"
@@ -836,7 +857,7 @@ Describe "Windows portable wrapper" {
         (Test-Path -LiteralPath (Join-Path $copy "debug.log")) | Should -BeTrue
 
         # A start still running this copy: the next start finds a file missing but keeps the copy.
-        $running = Start-Process -FilePath (Join-Path $copy "ssa_consulta_rapida.exe") -ArgumentList "/c ping -n 30 127.0.0.1 > nul" -WindowStyle Hidden -PassThru
+        $running = Start-Process -FilePath (Join-Path $copy "ssa_consulta_rapida.exe") -ArgumentList "wait 30" -WindowStyle Hidden -PassThru
         try {
             Remove-Item -LiteralPath (Join-Path $copy "extra.txt")
             (Start-Process -FilePath $portable -ArgumentList "/c exit 7" -Wait -PassThru -WindowStyle Hidden).ExitCode | Should -Be 7
@@ -856,7 +877,7 @@ Describe "Windows portable wrapper" {
         $cache = Join-Path $root "cache-fail"
         New-Item -ItemType Directory -Force -Path $artifact, $cache | Out-Null
         Copy-Item -LiteralPath (Join-Path (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path "resources/app_icon.ico") -Destination (Join-Path $artifact "app_icon.ico")
-        Copy-Item -LiteralPath $env:ComSpec -Destination (Join-Path $artifact "ssa_consulta_rapida.exe")
+        Copy-Item -LiteralPath $standIn -Destination (Join-Path $artifact "ssa_consulta_rapida.exe")
         $portable = Join-Path $root "portable-fail.exe"
         $nsi = Join-Path $root "portable-fail.nsi"
         Set-Content -LiteralPath $nsi -Encoding UTF8 -Value (Get-PortableNsisScript -ArtifactDir $artifact -OutFile $portable -CacheRoot $cache -ContentId "build-new")
@@ -896,7 +917,7 @@ Describe "Windows portable wrapper" {
         $denyDeleteDir = Join-Path $cache "noexe-deny-delete"
         New-Item -ItemType Directory -Force -Path $artifact, $cache, $denyCreateDir, $denyDeleteDir | Out-Null
         Copy-Item -LiteralPath (Join-Path (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path "resources/app_icon.ico") -Destination (Join-Path $artifact "app_icon.ico")
-        Copy-Item -LiteralPath $env:ComSpec -Destination (Join-Path $artifact "ssa_consulta_rapida.exe")
+        Copy-Item -LiteralPath $standIn -Destination (Join-Path $artifact "ssa_consulta_rapida.exe")
         $portable = Join-Path $root "portable-e22.exe"
         $nsi = Join-Path $root "portable-e22.nsi"
         Set-Content -LiteralPath $nsi -Encoding UTF8 -Value (Get-PortableNsisScript -ArtifactDir $artifact -OutFile $portable -CacheRoot $cache -ContentId "build-e22")
@@ -939,7 +960,7 @@ Describe "Windows portable wrapper" {
         $cache = Join-Path $root "cache-noprogram"
         New-Item -ItemType Directory -Force -Path $artifact, $cache | Out-Null
         Copy-Item -LiteralPath (Join-Path (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path "resources/app_icon.ico") -Destination (Join-Path $artifact "app_icon.ico")
-        Copy-Item -LiteralPath $env:ComSpec -Destination (Join-Path $artifact "ssa_consulta_rapida.exe")
+        Copy-Item -LiteralPath $standIn -Destination (Join-Path $artifact "ssa_consulta_rapida.exe")
         Set-Content -LiteralPath (Join-Path $artifact "extra.txt") -Value "extracted" -Encoding ASCII
         $portable = Join-Path $root "portable-noprogram.exe"
         $nsi = Join-Path $root "portable-noprogram.nsi"
@@ -965,7 +986,7 @@ Describe "Windows portable wrapper" {
         $cache = Join-Path $root "cache-offset"
         New-Item -ItemType Directory -Force -Path (Join-Path $artifact "sub"), $cache | Out-Null
         Copy-Item -LiteralPath (Join-Path (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path "resources/app_icon.ico") -Destination (Join-Path $artifact "app_icon.ico")
-        Copy-Item -LiteralPath $env:ComSpec -Destination (Join-Path $artifact "ssa_consulta_rapida.exe")
+        Copy-Item -LiteralPath $standIn -Destination (Join-Path $artifact "ssa_consulta_rapida.exe")
         Set-Content -LiteralPath (Join-Path $artifact "sub/extra.txt") -Value "extracted" -Encoding ASCII
         $portable = Join-Path $root "portable-offset.exe"
         $nsi = Join-Path $root "portable-offset.nsi"
