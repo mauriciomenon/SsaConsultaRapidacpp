@@ -1396,6 +1396,9 @@ namespace {
                 findVisualChild(*dialog->contentItem(), QStringLiteral("preferencesPageSize"));
             QVERIFY(pageSize != nullptr);
             QTRY_VERIFY_WITH_TIMEOUT(pageSize->isVisible() && pageSize->width() > 0, 1000);
+            // 0.9.107: the tab sits in a card like the others, so its rows take their places on
+            // the next polish; the click below needs the spin box there.
+            QVERIFY(QQuickTest::qWaitForPolish(dialog));
             auto* browse = viewModel.browse();
             QCOMPARE(pageSize->property("value").toInt(), browse->pageSize());
             const int before = browse->pageSize();
@@ -1456,6 +1459,130 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(!refreshNow->isEnabled(), 1000);
             QVERIFY(workflows->setProperty("samRefreshEnabled", true));
             QTRY_VERIFY_WITH_TIMEOUT(refreshNow->isEnabled(), 1000);
+            QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        }
+
+        void preferences_show_every_title_and_choice_whole() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            const auto& mainWindow = harness.mainWindow;
+            QVERIFY(harness.show({1180, 760}) != nullptr);
+            auto* dialog =
+                mainWindow->findChild<QQuickWindow*>(QStringLiteral("ssaSmokePreferencesDialog"));
+            QVERIFY(dialog != nullptr);
+            QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
+            // The smallest window is the hard case.
+            dialog->resize(dialog->minimumSize());
+            QTRY_COMPARE_WITH_TIMEOUT(dialog->size(), dialog->minimumSize(), 1000);
+            QVERIFY(QQuickTest::qWaitForPolish(dialog));
+
+            // Each title is whole, one after the other, and the last tab ends inside the bar. The
+            // equal split of the bar drew the three long titles cropped over each other. The
+            // titles are compared, not the tabs: the style overlaps the tab frames by one pixel.
+            auto* tabs = findVisualChild(*dialog->contentItem(), QStringLiteral("preferencesTabs"));
+            QVERIFY(tabs != nullptr);
+            qreal previousRight = 0;
+            qreal barEnd = 0;
+            for (int index = 0; index < tabs->property("count").toInt(); ++index) {
+                QQuickItem* tab = nullptr;
+                QVERIFY(QMetaObject::invokeMethod(tabs, "itemAt", Q_RETURN_ARG(QQuickItem*, tab),
+                                                  Q_ARG(int, index)));
+                QVERIFY(tab != nullptr);
+                const auto title = tab->property("text").toString();
+                const auto* label = tab->property("contentItem").value<QQuickItem*>();
+                QVERIFY2(label != nullptr, qPrintable(title));
+                QTRY_VERIFY2_WITH_TIMEOUT(label->width() >= label->implicitWidth(),
+                                          qPrintable(title), 1000);
+                const qreal left = label->mapToItem(tabs, QPointF{}).x();
+                QVERIFY2(left >= previousRight, qPrintable(title));
+                previousRight = left + label->width();
+                barEnd = tab->mapToItem(tabs, QPointF{}).x() + tab->width();
+            }
+            QVERIFY(barEnd > 0 && barEnd <= tabs->width());
+
+            // Aparencia: each combo shows its longest choice whole.
+            for (const auto* name : {"preferencesThemeCombo", "preferencesDensityCombo"}) {
+                auto* combo = findVisualChild(*dialog->contentItem(), QString::fromLatin1(name));
+                QVERIFY2(combo != nullptr, name);
+                const auto* shown = combo->property("contentItem").value<QQuickItem*>();
+                QVERIFY2(shown != nullptr, name);
+                QTRY_VERIFY2_WITH_TIMEOUT(combo->width() > 0, name, 1000);
+                const int count = combo->property("count").toInt();
+                QVERIFY2(count > 1, name);
+                // One width for the whole list: the box does not follow the choice on show.
+                const qreal width = combo->width();
+                for (int choice = 0; choice < count; ++choice) {
+                    QVERIFY(combo->setProperty("currentIndex", choice));
+                    QVERIFY(QQuickTest::qWaitForPolish(dialog));
+                    QCOMPARE(combo->width(), width);
+                    QVERIFY2(shown->implicitWidth() <= shown->width(),
+                             qPrintable(QStringLiteral("%1 needs %2 and has %3")
+                                            .arg(combo->property("displayText").toString())
+                                            .arg(shown->implicitWidth())
+                                            .arg(shown->width())));
+                }
+            }
+            // The list names the densities in Portuguese; the stored values stay as they were.
+            auto* density =
+                findVisualChild(*dialog->contentItem(), QStringLiteral("preferencesDensityCombo"));
+            QVERIFY(density->setProperty("currentIndex", 2));
+            QCOMPARE(density->property("displayText").toString(), QStringLiteral("Confortavel"));
+
+            // Tabela: the width box of a column shows the widest width it accepts.
+            QVERIFY(tabs->setProperty("currentIndex", 2));
+            QQuickItem* widthSpin = nullptr;
+            QTRY_VERIFY_WITH_TIMEOUT(
+                (widthSpin = findVisualChild(*dialog->contentItem(),
+                                             QStringLiteral("columnWidthSpin"))) != nullptr,
+                1000);
+            QVERIFY(widthSpin->property("to").toInt() >= 1000);
+            QVERIFY(widthSpin->setProperty("value", widthSpin->property("to")));
+            const auto* digits = widthSpin->property("contentItem").value<QQuickItem*>();
+            QVERIFY(digits != nullptr);
+            // One pixel of slack: the room comes from the ink of the digits, the text from
+            // their advance.
+            QTRY_VERIFY_WITH_TIMEOUT(digits->property("contentWidth").toReal() > 0 &&
+                                         digits->width() + 1 >=
+                                             digits->property("contentWidth").toReal(),
+                                     1000);
+            QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        }
+
+        void preferences_window_stays_where_it_was_put_when_resized() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            const auto& mainWindow = harness.mainWindow;
+            QVERIFY(harness.show({1180, 760}) != nullptr);
+            auto* dialog =
+                mainWindow->findChild<QQuickWindow*>(QStringLiteral("ssaSmokePreferencesDialog"));
+            QVERIFY(dialog != nullptr);
+            QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
+
+            // Moved and then resized: bound to the screen center, the window jumped back to it
+            // on every resize.
+            const QPoint placed = dialog->position() + QPoint{40, 30};
+            dialog->setPosition(placed);
+            QTRY_COMPARE_WITH_TIMEOUT(dialog->position(), placed, 1000);
+            const QSize grown = dialog->size() + QSize{60, 40};
+            dialog->resize(grown);
+            QTRY_COMPARE_WITH_TIMEOUT(dialog->size(), grown, 1000);
+            QTest::qWait(50);
+            QCOMPARE(dialog->position(), placed);
+
+            // A minimized modal window would leave the main window blocked and out of reach.
+            QVERIFY(!dialog->flags().testFlag(Qt::WindowMinimizeButtonHint));
             QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
         }
 

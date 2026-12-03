@@ -32,16 +32,38 @@ Window {
         return availableOrigin + Math.min(Math.max(0, Math.round((availableSize - windowSize) / 2)), Math.max(0, availableSize - windowSize));
     }
 
+    // Width of a combo that shows its longest choice whole (AppComboBox pads its text twice).
+    function choiceComboWidth(combo, choices) {
+        // A binding follows properties, not advanceWidth(): until the metrics have the font of
+        // the combo the measure is of another font, and reading it here measures again then.
+        if (choiceMetrics.font.family !== combo.font.family || choiceMetrics.font.pixelSize !== combo.font.pixelSize)
+            return combo.implicitWidth;
+        let widest = 0;
+        for (const choice of choices)
+            widest = Math.max(widest, choiceMetrics.advanceWidth(choice));
+        return Math.ceil(widest) + 2 + 2 * (combo.leftPadding + combo.rightPadding);
+    }
+
     title: "Preferencias"
     modality: Qt.ApplicationModal
-    flags: Qt.Window | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowMinimizeButtonHint | Qt.WindowMaximizeButtonHint | Qt.WindowCloseButtonHint
+    // No minimize button: a minimized modal window leaves the main window blocked and out of reach.
+    flags: Qt.Window | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowMaximizeButtonHint | Qt.WindowCloseButtonHint
     color: Theme.window
     minimumWidth: Math.min(900, availableScreenWidth)
     minimumHeight: Math.min(620, availableScreenHeight)
     width: Math.min(availableScreenWidth, Math.max(minimumWidth, Math.min(1120, availableScreenWidth - 160)))
     height: Math.min(availableScreenHeight, Math.max(minimumHeight, Math.min(760, availableScreenHeight - 120)))
-    x: centeredCoordinate(availableScreenX, availableScreenWidth, width)
-    y: centeredCoordinate(availableScreenY, availableScreenHeight, height)
+
+    // Centered once. As bindings, x and y moved the window back to the center on every resize.
+    Component.onCompleted: {
+        root.x = root.centeredCoordinate(root.availableScreenX, root.availableScreenWidth, root.width);
+        root.y = root.centeredCoordinate(root.availableScreenY, root.availableScreenHeight, root.height);
+    }
+
+    FontMetrics {
+        id: choiceMetrics
+        font: themeCombo.font
+    }
 
     function open() {
         root.show();
@@ -78,9 +100,10 @@ Window {
         GridLayout {
             id: pageGrid
             anchors.left: parent.left
-            anchors.right: parent.right
             anchors.top: parent.top
-            anchors.margins: 12
+            anchors.margins: Theme.cardPadding
+            // As wide as its rows: stretched to the card, the controls drifted to mid-window.
+            width: Math.min(implicitWidth, parent.width - 2 * Theme.cardPadding)
             columns: 2
             columnSpacing: Theme.gap
             rowSpacing: Theme.gap
@@ -90,6 +113,12 @@ Window {
     component SettingsLabel: Label {
         color: Theme.text
         font.bold: true
+    }
+
+    // As wide as its title: the equal split of the bar cropped the long titles over each other.
+    component PreferencesTab: FilterTabButton {
+        horizontalPadding: Theme.cardGap
+        width: implicitWidth
     }
 
     DetailsFieldOrderDialog {
@@ -116,24 +145,24 @@ Window {
                 objectName: "preferencesTabs"
                 Layout.preferredHeight: Theme.controlHeight
 
-                FilterTabButton {
+                PreferencesTab {
                     text: "Aparencia"
                 }
-                FilterTabButton {
+                PreferencesTab {
                     text: "Detalhes"
                 }
-                FilterTabButton {
+                PreferencesTab {
                     text: "Tabela"
                 }
-                FilterTabButton {
+                PreferencesTab {
                     text: "Filtros avancados"
                 }
                 // Not "Importacao": the menu bar already has that title.
-                FilterTabButton {
+                PreferencesTab {
                     text: "Importar planilhas"
                 }
                 // Not "SAM": the menu bar already has that title.
-                FilterTabButton {
+                PreferencesTab {
                     text: "Atualizacao SAM"
                 }
             }
@@ -148,7 +177,9 @@ Window {
                         text: "Tema"
                     }
                     AppComboBox {
-                        Layout.preferredWidth: 150
+                        id: themeCombo
+                        objectName: "preferencesThemeCombo"
+                        Layout.preferredWidth: root.choiceComboWidth(themeCombo, Theme.themeOptions)
                         model: Theme.themeOptions
                         currentIndex: Theme.themeOptions.indexOf(root.viewModel.ui.theme) >= 0 ? Theme.themeOptions.indexOf(root.viewModel.ui.theme) : Theme.themeOptions.indexOf("system")
                         onActivated: function (index) {
@@ -160,11 +191,15 @@ Window {
                         text: "Densidade"
                     }
                     AppComboBox {
+                        id: densityCombo
+                        objectName: "preferencesDensityCombo"
                         readonly property var densityOptions: ["compact", "normal", "comfortable"]
+                        // What the list shows for each stored value above, in the same order.
+                        readonly property var densityLabels: ["Compacta", "Normal", "Confortavel"]
                         readonly property int densityIndex: densityOptions.indexOf(root.viewModel.ui.density)
 
-                        Layout.preferredWidth: 160
-                        model: densityOptions
+                        Layout.preferredWidth: root.choiceComboWidth(densityCombo, densityLabels)
+                        model: densityLabels
                         currentIndex: densityIndex >= 0 ? densityIndex : densityOptions.indexOf("normal")
                         onActivated: function (index) {
                             root.viewModel.ui.density = densityOptions[index];
@@ -281,65 +316,77 @@ Window {
                     }
                 }
 
-                ColumnLayout {
-                    spacing: Theme.cardGap
+                // In a card with the same padding as the other tabs: without it the rows touched the
+                // edge of the window frame and the content jumped sideways between tabs.
+                Rectangle {
+                    color: Theme.surface
+                    border.color: Theme.border
+                    radius: Theme.radius
 
-                    RowLayout {
-                        spacing: Theme.gap
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: Theme.cardPadding
+                        spacing: Theme.cardGap
 
-                        SettingsLabel {
-                            text: "Linhas por pagina"
-                        }
-                        PageSizeSpinBox {
-                            objectName: "preferencesPageSize"
-                            browse: root.browse
-                            Layout.preferredWidth: 120
-                        }
-                    }
+                        RowLayout {
+                            spacing: Theme.gap
 
-                    Label {
-                        Layout.fillWidth: true
-                        text: "Colunas visiveis e largura da tabela"
-                        color: Theme.mutedText
-                        elide: Text.ElideRight
-                    }
-
-                    ColumnConfigList {
-                        id: preferencesColumnList
-
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        viewModel: root.viewModel.columns
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: Theme.gap
-
-                        ActionButton {
-                            text: "Selecionar tudo"
-                            implicitWidth: 132
-                            onClicked: root.viewModel.columns.selectAll()
-                        }
-                        ActionButton {
-                            text: "Restaurar padrao"
-                            implicitWidth: 140
-                            onClicked: root.viewModel.columnFlow.resetColumnSettings()
+                            SettingsLabel {
+                                text: "Linhas por pagina"
+                            }
+                            PageSizeSpinBox {
+                                objectName: "preferencesPageSize"
+                                browse: root.browse
+                                Layout.preferredWidth: 120
+                            }
                         }
 
-                        Item {
+                        Label {
                             Layout.fillWidth: true
+                            text: "Colunas visiveis e largura da tabela"
+                            color: Theme.mutedText
+                            elide: Text.ElideRight
                         }
 
-                        ActionButton {
-                            text: "Aplicar colunas"
-                            implicitWidth: 140
-                            onClicked: root.applyColumnChanges()
+                        ColumnConfigList {
+                            id: preferencesColumnList
+
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            // The card already gives the margin.
+                            contentMargin: 0
+                            viewModel: root.viewModel.columns
                         }
-                        ActionButton {
-                            text: "Reverter colunas"
-                            implicitWidth: 148
-                            onClicked: root.discardColumnChanges()
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.gap
+
+                            ActionButton {
+                                text: "Selecionar tudo"
+                                implicitWidth: 132
+                                onClicked: root.viewModel.columns.selectAll()
+                            }
+                            ActionButton {
+                                text: "Restaurar padrao"
+                                implicitWidth: 140
+                                onClicked: root.viewModel.columnFlow.resetColumnSettings()
+                            }
+
+                            Item {
+                                Layout.fillWidth: true
+                            }
+
+                            ActionButton {
+                                text: "Aplicar colunas"
+                                implicitWidth: 140
+                                onClicked: root.applyColumnChanges()
+                            }
+                            ActionButton {
+                                text: "Reverter colunas"
+                                implicitWidth: 148
+                                onClicked: root.discardColumnChanges()
+                            }
                         }
                     }
                 }
@@ -351,7 +398,7 @@ Window {
 
                     ColumnLayout {
                         anchors.fill: parent
-                        anchors.margins: 12
+                        anchors.margins: Theme.cardPadding
                         spacing: Theme.gap
 
                         Label {
@@ -408,14 +455,14 @@ Window {
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.top: parent.top
-                        anchors.margins: 12
+                        anchors.margins: Theme.cardPadding
                         workflowViewModel: root.viewModel.actions.workflows
                     }
                     ActionButton {
                         objectName: "preferencesSamRefreshNowButton"
                         anchors.right: parent.right
                         anchors.bottom: parent.bottom
-                        anchors.margins: 12
+                        anchors.margins: Theme.cardPadding
                         text: "Atualizar agora"
                         enabled: root.viewModel.actions.workflows.samRefreshEnabled && !root.viewModel.actions.workflows.running
                         implicitWidth: 140
