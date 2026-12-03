@@ -43,6 +43,9 @@ namespace ssa::presentation {
         Q_PROPERTY(QVariantList stateOptions READ stateOptions CONSTANT)
         // Upper end of the warning window fields (P130 item 4: the domain range).
         Q_PROPERTY(int maxWarningWindowDays READ maxWarningWindowDays CONSTANT)
+        // Division and sector a quick report starts on when the user chose none (P141 b).
+        Q_PROPERTY(QString quickReportDefaultDivision READ quickReportDefaultDivision CONSTANT)
+        Q_PROPERTY(QString quickReportDefaultSector READ quickReportDefaultSector CONSTANT)
 
       public:
         enum class RequestKind : std::uint8_t {
@@ -73,6 +76,8 @@ namespace ssa::presentation {
         [[nodiscard]] static int maxWarningWindowDays() noexcept {
             return domain::kMaxWarningWindowDays;
         }
+        [[nodiscard]] static QString quickReportDefaultDivision();
+        [[nodiscard]] static QString quickReportDefaultSector();
         [[nodiscard]] bool hasActiveOperations() const noexcept;
 
         void loadDashboard(const domain::AnalyticsPeriod& reportPeriod,

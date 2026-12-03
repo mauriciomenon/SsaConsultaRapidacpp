@@ -159,10 +159,19 @@ namespace {
         Q_PROPERTY(QVariantList stateOptions READ stateOptions CONSTANT)
         // P130 item 4 (owner 2026-12-01): the warning fields read the domain range from here.
         Q_PROPERTY(int maxWarningWindowDays READ maxWarningWindowDays CONSTANT)
+        // P141 b (owner 2026-12-01): the scope a quick report starts on with nothing chosen.
+        Q_PROPERTY(QString quickReportDefaultDivision READ quickReportDefaultDivision CONSTANT)
+        Q_PROPERTY(QString quickReportDefaultSector READ quickReportDefaultSector CONSTANT)
 
       public:
         [[nodiscard]] static int maxWarningWindowDays() noexcept {
             return ssa::domain::kMaxWarningWindowDays;
+        }
+        [[nodiscard]] static QString quickReportDefaultDivision() {
+            return QStringLiteral("SMIN");
+        }
+        [[nodiscard]] static QString quickReportDefaultSector() {
+            return QStringLiteral("IEE3");
         }
         [[nodiscard]] static QVariantList stateOptions() {
             return {
@@ -1691,6 +1700,97 @@ namespace {
             QCOMPARE(custom->property("periodMonth").toInt(), 1);
             QCOMPARE(combo->property("currentIndex").toInt(), 0);
             QCOMPARE(combo->property("displayText").toString(), QStringLiteral("Janeiro"));
+        }
+
+        // Owner 2026-12-01 (P141 b): a quick report keeps the divisions and sectors already
+        // chosen; with none chosen it starts on SMIN / IEE3 when the lists have both. The lists
+        // without them (every sector, as before) are in
+        // executed_by_person_preset_fills_current_dimension_values_without_running.
+        void quick_report_starts_on_the_default_scope_and_keeps_a_chosen_one() {
+            QQmlEngine engine;
+            FakeAnalyticsViewModel viewModel;
+            QString error;
+            auto object = loadWindow(engine, viewModel, error);
+            QVERIFY2(object != nullptr, qPrintable(error));
+            auto* custom = object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
+            auto* byPerson =
+                object->findChild<QObject*>(QStringLiteral("analyticsExecutedByPerson"));
+            auto* bySectorWeek =
+                object->findChild<QObject*>(QStringLiteral("analyticsExecutedBySectorWeek"));
+            QVERIFY(custom != nullptr && byPerson != nullptr && bySectorWeek != nullptr);
+            QVERIFY(invoke(*object, "selectTab", 1));
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.loading(), 1000);
+            viewModel.holdDimensionRequests();
+            const int runsBefore = viewModel.customRequestCount();
+            const int dimensionsBefore = viewModel.dimensionRequestCount();
+            const auto chosen = [custom](const char* name) {
+                return custom->property(name).toStringList();
+            };
+            const auto asked = [&viewModel](const char* name) {
+                return viewModel.lastDimensionSelection()
+                    .value(QString::fromLatin1(name))
+                    .toStringList();
+            };
+            const QStringList divisions{QStringLiteral("SMIN"), QStringLiteral("SMME")};
+
+            // Nothing chosen: the lists of every sector have the default division and sector.
+            QVERIFY(QMetaObject::invokeMethod(byPerson, "click", Qt::DirectConnection));
+            QCOMPARE(viewModel.dimensionRequestCount(), dimensionsBefore + 1);
+            viewModel.publishDimensionValues(
+                {{QStringLiteral("divisions"), divisions},
+                 {QStringLiteral("sectors"),
+                  QStringList{QStringLiteral("IEE1"), QStringLiteral("IEE3"),
+                              QStringLiteral("MEL1")}},
+                 {QStringLiteral("people"),
+                  QStringList{QStringLiteral("Ana"), QStringLiteral("Bruno"),
+                              QStringLiteral("Dora")}}});
+            QCOMPARE(chosen("selectedDivisions"), QStringList{QStringLiteral("SMIN")});
+            QCOMPARE(chosen("selectedSectors"), QStringList{QStringLiteral("IEE3")});
+            // The people wait for the lists of that scope, asked now.
+            QCOMPARE(chosen("selectedPeople"), QStringList{});
+            QCOMPARE(viewModel.dimensionRequestCount(), dimensionsBefore + 2);
+            QCOMPARE(asked("divisions"), QStringList{QStringLiteral("SMIN")});
+            QCOMPARE(asked("sectors"), QStringList{QStringLiteral("IEE3")});
+            const QStringList iee3People{QStringLiteral("Ana"), QStringLiteral("Bruno")};
+            viewModel.publishDimensionValues(
+                {{QStringLiteral("divisions"), divisions},
+                 {QStringLiteral("sectors"),
+                  QStringList{QStringLiteral("IEE1"), QStringLiteral("IEE3")}},
+                 {QStringLiteral("people"), iee3People}});
+            QCOMPARE(chosen("selectedDivisions"), QStringList{QStringLiteral("SMIN")});
+            QCOMPARE(chosen("selectedSectors"), QStringList{QStringLiteral("IEE3")});
+            QCOMPARE(chosen("selectedPeople"), iee3People);
+            QCOMPARE(viewModel.dimensionRequestCount(), dimensionsBefore + 2);
+            QCOMPARE(viewModel.customRequestCount(), runsBefore);
+
+            // The user picks another division: a quick report keeps it, with all its sectors.
+            const QVariantMap smmeLists{
+                {QStringLiteral("divisions"), divisions},
+                {QStringLiteral("sectors"),
+                 QStringList{QStringLiteral("MEL1"), QStringLiteral("MEL2")}},
+                {QStringLiteral("people"), QStringList{QStringLiteral("Dora")}}};
+            QVERIFY(invoke(*custom, "clearDivisions"));
+            QVERIFY(invoke(*custom, "selectDivision", QStringLiteral("SMME")));
+            viewModel.publishDimensionValues(smmeLists);
+            QVERIFY(QMetaObject::invokeMethod(bySectorWeek, "click", Qt::DirectConnection));
+            QCOMPARE(chosen("selectedDivisions"), QStringList{QStringLiteral("SMME")});
+            QCOMPARE(asked("divisions"), QStringList{QStringLiteral("SMME")});
+            viewModel.publishDimensionValues(smmeLists);
+            QCOMPARE(chosen("selectedDivisions"), QStringList{QStringLiteral("SMME")});
+            const QStringList smmeSectors{QStringLiteral("MEL1"), QStringLiteral("MEL2")};
+            QCOMPARE(chosen("selectedSectors"), smmeSectors);
+
+            // The user narrows it to one sector: the next quick report keeps that sector too.
+            QVERIFY(invoke(*custom, "clearSectors"));
+            QVERIFY(invoke(*custom, "selectSector", QStringLiteral("MEL2")));
+            viewModel.publishDimensionValues(smmeLists);
+            QVERIFY(QMetaObject::invokeMethod(byPerson, "click", Qt::DirectConnection));
+            QCOMPARE(asked("sectors"), QStringList{QStringLiteral("MEL2")});
+            viewModel.publishDimensionValues(smmeLists);
+            QCOMPARE(chosen("selectedDivisions"), QStringList{QStringLiteral("SMME")});
+            QCOMPARE(chosen("selectedSectors"), QStringList{QStringLiteral("MEL2")});
+            QCOMPARE(chosen("selectedPeople"), QStringList{QStringLiteral("Dora")});
+            QCOMPARE(viewModel.customRequestCount(), runsBefore);
         }
     };
 
