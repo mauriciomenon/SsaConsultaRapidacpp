@@ -1623,6 +1623,75 @@ namespace {
             QVERIFY(custom->property("unknownStateCodes").toStringList().isEmpty());
             QVERIFY(!warning->isVisible());
         }
+
+        // Owner 2026-12-01 (P141 b): three areas in the order period, metrics, quick reports. In
+        // the period the two years share the first line, the month comes next and the weeks
+        // last; a year or week typed by hand leaves the month combo showing no month.
+        void custom_form_areas_follow_the_owner_order_and_a_typed_range_shows_no_month() {
+            QQmlEngine engine;
+            FakeAnalyticsViewModel viewModel;
+            QString error;
+            auto object = loadWindow(engine, viewModel, error);
+            QVERIFY2(object != nullptr, qPrintable(error));
+            auto* custom = object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
+            QVERIFY(custom != nullptr);
+            auto* window = qobject_cast<QQuickWindow*>(object.get());
+            QVERIFY(window != nullptr);
+            QVERIFY(invoke(*object, "selectTab", 1));
+            window->show();
+            const auto top = [window](const char* name) -> qreal {
+                auto* item = findVisualChild(*window->contentItem(), QString::fromLatin1(name));
+                return item == nullptr ? -1 : item->mapToItem(window->contentItem(), QPointF{}).y();
+            };
+            // Wide and narrow: the order does not depend on the width.
+            for (const int width : {1180, 760}) {
+                window->setGeometry(0, 0, width, 900);
+                QVERIFY(waitForRenderedFrames(*window));
+                QTRY_VERIFY_WITH_TIMEOUT(top("analyticsCustomFirstYear") >= 0, 1000);
+                QCOMPARE(top("analyticsCustomFirstYear"), top("analyticsCustomLastYear"));
+                QVERIFY(top("analyticsCustomFirstYear") < top("analyticsCustomMonthCombo"));
+                QVERIFY(top("analyticsCustomMonthCombo") < top("analyticsCustomFirstWeek"));
+                QCOMPARE(top("analyticsCustomFirstWeek"), top("analyticsCustomLastWeek"));
+                QVERIFY(top("analyticsCustomFirstWeek") < top("analyticsCustomMetricsArea"));
+                QVERIFY(top("analyticsCustomPeriodArea") < top("analyticsCustomMetricsArea"));
+                QVERIFY(top("analyticsCustomMetricsArea") < top("analyticsCustomQuickReportsArea"));
+                // The image is for the owner to look at; the checks above are the contract.
+                const QString folder = QDir(QCoreApplication::applicationDirPath())
+                                           .filePath(QStringLiteral("analytics-custom"));
+                QVERIFY(QDir().mkpath(folder));
+                const QImage image = window->grabWindow();
+                QVERIFY(!image.isNull());
+                QVERIFY(image.save(QDir(folder).filePath(
+                    QStringLiteral("analise-customizada-%1.png").arg(width))));
+            }
+
+            auto* combo = object->findChild<QObject*>(QStringLiteral("analyticsCustomMonthCombo"));
+            auto* firstYear =
+                object->findChild<QObject*>(QStringLiteral("analyticsCustomFirstYear"));
+            QVERIFY(combo != nullptr && firstYear != nullptr);
+            QVERIFY(invoke(*custom, "applyLastMonth"));
+            QCOMPARE(custom->property("periodScope").toInt(), 2);
+            QVERIFY(combo->property("currentIndex").toInt() >= 0);
+            const int lastYear = custom->property("lastYear").toInt();
+
+            QVERIFY(firstYear->setProperty("value", lastYear - 1));
+            QVERIFY(QMetaObject::invokeMethod(firstYear, "valueModified", Qt::DirectConnection));
+            QCOMPARE(custom->property("firstYear").toInt(), lastYear - 1);
+            QCOMPARE(custom->property("periodScope").toInt(), 0);
+            QCOMPARE(custom->property("periodMonth").toInt(), 0);
+            QCOMPARE(custom->property("periodYear").toInt(), lastYear);
+            QCOMPARE(combo->property("currentIndex").toInt(), -1);
+            QCOMPARE(combo->property("displayText").toString(), QStringLiteral("-"));
+
+            // Picking a month makes the combo and the range agree again.
+            QVERIFY(combo->setProperty("currentIndex", 0));
+            QVERIFY(
+                QMetaObject::invokeMethod(combo, "activated", Qt::DirectConnection, Q_ARG(int, 0)));
+            QCOMPARE(custom->property("periodScope").toInt(), 2);
+            QCOMPARE(custom->property("periodMonth").toInt(), 1);
+            QCOMPARE(combo->property("currentIndex").toInt(), 0);
+            QCOMPARE(combo->property("displayText").toString(), QStringLiteral("Janeiro"));
+        }
     };
 
 } // namespace

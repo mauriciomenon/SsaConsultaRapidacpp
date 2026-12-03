@@ -4,6 +4,16 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+### Alterado
+
+- Analise customizada (pedido do dono de 2026-12-01, P141 b): o formulario passa a ter tres areas
+  com titulo, nesta ordem: Periodo, Metricas e Relatorios rapidos. No Periodo, "Ano inicial" e
+  "Ano final" ficam na primeira linha, com "Ano ate agora" e "Ultimos 12 meses"; na segunda vem o
+  periodo mensal; na terceira, "Semana inicial" e "Semana final". Um ano ou uma semana digitados
+  a mao deixam de conviver com um mes que nao vale mais: o campo do mes mostra "-" ate um mes ser
+  escolhido de novo, e o ano ao lado dele acompanha o "Ano final". A janela de alerta e
+  "Atualizar opcoes" ficam na area Metricas. Nenhuma opcao saiu da tela.
+
 ## 0.9.107 - 2026-12-03 (tag `v0.9.107`; notas em `docs/release-notes-v0.9.107.md`)
 
 Nota 2026-12-03 (revisao do PR 13): versao preparada; a tag `v0.9.107` e o release ainda nao
