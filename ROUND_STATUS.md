@@ -6,6 +6,26 @@
   busca automatizada de relatorios) e incluir a verificacao de qualidade grafica e de fontes.
   Branch `interface-relatorios` criado da `dev` em `ccfdb59`. O plano fica fora do Git
   (`.clawness/work/sessao-2026-12-03/plano-ui-relatorios-v2.md`, secoes 0 a 9).
+- Atualizacao 19h58, estudo da divisao da tela principal (pedido novo do dono as 19h32: "estudar
+  melhores divisoes da tela principal que o esquema atual com detalhes embaixo do lado esquerdo
+  filtros do lado direito ... oferecer algumas opcoes"): pagina nova `tests/smoke/LayoutLab.qml`,
+  desenhada pelo slot novo `layout_gallery_draws_today_and_five_options_with_their_table_rows`
+  de `tests/smoke/ThemeGallerySmokeTest.cpp`, com a janela de hoje e cinco opcoes em escala
+  (1580 por 940, densidade normal). Nenhuma tela do programa muda. Medidas de hoje
+  (`app/desktop/qml/Main.qml:520-674` e a captura do smoke): area de trabalho 1564 por 722,
+  tabela 1564 por 392 (12 linhas de 30 px sob o cabecalho de 30), faixa de baixo 320 px (34% da
+  altura, `Theme.bottomPaneHeightRatio`, limites 280 a 380) com detalhes 558 e filtros 999 de
+  largura. Linhas de tabela calculadas pela pagina a partir dos paineis de cada opcao: hoje 12;
+  A (mesma divisao, faixa menor com filtros de uma linha e indicadores) 14; B (detalhes na
+  lateral direita, filtros em faixa sob a tabela) 16; C (filtros em gaveta, detalhes embaixo na
+  largura toda) 15; D (tres colunas) 23, com a tabela em 828 px; E (faixa de baixo com abas) 14.
+  O slot confere esses numeros, que todo painel fica dentro da area de trabalho e que nenhum
+  cobre outro (a gaveta e a excecao, porque abre por cima). Prova de ida e volta: com o painel
+  de detalhes da opcao A por cima da tabela o slot falha em `!rect.intersects(other)`. Dois
+  achados de leitura do codigo para a conversa com o dono: a altura da faixa de baixo nao e
+  lembrada (`Main.qml:589` liga a altura a janela e o puxador de `Main.qml:547-553` nao grava
+  nada, ao contrario da largura dos detalhes em `Main.qml:600-603`) e o menu "Exibir" so
+  esconde os detalhes (`Main.qml:344-350`), nunca os filtros.
 - Atualizacao 19h35, validacao e commits locais dos lotes das 17h10: a primeira suite completa
   atravessou a espera do laptop (tampa fechada, maquina congelada das 17:14:02 as 18:58) e foi
   descartada; a segunda rodou das 19:00:37 as 19:10:11 com 522 de 522 (572,99 s), `all_qmllint`

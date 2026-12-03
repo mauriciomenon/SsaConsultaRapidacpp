@@ -5,20 +5,24 @@
 #include <QFont>
 #include <QGuiApplication>
 #include <QImage>
+#include <QJSValue>
 #include <QList>
 #include <QObject>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QRect>
 #include <QRegularExpression>
 #include <QSignalSpy>
 #include <QStringList>
 #include <QTest>
+#include <QVariantMap>
 #include <QtGlobal>
 #include <QtQml/qqml.h>
 
 #include <memory>
+#include <utility>
 
 namespace {
 
@@ -399,6 +403,64 @@ ApplicationWindow {
             // 7 in the browser bar, 2 in each of the 4 column filters and of the 6 advanced
             // filters.
             QCOMPARE(boxes, 27);
+            window->hide();
+        }
+
+        // Owner 2026-12-03: other ways to split the main window than the table over details and
+        // filters, drawn to scale for him to choose from. The numbers under each drawing come
+        // from its panes, so the panes are checked: inside the work area, none over another.
+        void layout_gallery_draws_today_and_five_options_with_their_table_rows() {
+            QTest::failOnWarning(QRegularExpression(QStringLiteral("Cannot open|Binding loop")));
+            QQmlEngine engine;
+            std::unique_ptr<QObject> page;
+            drawGalleryPage(engine, QStringLiteral("LayoutLab.qml"), QStringLiteral("layout"),
+                            page);
+            if (QTest::currentTestFailed()) {
+                return;
+            }
+            auto* window = qobject_cast<QQuickWindow*>(page.get());
+
+            // Whole 30 px rows under the 30 px header; today is the 392 px table of the capture.
+            const QList<std::pair<QString, int>> expectedRows{
+                {QStringLiteral("today"), 12}, {QStringLiteral("a"), 14},
+                {QStringLiteral("b"), 16},     {QStringLiteral("c"), 15},
+                {QStringLiteral("d"), 23},     {QStringLiteral("e"), 14}};
+            for (const auto& [key, rows] : expectedRows) {
+                const auto* scheme =
+                    findVisualChild(*window->contentItem(), QStringLiteral("layoutScheme_") + key);
+                QVERIFY2(scheme != nullptr, qPrintable(key));
+                QCOMPARE(scheme->property("tableRows").toInt(), rows);
+            }
+
+            QVariant schemes = window->property("schemes");
+            if (schemes.userType() == qMetaTypeId<QJSValue>()) {
+                schemes = schemes.value<QJSValue>().toVariant();
+            }
+            QCOMPARE(schemes.toList().size(), expectedRows.size());
+            const QRect work(QPoint{}, window->property("workArea").toRectF().size().toSize());
+            QCOMPARE(work.size(), QSize(1564, 722));
+            for (const QVariant& schemeEntry : schemes.toList()) {
+                const QVariantMap scheme = schemeEntry.toMap();
+                const QByteArray key = scheme.value(QStringLiteral("key")).toString().toLatin1();
+                QList<QRect> placed;
+                for (const QVariant& paneEntry : scheme.value(QStringLiteral("panes")).toList()) {
+                    const QVariantMap pane = paneEntry.toMap();
+                    const QRect rect(pane.value(QStringLiteral("x")).toInt(),
+                                     pane.value(QStringLiteral("y")).toInt(),
+                                     pane.value(QStringLiteral("w")).toInt(),
+                                     pane.value(QStringLiteral("h")).toInt());
+                    QVERIFY2(work.contains(rect), key.constData());
+                    // The drawer opens over the table; every other pane has its own place.
+                    if (pane.value(QStringLiteral("kind")).toString() == QStringLiteral("drawer")) {
+                        continue;
+                    }
+                    for (const QRect& other : placed) {
+                        QVERIFY2(!rect.intersects(other), key.constData());
+                    }
+                    placed.append(rect);
+                }
+                QVERIFY2(!placed.isEmpty(), key.constData());
+            }
             window->hide();
         }
 
