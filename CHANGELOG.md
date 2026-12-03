@@ -4,6 +4,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+## 0.9.107 - 2026-12-03 (tag `v0.9.107`; notas em `docs/release-notes-v0.9.107.md`)
+
 ### Alterado
 
 - Tabela de SSAs (pedido do dono, 2026-12-02): clique no numero da SSA copia o numero (antes

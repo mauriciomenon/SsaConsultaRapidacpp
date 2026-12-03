@@ -1,5 +1,23 @@
 # Status Da Rodada
 
+## Release 0.9.107 - 2026-12-03 (so Windows 11 amd64)
+
+- Ordem do dono (2026-12-02 noite): "crie um release corretivo". Resposta dele a pergunta do
+  release: "Publicar se tudo verde", isto e, tag `v0.9.107` na `dev` e release no GitHub com o
+  pacote Windows so se as suites Debug e Release passarem 100% e o pacote abrir na copia do
+  banco; qualquer falha: parar antes da tag.
+- Conteudo: tudo da `dev` desde a `v0.9.106` (P142, P143, P144 e o lote P145 da secao abaixo).
+- Ordem seguida: commit `release: 0.9.107`; pacote de conferencia sem `-Release` (build Release,
+  suite Release completa, portatil aberto na copia do banco); so depois a tag; entao
+  `scripts\package-windows.ps1 -Release` no HEAD da tag (suite Release de novo) e a publicacao.
+- A tag fica num commit da `dev`; o `master` nao foi mexido (merge so com ordem do dono).
+- CI: o unico run manual autorizado do `ci.yml` foi disparado na `dev` em `652c7d7`, o commit
+  anterior a este (run 47093238812). O resultado nao faz parte do criterio do dono e fica
+  registrado na secao de resultado. Nenhum workflow roda com tag.
+- Pacote: Windows 11 amd64; Debian, macOS e arm64 retidos (temporario).
+- O resultado (suite Release, pacote, SHA-256, publicacao, CI) entra numa secao "Resultado do
+  release 0.9.107" acrescentada depois da tag; se ela nao existir, o release nao foi concluido.
+
 ## Lote corretivo da 0.9.107 - 2026-12-03 madrugada e manha (branch `dev`)
 
 - Pedido do dono (2026-12-02 noite): estabilizacao e erros crassos, fechar de vez a classe da
