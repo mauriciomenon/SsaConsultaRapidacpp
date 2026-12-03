@@ -6,6 +6,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## 0.9.107 - 2026-12-03 (tag `v0.9.107`; notas em `docs/release-notes-v0.9.107.md`)
 
+Nota 2026-12-03 (revisao do PR 13): versao preparada; a tag `v0.9.107` e o release ainda nao
+existem (a publicacao aguarda a decisao do dono).
+
 ### Alterado
 
 - Tabela de SSAs (pedido do dono, 2026-12-02): clique no numero da SSA copia o numero (antes
@@ -21,6 +24,19 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Revisao do PR 13 (2026-12-03, depois do commit de versao):
+  - Tabela de SSAs: duplo clique com o botao direito no numero da SSA nao abre mais a SSA (o
+    segundo clique direito pertence ao menu da celula).
+  - "Abrir" e "Abrir pasta": o programa abre exatamente o caminho que conferiu. Antes o caminho
+    era resolvido uma segunda vez depois da conferencia.
+  - Filtros avancados, relatorio: o rotulo "Periodo:" usa o mesmo tamanho de letra dos botoes de
+    periodo ao lado (no Linux e no macOS podia sair maior).
+  - Portatil Windows: se a pasta da copia extraida ficar sem o programa (antivirus, limpeza
+    interrompida), a abertura seguinte extrai de novo. Antes toda abertura terminava com "Nao
+    foi possivel preparar o programa" ate a pasta ser apagada a mao.
+  - Portatil Windows: a copia extraida e conferida arquivo por arquivo. Antes era por contagem,
+    e um arquivo que o programa grava ao lado (debug.log) escondia a falta de um arquivo do
+    pacote: a copia quebrada rodava assim mesmo.
 - Preferencias (pedido do dono, 2026-12-02):
   - Abas: cada aba tem a largura do proprio titulo. Antes a barra dividia a largura por igual e
     "Filtros avancados", "Importar planilhas" e "Atualizacao SAM" saiam cortados, um por cima do

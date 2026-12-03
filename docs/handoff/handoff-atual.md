@@ -1,4 +1,15 @@
-# Handoff (atualizado 2026-12-02), branch `dev` (criada da master 54fd883 com autorizacao do dono)
+# Handoff (atualizado 2026-12-03), branch `dev` (criada da master 54fd883 com autorizacao do dono)
+
+## ESTADO 2026-12-03 13h (acrescentado; PR 13 aberto, revisao respondida, release ainda NAO publicado)
+- PR 13 (`dev` -> `master`, https://github.com/mauriciomenon/SsaConsultaRapidacpp/pull/13) aberto
+  as 12h37 por ordem do dono. 75 comentarios de revisores automaticos triados um a um (lista com
+  veredito e resposta em `.clawness/work/sessao-2026-12-03/pr13/triagem.json`, fora do Git):
+  corrigidos neste lote os validos de baixo risco; os demais validos estao em
+  `RECOVERY_BACKLOG.md`, P146. Merge so com ordem do dono.
+- Correcao ao item abaixo ("criterio local cumprido"): a suite Release 521/521 e o pacote aberto
+  na copia do banco foram refeitos em `f3bc0c3` (depois de `d2294ed` e `e82aa7c`), pacote
+  `ssa_consulta_rapida_cpp-0.9.107-f3bc0c3c4bba-windows-amd64-msvc.exe`. Este lote do PR entra
+  depois: qualquer tag exige o portao de novo no commit final.
 
 ## ESTADO 2026-12-03 09h45 (acrescentado; CI manual vermelho em linux e macos, release preparado e NAO publicado)
 - CI manual (run 47093238812, `dev` em `652c7d7`): `windows` e os dois jobs das abas do SAM
