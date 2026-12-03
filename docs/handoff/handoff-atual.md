@@ -1,5 +1,18 @@
 # Handoff (atualizado 2026-12-02), branch `dev` (criada da master 54fd883 com autorizacao do dono)
 
+## ESTADO 2026-12-03 09h45 (acrescentado; CI manual vermelho em linux e macos, release preparado e NAO publicado)
+- CI manual (run 47093238812, `dev` em `652c7d7`): `windows` e os dois jobs das abas do SAM
+  passaram; `linux` falhou em 1 teste e `macos` em 2. Causas e ajustes (`d2294ed`, `e82aa7c`) em
+  `ROUND_STATUS.md`, secao "CI manual e release 0.9.107 preparado, NAO publicado".
+- O criterio local do release foi cumprido (Debug e Release 521/521, pacote aberto na copia do
+  banco), mas a tag `v0.9.107` nao foi criada: o dono respondeu "publicar se tudo verde" e o CI
+  veio vermelho. Falta a decisao dele: publicar o pacote Windows como esta, ou outro run do CI
+  antes.
+- Para publicar depois do "sim" do dono: tag anotada `v0.9.107` no HEAD da `dev` (arvore limpa),
+  `scripts\package-windows.ps1 -Release`, checagens de publicacao, push da tag e
+  `gh release create v0.9.107` so com os arquivos Windows. Conferir a data da secao 0.9.107 do
+  `CHANGELOG.md` e das notas se a tag sair em outro dia.
+
 ## ESTADO 2026-12-03 08h (acrescentado; lote corretivo da 0.9.107, P145)
 - Pedido do dono de 2026-12-02 noite atendido no codigo da `dev`: gestos da tabela (clique no
   numero copia, duplo clique abre aba do SAM, botao direito oferece programa e navegador externo,
