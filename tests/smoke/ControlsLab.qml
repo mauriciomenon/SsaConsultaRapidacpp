@@ -71,35 +71,6 @@ Window {
         font.pixelSize: Theme.fontSizeMicro
     }
 
-    // The face of a browser-style tab, as SamTabBar draws it: the chosen tab joins the page.
-    component TabFace: Rectangle {
-        required property bool active
-        required property bool hot
-        color: active ? Theme.window : hot ? Theme.panel : Theme.panelRaised
-        border.color: Theme.border
-        radius: Theme.radius
-
-        Rectangle {
-            visible: parent.active
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.leftMargin: 1
-            anchors.rightMargin: 1
-            height: Theme.radius + 1
-            color: Theme.window
-        }
-        Rectangle {
-            visible: parent.active
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            height: 2
-            radius: 1
-            color: Theme.accent
-        }
-    }
-
     Item {
         id: galleryContent
 
@@ -348,7 +319,7 @@ Window {
                                         danger: true
                                     }
                                 }
-                                background: TabFace {
+                                background: LabTabFace {
                                     active: proposedTab.checked
                                     hot: proposedTab.hovered
                                 }
