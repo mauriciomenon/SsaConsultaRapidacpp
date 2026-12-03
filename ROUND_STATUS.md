@@ -1,5 +1,40 @@
 # Status Da Rodada
 
+## CI manual e release 0.9.107 preparado, NAO publicado - 2026-12-03 09h45 (branch `dev`)
+
+- CI (`ci.yml`, run 47093238812, `dev` em `652c7d7`, o unico run autorizado): `windows`,
+  `linux-sam-tabs` e `macos-sam-tabs` passaram; `linux` falhou em 1 de 529 testes e `macos` em 2
+  de 530. Conclusao do run: falha.
+  - `ssa_qml_activity_analytics_window_tests`, slot
+    `custom_chart_reads_larger_and_moves_the_legend_apart_on_request` (linux e macos;
+    `entries.size()` 1 em vez de 2): defeito do fake do teste, de um lote anterior e nunca rodado
+    fora do Windows. `QVariantList reversed{entries};` e copia no MSVC e lista de 1 elemento no
+    GCC e no Clang (conferido com GCC 14.2 no WSL num arquivo de teste a parte: com chaves 1, com
+    atribuicao 2). Corrigido em `d2294ed` (o fake atribui). A mesma forma nao aparece em outro
+    lugar de `src`, `tests` e `app` (busca por lista iniciada com chaves a partir de outra lista).
+  - `ssa_qml_help_about_tests`, slot novo `preferences_show_every_title_and_choice_whole` (so
+    macos; o campo da largura de coluna ficou mais estreito que o texto de 4 digitos por mais de
+    1 px). Hipotese, nao provada: o `AppSpinBox` reservava a largura pela tinta dos digitos e o
+    campo de texto usa o avanco. `e82aa7c` passa a reservar o avanco. Sem macOS local e sem
+    segundo run do CI, o resultado no macOS nao foi conferido.
+  - No linux todas as suites deste lote passaram (`ssa_qml_help_about_tests`,
+    `ssa_qt_presentation_filter_tests`, `ssa_qml_analytics_charts_tests`); no macos os outros
+    slots novos passaram.
+- Validado localmente depois dos dois ajustes (Windows, Debug): suite completa 521/521, 0 falhas,
+  455.29 s.
+- Criterio local do release, medido no commit `e461895` (antes dos dois ajustes): Debug 521/521;
+  pacote de conferencia sem `-Release` com build Release 684/684 e suite Release 521/521 em
+  136.89 s; portatil de arquivo unico aberto na copia do banco real (1280/104285 SSAs, tabela e
+  detalhes carregados, saida 0); programa do pacote aberto com janela real, menus e as 6 abas de
+  Preferencias capturados.
+- Mesmo assim a tag `v0.9.107` NAO foi criada e nada foi publicado. A resposta do dono foi
+  "publicar se tudo verde" e o CI que ele autorizou veio vermelho em `linux` e `macos`; sem
+  segundo run nao ha como mostrar o CI verde. Fica para o dono decidir: publicar o pacote Windows
+  como esta, ou autorizar outro run do `ci.yml` antes.
+- Nota de roteiro: o pacote so leva o plugin de tela `platforms\qwindows.dll`; abrir o pacote com
+  `QT_QPA_PLATFORM=offscreen` para numa janela de erro do Qt e nao sai. A conferencia do pacote
+  usa janela real.
+
 ## Release 0.9.107 - 2026-12-03 (so Windows 11 amd64)
 
 - Ordem do dono (2026-12-02 noite): "crie um release corretivo". Resposta dele a pergunta do

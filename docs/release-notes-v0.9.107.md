@@ -40,8 +40,12 @@ codigo.
 
 ## Validacao
 
-- Suite completa Windows (Qt 6.12.1 MSVC): em Debug no commit anterior a troca do numero de versao
-  (521/521) e em Release no empacotamento, no HEAD da tag.
+- Suite completa Windows (Qt 6.12.1 MSVC): em Debug (521/521) e em Release no empacotamento, no
+  HEAD da tag.
+- CI manual (`ci.yml`, run 47093238812, num commit anterior da `dev`): Windows passou; Linux e
+  macOS falharam em 2 testes (um fake de teste que GCC e Clang leem diferente do MSVC, e a largura
+  do campo numerico no macOS). Os dois foram ajustados depois, neste codigo; o ajuste do macOS nao
+  foi conferido num Mac.
 - Testes novos dos gestos da tabela, das Preferencias, do item marcavel do menu e dos cabecalhos
   da tabela. Os das Preferencias, do menu e dos cabecalhos foram conferidos tambem com a correcao
   retirada (falham sem ela); os dos gestos nao tiveram essa conferencia.
