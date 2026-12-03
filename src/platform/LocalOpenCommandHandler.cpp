@@ -24,15 +24,14 @@ namespace ssa::platform {
         // The request itself is validated (absolute, no control characters, inside a root), then
         // the resolved path is opened (audit 2026-12-01 E1). Resolving first let a relative path
         // through, since resolving makes it absolute (audit 2026-12-01 night, C2).
-        auto validation = policy_.validate(path);
+        // The path opened is the one validate checked: resolving the request again here could
+        // follow a link retargeted in between (review of pull request 13).
+        std::filesystem::path resolved;
+        auto validation = policy_.validate(path, &resolved);
         if (!validation.ok()) {
             return validation;
         }
-        const auto resolved = OpenPathPolicy::canonicalizePath(path);
-        if (!resolved) {
-            return {ports::ExternalCommandStatus::Rejected, "path cannot be resolved"};
-        }
-        if (!QDesktopServices::openUrl(QUrl::fromLocalFile(qt::toQString(*resolved)))) {
+        if (!QDesktopServices::openUrl(QUrl::fromLocalFile(qt::toQString(resolved)))) {
             return {ports::ExternalCommandStatus::Failed, "failed to open path"};
         }
         return {ports::ExternalCommandStatus::Succeeded, "path opened"};

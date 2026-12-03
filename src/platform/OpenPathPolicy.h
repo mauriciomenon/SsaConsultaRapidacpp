@@ -23,17 +23,19 @@ namespace ssa::platform {
       public:
         explicit OpenPathPolicy(std::vector<std::filesystem::path> allowedRoots);
 
-        // Performs filesystem canonicalization and one status read. The open command calls it on
+        // Performs filesystem canonicalization and status reads. The open command calls it on
         // the GUI thread (DesktopExternalCommandPort requires that thread for QDesktopServices),
         // so it stays a few path checks (audit 2026-12-01, E3c: this said background before).
+        // On success `resolved`, when given, receives the path that was checked: the opener opens
+        // that value and never resolves the request a second time (review of pull request 13).
         [[nodiscard]] ports::ExternalCommandResult
-        validate(const std::filesystem::path& rawPath) const;
+        validate(const std::filesystem::path& rawPath,
+                 std::filesystem::path* resolved = nullptr) const;
 
-        // The resolved path validate checks; the opener opens this one, not the raw text.
+      private:
         [[nodiscard]] static std::optional<std::filesystem::path>
         canonicalizePath(const std::filesystem::path& path);
 
-      private:
         std::vector<std::filesystem::path> canonicalAllowedRoots_;
         std::size_t rejectedAllowedRoots_{0};
     };
