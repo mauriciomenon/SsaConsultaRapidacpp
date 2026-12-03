@@ -28,7 +28,9 @@ SpinBox {
     onValueModified: Qt.callLater(root.syncToModel)
 
     implicitHeight: Math.max(Theme.controlHeight, implicitContentHeight + topPadding + bottomPadding)
-    implicitWidth: Math.max(Theme.controlHeight * 2, Math.ceil(reservedDigitMetrics.width) + root.indicatorWidth + (root.horizontalTextPadding * 2))
+    // The advance, as the text field lays its text out: the ink alone is narrower by the side
+    // bearings, more than a pixel in some fonts.
+    implicitWidth: Math.max(Theme.controlHeight * 2, Math.ceil(reservedDigitMetrics.advanceWidth) + root.indicatorWidth + (root.horizontalTextPadding * 2))
     leftPadding: root.horizontalTextPadding
     rightPadding: root.indicatorWidth + root.horizontalTextPadding
     editable: true

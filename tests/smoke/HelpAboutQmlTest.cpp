@@ -1545,8 +1545,7 @@ namespace {
             QVERIFY(widthSpin->setProperty("value", widthSpin->property("to")));
             const auto* digits = widthSpin->property("contentItem").value<QQuickItem*>();
             QVERIFY(digits != nullptr);
-            // One pixel of slack: the room comes from the ink of the digits, the text from
-            // their advance.
+            // One pixel of slack for a font whose digits are not all as wide as its 8.
             QTRY_VERIFY_WITH_TIMEOUT(digits->property("contentWidth").toReal() > 0 &&
                                          digits->width() + 1 >=
                                              digits->property("contentWidth").toReal(),
