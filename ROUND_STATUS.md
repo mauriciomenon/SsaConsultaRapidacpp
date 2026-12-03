@@ -81,6 +81,26 @@
     proprio `ctest`).
   - Push da `dev` ordenado pelo dono; o resultado do push e do novo ciclo de revisao entra na
     proxima atualizacao. O teste P132 acima fica para o commit seguinte (em andamento).
+- Atualizacao 2026-12-03 15h40 (dono: "resolver" o teste P132; "se estabilizou merge"):
+  - Push das 15h30: `dev` em `9a50e6d` no GitLab e no GitHub (conferido com `git ls-remote` nos
+    dois). Cinco minutos depois: nenhum comentario novo em linha e nenhuma revisao nova; os
+    resumos dos revisores foram atualizados (codereviewbot "LGTM", Greptile 5/5 e "safe to merge",
+    Qodo marcou como resolvidos os dois achados do lancador e manteve aberto o da legenda, ja
+    respondido como invalido).
+  - Falha do P132 REPRODUZIDA (deixou de ser leitura): com 800 gravacoes por escritor (lote de
+    um escritor acima de 3 s nesta maquina) o teste falhou 2 de 2 do mesmo jeito do CI: 1
+    gravacao falhou e saiu 1 linha a menos (`failures == 0` com 1; 7.7 s e 6.8 s). O `QLockFile`
+    tenta em 0, 100, 300, 700, 1500 e 3000 ms; o escritor em laco so libera a vez quando termina
+    o lote inteiro, entao o lote tem de caber nos 3 s de espera.
+  - Teste antigo alterado por ordem do dono: `tests/integration/JsonPreferencesStoreTests.cpp:115-118`,
+    `kPerWriter` de 300 para 50 (lote de cerca de 0.2 s aqui e 0.55 s no ritmo do CI que falhou),
+    com o motivo no comentario. As assercoes nao mudaram. Nada mudou no produto nem na espera da
+    trava.
+  - Prova: com 50, 20 de 20 passam (522 a 744 ms); com a trava do arquivo desligada no produto
+    (mutacao temporaria, desfeita) 10 de 10 falham, com 7 a 23 linhas perdidas de 100; produto
+    restaurado (`git diff -- src` vazio), 10 de 10 passam. So o alvo `ssa_integration_tests` foi
+    recompilado (quatro builds incrementais); a suite completa nao foi rodada de novo depois desta
+    mudanca de constante.
 
 ## CI manual e release 0.9.107 preparado, NAO publicado - 2026-12-03 09h45 (branch `dev`)
 
