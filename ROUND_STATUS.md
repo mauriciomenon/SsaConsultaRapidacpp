@@ -28,6 +28,18 @@
   0 avisos, `clang-format` 0 erros, `qmlformat` 0 diffs, suite `ctest` 520/521 no A/B +
   `ssa_qml_help_about_tests` verde apos restaurar A1 (todos os 521 testes verdes, com os 4
   pulados de ambiente de sempre), `gitleaks` 0 vazamentos.
+- Pacote Windows Release e portatil do HEAD `22facd2` (Qt 6.12.1 MSVC + WebEngine ON):
+  - `scripts/package-windows.ps1` (sem `-SkipTests`): build Release `684/684` + suite completa
+    Windows Release 521/521 (4 pulados de ambiente) em 134.83s (`sam` 7.22s, `help_about` 15.68s).
+  - Portatil validado em copia isolada do banco real (`ssas.db` 404 MB + `ssas.analytics.db` 29 MB
+    via API de backup SQLite + `PRAGMA quick_check: ok`, passando `--project-root`, `--db`,
+    `--config-dir`, `--smoke-exit-ms 3000`): 1a abertura 20.0s (extracao NSIS + app), 2a abertura
+    5.0s total (~2.0s real ate o primeiro quadro + 3s de smoke), 0 processos residuais, captura
+    real em `.clawness/work/smoke-22facd2-real-db.png` (1580x940, `--smoke-layout` ok) e copia
+    temporaria removida.
+  - Copiado para `%USERPROFILE%\Downloads\Temp\binarios_recentes\ssa_consulta_rapida_cpp-0.9.106-22facd22f972-windows-amd64-msvc.exe`
+    (116.43 MB, SHA-256 `58dc79a1f578cba82aee7662b565d965017c7887d1ead1ddd726528456142949`
+    identico ao `dist\windows\amd64\msvc\final\SHA256SUMS`, 0 dados pessoais nos metadados).
 - Documentacao higienizada: `CHANGELOG.md` reescrito em linguagem de usuario (removidos nomes
   internos e a secao `Testes`), `RECOVERY_BACKLOG.md` (`P143` e `P144`), `ROUND_STATUS.md` e
   handoffs atualizados.
