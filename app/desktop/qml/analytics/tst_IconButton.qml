@@ -77,7 +77,9 @@ Item {
             compare(disabledButton.height, Theme.iconBox + 4);
             compare(normalButton.icon.width, Theme.iconSize);
             compare(normalButton.icon.height, Theme.iconSize);
-            compare(smallButton.icon.width, Theme.iconSizeSmall);
+            // Owner 2026-12-03: the small box keeps the full drawing, a smaller one was hard to read.
+            compare(smallButton.icon.width, Theme.iconSize);
+            compare(smallButton.icon.height, Theme.iconSize);
         }
 
         function test_symbol_names_the_drawing_file() {
