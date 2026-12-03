@@ -20,7 +20,22 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   nos dados do periodo; se nao existem, continua valendo "todos os setores". As pessoas seguem o
   setor: nos relatorios por pessoa entram todas as do setor escolhido. O relatorio continua sem
   rodar sozinho: o botao so preenche a selecao. "Ano ate agora" nao mudou (ainda limpa a
-  selecao).
+  selecao). (Mudou depois, no mesmo ciclo: ver o item de "Ano ate agora" abaixo.)
+- Analise customizada, Periodo (pedido do dono de 2026-12-03: "a parte de datas nao esta
+  organizada de verdade"): os campos do periodo ficam em colunas. O rotulo, o primeiro campo, o
+  segundo rotulo e o ultimo campo de cada linha ficam alinhados com os das outras linhas; os
+  cinco campos de ano e de semana tem a mesma largura; o periodo mensal ocupa da primeira a
+  ultima coluna de campos; os atalhos de cada linha ("Ano ate agora", "Ultimos 12 meses",
+  "Ultimo mes", "Mes atual ate agora", "Mostrar calendario") viram botoes de uma largura so, ao
+  lado da linha a que pertencem (embaixo dela na janela estreita). Nenhum texto mudou.
+- Analise customizada, area "Grafico" (mesmo pedido): "Gerar grafico", "Cancelar" e as tres
+  opcoes de marcar ("Ocultar categorias sem ocorrencias", "Incluir pessoas sem ocorrencias",
+  "Listar valores zero") ganham uma area propria com titulo, como as outras, depois dos
+  relatorios rapidos. As tres opcoes ficam uma embaixo da outra, com lugar reservado para mais
+  uma coluna, e os dois botoes ficam no canto inferior direito da area.
+- Analise customizada, "Ano ate agora" (dono 2026-12-03: sim): o atalho deixa de limpar as
+  divisoes, os setores e as pessoas marcados; so troca o periodo. Sem nada marcado continua como
+  antes: entram os setores e as pessoas que a quebra escolhida pede.
 
 ## 0.9.107 - 2026-12-03 (tag `v0.9.107`; notas em `docs/release-notes-v0.9.107.md`)
 

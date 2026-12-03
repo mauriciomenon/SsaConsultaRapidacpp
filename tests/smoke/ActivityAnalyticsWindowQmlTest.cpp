@@ -10,6 +10,7 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QImage>
+#include <QList>
 #include <QLocale>
 #include <QObject>
 #include <QQmlComponent>
@@ -18,6 +19,7 @@
 #include <QQuickItem>
 #include <QQuickItemGrabResult>
 #include <QQuickWindow>
+#include <QRectF>
 #include <QRegularExpression>
 #include <QSignalSpy>
 #include <QStringList>
@@ -101,6 +103,14 @@ namespace {
             }
         }
         return nullptr;
+    }
+
+    // The box of a named item in window coordinates; empty when the item is not there.
+    [[nodiscard]] QRectF itemBox(QQuickWindow& window, const char* objectName) {
+        auto* item = findVisualChild(*window.contentItem(), QString::fromLatin1(objectName));
+        return item == nullptr ? QRectF{}
+                               : item->mapRectToItem(window.contentItem(),
+                                                     QRectF{0, 0, item->width(), item->height()});
     }
 
     [[nodiscard]] QVariantMap chartModel(const QString& seriesName = QStringLiteral("total")) {
@@ -1790,6 +1800,181 @@ namespace {
             QCOMPARE(chosen("selectedDivisions"), QStringList{QStringLiteral("SMME")});
             QCOMPARE(chosen("selectedSectors"), QStringList{QStringLiteral("MEL2")});
             QCOMPARE(chosen("selectedPeople"), QStringList{QStringLiteral("Dora")});
+            QCOMPARE(viewModel.customRequestCount(), runsBefore);
+        }
+
+        // Owner 2026-12-03: the period is one grid. The fields of the three lines share their
+        // columns and one width, the month fills the width of the two fields, and the shortcuts
+        // stand in two columns of one width: beside their line, or under it in a narrow form.
+        void period_fields_and_shortcuts_stand_in_columns_of_one_width() {
+            QQmlEngine engine;
+            FakeAnalyticsViewModel viewModel;
+            QString error;
+            auto object = loadWindow(engine, viewModel, error);
+            QVERIFY2(object != nullptr, qPrintable(error));
+            auto* window = qobject_cast<QQuickWindow*>(object.get());
+            QVERIFY(window != nullptr);
+            QVERIFY(invoke(*object, "selectTab", 1));
+            window->show();
+            const auto box = [window](const char* name) { return itemBox(*window, name); };
+            const auto same = [](qreal left, qreal right) { return qAbs(left - right) <= 0.5; };
+            const QList<const char*> fields{"analyticsCustomLastYear", "analyticsCustomPeriodYear",
+                                            "analyticsCustomFirstWeek", "analyticsCustomLastWeek"};
+            const QList<const char*> shortcuts{
+                "analyticsCustomYearToDate", "analyticsCustomLastTwelveMonths",
+                "analyticsCustomLastMonth", "analyticsCustomCurrentMonthToDate",
+                "analyticsCustomCalendarToggle"};
+            for (const int width : {1180, 760}) {
+                window->setGeometry(0, 0, width, 900);
+                QVERIFY(waitForRenderedFrames(*window));
+                QTRY_VERIFY_WITH_TIMEOUT(box("analyticsCustomFirstYear").width() > 0, 1000);
+                const QRectF firstYear = box("analyticsCustomFirstYear");
+                const QRectF lastYear = box("analyticsCustomLastYear");
+                const QRectF periodYear = box("analyticsCustomPeriodYear");
+                const QRectF firstWeek = box("analyticsCustomFirstWeek");
+                for (const char* name : fields) {
+                    QVERIFY2(same(box(name).width(), firstYear.width()), name);
+                }
+                QVERIFY(same(firstWeek.left(), firstYear.left()));
+                QVERIFY(same(box("analyticsCustomLastWeek").left(), lastYear.left()));
+                QVERIFY(same(box("analyticsCustomPreviousMonth").left(), firstYear.left()));
+                QVERIFY(same(box("analyticsCustomNextMonth").right(), lastYear.right()));
+
+                const QRectF yearToDate = box("analyticsCustomYearToDate");
+                const QRectF lastMonth = box("analyticsCustomLastMonth");
+                const QRectF calendar = box("analyticsCustomCalendarToggle");
+                const QRectF area = box("analyticsCustomPeriodArea");
+                for (const char* name : shortcuts) {
+                    QVERIFY2(same(box(name).width(), yearToDate.width()), name);
+                    QVERIFY2(box(name).right() < area.right(), name);
+                }
+                QVERIFY(same(lastMonth.left(), yearToDate.left()));
+                QVERIFY(same(calendar.left(), yearToDate.left()));
+                QVERIFY(same(box("analyticsCustomCurrentMonthToDate").left(),
+                             box("analyticsCustomLastTwelveMonths").left()));
+                if (width >= 900) {
+                    // Beside its line: after the last field and at the height of the fields.
+                    QVERIFY(yearToDate.left() > lastYear.right());
+                    QVERIFY(same(yearToDate.center().y(), firstYear.center().y()));
+                    QVERIFY(same(lastMonth.center().y(), periodYear.center().y()));
+                    QVERIFY(same(calendar.center().y(), firstWeek.center().y()));
+                } else {
+                    // Under its line and above the next one.
+                    QVERIFY(yearToDate.top() > firstYear.bottom());
+                    QVERIFY(yearToDate.bottom() < periodYear.top());
+                    QVERIFY(lastMonth.top() > periodYear.bottom());
+                    QVERIFY(lastMonth.bottom() < firstWeek.top());
+                    QVERIFY(calendar.top() > firstWeek.bottom());
+                }
+            }
+        }
+
+        // Owner 2026-12-03: the chart options and the two commands are an area like the others,
+        // after the quick reports. The options stand in one column of three, the width of one
+        // more column stays free and the commands sit in the lower right corner, off the border.
+        void chart_area_holds_three_options_in_a_column_and_the_two_commands() {
+            QQmlEngine engine;
+            FakeAnalyticsViewModel viewModel;
+            QString error;
+            auto object = loadWindow(engine, viewModel, error);
+            QVERIFY2(object != nullptr, qPrintable(error));
+            auto* window = qobject_cast<QQuickWindow*>(object.get());
+            QVERIFY(window != nullptr);
+            QVERIFY(invoke(*object, "selectTab", 1));
+            window->show();
+            const auto box = [window](const char* name) { return itemBox(*window, name); };
+            for (const int width : {1180, 760}) {
+                window->setGeometry(0, 0, width, 900);
+                QVERIFY(waitForRenderedFrames(*window));
+                QTRY_VERIFY_WITH_TIMEOUT(box("analyticsCustomChartArea").height() > 0, 1000);
+                const QRectF area = box("analyticsCustomChartArea");
+                const QRectF hide = box("analyticsHideZeroCategories");
+                const QRectF include = box("analyticsIncludeEmptyPeople");
+                const QRectF list = box("analyticsListZeroValues");
+                const QRectF generate = box("analyticsGenerateChart");
+                const QRectF cancel = box("analyticsCancelCustomAnalysis");
+                for (const QRectF& inside : {hide, include, list, generate, cancel}) {
+                    QVERIFY(inside.isValid() && area.contains(inside));
+                }
+                QCOMPARE(include.left(), hide.left());
+                QCOMPARE(list.left(), hide.left());
+                QVERIFY(hide.bottom() <= include.top());
+                QVERIFY(include.bottom() <= list.top());
+                QVERIFY(cancel.left() > generate.right());
+                QVERIFY(generate.left() > hide.right());
+                // Breathing room: the corner commands do not touch the border of the area.
+                QVERIFY(area.right() - cancel.right() >= 8);
+                QVERIFY(area.bottom() - cancel.bottom() >= 8);
+                QVERIFY(box("analyticsCustomQuickReportsArea").bottom() <= area.top());
+                QVERIFY(area.bottom() <= box("analyticsDivisionSearch").top());
+                if (width >= 900) {
+                    const QRectF options = box("analyticsCustomChartOptions");
+                    const QRectF reserve = box("analyticsCustomChartOptionsReserve");
+                    QVERIFY(options.width() > 0);
+                    QVERIFY(reserve.width() >= options.width());
+                    QVERIFY(reserve.left() >= options.right());
+                    QVERIFY(generate.left() >= reserve.right());
+                }
+            }
+        }
+
+        // Owner 2026-12-03: "Ano ate agora" keeps the divisions, sectors and people chosen; with
+        // none chosen the lists of the year still fill the sectors and people of the breakdown.
+        void year_to_date_keeps_the_chosen_scope_and_fills_an_empty_one() {
+            QQmlEngine engine;
+            FakeAnalyticsViewModel viewModel;
+            QString error;
+            auto object = loadWindow(engine, viewModel, error);
+            QVERIFY2(object != nullptr, qPrintable(error));
+            auto* custom = object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
+            auto* yearToDate =
+                object->findChild<QObject*>(QStringLiteral("analyticsCustomYearToDate"));
+            QVERIFY(custom != nullptr && yearToDate != nullptr);
+            QVERIFY(invoke(*object, "selectTab", 1));
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.loading(), 1000);
+            viewModel.holdDimensionRequests();
+            const int runsBefore = viewModel.customRequestCount();
+            const auto chosen = [custom](const char* name) {
+                return custom->property(name).toStringList();
+            };
+            const QStringList sectors{QStringLiteral("MEL1"), QStringLiteral("MEL2")};
+            const QStringList people{QStringLiteral("Dora"), QStringLiteral("Enzo")};
+            const QVariantMap lists{{QStringLiteral("divisions"),
+                                     QStringList{QStringLiteral("SMIN"), QStringLiteral("SMME")}},
+                                    {QStringLiteral("sectors"), sectors},
+                                    {QStringLiteral("people"), people}};
+
+            // Division, sector and person: the three selections count in this breakdown.
+            QVERIFY(invoke(*custom, "setBreakdownIndex", 3));
+            viewModel.publishDimensionValues(lists);
+            QVERIFY(invoke(*custom, "selectDivision", QStringLiteral("SMME")));
+            viewModel.publishDimensionValues(lists);
+            QVERIFY(invoke(*custom, "selectSector", QStringLiteral("MEL2")));
+            viewModel.publishDimensionValues(lists);
+            QVERIFY(invoke(*custom, "selectPerson", QStringLiteral("Dora")));
+            const int dimensionsBefore = viewModel.dimensionRequestCount();
+
+            QVERIFY(QMetaObject::invokeMethod(yearToDate, "click", Qt::DirectConnection));
+            QCOMPARE(custom->property("periodScope").toInt(), 1);
+            QCOMPARE(viewModel.dimensionRequestCount(), dimensionsBefore + 1);
+            QCOMPARE(viewModel.lastDimensionSelection()
+                         .value(QStringLiteral("divisions"))
+                         .toStringList(),
+                     QStringList{QStringLiteral("SMME")});
+            viewModel.publishDimensionValues(lists);
+            QCOMPARE(chosen("selectedDivisions"), QStringList{QStringLiteral("SMME")});
+            QCOMPARE(chosen("selectedSectors"), QStringList{QStringLiteral("MEL2")});
+            QCOMPARE(chosen("selectedPeople"), QStringList{QStringLiteral("Dora")});
+
+            // Nothing chosen: the lists of the year fill what the breakdown needs, as before.
+            QVERIFY(invoke(*custom, "clearDivisions"));
+            viewModel.publishDimensionValues(lists);
+            QCOMPARE(chosen("selectedPeople"), QStringList{});
+            QVERIFY(QMetaObject::invokeMethod(yearToDate, "click", Qt::DirectConnection));
+            viewModel.publishDimensionValues(lists);
+            QCOMPARE(chosen("selectedDivisions"), QStringList{});
+            QCOMPARE(chosen("selectedSectors"), sectors);
+            QCOMPARE(chosen("selectedPeople"), people);
             QCOMPARE(viewModel.customRequestCount(), runsBefore);
         }
     };

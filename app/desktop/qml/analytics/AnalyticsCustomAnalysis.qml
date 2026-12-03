@@ -74,8 +74,25 @@ Item {
     readonly property var lastCompletePeriod: root.lastCompleteIsoPeriod
     readonly property bool canNavigateNextMonth: root.periodScope !== 1 && periodYear * 12 + periodMonth < lastCompletePeriod.year * 12 + lastCompletePeriod.month
 
-    // The year, month and week lines of the period start their first field at the same x.
-    readonly property real periodLabelWidth: Math.ceil(Math.max(firstYearLabel.implicitWidth, monthPeriodLabel.implicitWidth, firstWeekLabel.implicitWidth))
+    // Owner 2026-12-03: the period is one grid. Every line has its label, first field, second
+    // label and last field in the same columns, then its shortcuts in buttons of one width; a
+    // narrow form puts the shortcuts under their line.
+    readonly property bool periodShortcutsBeside: root.width >= 900
+    readonly property int periodLineStep: periodShortcutsBeside ? 1 : 2
+    readonly property int periodFieldWidth: Math.round(104 * root.compactControlScale)
+    readonly property int periodShortcutWidth: Math.round(176 * root.compactControlScale)
+
+    // The shortcuts of one line of the period.
+    component PeriodShortcuts: Row {
+        required property int line
+        required property bool beside
+
+        Layout.row: beside ? line : line * 2 + 1
+        Layout.column: beside ? 4 : 0
+        Layout.columnSpan: beside ? 1 : 4
+        Layout.leftMargin: beside ? Theme.cardGap : 0
+        spacing: Theme.gap
+    }
 
     // One titled area of the form (owner 2026-12-01), like the division, sector and person boxes.
     component AreaBox: Rectangle {
@@ -428,14 +445,11 @@ Item {
         root.isoCalendarVisible = !root.isoCalendarVisible;
     }
 
+    // Owner 2026-12-03: it keeps the divisions, sectors and people chosen. The lists of the year
+    // still fill the sectors and people the breakdown needs when none of them is chosen.
     function applyYearToDate() {
-        root.selectedDivisions = [];
-        root.selectedSectors = [];
-        root.selectedPeople = [];
         root.applyPeriod(root.analyticsViewModel.yearToDateSelection(), 1);
         root.quickPresetWaitingForDimensions = root.usesSectorSelection || root.usesPeopleSelection;
-        if (!root.quickPresetWaitingForDimensions)
-            return;
     }
 
     function notifyFirstWeekEdited(week) {
@@ -634,7 +648,8 @@ Item {
             root.quickPresetWaitingForDimensions = false;
             if (root.usesSectorSelection && root.selectedSectors.length === 0)
                 root.selectedSectors = root.dimensionList("sectors").slice();
-            if (root.usesPeopleSelection)
+            // A quick report cleared the people before asking; "Ano ate agora" kept the chosen ones.
+            if (root.usesPeopleSelection && root.selectedPeople.length === 0)
                 root.selectedPeople = root.dimensionList("people").slice();
         }
 
@@ -681,99 +696,86 @@ Item {
                     objectName: "analyticsCustomPeriodArea"
                     title: qsTr("Periodo")
 
-                    Flow {
-                        objectName: "analyticsCustomYearRow"
-                        Layout.fillWidth: true
-                        spacing: root.compactControlSpacing
+                    GridLayout {
+                        objectName: "analyticsCustomPeriodGrid"
+                        columns: 5
+                        columnSpacing: root.compactControlSpacing
+                        rowSpacing: root.compactControlSpacing
 
-                        // One Row: the two years stay on the same line at any width.
-                        Row {
-                            spacing: root.compactControlSpacing
-
-                            Label {
-                                id: firstYearLabel
-
-                                width: root.periodLabelWidth
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: qsTr("Ano inicial")
-                                color: Theme.text
-                            }
-                            AppSpinBox {
-                                objectName: "analyticsCustomFirstYear"
-                                width: 88
-                                from: 2000
-                                to: 2200
-                                locale: Qt.locale("C")
-                                modelValue: root.firstYear
-                                editable: true
-                                onValueModified: {
-                                    root.firstYear = value;
-                                    root.onRangeTyped();
-                                }
-                            }
-                            Label {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: qsTr("Ano final")
-                                color: Theme.text
-                            }
-                            AppSpinBox {
-                                objectName: "analyticsCustomLastYear"
-                                width: 88
-                                from: 2000
-                                to: 2200
-                                locale: Qt.locale("C")
-                                modelValue: root.lastYear
-                                editable: true
-                                onValueModified: {
-                                    root.lastYear = value;
-                                    root.onRangeTyped();
-                                }
+                        Label {
+                            Layout.row: 0
+                            Layout.column: 0
+                            text: qsTr("Ano inicial")
+                            color: Theme.text
+                        }
+                        AppSpinBox {
+                            objectName: "analyticsCustomFirstYear"
+                            Layout.row: 0
+                            Layout.column: 1
+                            Layout.preferredWidth: root.periodFieldWidth
+                            from: 2000
+                            to: 2200
+                            locale: Qt.locale("C")
+                            modelValue: root.firstYear
+                            editable: true
+                            onValueModified: {
+                                root.firstYear = value;
+                                root.onRangeTyped();
                             }
                         }
-                        ActionButton {
-                            objectName: "analyticsCustomYearToDate"
-                            width: 140 * root.compactControlScale
-                            text: qsTr("Ano ate agora")
-                            onClicked: root.applyYearToDate()
+                        Label {
+                            Layout.row: 0
+                            Layout.column: 2
+                            text: qsTr("Ano final")
+                            color: Theme.text
                         }
-                        ActionButton {
-                            objectName: "analyticsCustomLastTwelveMonths"
-                            width: 160 * root.compactControlScale
-                            text: qsTr("Ultimos 12 meses")
-                            onClicked: root.applyLastTwelveMonths()
+                        AppSpinBox {
+                            objectName: "analyticsCustomLastYear"
+                            Layout.row: 0
+                            Layout.column: 3
+                            Layout.preferredWidth: root.periodFieldWidth
+                            from: 2000
+                            to: 2200
+                            locale: Qt.locale("C")
+                            modelValue: root.lastYear
+                            editable: true
+                            onValueModified: {
+                                root.lastYear = value;
+                                root.onRangeTyped();
+                            }
                         }
-                    }
+                        PeriodShortcuts {
+                            line: 0
+                            beside: root.periodShortcutsBeside
 
-                    Flickable {
-                        id: customPeriodControls
-
-                        objectName: "analyticsCustomPeriodControls"
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: customPeriodRow.implicitHeight + (contentWidth > width ? customPeriodScrollbar.implicitHeight : 0)
-                        contentWidth: Math.max(width, customPeriodRow.implicitWidth)
-                        contentHeight: customPeriodRow.implicitHeight
-                        boundsBehavior: Flickable.StopAtBounds
-                        clip: true
-                        ScrollBar.horizontal: ScrollBar {
-                            id: customPeriodScrollbar
-
-                            policy: customPeriodControls.contentWidth > customPeriodControls.width ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
+                            ActionButton {
+                                objectName: "analyticsCustomYearToDate"
+                                width: root.periodShortcutWidth
+                                text: qsTr("Ano ate agora")
+                                onClicked: root.applyYearToDate()
+                            }
+                            ActionButton {
+                                objectName: "analyticsCustomLastTwelveMonths"
+                                width: root.periodShortcutWidth
+                                text: qsTr("Ultimos 12 meses")
+                                onClicked: root.applyLastTwelveMonths()
+                            }
                         }
 
+                        Label {
+                            Layout.row: root.periodLineStep
+                            Layout.column: 0
+                            text: qsTr("Periodo mensal")
+                            color: Theme.text
+                        }
+                        // The month fills the width of the two fields and the label between them.
                         RowLayout {
-                            id: customPeriodRow
-
-                            width: implicitWidth
-                            height: implicitHeight
+                            Layout.row: root.periodLineStep
+                            Layout.column: 1
+                            Layout.columnSpan: 3
+                            Layout.fillWidth: true
                             spacing: root.compactControlSpacing
 
-                            Label {
-                                id: monthPeriodLabel
-
-                                Layout.preferredWidth: root.periodLabelWidth
-                                text: qsTr("Periodo mensal")
-                                color: Theme.text
-                            }
                             ActionButton {
                                 objectName: "analyticsCustomPreviousMonth"
                                 Layout.preferredWidth: Theme.controlHeight * root.compactControlScale
@@ -784,7 +786,8 @@ Item {
                                 id: monthCombo
 
                                 objectName: "analyticsCustomMonthCombo"
-                                Layout.preferredWidth: 150 * root.compactControlScale
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 100 * root.compactControlScale
                                 model: root.monthModel
                                 currentIndex: root.monthComboIndex
                                 // No month: the range was typed by hand in the years or weeks.
@@ -798,7 +801,7 @@ Item {
                             }
                             AppSpinBox {
                                 objectName: "analyticsCustomPeriodYear"
-                                Layout.preferredWidth: 88 * root.compactControlScale
+                                Layout.preferredWidth: root.periodFieldWidth
                                 from: 2000
                                 to: 2200
                                 // P120: a year has no thousands separator ("2026", not "2.026").
@@ -814,41 +817,36 @@ Item {
                                 enabled: root.canNavigateNextMonth
                                 onClicked: root.nextMonth()
                             }
+                        }
+                        PeriodShortcuts {
+                            line: 1
+                            beside: root.periodShortcutsBeside
+
                             ActionButton {
                                 objectName: "analyticsCustomLastMonth"
-                                Layout.preferredWidth: 160 * root.compactControlScale
+                                width: root.periodShortcutWidth
                                 text: qsTr("Ultimo mes")
                                 onClicked: root.applyLastMonth()
                             }
                             ActionButton {
                                 objectName: "analyticsCustomCurrentMonthToDate"
-                                Layout.preferredWidth: 190 * root.compactControlScale
+                                width: root.periodShortcutWidth
                                 text: qsTr("Mes atual ate agora")
                                 onClicked: root.applyCurrentMonthToDate()
                             }
-                            ActionButton {
-                                objectName: "analyticsCustomCalendarToggle"
-                                Layout.preferredWidth: 170 * root.compactControlScale
-                                text: root.isoCalendarVisible ? qsTr("Ocultar calendario") : qsTr("Mostrar calendario")
-                                onClicked: root.toggleIsoCalendar()
-                            }
                         }
-                    }
-
-                    Row {
-                        objectName: "analyticsCustomWeekRow"
-                        spacing: root.compactControlSpacing
 
                         Label {
-                            id: firstWeekLabel
-
-                            width: root.periodLabelWidth
-                            anchors.verticalCenter: parent.verticalCenter
+                            Layout.row: root.periodLineStep * 2
+                            Layout.column: 0
                             text: qsTr("Semana inicial")
                             color: Theme.text
                         }
                         AppSpinBox {
                             objectName: "analyticsCustomFirstWeek"
+                            Layout.row: root.periodLineStep * 2
+                            Layout.column: 1
+                            Layout.preferredWidth: root.periodFieldWidth
                             from: 1
                             to: 53
                             modelValue: root.firstWeek
@@ -859,12 +857,16 @@ Item {
                             }
                         }
                         Label {
-                            anchors.verticalCenter: parent.verticalCenter
+                            Layout.row: root.periodLineStep * 2
+                            Layout.column: 2
                             text: qsTr("Semana final")
                             color: Theme.text
                         }
                         AppSpinBox {
                             objectName: "analyticsCustomLastWeek"
+                            Layout.row: root.periodLineStep * 2
+                            Layout.column: 3
+                            Layout.preferredWidth: root.periodFieldWidth
                             from: 1
                             to: 53
                             modelValue: root.lastWeek
@@ -872,6 +874,18 @@ Item {
                             onValueModified: {
                                 root.lastWeek = value;
                                 root.onRangeTyped();
+                            }
+                        }
+                        // The calendar lists the weeks of each month: it stands with the weeks.
+                        PeriodShortcuts {
+                            line: 2
+                            beside: root.periodShortcutsBeside
+
+                            ActionButton {
+                                objectName: "analyticsCustomCalendarToggle"
+                                width: root.periodShortcutWidth
+                                text: root.isoCalendarVisible ? qsTr("Ocultar calendario") : qsTr("Mostrar calendario")
+                                onClicked: root.toggleIsoCalendar()
                             }
                         }
                     }
@@ -1216,67 +1230,92 @@ Item {
                         }
                     }
 
-                    Flow {
-                        Layout.fillWidth: true
-                        spacing: root.compactControlSpacing
+                    // Owner 2026-12-03: the chart options and its two commands are an area like the
+                    // others. The options stand three per column and the width of one more
+                    // column is kept free for the next ones.
+                    AreaBox {
+                        objectName: "analyticsCustomChartArea"
+                        title: qsTr("Grafico")
 
-                        AppCheckBox {
-                            id: hideZeroCheck
-
-                            objectName: "analyticsHideZeroCategories"
-                            width: Math.max(hideZeroCheck.implicitWidth, 230 * root.compactControlScale)
-                            text: qsTr("Ocultar categorias sem ocorrencias")
-                            checked: root.hideZeroCategories
-                            onToggled: root.hideZeroCategories = hideZeroCheck.checked
-                        }
-                        AppCheckBox {
-                            id: includeEmptyPeopleCheck
-
-                            objectName: "analyticsIncludeEmptyPeople"
-                            width: Math.max(includeEmptyPeopleCheck.implicitWidth, 210 * root.compactControlScale)
-                            text: qsTr("Incluir pessoas sem ocorrencias")
-                            enabled: root.usesPeopleSelection
-                            checked: root.includeEmptyPeople
-                            onToggled: {
-                                root.includeEmptyPeople = includeEmptyPeopleCheck.checked;
-                                root.invalidateCustomChart();
-                            }
-                        }
-                        AppCheckBox {
-                            id: listZeroCheck
-
-                            objectName: "analyticsListZeroValues"
-                            width: Math.max(listZeroCheck.implicitWidth, 180 * root.compactControlScale)
-                            text: qsTr("Listar valores zero")
-                            checked: root.listZeroValues
-                            onToggled: root.listZeroValues = listZeroCheck.checked
-                        }
-                        Label {
-                            visible: root.hideZeroCategories && customChart.hiddenZeroCategoryCount > 0
-                            text: qsTr("%1 categoria(s) zero ocultada(s)").arg(customChart.hiddenZeroCategoryCount)
-                            color: Theme.mutedText
-                        }
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: root.compactControlSpacing
-
-                        Item {
+                        RowLayout {
                             Layout.fillWidth: true
-                        }
-                        ActionButton {
-                            objectName: "analyticsGenerateChart"
-                            text: qsTr("Gerar grafico")
-                            enabled: root.canAnalyze
-                            onClicked: root.runAnalysis()
-                        }
-                        ActionButton {
-                            objectName: "analyticsCancelCustomAnalysis"
-                            text: qsTr("Cancelar")
-                            enabled: root.analyticsViewModel.loading
-                            danger: true
-                            onClicked: root.analyticsViewModel.cancel()
+                            spacing: Theme.cardGap * 2
+
+                            GridLayout {
+                                id: chartOptions
+
+                                objectName: "analyticsCustomChartOptions"
+                                flow: GridLayout.TopToBottom
+                                rows: 3
+                                columnSpacing: Theme.cardGap * 2
+                                rowSpacing: Theme.spacingSm
+
+                                AppCheckBox {
+                                    id: hideZeroCheck
+
+                                    objectName: "analyticsHideZeroCategories"
+                                    text: qsTr("Ocultar categorias sem ocorrencias")
+                                    checked: root.hideZeroCategories
+                                    onToggled: root.hideZeroCategories = hideZeroCheck.checked
+                                }
+                                AppCheckBox {
+                                    id: includeEmptyPeopleCheck
+
+                                    objectName: "analyticsIncludeEmptyPeople"
+                                    text: qsTr("Incluir pessoas sem ocorrencias")
+                                    enabled: root.usesPeopleSelection
+                                    checked: root.includeEmptyPeople
+                                    onToggled: {
+                                        root.includeEmptyPeople = includeEmptyPeopleCheck.checked;
+                                        root.invalidateCustomChart();
+                                    }
+                                }
+                                AppCheckBox {
+                                    id: listZeroCheck
+
+                                    objectName: "analyticsListZeroValues"
+                                    text: qsTr("Listar valores zero")
+                                    checked: root.listZeroValues
+                                    onToggled: root.listZeroValues = listZeroCheck.checked
+                                }
+                            }
+                            Item {
+                                objectName: "analyticsCustomChartOptionsReserve"
+                                Layout.preferredWidth: chartOptions.implicitWidth
+                                Layout.minimumWidth: 0
+                            }
+                            Item {
+                                Layout.fillWidth: true
+                            }
+                            ColumnLayout {
+                                Layout.alignment: Qt.AlignRight | Qt.AlignBottom
+                                spacing: Theme.gap
+
+                                Label {
+                                    Layout.alignment: Qt.AlignRight
+                                    visible: root.hideZeroCategories && customChart.hiddenZeroCategoryCount > 0
+                                    text: qsTr("%1 categoria(s) zero ocultada(s)").arg(customChart.hiddenZeroCategoryCount)
+                                    color: Theme.mutedText
+                                }
+                                RowLayout {
+                                    Layout.alignment: Qt.AlignRight
+                                    spacing: root.compactControlSpacing
+
+                                    ActionButton {
+                                        objectName: "analyticsGenerateChart"
+                                        text: qsTr("Gerar grafico")
+                                        enabled: root.canAnalyze
+                                        onClicked: root.runAnalysis()
+                                    }
+                                    ActionButton {
+                                        objectName: "analyticsCancelCustomAnalysis"
+                                        text: qsTr("Cancelar")
+                                        enabled: root.analyticsViewModel.loading
+                                        danger: true
+                                        onClicked: root.analyticsViewModel.cancel()
+                                    }
+                                }
+                            }
                         }
                     }
                 }
