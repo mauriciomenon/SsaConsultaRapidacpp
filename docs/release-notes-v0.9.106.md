@@ -15,7 +15,8 @@ continuam mantidas no codigo, nos scripts e no CI). Nenhum build de CI/CD rodou 
   o SAM abre numa coluna a direita, com divisor arrastavel.
 - Detalhes: "Relacoes (n)" recolhe e mostra o diagrama; Preferencias > Detalhes escolhe se ele abre
   aberto e se fica acima ou abaixo dos campos. Opcao "Campos compactos (colunas pela largura)".
-- Analise customizada: grafico com o dobro da altura, texto maior, PNG/SVG com 3 vezes os pixels,
+- Analise customizada: grafico com o dobro da altura, texto maior, PNG/SVG com 3 vezes os pixels
+  (saiu com 2 vezes nesta versao: ver "Correcao posterior" abaixo; as 3 vezes vieram na 0.9.107),
   titulo "SSAs executadas de 202645 a 202648", arquivo exportado com esse nome e opcao "Legenda"
   (no grafico ou separada, em ordem alfabetica por setor, por divisao ou geral).
 

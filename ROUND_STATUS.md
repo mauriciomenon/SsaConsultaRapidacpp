@@ -1,5 +1,64 @@
 # Status Da Rodada
 
+## Revisao do PR 13 (`dev` -> `master`) - 2026-12-03 tarde (branch `dev`, commits locais, sem push)
+
+- PR 13 aberto em 2026-12-03 12h36 com a `dev` em `f3bc0c3`
+  (https://github.com/mauriciomenon/SsaConsultaRapidacpp/pull/13). Revisores automaticos: 75
+  comentarios em linha, 9 comentarios gerais e 9 revisoes, todos ate 12h47; nenhum depois
+  (conferido as 14h31).
+- Triagem dos 75, cada um conferido no arquivo:linha
+  (`.clawness/work/sessao-2026-12-03/pr13/triagem.json`, fora do Git): 26 corrigidos neste lote,
+  25 sem mudanca (o motivo vai na resposta de cada um), 24 no P146 do `RECOVERY_BACKLOG.md`
+  (itens (c) a (q)).
+- Corrigido no codigo:
+  - `app/desktop/qml/components/SsaTable.qml`: duplo clique com o botao direito no numero da SSA
+    nao abre a SSA. Teste novo `test_right_double_click_on_the_number_opens_nothing`
+    (`app/desktop/qml/analytics/tst_SsaTableGestures.qml`): sem a guarda falha (1 em vez de 0),
+    com ela 6 de 6.
+  - `src/platform/OpenPathPolicy.*` e `LocalOpenCommandHandler.cpp`: "Abrir" e "Abrir pasta" abrem
+    o caminho que a politica conferiu (a segunda resolucao saiu; `canonicalizePath` ficou privada).
+    Teste novo "open path policy returns the resolved path it checked, and only on success": com a
+    atribuicao trocada falha na linha 357 (1 de 10), restaurado 10 de 10.
+  - `app/desktop/qml/components/AdvancedMacroFilterCard.qml`: rotulo "Periodo:" com
+    `Theme.fontSizeBody`.
+  - `scripts/lib/package_common.ps1` (lancador do portatil, P146 (a) e (b)): a pasta da propria
+    versao sem o programa e apagada antes da extracao; a copia e conferida arquivo por arquivo.
+    Dois testes Pester novos em `tests/scripts/PackageWindows.Tests.ps1`; bloco "Windows portable
+    wrapper" com Windows PowerShell 5.1 e Pester 5.7.1: lancador anterior 4 passam e 2 falham,
+    corrigido 6 de 6. Sem a guarda de copia em uso o teste antigo "keeps a copy with an extra file
+    and never deletes a copy that is running" agora falha (antes a contagem nunca chegava nela).
+    Tempo de partida com a copia ja publicada, arvore de 1688 arquivos como o pacote 0.9.107,
+    medido intercalado e com a maquina carregada por outra compilacao: contagem 539 e 790 ms,
+    por arquivo 460 e 634 ms (mediana de 12 partidas cada). A conferencia nova nao atrasa a partida.
+- Testes antigos alterados (contrato mantido, motivo no comentario do revisor):
+  `app/desktop/qml/analytics/tst_SsaTableGestures.qml`,
+  `test_cell_menu_offers_the_browser_only_beside_the_sam_tabs`: passa a clicar com o botao direito
+  na celula e a conferir que as entradas so habilitam depois do clique (comentario 4787241778);
+  `tests/unit/StartupOptionsTests.cpp:374`: usa o `CurrentDirectoryGuard` que o arquivo ja tem, no
+  lugar de trocar e restaurar a pasta atual a mao (comentario 4787242192).
+- Documentos: notas datadas em `docs/contracts/` (gui-behavior, external-commands,
+  preferences-schema, sam-ssa-analytics), `docs/development/build-run-test.md`,
+  `docs/release-notes-v0.9.106.md`, `resources/help/01-visao-geral.txt`, `CHANGELOG.md` e neste
+  arquivo (secoes abaixo).
+- Validado localmente (Windows, Debug): suite completa 522 de 522, 0 falhas, 454.98 s, rodada
+  antes da mudanca no lancador (que nao entra no build do CMake; os testes dele sao os Pester
+  acima). O binario do app na pasta de build e anterior ao A/B do teste da politica: o proximo
+  build completo religa os executaveis que usam `ssa_platform`, com o mesmo codigo.
+- CI do PR (run 47140690733, `f3bc0c3`, antes deste lote): `linux` e `linux-sam-tabs` passaram;
+  `macos` e `macos-sam-tabs` foram cancelados pelo GitHub aos 15 min sem nenhum passo (sem
+  maquina), o que nao e resultado de teste; `windows` FALHOU em 1 de 520:
+  "infra.P132 SAM saved files history keeps every line when two writers append at once"
+  (`tests/integration/JsonPreferencesStoreTests.cpp:133` e `:135`: 1 gravacao falhou, 600 linhas
+  em vez de 601), em 6.98 s. O mesmo teste leva 2.80 s na suite local. Leitura (inferida dos
+  tempos, nao reproduzida): cada gravacao espera a trava `<arquivo>.lock` por ate 3 s
+  (`src/infra/preferences/JsonPersistenceSupport.h:26`) e o `QLockFile` so tenta de novo a 100 ms,
+  200 ms, 400 ms... (`qlockfile.cpp:395-431` do Qt 6.12.1), umas seis vezes em 3 s; um escritor em
+  laco fechado segura a trava quase o tempo todo, entao o outro so entra quando o primeiro acaba
+  as 300 gravacoes. Em maquina rapida isso cabe em 3 s; no CI nao coube. Teste antigo e contrato:
+  nada foi mexido nele nem na espera; a decisao fica com o dono (pergunta no relatorio).
+  `DeepSource` marcou erro do proprio servico (nao investigado).
+- Nada foi publicado: sem push, sem merge, sem tag. O push unico e o merge esperam a ordem do dono.
+
 ## CI manual e release 0.9.107 preparado, NAO publicado - 2026-12-03 09h45 (branch `dev`)
 
 - CI (`ci.yml`, run 47093238812, `dev` em `652c7d7`, o unico run autorizado): `windows`,
@@ -45,10 +104,15 @@
 - Ordem seguida: commit `release: 0.9.107`; pacote de conferencia sem `-Release` (build Release,
   suite Release completa, portatil aberto na copia do banco); so depois a tag; entao
   `scripts\package-windows.ps1 -Release` no HEAD da tag (suite Release de novo) e a publicacao.
+  Correcao 2026-12-03 (revisao do PR 13): esta e a ordem planejada; foi feita so ate o pacote de
+  conferencia. A tag, o pacote `-Release` e a publicacao NAO foram feitos (secao acima).
 - A tag fica num commit da `dev`; o `master` nao foi mexido (merge so com ordem do dono).
 - CI: o unico run manual autorizado do `ci.yml` foi disparado na `dev` em `652c7d7`, o commit
   anterior a este (run 47093238812). O resultado nao faz parte do criterio do dono e fica
   registrado na secao de resultado. Nenhum workflow roda com tag.
+  Correcao 2026-12-03 (revisao do PR 13): a frase acima foi escrita antes do resultado. Quando o
+  run veio vermelho em `linux` e `macos`, valeu a leitura mais conservadora de "publicar se tudo
+  verde" (o CI autorizado conta), e por isso a tag nao foi criada (secao acima).
 - Pacote: Windows 11 amd64; Debian, macOS e arm64 retidos (temporario).
 - O resultado (suite Release, pacote, SHA-256, publicacao, CI) entra numa secao "Resultado do
   release 0.9.107" acrescentada depois da tag; se ela nao existir, o release nao foi concluido.

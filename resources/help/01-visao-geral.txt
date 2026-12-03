@@ -12,7 +12,8 @@ Tela principal
   origem do mesmo modo; clique na quantidade de derivadas abre a janela de detalhes.
 - Parar o mouse sobre a situacao mostra a descricao do codigo (ver Situacoes).
 - Botao direito numa celula da tabela: Filtrar igual a / Filtrar diferente de esse valor, e
-  Abrir SSA no programa ou Abrir SSA no navegador externo.
+  Abrir SSA no programa ou Abrir SSA no navegador externo (nas versoes sem as abas do SAM, um
+  item so: Abrir SAM, que abre no navegador).
 
 Menus
 - Arquivo: abrir a pesquisa atual em nova aba, recarregar os dados, configurar a pasta de dados,
