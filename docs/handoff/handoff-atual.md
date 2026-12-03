@@ -1,12 +1,12 @@
 # Handoff (atualizado 2026-12-02), branch `dev` (criada da master 54fd883 com autorizacao do dono)
 
-## ESTADO 2026-12-02 20h02 (acrescentado; P144 fechado, A1 provado em A/B, suite Qt 6.12.1 verde)
+## ESTADO 2026-12-02 21h39 (acrescentado; P144 fechado, Release 521/521 e portatil `22facd22f972` entregues)
 - Publicado na `dev` (GitLab `origin` e GitHub `github` conferidos via `git ls-remote`):
   - Cadeia do dia: `3d226eb` (Bloco 1) -> `fd8e18f` (docs) -> `af6e846` (Etapa 2 testes) ->
     `74ef21a` (docs) -> `4fc3d33` (comentarios Qt 6.12.1 WebEngine) -> `5473741` (docs) ->
-    commit atomico P144 (`AnalyticsChartTable.qml`, `ActivityAnalyticsQmlTest.cpp`,
-    `CMakeLists.txt`) -> commit de docs final. `master` segue em `8046f07` (`v0.9.105`); tag
-    `v0.9.106` em `5496765`.
+    `feb9b7f` (P144: `AnalyticsChartTable.qml`, `ActivityAnalyticsQmlTest.cpp`, `CMakeLists.txt`) ->
+    `22facd2` (docs + limpeza `CHANGELOG.md`) -> `6d010d4` (docs Release/portatil) -> commit de
+    fechamento do handoff. `master` segue em `8046f07` (`v0.9.105`); tag `v0.9.106` em `5496765`.
 - Feito nesta rodada final:
   1. Limpeza de `.clawness/work/`: **1663.6 MB liberados** (restam 37.39 MB com `sessao-2026-12-01`
      e todos os `.md`), manifesto em `.clawness/work/limpeza-2026-12-02-manifesto.md`.
