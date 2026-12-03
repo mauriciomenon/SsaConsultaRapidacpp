@@ -340,6 +340,28 @@ TEST_CASE("open path policy rejects paths outside allowed roots") {
     REQUIRE(rejected.status == ssa::ports::ExternalCommandStatus::Rejected);
 }
 
+// Review of pull request 13: the opener resolved the request a second time after the policy had
+// checked it. The policy now hands over the path it checked.
+TEST_CASE("open path policy returns the resolved path it checked, and only on success") {
+    const TemporaryDirectoryPair directories;
+    {
+        std::ofstream inside{directories.root / "anexo.pdf"};
+        std::ofstream program{directories.root / "anexo.exe"};
+    }
+    const ssa::platform::OpenPathPolicy policy({directories.root});
+
+    std::filesystem::path resolved;
+    const auto accepted =
+        policy.validate(directories.root / "missing" / ".." / "anexo.pdf", &resolved);
+    REQUIRE(accepted.status == ssa::ports::ExternalCommandStatus::Succeeded);
+    CHECK(resolved == std::filesystem::weakly_canonical(directories.root) / "anexo.pdf");
+
+    std::filesystem::path untouched{"untouched"};
+    const auto rejected = policy.validate(directories.root / "anexo.exe", &untouched);
+    REQUIRE(rejected.status == ssa::ports::ExternalCommandStatus::Rejected);
+    CHECK(untouched == std::filesystem::path{"untouched"});
+}
+
 // Audit 2026-12-01 night (C2): the opener resolved the request before validating it, so a relative
 // path became absolute and passed while the current folder was inside an allowed root.
 TEST_CASE("local opener rejects a relative path and control characters before resolving them") {
@@ -349,11 +371,9 @@ TEST_CASE("local opener rejects a relative path and control characters before re
     }
     const ssa::platform::LocalOpenCommandHandler opener(
         {}, ssa::platform::OpenPathPolicy({directories.root}));
-    const auto previous = std::filesystem::current_path();
-    std::filesystem::current_path(directories.root);
+    const CurrentDirectoryGuard currentDirectory{QString::fromStdString(directories.root.string())};
     const auto relative = opener.openPath("child.txt");
     const auto control = opener.openPath((directories.root / "chi\nld.txt").string());
-    std::filesystem::current_path(previous);
 
     CHECK(relative.status == ssa::ports::ExternalCommandStatus::Rejected);
     CHECK(relative.message == "path must be absolute");

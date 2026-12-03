@@ -182,8 +182,8 @@ namespace ssa::platform {
         return std::nullopt;
     }
 
-    ports::ExternalCommandResult
-    OpenPathPolicy::validate(const std::filesystem::path& rawPath) const {
+    ports::ExternalCommandResult OpenPathPolicy::validate(const std::filesystem::path& rawPath,
+                                                          std::filesystem::path* resolved) const {
         if (rawPath.empty()) {
             return {ports::ExternalCommandStatus::Rejected, "path is empty"};
         }
@@ -217,19 +217,20 @@ namespace ssa::platform {
         // link or a trailing dot cannot hide the program behind it.
         std::error_code statusError; // a path it cannot read is judged by its name, as before
         const auto status = std::filesystem::status(*path, statusError);
-        if (std::filesystem::is_directory(status)) {
+        const bool folder = std::filesystem::is_directory(status);
 #ifdef __APPLE__
-            // Audit 2026-12-01 (E1): macOS runs a bundle folder (x.app and the like) on open.
-            if (isMacBundleFolder(*path)) {
-                return {ports::ExternalCommandStatus::Rejected,
-                        "a macOS application bundle is never opened"};
-            }
-#endif
-            return {ports::ExternalCommandStatus::Succeeded, {}};
+        // Audit 2026-12-01 (E1): macOS runs a bundle folder (x.app and the like) on open.
+        if (folder && isMacBundleFolder(*path)) {
+            return {ports::ExternalCommandStatus::Rejected,
+                    "a macOS application bundle is never opened"};
         }
-        if (!isOpenableFile(*path)) {
+#endif
+        if (!folder && !isOpenableFile(*path)) {
             return {ports::ExternalCommandStatus::Rejected,
                     "path is not a document type the program opens"};
+        }
+        if (resolved != nullptr) {
+            *resolved = *path;
         }
         return {ports::ExternalCommandStatus::Succeeded, {}};
     }

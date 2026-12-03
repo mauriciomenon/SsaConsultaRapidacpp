@@ -35,6 +35,11 @@ the UI and CLI must be able to show it.
   refused on Windows; on Linux and macOS a file with an execute permission is refused whatever
   its name. A folder always opens. Anything else: `Rejected`, "path is not a document type the
   program opens".
+  Correction 2026-12-03 (review of pull request 13): "A folder always opens" has one exception.
+  On macOS an application bundle folder (`x.app` and the like) is `Rejected`, "a macOS
+  application bundle is never opened" (audit 2026-12-01, E1). Also since 2026-12-03 the path
+  opened is the resolved path the policy checked (`OpenPathPolicy::validate` hands it back); the
+  request is not resolved a second time.
 - `OpenInputFolder`: open the configured input files folder.
 - `OpenProcessedFolder`: open the configured processed-files folder.
 - `OpenRedundantFolder`: open the configured redundant-files folder.
