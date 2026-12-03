@@ -929,4 +929,55 @@ Describe "Windows portable wrapper" {
             }
         }
     }
+
+    # Review of pull request 13: a cache folder left without its program (antivirus, an interrupted
+    # cleanup) blocked the rename of the new copy, so every later start ended with exit 2.
+    It "extracts again when the cache folder of the build lost its program" -Skip:(-not $makensisPath) -ForEach @(@{ Makensis = $makensisPath }) {
+        if (-not ("OffscreenDesktop" -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot "OffscreenDesktop.cs") }
+        $root = (Get-PSDrive -Name TestDrive).Root
+        $artifact = Join-Path $root "app-noprogram"
+        $cache = Join-Path $root "cache-noprogram"
+        New-Item -ItemType Directory -Force -Path $artifact, $cache | Out-Null
+        Copy-Item -LiteralPath (Join-Path (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path "resources/app_icon.ico") -Destination (Join-Path $artifact "app_icon.ico")
+        Copy-Item -LiteralPath $env:ComSpec -Destination (Join-Path $artifact "ssa_consulta_rapida.exe")
+        Set-Content -LiteralPath (Join-Path $artifact "extra.txt") -Value "extracted" -Encoding ASCII
+        $portable = Join-Path $root "portable-noprogram.exe"
+        $nsi = Join-Path $root "portable-noprogram.nsi"
+        Set-Content -LiteralPath $nsi -Encoding UTF8 -Value (Get-PortableNsisScript -ArtifactDir $artifact -OutFile $portable -CacheRoot $cache -ContentId "build-noprogram")
+        & $Makensis $nsi | Out-Null
+        $LASTEXITCODE | Should -Be 0
+        $program = Join-Path $cache "build-noprogram/ssa_consulta_rapida.exe"
+
+        # Hidden desktop: a failure message box is read and closed, never shown on screen.
+        ([OffscreenDesktop]::Run("`"$portable`" /c exit 7", 15000)).ExitCode | Should -Be 7
+        Remove-Item -LiteralPath $program
+        $again = [OffscreenDesktop]::Run("`"$portable`" /c exit 7", 15000)
+        $again.Killed | Should -BeFalse
+        $again.ExitCode | Should -Be 7
+        (Test-Path -LiteralPath $program) | Should -BeTrue
+    }
+
+    # Review of pull request 13: the file count took a file the program wrote beside itself
+    # (debug.log) for a packaged file that was missing, and ran the broken copy.
+    It "extracts again a copy missing a packaged file even with an extra file beside it" -Skip:(-not $makensisPath) -ForEach @(@{ Makensis = $makensisPath }) {
+        $root = (Get-PSDrive -Name TestDrive).Root
+        $artifact = Join-Path $root "app-offset"
+        $cache = Join-Path $root "cache-offset"
+        New-Item -ItemType Directory -Force -Path (Join-Path $artifact "sub"), $cache | Out-Null
+        Copy-Item -LiteralPath (Join-Path (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path "resources/app_icon.ico") -Destination (Join-Path $artifact "app_icon.ico")
+        Copy-Item -LiteralPath $env:ComSpec -Destination (Join-Path $artifact "ssa_consulta_rapida.exe")
+        Set-Content -LiteralPath (Join-Path $artifact "sub/extra.txt") -Value "extracted" -Encoding ASCII
+        $portable = Join-Path $root "portable-offset.exe"
+        $nsi = Join-Path $root "portable-offset.nsi"
+        Set-Content -LiteralPath $nsi -Encoding UTF8 -Value (Get-PortableNsisScript -ArtifactDir $artifact -OutFile $portable -CacheRoot $cache -ContentId "build-offset")
+        & $Makensis $nsi | Out-Null
+        $LASTEXITCODE | Should -Be 0
+        $copy = Join-Path $cache "build-offset"
+
+        (Start-Process -FilePath $portable -ArgumentList "/c exit 7" -Wait -PassThru -WindowStyle Hidden).ExitCode | Should -Be 7
+        Set-Content -LiteralPath (Join-Path $copy "debug.log") -Value "written by the program" -Encoding ASCII
+        Remove-Item -LiteralPath (Join-Path $copy "sub/extra.txt")
+        (Start-Process -FilePath $portable -ArgumentList "/c exit 7" -Wait -PassThru -WindowStyle Hidden).ExitCode | Should -Be 7
+        (Test-Path -LiteralPath (Join-Path $copy "sub/extra.txt")) | Should -BeTrue
+    }
 }

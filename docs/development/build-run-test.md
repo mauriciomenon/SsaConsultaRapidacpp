@@ -93,6 +93,14 @@ quebrada para sempre). A pasta parcial agora se chama `partial-<versao>-<pid>`; 
 versao sao apagadas assim que a copia dela esta publicada (as de outra versao ficam, como antes).
 Uma pasta de outra versao sem o programa e apagada sem criar um programa vazio. A caixa de erro
 continua sem `/SD`: o portatil e sempre silencioso, e um padrao esconderia o erro de todo usuario.
+Revisao do PR 13 (2026-12-03): a conferencia deixou de ser por contagem e passou a ser arquivo por
+arquivo (um `IfFileExists` por arquivo do pacote, gerado em `Get-PortableNsisScript`). A contagem
+aceitava a copia quebrada quando um arquivo gravado pelo programa ao lado (o `debug.log` do
+WebEngine) compensava um arquivo do pacote que faltava. E a pasta da propria versao que ficou sem o
+programa e apagada antes da extracao: antes ela impedia a troca de nome da copia nova e toda
+abertura saia com codigo 2. Testes Pester novos: "extracts again when the cache folder of the build
+lost its program" e "extracts again a copy missing a packaged file even with an extra file beside
+it"; os dois falham com o lancador anterior.
 
 Na primeira abertura normal, a aplicacao cria
 `~/.ssaconsultarapida` (Windows: `%USERPROFILE%\.ssaconsultarapida`). A falta
@@ -170,7 +178,8 @@ gh release view vX.Y.Z -R "$repo" --json assets --jq '.assets[] | select(.name !
    Desde 2026-11-30 Windows arm64 e Debian arm64 usam Qt 6.11.1 com WebEngine (abas do SAM) e o
    run falha se o pacote sair sem `QtWebEngineProcess`; no 6.12.1 o WebEngine e uma extensao que
    o aqtinstall fixado ainda nao instala. macOS continua sem as abas (o CMake so as liga no
-   Windows MSVC e no Linux).
+   Windows MSVC e no Linux). [Frase substituida em 2026-11-30 pelo P136, logo abaixo; mantida
+   como registro.]
    P136 (2026-11-30, substitui a frase acima): o CMake liga as abas tambem no macOS, e o job
    macOS do `release.yml` usa Qt 6.11.1 com WebEngine (o aqtinstall 3.3 lista `qtwebengine` para
    mac 6.11.1 e nao para 6.12.1). O run falha se o zip do macOS sair sem
