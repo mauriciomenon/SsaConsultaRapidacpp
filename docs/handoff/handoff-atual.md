@@ -1,5 +1,21 @@
 # Handoff (atualizado 2026-12-03), branch `dev` (criada da master 54fd883 com autorizacao do dono)
 
+## ESTADO 2026-12-03 16h26 (acrescentado; PR 13 mesclado na `master`, branch `interface-relatorios` com o primeiro lote)
+- PR 13 (`dev` -> `master`) mesclado as 16h25 por ordem do dono: `master` = `604d8ab` no GitLab e
+  no GitHub, commit de merge sem squash (pais `8046f07` e `ccfdb59`, arvore igual a da `dev`).
+  A `dev` continua em `ccfdb59` nos dois provedores.
+- CI do ultimo commit do PR antes do merge: `windows`, `linux`, `linux-sam-tabs` e `Analysis`
+  verdes; o teste P132 dos dois escritores passou no Windows do CI em 0,69 s. Os dois jobs de
+  macOS nao rodaram (o GitHub cancelou por falta de maquina depois de 15 min); o dono foi
+  avisado e mandou mesclar assim. A primeira prova de macOS das correcoes do P145 e o CI do
+  push na `master` (run `47184864409`): ler o resultado e corrigir se falhar.
+- Branch `interface-relatorios` (criado da `dev` em `ccfdb59`, com ordem dedicada do dono):
+  um commit local, sem push, com o lote A-L0 (botao de icone unico, 12 desenhos SVG, pagina de
+  galeria e testes novos). Detalhes e validacao no `ROUND_STATUS.md`, secao "Interface e
+  relatorios, lote A-L0". Nenhuma tela do programa mudou: a troca nas telas espera o "sim" do
+  dono ao mockup.
+- Release 0.9.107 continua sem tag e sem publicacao.
+
 ## ESTADO 2026-12-03 15h40 (acrescentado; lote do PR 13 publicado, dois testes ajustados, merge condicionado ao CI)
 - Push da `dev` as 15h30 por ordem do dono: GitLab e GitHub em `9a50e6d` (cinco commits de
   correcao da revisao e o ajuste do teste do lancador). As 75 conversas dos revisores foram

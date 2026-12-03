@@ -6,6 +6,14 @@
   busca automatizada de relatorios) e incluir a verificacao de qualidade grafica e de fontes.
   Branch `interface-relatorios` criado da `dev` em `ccfdb59`. O plano fica fora do Git
   (`.clawness/work/sessao-2026-12-03/plano-ui-relatorios-v2.md`, secoes 0 a 9).
+- Atualizacao 16h26: PR 13 mesclado na `master` por ordem do dono ("Merge agora", depois de
+  avisado de que os dois jobs de macOS do CI nao rodaram: o GitHub cancelou por falta de
+  maquina, "The job was not acquired by Runner of type hosted even after multiple attempts").
+  `master` = `604d8ab` no GitLab e no GitHub (`git ls-remote` nos dois), commit de merge sem
+  squash com autor e committer humanos; o GitHub marcou o PR como MERGED. Antes do merge, no CI
+  de `ccfdb59`: `windows` (40 min), `linux`, `linux-sam-tabs` e `Analysis` verdes; P132 dos dois
+  escritores 0,69 s no Windows do CI. Pendente de leitura: CI do push na `master`
+  (run `47184864409`), primeira prova de macOS das correcoes do P145.
 - Antes do lote, em `ccfdb59`: build completo dev e suite completa 522 de 522 (415 s); o teste
   P132 dos dois escritores passou em 0,54 s. Fecha o item "a suite completa nao foi rodada de
   novo" da atualizacao de 15h40 abaixo.
