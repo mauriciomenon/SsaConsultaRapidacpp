@@ -1245,6 +1245,42 @@ namespace {
             QCOMPARE(QString::fromStdString(visibleColumns.at(1)), QString("situacao"));
         }
 
+        void table_headers_are_notified_only_when_they_change() {
+            // P144: each notification makes the table rebuild every header cell with its menu.
+            auto repository = std::make_shared<FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<FakeCommands>();
+            ssa::ports::UserPreferencesSnapshot initial;
+            initial.visibleColumns = {"numero_ssa", "situacao"};
+            auto preferences = std::make_shared<FakePreferences>(initial);
+            ssa::presentation::MainViewModel model(service, commands, preferences);
+            auto* browse = model.browse();
+            browse->apply();
+            QTRY_COMPARE_WITH_TIMEOUT(browse->tableHeaders().size(), 2, 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(browse->status()->loading(), false, 1000);
+            const auto filtered = [browse](const QString& key) {
+                for (const auto& header : browse->tableHeaders()) {
+                    if (header.toMap().value(QStringLiteral("key")).toString() == key) {
+                        return header.toMap().value(QStringLiteral("filtered")).toBool();
+                    }
+                }
+                return false;
+            };
+            QVERIFY(!filtered(QStringLiteral("situacao")));
+            QSignalSpy panel(browse->filters(), &ssa::presentation::FilterPanelViewModel::changed);
+            QSignalSpy headers(browse, &ssa::presentation::BrowseViewModel::tableHeadersChanged);
+
+            // Typing in the column editor is UI state: the panel notifies, the headers stay.
+            browse->filters()->setColumnValue(QStringLiteral("AP"));
+            QCOMPARE(panel.size(), 1);
+            QCOMPARE(headers.size(), 0);
+
+            // A column filter marks its header, so the table is told.
+            browse->filters()->setColumnFilters({{"situacao", "=APV"}});
+            QCOMPARE(headers.size(), 1);
+            QVERIFY(filtered(QStringLiteral("situacao")));
+        }
+
         void search_term_labels_name_each_term_and_one_term_can_be_removed() {
             // Owner decision 2026-11-12 (item 18, option b): no automatic comma; the summary
             // names each term the way the query reads it.

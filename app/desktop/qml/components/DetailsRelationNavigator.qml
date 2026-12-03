@@ -123,8 +123,10 @@ Rectangle {
                     y: Math.round((relationsFlick.height - height) / 2)
                     spacing: 5
 
+                    // P144: no nodes while the row is collapsed or the details are hidden; the
+                    // relations change on every selected row.
                     Repeater {
-                        model: root.viewModel.relations
+                        model: root.visible ? root.viewModel.relations : []
 
                         delegate: Row {
                             id: relationRow

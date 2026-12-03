@@ -30,9 +30,14 @@ namespace ssa::presentation {
         });
         connect(&orchestrator_, &BrowseOrchestrator::currentRowChanged, this,
                 &BrowseViewModel::currentRowChanged);
+        // P144: the panel reports every keystroke of its editors, but the headers change only
+        // with a column filter, and each notification rebuilds every header cell with its menu.
         connect(&filters_, &FilterPanelViewModel::changed, this, [this] {
+            const auto lastRead = cachedTableHeaders_;
             invalidateTableHeaders();
-            emit tableHeadersChanged();
+            if (tableHeaders() != lastRead) {
+                emit tableHeadersChanged();
+            }
         });
         connect(&tableModel_, &SsaTableModel::columnsChanged, this, [this] {
             invalidateTableHeaders();
@@ -183,8 +188,8 @@ namespace ssa::presentation {
         tableHeadersDirty_ = false;
     }
 
+    // The list stays: it is the one last read, which the filter notification compares with.
     void BrowseViewModel::invalidateTableHeaders() const {
-        cachedTableHeaders_.clear();
         tableHeadersDirty_ = true;
     }
 

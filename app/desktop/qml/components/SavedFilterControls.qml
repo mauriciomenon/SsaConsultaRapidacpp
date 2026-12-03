@@ -80,6 +80,7 @@ Item {
 
             Menu {
                 id: filterMenu
+                objectName: "mainFiltersMenu"
                 y: filterMenuButton.height
 
                 MenuItem {
@@ -89,8 +90,10 @@ Item {
                 MenuSeparator {
                     visible: root.savedFilterCount > 0
                 }
+                // P144: the items exist only while the menu is open. A closed menu rebuilt two
+                // items per saved filter (up to 200 filters) on every save, removal and startup.
                 Repeater {
-                    model: root.savedFilterCount > 0 ? root.preferenceFlow.savedFilters : []
+                    model: filterMenu.visible && root.savedFilterCount > 0 ? root.preferenceFlow.savedFilters : []
 
                     delegate: MenuItem {
                         required property var modelData
@@ -103,7 +106,7 @@ Item {
                     visible: root.savedFilterCount > 0
                 }
                 Repeater {
-                    model: root.savedFilterCount > 0 ? root.preferenceFlow.savedFilters : []
+                    model: filterMenu.visible && root.savedFilterCount > 0 ? root.preferenceFlow.savedFilters : []
 
                     delegate: MenuItem {
                         required property var modelData
@@ -152,8 +155,9 @@ Item {
                 height: parent.height
                 spacing: 5
 
+                // P144: no tags while the strip is hidden (the main window keeps it hidden).
                 Repeater {
-                    model: root.preferenceFlow.savedFilters
+                    model: savedFilterStrip.visible ? root.preferenceFlow.savedFilters : []
 
                     Control {
                         id: savedFilterTag
@@ -265,7 +269,7 @@ Item {
                         y: savedFilterOverflowButton.height
 
                         Repeater {
-                            model: root.preferenceFlow.savedFilters
+                            model: savedFilterOverflowMenu.visible ? root.preferenceFlow.savedFilters : []
 
                             delegate: MenuItem {
                                 required property var modelData
@@ -278,7 +282,7 @@ Item {
                         MenuSeparator {}
 
                         Repeater {
-                            model: root.preferenceFlow.savedFilters
+                            model: savedFilterOverflowMenu.visible ? root.preferenceFlow.savedFilters : []
 
                             delegate: MenuItem {
                                 required property var modelData
