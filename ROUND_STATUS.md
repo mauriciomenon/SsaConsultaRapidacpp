@@ -1,5 +1,52 @@
 # Status Da Rodada
 
+## Interface e relatorios, lote A-L0 - 2026-12-03 16h (branch `interface-relatorios`, commit local, sem push)
+
+- Ordem do dono (15h40): abrir um branch novo para os dois pedidos de 2026-12-03 (interface e
+  busca automatizada de relatorios) e incluir a verificacao de qualidade grafica e de fontes.
+  Branch `interface-relatorios` criado da `dev` em `ccfdb59`. O plano fica fora do Git
+  (`.clawness/work/sessao-2026-12-03/plano-ui-relatorios-v2.md`, secoes 0 a 9).
+- Antes do lote, em `ccfdb59`: build completo dev e suite completa 522 de 522 (415 s); o teste
+  P132 dos dois escritores passou em 0,54 s. Fecha o item "a suite completa nao foi rodada de
+  novo" da atualizacao de 15h40 abaixo.
+- Lote A-L0 (base da linguagem visual; nenhuma tela do programa muda ainda):
+  - `app/desktop/qml/components/IconButton.qml` (novo): o botao de icone unico. Caixa quadrada
+    do tema (26 px; 22 e 30 nas densidades; 20 px na versao pequena de aba, chip e linha densa),
+    sem moldura em repouso, fundo so com o mouse em cima ou pressionado, cor de perigo so nesses
+    dois estados, e uma dica curta que e tambem o nome acessivel.
+  - `app/desktop/qml/icons/` (novo): 12 desenhos SVG proprios (desfazer, limpar, aplicar, mais,
+    fechar, quatro setas, tres pontos, grafo, copiar). Motivo: os caracteres de texto usados hoje
+    vem de fonte de reserva, que muda por sistema (`components/SearchAndPager.qml:86`). O pacote
+    do Windows ja leva o suporte a SVG (`Qt6Svg.dll`, `imageformats/qsvg.dll`): nenhuma DLL nova.
+  - `app/desktop/qml/Theme.qml`: seis medidas novas (`iconBox`, `iconBoxSmall`, `iconSize`,
+    `iconSizeSmall`, `tabHeight`, `chipFontSize`); nenhuma medida antiga muda.
+  - `tests/smoke/ControlsLab.qml` (novo): pagina de galeria com o que existe hoje e a proposta,
+    lado a lado: botoes de icone, campo de busca, abas de pesquisa estilo navegador (fechar
+    dentro da aba), "+ Aba" e chips de filtro em 12 px. E o MOCKUP 1.
+  - Testes novos: `app/desktop/qml/analytics/tst_IconButton.qml` (6 funcoes: caixa por tamanho e
+    densidade, arquivo do desenho, dica, clique, cor de perigo, contraste do estado pressionado)
+    e o slot novo `controls_gallery_draws_every_icon_button_in_the_theme_box` em
+    `tests/smoke/ThemeGallerySmokeTest.cpp` (17 botoes da galeria na caixa do tema; falha com
+    aviso de arquivo que nao abre ou de laco de binding; grava a imagem por tema). Nenhum slot
+    antigo mudou. A/B: com a altura do botao errada de proposito os dois ficam vermelhos (28 em
+    vez de 26); desfeito, verdes.
+  - `CMakeLists.txt`: `IconButton.qml` e os 12 SVG no modulo QML do programa (backup datado fora
+    do Git, em `Downloads/Temp/interface_relatorios_2026-12-03/backup/`).
+  - Validacao do lote (Windows, Debug): build completo dev exit 0; suite completa 522 de 522
+    (589,61 s; os testes novos entram em `ssa_qml_analytics_charts_tests` e
+    `ssa_qml_theme_gallery_tests`, por isso a contagem nao muda); `all_qmllint` exit 0;
+    `clang-format` e `qmlformat` sem diferenca; semgrep, detect-secrets e trufflehog sem achado
+    nos 19 arquivos. Nao rodou: Release, pacote, Debian e macOS.
+  - Imagens do MOCKUP 1 (fora do Git): `Downloads/Temp/interface_relatorios_2026-12-03/mockup1/`
+    (`paper.png` e `ssa-dark.png`). O dono ainda nao aprovou: nenhuma tela usa o botao novo.
+- Achado de qualidade de fonte (so medida, nada mudou): a captura sem tela desenha as letras por
+  outro motor. O `qoffscreen.dll` do Qt 6.12.1 so cita `QFreeTypeFontDatabase`; a janela real usa
+  as bases do Windows (`qwindows.dll`). O proprio projeto ja passa `QT_QPA_FONTDIR` aos testes
+  sem tela por isso (`CMakeLists.txt`, propriedade dos testes de galeria). As capturas sem tela
+  valem para posicao e tamanho, nao para nitidez de letra. O programa nao escolhe o modo de
+  desenho do texto (`app/desktop/main.cpp` so define a familia): comparar os tres modos do Qt na
+  janela real e o lote A-Q0 do plano.
+
 ## Revisao do PR 13 (`dev` -> `master`) - 2026-12-03 tarde (branch `dev`, commits locais, sem push)
 
 - PR 13 aberto em 2026-12-03 12h36 com a `dev` em `f3bc0c3`

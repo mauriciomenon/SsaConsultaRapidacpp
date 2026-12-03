@@ -3,12 +3,14 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QFont>
+#include <QGuiApplication>
 #include <QImage>
 #include <QObject>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QStringList>
 #include <QTest>
@@ -323,6 +325,75 @@ ApplicationWindow {
                     QVERIFY(image.save(QDir(directory).filePath(theme + QStringLiteral(".png"))));
                 }
             }
+            window->hide();
+        }
+
+        // Owner 2026-12-03: one icon button for the whole application. The gallery page shows it
+        // under today's buttons, and this renders the page per theme for the owner to compare.
+        void controls_gallery_draws_every_icon_button_in_the_theme_box() {
+            QTest::failOnWarning(QRegularExpression(QStringLiteral("Cannot open|Binding loop")));
+            const QDir root = repositoryRoot();
+            const QDir components(root.filePath(QStringLiteral("app/desktop/qml/components")));
+            for (const char* name :
+                 {"IconButton", "FilterTabButton", "FrozenSearchTabBar", "SummaryTag"}) {
+                const QString file = QString::fromLatin1(name) + QStringLiteral(".qml");
+                QVERIFY(qmlRegisterType(QUrl::fromLocalFile(components.filePath(file)),
+                                        "SsaConsultaRapida", 1, 0, name) >= 0);
+            }
+            QQmlEngine engine;
+            const auto* theme = engine.singletonInstance<QObject*>("SsaConsultaRapida", "Theme");
+            QVERIFY(theme != nullptr);
+            // The application sets its family in main() and Windows gives it 9 pt; without both
+            // the page of today's controls would be drawn in another family and size.
+            QFont applicationFont(theme->property("fontFamily").toString());
+            applicationFont.setPointSize(9);
+            QGuiApplication::setFont(applicationFont);
+            QQmlComponent component(&engine, QUrl::fromLocalFile(root.filePath(
+                                                 QStringLiteral("tests/smoke/ControlsLab.qml"))));
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+
+            std::unique_ptr<QObject> object(component.create());
+            QVERIFY2(object != nullptr, qPrintable(component.errorString()));
+            auto* window = qobject_cast<QQuickWindow*>(object.get());
+            QVERIFY(window != nullptr);
+            auto* content = window->findChild<QQuickItem*>(QStringLiteral("galleryContent"));
+            QVERIFY(content != nullptr);
+
+            const QString output = QDir(QCoreApplication::applicationDirPath())
+                                       .filePath(QStringLiteral("theme-gallery/controls"));
+            QVERIFY(QDir().mkpath(output));
+            window->show();
+            for (const QString& name : {QStringLiteral("paper"), QStringLiteral("ssa-dark")}) {
+                QSignalSpy frameSpy(window, &QQuickWindow::frameSwapped);
+                QVERIFY(window->setProperty("selectedTheme", name));
+                window->requestUpdate();
+                QTRY_COMPARE_WITH_TIMEOUT(window->property("renderedTheme").toString(), name, 1000);
+                // ActionButton animates its color for 90 ms: the image is of the settled page.
+                QTest::qWait(250);
+                QTRY_VERIFY_WITH_TIMEOUT(frameSpy.count() > 0, 1000);
+                // The page is one column: taller than the window means a cut section.
+                QVERIFY(content->childItems().constFirst()->implicitHeight() <= content->height());
+                const QImage image = window->grabWindow();
+                QVERIFY(!image.isNull());
+                QVERIFY(image.save(QDir(output).filePath(name + QStringLiteral(".png"))));
+            }
+
+            int boxes = 0;
+            for (const char* prefix : {"labIcon_", "labSmallIcon_"}) {
+                const char* token = qstrcmp(prefix, "labIcon_") == 0 ? "iconBox" : "iconBoxSmall";
+                for (const QString& symbol : window->property("symbols").toStringList()) {
+                    const auto* button =
+                        findVisualChild(*content, QString::fromLatin1(prefix) + symbol);
+                    if (button == nullptr) {
+                        continue; // the small row shows only some of the drawings
+                    }
+                    QCOMPARE(button->width(), theme->property(token).toReal());
+                    QCOMPARE(button->height(), theme->property(token).toReal());
+                    ++boxes;
+                }
+            }
+            QCOMPARE(boxes, 17);
             window->hide();
         }
     };

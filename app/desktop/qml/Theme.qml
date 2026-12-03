@@ -999,6 +999,17 @@ QtObject {
     readonly property int statusShortcutHeight: 24 // status shortcut button
 
     // ---------------------------------------------------------------------------
+    // IconButton - owner 2026-12-03: every icon button is one of these two squares
+    // with one of these two drawing sizes, whatever the bar it sits in.
+    // ---------------------------------------------------------------------------
+    readonly property int iconBox: 26 // beside inputs and in bars, at normal density
+    readonly property int iconBoxSmall: 20 // inside a tab, a chip or a dense row
+    readonly property int iconSize: 16 // the drawing inside iconBox
+    readonly property int iconSizeSmall: 12 // the drawing inside iconBoxSmall
+    readonly property int tabHeight: controlHeight // browser-style tab
+    readonly property int chipFontSize: fontSizeBody // applied filter text, with one chip or many
+
+    // ---------------------------------------------------------------------------
     // PopupMetrics - widths/heights/margins for value popups.
     // Widths are DATA-DRIVEN: measured from real max field widths in the SSA
     // database (run measurement via sqlite SELECT MAX(LENGTH(col)) before

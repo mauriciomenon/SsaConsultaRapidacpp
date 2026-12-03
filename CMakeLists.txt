@@ -530,6 +530,7 @@ qt_add_qml_module(
   app/desktop/qml/components/FilterPanel.qml
   app/desktop/qml/components/FilterSummaryBar.qml
   app/desktop/qml/components/HelpDialog.qml
+  app/desktop/qml/components/IconButton.qml
   app/desktop/qml/components/LogHistoryDialog.qml
   app/desktop/qml/components/WorkflowProgressDialog.qml
   app/desktop/qml/components/WorkflowProgressBar.qml
@@ -547,6 +548,19 @@ qt_add_qml_module(
   app/desktop/qml/components/SsaDetailsWindow.qml
   app/desktop/qml/components/ThemeDialog.qml
   ${SSA_SAM_PAGE_QML_FILES}
+  RESOURCES
+  app/desktop/qml/icons/backspace.svg
+  app/desktop/qml/icons/chevron-down.svg
+  app/desktop/qml/icons/chevron-left.svg
+  app/desktop/qml/icons/chevron-right.svg
+  app/desktop/qml/icons/chevron-up.svg
+  app/desktop/qml/icons/close.svg
+  app/desktop/qml/icons/copy.svg
+  app/desktop/qml/icons/enter.svg
+  app/desktop/qml/icons/graph.svg
+  app/desktop/qml/icons/more.svg
+  app/desktop/qml/icons/plus.svg
+  app/desktop/qml/icons/undo.svg
   SOURCES
   app/desktop/ChartImageExport.cpp)
 
