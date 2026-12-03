@@ -83,8 +83,13 @@ function Get-PortableNsisScript {
     )
 
     # Audit 2026-12-01 (E2.1): a copy missing a file (antivirus, a cleanup tool) is extracted
-    # again; the file count of the build is the check, a few ms against the 400 MB to extract.
-    $fileCount = @(Get-ChildItem -LiteralPath $ArtifactDir -Recurse -File).Count
+    # again. Each packaged file is looked up by name: a file count took a file the program writes
+    # beside itself (the WebEngine debug.log) for a packaged one that was missing (review of PR 13).
+    $artifactRoot = (Get-Item -LiteralPath $ArtifactDir).FullName
+    $fileChecks = @(Get-ChildItem -LiteralPath $ArtifactDir -Recurse -File | ForEach-Object {
+            $relativePath = $_.FullName.Substring($artifactRoot.Length).TrimStart('\')
+            'IfFileExists "$3\{0}" 0 broken_copy' -f $relativePath.Replace('$', '$$')
+        }) -join "`r`n"
     $ownPartial = "partial-$ContentId-"
     return @"
 !include "FileFunc.nsh"
@@ -95,16 +100,12 @@ SilentInstall silent
 AutoCloseWindow true
 Icon "$ArtifactDir\app_icon.ico"
 SetCompressor /SOLID lzma
-; Own variables: Locate saves and restores the numbered registers around its callback.
-Var CacheFiles
-Function CountCacheFile
-IntOp `$CacheFiles `$CacheFiles + 1
-Push "continue"
-FunctionEnd
 Section
 StrCpy `$2 "$CacheRoot"
 StrCpy `$3 "`$2\$ContentId"
 IfFileExists "`$3\ssa_consulta_rapida.exe" check_copy
+; A folder left without its program runs nothing and would block the rename below on every start.
+RMDir /r "`$3"
 extract:
 ; Extracted aside and published with one rename, so no start runs a half-written copy.
 System::Call 'Kernel32::GetCurrentProcessId() i .r4'
@@ -125,11 +126,11 @@ MessageBox MB_ICONSTOP "Nao foi possivel preparar o programa em `$3"
 SetErrorLevel 2
 Quit
 check_copy:
-StrCpy `$CacheFiles 0
-`${Locate} "`$3" "/L=F" "CountCacheFile"
 ; Only a missing file means a broken copy: a file the program writes beside itself (the WebEngine
 ; debug.log) must not extract it again on every start (audit 2026-12-01 night, C1).
-IntCmp `$CacheFiles $fileCount ready 0 ready
+$fileChecks
+Goto ready
+broken_copy:
 ; A copy another start of this build is running is never deleted under it: it runs as it is.
 ClearErrors
 FileOpen `$8 "`$3\ssa_consulta_rapida.exe" a
