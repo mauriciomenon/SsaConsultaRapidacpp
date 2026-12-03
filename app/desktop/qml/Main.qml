@@ -520,16 +520,21 @@ ApplicationWindow {
                     columnSettings: root.tabs.activeColumns
                     columnFlow: root.tabs.activeColumnFlow
                     density: root.vm.ui.density
+                    internalBrowserAvailable: root.vm.actions.samPage.available
                     onCopyDerivationSvgRequested: root.vm.copyTextToClipboard(root.activeBrowse.details.graphModel.svg)
                     onCopyTextRequested: text => root.vm.copyTextToClipboard(text)
                     onOpenRequested: {
+                        if (root.liveActive)
+                            root.openSsaInSam(root.activeBrowse.details.selectedSsaNumber);
+                    }
+                    onOpenExternalRequested: {
                         if (root.liveActive)
                             root.vm.selectionFlow.openSelectedSsa();
                     }
                     onConfigureColumnsRequested: trigger => columnSelectorPopup.openForTrigger(trigger)
                     onNavigateToRelationRequested: ssaNumber => {
                         if (root.liveActive)
-                            root.vm.selectionFlow.openSsa(ssaNumber);
+                            root.openSsaInSam(ssaNumber);
                     }
                     onDetailsWindowRequested: root.openDetailsWindow()
                 }
@@ -832,6 +837,15 @@ ApplicationWindow {
 
     function openSamRefreshDialog() {
         samRefreshDialogLoader.active = true;
+    }
+
+    // Owner 2026-12-02: an SSA opens in a SAM tab of the program when the build has the tabs;
+    // the browser is then the explicit choice (cell menu, SAM menu), and the only way otherwise.
+    function openSsaInSam(ssaNumber) {
+        if (root.vm.actions.samPage.available)
+            root.openSamPage(root.vm.actions.samPage.ssaUrl(ssaNumber.trim()));
+        else
+            root.vm.selectionFlow.openSsa(ssaNumber);
     }
 
     function openSamPage(url) {
