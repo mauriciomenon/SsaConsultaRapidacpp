@@ -169,6 +169,17 @@ Para uso diario, prefira o instalador ou o executavel dentro de
 todo o runtime Qt em `%TEMP%` a cada abertura e deve ser usado somente quando a
 entrega em um arquivo unico for necessaria.
 
+Desde 2026-11-30 (o paragrafo acima vale para os portateis ate a 0.9.105): o portatil extrai
+cada build uma so vez em `%LOCALAPPDATA%\SSAConsultaRapida\portable\<versao>-<id do conteudo>`
+(cerca de 400 MB) e as aberturas seguintes, e as reaberturas pelo proprio app, rodam dessa
+pasta: medido no 0.9.105, 20,7 s ate o primeiro quadro em toda abertura antes, 2,0 s depois da
+primeira, com a mesma carga de maquina. A primeira abertura de cada versao continua extraindo.
+A copia de outro build sai quando o programa dela esta fechado; uma pasta `partial-*` de uma
+abertura interrompida no meio da extracao fica e pode ser apagada a mao.
+Auditoria externa 2026-11-30: se a extracao falhar sem interromper o processo (disco cheio,
+antivirus travando um arquivo), a pasta `partial-*` e apagada, o portatil avisa e sai com codigo
+2, sem publicar a copia incompleta como copia da versao.
+
 Cada conjunto completo tagueado e preservado em
 `releases\<version>-<commit>-windows-<arch>-<toolchain>\`.
 Uma nova publicacao do mesmo identificador so e aceita quando todos os hashes

@@ -4,6 +4,187 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+## 0.9.107 - 2026-12-03 (tag `v0.9.107`; notas em `docs/release-notes-v0.9.107.md`)
+
+Nota 2026-12-03 (revisao do PR 13): versao preparada; a tag `v0.9.107` e o release ainda nao
+existem (a publicacao aguarda a decisao do dono).
+
+### Alterado
+
+- Tabela de SSAs (pedido do dono, 2026-12-02): clique no numero da SSA copia o numero (antes
+  abria a SSA no navegador); duplo clique no numero abre a SSA numa aba do SAM dentro do
+  programa; o botao direito em qualquer celula da linha oferece "Abrir SSA no programa" e "Abrir
+  SSA no navegador externo". Abrir no programa passa a ser o padrao, tambem no clique em
+  "derivada de". Nas versoes sem as abas do SAM (macOS, MinGW) tudo continua indo para o
+  navegador, com o item unico "Abrir SAM". O menu SAM nao mudou.
+- Preferencias, aba Aparencia: a lista de densidade mostra "Compacta", "Normal" e "Confortavel"
+  (antes os valores internos compact/normal/comfortable). O valor gravado nao mudou.
+- Preferencias: o botao de minimizar da janela fica desativado (minimizada, ela deixava a janela
+  principal bloqueada e sem alcance).
+
+### Corrigido
+
+- Revisao do PR 13 (2026-12-03, depois do commit de versao):
+  - Tabela de SSAs: duplo clique com o botao direito no numero da SSA nao abre mais a SSA (o
+    segundo clique direito pertence ao menu da celula).
+  - "Abrir" e "Abrir pasta": o programa abre exatamente o caminho que conferiu. Antes o caminho
+    era resolvido uma segunda vez depois da conferencia.
+  - Filtros avancados, relatorio: o rotulo "Periodo:" usa o mesmo tamanho de letra dos botoes de
+    periodo ao lado (no Linux e no macOS podia sair maior).
+  - Portatil Windows: se a pasta da copia extraida ficar sem o programa (antivirus, limpeza
+    interrompida), a abertura seguinte extrai de novo. Antes toda abertura terminava com "Nao
+    foi possivel preparar o programa" ate a pasta ser apagada a mao.
+  - Portatil Windows: a copia extraida e conferida arquivo por arquivo. Antes era por contagem,
+    e um arquivo que o programa grava ao lado (debug.log) escondia a falta de um arquivo do
+    pacote: a copia quebrada rodava assim mesmo.
+- Preferencias (pedido do dono, 2026-12-02):
+  - Abas: cada aba tem a largura do proprio titulo. Antes a barra dividia a largura por igual e
+    "Filtros avancados", "Importar planilhas" e "Atualizacao SAM" saiam cortados, um por cima do
+    outro e alem do fim da barra.
+  - A janela fica onde foi posta: antes, a cada redimensionamento, ela voltava sozinha para o
+    centro da tela.
+  - Os campos ficam logo depois dos rotulos, na mesma posicao em todas as abas (antes a coluna de
+    campos flutuava no meio da janela, num ponto diferente em cada aba).
+  - Aba Tabela dentro do mesmo cartao das outras, com margem (antes o conteudo encostava na borda).
+  - Tema e Densidade com a largura da maior opcao (o nome do tema saia cortado).
+  - Largura de coluna com 4 digitos (1000 a 2400) aparece inteira; antes o primeiro digito sumia.
+- Menus Exibir e SAM: "Mostrar detalhes" e "Atualizacao automatica" alinham o texto com os outros
+  itens e mostram a caixa de marcacao a direita, visivel nos temas claro e escuro. Antes a caixa
+  quase invisivel empurrava so esses dois textos para a direita.
+- Travadinhas ao digitar e ao importar (mesma causa das linhas de download da 0.9.106: tela
+  refeita sem necessidade):
+  - Digitar no filtro por coluna refazia todos os cabecalhos da tabela (e o menu de cada um) a cada
+    tecla; agora so quando um filtro de coluna realmente muda.
+  - Durante a importacao, cada linha de erro/aviso refazia a lista "Erros e avisos" que esta
+    escondida atras do log; agora ela so e montada quando aparece.
+  - O diagrama de relacoes recolhido (ou com os detalhes escondidos) nao e mais refeito a cada SSA
+    selecionada.
+  - Menus de filtros salvos: os itens so sao montados com o menu aberto.
+
+- Analises, analise customizada: o PNG/SVG exportado pelo programa sai de fato com 3 vezes os
+  pixels. Na 0.9.106 o exportador ainda gravava 2 vezes (a nota da 0.9.106 dizia 3; achado na
+  revisao do agy, conferido em `ChartImageExport.cpp`).
+- Analise customizada, legenda separada: pessoa sem SSAs no periodo (sem setor) vai para o fim,
+  nao para o topo; numa legenda estreita o nome e cortado antes de empurrar a linha para fora; o
+  limite do nome cresce com o texto de 14 px.
+- Abas do SAM, lista de downloads: as linhas so sao montadas com a lista aberta. Antes cada
+  download novo refazia todas as linhas (e a checagem de cada arquivo) mesmo com a lista fechada;
+  no teste de 121 downloads, 124 s viraram menos de 1 s (teste do SAM inteiro: 143 s -> 22 s).
+- Auditoria externa da noite de 2026-12-01 (bloco 1):
+  - "Abrir" e "Abrir pasta" voltam a recusar caminho relativo antes de resolve-lo (na 0.9.106 um
+    caminho relativo passava se a pasta atual estivesse dentro de uma pasta permitida).
+  - App portatil: um arquivo a mais na copia extraida (o debug.log do WebEngine) nao extrai tudo de
+    novo a cada abertura, e uma copia em uso por outra abertura do mesmo programa nunca e apagada.
+  - Exportar PNG/SVG com a legenda separada leva a legenda na imagem (antes saia sem legenda).
+  - Legenda separada: o setor de cada pessoa e o de mais SSAs dela (nao muda com a ordem do eixo);
+    em "Prazo das pendentes" a legenda fica na ordem do grafico; colunas alinhadas nunca se
+    sobrepoem; o limite do nome segue a medida do Theme (11 px).
+  - Grafico da analise customizada: a tabela e o tooltip tambem em 14 px; nome sugerido do arquivo
+    exportado com no maximo 80 caracteres.
+  - Analise customizada: a janela de alerta so fica ativa em "Prazo das pendentes" e mudar o valor
+    apaga o grafico feito com o valor antigo.
+  - Abas do SAM: se cada arquivo da lista abre aqui e conferido uma vez, quando ele termina, nao a
+    cada vez que a lista e montada.
+  - Detalhes, Campos compactos: colunas com largura inteira (a linha cheia nao quebra mais em
+    duas) e um campo pode ocupar 3 colunas; o diagrama de relacoes recolhido continua recolhido
+    depois de esconder e mostrar os detalhes.
+  - Tabela: o nome completo da coluna aparece tambem sobre os 14 px da esquerda do cabecalho.
+- Auditoria externa de 2026-12-02:
+  - Exportar PNG/SVG com legenda separada: a imagem cresce pela altura completa da legenda e
+    aguarda o desenho final antes de capturar, evitando corte ou esmagamento do grafico.
+  - Analises (P137): a recaptura unica na abertura verifica a semana mais recente gravada,
+    impedindo sobrescrita de semanas historicas sem consulta extra ao banco.
+  - Abas do SAM na coluna direita: ocultar Detalhes com o SAM aberto esconde o painel inferior
+    vazio, o menu Filtros > Abrir filtros avancados volta para a aba Consulta, e a largura
+    arrastada da coluna do SAM e preservada ao redimensionar a janela.
+  - Abas do SAM: recarregar a mesma pagina limpa avisos antigos da barra da aba.
+  - Painel de analises (P144): as tabelas textuais dos graficos so montam suas linhas quando o
+    usuario clica em Mostrar tabela, evitando trabalho oculto na abertura do painel.
+
+## 0.9.106 - 2026-12-01 (tag `v0.9.106`; notas em `docs/release-notes-v0.9.106.md`)
+
+### Alterado
+
+- Releases: o Windows amd64 e o Debian amd64 publicados sao os pacotes locais, com as abas do
+  SAM. macOS e arm64 entram depois, por um run manual do CI; a tag nao recompila mais tudo.
+- Abertura mais rapida: o historico das analises (161 mil pontos no banco real, crescendo toda
+  semana) so e conferido por inteiro quando muda; na copia do banco real, a primeira consulta
+  ficou pronta em 474 ms em vez de 917 ms.
+- Abertura depois de uma importacao com dados novos (inclusive a atualizacao automatica do SAM):
+  nao confere de novo todo o historico das analises (na copia do banco real, essa conferencia
+  levava 1,8 s antes da janela aparecer); a importacao mantem a conferencia valida.
+- App portatil (Windows): se faltar um arquivo na copia ja extraida (antivirus, limpeza), extrai
+  de novo na abertura, em vez de abrir um programa quebrado; pastas parciais de uma extracao
+  interrompida da mesma versao sao apagadas.
+- macOS: "Abrir pasta" e "Abrir" nunca abrem uma pasta que o macOS executa (`.app`, `.workflow`,
+  `.prefPane` e parecidas); o programa abre o caminho ja conferido, nao o texto recebido.
+- App portatil (Windows): extrai cada versao uma so vez em
+  `%LOCALAPPDATA%\SSAConsultaRapida\portable` e as aberturas seguintes reaproveitam a pasta; na
+  mesma maquina e carga, o primeiro quadro saiu em 2,0 s em vez de 20,7 s. A primeira abertura de
+  cada versao continua extraindo. A copia de uma versao antiga sai quando ela esta fechada.
+  Se a extracao falhar (disco cheio, antivirus travando um arquivo), o portatil apaga a copia
+  incompleta, avisa e sai com codigo 2; a abertura seguinte extrai de novo (antes a copia
+  incompleta ficava como definitiva e o programa nao abria mais).
+- Abas do SAM: duas janelas do programa baixando ao mesmo tempo nao perdem mais registros da
+  lista `sam_saved_files.jsonl` (no Windows, um download gravava por cima do outro; medido: cerca
+  de 85 de 600 registros perdidos com dois gravadores ao mesmo tempo).
+- macOS: o pacote passa a ter as abas do SAM (Qt 6.11.1 com Qt WebEngine), a partir do proximo
+  run do release para macOS; o pacote falha se sair sem o WebEngine dentro do `.app`.
+- Abas do SAM, lista de downloads: "Abrir" so para os tipos pdf, xls, xlsx, docx, pptx, csv, txt,
+  imagens (png, jpg, jpeg, gif, bmp, tif, tiff), htm, html, mhtml, xml, json e zip; o resto abre so
+  a pasta (antes valia uma lista dos tipos que rodam). No Linux, o botao agora tambem fica
+  desligado para arquivo com permissao de execucao, como o comando ja recusava. Nome longo
+  cortado no meio, sem empurrar os botoes para fora; a lista guarda os ultimos 100.
+- Abas do SAM: pedir outro PDF enquanto um esta sendo gerado avisa na barra da aba, em vez de nao
+  fazer nada.
+- Analises: o estoque de pendentes deixa de contar as SSAs SCC (Cancelada no Cadastramento),
+  como a lista e o Python ja faziam (banco real: 6.252 pendentes em vez de 7.408). As semanas ja
+  guardadas no historico ficam com o numero antigo; o numero novo so entra na proxima importacao
+  com dados novos ou feita em outro dia (abrir o programa nao recalcula um historico valido, nem no
+  dia ou na semana seguinte).
+  Atualizado no lote D (dono 2026-12-01): a primeira abertura desta versao recalcula uma vez a
+  semana atual gravada pela regra antiga; as semanas anteriores continuam com o numero antigo.
+- Analises, painel: os 4 graficos "Historico" mostram os 12 meses ISO de referencia ate o fim do
+  periodo do relatorio (antes mostravam so o proprio periodo do relatorio).
+- Tabela: o nome completo da coluna aparece ao passar o mouse no cabecalho (antes so com o botao
+  pressionado).
+- Analises, painel: os 14 graficos vem em grupos com titulo (Executadas, Cadastradas, Pendentes,
+  Emitidas), na mesma ordem; os dois de prazo viraram "Prazo das pendentes (percentual)" e
+  "(quantidade)"; os botoes de periodo dizem o calendario ("Mes civil", "Ultimo mes civil
+  completo", "Ultimo mes ISO completo"). Analise customizada: a janela de alerta explica que vale
+  so para aquela analise. Relatorio de executadas: "Periodo:" antes de Semana/Mes/Ano e "Fechar"
+  no canto.
+- Abas do SAM: com uma pagina do SAM na frente, a busca, a tabela e os detalhes continuam a
+  esquerda e o SAM abre numa coluna a direita, na altura toda abaixo da busca, com divisor
+  arrastavel (antes o SAM tomava a janela inteira e parecia outro programa). "Consulta" volta ao
+  layout de sempre, com as abas do SAM em cima para voltar.
+- Detalhes (painel de baixo): o diagrama de relacoes tem um cabecalho "Relacoes (n)" que o recolhe
+  e mostra de novo; recolhido vale so ate fechar o programa. Preferencias > Detalhes: "Diagrama de
+  relacoes aberto ao iniciar" (padrao ligado) e "abaixo dos campos" (padrao acima).
+- Detalhes, Campos: nomes, local, anomalia e outros campos medios nao sao mais cortados na primeira
+  linha. Opcao nova "Campos compactos (colunas pela largura)" (padrao desligado): 1 a 4 colunas
+  pela largura do painel, campos longos em linha inteira (so no painel; a janela de detalhes nao
+  muda).
+- Exportar lista (CSV da tabela): o arquivo sai com BOM UTF-8 e fim de linha CRLF, como o Python e
+  o CSV do grafico; o Excel do Windows abre os acentos certos (antes sem BOM e com LF).
+- Abas do SAM: se o site pedir senha pelo navegador (HTTP 401), o pedido e recusado e a barra da
+  aba mostra "Pedido de senha do site recusado: ... - use Abrir no navegador" (antes abria a janela
+  de senha do WebEngine). O login do SAM e pelo formulario dele e nao muda; senha de proxy segue
+  como antes.
+- Pacotes Windows e macOS: sai o plugin de posicao NMEA (`qtposition_nmea`), que pedia o Qt Serial
+  Port (fora do pacote) e nunca carregava; o programa nao usa posicao.
+- Fechar o programa com um download ou PDF do SAM ainda gravando mostra "Fechando quando o download
+  ou o PDF do SAM terminar" (antes so "Cancelando..."); ele continua esperando, para o arquivo nao
+  ficar cortado.
+- Analises, analise customizada: o grafico tem o dobro da altura (760 px em vez de 380), texto
+  maior (eixos, nomes e numeros de 10 para 14 px, titulo de 14 para 18 px) e o PNG/SVG sai com 3
+  vezes os pixels (antes 2). O titulo fica so metrica e periodo ("SSAs executadas de 202645 a
+  202648"; antes "... em Setor e pessoa (Execucao)"), e o arquivo exportado sugere esse nome
+  ("ssas-executadas-de-202645-a-202648-<data>.png", antes "analise-<data>"). Os nomes da legenda
+  ficam em colunas de largura igual. Opcao nova "Legenda": no grafico (padrao) ou separada dele,
+  em ordem alfabetica por setor, por divisao ou geral. Os botoes do cartao (Exportar CSV, PNG,
+  SVG, Mostrar tabela) tambem passam a 14 px; os graficos do painel nao mudam.
+
 ## 0.9.105 - 2026-11-30 (tag `v0.9.105`; notas em `docs/release-notes-v0.9.105.md`)
 
 ### Adicionado

@@ -41,6 +41,8 @@ namespace ssa::presentation {
             QVariant warningWindowDays READ warningWindowDays NOTIFY warningWindowDaysChanged)
         // Situation codes of the domain catalog ({code, description}) for the state filter.
         Q_PROPERTY(QVariantList stateOptions READ stateOptions CONSTANT)
+        // Upper end of the warning window fields (P130 item 4: the domain range).
+        Q_PROPERTY(int maxWarningWindowDays READ maxWarningWindowDays CONSTANT)
 
       public:
         enum class RequestKind : std::uint8_t {
@@ -68,6 +70,9 @@ namespace ssa::presentation {
         [[nodiscard]] const QVariantList& availability() const noexcept;
         [[nodiscard]] const QVariant& warningWindowDays() const noexcept;
         [[nodiscard]] static QVariantList stateOptions();
+        [[nodiscard]] static int maxWarningWindowDays() noexcept {
+            return domain::kMaxWarningWindowDays;
+        }
         [[nodiscard]] bool hasActiveOperations() const noexcept;
 
         void loadDashboard(const domain::AnalyticsPeriod& reportPeriod,
@@ -87,6 +92,8 @@ namespace ssa::presentation {
         Q_INVOKABLE [[nodiscard]] QString organizationalUnitLabel(const QString& code) const;
         Q_INVOKABLE void clearCustomSeries();
         Q_INVOKABLE [[nodiscard]] QString customChartTitle(const QVariantMap& selection) const;
+        Q_INVOKABLE [[nodiscard]] QVariantList sortedLegendEntries(const QVariantList& entries,
+                                                                   int order, int breakdown) const;
         Q_INVOKABLE bool writeExportFile(const QString& path, const QString& content) const;
         // Chart and CSV exports run in QML; a failed one is shown in the window error message.
         Q_INVOKABLE void reportExportFailure();

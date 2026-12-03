@@ -139,6 +139,28 @@ TEST_CASE("activity analytics projection captures complete stock metrics atomica
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
+TEST_CASE("P137 pending analytics leave out every closed situation, SCC included") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    sqlite3* db = openFixture(std::filesystem::path{directory.path().toStdString()} / "ssas.db");
+    // The fixture holds 4 open SSAs and one SES; SCC is closed as in the list and Python.
+    execute(db, "INSERT INTO ssa_table(numero_ssa, situacao, setor_executor, "
+                "responsavel_execucao) VALUES('202600006','SCC','SMIN-C','Exec F'),"
+                "('202600007','sca ','SMIN-C','Exec G'),('202600008','STE','SMIN-C','Exec H')");
+
+    REQUIRE(ssa::infra::sqlite::SqliteActivityAnalyticsProjection::capture(db, "ssa_table",
+                                                                           captureContext())
+                .changed);
+
+    CHECK(scalarInt(db, "SELECT SUM(count) FROM activity_analytics_point "
+                        "WHERE metric='pending' AND person_role='executor'") == 4);
+    CHECK(scalarInt(db, "SELECT SUM(count) FROM activity_analytics_point "
+                        "WHERE metric='pending_deadline' AND person_role='executor'") == 4);
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM activity_analytics_point "
+                        "WHERE person IN ('Exec F', 'Exec G', 'Exec H')") == 0);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
 TEST_CASE("activity analytics files requesters under the issuing sector") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());

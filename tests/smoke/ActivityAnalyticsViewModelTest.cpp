@@ -17,6 +17,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <functional>
@@ -263,6 +264,73 @@ namespace {
             QVERIFY(!model.dashboardLoading());
             QCOMPARE(model.dashboard().size(), 14);
             QCOMPARE(replacedSpy.count(), 0);
+        }
+
+        // P89 (a), owner 2026-12-01: the dashboard "Historico" charts get the 12 ISO reference
+        // months up to the end of the report period; they got the report period before.
+        void dashboardHistoryCoversTwelveIsoMonths() {
+            auto periods = std::make_shared<std::vector<AnalyticsPeriod>>();
+            auto guard = std::make_shared<std::mutex>();
+            auto port = std::make_shared<FunctionalAnalyticsPort>();
+            port->seriesFunction = [periods, guard](const AnalyticsRequest& request,
+                                                    const std::stop_token&) {
+                const std::scoped_lock lock(*guard);
+                periods->push_back(request.period);
+                return dashboardSeriesResult(request, 1);
+            };
+            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
+            QVERIFY(model.requestDashboard({{QStringLiteral("reportFirstYear"), 2026},
+                                            {QStringLiteral("reportFirstWeek"), 1},
+                                            {QStringLiteral("reportLastYear"), 2026},
+                                            {QStringLiteral("reportLastWeek"), 13},
+                                            {QStringLiteral("warningWindowDays"), 30}}));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.hasActiveOperations(), 2000);
+
+            const auto history = ssa::domain::referenceMonthHistoryPeriod({2026, 13}, 12);
+            const std::scoped_lock lock(*guard);
+            QVERIFY(std::ranges::find(*periods, history) != periods->end());
+            QVERIFY(std::ranges::find(*periods, testPeriod()) != periods->end());
+            QVERIFY(history.first != testPeriod().first);
+        }
+
+        // Audit 2026-12-02 (1d / P89a): compare dashboard history and report periods against fixed
+        // literal ISO weeks instead of calling referenceMonthHistoryPeriod() inside the test.
+        void dashboardHistoryUsesLiteralTwelveIsoMonthsWindow() {
+            auto monthlyPeriods = std::make_shared<std::vector<AnalyticsPeriod>>();
+            auto reportPeriods = std::make_shared<std::vector<AnalyticsPeriod>>();
+            auto guard = std::make_shared<std::mutex>();
+            auto port = std::make_shared<FunctionalAnalyticsPort>();
+            port->seriesFunction = [monthlyPeriods, reportPeriods, guard](
+                                       const AnalyticsRequest& request, const std::stop_token&) {
+                const std::scoped_lock lock(*guard);
+                if (request.grain == ssa::domain::TimeGrain::IsoReferenceMonth) {
+                    monthlyPeriods->push_back(request.period);
+                } else {
+                    reportPeriods->push_back(request.period);
+                }
+                return dashboardSeriesResult(request, 1);
+            };
+            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
+            QVERIFY(model.requestDashboard({{QStringLiteral("reportFirstYear"), 2026},
+                                            {QStringLiteral("reportFirstWeek"), 1},
+                                            {QStringLiteral("reportLastYear"), 2026},
+                                            {QStringLiteral("reportLastWeek"), 13},
+                                            {QStringLiteral("warningWindowDays"), 30}}));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.hasActiveOperations(), 2000);
+
+            // 12 ISO reference months ending in 2026-W13 (Mar/2026): Apr/2025 starts on 2025-04-03
+            // (first Thursday of Apr/2025 -> 2025-W14).
+            const AnalyticsPeriod expectedHistory{{2025, 14}, {2026, 13}};
+            const AnalyticsPeriod expectedReport{{2026, 1}, {2026, 13}};
+            const std::scoped_lock lock(*guard);
+            QVERIFY(!monthlyPeriods->empty());
+            QVERIFY(!reportPeriods->empty());
+            for (const auto& period : *monthlyPeriods) {
+                QCOMPARE(period, expectedHistory);
+            }
+            for (const auto& period : *reportPeriods) {
+                QCOMPARE(period, expectedReport);
+            }
         }
 
         void clearingCustomSeriesDropsThePendingCustomResult() {
@@ -541,6 +609,76 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 1000);
             QVERIFY2(model.errorMessage().contains(QStringLiteral("state filter")),
                      qPrintable(model.errorMessage()));
+        }
+
+        // Owner 2026-12-01: the title is the metric and the period, and the legend shown apart
+        // from the chart is A-Z by sector, by division or by name alone.
+        void customTitleNamesMetricAndPeriodAndTheLegendSortsAToZ() {
+            ssa::presentation::ActivityAnalyticsViewModel model(
+                serviceFor(std::make_shared<FunctionalAnalyticsPort>()));
+            QVariantMap selection{
+                {QStringLiteral("metric"), 1},     {QStringLiteral("firstYear"), 2026},
+                {QStringLiteral("firstWeek"), 45}, {QStringLiteral("lastYear"), 2026},
+                {QStringLiteral("lastWeek"), 48},  {QStringLiteral("grain"), 0},
+                {QStringLiteral("breakdown"), 3},  {QStringLiteral("personRole"), 2},
+            };
+            QCOMPARE(model.customChartTitle(selection),
+                     QStringLiteral("SSAs executadas de 202645 a 202648"));
+            selection.insert(QStringLiteral("firstWeek"), 48);
+            QCOMPARE(model.customChartTitle(selection),
+                     QStringLiteral("SSAs executadas em 202648"));
+
+            const auto entry = [](const QString& name, const QString& sector) {
+                return QVariant{QVariantMap{{QStringLiteral("name"), name},
+                                            {QStringLiteral("sector"), sector}}};
+            };
+            const auto names = [](const QVariantList& entries) {
+                QStringList result;
+                for (const auto& item : entries) {
+                    result.push_back(item.toMap().value(QStringLiteral("name")).toString());
+                }
+                return result;
+            };
+            // Whole period: plain people. IEE is SMIN, IEQ is SMIE and MEL is SMME.
+            const QVariantList people{entry(QStringLiteral("Zeca"), QStringLiteral("IEE3")),
+                                      entry(QStringLiteral("ana"), QStringLiteral("MEL1")),
+                                      entry(QStringLiteral("Bia"), QStringLiteral("IEQ1"))};
+            constexpr int sectorPerson = 3;
+            QCOMPARE(names(model.sortedLegendEntries(people, 0, sectorPerson)),
+                     (QStringList{QStringLiteral("Zeca"), QStringLiteral("Bia"),
+                                  QStringLiteral("ana")}));
+            QCOMPARE(names(model.sortedLegendEntries(people, 1, sectorPerson)),
+                     (QStringList{QStringLiteral("Bia"), QStringLiteral("Zeca"),
+                                  QStringLiteral("ana")}));
+            QCOMPARE(names(model.sortedLegendEntries(people, 2, sectorPerson)),
+                     (QStringList{QStringLiteral("ana"), QStringLiteral("Bia"),
+                                  QStringLiteral("Zeca")}));
+            // Over time the series carry their sector: "sector / person".
+            const QVariantList overTime{entry(QStringLiteral("MEL1 / ana"), {}),
+                                        entry(QStringLiteral("IEE3 / Zeca"), {})};
+            QCOMPARE(names(model.sortedLegendEntries(overTime, 0, sectorPerson)),
+                     (QStringList{QStringLiteral("IEE3 / Zeca"), QStringLiteral("MEL1 / ana")}));
+            QCOMPARE(names(model.sortedLegendEntries(overTime, 2, sectorPerson)),
+                     (QStringList{QStringLiteral("MEL1 / ana"), QStringLiteral("IEE3 / Zeca")}));
+        }
+
+        // agy review 2026-12-01: a person with no SSAs (no sector) went to the top of the legend.
+        void legendPutsPeopleWithoutSectorLast() {
+            ssa::presentation::ActivityAnalyticsViewModel model(
+                serviceFor(std::make_shared<FunctionalAnalyticsPort>()));
+            const QVariantList people{
+                QVariantMap{{QStringLiteral("name"), QStringLiteral("Ana")},
+                            {QStringLiteral("sector"), QString{}}},
+                QVariantMap{{QStringLiteral("name"), QStringLiteral("Bia")},
+                            {QStringLiteral("sector"), QStringLiteral("MEL1")}},
+            };
+            for (const int order : {0, 1}) {
+                const auto sorted = model.sortedLegendEntries(people, order, 3);
+                QCOMPARE(sorted.at(0).toMap().value(QStringLiteral("name")).toString(),
+                         QStringLiteral("Bia"));
+                QCOMPARE(sorted.at(1).toMap().value(QStringLiteral("name")).toString(),
+                         QStringLiteral("Ana"));
+            }
         }
 
         void stateOptionsListEveryCatalogSituationWithItsDescription() {

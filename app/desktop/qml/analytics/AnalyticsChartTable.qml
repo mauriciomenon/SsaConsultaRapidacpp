@@ -11,6 +11,8 @@ Rectangle {
     required property var headers
     required property var rows
     property string categoryHeader: qsTr("Categoria")
+    // The text size of its chart (audit 2026-12-01 night, N4: it stayed at 10 px under 14 px charts).
+    property int fontSize: Theme.fontSizeCaption
 
     readonly property real horizontalPadding: Theme.spacingSm * 2
     readonly property real minimumCategoryColumnWidth: Theme.controlHeight * 4
@@ -36,7 +38,7 @@ Rectangle {
         id: tableFontMetrics
 
         font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontSizeCaption
+        font.pixelSize: root.fontSize
     }
 
     function displayCategory(value) {
@@ -44,6 +46,8 @@ Rectangle {
     }
 
     function measuredCategoryColumnWidth() {
+        if (!root.visible)
+            return root.minimumCategoryColumnWidth;
         let measured = tableFontMetrics.advanceWidth(root.categoryHeader);
         for (let index = 0; index < root.rows.length; ++index)
             measured = Math.max(measured, tableFontMetrics.advanceWidth(root.displayCategory(root.rows[index].category)));
@@ -51,6 +55,8 @@ Rectangle {
     }
 
     function valueColumnWidths() {
+        if (!root.visible)
+            return [];
         const widths = [];
         for (let column = 0; column < root.headers.length; ++column) {
             let measured = tableFontMetrics.advanceWidth(String(root.headers[column]));
@@ -100,7 +106,7 @@ Rectangle {
                         textFormat: Text.PlainText
                         color: Theme.text
                         font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSizeCaption
+                        font.pixelSize: root.fontSize
                         font.bold: true
                         verticalAlignment: Text.AlignVCenter
                         elide: Text.ElideRight
@@ -108,7 +114,7 @@ Rectangle {
                 }
 
                 Repeater {
-                    model: root.headers
+                    model: root.visible ? root.headers : []
 
                     Rectangle {
                         id: headerCell
@@ -128,7 +134,7 @@ Rectangle {
                             textFormat: Text.PlainText
                             color: Theme.text
                             font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontSizeCaption
+                            font.pixelSize: root.fontSize
                             font.bold: true
                             verticalAlignment: Text.AlignVCenter
                             horizontalAlignment: Text.AlignRight
@@ -139,7 +145,7 @@ Rectangle {
             }
 
             Repeater {
-                model: root.rows
+                model: root.visible ? root.rows : []
 
                 Row {
                     id: dataRow
@@ -163,14 +169,14 @@ Rectangle {
                             textFormat: Text.PlainText
                             color: Theme.text
                             font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontSizeCaption
+                            font.pixelSize: root.fontSize
                             verticalAlignment: Text.AlignVCenter
                             elide: Text.ElideRight
                         }
                     }
 
                     Repeater {
-                        model: root.headers.length
+                        model: root.visible ? root.headers.length : 0
 
                         Rectangle {
                             id: valueCell
@@ -189,7 +195,7 @@ Rectangle {
                                 textFormat: Text.PlainText
                                 color: Theme.text
                                 font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fontSizeCaption
+                                font.pixelSize: root.fontSize
                                 verticalAlignment: Text.AlignVCenter
                                 horizontalAlignment: Text.AlignRight
                                 elide: Text.ElideRight

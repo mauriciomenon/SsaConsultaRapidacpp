@@ -8,6 +8,8 @@ Rectangle {
     property string text: ""
     property real pointerX: 0
     property real pointerY: 0
+    // The text size of its chart (audit 2026-12-01 night, N4).
+    property int fontSize: Theme.fontSizeCaption
 
     readonly property real preferredX: pointerX + Theme.gap
     readonly property real preferredY: pointerY + Theme.gap
@@ -33,7 +35,7 @@ Rectangle {
         textFormat: Text.PlainText
         color: Theme.text
         font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontSizeCaption
+        font.pixelSize: root.fontSize
         wrapMode: Text.Wrap
     }
 }

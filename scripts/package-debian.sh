@@ -9,7 +9,7 @@ export TEMP=/tmp
 show_help() {
   cat <<'EOF'
 Usage:
-  ./scripts/package-debian.sh [--preset <preset>] [--arch <arch>] [--dist-dir <dir>] [--project-root <dir>] [--version <version>] [--skip-tests]
+  ./scripts/package-debian.sh [--preset <preset>] [--arch <arch>] [--dist-dir <dir>] [--project-root <dir>] [--version <version>] [--skip-tests] [--release]
 
 Build and package a Debian (.deb) release artifact.
 
@@ -25,6 +25,9 @@ Parameters:
   --project-root <dir>
   --version <version>
   --skip-tests
+  --release      stop before building unless the working tree is clean and HEAD is tag
+                 v<version>, so a release package always gets its releases/ folder, and
+                 unless the configured build has the SAM tabs (Qt WebEngine)
 
 Generated files:
   - final/<repo>-<version>-<commit>-debian-<arch>-gcc (single self-extracting executable)
@@ -74,6 +77,7 @@ repo_root="$(package_repo_root_from_script "${BASH_SOURCE[0]}")"
 preset="release"
 version=""
 run_tests="true"
+release="false"
 arch="$(package_linux_arch)"
 dist_root=""
 
@@ -108,6 +112,10 @@ while [[ $# -gt 0 ]]; do
       run_tests="false"
       shift
       ;;
+    --release)
+      release="true"
+      shift
+      ;;
     --help|-h)
       show_help
       exit 0
@@ -138,6 +146,11 @@ if [[ -z "${version}" ]]; then
 fi
 if [[ -z "${version}" ]]; then
   echo "Could not read project version from ${repo_root}/CMakeLists.txt. Use --version to force a value." >&2
+  exit 1
+fi
+# Owner 2026-11-30: a release package built before HEAD was exactly the tag gets no releases/.
+if [[ "${release}" == "true" ]] && ! package_is_exact_release_tag "${repo_root}" "${version}"; then
+  echo "--release needs a clean working tree with HEAD at tag v${version}" >&2
   exit 1
 fi
 
@@ -193,6 +206,12 @@ done
 
 rm -rf "${build_dir}"
 SSA_BUILD_DIR="${build_dir}" "${repo_root}/tools/configure-dev.sh" "${preset}"
+# Owner 2026-11-30 (audit): a release package always has the SAM tabs; a Qt kit without
+# WebEngine builds without them and only a CMake warning says so. Checked before compiling.
+if [[ "${release}" == "true" ]] && ! package_build_has_sam_tabs "${build_dir}"; then
+  echo "--release needs a build with the SAM tabs (Qt WebEngine), and this Qt kit has none" >&2
+  exit 1
+fi
 (
 if [[ "${run_tests}" == "true" ]]; then
   cmake --build "${build_dir}"
@@ -292,9 +311,11 @@ ln -sf "../lib/ssa_consulta_rapida/ssa_consulta_rapida" \
 # import was missing and only opening the package showed it). A missing database is enough.
 smoke_root="${stage_root}/smoke"
 mkdir -p "${smoke_root}/home"
+# P139: --project-root and --config-dir too, so no data/ or config/ above the cwd is read.
 if ! HOME="${smoke_root}/home" QT_QPA_PLATFORM=offscreen timeout 120 \
   "${install_prefix}/lib/ssa_consulta_rapida/ssa_consulta_rapida" \
-  --db "${smoke_root}/missing.db" --screenshot "${smoke_root}/start.png" \
+  --project-root "${smoke_root}" --db "${smoke_root}/missing.db" \
+  --config-dir "${smoke_root}/config" --screenshot "${smoke_root}/start.png" \
   --screenshot-delay-ms 1000 >"${smoke_root}/start.log" 2>&1 ||
   [[ ! -s "${smoke_root}/start.png" ]]; then
   echo "The packaged app did not load its interface:" >&2

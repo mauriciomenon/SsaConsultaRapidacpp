@@ -66,6 +66,114 @@ function Get-ReleaseSha256Manifest {
         })
 }
 
+# Owner 2026-11-30: extracting the ~400 MB app to TEMP on every start took 11.7 s of the 12.8 s
+# to the first frame. The portable now extracts each build once into <CacheRoot>\<ContentId>, and
+# later starts and relaunches (SSA_PORTABLE_LAUNCHER) run from there. CacheRoot is NSIS text
+# ('$LOCALAPPDATA\...' in the package); ContentId names one build.
+function Get-PortableNsisScript {
+    param(
+        [Parameter(Mandatory)]
+        [string]$ArtifactDir,
+        [Parameter(Mandatory)]
+        [string]$OutFile,
+        [Parameter(Mandatory)]
+        [string]$CacheRoot,
+        [Parameter(Mandatory)]
+        [string]$ContentId
+    )
+
+    # Audit 2026-12-01 (E2.1): a copy missing a file (antivirus, a cleanup tool) is extracted
+    # again. Each packaged file is looked up by name: a file count took a file the program writes
+    # beside itself (the WebEngine debug.log) for a packaged one that was missing (review of PR 13).
+    $artifactRoot = (Get-Item -LiteralPath $ArtifactDir).FullName
+    $fileChecks = @(Get-ChildItem -LiteralPath $ArtifactDir -Recurse -File | ForEach-Object {
+            $relativePath = $_.FullName.Substring($artifactRoot.Length).TrimStart('\')
+            'IfFileExists "$3\{0}" 0 broken_copy' -f $relativePath.Replace('$', '$$')
+        }) -join "`r`n"
+    $ownPartial = "partial-$ContentId-"
+    return @"
+!include "FileFunc.nsh"
+Name "SSA Consulta Rapida Cpp Portable"
+OutFile "$OutFile"
+RequestExecutionLevel user
+SilentInstall silent
+AutoCloseWindow true
+Icon "$ArtifactDir\app_icon.ico"
+SetCompressor /SOLID lzma
+Section
+StrCpy `$2 "$CacheRoot"
+StrCpy `$3 "`$2\$ContentId"
+IfFileExists "`$3\ssa_consulta_rapida.exe" check_copy
+; A folder left without its program runs nothing and would block the rename below on every start.
+RMDir /r "`$3"
+extract:
+; Extracted aside and published with one rename, so no start runs a half-written copy.
+System::Call 'Kernel32::GetCurrentProcessId() i .r4'
+ClearErrors
+SetOutPath "`$2\$ownPartial`$4"
+File /r "$ArtifactDir\*.*"
+SetOutPath "`$2"
+; A silent File only sets the error flag on a file it could not write (disk full, antivirus).
+IfErrors drop_partial
+Rename "`$2\$ownPartial`$4" "`$3"
+IfErrors 0 ready
+drop_partial:
+; Extraction failed, or another start of this build published first: run its copy, if any.
+RMDir /r "`$2\$ownPartial`$4"
+IfFileExists "`$3\ssa_consulta_rapida.exe" ready
+; No /SD: the portable is always silent, so a default answer would hide this from every user.
+MessageBox MB_ICONSTOP "Nao foi possivel preparar o programa em `$3"
+SetErrorLevel 2
+Quit
+check_copy:
+; Only a missing file means a broken copy: a file the program writes beside itself (the WebEngine
+; debug.log) must not extract it again on every start (audit 2026-12-01 night, C1).
+$fileChecks
+Goto ready
+broken_copy:
+; A copy another start of this build is running is never deleted under it: it runs as it is.
+ClearErrors
+FileOpen `$8 "`$3\ssa_consulta_rapida.exe" a
+IfErrors ready
+FileClose `$8
+RMDir /r "`$3"
+Goto extract
+ready:
+; The copies of other builds go once their program is closed: a running program cannot be
+; opened for writing. This build's own partial-* folders go too: its copy is published, so no
+; start of it can publish another. A partial-* folder of another build stays.
+FindFirst `$5 `$6 "`$2\*"
+clean_loop:
+StrCmp `$6 "" clean_done
+StrCmp `$6 "." clean_next
+StrCmp `$6 ".." clean_next
+StrCmp `$6 "$ContentId" clean_next
+StrCpy `$7 `$6 $($ownPartial.Length)
+StrCmp `$7 "$ownPartial" clean_remove
+StrCpy `$7 `$6 8
+StrCmp `$7 "partial-" clean_next
+; A folder without the program runs nothing; FileOpen "a" would create an empty one (E2.2).
+IfFileExists "`$2\`$6\ssa_consulta_rapida.exe" 0 clean_remove
+ClearErrors
+FileOpen `$8 "`$2\`$6\ssa_consulta_rapida.exe" a
+IfErrors clean_next
+FileClose `$8
+clean_remove:
+RMDir /r "`$2\`$6"
+clean_next:
+FindNext `$5 `$6
+Goto clean_loop
+clean_done:
+FindClose `$5
+`${GetParameters} `$0
+System::Call 'Kernel32::SetEnvironmentVariable(t "SSA_PORTABLE_LAUNCHER", t "`$EXEPATH") i'
+SetOutPath "`$3"
+ExecWait '"`$3\ssa_consulta_rapida.exe" `$0' `$1
+SetErrorLevel `$1
+SectionEnd
+"@
+}
+
 function Publish-WindowsReleaseSet {
     param(
         [Parameter(Mandatory)]

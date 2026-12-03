@@ -2,40 +2,14 @@
 // files ports.
 #include "presentation/SamPageViewModel.h"
 
-#include "domain/RunnableFile.h"
-
 #include <QDateTime>
 #include <QDebug>
 #include <QDir>
-#include <QFileInfo>
 
 #include <exception>
 #include <utility>
 
 namespace ssa::presentation {
-
-    namespace {
-
-        constexpr qsizetype kMaxTitleLength = 80;
-
-        QString fileNameStem(const QString& title) {
-            QString stem;
-            stem.reserve(title.size());
-            for (const QChar character : title) {
-                const bool forbidden =
-                    character.unicode() < 0x20 || QStringLiteral("\\/:*?\"<>|").contains(character);
-                stem.append(forbidden ? QChar{'_'} : character);
-            }
-            // Windows drops trailing dots and spaces from a file name.
-            stem = stem.left(kMaxTitleLength).trimmed();
-            while (stem.endsWith('.')) {
-                stem.chop(1);
-                stem = stem.trimmed();
-            }
-            return stem.isEmpty() ? QStringLiteral("SAM") : stem;
-        }
-
-    } // namespace
 
     SamPageViewModel::SamPageViewModel(std::shared_ptr<const ports::ISamSitePort> site,
                                        std::shared_ptr<ports::ISamSavedFilesPort> savedFiles,
@@ -67,16 +41,19 @@ namespace ssa::presentation {
     }
 
     QString SamPageViewModel::pdfFilePath(const QString& folder, const QString& title) const {
+        if (site_ == nullptr) {
+            return {};
+        }
         // The date spelling of the other exports, plus milliseconds.
         const QString stamp =
             QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd_HH-mm-ss-zzz"));
-        return QDir::toNativeSeparators(QDir{folder}.filePath(fileNameStem(title) + QChar{'_'} +
-                                                              stamp + QStringLiteral(".pdf")));
+        const QString stem = QString::fromStdString(site_->fileNameStem(title.toStdString()));
+        return QDir::toNativeSeparators(
+            QDir{folder}.filePath(stem + QChar{'_'} + stamp + QStringLiteral(".pdf")));
     }
 
     bool SamPageViewModel::canOpenFile(const QString& path) const {
-        return !path.isEmpty() &&
-               !domain::isRunnableFileName(QFileInfo{path}.fileName().toStdString());
+        return site_ != nullptr && site_->canOpenFile(path.toStdString());
     }
 
     void SamPageViewModel::recordSavedFile(const QString& kind, const QUrl& sourceUrl,

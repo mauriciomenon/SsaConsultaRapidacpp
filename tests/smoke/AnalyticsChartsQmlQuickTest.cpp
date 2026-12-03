@@ -27,6 +27,13 @@ namespace {
         {"TrendLineChart.qml", "TrendLineChart"},
     }};
 
+    // Components that the files under test take from the module by name.
+    constexpr std::array<QmlTypeRegistration, 3> kComponentTypes{{
+        {"ExportBackgroundMenu.qml", "ExportBackgroundMenu"},
+        {"ActionButton.qml", "ActionButton"},
+        {"AppTextField.qml", "AppTextField"},
+    }};
+
     [[nodiscard]] QDir repositoryRoot() {
         QDir root = QFileInfo(QString::fromUtf8(__FILE__)).dir();
         if (!root.cdUp() || !root.cdUp()) {
@@ -51,9 +58,12 @@ namespace {
                     analytics.filePath(QString::fromUtf8(registration.fileName)));
                 qmlRegisterType(url, "SsaConsultaRapida", 1, 0, registration.typeName);
             }
-            qmlRegisterType(QUrl::fromLocalFile(root.filePath(QStringLiteral(
-                                "app/desktop/qml/components/ExportBackgroundMenu.qml"))),
-                            "SsaConsultaRapida", 1, 0, "ExportBackgroundMenu");
+            const QDir components(root.filePath(QStringLiteral("app/desktop/qml/components")));
+            for (const auto& registration : kComponentTypes) {
+                const QUrl url = QUrl::fromLocalFile(
+                    components.filePath(QString::fromUtf8(registration.fileName)));
+                qmlRegisterType(url, "SsaConsultaRapida", 1, 0, registration.typeName);
+            }
 
             engine->addImportPath(root.filePath(QStringLiteral("app/desktop/qml")));
             engine->addImportPath(analytics.path());

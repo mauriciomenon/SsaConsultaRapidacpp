@@ -43,6 +43,13 @@ Item {
     readonly property int personRoleIndex: roleCombo.currentIndex
     readonly property int categorySortIndex: sortCombo.currentIndex
     readonly property string chartTitle: root.analyticsViewModel.customChartTitle(root.requestSelection())
+    // Export file named after the chart: "ssas-executadas-de-202645-a-202648".
+    // At most 80 characters: many states in the title made a name long enough for MAX_PATH (N6).
+    readonly property string exportBaseName: chartTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 80).replace(/^-+|-+$/g, "") || "analise"
+    // Legend in the chart (0) or apart from it, A-Z by sector (1), division (2) or name (3).
+    readonly property int legendModeIndex: legendCombo.currentIndex
+    // "Prazo das pendentes" names deadline classes, not people or sectors: they keep their order.
+    readonly property var separateLegendEntries: legendModeIndex === 0 ? [] : metricIndex === 8 ? customChart.legendEntries : analyticsViewModel.sortedLegendEntries(legendEntriesWithSector(), legendModeIndex - 1, breakdownIndex)
     readonly property bool requiresExplicitPeople: breakdownIndex === 2 || breakdownIndex === 3
     readonly property bool usesSectorSelection: breakdownIndex === 1 || breakdownIndex === 3
     readonly property bool usesPeopleSelection: requiresExplicitPeople
@@ -141,7 +148,26 @@ Item {
         if (customWarningField.text.trim().length === 0)
             return undefined;
         const value = Number(customWarningField.text);
-        return Number.isInteger(value) && value >= 0 && value <= 365 ? value : undefined;
+        return Number.isInteger(value) && value >= 0 && value <= root.analyticsViewModel.maxWarningWindowDays ? value : undefined;
+    }
+
+    // Over the whole period a person's name carries no sector: the sector with most of the
+    // person's SSAs, so the order of the axis does not change it (audit 2026-12-01 night, N2).
+    function legendEntriesWithSector() {
+        return customChart.legendEntries.map((entry, seriesIndex) => {
+            let sector = "";
+            let most = 0;
+            for (let categoryIndex = 0; categoryIndex < customChart.categories.length; ++categoryIndex) {
+                const value = customChart.valueAt(seriesIndex, categoryIndex);
+                if (value > most) {
+                    most = value;
+                    sector = String(customChart.categories[categoryIndex]);
+                }
+            }
+            return Object.assign({
+                "sector": sector
+            }, entry);
+        });
     }
 
     function requestSelection() {
@@ -979,6 +1005,18 @@ Item {
                                 onClicked: stateChooser.open()
                             }
                         }
+                        Label {
+                            text: qsTr("Legenda")
+                            color: Theme.text
+                        }
+                        AppComboBox {
+                            id: legendCombo
+
+                            objectName: "analyticsLegendMode"
+                            Layout.fillWidth: true
+                            model: [qsTr("No grafico"), qsTr("Separada por setor"), qsTr("Separada por divisao"), qsTr("Separada geral (A-Z)")]
+                            Accessible.name: qsTr("Legenda no grafico ou separada, em ordem alfabetica")
+                        }
                     }
 
                     ColumnLayout {
@@ -1005,10 +1043,18 @@ Item {
                                 placeholderText: qsTr("Sem valor")
                                 validator: IntValidator {
                                     bottom: 0
-                                    top: 365
+                                    top: root.analyticsViewModel.maxWarningWindowDays
                                 }
                                 inputMethodHints: Qt.ImhDigitsOnly
                                 Accessible.name: qsTr("Janela de alerta em dias da analise customizada")
+                                // Lot F: it changes this analysis only; the saved one is set in the Painel.
+                                ToolTip.visible: hovered
+                                ToolTip.delay: 500
+                                ToolTip.text: qsTr("Vale so para esta analise; a janela salva e definida no Painel")
+                                // Only "Prazo das pendentes" reads it; a new value drops the chart
+                                // drawn with the old one (audit 2026-12-01 night, A5).
+                                enabled: root.requiresWarning
+                                onTextEdited: root.invalidateCustomChart()
                             }
                             ActionButton {
                                 objectName: "analyticsRefreshOptions"
@@ -1407,6 +1453,13 @@ Item {
                 Layout.preferredHeight: customChart.implicitHeight
                 objectName: "customAnalysisChart"
                 title: root.chartTitle
+                // Owner 2026-12-01: twice the 380 of the other charts, readable text, a sharper
+                // export and the names in columns.
+                baseHeight: 760
+                fontSize: Theme.fontSizeTitle
+                exportScale: 3
+                alignedLegend: true
+                showLegend: root.legendModeIndex === 0
                 chartType: root.metricIndex === 8 ? "stackedBar" : "bar"
                 chartModel: root.analyticsViewModel.customSeries
                 hideZeroCategories: root.hideZeroCategories
@@ -1419,9 +1472,33 @@ Item {
                     if (!success)
                         root.analyticsViewModel.reportExportFailure();
                 }
-                onExportCsvRequested: Theme.openExportDialog(chartCsvExportDialog, "analise", "csv")
-                onExportPngRequested: Theme.openExportDialog(chartPngExportDialog, "analise", "png")
-                onExportSvgRequested: Theme.openExportDialog(chartSvgExportDialog, "analise", "svg")
+                onExportCsvRequested: Theme.openExportDialog(chartCsvExportDialog, root.exportBaseName, "csv")
+                onExportPngRequested: Theme.openExportDialog(chartPngExportDialog, root.exportBaseName, "png")
+                onExportSvgRequested: Theme.openExportDialog(chartSvgExportDialog, root.exportBaseName, "svg")
+            }
+
+            Rectangle {
+                objectName: "customAnalysisSeparateLegend"
+                Layout.fillWidth: true
+                Layout.leftMargin: Theme.gap
+                Layout.rightMargin: Theme.gap
+                Layout.bottomMargin: Theme.gap
+                Layout.preferredHeight: separateLegend.implicitHeight + Theme.cardGap * 2
+                visible: root.legendModeIndex > 0 && root.separateLegendEntries.length > 0
+                color: Theme.panel
+                border.color: Theme.border
+                radius: Theme.radiusSoft
+
+                AnalyticsChartLegend {
+                    id: separateLegend
+
+                    objectName: "customAnalysisSeparateLegendEntries"
+                    anchors.fill: parent
+                    anchors.margins: Theme.cardGap
+                    entries: root.separateLegendEntries
+                    fontSize: customChart.fontSize
+                    aligned: true
+                }
             }
 
             Rectangle {

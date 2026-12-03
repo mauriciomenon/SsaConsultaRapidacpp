@@ -57,6 +57,8 @@ namespace ssa::infra::sqlite {
 
         // Drops every sidecar table (database reset).
         static constexpr std::string_view kDropSidecarTablesSql =
+            "DROP TABLE IF EXISTS analytics.activity_analytics_check; "
+            "DROP TABLE IF EXISTS analytics.activity_analytics_rule; "
             "DROP TABLE IF EXISTS analytics.activity_analytics_point; "
             "DROP TABLE IF EXISTS analytics.activity_analytics_snapshot; "
             "DROP TABLE IF EXISTS analytics.activity_analytics_meta";
@@ -80,6 +82,11 @@ namespace ssa::infra::sqlite {
                 const ActivityAnalyticsCaptureContext& context,
                 const std::stop_token& stopToken = {},
                 const std::atomic_bool* busyCancellationObserved = nullptr);
+
+        // P137 (owner 2026-12-01): every capture stores the pending rule it used (the domain closed
+        // codes); a start captures the current week once more while the stored one differs.
+        [[nodiscard]] static bool
+        pendingRuleCurrent(sqlite3* db, const std::atomic_bool* busyCancellationObserved = nullptr);
 
         [[nodiscard]] static std::string
         sourceFingerprint(std::vector<std::string> verifiedSources);

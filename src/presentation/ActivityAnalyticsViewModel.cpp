@@ -18,6 +18,7 @@
 #include <QtConcurrentRun>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <iterator>
 #include <limits>
@@ -244,8 +245,8 @@ namespace ssa::presentation {
                 return std::nullopt;
             }
             const int value = selectionInt(selection, key);
-            if (value < 0 || value > 365) {
-                throw std::invalid_argument("warning window must be between 0 and 365 days");
+            if (!domain::isValidWarningWindowDays(value)) {
+                throw std::invalid_argument(domain::kWarningWindowRangeError);
             }
             return value;
         }
@@ -419,32 +420,8 @@ namespace ssa::presentation {
             return QStringLiteral("SSAs");
         }
 
-        QString breakdownTitleLabel(const domain::Breakdown breakdown) {
-            switch (breakdown) {
-            case domain::Breakdown::Division:
-                return QStringLiteral("Divisao");
-            case domain::Breakdown::DivisionSector:
-                return QStringLiteral("Divisao e setor");
-            case domain::Breakdown::DivisionPerson:
-                return QStringLiteral("Divisao e pessoa");
-            case domain::Breakdown::DivisionSectorPerson:
-                return QStringLiteral("Setor e pessoa");
-            }
-            return QStringLiteral("Categoria");
-        }
-
-        QString personRoleTitleLabel(const domain::PersonRole role) {
-            switch (role) {
-            case domain::PersonRole::Requester:
-                return QStringLiteral("Solicitante");
-            case domain::PersonRole::Planner:
-                return QStringLiteral("Planejamento/programacao");
-            case domain::PersonRole::Executor:
-                return QStringLiteral("Execucao");
-            }
-            return QStringLiteral("Pessoa");
-        }
-
+        // Owner 2026-12-01: "SSAs executadas de 202645 a 202648"; the breakdown and the person
+        // role stay in the options next to the chart.
         QString customChartTitleFromSelection(const QVariantMap& selection) {
             const auto request = analyticsRequest(selection);
             const auto firstWeek =
@@ -452,12 +429,10 @@ namespace ssa::presentation {
             const auto lastWeek =
                 formatIsoWeekLabel(request.period.last.year, request.period.last.week);
             const auto periodText = firstWeek == lastWeek
-                                        ? firstWeek
+                                        ? QStringLiteral("em %1").arg(firstWeek)
                                         : QStringLiteral("de %1 a %2").arg(firstWeek, lastWeek);
-            const auto title = QStringLiteral("%1 %2 em %3 (%4)")
-                                   .arg(metricTitleLabel(request.metric), periodText,
-                                        breakdownTitleLabel(request.breakdown),
-                                        personRoleTitleLabel(request.personRole));
+            const auto title =
+                QStringLiteral("%1 %2").arg(metricTitleLabel(request.metric), periodText);
             return request.states.empty()
                        ? title
                        : title + QStringLiteral(" - situacao atual: ") +
@@ -515,6 +490,18 @@ namespace ssa::presentation {
                 reorderValues(series.values);
                 reorderValues(series.trendValues);
             }
+        }
+
+        // Division of a sector by its three-letter prefix, else the prefix itself (the rule of
+        // query::analyticsDivisionSql).
+        QString divisionOfSector(const QString& sector) {
+            const auto prefix = sector.left(3).toUpper().toStdString();
+            const auto found = std::ranges::find(domain::kDivisionPrefixes, prefix,
+                                                 &domain::DivisionPrefix::prefix);
+            return found == domain::kDivisionPrefixes.end()
+                       ? QString::fromStdString(prefix)
+                       : QString::fromUtf8(found->division.data(),
+                                           static_cast<qsizetype>(found->division.size()));
         }
 
         int selectionCategorySort(const QVariantMap& selection) {
@@ -694,8 +681,8 @@ namespace ssa::presentation {
     }
 
     bool ActivityAnalyticsViewModel::saveWarningWindowDays(const int days) {
-        if (days < 0 || days > 365) {
-            const std::invalid_argument error("warning window must be between 0 and 365 days");
+        if (!domain::isValidWarningWindowDays(days)) {
+            const std::invalid_argument error(domain::kWarningWindowRangeError);
             rejectSelection(error);
             return false;
         }
@@ -885,6 +872,65 @@ namespace ssa::presentation {
         }
     }
 
+    // The legend shown apart from the chart (owner 2026-12-01), always A-Z: order 0 by sector, 1
+    // by division, 2 by name alone. A series is "group / name" over time and a plain person over
+    // the whole period, where QML passes the sector the person has SSAs in.
+    QVariantList ActivityAnalyticsViewModel::sortedLegendEntries(const QVariantList& entries,
+                                                                 const int order,
+                                                                 const int breakdown) const {
+        if (order < 0 || order > 2) {
+            qWarning() << "ActivityAnalyticsViewModel::sortedLegendEntries: invalid order" << order;
+            return entries;
+        }
+        const auto kind = static_cast<domain::Breakdown>(breakdown);
+        struct Keyed final {
+            QStringList keys;
+            QVariant entry;
+        };
+        std::vector<Keyed> keyed;
+        keyed.reserve(static_cast<std::size_t>(entries.size()));
+        for (const auto& entry : entries) {
+            const auto map = entry.toMap();
+            const auto name = map.value(QStringLiteral("name")).toString();
+            const auto separator = name.lastIndexOf(QStringLiteral(" / "));
+            const auto head = separator < 0 ? name : name.left(separator);
+            const auto person = separator < 0 ? name : name.mid(separator + 3);
+            QString sector;
+            if (kind == domain::Breakdown::DivisionSector) {
+                sector = name;
+            } else if (kind == domain::Breakdown::DivisionSectorPerson) {
+                sector = separator < 0 ? map.value(QStringLiteral("sector")).toString() : head;
+            }
+            const bool divisionHead =
+                kind == domain::Breakdown::Division || kind == domain::Breakdown::DivisionPerson;
+            const auto division = divisionHead ? head : divisionOfSector(sector);
+            const std::array<QStringList, 3> keysByOrder{QStringList{sector, person, name},
+                                                         QStringList{division, sector, person},
+                                                         QStringList{person, name}};
+            keyed.push_back({keysByOrder.at(static_cast<std::size_t>(order)), entry});
+        }
+        std::ranges::stable_sort(keyed, [](const Keyed& left, const Keyed& right) {
+            for (qsizetype index = 0; index < left.keys.size(); ++index) {
+                // A person without SSAs has no sector or division: last, not first.
+                if (left.keys.at(index).isEmpty() != right.keys.at(index).isEmpty()) {
+                    return right.keys.at(index).isEmpty();
+                }
+                if (const int compared = QString::compare(left.keys.at(index), right.keys.at(index),
+                                                          Qt::CaseInsensitive);
+                    compared != 0) {
+                    return compared < 0;
+                }
+            }
+            return false;
+        });
+        QVariantList sorted;
+        sorted.reserve(entries.size());
+        for (auto& item : keyed) {
+            sorted.push_back(std::move(item.entry));
+        }
+        return sorted;
+    }
+
     bool ActivityAnalyticsViewModel::writeExportFile(const QString& path,
                                                      const QString& content) const {
         return writeTextFileAtomically(path, content);
@@ -897,7 +943,10 @@ namespace ssa::presentation {
     bool ActivityAnalyticsViewModel::requestDashboard(const QVariantMap& selection) {
         try {
             const auto reportPeriod = selectionPeriod(selection, QStringLiteral("report"));
-            loadDashboard(reportPeriod, reportPeriod, warningWindow(selection));
+            // P89 (a), owner 2026-12-01: the "Historico" charts cover the 12 ISO reference months
+            // up to the end of the report period; they reused the report period before.
+            loadDashboard(reportPeriod, domain::referenceMonthHistoryPeriod(reportPeriod.last, 12),
+                          warningWindow(selection));
             return true;
         } catch (const std::exception& error) {
             qWarning() << "ActivityAnalyticsViewModel::requestDashboard" << selection

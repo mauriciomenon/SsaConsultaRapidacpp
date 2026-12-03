@@ -34,6 +34,36 @@
 - A FileDialog for selecting another SQLite database and a SAM refresh settings
   dialog backed by view-model commands.
 
+### Table gestures, checkable menu entries and Preferences window (owner 2026-12-02, 0.9.107)
+
+Added on 2026-12-03; the lines above stay as they were written.
+
+- SSA number cell of the table: a left click copies the number and opens nothing (until 0.9.106
+  it opened the SSA in the system browser). A double click on the number opens the SSA in a SAM
+  tab inside the program; a double click on any other cell still opens the details window.
+  Correction 2026-12-03 (review of pull request 13): the "derivada de" link and the derived
+  count act on the single click and ignore the double click, so "any other cell" leaves those
+  two out; and only the left button counts as a double click (a second right press belongs to
+  the cell menu).
+- Right click on any cell of a row: "Abrir SSA no programa" (SAM tab) and "Abrir SSA no
+  navegador externo" (system browser). In builds without the SAM tabs (no Qt WebEngine: macOS,
+  MinGW) the menu keeps the single entry "Abrir SAM", the double click opens the system browser
+  and nothing else changes.
+- Opening inside the program is the default wherever the table opens an SSA, the "derivada de"
+  link included. The SAM menu and the toolbar are unchanged.
+- Checkable menu entries ("Mostrar detalhes" in Exibir, "Atualizacao automatica" in SAM) start
+  their label where the plain entries start and draw the check box at the right edge of the row,
+  in the colors of the menu.
+- Preferences window: six tabs, each as wide as its own title; the window is centered once and
+  then stays where the user puts it (resizing does not move it); it does not ask for a minimize
+  button, because it is modal (Windows draws the button disabled beside maximize); the label and control columns start at the left of each card; every tab
+  sits in a card with `Theme.cardPadding`; Tema and Densidade are as wide as their longest choice
+  and Densidade lists "Compacta", "Normal" and "Confortavel" (stored values unchanged); the
+  column width box shows the four digits of the widest width.
+- Views inside hidden containers hold no rows (P144): the "Erros e avisos" list of the import
+  window while the log covers it, the relations diagram while collapsed and the saved filter
+  menus while closed. The table is told that its headers changed only when they did.
+
 ## Cancellation And Shutdown
 
 - Cancelable view models expose `running`, `canceling`, `canCancel`, and an
@@ -240,6 +270,29 @@ slice and no longer apply.
     `.com`, `.sh`, `.AppImage`, `.deb`, `.dmg`, `.pkg` and others, any case), which offers only
     its folder; `OpenPath` refuses the same files. The downloads folder is an allowed root of
     `OpenPath`.
+    2026-11-30 (owner, after the external audit): "Abrir" is on only for the types that open
+    (the list in `docs/contracts/external-commands.md`, `OpenPath`), asked through the SAM site
+    port (`ISamSitePort::canOpenFile`, the same `platform` rule as `OpenPath`, execute permission
+    included); other files show "(tipo que o programa nao abre: so a pasta)". A long name is cut
+    in the middle and the state and buttons stay in the popup; the list keeps the last 100
+    entries and never drops one still downloading. A second PDF request while one is being
+    written shows "Ja ha um PDF sendo gerado nesta aba: aguarde ele terminar". Closing the
+    program while a SAM download or PDF is still writing waits for it (the file is not cut)
+    and the status shows "Fechando quando o download ou o PDF do SAM terminar".
+- 2026-12-01 (owner, P132 h): the PDF name rule (characters a Windows file name cannot hold
+  become `_`, at most 80 characters, no trailing dot or space, "SAM" when empty) is asked
+  through the SAM site port (`ISamSitePort::fileNameStem`, `platform/SamSite`); the view model
+  only joins folder, name and time. Same names as before.
+- 2026-12-01 (owner, P132 c): a site password request (HTTP 401) is refused without the WebEngine
+  dialog and named in the bar: "Pedido de senha do site recusado: <address> - use Abrir no
+  navegador". The SAM logs in by its own form and the app stores no password. A proxy password
+  request keeps the WebEngine dialog.
+- 2026-12-01 (owner, lot E, option A): with a SAM page in front the SAM no longer takes the whole
+  window. The search bar, the table and the details stay on the left; the SAM tabs and page take a
+  column on the right in the whole height below the search, with a draggable divider; the filter
+  panel steps aside meanwhile and the details take the bottom width. "Consulta" puts back the usual
+  layout, with the SAM tabs on top to return. (Supersedes "With a SAM tab in front the search,
+  pager and table are hidden" above.)
 
 ## Importacao de derivadas
 

@@ -29,6 +29,14 @@ Rectangle {
     property bool showExportActions: false
     property bool tableVisible: false
     property bool compact: false
+    // Card height without table or extra legend rows, text size of the plot, legend and buttons,
+    // pixels per point of a PNG/SVG export, and whether the legend sits in the card or apart.
+    property real baseHeight: 380
+    property int fontSize: Theme.fontSizeCaption
+    property real exportScale: 2
+    property bool showLegend: true
+    // Legend entries in columns of one width instead of each at its own text width.
+    property bool alignedLegend: false
     property int axisTickCount: 5
     property var fileWriter: null
     property var itemGrabber: null
@@ -38,6 +46,7 @@ Rectangle {
     property var pendingExport: null
     readonly property var chartCanvas: chartSnapshot.canvas
     readonly property var chartLegend: chartSnapshot.legend
+    readonly property AnalyticsChartSnapshot exportItem: exportSnapshot.item as AnalyticsChartSnapshot
 
     signal exportFinished(bool success)
     signal exportCsvRequested
@@ -52,7 +61,7 @@ Rectangle {
     readonly property var tableHeaders: chartCanvas.modelRevision >= 0 ? chartCanvas.legendEntries().map(entry => entry.name) : []
     readonly property var legendEntries: chartCanvas.modelRevision >= 0 ? chartCanvas.legendEntries() : []
     // A legend that wraps makes the card taller instead of running over its bottom edge.
-    readonly property real legendOverflowHeight: compact ? 0 : chartLegend.overflowHeight
+    readonly property real legendOverflowHeight: compact || !showLegend ? 0 : chartLegend.overflowHeight
 
     property string tooltipText: ""
     property real tooltipX: 0
@@ -91,11 +100,12 @@ Rectangle {
     }
 
     function badgeWidthFor(valueText) {
-        return chartCanvas.badgeBoxWidth(valueText, Theme.fontSizeCaption + 1, Font.DemiBold, 4);
+        return chartCanvas.badgeBoxWidth(valueText, root.fontSize + 1, Font.DemiBold, 4);
     }
 
     // Runs action(copy) once the copy has drawn its plot. The copy is the card with the chosen
-    // palette and twice the pixels, out of sight, built for one export: the screen never changes.
+    // palette and exportScale times the pixels, out of sight, built for one export: the screen
+    // never changes.
     // The action ends the export (exportFinished) and drops the copy.
     function exportWith(action) {
         root.pendingExport = action;
@@ -105,6 +115,19 @@ Rectangle {
     function finishExport(succeeded) {
         exportSnapshot.active = false;
         root.exportFinished(succeeded);
+    }
+
+    function tryFinishPendingExport() {
+        const item = root.exportItem;
+        if (item === null || root.pendingExport === null)
+            return;
+        const legendReady = !item.legend.visible || root.showLegend || Math.abs(item.legend.height - item.legend.implicitHeight) < 0.5;
+        const canvasReady = item.canvas.paintedWidth > 0 && item.canvas.paintedHeight > 0 && Math.abs(item.canvas.paintedWidth - item.canvas.width) < 0.5 && Math.abs(item.canvas.paintedHeight - item.canvas.height) < 0.5;
+        if (!legendReady || !canvasReady)
+            return;
+        const action = root.pendingExport;
+        root.pendingExport = null;
+        action(item);
     }
 
     function localExportPath(fileUrl) {
@@ -212,13 +235,13 @@ Rectangle {
     function saveSnapshotPng(target, localPath) {
         // The result belongs to the copy: save before dropping it. saveToFile is false without an
         // image (QML has no isNull on the grabbed image).
-        const grabbed = target.grabToImage(result => root.finishExport(result.saveToFile(localPath)), Qt.size(target.width * 2, target.height * 2));
+        const grabbed = target.grabToImage(result => root.finishExport(result.saveToFile(localPath)), Qt.size(target.width * root.exportScale, target.height * root.exportScale));
         if (!grabbed)
             root.finishExport(false);
     }
 
     implicitWidth: 520
-    implicitHeight: compact ? 140 : (tableVisible ? 560 : 380) + legendOverflowHeight
+    implicitHeight: compact ? 140 : (tableVisible ? baseHeight + 180 : baseHeight) + legendOverflowHeight
     color: Theme.panel
     border.color: Theme.border
     radius: Theme.radiusSoft
@@ -257,7 +280,7 @@ Rectangle {
                 text: qsTr("Exportar CSV")
                 flat: true
                 font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontSizeCaption
+                font.pixelSize: root.fontSize
                 Accessible.name: text
                 onClicked: root.exportCsvRequested()
 
@@ -287,7 +310,7 @@ Rectangle {
                 text: qsTr("Exportar PNG")
                 flat: true
                 font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontSizeCaption
+                font.pixelSize: root.fontSize
                 Accessible.name: text
                 onClicked: exportMenu.openFor(exportPngButton, false)
 
@@ -316,7 +339,7 @@ Rectangle {
                 text: qsTr("Exportar SVG")
                 flat: true
                 font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontSizeCaption
+                font.pixelSize: root.fontSize
                 Accessible.name: text
                 Accessible.description: ToolTip.text
                 ToolTip.visible: hovered
@@ -347,7 +370,7 @@ Rectangle {
                 text: root.tableVisible ? qsTr("Ocultar tabela") : qsTr("Mostrar tabela")
                 flat: true
                 font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontSizeCaption
+                font.pixelSize: root.fontSize
                 Accessible.name: text
                 onClicked: root.tableVisible = !root.tableVisible
 
@@ -376,6 +399,7 @@ Rectangle {
             headers: root.tableHeaders
             rows: root.tableRows
             categoryHeader: root.xAxisTitle.length > 0 ? root.xAxisTitle : qsTr("Categoria")
+            fontSize: root.fontSize
         }
     }
 
@@ -385,25 +409,31 @@ Rectangle {
         // Out of sight: a grab renders the item even where the window does not show it.
         x: -100000
         width: chartSnapshot.width
-        height: chartSnapshot.height
+        // Separate legend sits outside the screen card, so the export copy grows for the full legend.
+        height: chartSnapshot.height + (root.showLegend || root.exportItem === null ? 0 : root.exportItem.legend.implicitHeight + Theme.gap)
         active: false
         sourceComponent: AnalyticsChartSnapshot {
             objectName: "analyticsChartExportSnapshot"
             chart: root
             colors: root.exportColors
-            renderScale: 2
+            renderScale: root.exportScale
         }
     }
 
     Connections {
-        target: exportSnapshot.item
+        target: root.exportItem
 
         // Outside the canvas paint: the C++ grabber waits for a frame in its own event loop.
         function onReady() {
-            const action = root.pendingExport;
-            root.pendingExport = null;
-            if (action)
-                Qt.callLater(() => action(exportSnapshot.item));
+            Qt.callLater(root.tryFinishPendingExport);
+        }
+    }
+
+    Connections {
+        target: root.exportItem !== null ? root.exportItem.legend : null
+
+        function onHeightChanged() {
+            Qt.callLater(root.tryFinishPendingExport);
         }
     }
 

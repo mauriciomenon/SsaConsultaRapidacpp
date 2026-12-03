@@ -10,6 +10,8 @@ import SsaConsultaRapida
 Item {
     id: root
     required property var viewModel
+    // Zero where the list sits in a card that already has a margin.
+    property int contentMargin: Theme.cardGap
     property int dragSourceRow: -1
 
     // The column selector and Preferences share one model filter; each editor calls this when
@@ -26,7 +28,7 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: Theme.cardGap
+        anchors.margins: root.contentMargin
         spacing: Theme.gap
 
         AppTextField {
@@ -148,6 +150,7 @@ Item {
                         }
                         AppSpinBox {
                             id: widthSpin
+                            objectName: "columnWidthSpin"
                             from: root.viewModel.minColumnWidth
                             to: root.viewModel.maxColumnWidth
                             stepSize: 5

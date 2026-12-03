@@ -20,6 +20,9 @@ Item {
     // PNG export: another palette, and twice the pixels in the same logical size.
     property var colors: Theme.palette
     property real renderScale: 1
+    // Axis, category and badge text; the margins grow with it.
+    property int fontSize: Theme.fontSizeCaption
+    readonly property real fontScale: fontSize / Theme.fontSizeCaption
 
     readonly property int categoryCount: listCount(categories)
     readonly property int seriesCount: listCount(series)
@@ -28,17 +31,19 @@ Item {
     readonly property real axisMaximum: modelRevision >= 0 ? calculateAxisMaximum() : 0
     readonly property real plotWidth: Math.max(0, width - leftMargin - rightMargin)
     readonly property real plotHeight: Math.max(0, height - topMargin - bottomMargin)
-    readonly property real leftMargin: yAxisTitle.length > 0 ? 62 : 50
+    readonly property real leftMargin: (yAxisTitle.length > 0 ? 62 : 50) * fontScale
     readonly property real rightMargin: 16
-    readonly property real topMargin: 18
+    readonly property real topMargin: 18 * fontScale
     // A tag that does not fit a short bar goes below it (resolveBarSegmentLabelLayout); the
     // category names start one tag row lower so the two never overlap (owner captures, 2026-11-24).
     readonly property real tagRowHeight: showSeriesTags && seriesCount >= 2 ? barLabelMetrics().tagBoxHeight + 4 : 0
-    readonly property real bottomMargin: (xAxisTitle.length > 0 ? 58 : 46) + tagRowHeight
+    readonly property real bottomMargin: (xAxisTitle.length > 0 ? 58 : 46) * fontScale + tagRowHeight
     readonly property real categoryLabelTop: topMargin + plotHeight + 8 + tagRowHeight
     // A lone series keeps the theme accent; several need colors that tell them apart.
     readonly property var defaultColors: seriesCount === 1 ? [colors.accent] : Theme.chartSeriesColors
     property var hitRegions: []
+    property real paintedWidth: 0
+    property real paintedHeight: 0
 
     signal hovered(int categoryIndex, int seriesIndex, real pointerX, real pointerY)
     // The plot is in the canvas image: an export grabs only after this.
@@ -56,8 +61,8 @@ Item {
 
     function barLabelFit(barWidth, valueText, tagText) {
         return {
-            "value": badgeBoxWidth(valueText, Theme.fontSizeCaption + 1, Font.DemiBold, 4) <= barWidth,
-            "tag": tagText.length > 0 && badgeBoxWidth(tagText, Theme.fontSizeCaption - 1, Font.Normal, 3) <= barWidth
+            "value": badgeBoxWidth(valueText, root.fontSize + 1, Font.DemiBold, 4) <= barWidth,
+            "tag": tagText.length > 0 && badgeBoxWidth(tagText, root.fontSize - 1, Font.Normal, 3) <= barWidth
         };
     }
 
@@ -93,7 +98,7 @@ Item {
     }
 
     function categoryLabelStride(maxLabelWidth) {
-        const targetWidth = Math.min(260, Math.max(70, maxLabelWidth + 12));
+        const targetWidth = Math.min(260 * root.fontScale, Math.max(70 * root.fontScale, maxLabelWidth + 12));
         const visibleLabels = Math.max(1, Math.floor(root.plotWidth / targetWidth));
         return Math.max(1, Math.ceil(root.categoryCount / visibleLabels));
     }
@@ -272,14 +277,14 @@ Item {
     }
 
     function drawTagBadge(context, centerX, baselineY, text, seriesIndex, insideSegment) {
-        context.font = canvasFont("", Theme.fontSizeCaption - 1);
+        context.font = canvasFont("", root.fontSize - 1);
         context.textAlign = "center";
         context.textBaseline = insideSegment ? "bottom" : "top";
         const metrics = context.measureText(text);
         const padX = 3;
         const padY = 1;
         const boxWidth = metrics.width + padX * 2;
-        const boxHeight = Theme.fontSizeCaption + 1 + padY * 2;
+        const boxHeight = root.fontSize + 1 + padY * 2;
         const boxX = centerX - boxWidth / 2;
         const boxY = insideSegment ? baselineY - boxHeight : baselineY;
         context.save();
@@ -300,14 +305,14 @@ Item {
     }
 
     function drawValueBadge(context, centerX, topY, text) {
-        context.font = canvasFont("600", Theme.fontSizeCaption + 1);
+        context.font = canvasFont("600", root.fontSize + 1);
         context.textAlign = "center";
         context.textBaseline = "top";
         const metrics = context.measureText(text);
         const padX = 4;
         const padY = 2;
         const boxWidth = metrics.width + padX * 2;
-        const boxHeight = Theme.fontSizeCaption + 1 + padY * 2;
+        const boxHeight = root.fontSize + 1 + padY * 2;
         const boxX = centerX - boxWidth / 2;
         const boxY = Math.max(root.topMargin, topY);
         context.save();
@@ -321,8 +326,8 @@ Item {
     }
 
     function barLabelMetrics() {
-        const tagFontSize = Theme.fontSizeCaption - 1;
-        const valueFontSize = Theme.fontSizeCaption + 1;
+        const tagFontSize = root.fontSize - 1;
+        const valueFontSize = root.fontSize + 1;
         return {
             "valueBoxHeight": valueFontSize + 6,
             "tagBoxHeight": tagFontSize + 4,
@@ -461,7 +466,7 @@ Item {
         context.strokeStyle = root.colors.border;
         context.fillStyle = root.colors.mutedText;
         context.lineWidth = 1;
-        context.font = canvasFont("", Theme.fontSizeCaption);
+        context.font = canvasFont("", root.fontSize);
         context.textBaseline = "middle";
         const ticks = Math.max(2, root.tickCount);
         for (let tick = 0; tick <= ticks; ++tick) {
@@ -484,7 +489,8 @@ Item {
                 maxLabelWidth = Math.max(maxLabelWidth, context.measureText(lines[lineIndex]).width);
         }
         const labelStride = categoryLabelStride(maxLabelWidth);
-        const labelWidth = Math.min(260, Math.max(30, root.plotWidth / Math.max(1, root.categoryCount) * labelStride - 12));
+        // The caps grow with the text, as the margins do (audit 2026-12-01 night, N4).
+        const labelWidth = Math.min(260 * root.fontScale, Math.max(30, root.plotWidth / Math.max(1, root.categoryCount) * labelStride - 12));
         context.textAlign = "center";
         context.textBaseline = "top";
         const labelIndices = categoryLabelIndices(labelStride);
@@ -493,7 +499,7 @@ Item {
             const label = displayCategory(categoryIndex, qsTr("Nao atribuido"));
             const lines = categoryLabelLines(label);
             for (let lineIndex = 0; lineIndex < lines.length; ++lineIndex)
-                context.fillText(elidedCategoryLabel(context, lines[lineIndex], labelWidth), xCenter(categoryIndex), root.categoryLabelTop + lineIndex * (Theme.fontSizeCaption + 2));
+                context.fillText(elidedCategoryLabel(context, lines[lineIndex], labelWidth), xCenter(categoryIndex), root.categoryLabelTop + lineIndex * (root.fontSize + 2));
         }
 
         if (root.xAxisTitle.length > 0) {
@@ -663,6 +669,8 @@ Item {
         context.reset();
         context.scale(root.renderScale, root.renderScale);
         context.clearRect(0, 0, root.width, root.height);
+        root.paintedWidth = root.width;
+        root.paintedHeight = root.height;
         const minimum = root.axisMinimum;
         const maximum = root.axisMaximum > minimum ? root.axisMaximum : minimum + 1;
         drawAxes(context, minimum, maximum);
@@ -695,6 +703,7 @@ Item {
     onWidthChanged: chartCanvas.requestPaint()
     onHeightChanged: chartCanvas.requestPaint()
     onColorsChanged: chartCanvas.requestPaint()
+    onFontSizeChanged: chartCanvas.requestPaint()
 
     Connections {
         target: Theme

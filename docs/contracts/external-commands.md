@@ -28,6 +28,18 @@ the UI and CLI must be able to show it.
   `Rejected`. The allowed roots are the project root, the installation guide folder and the
   downloads folder (where the SAM tabs save); the SAM downloads list opens files and folders
   through it (`CommandViewModel.openPath`).
+  2026-11-30 (owner decision a, after the external audit): replaced by a list of the types that
+  open, in `platform` (`isOpenableFile` in `platform/OpenPathPolicy.h`; `domain/RunnableFile.h`
+  was removed): pdf, xls, xlsx, docx, pptx, csv, txt, png, jpg, jpeg, gif, bmp, tif, tiff, htm,
+  html, mhtml, xml, json and zip, any case, trailing dots and spaces ignored, a name with `:`
+  refused on Windows; on Linux and macOS a file with an execute permission is refused whatever
+  its name. A folder always opens. Anything else: `Rejected`, "path is not a document type the
+  program opens".
+  Correction 2026-12-03 (review of pull request 13): "A folder always opens" has one exception.
+  On macOS an application bundle folder (`x.app` and the like) is `Rejected`, "a macOS
+  application bundle is never opened" (audit 2026-12-01, E1). Also since 2026-12-03 the path
+  opened is the resolved path the policy checked (`OpenPathPolicy::validate` hands it back); the
+  request is not resolved a second time.
 - `OpenInputFolder`: open the configured input files folder.
 - `OpenProcessedFolder`: open the configured processed-files folder.
 - `OpenRedundantFolder`: open the configured redundant-files folder.

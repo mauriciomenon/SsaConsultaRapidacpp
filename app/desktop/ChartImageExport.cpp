@@ -17,11 +17,14 @@ namespace ssa::app::desktop {
 
     namespace {
 
-        // Exports carry twice the screen pixels (owner, 2026-11-23: exports were low resolution).
+        // Exports carry twice the screen pixels (owner, 2026-11-23: exports were low resolution),
+        // or the renderScale of the chart export copy (3 in the custom analysis, owner 2026-12-01).
         constexpr qreal kExportScale = 2.0;
 
         [[nodiscard]] QSize exportSize(const QQuickItem& item) {
-            return QSizeF{item.width() * kExportScale, item.height() * kExportScale}.toSize();
+            const qreal asked = item.property("renderScale").toReal();
+            const qreal scale = asked > 0 ? asked : kExportScale;
+            return QSizeF{item.width() * scale, item.height() * scale}.toSize();
         }
 
         [[nodiscard]] QImage waitForGrabImage(const QSharedPointer<QQuickItemGrabResult>& result) {
@@ -75,11 +78,16 @@ namespace ssa::app::desktop {
     }
 
     bool ChartImageExport::grabItemToFile(QObject* itemObject, const QString& path) const {
-        auto* item = qobject_cast<QQuickItem*>(itemObject);
-        if (item == nullptr || path.trimmed().isEmpty()) {
+        // Guarded like the SVG export: the grab's event loop can destroy the item (window closed).
+        const QPointer<QQuickItem> item = qobject_cast<QQuickItem*>(itemObject);
+        if (item.isNull() || path.trimmed().isEmpty()) {
             return false;
         }
         const QImage image = waitForGrabImage(item->grabToImage(exportSize(*item)));
+        if (item.isNull()) {
+            qWarning() << "PNG export failed: the chart closed before its image was ready:" << path;
+            return false;
+        }
         if (image.isNull()) {
             return false;
         }
@@ -91,7 +99,7 @@ namespace ssa::app::desktop {
         if (item.isNull() || path.trimmed().isEmpty()) {
             return false;
         }
-        // Shown at the item size, with twice the pixels inside: sharp when zoomed. Read before
+        // Shown at the item size, with more pixels inside: sharp when zoomed. Read before
         // the grab: its event loop can destroy the item (window closed meanwhile).
         const auto width = qRound(item->width());
         const auto height = qRound(item->height());

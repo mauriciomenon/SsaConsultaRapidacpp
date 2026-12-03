@@ -22,6 +22,8 @@ namespace ssa::infra::preferences::json_persistence {
 
     inline constexpr qint64 kMaxJsonFileBytes = 1024LL * 1024LL;
     inline constexpr qint64 kJsonIoBlockBytes = 64LL * 1024LL;
+    // Wait for the <file>.lock another window (another process) holds while it writes.
+    inline constexpr int kFileLockTimeoutMs = 3000;
 
     inline void throwIfCanceled(const std::stop_token& stopToken) {
         if (stopToken.stop_requested()) {

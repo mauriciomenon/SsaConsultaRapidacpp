@@ -1,5 +1,388 @@
 # Status Da Rodada
 
+## Revisao do PR 13 (`dev` -> `master`) - 2026-12-03 tarde (branch `dev`, commits locais, sem push)
+
+- PR 13 aberto em 2026-12-03 12h36 com a `dev` em `f3bc0c3`
+  (https://github.com/mauriciomenon/SsaConsultaRapidacpp/pull/13). Revisores automaticos: 75
+  comentarios em linha, 9 comentarios gerais e 9 revisoes, todos ate 12h47; nenhum depois
+  (conferido as 14h31).
+- Triagem dos 75, cada um conferido no arquivo:linha
+  (`.clawness/work/sessao-2026-12-03/pr13/triagem.json`, fora do Git): 26 corrigidos neste lote,
+  25 sem mudanca (o motivo vai na resposta de cada um), 24 no P146 do `RECOVERY_BACKLOG.md`
+  (itens (c) a (q)).
+- Corrigido no codigo:
+  - `app/desktop/qml/components/SsaTable.qml`: duplo clique com o botao direito no numero da SSA
+    nao abre a SSA. Teste novo `test_right_double_click_on_the_number_opens_nothing`
+    (`app/desktop/qml/analytics/tst_SsaTableGestures.qml`): sem a guarda falha (1 em vez de 0),
+    com ela 6 de 6.
+  - `src/platform/OpenPathPolicy.*` e `LocalOpenCommandHandler.cpp`: "Abrir" e "Abrir pasta" abrem
+    o caminho que a politica conferiu (a segunda resolucao saiu; `canonicalizePath` ficou privada).
+    Teste novo "open path policy returns the resolved path it checked, and only on success": com a
+    atribuicao trocada falha na linha 357 (1 de 10), restaurado 10 de 10.
+  - `app/desktop/qml/components/AdvancedMacroFilterCard.qml`: rotulo "Periodo:" com
+    `Theme.fontSizeBody`.
+  - `scripts/lib/package_common.ps1` (lancador do portatil, P146 (a) e (b)): a pasta da propria
+    versao sem o programa e apagada antes da extracao; a copia e conferida arquivo por arquivo.
+    Dois testes Pester novos em `tests/scripts/PackageWindows.Tests.ps1`; bloco "Windows portable
+    wrapper" com Windows PowerShell 5.1 e Pester 5.7.1: lancador anterior 4 passam e 2 falham,
+    corrigido 6 de 6. Sem a guarda de copia em uso o teste antigo "keeps a copy with an extra file
+    and never deletes a copy that is running" agora falha (antes a contagem nunca chegava nela).
+    Tempo de partida com a copia ja publicada, arvore de 1688 arquivos como o pacote 0.9.107,
+    medido intercalado e com a maquina carregada por outra compilacao: contagem 539 e 790 ms,
+    por arquivo 460 e 634 ms (mediana de 12 partidas cada). A conferencia nova nao atrasa a partida.
+- Testes antigos alterados (contrato mantido, motivo no comentario do revisor):
+  `app/desktop/qml/analytics/tst_SsaTableGestures.qml`,
+  `test_cell_menu_offers_the_browser_only_beside_the_sam_tabs`: passa a clicar com o botao direito
+  na celula e a conferir que as entradas so habilitam depois do clique (comentario 4787241778);
+  `tests/unit/StartupOptionsTests.cpp:374`: usa o `CurrentDirectoryGuard` que o arquivo ja tem, no
+  lugar de trocar e restaurar a pasta atual a mao (comentario 4787242192).
+- Documentos: notas datadas em `docs/contracts/` (gui-behavior, external-commands,
+  preferences-schema, sam-ssa-analytics), `docs/development/build-run-test.md`,
+  `docs/release-notes-v0.9.106.md`, `resources/help/01-visao-geral.txt`, `CHANGELOG.md` e neste
+  arquivo (secoes abaixo).
+- Validado localmente (Windows, Debug): suite completa 522 de 522, 0 falhas, 454.98 s, rodada
+  antes da mudanca no lancador (que nao entra no build do CMake; os testes dele sao os Pester
+  acima). O binario do app na pasta de build e anterior ao A/B do teste da politica: o proximo
+  build completo religa os executaveis que usam `ssa_platform`, com o mesmo codigo.
+- CI do PR (run 47140690733, `f3bc0c3`, antes deste lote): `linux` e `linux-sam-tabs` passaram;
+  `macos` e `macos-sam-tabs` foram cancelados pelo GitHub aos 15 min sem nenhum passo (sem
+  maquina), o que nao e resultado de teste; `windows` FALHOU em 1 de 520:
+  "infra.P132 SAM saved files history keeps every line when two writers append at once"
+  (`tests/integration/JsonPreferencesStoreTests.cpp:133` e `:135`: 1 gravacao falhou, 600 linhas
+  em vez de 601), em 6.98 s. O mesmo teste leva 2.80 s na suite local. Leitura (inferida dos
+  tempos, nao reproduzida): cada gravacao espera a trava `<arquivo>.lock` por ate 3 s
+  (`src/infra/preferences/JsonPersistenceSupport.h:26`) e o `QLockFile` so tenta de novo a 100 ms,
+  200 ms, 400 ms... (`qlockfile.cpp:395-431` do Qt 6.12.1), umas seis vezes em 3 s; um escritor em
+  laco fechado segura a trava quase o tempo todo, entao o outro so entra quando o primeiro acaba
+  as 300 gravacoes. Em maquina rapida isso cabe em 3 s; no CI nao coube. Teste antigo e contrato:
+  nada foi mexido nele nem na espera; a decisao fica com o dono (pergunta no relatorio).
+  `DeepSource` marcou erro do proprio servico (nao investigado).
+- Nada foi publicado: sem push, sem merge, sem tag. O push unico e o merge esperam a ordem do dono.
+- Atualizacao 2026-12-03 15h30 (dono: abas de terminal abrindo e fechando sozinhas; "se precisar,
+  faca" para o teste antigo; "push e espere um ciclo mais"):
+  - Causa medida com um vigia de janelas (so leitura; registra toda janela que fica visivel e todo
+    console novo): o bloco Pester "Windows portable wrapper" entregava 11 consoles ao Windows
+    Terminal por rodada (`OpenConsole.exe`, 40 a 82 ms cada). O lancador e um processo de janela e
+    o programa falso do teste era uma copia do `cmd.exe`; console novo vai para o terminal padrao,
+    que nesta maquina abre como aba na janela ja aberta. Comandos comuns (git, gh, cmd, ctest,
+    PowerShell 5.1 filho) nao criam console; `Start-Process -WindowStyle Hidden` cria um oculto.
+  - Testes antigos alterados (contrato mantido: o codigo de saida 7 continua passando pelo
+    lancador): `tests/scripts/PackageWindows.Tests.ps1`, bloco "Windows portable wrapper". O
+    `BeforeAll` compila um programa falso de janela (`:764-779`, `Add-Type -OutputType
+    WindowsApplication`, como as ferramentas falsas que o arquivo ja compila); as seis linhas
+    `Copy-Item` do programa (`:792`, `:843`, `:880`, `:920`, `:963`, `:989`) copiam ele no lugar
+    do `cmd.exe`; a copia em uso do teste "keeps a copy with an extra file and never deletes a
+    copy that is running" (`:860`) passa a ficar viva com `wait 30` no lugar de `/c ping -n 30`.
+    Nenhuma assercao mudou.
+  - Validado (Windows PowerShell 5.1, Pester 5.7.1, com o vigia): 6 de 6, 0 consoles entregues ao
+    Terminal (antes 11) e nenhuma janela visivel do teste.
+  - Suite Debug inteira com o vigia ligado (15h18 a 15h27): 522 de 522 em 538.67 s; nenhuma
+    janela visivel dos testes e nenhum console entregue ao Terminal (so o console oculto do
+    proprio `ctest`).
+  - Push da `dev` ordenado pelo dono; o resultado do push e do novo ciclo de revisao entra na
+    proxima atualizacao. O teste P132 acima fica para o commit seguinte (em andamento).
+- Atualizacao 2026-12-03 15h40 (dono: "resolver" o teste P132; "se estabilizou merge"):
+  - Push das 15h30: `dev` em `9a50e6d` no GitLab e no GitHub (conferido com `git ls-remote` nos
+    dois). Cinco minutos depois: nenhum comentario novo em linha e nenhuma revisao nova; os
+    resumos dos revisores foram atualizados (codereviewbot "LGTM", Greptile 5/5 e "safe to merge",
+    Qodo marcou como resolvidos os dois achados do lancador e manteve aberto o da legenda, ja
+    respondido como invalido).
+  - Falha do P132 REPRODUZIDA (deixou de ser leitura): com 800 gravacoes por escritor (lote de
+    um escritor acima de 3 s nesta maquina) o teste falhou 2 de 2 do mesmo jeito do CI: 1
+    gravacao falhou e saiu 1 linha a menos (`failures == 0` com 1; 7.7 s e 6.8 s). O `QLockFile`
+    tenta em 0, 100, 300, 700, 1500 e 3000 ms; o escritor em laco so libera a vez quando termina
+    o lote inteiro, entao o lote tem de caber nos 3 s de espera.
+  - Teste antigo alterado por ordem do dono: `tests/integration/JsonPreferencesStoreTests.cpp:115-118`,
+    `kPerWriter` de 300 para 50 (lote de cerca de 0.2 s aqui e 0.55 s no ritmo do CI que falhou),
+    com o motivo no comentario. As assercoes nao mudaram. Nada mudou no produto nem na espera da
+    trava.
+  - Prova: com 50, 20 de 20 passam (522 a 744 ms); com a trava do arquivo desligada no produto
+    (mutacao temporaria, desfeita) 10 de 10 falham, com 7 a 23 linhas perdidas de 100; produto
+    restaurado (`git diff -- src` vazio), 10 de 10 passam. So o alvo `ssa_integration_tests` foi
+    recompilado (quatro builds incrementais); a suite completa nao foi rodada de novo depois desta
+    mudanca de constante.
+
+## CI manual e release 0.9.107 preparado, NAO publicado - 2026-12-03 09h45 (branch `dev`)
+
+- CI (`ci.yml`, run 47093238812, `dev` em `652c7d7`, o unico run autorizado): `windows`,
+  `linux-sam-tabs` e `macos-sam-tabs` passaram; `linux` falhou em 1 de 529 testes e `macos` em 2
+  de 530. Conclusao do run: falha.
+  - `ssa_qml_activity_analytics_window_tests`, slot
+    `custom_chart_reads_larger_and_moves_the_legend_apart_on_request` (linux e macos;
+    `entries.size()` 1 em vez de 2): defeito do fake do teste, de um lote anterior e nunca rodado
+    fora do Windows. `QVariantList reversed{entries};` e copia no MSVC e lista de 1 elemento no
+    GCC e no Clang (conferido com GCC 14.2 no WSL num arquivo de teste a parte: com chaves 1, com
+    atribuicao 2). Corrigido em `d2294ed` (o fake atribui). A mesma forma nao aparece em outro
+    lugar de `src`, `tests` e `app` (busca por lista iniciada com chaves a partir de outra lista).
+  - `ssa_qml_help_about_tests`, slot novo `preferences_show_every_title_and_choice_whole` (so
+    macos; o campo da largura de coluna ficou mais estreito que o texto de 4 digitos por mais de
+    1 px). Hipotese, nao provada: o `AppSpinBox` reservava a largura pela tinta dos digitos e o
+    campo de texto usa o avanco. `e82aa7c` passa a reservar o avanco. Sem macOS local e sem
+    segundo run do CI, o resultado no macOS nao foi conferido.
+  - No linux todas as suites deste lote passaram (`ssa_qml_help_about_tests`,
+    `ssa_qt_presentation_filter_tests`, `ssa_qml_analytics_charts_tests`); no macos os outros
+    slots novos passaram.
+- Validado localmente depois dos dois ajustes (Windows, Debug): suite completa 521/521, 0 falhas,
+  455.29 s.
+- Criterio local do release, medido no commit `e461895` (antes dos dois ajustes): Debug 521/521;
+  pacote de conferencia sem `-Release` com build Release 684/684 e suite Release 521/521 em
+  136.89 s; portatil de arquivo unico aberto na copia do banco real (1280/104285 SSAs, tabela e
+  detalhes carregados, saida 0); programa do pacote aberto com janela real, menus e as 6 abas de
+  Preferencias capturados.
+- Mesmo assim a tag `v0.9.107` NAO foi criada e nada foi publicado. A resposta do dono foi
+  "publicar se tudo verde" e o CI que ele autorizou veio vermelho em `linux` e `macos`; sem
+  segundo run nao ha como mostrar o CI verde. Fica para o dono decidir: publicar o pacote Windows
+  como esta, ou autorizar outro run do `ci.yml` antes.
+- Nota de roteiro: o pacote so leva o plugin de tela `platforms\qwindows.dll`; abrir o pacote com
+  `QT_QPA_PLATFORM=offscreen` para numa janela de erro do Qt e nao sai. A conferencia do pacote
+  usa janela real.
+
+## Release 0.9.107 - 2026-12-03 (so Windows 11 amd64)
+
+- Ordem do dono (2026-12-02 noite): "crie um release corretivo". Resposta dele a pergunta do
+  release: "Publicar se tudo verde", isto e, tag `v0.9.107` na `dev` e release no GitHub com o
+  pacote Windows so se as suites Debug e Release passarem 100% e o pacote abrir na copia do
+  banco; qualquer falha: parar antes da tag.
+- Conteudo: tudo da `dev` desde a `v0.9.106` (P142, P143, P144 e o lote P145 da secao abaixo).
+- Ordem seguida: commit `release: 0.9.107`; pacote de conferencia sem `-Release` (build Release,
+  suite Release completa, portatil aberto na copia do banco); so depois a tag; entao
+  `scripts\package-windows.ps1 -Release` no HEAD da tag (suite Release de novo) e a publicacao.
+  Correcao 2026-12-03 (revisao do PR 13): esta e a ordem planejada; foi feita so ate o pacote de
+  conferencia. A tag, o pacote `-Release` e a publicacao NAO foram feitos (secao acima).
+- A tag fica num commit da `dev`; o `master` nao foi mexido (merge so com ordem do dono).
+- CI: o unico run manual autorizado do `ci.yml` foi disparado na `dev` em `652c7d7`, o commit
+  anterior a este (run 47093238812). O resultado nao faz parte do criterio do dono e fica
+  registrado na secao de resultado. Nenhum workflow roda com tag.
+  Correcao 2026-12-03 (revisao do PR 13): a frase acima foi escrita antes do resultado. Quando o
+  run veio vermelho em `linux` e `macos`, valeu a leitura mais conservadora de "publicar se tudo
+  verde" (o CI autorizado conta), e por isso a tag nao foi criada (secao acima).
+- Pacote: Windows 11 amd64; Debian, macOS e arm64 retidos (temporario).
+- O resultado (suite Release, pacote, SHA-256, publicacao, CI) entra numa secao "Resultado do
+  release 0.9.107" acrescentada depois da tag; se ela nao existir, o release nao foi concluido.
+
+## Lote corretivo da 0.9.107 - 2026-12-03 madrugada e manha (branch `dev`)
+
+- Pedido do dono (2026-12-02 noite): estabilizacao e erros crassos, fechar de vez a classe da
+  tela refeita escondida (a causa do debate do timeout), Preferencias (sobreposicao, texto
+  cortado, opcoes), caixa de marcacao estranha no menu, gestos da tabela e um release corretivo.
+  Permissoes dadas antes de dormir: editar e compilar, mudar testes antigos, push na `dev`, 1 CI
+  manual na `dev`; release: "publicar se tudo verde".
+- Entregue no codigo (detalhe, arquivos e itens abertos em `RECOVERY_BACKLOG.md`, P145): gestos da
+  tabela; `CheckMenuItem` nos menus Exibir e SAM; Preferencias (abas pela largura do titulo,
+  janela fica onde foi posta, campos depois dos rotulos, aba Tabela em cartao, Tema/Densidade
+  inteiros, largura de coluna com 4 digitos); classe do P144 em mais quatro lugares (cabecalhos
+  da tabela a cada tecla do filtro por coluna, lista "Erros e avisos" da importacao, diagrama de
+  relacoes, menus de filtros salvos).
+- Validado localmente (Windows 11 amd64, Qt 6.12.1 MSVC, WebEngine ligado, build Debug
+  `build\w\amd64\msvc\msvc22\dev`): suite completa `ctest` 521/521, 0 falhas, 526.71 s; 4 testes
+  saem "Skipped" pelo proprio teste (#200, #287, #388 e #394; o motivo de cada um nao foi
+  conferido nesta rodada). Depois da suite um teste novo mudou de lugar no arquivo (sem mudar o
+  texto): rebuild e `ssa_qml_help_about_tests` (177.81 s), `ssa_qt_presentation_filter_tests` e
+  `ssa_qml_analytics_charts_tests` de novo, 3/3. `clang-format --dry-run --Werror` nos 4 `.cpp`
+  alterados, `qmlformat` (comparacao sem gravar) nos 11 QML, `all_qmllint` 0 avisos,
+  `detect-secrets-hook` e `trufflehog filesystem` nos 18 arquivos: limpos.
+- Prova A/B (correcao retirada de proposito, build, teste novo roda e falha; correcao de volta,
+  passa): `table_headers_are_notified_only_when_they_change` viu 1 aviso em vez de 0;
+  `preferences_show_every_title_and_choice_whole` viu "Filtros avancados" mais estreito que o
+  texto; `preferences_window_stays_where_it_was_put_when_resized` viu a janela em QPoint(2,40) em
+  vez de QPoint(42,90); `checkable_menu_entry_lines_up_with_the_entries_around_it` viu o texto em
+  35 em vez de 15. Os dois testes Qt Quick novos (`tst_SsaTableGestures.qml`,
+  `tst_SavedFilterControlsMenu.qml`) nao tiveram A/B nesta rodada.
+- Teste antigo alterado (1, com a permissao acima): `tests/smoke/HelpAboutQmlTest.cpp`, slot
+  `preferences_hold_the_rows_per_page_and_the_sam_refresh_options`, ganhou
+  `QVERIFY(QQuickTest::qWaitForPolish(dialog))` antes do clique na seta. Motivo: a aba Tabela
+  virou cartao e o layout dentro dele so se arruma no polish seguinte. As linhas de contrato nao
+  mudaram.
+- Evidencia visual: capturas da janela real (perfil isolado com `--project-root`, `--db` e
+  `--config-dir`, copia do banco real) antes e depois, das 6 abas de Preferencias no tamanho
+  padrao e no minimo e dos menus SAM, Exibir e Filtros, em `.clawness/work/sessao-2026-12-03/`.
+- Decisoes tomadas sem perguntar (dono dormindo; sempre a mais conservadora): duplo clique abre o
+  SAM so na celula do numero da SSA; o clique em "derivada de" vai para a aba do programa; o menu
+  SAM nao mudou; sem WebEngine fica o item unico "Abrir SAM"; Preferencias continua com 6 abas e
+  nenhuma chave nova de preferencia foi criada (janela de alerta em dias, alvo do duplo clique e
+  atraso da busca ficam como pergunta ao dono); a aba Atualizacao SAM manteve o desenho ancorado
+  antigo; `SsaTransitionsDiagram.qml` ficou sem guarda (a exportacao usa o mesmo `Repeater`).
+- Nao feito nesta rodada: Linux (clone WSL) e macOS sem build nem suite deste codigo; nenhum CI
+  rodou ate este ponto; medicao de desempenho em Release das quatro guardas novas (o ganho e
+  argumento de codigo mais teste de contagem, nao tempo medido).
+
+## Revisao da rodada do P144 - 2026-12-02 22h-23h (branch `dev`, leitura + docs)
+
+- Confere (verificado de novo, sem build): `fe379de` nos dois remotes (`git ls-remote origin` e
+  `github`), autoria noreply sem trailer de ferramenta nos 4 commits `feb9b7f..fe379de`,
+  `gitleaks` 0 no intervalo, portatil `22facd22f972` em
+  `%USERPROFILE%\Downloads\Temp\binarios_recentes\` com SHA-256 igual ao `SHA256SUMS`,
+  `22facd2..fe379de` so com docs, backup de `CMakeLists.txt` identico ao blob anterior
+  (`f6e9ae9`), unico `TIMEOUT 540` restante em `CMakeLists.txt:1458`, `clang-format` e
+  `qmlformat` limpos, nenhum caminho de usuario no executavel do pacote.
+- Folga dos timeouts novos contra o ultimo CI verde (`4d43473`, run 46558506049):
+  `ssa_qml_frozen_search_tests` 41.97 s no Windows contra 180; `ssa_qml_screenshot_boundary_tests`,
+  `ssa_qml_theme_gallery_tests` e `ssa_qml_details_legacy_tests` ate 4.31 s contra 120;
+  `ssa_qml_sam_tabs_tests` 7.38 s (macOS) e 8.53 s (Linux) contra 120.
+- Corrigido nesta revisao (so docs): a linha P144 do `RECOVERY_BACKLOG.md` dizia "Texto anterior,
+  mantido" mas tinha perdido as referencias `arquivo:linha`; a linha P143 tinha perdido
+  `Pester 15/15`, `(16/16 filtrado)` e `(17/17)`. Os textos voltaram ao lado do texto novo.
+  "0-10 filtros salvos" era suposicao: o limite real e 200
+  (`src/ports/IUserPreferencesStore.h:19`) e nada foi medido.
+- Varredura de `Repeater` (leitura, sem medicao): `app/desktop/qml` tem 37 `Repeater` e 1
+  `Instantiator` fora dos `tst_*` (a rodada anterior falou em 31). Sem guarda em recipiente
+  oculto, com listas pequenas: `SavedFilterControls.qml:155,267,280`, `Main.qml:237`,
+  `DetailsRelationNavigator.qml:126`, `SsaTransitionsDiagram.qml:83` e
+  `WorkflowProgressDialog.qml:404,498`. A janela de Analises so e criada sob demanda
+  (`Main.qml:756-760`, `Loader` com `active: false`).
+- Sem prova no disco: a pasta `build\w\amd64\msvc\msvc22\rel` nao existe, porque
+  `scripts/package-windows.ps1:706-708` apaga o build Release ao terminar; com ela foi o log da
+  suite Release (521/521 em 134.83s so consta na saida da sessao que empacotou). O `LastTest.log`
+  do `dev` so tem a reexecucao de `ssa_qml_help_about_tests` (151 s, passou): "Debug 521/521" e a
+  soma de 520/521 (com o A1 revertido) mais essa reexecucao. O teste novo do P144 nao foi rodado
+  sem a guarda.
+- Risco anotado do P144: a guarda usa a visibilidade efetiva (`root.visible`); uma tabela aberta
+  pelo usuario e remontada quando o painel some e volta (troca de aba, janela fechada e
+  reaberta). Custo baixo, nao medido.
+- Ultimo CI na `dev` antes desta revisao: `f3eff7f` falhou so no job `macos`, por erro de download
+  (`curl: (56) The requested URL returned error: 618`), nao por codigo.
+
+## Fechamento P144, limpeza work e validacao Qt 6.12.1 - 2026-12-02 noite (branch `dev`)
+
+- Limpeza de `.clawness/work/`: removidos 6 blocos temporarios antigos (`sheets`,
+  `import-audit-2026-11-05`, `speed-ab`, `round2-codeql-cpp-db`, `p102-shot`,
+  `reread-2026-11-09/rescan.err.txt`), liberando **1663.6 MB** (restam 37.39 MB com
+  `sessao-2026-12-01` e todos os relatorios/briefs `.md`). Manifesto em
+  `.clawness/work/limpeza-2026-12-02-manifesto.md`.
+- Prova empirica do A1 (`Main.qml:602`): o teste A/B pedido pela auditoria do Opus foi executado
+  de verdade no build Qt 6.12.1. Reverter a linha 602 para `Math.round(root.width / 2)` fez
+  `HelpAboutQmlTest::sam_column_hides_empty_bottom_pane_keeps_dragged_width_and_advanced_menu_returns_to_consulta`
+  falhar na linha 2154 (provando que o binding original sobrevivia ao arraste e quebrava a
+  largura no resize); restaurar a solucao do `3d226eb` voltou a passar 100% (151.78s).
+- P144 entregue em commit atomico proprio:
+  - `app/desktop/qml/analytics/AnalyticsChartTable.qml`: os 3 `Repeater` e os 2 calculos de
+    largura (`measuredCategoryColumnWidth`, `valueColumnWidths`) agora ficam sob guarda de
+    `root.visible`, evitando montar 14 tabelas ocultas na abertura do painel. Novo teste
+    discriminante `hidden_chart_table_skips_row_delegates_until_shown` em
+    `tests/smoke/ActivityAnalyticsQmlTest.cpp`.
+  - `app/desktop/qml/components/SavedFilterControls.qml`: avaliado e mantido sem alteracao
+    (lista pequena de 0-10 filtros salvos, sem gargalo medido, risco de quebrar testes de menu).
+    Correcao da revisao de 2026-12-02 22h: "0-10" era suposicao; o limite real e 200
+    (`src/ports/IUserPreferencesStore.h:19`) e nada foi medido.
+  - `CMakeLists.txt` (backup em `.clawness/backups/raiz-cmakelists/CMakeLists.txt.2026-12-02T17-15-00-0300.bkp`):
+    reduzidos de `TIMEOUT 540` para `120` (`ssa_qml_sam_tabs_tests`,
+    `ssa_qml_screenshot_boundary_tests`, `ssa_qml_theme_gallery_tests`,
+    `ssa_qml_details_legacy_tests`) e `180` (`ssa_qml_frozen_search_tests`).
+- Validacao completa em Qt 6.12.1 MSVC (WebEngine ON): build `dev` `684/684`, `all_qmllint`
+  0 avisos, `clang-format` 0 erros, `qmlformat` 0 diffs, suite `ctest` 520/521 no A/B +
+  `ssa_qml_help_about_tests` verde apos restaurar A1 (todos os 521 testes verdes, com os 4
+  pulados de ambiente de sempre), `gitleaks` 0 vazamentos.
+- Pacote Windows Release e portatil do HEAD `22facd2` (Qt 6.12.1 MSVC + WebEngine ON):
+  - `scripts/package-windows.ps1` (sem `-SkipTests`): build Release `684/684` + suite completa
+    Windows Release 521/521 (4 pulados de ambiente) em 134.83s (`sam` 7.22s, `help_about` 15.68s).
+  - Portatil validado em copia isolada do banco real (`ssas.db` 404 MB + `ssas.analytics.db` 29 MB
+    via API de backup SQLite + `PRAGMA quick_check: ok`, passando `--project-root`, `--db`,
+    `--config-dir`, `--smoke-exit-ms 3000`): 1a abertura 20.0s (extracao NSIS + app), 2a abertura
+    5.0s total (~2.0s real ate o primeiro quadro + 3s de smoke), 0 processos residuais, captura
+    real em `.clawness/work/smoke-22facd2-real-db.png` (1580x940, `--smoke-layout` ok) e copia
+    temporaria removida.
+  - Copiado para `%USERPROFILE%\Downloads\Temp\binarios_recentes\ssa_consulta_rapida_cpp-0.9.106-22facd22f972-windows-amd64-msvc.exe`
+    (116.43 MB, SHA-256 `58dc79a1f578cba82aee7662b565d965017c7887d1ead1ddd726528456142949`
+    identico ao `dist\windows\amd64\msvc\final\SHA256SUMS`, 0 dados pessoais nos metadados).
+- Documentacao higienizada: `CHANGELOG.md` reescrito em linguagem de usuario (removidos nomes
+  internos e a secao `Testes`), `RECOVERY_BACKLOG.md` (`P143` e `P144`), `ROUND_STATUS.md` e
+  handoffs atualizados.
+- Pendente para a proxima sessao (ou Opus): abrir/validar (ou regerar) o portatil do trabalho
+  `3d226ebfe46a` (gerado em Qt 6.12.1 com `-SkipTests` por outra sessao), tirar captura visual
+  do A1, sincronizar clone Linux WSL ext4 (`b592089` -> HEAD) e rodar suite Linux, rodar CI
+  manual na `dev` (compilacao macOS A3), e fechar decisoes do dono (nota 3x `v0.9.106`,
+  `CRCCheck` P1, layout 3a aba SAM vs coluna direita, P89b, P141b, `MenuBarItem.qml:33`, merge
+  `dev` -> `master` e proximo release).
+
+## Fechamento da Etapa 2 e auditoria pos-v0.9.106 - 2026-12-02 (branch `dev` em `af6e846`)
+
+- Publicado na `dev` (GitLab `origin` e GitHub `github` confirmados via `git ls-remote` em
+  `af6e846`; `master` segue em `8046f07` sem merge): sequencia completa `3d226eb` (fechamento
+  Bloco 1), `fd8e18f` (sincronizacao de docs Etapa 1) e `af6e846` (Etapa 2: 5 testes novos
+  discriminantes em 3 arquivos de teste, `+230 / -0`, zero alteracao em codigo de producao ou em
+  testes existentes).
+- Etapa 2 (`af6e846`, revisao `pro` Portao 1 + Portao 2 APROVADO 9.5/10):
+  - `PackageWindows.Tests.ps1`: contrato E2.2 com ACLs NTFS temporarias em `TestDrive` (16/16
+    no Windows PowerShell 5.1 em 46.23s).
+  - `ActivityAnalyticsInitializerTests.cpp`: 3 novos `TEST_CASE` para P137 (recaptura preserva
+    semanas anteriores), P3 (pulo de rescan via `activity_analytics_check` apos captura) e
+    Candidato 4A (`moveTablesOutOfMain` copia linhas e indices para o sidecar sem `capture()`,
+    mantendo intacto o teste existente da linha 258). Validado em `ctest` filtrado no build
+    Qt 6.12.1 `[252/252]`: 16/16 em 2.71s.
+  - `ActivityAnalyticsViewModelTest.cpp`: novo slot `dashboardHistoryUsesLiteralTwelveIsoMonthsWindow`
+    (P89a com literais `{{2025, 14}, {2026, 13}}` e `{{2026, 1}, {2026, 13}}`). Validado em
+    `ctest -V`: 17/17 slots em 1.12s.
+  - Pre-publicacao: `clang-format --dry-run --Werror` 0 erros, `gitleaks` 0 vazamentos, diff
+    100% ASCII e sem dados pessoais.
+  - Candidato 3 (`isExposed` timeouts): nao alterado por ordem do dono (`1000 ms` preservado).
+- Achados verificados e registrados como P144 em `RECOVERY_BACKLOG.md` para a proxima sessao:
+  - `CMakeLists.txt:1150` ainda mantem `TIMEOUT 540` em `ssa_qml_sam_tabs_tests` (hoje roda em
+    ~12.4s), alem de outros 5 alvos QML com `TIMEOUT 540` (`:976, :1069, :1286, :1416, :1458`).
+    As 3 edicoes de comentarios Qt 6.12.1 WebEngine (`CMakeLists.txt`, `scripts/build-windows.ps1`,
+    `tools/configure-dev.ps1`) foram integradas em `4fc3d33` (working tree 100% limpo).
+  - Classe de bug `Repeater` oculto sem guarda `visible ? ... : []`: 4 arquivos protegidos
+    (`AppComboBox`, `AdvancedTextValuePopup`, `ReprogrammingValuePopup`, `SamArea`), mas ainda
+    desprotegidos `AnalyticsChartTable.qml:112,143,174` (14 tabelas ocultas no painel via
+    `AnalyticsChart.qml:394-403`) e `SavedFilterControls.qml:92,105,155,267,280` (menus fechados).
+- Pendente antes de merge `dev` -> `master` ou proxima release: P144 (guardas de `Repeater`
+  oculto + ajuste de `TIMEOUT 540`), validacao Linux (WSL ext4 em `b592089`), compilacao/CI
+  macOS (A3), run manual do CI na `dev` (sem run desde `f3eff7f`), limpeza de ~1.7 GB em
+  `.clawness/work/` com manifesto, e decisoes do dono (nota 3x da `v0.9.106`, `CRCCheck` P1,
+  layout 3a aba SAM vs coluna direita, P89b, P141b, `MenuBarItem.qml:33`).
+
+## Fechamento do Bloco 1 pos-v0.9.106 - 2026-12-02 (branch `dev` em `3d226eb`)
+
+- Publicado na `dev` (GitLab e GitHub confirmados via `git ls-remote` em `3d226eb`; `master` segue em
+  `8046f07` sem merge): rodada de correcoes `cfcd17f..3d226eb` sobre `v0.9.106` (`5496765`),
+  cobrindo P142 (T1 downloads do SAM 143 -> 12 s, PNG/SVG 3x real no `ChartImageExport.cpp`) e P143
+  (C1/C2/C3, A1/A2/A4/A5/A6, N1-N7 e remocao de codigo morto).
+- Commit `3d226eb` validado localmente com 2 portoes de revisao `pro` (Portao 1 filtro de falsos
+  positivos + Portao 2 APROVADO 9,6/10), build `dev` MSVC 6.12.0 limpo, `ctest` Windows Debug
+  518/518 (4 pulados de ambiente) + suites afetadas apos ajuste fino 100% verdes,
+  `PackageWindows.Tests.ps1` 15/15, `all_qmllint` 0 avisos, `clang-format` 0 erros, `qmlformat`
+  6/6 OK, `gitleaks` 0 vazamentos e `semgrep` 0 achados.
+- Ainda pendente antes de merge em `master` ou release corretivo: validacao Linux (WSL ext4 parado em
+  `b592089`), compilacao/CI macOS (A3 nunca compilado), CI remoto na `dev` (sem run desde `f3eff7f`),
+  investigacao da falha intermitente `isExposed` (N8), nota 3x da `v0.9.106` no GitHub Release,
+  limpeza de ~1,7 GB em `.clawness/work/` e itens P140/P141(b).
+
+## Release 0.9.106 - 2026-12-01 (so Windows 11 amd64, sem CI/CD)
+
+- Auditoria externa de 2026-12-01: lotes A, C, B, D, E e F (ver `RECOVERY_BACKLOG.md` P140), mais
+  o grafico da analise customizada (P141 a): dobro da altura, texto maior, PNG/SVG 3x, titulo
+  "SSAs executadas de X a Y", arquivo exportado com esse nome e legenda separada em ordem A-Z.
+- Ordem do dono: tag e release sem rodar build no CI/CD. O passo 1 do "Release (tag)" de
+  `docs/development/build-run-test.md` (CI do `master` verde) nao foi feito; nenhum workflow roda
+  com tag ou com push na `dev` (conferido nos gatilhos de `.github/workflows/*.yml`; GitLab so pelo
+  botao). Pacote local Windows 11 amd64 com `-Release`; Debian, macOS e arm64 retidos (temporario).
+- A tag fica num commit da `dev`; o `master` nao foi mexido (merge so com ordem do dono).
+- Proxima sessao: proximo release (o dono decide o numero), P141 (b) com as sugestoes de codex e
+  opencode em `.clawness/work/sessao-2026-12-01/reviews-analise-customizada/`, e o P140.
+
+## Auditoria externa da 0.9.105 - 2026-11-30 noite (commits locais, sem push)
+
+- Ordem do dono: 1 abertura, 2 release, 3 SAM e testes, 4 docs e limpeza, um commit por lote, sem
+  push. A `dev` local esta a frente do GitHub e do GitLab (`b1d2d62`) por: `27ddad1` e `0811da7`
+  (abertura), `cc219ef` (release), `ea166f0` (SAM), `aa49271` (docs), `c89fc75` (resto da lista:
+  pacote de release sem abas do SAM para; aviso ao fechar esperando o SAM), `8d34c3e` e este (docs).
+- Medido em Release na copia do banco real: primeira consulta 917 -> 474 ms; exe portatil 20,7 ->
+  2,0 s ate o primeiro quadro a partir da segunda abertura de cada versao.
+- Validado: suite dev Windows 508/508 (4 pulados de sempre); depois do `c89fc75`, presentation e
+  Pester do empacotador; no Linux (clone WSL), contrato de build e pacote, testes do SAM, da
+  politica de abertura e de presentation. O run manual do `release.yml` (arm64 com WebEngine) so
+  sera provado no 0.9.106.
+- Decisoes do dono abertas: P135 (dialogos em Loader), P136 (abas do SAM no macOS), P132 (o)
+  (apagar os pacotes Debian locais 0.9.99-0.9.103 do clone WSL) e o push.
+
+## P134 release sem compilacao dupla - 2026-11-30
+
+- A tag nao dispara mais o `release.yml`: o release e criado com os pacotes locais Windows amd64
+  e Debian amd64 (com as abas do SAM), pelo procedimento "Release (tag)" de
+  `docs/development/build-run-test.md`. Um run manual do `release.yml` acrescenta macOS e arm64
+  ao release existente e refaz o `SHA256SUMS` pelos digests do GitHub.
+- Vale a partir do primeiro commit do `master` que tiver esta mudanca (merge da `dev`). Teste de
+  ponta a ponta do run manual: no proximo release (0.9.106).
+
 ## Release 0.9.105 - 2026-11-30
 
 - Correcoes da auditoria do agy da PR #12, conferida item a item no codigo por 4 verificadores

@@ -34,7 +34,8 @@ Rectangle {
                 textFormat: Text.PlainText
                 color: snapshot.colors.text
                 font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontSizeTitle
+                // Keeps the theme step from caption to title when the chart text grows.
+                font.pixelSize: snapshot.chart.fontSize + Theme.fontSizeTitle - Theme.fontSizeCaption
                 font.bold: true
                 wrapMode: Text.Wrap
             }
@@ -46,7 +47,7 @@ Rectangle {
                 textFormat: Text.PlainText
                 color: snapshot.colors.mutedText
                 font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontSizeCaption
+                font.pixelSize: snapshot.chart.fontSize
                 wrapMode: Text.Wrap
             }
 
@@ -57,7 +58,7 @@ Rectangle {
                 textFormat: Text.PlainText
                 color: Theme.readableText(snapshot.colors.panel, snapshot.colors.dangerStrong, snapshot.colors)
                 font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontSizeCaption
+                font.pixelSize: snapshot.chart.fontSize
                 wrapMode: Text.Wrap
                 Accessible.name: qsTr("Qualidade dos dados: ") + text
             }
@@ -77,6 +78,7 @@ Rectangle {
                 visible: !snapshot.chart.compact
                 colors: snapshot.colors
                 renderScale: snapshot.renderScale
+                fontSize: snapshot.chart.fontSize
                 chartType: snapshot.chart.chartType
                 categories: snapshot.chart.categories
                 series: snapshot.chart.series
@@ -113,6 +115,7 @@ Rectangle {
 
             // Only on screen: an export never carries the pointer tooltip (empty text hides it).
             AnalyticsChartTooltip {
+                fontSize: snapshot.chart.fontSize
                 text: snapshot.renderScale === 1 ? snapshot.chart.tooltipText : ""
                 pointerX: snapshot.chart.tooltipX
                 pointerY: snapshot.chart.tooltipY
@@ -125,8 +128,12 @@ Rectangle {
             objectName: "analyticsChartLegend"
             Layout.fillWidth: true
             Layout.preferredHeight: implicitHeight
-            visible: !snapshot.chart.compact
+            // An export always carries its legend: the separate one on screen is not in the image
+            // (audit 2026-12-01 night, N1).
+            visible: !snapshot.chart.compact && (snapshot.chart.showLegend || snapshot.renderScale !== 1)
             colors: snapshot.colors
+            fontSize: snapshot.chart.fontSize
+            aligned: snapshot.chart.alignedLegend
             // From this canvas: a lone series takes the accent of this palette.
             entries: chartCanvas.modelRevision >= 0 ? chartCanvas.legendEntries() : []
         }
