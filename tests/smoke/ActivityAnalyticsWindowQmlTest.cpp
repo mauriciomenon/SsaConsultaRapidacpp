@@ -368,7 +368,8 @@ namespace {
                                                      int breakdown) const {
             lastLegendOrder = order;
             lastLegendBreakdown = breakdown;
-            QVariantList reversed{entries};
+            // Not reversed{entries}: GCC and Clang read the braces as a list of one element.
+            QVariantList reversed = entries;
             std::ranges::reverse(reversed);
             return reversed;
         }
