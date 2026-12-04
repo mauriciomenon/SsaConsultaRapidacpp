@@ -1,5 +1,28 @@
 # Handoff (atualizado 2026-12-03), branch `dev` (criada da master 54fd883 com autorizacao do dono)
 
+## ESTADO 2026-12-03 22h10 (acrescentado; release 0.9.107 PUBLICADO, branch `interface-relatorios` com 12 commits locais sem push)
+- Release 0.9.107 publicado por ordem do dono (20h30: "sim"): tag anotada `v0.9.107` na `master`
+  em `604d8ab`, no GitLab e no GitHub; release no GitHub com o zip, o instalador Windows 11 amd64
+  e o `SHA256SUMS`, digests conferidos. Criterio cumprido nesse commit: CI do GitHub verde
+  (`ci.yml` run 47184864409, os 5 jobs), Debug 522 de 522, Release 522 de 522 duas vezes, pacote
+  aberto na copia do banco. Tudo no `ROUND_STATUS.md`, secao "Resultado do release 0.9.107". A
+  frase "Release 0.9.107 continua sem tag" do estado das 16h26 deixou de valer.
+- Faltou: abrir com janela real o pacote FINAL (foi aberto sem janela; o de conferencia, do mesmo
+  commit, foi aberto com janela). Debian, macOS e arm64 continuam retidos.
+- Branch `interface-relatorios`: 12 commits locais sobre `ccfdb59`, sem push (o `git push` do
+  branch foi negado ao agente pelo classificador; o dono roda
+  `git push -u origin interface-relatorios`). Depois dos commits `8ff6228` e `96fe8cf` so
+  rodaram os programas de teste da area (analise 27 de 27, galeria 8 de 8): a suite Debug
+  completa do branch esta devida e entra no fim do proximo lote.
+- Decisoes do dono da noite (lista de 25 pontos; copia literal e tabela fora do Git): divisao da
+  tela com as escolhas hoje, A e B, A como padrao; "Preferencias" vira item proprio a direita de
+  Ajuda e a janela centra toda vez; "Alterar colunas visiveis" vira janela propria com o x
+  nativo; exportar a aba de pesquisa aberta entra agora; arquivo de opcoes com tres blocos;
+  rolagem horizontal fina nos filtros aplicados; opcao de tamanho de fonte (a familia inteira de
+  tamanhos muda junta); "Restaurar tudo" so as opcoes; menor fonte 11 px; lembrar a altura da
+  faixa de baixo e poder esconder os filtros. Abertas: separar anuais, mensais e semanais; a
+  regra de "atrasada" dos indicadores; as cinco perguntas da busca de relatorios.
+
 ## ESTADO 2026-12-03 16h26 (acrescentado; PR 13 mesclado na `master`, branch `interface-relatorios` com o primeiro lote)
 - PR 13 (`dev` -> `master`) mesclado as 16h25 por ordem do dono: `master` = `604d8ab` no GitLab e
   no GitHub, commit de merge sem squash (pais `8046f07` e `ccfdb59`, arvore igual a da `dev`).
