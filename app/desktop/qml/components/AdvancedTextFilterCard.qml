@@ -3,7 +3,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import SsaConsultaRapida
 
@@ -11,6 +10,8 @@ FilterCard {
     id: root
     required property string key
     required property string label
+    // Short form of the label (model role labelShort), shown when the whole one does not fit.
+    property string labelShort
     required property var operatorModes
     required property var allValues
     required property var visibleValues
@@ -33,7 +34,7 @@ FilterCard {
     // True while the value combo or the multi-select popup shows the value list.
     readonly property bool valueListOpen: valuePopup.visible || advancedValueSelector.popup.visible
     readonly property bool filterActive: root.textFilter.length > 0
-    readonly property real labelImplicitWidth: cardLabel.implicitWidth
+    readonly property real nameImplicitWidth: advancedValueSelector.nameImplicitWidth
 
     function currentOperatorText() {
         if (root.operatorIndex >= 0 && root.operatorIndex < root.operatorModes.length) {
@@ -56,20 +57,11 @@ FilterCard {
     color: "transparent"
     border.color: "transparent"
 
-    // One line: the label, then the controls (owner mockup, AreasLab section 9).
+    // One line of controls (owner mockup, AreasLab section 9); the field name sits inside the value
+    // box (owner 2026-12-04).
     RowLayout {
         anchors.fill: parent
         spacing: Theme.spacingSm
-
-        Label {
-            id: cardLabel
-            objectName: "advancedFilterLabel_" + root.key
-            Layout.preferredWidth: root.labelWidth
-            text: root.label
-            color: Theme.text
-            font.pixelSize: Theme.fontSizeBody
-            elide: Text.ElideRight
-        }
 
         AppComboBox {
             id: advancedOperator
@@ -88,23 +80,21 @@ FilterCard {
             onActivated: root.operatorModeRequested(currentValue)
         }
 
-        AppComboBox {
+        FilterNameBox {
             id: advancedValueSelector
             objectName: "advancedValueSelector_" + root.key
             Layout.minimumWidth: Theme.valueMinWidth
             Layout.fillWidth: true
             Layout.preferredWidth: Math.max(Theme.valuePreferredWidth, root.cardWidth * Theme.valuePreferredRatio)
             Layout.preferredHeight: Theme.filterRowHeight
-            leftPadding: 7
-            rightPadding: 16
+            fieldName: root.label
+            fieldShortName: root.labelShort
+            applied: root.filterActive
+            appliedText: root.textFilter
+            loading: root.valuesLoading
             popup.width: valuePopup.width
             enabled: root.operatorIndex >= 0
             model: root.visibleValues
-            // The applied filter shows in the box (it had a line of its own), whole in the tooltip.
-            displayText: root.filterActive ? root.textFilter : "Valor"
-            ToolTip.visible: hovered && (root.valuesLoading || root.filterActive)
-            ToolTip.text: root.valuesLoading ? "Carregando valores" : root.textFilter
-            ToolTip.delay: 0
             onPressedChanged: {
                 if (pressed)
                     root.optionsRequested();

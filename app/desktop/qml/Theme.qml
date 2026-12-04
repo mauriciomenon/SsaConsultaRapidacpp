@@ -943,8 +943,17 @@ QtObject {
     readonly property color dangerStrong: palette.dangerStrong
     readonly property color rowAlt: palette.rowAlt
     readonly property color rowSelected: palette.rowSelected
+    // Split view handles (owner 2026-12-04): a shade darker than the window and a lighter middle
+    // line, close to the background with a glossy look.
+    readonly property color splitHandle: Qt.darker(window, dark ? 1.3 : 1.1)
+    readonly property color splitHandleSheen: Qt.lighter(splitHandle, dark ? 1.4 : 1.06)
     // Categorical colors for chart series without a color of their own; the same on every theme.
     readonly property var chartSeriesColors: ["#4c78a8", "#f58518", "#54a24b", "#e45756", "#72b7b2", "#b279a2", "#eeca3b", "#9d755d", "#ff9da6", "#17becf", "#2f4b7c", "#8c6d31"]
+    // Owner 2026-12-04: colors of a data state on the indicator cards, from the chart palette:
+    // green with none late, red with some; blue marks what is not a state.
+    readonly property color stateOk: chartSeriesColors[2]
+    readonly property color stateLate: chartSeriesColors[3]
+    readonly property color stateNone: chartSeriesColors[0]
     readonly property string fontFamily: Qt.platform.os === "windows" ? "Segoe UI" : Qt.platform.os === "linux" ? "DejaVu Sans" : "Arial"
     readonly property string fontFamilyMonospace: Qt.platform.os === "windows" ? "Consolas" : Qt.platform.os === "linux" ? "DejaVu Sans Mono" : "Menlo"
     readonly property int radius: 4
@@ -1001,6 +1010,7 @@ QtObject {
     // ---------------------------------------------------------------------------
     readonly property int spacingSm: 4
     readonly property int spacingMd: gap // 8 - alias of the canonical gap
+    readonly property int spacingLg: 2 * gap // 16 - comfort room between groups of a bar
 
     // ---------------------------------------------------------------------------
     // ControlHeights - unified row/control heights. Ends the 26 vs 28 vs 24
@@ -1062,7 +1072,8 @@ QtObject {
     // ---------------------------------------------------------------------------
     // Grid of the advanced filter cards (owner 2026-12-03, one line per card):
     // AdvancedTextFilterGrid fits as many columns (at most filterCardMaxColumns)
-    // as hold the label column plus the controls floor below.
+    // as hold the label column plus the controls floor below. Owner 2026-12-04: no
+    // label column; the widest field name in its short form takes its place.
     readonly property int filterCardMinWidth: 180 // floor so internal buttons fit
     readonly property int filterCardMaxColumns: 5
     readonly property int choiceColumnWidth: 52 // Incluir/Excluir checkbox column
@@ -1077,13 +1088,9 @@ QtObject {
     readonly property int weekFieldWidth: 72 // week/year field in week filter cards
 
     // ---------------------------------------------------------------------------
-    // ChipMetrics - summary tag sizing. chipTextFactor/chipChromePadding back
-    // the legacy JS estimator and are removed once Slice 6 lands the symmetric
-    // QML implicit-width algorithm.
+    // ChipMetrics - summary tag sizing. A tag is as wide as its text and its remove mark, an
+    // icon button of the small box (owner 2026-12-04).
     // ---------------------------------------------------------------------------
-    readonly property int chipChromePadding: 26 // label+button chrome allowance in SummaryTag
-    readonly property int chipRemoveButtonSize: 24
-    readonly property int chipRemoveButtonSizeCompact: 22
     readonly property int chipLabelMargin: 8
     readonly property int chipRemoveTooltipTimeoutMs: 10000
 
@@ -1093,7 +1100,6 @@ QtObject {
     readonly property int summaryMinWidth: 220 // minimum scroll area for the tag row
     readonly property int summaryClearButtonOffset: 12 // clearance after the clear button
     readonly property int summaryTagSpacing: 6 // spacing between summary tags
-    readonly property int summaryClearButtonWidth: 46
     readonly property int summaryLeftMargin: 4
     // Frame border: normal vs thicker when any exclusion (!) is active.
     // Border is drawn inside the bar bounds so status-shortcut spacing is untouched.

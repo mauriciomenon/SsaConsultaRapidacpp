@@ -44,6 +44,7 @@ Window {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 orientation: Qt.Horizontal
+                handle: SplitBar {}
 
                 ListView {
                     id: eventList

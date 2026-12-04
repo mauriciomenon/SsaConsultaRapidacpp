@@ -6,6 +6,32 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Alterado
 
+- Barra de busca (pedido do dono de 2026-12-04): a busca fica da mesma altura da barra de filtros
+  aplicados e e a unica caixa preenchida (onde se digita, com o texto "Buscar"); a barra de filtros
+  aplicados nao tem fundo e so ganha moldura quando ha filtro. Desfazer, limpar e aplicar da busca,
+  o "x" de limpar todos os filtros, "Importar XLSX" e "Preferencias" viram botoes de icone com dica.
+  Cada filtro aplicado fica com a largura do proprio texto e o "x" logo depois dele. A semana
+  atual fica na mesma fonte da contagem de SSAs, com a dica "Semana atual", e semana, contagem e
+  Importar ganham espaco igual entre si.
+- Janela principal (pedido do dono de 2026-12-04): as barras divisorias ficam num tom um pouco mais
+  escuro que o fundo, com brilho no meio; com os detalhes na lateral direita a tabela ganha uma
+  folga da barra e a borda dela aparece; na divisao "Detalhes na lateral direita" a faixa de
+  filtros ganha a altura de uma linha da tabela; "Campos..." dos filtros avancados fica do tamanho
+  dos botoes de situacao.
+- Filtros avancados (pedido do dono de 2026-12-04): sai a coluna de rotulos; o nome do campo fica
+  dentro da primeira caixa de cada filtro, no lugar de "Valor" (nomes longos abreviados, como
+  "Resp. Exec.", com o nome inteiro na dica). A caixa nao mostra mais o valor aplicado: filtro
+  aplicado muda o fundo e a borda da caixa, como os botoes de situacao, e o valor vai para a dica.
+  As semanas de emissao e de execucao mantem o nome curto antes dos campos "De" e "Ate".
+- Indicadores por etapa (pedido do dono de 2026-12-04): a faixa colorida de cada cartao passa a
+  mostrar o estado do dado: verde sem nenhuma SSA atrasada ou em desvio, vermelha com alguma, azul
+  quando o cartao nao tem esse numero. As barras de tendencia ficam azuis, e a linha de atraso so
+  fica vermelha quando ha atraso.
+- Painel de filtros (pedido do dono de 2026-12-04): sai a caixa "Excluir SCA, SES, STE" ao lado de
+  "Campos...". A exclusao continua valendo quando vem de um filtro salvo, das preferencias ou da
+  linha de comando, e aparece como a etiqueta "Exc: SCA, SES, STE", que se remove com o "x". Os
+  botoes de situacao nao mudam.
+
 - Tabela de SSAs, menu do botao direito na celula (pedido do dono de 2026-12-03): os itens de abrir
   vem primeiro ("Abrir no SAM", "Abrir no SAM (navegador)", "Abrir tela de detalhes"), depois
   "Filtrar igual" e "Filtrar diferente", depois as copias e "Alterar colunas visiveis". Os filtros
@@ -174,6 +200,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Analises, area "Grafico": com a fonte "grande" das Preferencias (e no Linux, de fonte mais
   larga) os botoes "Gerar grafico" e "Cancelar" saiam para fora da caixa numa janela estreita.
   A coluna livre ao lado das opcoes agora cede espaco.
+- Divisao "Detalhes e filtros na lateral direita": "Ocultar Filtros" nao escondia os filtros da
+  lateral. Um clique sem arrastar na barra ao lado dos detalhes podia gravar uma "Largura
+  detalhes" nova (por exemplo a minima que os filtros exigem); agora so arrastar grava.
 
 ## 0.9.107 - 2026-12-03 (tag `v0.9.107`; notas em `docs/release-notes-v0.9.107.md`)
 

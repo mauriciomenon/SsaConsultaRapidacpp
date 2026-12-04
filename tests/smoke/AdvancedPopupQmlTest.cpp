@@ -374,6 +374,9 @@ namespace {
                                     "SsaConsultaRapida", 1, 0, "AppSpinBox") >= 0);
             QVERIFY(qmlRegisterType(QUrl::fromLocalFile(components.filePath("FilterCard.qml")),
                                     "SsaConsultaRapida", 1, 0, "FilterCard") >= 0);
+            // The first box of the advanced cards names its field (owner 2026-12-04).
+            QVERIFY(qmlRegisterType(QUrl::fromLocalFile(components.filePath("FilterNameBox.qml")),
+                                    "SsaConsultaRapida", 1, 0, "FilterNameBox") >= 0);
             // The cards, the transitions diagram and the macro card draw their commands with it.
             QVERIFY(qmlRegisterType(QUrl::fromLocalFile(components.filePath("IconButton.qml")),
                                     "SsaConsultaRapida", 1, 0, "IconButton") >= 0);
@@ -878,6 +881,80 @@ namespace {
             QCOMPARE(bar->property("removedIndex").toInt(), 1);
         }
 
+        void summary_tags_keep_the_width_of_their_text_in_a_wide_bar() {
+            // Owner 2026-12-04: a tag never stretches to fill the bar; its "x" stays right after
+            // the text and the tags sit side by side from the left.
+            QQmlEngine engine;
+            QQmlComponent component(&engine);
+            component.setData(R"QML(
+                import QtQuick
+                import SsaConsultaRapida
+
+                FilterSummaryBar {
+                    width: 1200
+                    height: 40
+                    filterViewModel: QtObject {
+                        property var activeFilterEntries: []
+                        property bool excludeScaSesSte: false
+                        property bool hasExclusionFilter: false
+                        property string excludedStatusCodesText: ""
+                    }
+                    searchText: "TRAFO"
+                    searchTerms: ["contem TRAFO"]
+                }
+            )QML",
+                              QUrl(QStringLiteral("inmemory:/WideSummaryHarness.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            QQuickWindow window;
+            window.setGeometry(0, 0, 1200, 40);
+            std::unique_ptr<QObject> bar(component.create());
+            QVERIFY2(bar != nullptr, qPrintable(component.errorString()));
+            qobject_cast<QQuickItem*>(bar.get())->setParentItem(window.contentItem());
+            window.show();
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+
+            const auto tags = [&bar] {
+                QList<QQuickItem*> found;
+                QList<QQuickItem*> pending{qobject_cast<QQuickItem*>(bar.get())};
+                while (!pending.isEmpty()) {
+                    auto* item = pending.takeFirst();
+                    if (item->objectName() == QStringLiteral("searchTermTag") &&
+                        item->isVisible()) {
+                        found.push_back(item);
+                    }
+                    pending.append(item->childItems());
+                }
+                std::ranges::sort(found, {}, &QQuickItem::x);
+                return found;
+            };
+            const auto checkTag = [](QQuickItem* tag) {
+                QCOMPARE(qRound(tag->width()), tag->property("naturalWidth").toInt());
+                auto* remove =
+                    tag->findChild<QQuickItem*>(QStringLiteral("summaryTagRemoveButton"));
+                QVERIFY(remove != nullptr);
+                // The theme margin after the "x", inside the tag.
+                QCOMPARE(qRound(tag->width() - (remove->x() + remove->width())), 4);
+            };
+            QTRY_COMPARE_WITH_TIMEOUT(tags().size(), 1, 1000);
+            QVERIFY(tags().first()->width() < 300);
+            checkTag(tags().first());
+
+            QVERIFY(
+                bar->setProperty("searchTerms", QStringList({"contem TRAFO", "comeca com IEE3"})));
+            QTRY_COMPARE_WITH_TIMEOUT(tags().size(), 2, 1000);
+            // Theme.summaryTagSpacing between them, no spread. The new tags are placed in a later
+            // polish: both start at x 0.
+            const auto gap = [&tags] {
+                const auto pair = tags();
+                return qRound(pair.at(1)->x() - (pair.at(0)->x() + pair.at(0)->width()));
+            };
+            QTRY_COMPARE_WITH_TIMEOUT(gap(), 6, 1000);
+            const auto pair = tags();
+            checkTag(pair.at(0));
+            checkTag(pair.at(1));
+        }
+
         void timeline_and_transitions_without_data_show_only_the_message_at_the_top() {
             // Owner 2026-11-12: with no data nothing floats in the middle of the tab.
             QQmlEngine engine;
@@ -1155,7 +1232,10 @@ namespace {
             QVERIFY2(card != nullptr, qPrintable(component.errorString()));
             auto* combo = card->findChild<QObject*>(QStringLiteral("macroSelector"));
             QVERIFY(combo != nullptr);
-            QCOMPARE(combo->property("displayText").toString(), QStringLiteral("Baixar"));
+            // Owner 2026-12-04: the box names its field and the chosen macro goes to its tooltip,
+            // still by its label, never by the internal key (was: displayText "Baixar").
+            QCOMPARE(combo->property("displayText").toString(), QStringLiteral("Macro"));
+            QCOMPARE(combo->property("appliedText").toString(), QStringLiteral("Baixar"));
         }
 
         void macro_chart_window_period_buttons_call_the_view_model() {

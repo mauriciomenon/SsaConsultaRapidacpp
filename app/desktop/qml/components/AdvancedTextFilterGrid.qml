@@ -28,13 +28,13 @@ Item {
     // The Grid measures only the cards it positions; childrenRect also counts hidden ones.
     implicitHeight: gridFlow.implicitHeight
     height: implicitHeight
-    // Owner mockup (AreasLab section 9): one line per card and one label column for all of them,
-    // the widest label and a gap, at most the 180 the text card label had.
-    readonly property int labelMaxWidth: 180
-    readonly property real labelWidth: Math.min(root.labelMaxWidth, Math.ceil(root.cardItems.reduce((widest, card) => Math.max(widest, card.labelImplicitWidth), 0)) + Theme.gap)
-    // A card holds the label and the controls floor less the clear button, which shows only
-    // while the card has a value; the cards fill the row with no trailing empty space.
-    readonly property int columns: Math.max(1, Math.min(Theme.filterCardMaxColumns, Math.floor((root.width + Theme.cardPadding) / (root.labelWidth + Theme.filterCardMinWidth - Theme.iconBoxSmall + Theme.cardPadding))))
+    // Owner mockup (AreasLab section 9): one line per card. Owner 2026-12-04: no label column, each
+    // box shows its field name inside it; the widest name in its short form, the room every box
+    // keeps for it.
+    readonly property real nameWidth: Math.ceil(root.cardItems.reduce((widest, card) => Math.max(widest, card.nameImplicitWidth), 0))
+    // A card holds the controls floor less the clear button, which shows only while the card has
+    // a value, plus that name room; the cards fill the row with no trailing empty space.
+    readonly property int columns: Math.max(1, Math.min(Theme.filterCardMaxColumns, Math.floor((root.width + Theme.cardPadding) / (root.nameWidth + Theme.filterCardMinWidth - Theme.iconBoxSmall + Theme.cardPadding))))
     readonly property int cardWidth: Math.floor((root.width - (root.columns - 1) * Theme.cardPadding) / root.columns)
     // The macro row grows whenever its report section is shown: rows, or the loading and error
     // lines before any row. Every other row is one line high.
@@ -98,6 +98,8 @@ Item {
             AdvancedTextFilterCard {
                 id: textDelegate
                 required property int index
+                // The short form of the name comes from the model role of the same name.
+                required labelShort
                 property var loadedValueOptions: []
                 property bool valueOptionsLoading: false
                 property int loadedMaxValueLength: 0
@@ -118,7 +120,6 @@ Item {
                 }
 
                 visible: shown
-                labelWidth: root.labelWidth
                 cardWidth: root.cardWidth
                 cardHeight: root.heightForCard(textDelegate)
                 contentHeight: Theme.filterRowHeight
@@ -171,7 +172,6 @@ Item {
                 required property int index
                 readonly property bool shown: root.cardShown(macroCard.key, macroCard.filterActive)
                 visible: shown
-                labelWidth: root.labelWidth
                 cardWidth: root.cardWidth
                 cardHeight: root.heightForCard(macroCard)
                 macro: root.advanced.macro
@@ -190,7 +190,6 @@ Item {
                 required property int index
                 readonly property bool shown: root.cardShown(reprogrammingCard.key, reprogrammingCard.filterActive)
                 visible: shown
-                labelWidth: root.labelWidth
                 cardWidth: root.cardWidth
                 cardHeight: root.heightForCard(reprogrammingCard)
                 contentHeight: Theme.filterRowHeight
@@ -211,7 +210,6 @@ Item {
                 required property int index
                 readonly property bool shown: root.cardShown(weekEmissionCard.key, weekEmissionCard.filterActive)
                 visible: shown
-                labelWidth: root.labelWidth
                 cardWidth: root.cardWidth
                 cardHeight: root.heightForCard(weekEmissionCard)
                 contentHeight: Theme.filterRowHeight
@@ -231,7 +229,6 @@ Item {
                 required property int index
                 readonly property bool shown: root.cardShown(weekExecutionCard.key, weekExecutionCard.filterActive)
                 visible: shown
-                labelWidth: root.labelWidth
                 cardWidth: root.cardWidth
                 cardHeight: root.heightForCard(weekExecutionCard)
                 contentHeight: Theme.filterRowHeight
@@ -251,7 +248,6 @@ Item {
                 required property int index
                 readonly property bool shown: root.cardShown(derivationCard.key, derivationCard.filterActive)
                 visible: shown
-                labelWidth: root.labelWidth
                 cardWidth: root.cardWidth
                 cardHeight: root.heightForCard(derivationCard)
                 contentHeight: Theme.filterRowHeight

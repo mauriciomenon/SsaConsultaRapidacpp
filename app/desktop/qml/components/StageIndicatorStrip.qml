@@ -18,8 +18,6 @@ GridLayout {
     // All cards in one row unless a place asks for fewer per row.
     property int maxColumns: indicators.length
     readonly property int cardCount: indicators.length
-    // One color per stage from the chart palette; its red is left out, red means late here.
-    readonly property var stageColors: Theme.chartSeriesColors.filter((color, index) => index !== 3)
 
     // A layout fills the height by default: under the filters in Main.qml the strip took the
     // whole band and left no room for them (capture of split "a", 2026-12-04).
@@ -35,10 +33,12 @@ GridLayout {
         Rectangle {
             id: card
             required property var modelData
-            required property int index
             readonly property bool known: modelData.value !== "sem dado"
             readonly property real trendMax: Math.max(0, ...modelData.trend)
-            readonly property color stageColor: root.stageColors[index % root.stageColors.length]
+            // Owner 2026-12-04: the color tells the state of the data, from the number of the late
+            // line (lateCount); a card whose late line has no number has no state.
+            readonly property bool counted: typeof modelData.lateCount === "number"
+            readonly property color stateColor: !counted ? Theme.stateNone : modelData.lateCount > 0 ? Theme.stateLate : Theme.stateOk
 
             objectName: "stageIndicatorCard"
             Layout.fillWidth: true
@@ -48,7 +48,7 @@ GridLayout {
             border.color: Theme.border
             radius: Theme.radius
 
-            // The stage's stripe along the left border, inside it.
+            // The state stripe along the left border, inside it.
             Rectangle {
                 objectName: "stageIndicatorStripe"
                 anchors.left: parent.left
@@ -57,7 +57,7 @@ GridLayout {
                 anchors.margins: card.border.width
                 width: Theme.spacingSm
                 radius: Theme.radius
-                color: card.stageColor
+                color: card.stateColor
             }
 
             ColumnLayout {
@@ -120,7 +120,8 @@ GridLayout {
                                     anchors.bottom: parent.bottom
                                     width: Theme.spacingSm
                                     height: card.trendMax > 0 ? trendArea.height * modelData / card.trendMax : 0
-                                    color: card.stageColor
+                                    // A trend is not a state.
+                                    color: Theme.stateNone
                                 }
                             }
                         }
@@ -130,7 +131,8 @@ GridLayout {
                     objectName: "stageIndicatorLate"
                     Layout.fillWidth: true
                     text: card.modelData.late
-                    color: Theme.dangerStrong
+                    // Red only for SSAs late or in deviation; "0 em desvio" and "sem dado" muted.
+                    color: card.counted && card.modelData.lateCount > 0 ? Theme.dangerStrong : Theme.mutedText
                     font.pixelSize: Theme.fontSizeMicro
                     elide: Text.ElideRight
                 }

@@ -190,12 +190,18 @@ namespace ssa::presentation {
             const auto caption = !indicator.value        ? QString{}
                                  : *indicator.value == 1 ? QString::fromLatin1(texts.captionOne)
                                                          : QString::fromLatin1(texts.caption);
+            // The number of the late line, for the state color of the card (owner 2026-12-04);
+            // none where that line has no number.
+            const bool lateCounted =
+                indicator.value && rule != domain::StageLateRule::None && indicator.late;
             rows.push_back(QVariantMap{
                 {QStringLiteral("family"), QString::fromLatin1(texts.family)},
                 {QStringLiteral("value"),
                  indicator.value ? QString::number(*indicator.value) : QStringLiteral("sem dado")},
                 {QStringLiteral("caption"), caption},
                 {QStringLiteral("late"), lateText(indicator, rule)},
+                {QStringLiteral("lateCount"),
+                 lateCounted ? QVariant::fromValue<qlonglong>(*indicator.late) : QVariant{}},
                 {QStringLiteral("trend"), trend}});
         }
         return rows;

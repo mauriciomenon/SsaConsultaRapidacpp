@@ -21,8 +21,12 @@ FilterCard {
     // Card id (ColumnCatalog::advancedFilterCardKeys) and title, as the card selector lists it.
     readonly property string key: "week_emission"
     readonly property string label: "Emissao (AnoSemana)"
+    // The name in front of the fields: a placeholder would vanish with the typed weeks.
+    readonly property string labelShort: "Emissao"
     readonly property bool filterActive: root.week.issueWeekStartFilter.length > 0 || root.week.issueWeekEndFilter.length > 0
-    readonly property real labelImplicitWidth: cardLabel.implicitWidth
+    readonly property real nameImplicitWidth: cardLabel.implicitWidth
+    // The whole name and, while a range is applied, that range (it had a label of its own).
+    readonly property string fieldTip: root.filterActive ? root.label + "\n" + root.week.issueWeekStartFilter + (root.week.issueWeekEndFilter.length > 0 ? ".." + root.week.issueWeekEndFilter : "+") : root.label
 
     width: cardWidth
     height: cardHeight
@@ -36,9 +40,13 @@ FilterCard {
         root.rangeEndDraft = root.week.issueWeekEndFilter;
     }
 
+    // A field whose bound is applied takes the look of an included state shortcut
+    // (PagerQuickFilters.qml): accent fill, strong accent border and readable text.
     function fieldBorder(valid, control) {
         if (!valid)
             return Theme.danger;
+        if (control.applied)
+            return Theme.accentStrong;
         return control.activeFocus ? Theme.accent : Theme.border;
     }
 
@@ -65,8 +73,8 @@ FilterCard {
         }
     }
 
-    // One line: the label, the two fields, the clear button and, last, the applied range, which
-    // had a line of its own (owner mockup, AreasLab section 9).
+    // One line: the short name, the two fields and the clear button (owner mockup, AreasLab
+    // section 9); the applied range goes to the tooltip of the fields (owner 2026-12-04).
     RowLayout {
         anchors.fill: parent
         spacing: Theme.spacingSm
@@ -74,26 +82,29 @@ FilterCard {
         Label {
             id: cardLabel
             objectName: "advancedFilterLabel_" + root.key
-            Layout.preferredWidth: root.labelWidth
-            text: root.label
+            text: root.labelShort
             color: Theme.text
             font.pixelSize: Theme.fontSizeBody
-            elide: Text.ElideRight
         }
 
         AppTextField {
             id: rangeStartField
+            readonly property bool applied: root.week.issueWeekStartFilter.length > 0
             objectName: "issueWeekStartField"
             Layout.minimumWidth: 70
             Layout.fillWidth: true
             Layout.preferredHeight: Theme.filterRowHeight
             placeholderText: "De"
             text: root.rangeStartDraft
+            color: rangeStartField.applied ? Theme.readableText(Theme.accent, Theme.accentText) : Theme.text
             inputMethodHints: Qt.ImhDigitsOnly
+            ToolTip.visible: rangeStartField.hovered
+            ToolTip.text: root.fieldTip
+            ToolTip.delay: 0
             onTextEdited: root.rangeStartDraft = text
             onAccepted: root.submit()
             background: Rectangle {
-                color: Theme.panelRaised
+                color: rangeStartField.applied ? Theme.accent : Theme.panelRaised
                 border.color: root.fieldBorder(rangeStartField.text.length === 0 || root.week.isYearWeekValid(rangeStartField.text), rangeStartField)
                 border.width: 1
                 radius: Theme.radius
@@ -102,17 +113,22 @@ FilterCard {
 
         AppTextField {
             id: rangeEndField
+            readonly property bool applied: root.week.issueWeekEndFilter.length > 0
             objectName: "issueWeekEndField"
             Layout.minimumWidth: 70
             Layout.fillWidth: true
             Layout.preferredHeight: Theme.filterRowHeight
             placeholderText: "Ate"
             text: root.rangeEndDraft
+            color: rangeEndField.applied ? Theme.readableText(Theme.accent, Theme.accentText) : Theme.text
             inputMethodHints: Qt.ImhDigitsOnly
+            ToolTip.visible: rangeEndField.hovered
+            ToolTip.text: root.fieldTip
+            ToolTip.delay: 0
             onTextEdited: root.rangeEndDraft = text
             onAccepted: root.submit()
             background: Rectangle {
-                color: Theme.panelRaised
+                color: rangeEndField.applied ? Theme.accent : Theme.panelRaised
                 border.color: root.fieldBorder(rangeEndField.text.length === 0 || root.week.isYearWeekValid(rangeEndField.text), rangeEndField)
                 border.width: 1
                 radius: Theme.radius
@@ -133,16 +149,6 @@ FilterCard {
                 root.week.issueWeekEndFilter = "";
                 root.applyRequested();
             }
-        }
-
-        Label {
-            Layout.fillWidth: true
-            visible: root.week.issueWeekStartFilter.length > 0
-            text: root.week.issueWeekStartFilter + (root.week.issueWeekEndFilter.length > 0 ? ".." + root.week.issueWeekEndFilter : "+")
-            color: Theme.accentStrong
-            font.pixelSize: Theme.fontSizeMicro
-            horizontalAlignment: Text.AlignRight
-            elide: Text.ElideRight
         }
     }
 }

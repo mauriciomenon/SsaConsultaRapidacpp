@@ -32,7 +32,7 @@ FilterCard {
     readonly property string key: "reprogramming"
     readonly property string label: "Reprogramacoes"
     readonly property bool filterActive: root.derivation.onlyReprogrammed || root.derivation.reprogrammingValues.length > 0
-    readonly property real labelImplicitWidth: cardLabel.implicitWidth
+    readonly property real nameImplicitWidth: valueSelector.nameImplicitWidth
     property var reprogrammingValueOptions: []
     property bool reprogrammingValueOptionsLoading: false
     property string reprogrammingValueOptionsError: ""
@@ -74,20 +74,11 @@ FilterCard {
         }
     }
 
-    // One line: the label, then the controls (owner mockup, AreasLab section 9).
+    // One line of controls (owner mockup, AreasLab section 9); the field name sits inside the value
+    // box (owner 2026-12-04).
     RowLayout {
         anchors.fill: parent
         spacing: Theme.spacingSm
-
-        Label {
-            id: cardLabel
-            objectName: "advancedFilterLabel_" + root.key
-            Layout.preferredWidth: root.labelWidth
-            text: root.label
-            color: Theme.text
-            font.pixelSize: Theme.fontSizeBody
-            elide: Text.ElideRight
-        }
 
         // Operator combo: =, <=, >= (32px - same as AdvancedTextFilterCard.advancedOperator).
         AppComboBox {
@@ -116,22 +107,23 @@ FilterCard {
             ToolTip.delay: 0
         }
 
-        // Value combo: Todas com Reprog. | distinct values from DB. The applied values show in
-        // the box (they had a line of their own) and whole in the tooltip.
-        AppComboBox {
+        // Value combo: Todas com Reprog. | distinct values from DB. The box names the field; the
+        // applied values go to the tooltip.
+        FilterNameBox {
             id: valueSelector
+            objectName: "reprogrammingValueSelector"
+            // The abbreviation of "Todas com Reprog." below.
+            fieldShortName: "Reprog."
             Layout.minimumWidth: 60
             Layout.fillWidth: true
             Layout.preferredWidth: Math.max(80, root.width * 0.32)
             Layout.preferredHeight: Theme.filterRowHeight
-            leftPadding: 7
-            rightPadding: 16
+            fieldName: root.label
+            applied: root.filterActive
+            appliedText: root.currentValueText()
+            loading: root.reprogrammingValueOptionsLoading
             popup.width: root.reprogrammingPopupWidth
             model: [root.allWithReprogLabel].concat(root.reprogrammingValueOptions)
-            displayText: root.currentValueText().length > 0 ? root.currentValueText() : "Valor"
-            ToolTip.visible: hovered && (root.reprogrammingValueOptionsLoading || root.filterActive)
-            ToolTip.text: root.reprogrammingValueOptionsLoading ? "Carregando valores" : root.currentValueText()
-            ToolTip.delay: 0
             onPressedChanged: {
                 if (pressed)
                     root.filterViewModel.refreshColumnValueOptionsFor(root.reprogrammingColumnKey);
