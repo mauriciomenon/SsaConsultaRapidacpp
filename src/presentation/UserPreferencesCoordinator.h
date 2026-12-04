@@ -9,6 +9,7 @@
 #include <QString>
 #include <QTimer>
 
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -35,6 +36,11 @@ namespace ssa::presentation {
         [[nodiscard]] bool canCancel() const;
         void scheduleSave(std::function<ports::UserPreferencesSnapshot()> snapshotProvider);
         void saveNowOrSchedule(ports::UserPreferencesSnapshot snapshot);
+        // Owner 2026-12-03 (A33, A34): a copy of the preferences file beside it, and another
+        // preferences file read by this version. Both throw with the reason.
+        [[nodiscard]] std::filesystem::path backupFile() const;
+        [[nodiscard]] ports::UserPreferencesSnapshot
+        readFile(const std::filesystem::path& path) const;
         void beginShutdown(std::optional<ports::UserPreferencesSnapshot> finalSnapshot);
         void cancel();
         void shutdown();

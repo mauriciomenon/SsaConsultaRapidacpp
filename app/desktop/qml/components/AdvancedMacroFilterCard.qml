@@ -8,10 +8,8 @@ import QtQuick.Layouts
 import QtQuick.Window
 import SsaConsultaRapida
 
-// Same skeleton as AdvancedTextFilterCard (ColumnLayout with two RowLayouts)
-// so the "Macro" title lands on the same baseline as the other filter cards.
-// The report table, when visible, is an extra child of the ColumnLayout and
-// does not affect the title position.
+// The same line as the other filter cards, so "Macro" lands on their baseline. The report
+// table, when visible, is an extra child of the ColumnLayout under the line.
 FilterCard {
     id: root
     required property var macro
@@ -24,6 +22,7 @@ FilterCard {
     readonly property string key: "macro"
     readonly property string label: "Macro"
     readonly property bool filterActive: root.macro.selectedMacro.length > 0
+    readonly property real labelImplicitWidth: cardLabel.implicitWidth
 
     width: cardWidth
     height: cardHeight
@@ -65,54 +64,22 @@ FilterCard {
         anchors.fill: parent
         spacing: 3
 
+        // One line: the label, the macro, the report summary and the clear button (owner mockup,
+        // AreasLab section 9); "Grafico" moved down to the header of the report rows.
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 16
-            spacing: 4
+            Layout.preferredHeight: Theme.filterRowHeight
+            spacing: Theme.spacingSm
 
             Label {
-                Layout.fillWidth: true
+                id: cardLabel
+                objectName: "advancedFilterLabel_" + root.key
+                Layout.preferredWidth: root.labelWidth
                 text: root.label
                 color: Theme.text
                 font.pixelSize: Theme.fontSizeBody
                 elide: Text.ElideRight
             }
-
-            ActionButton {
-                visible: root.reportRowCount > 0 && !root.graphOnly
-                text: "Grafico"
-                implicitHeight: 18
-                padding: 2
-                font.pixelSize: Theme.fontSizeMicro
-                onClicked: root.openGraph()
-            }
-
-            Label {
-                id: reportSummary
-                objectName: "macroReportSummary"
-                Layout.preferredWidth: Math.min(96, Math.max(60, root.cardWidth * 0.16))
-                visible: root.macro.reportTitle.length > 0 || root.macro.reportLoading || root.macro.reportError.length > 0
-                text: root.macro.reportLoading ? "Carregando" : root.macro.reportText
-                textFormat: Text.PlainText
-                color: root.macro.reportError.length > 0 ? Theme.danger : Theme.accentStrong
-                font.pixelSize: Theme.fontSizeMicro
-                horizontalAlignment: Text.AlignRight
-                elide: Text.ElideRight
-                // The graph-only macro shows its failure only here, about 9 characters wide.
-                ToolTip.visible: reportSummaryHover.hovered && reportSummary.truncated
-                ToolTip.text: reportSummary.text
-                ToolTip.delay: 0
-
-                HoverHandler {
-                    id: reportSummaryHover
-                }
-            }
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.preferredHeight: Theme.filterRowHeight
-            spacing: 4
 
             AppComboBox {
                 id: macroSelector
@@ -135,17 +102,32 @@ FilterCard {
                 }
             }
 
-            ActionButton {
-                text: "x"
-                implicitWidth: Theme.filterCommandWidth
-                implicitHeight: Theme.filterRowHeight
-                padding: 0
-                font.bold: false
+            Label {
+                id: reportSummary
+                objectName: "macroReportSummary"
+                Layout.preferredWidth: Math.min(96, Math.max(60, root.cardWidth * 0.16))
+                visible: root.macro.reportTitle.length > 0 || root.macro.reportLoading || root.macro.reportError.length > 0
+                text: root.macro.reportLoading ? "Carregando" : root.macro.reportText
+                textFormat: Text.PlainText
+                color: root.macro.reportError.length > 0 ? Theme.danger : Theme.accentStrong
                 font.pixelSize: Theme.fontSizeMicro
-                ToolTip.visible: hovered
-                ToolTip.text: "Limpar macro"
+                horizontalAlignment: Text.AlignRight
+                elide: Text.ElideRight
+                // The graph-only macro shows its failure only here, about 9 characters wide.
+                ToolTip.visible: reportSummaryHover.hovered && reportSummary.truncated
+                ToolTip.text: reportSummary.text
                 ToolTip.delay: 0
-                Accessible.name: "Limpar macro"
+
+                HoverHandler {
+                    id: reportSummaryHover
+                }
+            }
+
+            IconButton {
+                visible: root.filterActive
+                symbol: "close"
+                hint: "Limpar macro"
+                small: true
                 onClicked: {
                     root.macro.selectedMacro = "";
                     root.applyRequested();
@@ -185,6 +167,15 @@ FilterCard {
                     color: Theme.text
                     font.pixelSize: Theme.fontSizeMicro
                     elide: Text.ElideRight
+                }
+                // Before "SSAs", so that heading stays over the counts.
+                ActionButton {
+                    visible: root.reportRowCount > 0 && !root.graphOnly
+                    text: "Grafico"
+                    implicitHeight: 18
+                    padding: 2
+                    font.pixelSize: Theme.fontSizeMicro
+                    onClicked: root.openGraph()
                 }
                 Label {
                     Layout.preferredWidth: 42

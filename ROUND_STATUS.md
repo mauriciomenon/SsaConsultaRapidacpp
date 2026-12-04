@@ -1,5 +1,21 @@
 # Status Da Rodada
 
+## Onda 2 da interface - 2026-12-04 08h31 (branch `interface-relatorios`, ainda sem commit)
+
+- Conteudo: Preferencias em 7 abas com meu padrao/restaurar/arquivo e "Restaurar tudo" com
+  backup; divisao Hoje/A/B (A padrao); indicadores por etapa sob os filtros da pesquisa ao vivo;
+  abas de detalhes estilo navegador; filtros por coluna em grade; filtros avancados numa linha;
+  relatorios rapidos "Juntos"/"Por periodo"; botao "Relatorios do SAM". Detalhe no
+  `RECOVERY_BACKLOG.md`, linhas P147 e P148.
+- Suite completa de 2026-12-04 00h14-00h24: 539 de 545. As 6 falhas eram testes novos da onda e
+  runners sem registro de tipos. Corrigidas no working tree; tres eram defeitos do produto
+  (P148 k): caixa de filtros presa alta depois de remover chips, abas sem face (`TabFace.qml`) e
+  faixa de indicadores tomando a divisao "a".
+- Validado antes do build final: os 6 programas QML focados passaram (build de 08h15) e o runner
+  das analises, lido do fonte, deu 166 de 166. Em andamento: build unico, suite completa e
+  `all_qmllint`. Depois: capturas das tres divisoes, medicao da partida, commit, checagens de
+  publicacao, push e PR 15.
+
 ## Resultado do release 0.9.107 - 2026-12-03 22h09 (tag na `master`, so Windows 11 amd64, PUBLICADO)
 
 - Ordem do dono (2026-12-03 20h30, sobre "Push do branch interface-relatorios e release 0.9.107:

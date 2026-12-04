@@ -8,11 +8,13 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
+#include <QFont>
 #include <QGuiApplication>
 #include <QImage>
 #include <QList>
 #include <QLocale>
 #include <QObject>
+#include <QPointer>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -386,6 +388,7 @@ namespace {
         Q_INVOKABLE QVariantList sortedLegendEntries(const QVariantList& entries, int order,
                                                      int breakdown) const {
             lastLegendOrder = order;
+            lowestLegendOrder = std::min(lowestLegendOrder, order);
             lastLegendBreakdown = breakdown;
             // Not reversed{entries}: GCC and Clang read the braces as a list of one element.
             QVariantList reversed = entries;
@@ -393,6 +396,7 @@ namespace {
             return reversed;
         }
         mutable int lastLegendOrder{-1};
+        mutable int lowestLegendOrder{0};
         mutable int lastLegendBreakdown{-1};
 
         Q_INVOKABLE void reportExportFailure() {
@@ -1852,7 +1856,16 @@ namespace {
                 QVERIFY(same(calendar.left(), yearToDate.left()));
                 QVERIFY(same(box("analyticsCustomCurrentMonthToDate").left(),
                              box("analyticsCustomLastTwelveMonths").left()));
-                if (width >= 900) {
+                // 2026-12-03 (owner, font size): the shortcuts go under their line only when the
+                // line with them does not fit; before, a fixed 900 px window width decided it.
+                auto* custom =
+                    object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
+                QVERIFY(custom != nullptr);
+                const bool beside = custom->property("periodShortcutsBeside").toBool();
+                if (width == 1180) {
+                    QVERIFY(beside);
+                }
+                if (beside) {
                     // Beside its line: after the last field and at the height of the fields.
                     QVERIFY(yearToDate.left() > lastYear.right());
                     QVERIFY(same(yearToDate.center().y(), firstYear.center().y()));
@@ -1987,6 +2000,416 @@ namespace {
             QCOMPARE(chosen("selectedSectors"), sectors);
             QCOMPARE(chosen("selectedPeople"), people);
             QCOMPARE(viewModel.customRequestCount(), runsBefore);
+        }
+
+        // Owner log of 2026-12-03: while the form was built the legend combo had no index yet
+        // and the legend apart was asked in the order -2, one warning on each opening.
+        void legend_apart_is_never_asked_in_an_order_that_does_not_exist() {
+            QQmlEngine engine;
+            FakeAnalyticsViewModel viewModel;
+            QString error;
+            auto object = loadWindow(engine, viewModel, error);
+            QVERIFY2(object != nullptr, qPrintable(error));
+            QVERIFY(invoke(*object, "open"));
+            auto* legendMode = object->findChild<QObject*>(QStringLiteral("analyticsLegendMode"));
+            QVERIFY(legendMode != nullptr);
+            QCOMPARE(legendMode->property("currentIndex").toInt(), 0);
+            QCOMPARE(viewModel.lowestLegendOrder, 0);
+
+            // A combo with no index is the legend in the chart, not an order.
+            legendMode->setProperty("currentIndex", -1);
+            QCOMPARE(legendMode->property("currentIndex").toInt(), -1);
+            QCOMPARE(viewModel.lowestLegendOrder, 0);
+        }
+
+        // Owner 2026-12-03 (point 14): the quick reports together, as before and by default, or
+        // the executed ones by period. Each of the six fills the metric, the breakdown and the
+        // period of its row, asks for its dimensions and does not run the analysis.
+        void quick_reports_switch_between_together_and_by_period() {
+            QQmlEngine engine;
+            FakeAnalyticsViewModel viewModel;
+            QString error;
+            auto object = loadWindow(engine, viewModel, error);
+            QVERIFY2(object != nullptr, qPrintable(error));
+            auto* window = qobject_cast<QQuickWindow*>(object.get());
+            QVERIFY(window != nullptr);
+            auto* custom = object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
+            auto* mode = object->findChild<QObject*>(QStringLiteral("analyticsQuickReportsMode"));
+            QVERIFY(custom != nullptr && mode != nullptr);
+            window->setGeometry(0, 0, 1180, 900);
+            QVERIFY(invoke(*object, "selectTab", 1));
+            window->show();
+            QVERIFY(waitForRenderedFrames(*window));
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.loading(), 1000);
+            const auto item = [window](const QString& name) {
+                return findVisualChild(*window->contentItem(), name);
+            };
+            const auto shown = [&item](const QString& name) {
+                return item(name) != nullptr && item(name)->isVisible();
+            };
+            struct Period final {
+                const char* key;
+                QVariantMap selection;
+                int scope;
+            };
+            const std::array<Period, 3> periods{{{"Week", viewModel.currentIsoWeekSelection(), 0},
+                                                 {"Month", viewModel.currentIsoMonthSelection(), 2},
+                                                 {"Year", viewModel.yearToDateSelection(), 1}}};
+            struct Kind final {
+                const char* key;
+                const char* text;
+                int breakdown;
+            };
+            const std::array<Kind, 2> kinds{
+                {{"Sector", "Por setor", 1}, {"SectorPerson", "Setor/pessoa", 3}}};
+            const QStringList together{QStringLiteral("analyticsOverdueByArea"),
+                                       QStringLiteral("analyticsExecutedByPerson"),
+                                       QStringLiteral("analyticsExecutedBySectorWeek"),
+                                       QStringLiteral("analyticsExecutedBySectorMonth"),
+                                       QStringLiteral("analyticsExecutedBySectorPerson")};
+            QStringList byPeriod{QStringLiteral("analyticsQuickOverdueByArea")};
+            for (const auto& period : periods) {
+                for (const auto& kind : kinds) {
+                    byPeriod << QStringLiteral("analyticsQuick%1%2")
+                                    .arg(QString::fromLatin1(period.key),
+                                         QString::fromLatin1(kind.key));
+                }
+            }
+
+            // "Juntos" is the default: the five buttons of before and none of the period ones.
+            QCOMPARE(mode->property("currentIndex").toInt(), 0);
+            for (const QString& name : together) {
+                QVERIFY2(shown(name), qPrintable(name));
+            }
+            for (const QString& name : byPeriod) {
+                QVERIFY2(item(name) != nullptr && !shown(name), qPrintable(name));
+            }
+
+            QVERIFY(mode->setProperty("currentIndex", 1));
+            QVERIFY(waitForRenderedFrames(*window));
+            for (const QString& name : together) {
+                QVERIFY2(!shown(name), qPrintable(name));
+            }
+            for (const QString& name : byPeriod) {
+                QVERIFY2(shown(name), qPrintable(name));
+            }
+
+            const int runsBefore = viewModel.customRequestCount();
+            const std::array<std::array<const char*, 2>, 6> periodFields{
+                {{"year", "periodYear"},
+                 {"month", "periodMonth"},
+                 {"firstYear", "firstYear"},
+                 {"firstWeek", "firstWeek"},
+                 {"lastYear", "lastYear"},
+                 {"lastWeek", "lastWeek"}}};
+            for (const auto& period : periods) {
+                for (const auto& kind : kinds) {
+                    const QString name =
+                        QStringLiteral("analyticsQuick%1%2")
+                            .arg(QString::fromLatin1(period.key), QString::fromLatin1(kind.key));
+                    auto* button = item(name);
+                    QVERIFY2(button != nullptr, qPrintable(name));
+                    QCOMPARE(button->property("text").toString(), QString::fromLatin1(kind.text));
+                    QTRY_VERIFY_WITH_TIMEOUT(!viewModel.loading(), 1000);
+                    const int dimensionsBefore = viewModel.dimensionRequestCount();
+                    QVERIFY(QMetaObject::invokeMethod(button, "click", Qt::DirectConnection));
+                    QCOMPARE(viewModel.dimensionRequestCount(), dimensionsBefore + 1);
+                    QVERIFY2(custom->property("quickPresetWaitingForDimensions").toBool(),
+                             qPrintable(name));
+                    QCOMPARE(custom->property("metricIndex").toInt(), 1);
+                    QCOMPARE(custom->property("grainIndex").toInt(), 0);
+                    QCOMPARE(custom->property("personRoleIndex").toInt(), 2);
+                    QCOMPARE(custom->property("breakdownIndex").toInt(), kind.breakdown);
+                    QCOMPARE(custom->property("periodScope").toInt(), period.scope);
+                    for (const auto& [selectionKey, formProperty] : periodFields) {
+                        QVERIFY2(
+                            custom->property(formProperty).toInt() ==
+                                period.selection.value(QString::fromLatin1(selectionKey)).toInt(),
+                            qPrintable(name + QLatin1Char(' ') +
+                                       QString::fromLatin1(formProperty)));
+                    }
+                    QCOMPARE(viewModel.customRequestCount(), runsBefore);
+                }
+            }
+
+            // "Prazo das pendentes por area" has no period and stands once, with its own name.
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.loading(), 1000);
+            QVERIFY(QMetaObject::invokeMethod(item(QStringLiteral("analyticsQuickOverdueByArea")),
+                                              "click", Qt::DirectConnection));
+            QCOMPARE(custom->property("metricIndex").toInt(), 8);
+            QCOMPARE(custom->property("breakdownIndex").toInt(), 1);
+            QCOMPARE(viewModel.customRequestCount(), runsBefore);
+        }
+
+        // A larger font (the font size of the Preferences, owner 2026-12-03): every text of the
+        // form 1.5 times larger. The period shortcuts, the period fields and labels and the chart
+        // options keep the width of their texts inside their areas, and the shortcuts keep one
+        // width, the widest. With 2.5 times in the narrowest window the chart commands go under
+        // the options instead of past the border of the area.
+        void custom_form_widths_follow_a_larger_font() {
+            QQmlEngine engine;
+            FakeAnalyticsViewModel viewModel;
+            QString error;
+            auto object = loadWindow(engine, viewModel, error);
+            QVERIFY2(object != nullptr, qPrintable(error));
+            auto* window = qobject_cast<QQuickWindow*>(object.get());
+            QVERIFY(window != nullptr);
+            QVERIFY(invoke(*object, "selectTab", 1));
+            window->setGeometry(0, 0, 1180, 900);
+            window->show();
+            QVERIFY(waitForRenderedFrames(*window));
+            auto* form =
+                findVisualChild(*window->contentItem(), QStringLiteral("analyticsCustomAnalysis"));
+            QVERIFY(form != nullptr);
+
+            // Each text keeps its size before the first change: a text that follows the font of
+            // its control gets the same size as the control, never grows twice. A list delegate
+            // can be gone by the second change.
+            struct Text final {
+                QPointer<QQuickItem> item;
+                QFont font;
+            };
+            QList<Text> texts;
+            QList<QQuickItem*> pending{form};
+            while (!pending.isEmpty()) {
+                QQuickItem* next = pending.takeLast();
+                const QVariant font = next->property("font");
+                if (font.metaType() == QMetaType::fromType<QFont>()) {
+                    texts.push_back({next, font.value<QFont>()});
+                }
+                pending.append(next->childItems());
+            }
+            const auto scaleFonts = [&texts](const qreal factor) {
+                for (const Text& text : texts) {
+                    if (text.item.isNull()) {
+                        continue;
+                    }
+                    QFont font = text.font;
+                    if (text.font.pixelSize() > 0) {
+                        font.setPixelSize(qRound(text.font.pixelSize() * factor));
+                    } else {
+                        font.setPointSizeF(text.font.pointSizeF() * factor);
+                    }
+                    text.item->setProperty("font", font);
+                }
+            };
+            const auto item = [window](const char* name) {
+                return findVisualChild(*window->contentItem(), QString::fromLatin1(name));
+            };
+            const auto boxOf = [window](QQuickItem* inside) {
+                return inside->mapRectToItem(window->contentItem(),
+                                             QRectF{0, 0, inside->width(), inside->height()});
+            };
+            const auto label = [&texts](const char* text) -> QQuickItem* {
+                for (const Text& entry : texts) {
+                    if (!entry.item.isNull() && entry.item->inherits("QQuickLabel") &&
+                        entry.item->property("text").toString() == QString::fromLatin1(text)) {
+                        return entry.item;
+                    }
+                }
+                return nullptr;
+            };
+            // Not cut: at least as wide as its text needs.
+            const auto uncut = [](QQuickItem* inside) {
+                return inside->width() + 0.5 >= inside->implicitWidth();
+            };
+            const QList<const char*> shortcuts{
+                "analyticsCustomYearToDate", "analyticsCustomLastTwelveMonths",
+                "analyticsCustomLastMonth", "analyticsCustomCurrentMonthToDate",
+                "analyticsCustomCalendarToggle"};
+            const QList<const char*> fields{"analyticsCustomFirstYear", "analyticsCustomLastYear",
+                                            "analyticsCustomPeriodYear", "analyticsCustomFirstWeek",
+                                            "analyticsCustomLastWeek"};
+            const QList<const char*> fieldLabels{"Ano inicial", "Ano final", "Periodo mensal",
+                                                 "Semana inicial", "Semana final"};
+            const QList<const char*> options{"analyticsHideZeroCategories",
+                                             "analyticsIncludeEmptyPeople",
+                                             "analyticsListZeroValues"};
+
+            scaleFonts(1.5);
+            for (const int width : {1180, 760}) {
+                window->setGeometry(0, 0, width, 900);
+                QVERIFY(waitForRenderedFrames(*window));
+                const QRectF period = itemBox(*window, "analyticsCustomPeriodArea");
+                const QRectF chart = itemBox(*window, "analyticsCustomChartArea");
+                qreal widest = 0;
+                for (const char* name : shortcuts) {
+                    QVERIFY2(item(name) != nullptr, name);
+                    widest = std::max(widest, item(name)->implicitWidth());
+                }
+                for (const char* name : shortcuts) {
+                    QVERIFY2(qAbs(item(name)->width() - widest) <= 0.5,
+                             qPrintable(QStringLiteral("window %1: %2 is %3 wide, the widest "
+                                                       "shortcut needs %4")
+                                            .arg(width)
+                                            .arg(QString::fromLatin1(name))
+                                            .arg(item(name)->width())
+                                            .arg(widest)));
+                    QVERIFY2(period.contains(boxOf(item(name))), name);
+                }
+                for (const char* name : fields) {
+                    QVERIFY2(item(name) != nullptr && uncut(item(name)), name);
+                    QVERIFY2(period.contains(boxOf(item(name))), name);
+                }
+                for (const char* text : fieldLabels) {
+                    QVERIFY2(label(text) != nullptr && uncut(label(text)), text);
+                    QVERIFY2(period.contains(boxOf(label(text))), text);
+                }
+                for (const char* name : options) {
+                    QVERIFY2(item(name) != nullptr && uncut(item(name)), name);
+                    QVERIFY2(chart.contains(boxOf(item(name))), name);
+                }
+            }
+
+            scaleFonts(2.5);
+            window->setGeometry(0, 0, 760, 900);
+            QVERIFY(waitForRenderedFrames(*window));
+            const QRectF chart = itemBox(*window, "analyticsCustomChartArea");
+            for (const char* name : {"analyticsHideZeroCategories", "analyticsIncludeEmptyPeople",
+                                     "analyticsListZeroValues", "analyticsGenerateChart",
+                                     "analyticsCancelCustomAnalysis"}) {
+                QVERIFY2(item(name) != nullptr && uncut(item(name)), name);
+                QVERIFY2(chart.contains(boxOf(item(name))), name);
+            }
+            const QRectF cancel = itemBox(*window, "analyticsCancelCustomAnalysis");
+            QVERIFY(itemBox(*window, "analyticsGenerateChart").top() >=
+                    itemBox(*window, "analyticsListZeroValues").bottom());
+            QVERIFY(chart.right() - cancel.right() >= 8);
+            QVERIFY(chart.bottom() - cancel.bottom() >= 8);
+        }
+
+        // Owner 2026-12-01 (P141 b): a year or a week typed by hand in any of the four fields
+        // leaves the month combo showing no month; the older slot types only "Ano inicial".
+        void typed_year_or_week_in_any_field_shows_no_month() {
+            QQmlEngine engine;
+            FakeAnalyticsViewModel viewModel;
+            QString error;
+            auto object = loadWindow(engine, viewModel, error);
+            QVERIFY2(object != nullptr, qPrintable(error));
+            auto* custom = object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
+            auto* combo = object->findChild<QObject*>(QStringLiteral("analyticsCustomMonthCombo"));
+            QVERIFY(custom != nullptr && combo != nullptr);
+            QVERIFY(invoke(*object, "open"));
+            QVERIFY(invoke(*custom, "applyLastMonth"));
+            const int year = custom->property("lastYear").toInt();
+            struct Typed final {
+                const char* field;
+                const char* property;
+                int value;
+            };
+            const std::array<Typed, 4> typed{{{"analyticsCustomFirstYear", "firstYear", year - 1},
+                                              {"analyticsCustomFirstWeek", "firstWeek", 2},
+                                              {"analyticsCustomLastYear", "lastYear", year + 1},
+                                              {"analyticsCustomLastWeek", "lastWeek", 3}}};
+            for (const Typed& entry : typed) {
+                QVERIFY(invoke(*custom, "applyLastMonth"));
+                QVERIFY2(combo->property("currentIndex").toInt() >= 0, entry.field);
+                auto* box = object->findChild<QObject*>(QString::fromLatin1(entry.field));
+                QVERIFY2(box != nullptr, entry.field);
+                QVERIFY(box->setProperty("value", entry.value));
+                QVERIFY(QMetaObject::invokeMethod(box, "valueModified", Qt::DirectConnection));
+                QVERIFY2(custom->property(entry.property).toInt() == entry.value, entry.field);
+                QVERIFY2(custom->property("periodScope").toInt() == 0, entry.field);
+                QVERIFY2(custom->property("periodMonth").toInt() == 0, entry.field);
+                QVERIFY2(combo->property("currentIndex").toInt() == -1, entry.field);
+                QVERIFY2(combo->property("displayText").toString() == QStringLiteral("-"),
+                         entry.field);
+            }
+        }
+
+        // Audit 2026-12-03 of P141 b: a waiting quick report whose kept division is gone from the
+        // lists of its metric, with nothing left chosen, starts on SMIN / IEE3 as a click with
+        // nothing chosen does; before, it took every sector.
+        void quick_report_that_lost_its_kept_scope_starts_on_the_default_scope() {
+            QQmlEngine engine;
+            FakeAnalyticsViewModel viewModel;
+            QString error;
+            auto object = loadWindow(engine, viewModel, error);
+            QVERIFY2(object != nullptr, qPrintable(error));
+            auto* custom = object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
+            auto* byPerson =
+                object->findChild<QObject*>(QStringLiteral("analyticsExecutedByPerson"));
+            QVERIFY(custom != nullptr && byPerson != nullptr);
+            QVERIFY(invoke(*object, "selectTab", 1));
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.loading(), 1000);
+            viewModel.holdDimensionRequests();
+            const int runsBefore = viewModel.customRequestCount();
+            const auto chosen = [custom](const char* name) {
+                return custom->property(name).toStringList();
+            };
+            const auto asked = [&viewModel](const char* name) {
+                return viewModel.lastDimensionSelection()
+                    .value(QString::fromLatin1(name))
+                    .toStringList();
+            };
+            const QStringList sectors{QStringLiteral("IEE1"), QStringLiteral("IEE3")};
+            const auto lists = [&sectors](const QStringList& divisions, const QStringList& people) {
+                return QVariantMap{{QStringLiteral("divisions"), divisions},
+                                   {QStringLiteral("sectors"), sectors},
+                                   {QStringLiteral("people"), people}};
+            };
+
+            QVERIFY(invoke(*custom, "selectDivision", QStringLiteral("SMME")));
+            viewModel.publishDimensionValues(
+                lists({QStringLiteral("SMIN"), QStringLiteral("SMME")}, {QStringLiteral("Dora")}));
+            QCOMPARE(chosen("selectedDivisions"), QStringList{QStringLiteral("SMME")});
+            QVERIFY(QMetaObject::invokeMethod(byPerson, "click", Qt::DirectConnection));
+            QCOMPARE(asked("divisions"), QStringList{QStringLiteral("SMME")});
+            const int dimensionsBefore = viewModel.dimensionRequestCount();
+
+            // The lists of the metric no longer have SMME: the division goes and its lists are
+            // asked again; then the default scope is chosen and its own lists are asked.
+            viewModel.publishDimensionValues(
+                lists({QStringLiteral("SMIN")}, {QStringLiteral("Ana")}));
+            QCOMPARE(chosen("selectedDivisions"), QStringList{});
+            QCOMPARE(viewModel.dimensionRequestCount(), dimensionsBefore + 1);
+            viewModel.publishDimensionValues(
+                lists({QStringLiteral("SMIN")}, {QStringLiteral("Ana"), QStringLiteral("Bruno")}));
+            QCOMPARE(chosen("selectedDivisions"), QStringList{QStringLiteral("SMIN")});
+            QCOMPARE(chosen("selectedSectors"), QStringList{QStringLiteral("IEE3")});
+            QCOMPARE(viewModel.dimensionRequestCount(), dimensionsBefore + 2);
+            QCOMPARE(asked("divisions"), QStringList{QStringLiteral("SMIN")});
+            QCOMPARE(asked("sectors"), QStringList{QStringLiteral("IEE3")});
+            viewModel.publishDimensionValues(
+                lists({QStringLiteral("SMIN")}, {QStringLiteral("Ana")}));
+            QCOMPARE(chosen("selectedPeople"), QStringList{QStringLiteral("Ana")});
+            QCOMPARE(viewModel.customRequestCount(), runsBefore);
+        }
+
+        // Audit 2026-12-03 of P141 b: a quick report waits only for the dimensions it asked for.
+        // Clicked before the form was ever opened it asks nothing, so a later result asked by
+        // someone else does not fill its sectors and people; before, it waited whenever its
+        // breakdown had people or something was loading.
+        void quick_report_waits_only_for_the_dimensions_it_asked_for() {
+            QQmlEngine engine;
+            FakeAnalyticsViewModel viewModel;
+            QString error;
+            auto object = loadWindow(engine, viewModel, error);
+            QVERIFY2(object != nullptr, qPrintable(error));
+            auto* custom = object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
+            auto* bySectorPerson =
+                object->findChild<QObject*>(QStringLiteral("analyticsExecutedBySectorPerson"));
+            QVERIFY(custom != nullptr && bySectorPerson != nullptr);
+            QVERIFY(!custom->property("active").toBool());
+
+            QVERIFY(QMetaObject::invokeMethod(bySectorPerson, "click", Qt::DirectConnection));
+            QCOMPARE(custom->property("breakdownIndex").toInt(), 3);
+            QCOMPARE(viewModel.dimensionRequestCount(), 0);
+            QVERIFY(!custom->property("quickPresetWaitingForDimensions").toBool());
+            viewModel.publishCurrentDimensionValues();
+            QCOMPARE(custom->property("selectedSectors").toStringList(), QStringList{});
+            QCOMPARE(custom->property("selectedPeople").toStringList(), QStringList{});
+
+            // Opened, the same report asks for its dimensions and their result completes it.
+            QVERIFY(invoke(*object, "selectTab", 1));
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.loading(), 1000);
+            const int dimensionsBefore = viewModel.dimensionRequestCount();
+            QVERIFY(QMetaObject::invokeMethod(bySectorPerson, "click", Qt::DirectConnection));
+            QCOMPARE(viewModel.dimensionRequestCount(), dimensionsBefore + 1);
+            QVERIFY(custom->property("quickPresetWaitingForDimensions").toBool());
+            QTRY_VERIFY_WITH_TIMEOUT(!custom->property("selectedPeople").toStringList().isEmpty(),
+                                     1000);
+            QCOMPARE(viewModel.customRequestCount(), 0);
         }
     };
 

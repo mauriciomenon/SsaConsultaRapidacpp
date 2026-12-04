@@ -12,7 +12,7 @@ TabBar {
     objectName: "samTabBar"
     required property var area
     readonly property int maxTabWidth: 240
-    spacing: 2
+    spacing: Theme.tabSpacing
     implicitHeight: Theme.controlHeight
 
     // Tab 0 is the search; SAM tab N is tab N + 1. The SAM area owns the choice: the tabs take no
@@ -38,36 +38,6 @@ TabBar {
             anchors.bottom: parent.bottom
             height: 1
             color: Theme.border
-        }
-    }
-
-    component TabFace: Rectangle {
-        required property bool active
-        required property bool hot
-        color: active ? Theme.window : hot ? Theme.panel : Theme.panelRaised
-        border.color: Theme.border
-        radius: Theme.radius
-
-        Rectangle {
-            visible: parent.active
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.leftMargin: 1
-            anchors.rightMargin: 1
-            height: Theme.radius + 1
-            color: Theme.window
-        }
-        // The active tab is marked on top, as browsers do; the colors alone are too close in the
-        // dark themes.
-        Rectangle {
-            visible: parent.active
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            height: 2
-            radius: 1
-            color: Theme.accent
         }
     }
 

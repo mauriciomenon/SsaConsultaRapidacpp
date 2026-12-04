@@ -24,6 +24,9 @@ namespace ssa::infra::preferences {
         setAsideUnreadable() const override;
         void save(const ports::UserPreferencesSnapshot& snapshot,
                   std::stop_token stopToken = {}) const override;
+        [[nodiscard]] std::filesystem::path backup() const override;
+        [[nodiscard]] ports::UserPreferencesSnapshot
+        loadFile(const std::filesystem::path& path) const override;
 
       private:
         std::filesystem::path path_;

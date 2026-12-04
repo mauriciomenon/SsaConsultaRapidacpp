@@ -50,6 +50,23 @@ Item {
         enabled: false
     }
 
+    Components.IconButton {
+        id: symbolAndTextButton
+        x: 180
+        y: 10
+        symbol: "copy"
+        text: "Copiar PNG"
+        hint: "Copiar PNG"
+    }
+
+    Components.IconButton {
+        id: textOnlyButton
+        x: 10
+        y: 50
+        text: "A"
+        hint: "Letra"
+    }
+
     SignalSpy {
         id: clicks
         target: normalButton
@@ -114,6 +131,28 @@ Item {
             compare(compactButton.fill, Theme.accentSoft);
             verify(Theme.contrastRatio(compactButton.foreground, compactButton.fill) >= 4.5);
             mouseRelease(compactButton);
+        }
+
+        // Review 2026-12-03: a text given with a drawing was drawn beside it, out of the box.
+        function test_a_drawing_hides_a_text_given_with_it() {
+            compare(symbolAndTextButton.display, AbstractButton.IconOnly);
+            compare(symbolAndTextButton.width, Theme.iconBox);
+            compare(textOnlyButton.display, AbstractButton.TextOnly);
+        }
+
+        // Review 2026-12-03: the hover fill and the tooltip had no test.
+        function test_pointing_fills_the_box_and_shows_the_hint() {
+            // The offscreen platform turns the hover effects off (QStyleHints::useHoverEffects),
+            // and the button follows it; on the desktop it is on.
+            normalButton.hoverEnabled = true;
+            mouseMove(scene, 5, 80);
+            compare(normalButton.fill, Qt.rgba(0, 0, 0, 0));
+            mouseMove(normalButton, normalButton.width / 2, normalButton.height / 2);
+            tryCompare(normalButton, "hovered", true);
+            compare(normalButton.fill, Theme.rowAlt);
+            tryCompare(normalButton.ToolTip.toolTip, "visible", true);
+            mouseMove(scene, 5, 80);
+            tryCompare(normalButton, "hovered", false);
         }
     }
 }

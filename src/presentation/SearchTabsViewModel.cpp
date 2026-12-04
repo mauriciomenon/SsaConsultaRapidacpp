@@ -12,7 +12,7 @@ namespace ssa::presentation {
     SearchTabsViewModel::FrozenTab::FrozenTab(ports::FrozenSearchSnapshot snapshot,
                                               const ports::UserPreferencesSnapshot& state)
         : browse(std::move(snapshot.browsePort), nullptr, nullptr, std::move(snapshot.detailsPort)),
-          columnFlow(browse, columns, {}, {}) {
+          columnFlow(browse, columns, {}, {}), exportPort(std::move(snapshot.exportPort)) {
         browse.applyPreferences(state);
         columns.applyPreferences(browse.visibleColumns(), browse.columnWidths());
         const auto timestamp = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -62,6 +62,10 @@ namespace ssa::presentation {
 
     QObject* SearchTabsViewModel::activeColumnFlow() const {
         return frozenActive() ? &tabs_[activeIndex_ - 1]->columnFlow : &liveColumnFlow_;
+    }
+
+    std::shared_ptr<ports::IExportPort> SearchTabsViewModel::activeExportPort() const {
+        return frozenActive() ? tabs_[activeIndex_ - 1]->exportPort : nullptr;
     }
 
     int SearchTabsViewModel::activeIndex() const {

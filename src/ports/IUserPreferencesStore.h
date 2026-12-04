@@ -1,16 +1,24 @@
 // Port for loading and saving user preferences, with the snapshot structs it carries (filters,
-// saved filters, SAM refresh, import execution). Schema: docs/contracts/preferences-schema.md.
+// saved filters, SAM refresh, import execution) and the option sections of Preferencias.
+// Schema: docs/contracts/preferences-schema.md.
 #pragma once
 
+#include "domain/ColumnCatalog.h"
 #include "domain/SsaTypes.h"
 #include "ports/UserPreferenceDefaults.h"
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <optional>
+#include <span>
+#include <stdexcept>
 #include <stop_token>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ssa::ports {
@@ -80,10 +88,16 @@ namespace ssa::ports {
         std::vector<SavedFilterSnapshot> savedFilters;
         // Order of the SSA details fields (panel and window); empty means the default order.
         std::vector<std::string> detailsFieldOrder;
+        // Owner 2026-12-03 (A26): the same for the compact "Campos" grid, kept apart.
+        std::vector<std::string> detailsCompactFieldOrder;
         // Advanced filter cards the user chose not to show; empty shows every card.
         std::vector<std::string> advancedFilterHiddenCards;
         std::string theme{"ssa-dark"};
         std::string density{"compact"};
+        // Owner 2026-12-03 (A25): one of kFontSizeValues.
+        std::string fontSize{"normal"};
+        // Owner 2026-12-03: one of kMainLayoutValues.
+        std::string mainLayout{"a"};
         std::string sortColumnKey{"numero_ssa"};
         FilterPreferencesSnapshot filters;
         SamRefreshPreferencesSnapshot samRefresh;
@@ -105,10 +119,85 @@ namespace ssa::ports {
         bool detailsRelationsBelow{false};
         bool detailsCompactFields{false};
         bool sortAscending{false};
+        // Owner 2026-12-03 (A32, "meu padrao"): the values the user saved as his default, by
+        // section name (kPreferenceSections). Each snapshot holds them in the fields of its
+        // section; its other fields are unused.
+        std::map<std::string, std::shared_ptr<const UserPreferencesSnapshot>> userDefaults;
         // P114 (owner 2026-11-25): keys of the loaded file whose value had another type than the
         // one this version writes; their default was used. Never saved.
         std::vector<std::string> ignoredKeys;
     };
+
+    // Owner 2026-12-03 (A27, A30, A33): the sections of Preferencias that save "meu padrao" and
+    // go back to a default, by their file keys. copyPreferenceSection copies the same fields.
+    struct PreferenceSection {
+        std::string_view name;
+        std::span<const std::string_view> keys;
+    };
+
+    inline constexpr std::array<std::string_view, 4> kAppearanceSectionKeys{
+        "theme", "density", "font_size", "main_layout"};
+    inline constexpr std::array<std::string_view, 8> kDetailsSectionKeys{
+        "details_visible",         "details_panel_width",        "details_panel_width_percent",
+        "details_relations_shown", "details_relations_below",    "details_compact_fields",
+        "details_field_order",     "details_compact_field_order"};
+    inline constexpr std::array<std::string_view, 4> kTableSectionKeys{
+        "page_size", "visible_columns", "sort_column_key", "sort_ascending"};
+    inline constexpr std::array<std::string_view, 1> kAdvancedFiltersSectionKeys{
+        "advanced_filter_hidden_cards"};
+    inline constexpr std::array<std::string_view, 1> kImportSectionKeys{"import_execution"};
+    inline constexpr std::array<PreferenceSection, 5> kPreferenceSections{{
+        {"appearance", kAppearanceSectionKeys},
+        {"details", kDetailsSectionKeys},
+        {"table", kTableSectionKeys},
+        {"advanced_filters", kAdvancedFiltersSectionKeys},
+        {"import", kImportSectionKeys},
+    }};
+
+    // Null for a name that is not a section.
+    [[nodiscard]] inline const PreferenceSection*
+    findPreferenceSection(const std::string_view name) {
+        const auto section = std::ranges::find(kPreferenceSections, name, &PreferenceSection::name);
+        return section == kPreferenceSections.end() ? nullptr : &*section;
+    }
+
+    // The code defaults of every option ("padrao do programa"). An empty visible column list
+    // does not name the default columns, so they are written out here.
+    [[nodiscard]] inline UserPreferencesSnapshot defaultUserPreferences() {
+        UserPreferencesSnapshot snapshot;
+        snapshot.visibleColumns = domain::ColumnCatalog::defaultVisibleKeys();
+        return snapshot;
+    }
+
+    // Copies the fields behind the keys of one section of kPreferenceSections.
+    inline void copyPreferenceSection(const PreferenceSection& section,
+                                      const UserPreferencesSnapshot& from,
+                                      UserPreferencesSnapshot& to) {
+        if (section.name == "appearance") {
+            to.theme = from.theme;
+            to.density = from.density;
+            to.fontSize = from.fontSize;
+            to.mainLayout = from.mainLayout;
+        } else if (section.name == "details") {
+            to.detailsVisible = from.detailsVisible;
+            to.detailsPanelWidth = from.detailsPanelWidth;
+            to.detailsPanelWidthPercent = from.detailsPanelWidthPercent;
+            to.detailsRelationsShown = from.detailsRelationsShown;
+            to.detailsRelationsBelow = from.detailsRelationsBelow;
+            to.detailsCompactFields = from.detailsCompactFields;
+            to.detailsFieldOrder = from.detailsFieldOrder;
+            to.detailsCompactFieldOrder = from.detailsCompactFieldOrder;
+        } else if (section.name == "table") {
+            to.pageSize = from.pageSize;
+            to.visibleColumns = from.visibleColumns;
+            to.sortColumnKey = from.sortColumnKey;
+            to.sortAscending = from.sortAscending;
+        } else if (section.name == "advanced_filters") {
+            to.advancedFilterHiddenCards = from.advancedFilterHiddenCards;
+        } else if (section.name == "import") {
+            to.importExecution = from.importExecution;
+        }
+    }
 
     // An unreadable preferences file moved out of the way (P114, owner decision 2026-11-10).
     struct SetAsidePreferencesFile {
@@ -129,6 +218,19 @@ namespace ssa::ports {
         // belongs to a newer version (it is kept and the caller keeps the failure).
         [[nodiscard]] virtual std::optional<SetAsidePreferencesFile> setAsideUnreadable() const {
             return std::nullopt;
+        }
+        // Owner 2026-12-03 (A33): copies the preferences file beside it as
+        // "<name>.backup-<yyyyMMdd-HHmmss>.json" and returns the copy. Throws with the reason when
+        // there is no file or the copy cannot be written.
+        [[nodiscard]] virtual std::filesystem::path backup() const {
+            throw std::runtime_error("these preferences have no file to copy");
+        }
+        // Owner 2026-12-03 (A34): reads another preferences file the way load() reads this one
+        // (wrong-typed keys in ignoredKeys) without changing this store. Throws with the reason
+        // when the file is unreadable or of a newer schema.
+        [[nodiscard]] virtual UserPreferencesSnapshot
+        loadFile(const std::filesystem::path& /*path*/) const {
+            throw std::runtime_error("these preferences cannot read another file");
         }
     };
 

@@ -18,6 +18,7 @@ FilterCard {
     readonly property string key: "derivation"
     readonly property string label: "Derivacao"
     readonly property bool filterActive: root.derivation.derivationMode !== "all"
+    readonly property real labelImplicitWidth: cardLabel.implicitWidth
 
     width: cardWidth
     height: cardHeight
@@ -33,76 +34,57 @@ FilterCard {
             "closed": "Derivadas encerradas"
         })
 
-    ColumnLayout {
+    // One line: the label, then the controls (owner mockup, AreasLab section 9).
+    RowLayout {
         anchors.fill: parent
-        spacing: 3
+        spacing: Theme.spacingSm
 
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 16
-            spacing: 4
-
-            Label {
-                Layout.fillWidth: true
-                text: root.label
-                color: Theme.text
-                font.pixelSize: Theme.fontSizeBody
-                elide: Text.ElideRight
-            }
-
-            Label {
-                Layout.preferredWidth: Math.min(96, Math.max(60, root.cardWidth * 0.16))
-                visible: root.derivation.derivationMode !== "all"
-                text: root.modeLabels[root.derivation.derivationMode] || ""
-                color: Theme.accentStrong
-                font.pixelSize: Theme.fontSizeMicro
-                horizontalAlignment: Text.AlignRight
-                elide: Text.ElideRight
-            }
+        Label {
+            id: cardLabel
+            objectName: "advancedFilterLabel_" + root.key
+            Layout.preferredWidth: root.labelWidth
+            text: root.label
+            color: Theme.text
+            font.pixelSize: Theme.fontSizeBody
+            elide: Text.ElideRight
         }
 
-        RowLayout {
+        // The applied mode shows in the box (it had a line of its own) and whole in the tooltip.
+        AppComboBox {
+            id: modeSelector
+            objectName: "derivationModeSelector"
             Layout.fillWidth: true
             Layout.preferredHeight: Theme.filterRowHeight
-            spacing: 4
-
-            AppComboBox {
-                id: modeSelector
-                objectName: "derivationModeSelector"
-                Layout.fillWidth: true
-                Layout.preferredHeight: Theme.filterRowHeight
-                leftPadding: 7
-                rightPadding: 16
-                model: root.derivation.derivationModeOptions
-                currentIndex: Math.max(0, root.derivation.derivationModeOptions.indexOf(root.derivation.derivationMode))
-                displayText: root.modeLabels[currentText] || currentText
-                onActivated: {
-                    root.derivation.derivationMode = currentText;
-                    root.applyRequested();
-                }
-                delegate: ItemDelegate {
-                    required property string modelData
-                    width: modeSelector.popup.width
-                    text: root.modeLabels[modelData] || modelData
-                }
-                Accessible.name: "Filtro de derivacao"
+            leftPadding: 7
+            rightPadding: 16
+            model: root.derivation.derivationModeOptions
+            currentIndex: Math.max(0, root.derivation.derivationModeOptions.indexOf(root.derivation.derivationMode))
+            displayText: root.modeLabels[currentText] || currentText
+            onActivated: {
+                root.derivation.derivationMode = currentText;
+                root.applyRequested();
             }
+            delegate: ItemDelegate {
+                required property string modelData
+                width: modeSelector.popup.width
+                text: root.modeLabels[modelData] || modelData
+            }
+            ToolTip.visible: hovered && root.filterActive
+            ToolTip.text: modeSelector.displayText
+            ToolTip.delay: 0
+            Accessible.name: "Filtro de derivacao"
+        }
 
-            ActionButton {
-                text: "x"
-                implicitWidth: Theme.filterCommandWidth
-                implicitHeight: Theme.filterRowHeight
-                padding: 0
-                font.bold: false
-                font.pixelSize: Theme.fontSizeMicro
-                Accessible.name: "Limpar filtro de derivacao"
-                ToolTip.visible: hovered
-                ToolTip.text: "Limpar Derivacao"
-                ToolTip.delay: 0
-                onClicked: {
-                    root.derivation.derivationMode = "all";
-                    root.applyRequested();
-                }
+        IconButton {
+            objectName: "derivationClearButton"
+            visible: root.filterActive
+            symbol: "close"
+            hint: "Limpar Derivacao"
+            small: true
+            Accessible.name: "Limpar filtro de derivacao"
+            onClicked: {
+                root.derivation.derivationMode = "all";
+                root.applyRequested();
             }
         }
     }

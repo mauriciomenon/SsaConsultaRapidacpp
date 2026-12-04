@@ -21,6 +21,8 @@ ToolButton {
     implicitHeight: box
     padding: 0
     opacity: enabled ? 1.0 : 0.5
+    // A drawing alone in the square box: a text given with it would not fit beside it.
+    display: symbol.length > 0 ? AbstractButton.IconOnly : AbstractButton.TextOnly
     icon.source: symbol.length > 0 ? Qt.resolvedUrl("../icons/" + symbol + ".svg") : ""
     icon.width: Theme.iconSize
     icon.height: Theme.iconSize

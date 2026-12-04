@@ -21,6 +21,7 @@
 #include "presentation/RecentLogModel.h"
 #include "presentation/SearchTabsViewModel.h"
 #include "presentation/SsaTimelineViewModel.h"
+#include "presentation/StageIndicatorsViewModel.h"
 #include "presentation/UiSettingsViewModel.h"
 #include "presentation/UserPreferencesCoordinator.h"
 
@@ -47,6 +48,7 @@ namespace ssa::presentation {
         Q_PROPERTY(ActivityAnalyticsViewModel* analytics READ analytics CONSTANT)
         Q_PROPERTY(RecentLogModel* logs READ logs CONSTANT)
         Q_PROPERTY(SsaTimelineViewModel* timeline READ timeline CONSTANT)
+        Q_PROPERTY(StageIndicatorsViewModel* stageIndicators READ stageIndicators CONSTANT)
         Q_PROPERTY(QObject* columnFlow READ columnFlow CONSTANT)
         Q_PROPERTY(QObject* selectionFlow READ selectionFlow CONSTANT)
         Q_PROPERTY(QObject* requestFlow READ requestFlow CONSTANT)
@@ -74,7 +76,8 @@ namespace ssa::presentation {
             std::shared_ptr<ports::IFrozenSearchPort> frozenSearchPort = nullptr,
             std::shared_ptr<const ports::ISsaTimelinePort> timelinePort = nullptr,
             std::shared_ptr<const ports::ISamSitePort> samSitePort = nullptr,
-            std::shared_ptr<ports::ISamSavedFilesPort> samSavedFilesPort = nullptr);
+            std::shared_ptr<ports::ISamSavedFilesPort> samSavedFilesPort = nullptr,
+            std::shared_ptr<const ports::IStageIndicatorPort> stageIndicatorPort = nullptr);
         ~MainViewModel() override;
 
         [[nodiscard]] BrowseViewModel* browse();
@@ -90,6 +93,7 @@ namespace ssa::presentation {
         [[nodiscard]] ActivityAnalyticsViewModel* analytics();
         [[nodiscard]] RecentLogModel* logs();
         [[nodiscard]] SsaTimelineViewModel* timeline();
+        [[nodiscard]] StageIndicatorsViewModel* stageIndicators();
         [[nodiscard]] QObject* columnFlow();
         [[nodiscard]] QObject* selectionFlow();
         [[nodiscard]] QObject* requestFlow();
@@ -112,6 +116,7 @@ namespace ssa::presentation {
       private:
         void connectPreferenceFlows();
         void connectWorkflowRefresh();
+        [[nodiscard]] ExportViewModel::ExportSource exportSource();
         void handleActivityStateChanged();
         void checkShutdownReady();
         [[nodiscard]] bool hasActiveOperations();
@@ -131,6 +136,8 @@ namespace ssa::presentation {
         MainSelectionFlowCoordinator selectionFlow_;
         MainRequestFlowCoordinator requestFlow_;
         SearchTabsViewModel tabs_;
+        // The live search only: a search tab holds a snapshot that the live database does not.
+        StageIndicatorsViewModel stageIndicators_;
         // Status bar text of a workflow whose data reload is still running; the reload clears
         // the status when it starts, so this is restored once its page arrives.
         struct WorkflowRefreshStatus final {

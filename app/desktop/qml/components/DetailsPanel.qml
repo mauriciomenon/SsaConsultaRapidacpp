@@ -25,14 +25,13 @@ Rectangle {
     readonly property bool relationsPresent: root.viewModel.relationCount > 0 || root.viewModel.relationLoading || root.viewModel.relationError.length > 0
     readonly property int labelTextSize: Theme.densityValue(root.density, 12, 13, 14)
     readonly property int valueTextSize: Theme.densityValue(root.density, 12, 13, 15)
-    readonly property int detailsLabelWidth: Theme.detailsLabelColumnWidth(labelMetrics, root.viewModel.fields.labels, root.width)
+    // Compact: one label width for every cell, so the values of a column start at the same x.
+    readonly property int detailsLabelWidth: Theme.detailsLabelColumnWidth(labelMetrics, root.viewModel.fields.labels, root.compactFields ? root.compactCellWidth : root.width)
     // Compact "Campos": 1 to 4 columns by the panel width (like the advanced filter grid).
     readonly property int compactMinimumCell: Theme.densityValue(root.density, 215, 235, 260)
-    readonly property int compactColumns: Math.max(1, Math.min(4, Math.floor((compactFlow.width + Theme.gap) / (root.compactMinimumCell + Theme.gap))))
-    // Whole pixels: fractional cells added up past the Flow width and broke a full row in two.
-    readonly property int compactCellWidth: Math.floor((compactFlow.width - (root.compactColumns - 1) * Theme.gap) / root.compactColumns)
-    // "Grafo" and the relation pager beside the SSA number (the widths of the delegate below).
-    readonly property int numberControlsWidth: 42 + 20 + 24 + 20 + 4 + 2 * 5
+    readonly property int compactColumns: Math.max(1, Math.min(4, Math.floor((compactGrid.width + Theme.gap) / (root.compactMinimumCell + Theme.gap))))
+    // Width of one compact cell, for the shared label width.
+    readonly property int compactCellWidth: Math.floor((compactGrid.width - (root.compactColumns - 1) * Theme.gap) / root.compactColumns)
     signal graphWindowRequested
     signal copyTextRequested(string text)
     // Emitted when the user clicks a relation node: the main view loads that
@@ -41,20 +40,6 @@ Rectangle {
 
     function isLongField(key) {
         return key === "descricao_ssa" || key === "descricao_execucao" || key === "justificativa" || key === "parciais";
-    }
-
-    // Cells a field takes in the compact grid: long text a whole row, the rest by its width.
-    function compactSpan(key, label, value) {
-        if (root.isLongField(key) || value.indexOf("\n") >= 0)
-            return root.compactColumns;
-        let needed = labelMetrics.advanceWidth(label + ":") + 5 + valueMetrics.advanceWidth(value) + Theme.gap;
-        if (key === "numero_ssa" && root.viewModel.relationCount > 0)
-            needed += root.numberControlsWidth;
-        for (let span = 1; span < root.compactColumns; ++span) {
-            if (needed <= span * root.compactCellWidth + (span - 1) * Theme.gap)
-                return span;
-        }
-        return root.compactColumns;
     }
 
     color: Theme.panel
@@ -68,70 +53,52 @@ Rectangle {
         font.pixelSize: root.labelTextSize
     }
 
-    FontMetrics {
-        id: valueMetrics
-        font.family: Theme.fontFamily
-        font.pixelSize: root.valueTextSize
-    }
-
-    // The relations diagram under a one-line header that collapses it for the session.
+    // The relations diagram; its own box collapses it for the session.
     Component {
         id: relationsBlock
 
         ColumnLayout {
-            spacing: 2
             visible: root.relationsPresent
-
-            RowLayout {
-                objectName: "detailsRelationsHeader"
-                Layout.fillWidth: true
-                Layout.leftMargin: Theme.gap
-                Layout.rightMargin: Theme.gap
-                spacing: Theme.gap
-
-                ActionButton {
-                    objectName: "detailsRelationsToggle"
-                    text: String.fromCharCode(root.relationsCollapsed ? 0x25B8 : 0x25BE) + "  Relacoes (" + root.viewModel.relationCount + ")"
-                    implicitHeight: 19
-                    padding: 0
-                    leftPadding: Theme.gap
-                    rightPadding: Theme.gap
-                    font.pixelSize: Theme.fontSizeCaption
-                    Accessible.name: root.relationsCollapsed ? "Mostrar o diagrama de relacoes" : "Recolher o diagrama de relacoes"
-                    onClicked: root.relationsCollapsed = !root.relationsCollapsed
-                }
-
-                Item {
-                    Layout.fillWidth: true
-                }
-            }
 
             DetailsRelationNavigator {
                 Layout.fillWidth: true
-                visible: root.relationsPresent && !root.relationsCollapsed
                 viewModel: root.viewModel
                 density: root.density
+                collapsible: true
+                collapsed: root.relationsCollapsed
+                onCollapseToggled: root.relationsCollapsed = !root.relationsCollapsed
                 onGraphWindowRequested: root.graphWindowRequested()
                 onLoadRelationRequested: relationIndex => root.loadRelationRequested(relationIndex)
             }
         }
     }
 
-    // One field row (label, value, and beside the SSA number "Grafo" and the relation pager),
-    // shared by the list and the compact grid.
+    // One field row (label and value), shared by the list and the compact grid.
     Component {
         id: fieldDelegateComponent
 
-        Column {
+        Item {
             id: fieldDelegate
             required property string key
             required property string label
             required property var value
             property string rowValue: value === undefined || value === null ? "" : String(value)
-            readonly property int span: root.compactFields ? root.compactSpan(key, label, rowValue) : 1
 
-            width: root.compactFields ? span * root.compactCellWidth + (span - 1) * Theme.gap : Math.max(0, detailsList.width - detailsVerticalScrollBar.width - Theme.gap)
-            spacing: 0
+            // Compact grid: one cell, or the whole row for a long text; the cells of a row take
+            // its height, so their bottom lines meet.
+            Layout.columnSpan: root.isLongField(fieldDelegate.key) || fieldDelegate.rowValue.indexOf("\n") >= 0 ? root.compactColumns : 1
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.alignment: Qt.AlignTop
+            implicitHeight: fieldRow.implicitHeight + 1
+
+            // The list gives each row its width; in the compact grid the layout does.
+            Binding {
+                target: fieldDelegate
+                property: "width"
+                value: Math.max(0, detailsList.width - detailsVerticalScrollBar.width - Theme.gap)
+                when: !root.compactFields
+            }
 
             RowLayout {
                 id: fieldRow
@@ -145,8 +112,7 @@ Rectangle {
 
                 Label {
                     objectName: "detailsFieldLabel"
-                    // Compact: the label takes its own width, not the column of the list.
-                    Layout.preferredWidth: root.compactFields ? -1 : root.detailsLabelWidth
+                    Layout.preferredWidth: root.detailsLabelWidth
                     Layout.alignment: Qt.AlignTop
                     font.pixelSize: root.labelTextSize
                     font.bold: false
@@ -181,65 +147,10 @@ Rectangle {
                         }
                     }
                 }
-
-                ActionButton {
-                    objectName: visible ? "detailsGraphButton" : ""
-                    Layout.alignment: Qt.AlignVCenter
-                    visible: fieldDelegate.key === "numero_ssa" && root.viewModel.relationCount > 0
-                    text: "Grafo"
-                    implicitWidth: 42
-                    implicitHeight: 19
-                    padding: 0
-                    font.pixelSize: Theme.fontSizeCaption
-                    enabled: root.viewModel.selectedSsaNumber.length > 0
-                    ToolTip.visible: hovered
-                    ToolTip.text: "Abrir grafo"
-                    ToolTip.delay: 0
-                    onClicked: root.graphWindowRequested()
-                }
-
-                Row {
-                    objectName: visible ? "detailsRelationPager" : ""
-                    Layout.alignment: Qt.AlignVCenter
-                    visible: fieldDelegate.key === "numero_ssa" && root.viewModel.relationCount > 0
-                    spacing: 2
-
-                    ActionButton {
-                        text: "<"
-                        Accessible.name: "Relacao anterior"
-                        implicitWidth: 20
-                        implicitHeight: 19
-                        padding: 0
-                        font.pixelSize: Theme.fontSizeCaption
-                        enabled: root.viewModel.canSelectPreviousRelation
-                        onClicked: root.viewModel.selectPreviousRelation()
-                    }
-
-                    Label {
-                        text: (root.viewModel.currentRelationIndex + 1) + "/" + root.viewModel.relationCount
-                        color: Theme.mutedText
-                        font.pixelSize: Theme.fontSizeMicro
-                        font.weight: Font.Normal
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                        width: 24
-                        height: 19
-                    }
-
-                    ActionButton {
-                        text: ">"
-                        Accessible.name: "Proxima relacao"
-                        implicitWidth: 20
-                        implicitHeight: 19
-                        padding: 0
-                        font.pixelSize: Theme.fontSizeCaption
-                        enabled: root.viewModel.canSelectNextRelation
-                        onClicked: root.viewModel.selectNextRelation()
-                    }
-                }
             }
 
             Rectangle {
+                anchors.bottom: parent.bottom
                 width: parent.width
                 height: 1
                 color: Theme.border
@@ -275,25 +186,14 @@ Rectangle {
             sourceComponent: relationsBlock
         }
 
-        TabBar {
+        BrowserTabBar {
             id: detailsTabs
             objectName: "detailsTabs"
             Layout.fillWidth: true
             Layout.preferredHeight: Theme.controlHeight
             visible: root.timelineViewModel !== null
-
-            FilterTabButton {
-                objectName: "detailsFieldsTab"
-                text: "Campos"
-            }
-            FilterTabButton {
-                objectName: "detailsTimelineTab"
-                text: "Linha do tempo"
-            }
-            FilterTabButton {
-                objectName: "detailsTransitionsTab"
-                text: "Transicoes"
-            }
+            titles: ["Campos", "Linha do tempo", "Transicoes"]
+            tabObjectNames: ["detailsFieldsTab", "detailsTimelineTab", "detailsTransitionsTab"]
         }
 
         // One load serves both tabs: the timeline view loads while either is shown.
@@ -347,16 +247,20 @@ Rectangle {
             Layout.fillHeight: true
             visible: root.compactFields && root.viewModel.fieldCount > 0 && detailsTabs.currentIndex === 0
             clip: true
-            contentHeight: compactFlow.height
+            contentHeight: compactGrid.height
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar {
                 id: compactScrollBar
             }
 
-            Flow {
-                id: compactFlow
+            // A real grid: every cell the same width, so labels and values line up by column.
+            GridLayout {
+                id: compactGrid
                 width: Math.max(0, compactArea.width - compactScrollBar.width - Theme.gap)
-                spacing: Theme.gap
+                columns: root.compactColumns
+                columnSpacing: Theme.gap
+                rowSpacing: 0
+                uniformCellWidths: true
 
                 Repeater {
                     model: root.compactFields ? root.viewModel.fields : null

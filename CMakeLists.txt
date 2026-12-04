@@ -192,6 +192,7 @@ add_library(
   src/domain/SsaImportGroup.cpp
   src/domain/SsaImportPolicy.cpp
   src/domain/SsaRelationGraph.cpp
+  src/domain/SamReportCatalog.cpp
   src/domain/SsaFieldRanks.cpp
   src/domain/SsaRankedMerge.cpp
   src/domain/SsaSourceValues.cpp
@@ -272,6 +273,7 @@ add_library(
   src/infra/sqlite/SqliteRescanChangeClassifier.cpp
   src/infra/sqlite/SqliteSsaEventRecordWriter.cpp
   src/infra/sqlite/SqliteSsaTimelinePort.cpp
+  src/infra/sqlite/SqliteStageIndicatorPort.cpp
   src/infra/sqlite/SqliteSsaSourceValueWriter.cpp
   src/infra/sqlite/SqliteImportRegistry.cpp
   src/infra/sqlite/SqliteSsaImportWriter.cpp
@@ -406,10 +408,12 @@ add_library(
   src/presentation/FilterPanelState.cpp
   src/presentation/DetailsViewModel.cpp
   src/presentation/SsaTimelineViewModel.cpp
+  src/presentation/StageIndicatorsViewModel.cpp
   src/presentation/DerivadasGraphModel.cpp
   src/presentation/StatusViewModel.cpp
   src/presentation/CommandViewModel.cpp
   src/presentation/SamPageViewModel.cpp
+  src/presentation/SamReportsViewModel.cpp
   src/presentation/MainColumnFlowCoordinator.cpp
   src/presentation/MainPreferenceFlowCoordinator.cpp
   src/presentation/MainRequestFlowCoordinator.cpp
@@ -514,7 +518,7 @@ qt_add_qml_module(
   app/desktop/qml/components/DetailsPanel.qml
   app/desktop/qml/components/DetailsFieldMenu.qml
   app/desktop/qml/components/ExportBackgroundMenu.qml
-  app/desktop/qml/components/DetailsFieldOrderDialog.qml
+  app/desktop/qml/components/DetailsFieldOrderList.qml
   app/desktop/qml/components/DetailsRelationNavigator.qml
   app/desktop/qml/components/SsaTimelineView.qml
   app/desktop/qml/components/SsaTransitionsDiagram.qml
@@ -537,18 +541,32 @@ qt_add_qml_module(
   app/desktop/qml/components/ColumnConfigList.qml
   app/desktop/qml/components/PagerQuickFilters.qml
   app/desktop/qml/components/PreferencesDialog.qml
+  app/desktop/qml/components/PreferencesAppearanceTab.qml
+  app/desktop/qml/components/PreferencesDetailsTab.qml
+  app/desktop/qml/components/PreferencesTableTab.qml
+  app/desktop/qml/components/PreferencesAdvancedFiltersTab.qml
+  app/desktop/qml/components/PreferencesImportTab.qml
+  app/desktop/qml/components/PreferencesDefaultsTab.qml
+  app/desktop/qml/components/PreferencesSectionDefaults.qml
+  app/desktop/qml/components/SamReportsPanel.qml
   app/desktop/qml/components/SavedFilterControls.qml
   app/desktop/qml/components/SamRefreshDialog.qml
   app/desktop/qml/components/SearchAndPager.qml
   app/desktop/qml/components/FrozenSearchTabBar.qml
+  app/desktop/qml/components/BrowserTabBar.qml
+  app/desktop/qml/components/TabFace.qml
   app/desktop/qml/components/SummaryTag.qml
+  app/desktop/qml/components/StageIndicatorStrip.qml
   app/desktop/qml/components/SmokeCaptureBridge.qml
   app/desktop/qml/components/SsaTable.qml
   app/desktop/qml/components/StatusPill.qml
   app/desktop/qml/components/SsaDetailsWindow.qml
   app/desktop/qml/components/ThemeDialog.qml
+  app/desktop/qml/components/ThemeColorsEditor.qml
   ${SSA_SAM_PAGE_QML_FILES}
   RESOURCES
+  app/desktop/qml/icons/arrow-left.svg
+  app/desktop/qml/icons/arrow-right.svg
   app/desktop/qml/icons/backspace.svg
   app/desktop/qml/icons/chevron-down.svg
   app/desktop/qml/icons/chevron-left.svg
@@ -556,10 +574,15 @@ qt_add_qml_module(
   app/desktop/qml/icons/chevron-up.svg
   app/desktop/qml/icons/close.svg
   app/desktop/qml/icons/copy.svg
+  app/desktop/qml/icons/download.svg
   app/desktop/qml/icons/enter.svg
+  app/desktop/qml/icons/external.svg
   app/desktop/qml/icons/graph.svg
+  app/desktop/qml/icons/list.svg
+  app/desktop/qml/icons/minus.svg
   app/desktop/qml/icons/more.svg
   app/desktop/qml/icons/plus.svg
+  app/desktop/qml/icons/reload.svg
   app/desktop/qml/icons/undo.svg
   SOURCES
   app/desktop/ChartImageExport.cpp)
@@ -767,6 +790,7 @@ if(SSA_BUILD_TESTS)
     tests/unit/DerivationGraphTests.cpp
     tests/unit/DomainTests.cpp
     tests/unit/HelpTextTests.cpp
+    tests/unit/SamReportCatalogTests.cpp
     tests/unit/SsaEventRecordsTests.cpp
     tests/unit/SsaTimelineTests.cpp
     tests/unit/SsaImportGroupTests.cpp
@@ -830,6 +854,7 @@ if(SSA_BUILD_TESTS)
     tests/integration/SqliteSsaSourceValueWriterTests.cpp
     tests/integration/SqliteSsaTimelinePortTests.cpp
     tests/integration/SqliteSsaAnalyticsPortTests.cpp
+    tests/integration/StageIndicatorPortTests.cpp
     tests/integration/SpreadsheetImportWorkflowPortTests.cpp
     tests/integration/SsaSpreadsheetHeaderCatalogTests.cpp
     tests/integration/XlsxWorkbookReaderTests.cpp
@@ -861,6 +886,7 @@ if(SSA_BUILD_TESTS)
           "cli||CliControllerTests"
           "cli|help|HelpTextTests"
           "domain||DomainTests"
+          "domain||SamReportCatalogTests"
           "domain||SsaEventRecordsTests"
           "domain||SsaTimelineTests"
           "domain|analytics|ActivityAnalyticsDomainTests"
@@ -890,6 +916,7 @@ if(SSA_BUILD_TESTS)
           "infra|analytics|ActivityAnalyticsInitializerTests"
           "infra|analytics|ActivityAnalyticsProjectionTests"
           "infra|analytics|SqliteSsaAnalyticsPortTests"
+          "infra|analytics|StageIndicatorPortTests"
           "infra|prefs|JsonPreferencesStoreTests"
           "infra|search|SqliteSearchIndexTests")
     string(REPLACE "|" ";" test_group "${test_group}")
@@ -1136,12 +1163,22 @@ if(SSA_BUILD_TESTS)
   set_tests_properties(ssa_qt_current_week_tests
                        PROPERTIES LABELS "presentation" TIMEOUT 10)
 
+  add_executable(ssa_qt_stage_indicators_tests tests/smoke/StageIndicatorsViewModelTest.cpp)
+  target_link_libraries(ssa_qt_stage_indicators_tests PRIVATE ssa_presentation Qt6::Test)
+  add_test(NAME ssa_qt_stage_indicators_tests COMMAND ssa_qt_stage_indicators_tests)
+  set_tests_properties(ssa_qt_stage_indicators_tests PROPERTIES LABELS "presentation" TIMEOUT 10)
+
   add_executable(ssa_qt_sam_page_tests tests/smoke/SamPageViewModelTest.cpp)
   # ssa_platform: the "Abrir" rule is tested through the real SamSite, never a stand-in.
   target_link_libraries(ssa_qt_sam_page_tests PRIVATE ssa_presentation ssa_platform Qt6::Test)
   add_test(NAME ssa_qt_sam_page_tests COMMAND ssa_qt_sam_page_tests)
   set_tests_properties(ssa_qt_sam_page_tests PROPERTIES LABELS "presentation"
                                                         TIMEOUT 10)
+
+  add_executable(ssa_qt_sam_reports_tests tests/smoke/SamReportsViewModelTest.cpp)
+  target_link_libraries(ssa_qt_sam_reports_tests PRIVATE ssa_presentation Qt6::Test)
+  add_test(NAME ssa_qt_sam_reports_tests COMMAND ssa_qt_sam_reports_tests)
+  set_tests_properties(ssa_qt_sam_reports_tests PROPERTIES LABELS "presentation" TIMEOUT 10)
 
   # P126: the SAM tabs offscreen, on local pages, with Qt WebEngine (builds that have it).
   if(SSA_SAM_PAGE)
@@ -1338,11 +1375,13 @@ if(SSA_BUILD_TESTS)
 
   # These programs measure rows of text. Without a font directory the offscreen
   # platform finds no font on Windows and a row that fits on screen does not fit
-  # the test window (2026-12-03: the chart area of the analytics window).
+  # the test window (2026-12-03: the chart area of the analytics window;
+  # 2026-12-04: the search row of tst_SearchBar.qml in the analytics runner).
   if(WIN32)
     set_property(
       TEST ssa_qml_theme_gallery_tests ssa_qml_help_about_tests
            ssa_qml_activity_analytics_window_tests
+           ssa_qml_analytics_charts_tests
       APPEND
       PROPERTY ENVIRONMENT "QT_QPA_FONTDIR=$ENV{WINDIR}/Fonts")
   endif()

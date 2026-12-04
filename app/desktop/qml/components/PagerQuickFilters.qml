@@ -14,21 +14,17 @@ RowLayout {
 
     spacing: Theme.gap
 
-    ActionButton {
-        text: "<"
-        Accessible.name: "Pagina anterior"
-        Layout.preferredWidth: 22
-        implicitWidth: 22
-        implicitHeight: Theme.controlHeight - 4
+    IconButton {
+        objectName: "pagerPreviousButton"
+        symbol: "chevron-left"
+        hint: "Pagina anterior"
         enabled: root.viewModel.pageNumber > 1
         onClicked: root.viewModel.previousPage()
     }
-    ActionButton {
-        text: ">"
-        Accessible.name: "Proxima pagina"
-        Layout.preferredWidth: 22
-        implicitWidth: 22
-        implicitHeight: Theme.controlHeight - 4
+    IconButton {
+        objectName: "pagerNextButton"
+        symbol: "chevron-right"
+        hint: "Proxima pagina"
         enabled: root.viewModel.pageNumber < root.viewModel.pageCount
         onClicked: root.viewModel.nextPage()
     }
@@ -166,16 +162,13 @@ RowLayout {
             text: modelData.length === 0 ? "Todos" : modelData
         }
     }
-    ActionButton {
+    // The load error itself shows in the tooltip of the sector combo beside it.
+    IconButton {
         objectName: "quickSectorRetryButton"
         visible: root.filterViewModel.sector.optionsError.length > 0
-        text: "!"
-        Layout.preferredWidth: 24
-        implicitWidth: 24
-        implicitHeight: Theme.controlHeight - 4
+        symbol: "reload"
+        hint: "Recarregar"
         Accessible.name: "Tentar carregar setores novamente"
-        ToolTip.visible: hovered
-        ToolTip.text: root.filterViewModel.sector.optionsError
         onClicked: root.filterViewModel.retryQuickSectorOptions()
     }
 }

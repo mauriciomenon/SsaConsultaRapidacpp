@@ -1,8 +1,9 @@
-// Port that captures the rows of a request into a frozen snapshot with its own browse port.
-// Contract: docs/contracts/frozen-search.md.
+// Port that captures the rows of a request into a frozen snapshot with its own browse and export
+// ports. Contract: docs/contracts/frozen-search.md.
 #pragma once
 
 #include "ports/ISsaBrowsePort.h"
+#include "ports/IWorkflowPorts.h"
 
 #include <chrono>
 #include <filesystem>
@@ -17,6 +18,8 @@ namespace ssa::ports {
         std::chrono::milliseconds captureDuration{};
         std::filesystem::path temporaryPath;
         std::shared_ptr<ISsaBrowsePort> detailsPort;
+        // Writes the rows of the snapshot, never the live database (owner 2026-12-03).
+        std::shared_ptr<IExportPort> exportPort;
     };
 
     class IFrozenSearchPort {

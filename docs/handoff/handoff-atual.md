@@ -1,5 +1,14 @@
 # Handoff (atualizado 2026-12-03), branch `dev` (criada da master 54fd883 com autorizacao do dono)
 
+## ESTADO 2026-12-04 08h31 (acrescentado; onda 2 da interface no working tree do branch `interface-relatorios`)
+- O branch foi publicado e a PR 15 esta aberta (dono liberou commit, push de hora em hora e a PR
+  em 2026-12-03 a noite). HEAD `6cd1002`, igual ao origin (GitLab). A onda 2 inteira esta no
+  working tree, sem commit: lista no `ROUND_STATUS.md`, secao "Onda 2 da interface".
+- Ordem do dono de 2026-12-04: compilar so quando valer a pena (juntar as correcoes e fazer um
+  build so). Testes QML se conferem pelo runner das analises lendo do fonte, sem compilar.
+- Proximo: resultado do build unico e da suite completa, capturas das tres divisoes, commit,
+  checagens de publicacao, push, `git ls-remote` nos dois remotes e corpo da PR 15.
+
 ## ESTADO 2026-12-03 22h10 (acrescentado; release 0.9.107 PUBLICADO, branch `interface-relatorios` com 12 commits locais sem push)
 - Release 0.9.107 publicado por ordem do dono (20h30: "sim"): tag anotada `v0.9.107` na `master`
   em `604d8ab`, no GitLab e no GitHub; release no GitHub com o zip, o instalador Windows 11 amd64

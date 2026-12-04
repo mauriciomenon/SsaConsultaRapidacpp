@@ -1141,6 +1141,36 @@ Evidence:
 - [ActivityAnalyticsViewModel.cpp](../../src/presentation/ActivityAnalyticsViewModel.cpp)
 - [AnalyticsCustomAnalysis.qml](../../app/desktop/qml/analytics/AnalyticsCustomAnalysis.qml)
 
+### 10.7 Stage indicators (owner 2026-12-03)
+
+Four cards count the rows of the live search in front (its filters; page, sort and columns change
+nothing), in one aggregate through the same query compilation as the browse:
+
+- Emissao: situacao ASE or ADI (4.2; R06), "pendentes de aprovacao". No trend: no ASE/ADI stock
+  is stored (R06 says the issued count cannot proxy it).
+- Planejamento: APL (4.2; R05), "pendentes". No second line: no rule ties a waiting state to
+  planning.
+- Programacao: APG (4.2; R01), "pendentes", with "em desvio" = rows in the waiting/deviation
+  states of 4.2 (AAD, AAT, ACC, ACS, ADM, AIM, ALE, AMP, APV, ASL, ASO; R02). These rows are not
+  part of the APG number.
+- Execucao: SPG (4.2; R09), "pendentes", with "atrasadas" = SPG rows that the program's "Status
+  prazo" rule (9.7, `domain::classifyDeadline`, warning window 0, data_limite against today)
+  calls overdue. Rows of unknown class are not counted; when no SPG row has a known class the
+  line says "atrasadas: sem dado". R09's own lateness formula is not in the repository.
+
+A search without rows shows "sem dado", never 0 (6.3). The trend is the stored apl/apg/spg stock
+(executor role) of the last six consecutive complete ISO weeks, oldest first, shown only for a
+search of the whole base with the current projection schema; any missing week gives no trend.
+The trend counts distinct SSA numbers, the card counts rows; they match while numero_ssa is the
+logical key. Open: the 11 "em desvio" codes include the R07 partial-execution waits, and the
+ALE/ASL vs AIP/ASI conflict of R02 is still open.
+
+Evidence:
+
+- [StageIndicators.h](../../src/domain/StageIndicators.h)
+- [SqliteStageIndicatorPort.cpp](../../src/infra/sqlite/SqliteStageIndicatorPort.cpp)
+- [StageIndicatorPortTests.cpp](../../tests/integration/StageIndicatorPortTests.cpp)
+
 ## 11. GLM 5.2 verification
 
 ### 11.1 Main conclusions

@@ -123,6 +123,8 @@ TEST_CASE("Frozen snapshot preserves all pages columns types and NULL after live
     REQUIRE(snapshot.browsePort->details(domain::SsaNumber{"202500001"}) == std::nullopt);
     const auto path = snapshot.temporaryPath;
     snapshot.browsePort.reset();
+    // 2026-12-03: the tab export port holds the same file, so a running export can finish.
+    snapshot.exportPort.reset();
     REQUIRE_FALSE(std::filesystem::exists(path));
 }
 

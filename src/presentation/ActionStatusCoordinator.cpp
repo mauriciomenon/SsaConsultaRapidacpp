@@ -73,16 +73,24 @@ namespace ssa::presentation {
     }
 
     void ActionStatusCoordinator::onExportRunning() {
-        reportRunning(status_, exports_.running(), kExportRunningMessage);
+        reportRunning(exportStatus(), exports_.running(), kExportRunningMessage);
     }
 
     void ActionStatusCoordinator::onExportResult() {
+        auto& status = exportStatus();
         if (exports_.lastStatus() == QStringLiteral("canceled")) {
-            clearAndSetError(status_, exports_.lastMessage());
+            clearAndSetError(status, exports_.lastMessage());
             return;
         }
-        reportResult(status_, exports_.lastSucceeded(), exports_.lastMessage(),
+        reportResult(status, exports_.lastSucceeded(), exports_.lastMessage(),
                      {kExportSuccessMessage, kExportFailedMessage});
+    }
+
+    StatusViewModel& ActionStatusCoordinator::exportStatus() const {
+        // A run asked on a search tab reports there; once that tab closed, on the default status,
+        // where every export reported before 2026-12-03.
+        auto* runStatus = exports_.runStatus();
+        return runStatus != nullptr ? *runStatus : status_;
     }
 
     void ActionStatusCoordinator::onWorkflowRunning() {

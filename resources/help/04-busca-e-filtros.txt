@@ -10,7 +10,7 @@ Filtros por coluna
 
 Virgula combina termos positivos com OU dentro da mesma coluna. Termos negativos removem correspondencias.
 Para uma virgula dentro do valor use \, (barra invertida e virgula); \\ e uma barra invertida.
-Botao direito numa celula da tabela: Filtrar igual a substitui o filtro da coluna pelo valor da celula; Filtrar diferente de acrescenta a exclusao desse valor.
+Botao direito numa celula da tabela: Filtrar igual substitui o filtro da coluna pelo valor da celula; Filtrar diferente acrescenta a exclusao desse valor.
 
 Filtros avancados
 

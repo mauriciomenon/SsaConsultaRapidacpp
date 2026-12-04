@@ -7,6 +7,7 @@
 #include <QThread>
 #include <QtConcurrentRun>
 
+#include <stdexcept>
 #include <system_error>
 #include <utility>
 
@@ -174,6 +175,21 @@ namespace ssa::presentation {
         }
         saveTimer_.stop();
         flushPendingSave();
+    }
+
+    std::filesystem::path UserPreferencesCoordinator::backupFile() const {
+        if (!preferencesStore_) {
+            throw std::runtime_error("preferencias sem arquivo");
+        }
+        return preferencesStore_->backup();
+    }
+
+    ports::UserPreferencesSnapshot
+    UserPreferencesCoordinator::readFile(const std::filesystem::path& path) const {
+        if (!preferencesStore_) {
+            throw std::runtime_error("preferencias sem arquivo");
+        }
+        return preferencesStore_->loadFile(path);
     }
 
     void UserPreferencesCoordinator::flushPendingSave() {

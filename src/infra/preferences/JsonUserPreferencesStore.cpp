@@ -1,9 +1,8 @@
-// Implementation of JsonUserPreferencesStore: load, setting an unreadable file aside and the
-// key-by-key merge on save.
+// Implementation of JsonUserPreferencesStore: load, setting an unreadable file aside, the
+// key-by-key merge on save, the backup copy and the reading of another preferences file.
 
 #include "infra/preferences/JsonUserPreferencesStore.h"
 
-#include "domain/ColumnCatalog.h"
 #include "infra/preferences/JsonPersistenceSupport.h"
 #include "infra/preferences/UserPreferencesJsonCodec.h"
 #include "qt/FilesystemPath.h"
@@ -84,6 +83,17 @@ namespace ssa::infra::preferences {
             return current;
         }
 
+        QJsonDocument readDocument(const std::filesystem::path& path,
+                                   const std::stop_token& stopToken) {
+            QJsonParseError parseError;
+            auto document = QJsonDocument::fromJson(
+                json_persistence::readBounded(path, "preferences file", stopToken), &parseError);
+            if (parseError.error != QJsonParseError::NoError) {
+                throw std::runtime_error("invalid preferences json: " + qt::toUtf8(path));
+            }
+            return document;
+        }
+
     } // namespace
 
     JsonUserPreferencesStore::JsonUserPreferencesStore(std::filesystem::path path)
@@ -92,23 +102,16 @@ namespace ssa::infra::preferences {
     ports::UserPreferencesSnapshot
     JsonUserPreferencesStore::load(const std::stop_token stopToken) const {
         json_persistence::throwIfCanceled(stopToken);
-        ports::UserPreferencesSnapshot snapshot;
-        snapshot.visibleColumns = domain::ColumnCatalog::defaultVisibleKeys();
-
         if (!std::filesystem::exists(path_)) {
             // This window starts from the defaults: a file another window writes later keeps
             // every key this window does not change.
+            auto snapshot = ports::defaultUserPreferences();
             const std::scoped_lock lock(baselineMutex_);
             baseline_ = UserPreferencesJsonCodec{}.documentFromSnapshot(snapshot).object();
             return snapshot;
         }
 
-        QJsonParseError parseError;
-        const auto document = QJsonDocument::fromJson(
-            json_persistence::readBounded(path_, "preferences file", stopToken), &parseError);
-        if (parseError.error != QJsonParseError::NoError) {
-            throw std::runtime_error("invalid preferences json: " + qt::toUtf8(path_));
-        }
+        const auto document = readDocument(path_, stopToken);
         auto loaded = UserPreferencesJsonCodec{}.snapshotFromDocument(document);
         const std::scoped_lock lock(baselineMutex_);
         // The file as read: a key this version migrated or bounded differs from it, so the next
@@ -138,6 +141,34 @@ namespace ssa::infra::preferences {
         // Throws when the move fails: the file must not be overwritten by the defaults.
         std::filesystem::rename(path_, keptAs);
         return ports::SetAsidePreferencesFile{path_, keptAs};
+    }
+
+    std::filesystem::path JsonUserPreferencesStore::backup() const {
+        if (!std::filesystem::exists(path_)) {
+            throw std::runtime_error(
+                json_persistence::errorMessage("no file to copy for", "preferences", path_));
+        }
+        auto copy = path_;
+        copy.replace_extension();
+        copy +=
+            ".backup-" +
+            QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")).toStdString();
+        copy += path_.extension();
+        // The same locks as save(), so the copy never takes a file another window is writing.
+        const std::scoped_lock lock(baselineMutex_);
+        QLockFile fileLock(qt::toQString(path_) + QStringLiteral(".lock"));
+        if (!fileLock.tryLock(json_persistence::kFileLockTimeoutMs)) {
+            throw std::runtime_error(
+                json_persistence::errorMessage("cannot lock", "preferences file", path_));
+        }
+        // Throws when the copy exists: a second copy in the same second never replaces the first.
+        std::filesystem::copy_file(path_, copy);
+        return copy;
+    }
+
+    ports::UserPreferencesSnapshot
+    JsonUserPreferencesStore::loadFile(const std::filesystem::path& path) const {
+        return UserPreferencesJsonCodec{}.snapshotFromDocument(readDocument(path, {}));
     }
 
     void JsonUserPreferencesStore::save(const ports::UserPreferencesSnapshot& snapshot,

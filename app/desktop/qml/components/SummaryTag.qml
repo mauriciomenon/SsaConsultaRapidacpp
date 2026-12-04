@@ -11,7 +11,8 @@ Control {
     required property string text
     property string tooltipText: text
     property bool compact: false
-    property int tagTextSize: 12
+    // Owner 2026-12-03: the chip font of the theme, with one chip or many.
+    property int tagTextSize: Theme.chipFontSize
     property real preferredTagWidth: naturalWidth
     property color tagAccent: Theme.accent
     readonly property int naturalWidth: tagLabel.implicitWidth + removeButton.implicitWidth + Theme.chipChromePadding
@@ -41,6 +42,7 @@ Control {
 
         Label {
             id: tagLabel
+            objectName: "summaryTagLabel"
             Layout.fillWidth: true
             Layout.leftMargin: Theme.chipLabelMargin
             text: root.text

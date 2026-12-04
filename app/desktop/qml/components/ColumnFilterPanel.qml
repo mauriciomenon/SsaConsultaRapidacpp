@@ -1,5 +1,5 @@
-// Per-column filters tab: a filter field for each column, the count of active filters with the
-// syntax hint and a button that clears all filters.
+// Per-column filters tab: a filter line for each column, in two columns when two fit, the count
+// of active filters with the syntax hint and a button that clears all filters.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -26,17 +26,19 @@ Rectangle {
         anchors.margins: 10
         spacing: 6
 
-        ListView {
+        Flickable {
             id: columnFilterList
+            objectName: "columnFilterList"
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
-            spacing: 6
-            model: root.columnViewModel.rows
+            contentWidth: width
+            contentHeight: filterGrid.implicitHeight
 
             function rowIndexForKey(key) {
-                for (let index = 0; index < count; ++index) {
-                    const row = model[index];
+                const rows = root.columnViewModel.rows;
+                for (let index = 0; index < rows.length; ++index) {
+                    const row = rows[index];
                     if (row && row.key === key) {
                         return index;
                     }
@@ -49,24 +51,58 @@ Rectangle {
                 if (index < 0) {
                     return;
                 }
-                currentIndex = index;
-                positionViewAtIndex(index, ListView.Contain);
                 Qt.callLater(function () {
-                    const item = itemAtIndex(index);
+                    const item = filterLines.itemAt(index) as ColumnFilterRow;
                     if (item) {
+                        // Brings the line into view as ListView.Contain did, inside the content.
+                        const top = Math.max(Math.min(contentY, item.y), item.y + item.height - height);
+                        contentY = Math.min(Math.max(0, contentHeight - height), top);
                         item.focusInput();
                     }
                 });
             }
 
-            delegate: ColumnFilterRow {
-                required property var modelData
+            GridLayout {
+                id: filterGrid
+                objectName: "columnFilterGrid"
+                // Measured on the lines: the widest name, which every line takes, and the width
+                // one line asks for; two side by side need twice that and the space between them.
+                readonly property real labelWidth: {
+                    let widest = 0;
+                    for (const item of filterGrid.children)
+                        widest = Math.max(widest, (item as ColumnFilterRow)?.labelImplicitWidth ?? 0);
+                    return widest;
+                }
+                readonly property real lineWidth: {
+                    let widest = 0;
+                    for (const item of filterGrid.children)
+                        widest = Math.max(widest, item.implicitWidth);
+                    return widest;
+                }
 
                 width: columnFilterList.width
-                row: modelData
-                placeholderText: root.filterPlaceholder
-                onFilterSubmitted: (key, value) => root.columnViewModel.applyFilterFor(key, value)
-                onFilterCleared: key => root.columnViewModel.clearFilterFor(key)
+                columns: width >= 2 * lineWidth + columnSpacing ? 2 : 1
+                columnSpacing: Theme.cardPadding
+                rowSpacing: Theme.gap
+
+                Repeater {
+                    id: filterLines
+                    objectName: "columnFilterLines"
+                    // The count, not the list: every catalog column has a line, built once; a
+                    // changed value only makes each line read its row again.
+                    model: root.columnViewModel.rows.length
+
+                    ColumnFilterRow {
+                        required property int index
+
+                        Layout.fillWidth: true
+                        labelWidth: filterGrid.labelWidth
+                        row: root.columnViewModel.rows[index]
+                        placeholderText: root.filterPlaceholder
+                        onFilterSubmitted: (key, value) => root.columnViewModel.applyFilterFor(key, value)
+                        onFilterCleared: key => root.columnViewModel.clearFilterFor(key)
+                    }
+                }
             }
         }
 
