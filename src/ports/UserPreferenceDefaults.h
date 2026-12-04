@@ -65,8 +65,9 @@ namespace ssa::ports {
     // Owner 2026-12-03 (A25): one step moves the whole family of interface font sizes.
     inline constexpr std::array<std::string_view, 4> kFontSizeValues{"small", "normal", "large",
                                                                      "larger"};
-    // Owner 2026-12-03: the split of the main window, today's or the A and B layouts.
-    inline constexpr std::array<std::string_view, 3> kMainLayoutValues{"today", "a", "b"};
+    // Owner 2026-12-03: the split of the main window, today's or the A and B layouts; owner
+    // 2026-12-04: "b2", the details and the filters at the right (Main.qml, splitPlaces).
+    inline constexpr std::array<std::string_view, 4> kMainLayoutValues{"today", "a", "b", "b2"};
 
     [[nodiscard]] inline bool isThemeValid(const std::string_view theme) {
         return std::ranges::any_of(

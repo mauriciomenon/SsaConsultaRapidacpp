@@ -26,7 +26,7 @@ namespace ssa::presentation {
         // Owner 2026-12-03 (A25): "small", "normal", "large" or "larger"; the whole family of
         // interface font sizes follows it.
         Q_PROPERTY(QString fontSize READ fontSize WRITE setFontSize NOTIFY fontSizeChanged)
-        // Owner 2026-12-03: the split of the main window, "today", "a" or "b".
+        // Owner 2026-12-03: the split of the main window, "today", "a", "b" or "b2" (2026-12-04).
         Q_PROPERTY(QString mainLayout READ mainLayout WRITE setMainLayout NOTIFY mainLayoutChanged)
         Q_PROPERTY(bool detailsVisible READ detailsVisible WRITE setDetailsVisible NOTIFY
                        detailsVisibleChanged)

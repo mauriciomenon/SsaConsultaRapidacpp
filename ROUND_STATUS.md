@@ -1,5 +1,24 @@
 # Status Da Rodada
 
+## Divisoes "b" e "b2" + causa do CI do Linux - 2026-12-04 14h10 (branch `interface-relatorios`)
+
+- Pedido do dono (2026-12-04): indicadores sob os detalhes na divisao "b" (grade de ate 3 por
+  linha) e divisao nova "b2" (filtros sob os detalhes, indicadores sozinhos sob a tabela); codigo
+  flexivel para outras divisoes (`splitPlaces` no Main.qml); cartoes com faixa de cor por etapa e
+  afastados da barra divisoria. Contrato em `docs/contracts/gui-behavior.md`.
+- CI do `df9a158`: macOS verde, Linux ainda vermelho na area "Grafico"; causa real achada e
+  corrigida (P148 (r) no `RECOVERY_BACKLOG.md`).
+- Local (Windows, Debug): build 13:46 + suite completa 545 de 545 (575 s, sem a correcao da area
+  "Grafico", editada depois); build incremental com ela + `ctest -R "analytics|activity"` 52 de
+  52; teste novo visto falhando sem a correcao; runner QML dos indicadores 11 de 11;
+  `all_qmllint` 0; capturas offscreen de "a", "b" e "b2" em
+  `Downloads\Temp\interface_relatorios_2026-12-03\capturas`.
+- Testes existentes alterados (contrato mudado pelo pedido do dono): `HelpAboutQmlTest`
+  `main_split_b_...` (a coluna da direita, nao mais os detalhes, ocupa a altura toda; os
+  indicadores ficam sob os detalhes) e `view_menu_split_entries_...` (4 entradas em vez de 3);
+  `ActivityAnalyticsWindowQmlTest` `chart_area_...` (a espera nao derruba o teste; as checagens
+  sao as mesmas).
+
 ## Onda 2 da interface - resultado 2026-12-04 11h00 (commit `915292c`, publicado)
 
 - Commit `915292c` (onda 2 + correcoes da revisao so leitura) publicado no GitLab e no GitHub,

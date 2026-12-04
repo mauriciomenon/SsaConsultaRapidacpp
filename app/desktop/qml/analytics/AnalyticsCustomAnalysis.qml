@@ -1420,9 +1420,14 @@ Item {
                                     onToggled: root.listZeroValues = listZeroCheck.checked
                                 }
                             }
+                            // Without fillWidth a layout keeps an item at its preferred width: the
+                            // reserve did not give way and pushed the commands past the border
+                            // with the wider Linux font (CI 2026-12-04).
                             Item {
                                 objectName: "analyticsCustomChartOptionsReserve"
+                                Layout.fillWidth: true
                                 Layout.preferredWidth: chartOptions.implicitWidth
+                                Layout.maximumWidth: chartOptions.implicitWidth
                                 Layout.minimumWidth: 0
                                 visible: chartRow.fits
                             }

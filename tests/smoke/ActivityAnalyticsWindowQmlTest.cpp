@@ -1901,11 +1901,15 @@ namespace {
                 QVERIFY(waitForRenderedFrames(*window));
                 QTRY_VERIFY_WITH_TIMEOUT(box("analyticsCustomChartArea").height() > 0, 1000);
                 // A row that no longer holds the options and the commands moves the commands
-                // under the options in a second layout pass; the boxes are read after it (Linux
-                // CI 2026-12-04: read before it, the row was 728 px wide in 708).
-                QTRY_VERIFY_WITH_TIMEOUT(
-                    box("analyticsCustomChartArea").contains(box("analyticsCancelCustomAnalysis")),
-                    2000);
+                // under the options in a second layout pass; the boxes are read after it. The
+                // wait asserts nothing: the checks below say why when it never settles (CI of
+                // df9a158 failed in a QTRY here and never reached the row sizes).
+                static_cast<void>(QTest::qWaitFor(
+                    [&box] {
+                        return box("analyticsCustomChartArea")
+                            .contains(box("analyticsCancelCustomAnalysis"));
+                    },
+                    2000));
                 const QRectF area = box("analyticsCustomChartArea");
                 const QRectF hide = box("analyticsHideZeroCategories");
                 const QRectF include = box("analyticsIncludeEmptyPeople");
@@ -1968,6 +1972,48 @@ namespace {
                     QVERIFY(generate.left() >= reserve.right());
                 }
             }
+        }
+
+        // 2026-12-04: the free column beside the options gives way when the row is short. It
+        // kept its full width and pushed the commands past the border with the Linux font, and
+        // on Windows with the large font size of Aparencia (row 752 px in 708 at 760).
+        void chart_area_commands_stay_inside_with_the_large_font_size() {
+            QQmlEngine engine;
+            FakeAnalyticsViewModel viewModel;
+            QString error;
+            auto object = loadWindow(engine, viewModel, error);
+            QVERIFY2(object != nullptr, qPrintable(error));
+            auto* window = qobject_cast<QQuickWindow*>(object.get());
+            QVERIFY(window != nullptr);
+            auto* theme = engine.singletonInstance<QObject*>("SsaConsultaRapida", "Theme");
+            QVERIFY(theme != nullptr);
+            QVERIFY(theme->setProperty("fontSize", QStringLiteral("large")));
+            QVERIFY(invoke(*object, "selectTab", 1));
+            window->show();
+            window->setGeometry(0, 0, 760, 900);
+            QVERIFY(waitForRenderedFrames(*window));
+            const auto box = [window](const char* name) { return itemBox(*window, name); };
+            QTRY_VERIFY_WITH_TIMEOUT(box("analyticsCustomChartArea").height() > 0, 1000);
+            // Settled or not, the checks below say where the commands are.
+            static_cast<void>(QTest::qWaitFor(
+                [&box] {
+                    return box("analyticsCustomChartArea")
+                        .contains(box("analyticsCancelCustomAnalysis"));
+                },
+                2000));
+            const QRectF area = box("analyticsCustomChartArea");
+            for (const char* name : {"analyticsHideZeroCategories", "analyticsGenerateChart",
+                                     "analyticsCancelCustomAnalysis"}) {
+                const QRectF inside = box(name);
+                QVERIFY2(inside.isValid() && area.contains(inside),
+                         qPrintable(QStringLiteral("%1 (%2..%3) is not inside the area (%4..%5)")
+                                        .arg(QLatin1String(name))
+                                        .arg(inside.left())
+                                        .arg(inside.right())
+                                        .arg(area.left())
+                                        .arg(area.right())));
+            }
+            QVERIFY(area.right() - box("analyticsCancelCustomAnalysis").right() >= 8);
         }
 
         // Owner 2026-12-03: "Ano ate agora" keeps the divisions, sectors and people chosen; with

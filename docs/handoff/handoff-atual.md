@@ -1,5 +1,12 @@
 # Handoff (atualizado 2026-12-03), branch `dev` (criada da master 54fd883 com autorizacao do dono)
 
+## ESTADO 2026-12-04 14h10 (acrescentado; divisoes "b"/"b2" e causa do CI do Linux)
+- Divisao "b" com indicadores sob os detalhes (grade 2x2 com 4 cartoes) e divisao nova "b2"
+  (filtros sob os detalhes, indicadores sozinhos sob a tabela). Lugares de cada bloco por divisao
+  em `splitPlaces` (Main.qml). Area "Grafico" das Analises: a coluna livre cede espaco (causa do
+  CI do Linux e do estouro com fonte grande no Windows). Validacao em ROUND_STATUS.md (14h10).
+- Proximo: ler o CI do commit destas mudancas (Linux da area "Grafico").
+
 ## ESTADO 2026-12-04 11h00 (acrescentado; onda 2 publicada em `915292c`)
 - Onda 2 commitada e publicada (`915292c`, PR 15 atualizada); suite local 545 de 545. CI: Linux e
   macOS vermelhos por dois testes, corrigidos no commit seguinte (P148 (p)); conferir o CI dele.
