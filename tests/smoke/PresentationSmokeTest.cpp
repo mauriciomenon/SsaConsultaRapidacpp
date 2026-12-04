@@ -1194,6 +1194,61 @@ namespace {
             QCOMPARE(restored.ui()->detailsPreferredWidth(), 960);
         }
 
+        // Owner 2026-12-03: the dragged height of the bottom pane and "Mostrar filtros".
+        void bottom_pane_height_and_the_filters_switch_are_bounded_saved_and_restored() {
+            auto repository = std::make_shared<FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<FakeCommands>();
+            auto preferences = std::make_shared<FakePreferences>();
+            {
+                ssa::presentation::MainViewModel model(service, commands, preferences);
+                auto* ui = model.ui();
+                // Until the user says otherwise the pane follows the window and the filters show.
+                QCOMPARE(ui->bottomPaneHeight(), 0);
+                QVERIFY(ui->filtersVisible());
+
+                QSignalSpy optionsChanged(
+                    ui, &ssa::presentation::UiSettingsViewModel::bottomPaneOptionsChanged);
+                ui->setBottomPaneHeight(431);
+                QCOMPARE(ui->bottomPaneHeight(), 431);
+                QCOMPARE(optionsChanged.count(), 1);
+                ui->setBottomPaneHeight(431);
+                QCOMPARE(optionsChanged.count(), 1);
+
+                // Out of range heights are bounded; zero or less follows the window again.
+                ui->setBottomPaneHeight(50);
+                QCOMPARE(ui->bottomPaneHeight(), 200);
+                ui->setBottomPaneHeight(9000);
+                QCOMPARE(ui->bottomPaneHeight(), 2000);
+                ui->setBottomPaneHeight(-1);
+                QCOMPARE(ui->bottomPaneHeight(), 0);
+
+                // Each change asks for its own save: the height is on disk before the filters
+                // change, so the second save is the one of the filters.
+                ui->setBottomPaneHeight(431);
+                QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().bottomPaneHeight, 431, 1000);
+                QVERIFY(preferences->snapshot().filtersVisible);
+                const auto changesBeforeFilters = optionsChanged.count();
+                ui->setFiltersVisible(false);
+                QVERIFY(!ui->filtersVisible());
+                QCOMPARE(optionsChanged.count(), changesBeforeFilters + 1);
+                ui->setFiltersVisible(false);
+                QCOMPARE(optionsChanged.count(), changesBeforeFilters + 1);
+                QTRY_VERIFY_WITH_TIMEOUT(!preferences->snapshot().filtersVisible, 1000);
+            }
+
+            ssa::presentation::MainViewModel restored(service, commands, preferences);
+            QCOMPARE(restored.ui()->bottomPaneHeight(), 431);
+            QVERIFY(!restored.ui()->filtersVisible());
+
+            // A stored height out of range is bounded on the way in as well.
+            ssa::ports::UserPreferencesSnapshot outOfRange;
+            outOfRange.bottomPaneHeight = 50;
+            ssa::presentation::MainViewModel bounded(service, commands,
+                                                     std::make_shared<FakePreferences>(outOfRange));
+            QCOMPARE(bounded.ui()->bottomPaneHeight(), 200);
+        }
+
         void hidden_advanced_filter_cards_are_saved_and_restored() {
             auto repository = std::make_shared<FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);

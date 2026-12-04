@@ -2473,6 +2473,206 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(bottomPane->isVisible(), 1000);
             samAreaLoader->setProperty("sourceComponent", QVariant{});
         }
+
+        // Owner 2026-12-03: the height the user drags the bottom pane to came back to the share
+        // of the window at the next opening.
+        void bottom_pane_keeps_the_height_of_a_drag_and_opens_with_the_saved_one() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            constexpr qreal handleHeight = 9;
+            constexpr qreal tableMinimumHeight = 280;
+            constexpr qreal tableMinimumHeightSmallWindow = 200;
+            constexpr int dragDistance = 30;
+            const auto resizeTo = [](QQuickWindow* window, const QSize size) {
+                window->resize(size);
+                return QTest::qWaitFor(
+                    [&] { return window->contentItem()->size() == QSizeF{size}; }, 1000);
+            };
+
+            {
+                auto preferences =
+                    std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+                ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+                const MainWindowHarness harness(viewModel);
+                QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+                auto* window = harness.show();
+                QVERIFY(window != nullptr);
+                auto* bottomPane = window->findChild<QQuickItem*>(QStringLiteral("mainBottomPane"));
+                auto* contentSplit =
+                    window->findChild<QQuickItem*>(QStringLiteral("mainContentSplitView"));
+                QVERIFY(bottomPane != nullptr && contentSplit != nullptr);
+
+                // With nothing saved the pane follows the window, as before: 34% of its height,
+                // between 280 and 380.
+                for (const auto& [size, expectedHeight] :
+                     {std::pair{QSize{1580, 940}, 320.0}, std::pair{QSize{1180, 760}, 280.0},
+                      std::pair{QSize{1580, 940}, 320.0}}) {
+                    QVERIFY(resizeTo(window, size));
+                    QTRY_COMPARE_WITH_TIMEOUT(bottomPane->height(), expectedHeight, 1000);
+                }
+                QCOMPARE(viewModel.ui()->bottomPaneHeight(), 0);
+
+                // A click on the handle that moves nothing saves nothing.
+                const auto handleCenter =
+                    bottomPane->mapToScene(QPointF{bottomPane->width() / 2, -handleHeight / 2})
+                        .toPoint();
+                QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, handleCenter);
+                QTest::qWait(50);
+                QCOMPARE(viewModel.ui()->bottomPaneHeight(), 0);
+
+                // Dragging the handle between the table and the pane saves the new height. The
+                // drag goes down: a shorter pane fits whatever the height of the rest of the
+                // window.
+                const qreal draggedHeight = 320.0 - dragDistance;
+                const auto dropPoint = handleCenter + QPoint{0, dragDistance};
+                QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, handleCenter);
+                QTest::mouseMove(window, handleCenter + QPoint{0, dragDistance / 2});
+                QTest::mouseMove(window, dropPoint);
+                QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, dropPoint);
+                QTRY_COMPARE_WITH_TIMEOUT(bottomPane->height(), draggedHeight, 1000);
+                QTRY_COMPARE_WITH_TIMEOUT(viewModel.ui()->bottomPaneHeight(),
+                                          static_cast<int>(draggedHeight), 1000);
+                QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().bottomPaneHeight,
+                                          static_cast<int>(draggedHeight), 1000);
+
+                // The dragged height does not go back to the share of the window on a resize.
+                QVERIFY(resizeTo(window, QSize{1180, 760}));
+                QVERIFY(resizeTo(window, QSize{1580, 940}));
+                QTRY_COMPARE_WITH_TIMEOUT(bottomPane->height(), draggedHeight, 1000);
+                QCOMPARE(viewModel.ui()->bottomPaneHeight(), static_cast<int>(draggedHeight));
+
+                // The tallest pane the large window takes does not fit the small one: there it
+                // is bounded so the table keeps its minimum, and it comes back with the room.
+                const int tallest =
+                    static_cast<int>(contentSplit->height() - tableMinimumHeight - handleHeight);
+                viewModel.ui()->setBottomPaneHeight(tallest);
+                QTRY_COMPARE_WITH_TIMEOUT(bottomPane->height(), qreal{1} * tallest, 1000);
+                QVERIFY(resizeTo(window, QSize{1180, 760}));
+                const qreal roomAtSmallWindow =
+                    contentSplit->height() - tableMinimumHeightSmallWindow - handleHeight;
+                QVERIFY2(
+                    roomAtSmallWindow < tallest,
+                    qPrintable(
+                        QStringLiteral("room=%1 tallest=%2").arg(roomAtSmallWindow).arg(tallest)));
+                QTRY_VERIFY_WITH_TIMEOUT(qAbs(bottomPane->height() - roomAtSmallWindow) <= 1, 1000);
+                QCOMPARE(viewModel.ui()->bottomPaneHeight(), tallest);
+                QVERIFY(resizeTo(window, QSize{1580, 940}));
+                QTRY_COMPARE_WITH_TIMEOUT(bottomPane->height(), qreal{1} * tallest, 1000);
+                qInfo() << "bottom pane after drag" << draggedHeight << "tallest" << tallest
+                        << "room at 1180x760" << roomAtSmallWindow << "saved"
+                        << preferences->snapshot().bottomPaneHeight;
+            }
+
+            // The next opening starts with the saved height; one taller than the window allows
+            // is shown bounded and stays saved as it was. 300 fits because 320 did above.
+            struct SavedHeightCase {
+                int savedHeight;
+                bool fits;
+            };
+            for (const auto& saved : {SavedHeightCase{300, true}, SavedHeightCase{900, false}}) {
+                ssa::ports::UserPreferencesSnapshot snapshot;
+                snapshot.bottomPaneHeight = saved.savedHeight;
+                auto preferences =
+                    std::make_shared<ssa::tests::presentation_smoke::FakePreferences>(snapshot);
+                ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+                const MainWindowHarness harness(viewModel);
+                QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+                auto* window = harness.show();
+                QVERIFY(window != nullptr);
+                auto* bottomPane = window->findChild<QQuickItem*>(QStringLiteral("mainBottomPane"));
+                auto* contentSplit =
+                    window->findChild<QQuickItem*>(QStringLiteral("mainContentSplitView"));
+                auto* table = window->findChild<QQuickItem*>(QStringLiteral("mainSsaTable"));
+                QVERIFY(bottomPane != nullptr && contentSplit != nullptr && table != nullptr);
+                QVERIFY(resizeTo(window, QSize{1580, 940}));
+                const qreal room = contentSplit->height() - tableMinimumHeight - handleHeight;
+                QCOMPARE(saved.savedHeight <= room, saved.fits);
+                const qreal shownHeight = std::min<qreal>(saved.savedHeight, room);
+                QTRY_VERIFY_WITH_TIMEOUT(qAbs(bottomPane->height() - shownHeight) <= 1, 1000);
+                QVERIFY(table->height() >= tableMinimumHeight);
+                QCOMPARE(viewModel.ui()->bottomPaneHeight(), saved.savedHeight);
+                qInfo() << "bottom pane saved" << saved.savedHeight << "shown"
+                        << bottomPane->height() << "table" << table->height();
+            }
+        }
+
+        // Owner 2026-12-03: "Exibir" hid the details but never the filters.
+        void view_menu_hides_the_filters_and_a_filter_request_shows_them_again() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* window = harness.show();
+            QVERIFY(window != nullptr);
+            auto* bottomPane = window->findChild<QQuickItem*>(QStringLiteral("mainBottomPane"));
+            auto* detailsPane = window->findChild<QQuickItem*>(QStringLiteral("mainDetailsPane"));
+            auto* filterPanel = window->findChild<QQuickItem*>(QStringLiteral("mainFilterPanel"));
+            auto* table = window->findChild<QQuickItem*>(QStringLiteral("mainSsaTable"));
+            auto* contentSplit =
+                window->findChild<QQuickItem*>(QStringLiteral("mainContentSplitView"));
+            auto* toggleFilters =
+                harness.mainWindow->findChild<QObject*>(QStringLiteral("toggleFiltersMenuItem"));
+            QObject* openAdvancedMenu = nullptr;
+            for (auto* child : window->findChildren<QObject*>()) {
+                if (child->property("text").toString() ==
+                    QStringLiteral("Abrir filtros avancados")) {
+                    openAdvancedMenu = child;
+                    break;
+                }
+            }
+            QVERIFY(bottomPane != nullptr && detailsPane != nullptr && filterPanel != nullptr &&
+                    table != nullptr && contentSplit != nullptr && toggleFilters != nullptr &&
+                    openAdvancedMenu != nullptr);
+
+            // Checked means shown, as in "Mostrar detalhes"; the filters start shown.
+            QCOMPARE(toggleFilters->property("text").toString(), QStringLiteral("Mostrar filtros"));
+            QVERIFY(toggleFilters->property("checked").toBool());
+            QTRY_VERIFY_WITH_TIMEOUT(filterPanel->isVisible() && filterPanel->width() > 0, 1000);
+            const qreal detailsWidthBesideFilters = detailsPane->width();
+            QVERIFY(detailsWidthBesideFilters < bottomPane->width());
+
+            // Unchecking hides the filters, saves the choice and gives the row to the details.
+            QSignalSpy qmlWarnings(&harness.engine, &QQmlEngine::warnings);
+            toggleFilters->setProperty("checked", false);
+            QVERIFY(QMetaObject::invokeMethod(toggleFilters, "triggered"));
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.ui()->filtersVisible(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(!filterPanel->isVisible(), 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(detailsPane->width(), bottomPane->width(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(!preferences->snapshot().filtersVisible, 1000);
+            QVERIFY(bottomPane->isVisible());
+
+            // With the details hidden too nothing is left below: the table takes the height.
+            viewModel.ui()->setDetailsVisible(false);
+            QTRY_VERIFY_WITH_TIMEOUT(!bottomPane->isVisible(), 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(table->height(), contentSplit->height(), 1000);
+
+            // "Abrir filtros avancados" shows the filters again, on the advanced tab, and the
+            // menu entry follows.
+            QVERIFY(QMetaObject::invokeMethod(filterPanel, "showColumnFilters"));
+            QVERIFY(QMetaObject::invokeMethod(openAdvancedMenu, "triggered"));
+            QTRY_VERIFY_WITH_TIMEOUT(viewModel.ui()->filtersVisible(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(filterPanel->isVisible() && bottomPane->isVisible(), 1000);
+            QCOMPARE(filterPanel->property("selectedTabIndex").toInt(), 1);
+            QTRY_VERIFY_WITH_TIMEOUT(toggleFilters->property("checked").toBool(), 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(filterPanel->width(), bottomPane->width(), 1000);
+
+            // "Filtrar coluna" of a table header shows them too, on the column tab.
+            viewModel.ui()->setFiltersVisible(false);
+            QTRY_VERIFY_WITH_TIMEOUT(!bottomPane->isVisible(), 1000);
+            viewModel.browse()->setFilterPanelFocusColumn(QStringLiteral("situacao"));
+            QTRY_VERIFY_WITH_TIMEOUT(viewModel.ui()->filtersVisible(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(filterPanel->isVisible(), 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(filterPanel->property("selectedTabIndex").toInt(), 0, 1000);
+
+            // With both shown again the details return to the width they had.
+            viewModel.ui()->setDetailsVisible(true);
+            QTRY_COMPARE_WITH_TIMEOUT(detailsPane->width(), detailsWidthBesideFilters, 1000);
+            QCOMPARE(qmlWarnings.count(), 0);
+        }
     };
 
 } // namespace

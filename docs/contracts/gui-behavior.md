@@ -64,6 +64,24 @@ Added on 2026-12-03; the lines above stay as they were written.
   window while the log covers it, the relations diagram while collapsed and the saved filter
   menus while closed. The table is told that its headers changed only when they did.
 
+### Bottom pane height and "Mostrar filtros" (owner 2026-12-03)
+
+Added on 2026-12-03; the lines above stay as they were written.
+
+- Bottom pane (details and filters) of the main window: until the user drags the handle under
+  the table, its height follows the window (`Theme.bottomPaneHeight`: 34% of the window height,
+  between 280 and 380). A drag saves the height it leaves (`bottom_pane_height`) and the pane
+  opens with it the next time. A click on the handle that moves nothing saves nothing. A saved
+  height that would leave the table under its minimum (200 up to a window 820 high, 280 above)
+  is shown bounded; the saved value stays and comes back when the window grows. There is no
+  control yet that returns to the height that follows the window: removing the key or saving 0
+  does it.
+- Exibir menu: "Mostrar filtros", checkable like "Mostrar detalhes" and right under it, saved as
+  `filters_visible`. With the filters hidden the details take the whole row; with the details
+  hidden too the bottom pane goes away and the table takes its height. "Abrir filtros avancados"
+  (menu Filtros) and "Filtrar coluna" (table header menu) show the filters again. With a SAM tab
+  open nothing changes: the SAM column already takes the place of the filters.
+
 ## Cancellation And Shutdown
 
 - Cancelable view models expose `running`, `canceling`, `canCancel`, and an

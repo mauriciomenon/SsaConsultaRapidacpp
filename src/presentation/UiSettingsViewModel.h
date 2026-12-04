@@ -54,6 +54,12 @@ namespace ssa::presentation {
             int detailsPreferredWidth READ detailsPreferredWidth NOTIFY detailsWidthLayoutChanged)
         Q_PROPERTY(
             int detailsMaximumWidth READ detailsMaximumWidth NOTIFY detailsWidthLayoutChanged)
+        // Owner 2026-12-03: "Mostrar filtros" of the Exibir menu, and the height of the bottom
+        // pane (details and filters) left by a drag; 0 lets the pane follow the window.
+        Q_PROPERTY(bool filtersVisible READ filtersVisible WRITE setFiltersVisible NOTIFY
+                       bottomPaneOptionsChanged)
+        Q_PROPERTY(int bottomPaneHeight READ bottomPaneHeight WRITE setBottomPaneHeight NOTIFY
+                       bottomPaneOptionsChanged)
         Q_PROPERTY(DetailsFieldOrderModel* detailsFieldOrder READ detailsFieldOrder CONSTANT)
         // Advanced filter cards the user chose not to show, for every search tab.
         Q_PROPERTY(QStringList advancedFilterHiddenCards READ advancedFilterHiddenCards NOTIFY
@@ -101,6 +107,14 @@ namespace ssa::presentation {
         [[nodiscard]] int detailsMinimumWidth() const;
         [[nodiscard]] int detailsPreferredWidth() const;
         [[nodiscard]] int detailsMaximumWidth() const;
+        [[nodiscard]] bool filtersVisible() const {
+            return filtersVisible_;
+        }
+        void setFiltersVisible(bool value);
+        [[nodiscard]] int bottomPaneHeight() const {
+            return bottomPaneHeight_;
+        }
+        void setBottomPaneHeight(int value);
         [[nodiscard]] DetailsFieldOrderModel* detailsFieldOrder();
         // Rows of detailsFieldOrder; every change is saved with the preferences.
         Q_INVOKABLE void moveDetailsField(int fromRow, int toRow);
@@ -122,6 +136,7 @@ namespace ssa::presentation {
         void detailsOptionsChanged();
         void detailsPanelWidthChanged();
         void detailsPanelWidthPercentChanged();
+        void bottomPaneOptionsChanged();
         void advancedFilterHiddenCardsChanged();
         void settingsChanged();
         void detailsWidthLayoutChanged();
@@ -137,6 +152,7 @@ namespace ssa::presentation {
         void emitDetailsWidthLayoutChanged();
         void schedulePreferencesSave();
         void updateDetailsOption(bool& option, bool value);
+        void bottomPaneOptionEdited();
         void detailsFieldOrderEdited(bool changed);
         bool applyAdvancedFilterHiddenCards(const std::vector<std::string>& keys);
         void saveAdvancedFilterHiddenCards(const std::vector<std::string>& keys);
@@ -152,6 +168,8 @@ namespace ssa::presentation {
         bool detailsCompactFields_ = false;
         int detailsPanelWidth_ = ports::kDefaultDetailsPanelWidth;
         int detailsPanelWidthPercent_ = 0;
+        bool filtersVisible_ = true;
+        int bottomPaneHeight_ = 0;
         int detailsViewportWidth_ = 1280;
         QTimer preferencesSaveDebounce_;
     };

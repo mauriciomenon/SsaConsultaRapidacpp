@@ -36,6 +36,19 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Analise customizada, "Ano ate agora" (dono 2026-12-03: sim): o atalho deixa de limpar as
   divisoes, os setores e as pessoas marcados; so troca o periodo. Sem nada marcado continua como
   antes: entram os setores e as pessoas que a quebra escolhida pede.
+- Janela principal, faixa de baixo (dono 2026-12-03: sim): a altura que voce deixa ao arrastar a
+  divisoria entre a tabela e a faixa de detalhes e filtros passa a ser lembrada na proxima
+  abertura (antes voltava para 34% da janela). Sem arrasto nada muda: a faixa continua seguindo a
+  janela. Numa janela pequena a altura guardada e limitada para a tabela nao sumir, e volta quando
+  a janela cresce.
+
+### Adicionado
+
+- Menu Exibir, "Mostrar filtros" (dono 2026-12-03: sim): marca ou desmarca para mostrar ou
+  esconder o painel de filtros, logo abaixo de "Mostrar detalhes". Com os filtros escondidos os
+  detalhes ocupam a linha inteira; com os dois escondidos a tabela ocupa a altura toda. "Abrir
+  filtros avancados" e "Filtrar coluna" (menu do cabecalho da tabela) mostram os filtros de novo.
+  A escolha fica guardada.
 
 ## 0.9.107 - 2026-12-03 (tag `v0.9.107`; notas em `docs/release-notes-v0.9.107.md`)
 

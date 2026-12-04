@@ -85,6 +85,29 @@ namespace ssa::presentation {
         emit settingsChanged();
     }
 
+    void UiSettingsViewModel::setFiltersVisible(const bool value) {
+        if (filtersVisible_ == value) {
+            return;
+        }
+        filtersVisible_ = value;
+        bottomPaneOptionEdited();
+    }
+
+    void UiSettingsViewModel::setBottomPaneHeight(const int value) {
+        const int bounded = ports::clampBottomPaneHeight(value);
+        if (bottomPaneHeight_ == bounded) {
+            return;
+        }
+        bottomPaneHeight_ = bounded;
+        bottomPaneOptionEdited();
+    }
+
+    void UiSettingsViewModel::bottomPaneOptionEdited() {
+        emit bottomPaneOptionsChanged();
+        schedulePreferencesSave();
+        emit settingsChanged();
+    }
+
     int UiSettingsViewModel::detailsPanelWidth() const {
         return detailsPanelWidth_;
     }
@@ -242,6 +265,8 @@ namespace ssa::presentation {
         detailsCompactFields_ = snapshot.detailsCompactFields;
         applyDetailsPanelWidthValue(snapshot.detailsPanelWidth);
         applyDetailsPanelWidthPercentValue(snapshot.detailsPanelWidthPercent);
+        filtersVisible_ = snapshot.filtersVisible;
+        bottomPaneHeight_ = ports::clampBottomPaneHeight(snapshot.bottomPaneHeight);
         emitDetailsWidthLayoutChanged();
         if (themeWasUpdated) {
             emit themeChanged();
@@ -254,6 +279,7 @@ namespace ssa::presentation {
         emit detailsOptionsChanged();
         emit detailsPanelWidthChanged();
         emit detailsPanelWidthPercentChanged();
+        emit bottomPaneOptionsChanged();
         emit settingsChanged();
     }
 
@@ -266,6 +292,8 @@ namespace ssa::presentation {
         snapshot.detailsCompactFields = detailsCompactFields_;
         snapshot.detailsPanelWidth = detailsPanelWidth_;
         snapshot.detailsPanelWidthPercent = detailsPanelWidthPercent_;
+        snapshot.filtersVisible = filtersVisible_;
+        snapshot.bottomPaneHeight = bottomPaneHeight_;
         snapshot.detailsFieldOrder = detailsFieldOrder_.order();
         snapshot.advancedFilterHiddenCards = advancedFilterHiddenCards_;
     }

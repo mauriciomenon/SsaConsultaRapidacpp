@@ -93,7 +93,12 @@ namespace ssa::ports {
         int detailsPanelWidth{ports::kDefaultDetailsPanelWidth};
         // Share of the window for the details panel; 0 keeps detailsPanelWidth (optional key).
         int detailsPanelWidthPercent{0};
+        // Owner 2026-12-03: height of the bottom pane (details and filters) left by a drag; 0
+        // follows the window (optional key).
+        int bottomPaneHeight{0};
         bool detailsVisible{true};
+        // Owner 2026-12-03: "Mostrar filtros" in the Exibir menu (optional key).
+        bool filtersVisible{true};
         // Owner 2026-12-01 (lot E): the relations diagram of the details panel starts shown (it
         // can be collapsed for the session), above or below the tabs; "Campos" compact grid.
         bool detailsRelationsShown{true};

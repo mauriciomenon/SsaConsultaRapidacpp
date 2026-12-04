@@ -31,8 +31,13 @@ ApplicationWindow {
     readonly property var activeBrowse: root.tabs.activeBrowse
     readonly property bool liveActive: !root.tabs.frozenActive
     property bool shutdownCloseAccepted: false
-    readonly property int bottomPaneHeight: Theme.bottomPaneHeight(height)
+    // A height left by a drag (bottom_pane_height) replaces the share of the window. The split
+    // view bounds it so the table keeps its minimum; the saved value does not change.
+    readonly property int bottomPaneHeight: root.vm.ui.bottomPaneHeight > 0 ? root.vm.ui.bottomPaneHeight : Theme.bottomPaneHeight(height)
+    property real bottomPaneDragStartHeight: 0
     readonly property int paneMinimumHeight: height <= 820 ? 200 : 280
+    // "Mostrar filtros" of the Exibir menu; the SAM column takes the place of the filters.
+    readonly property bool filtersShown: root.vm.ui.filtersVisible && !root.samShown
     // Switching or setting up the database relaunches the app, which would cancel these.
     readonly property bool dataOperationRunning: root.vm.actions.workflows.running || root.vm.actions.exports.running
 
@@ -302,6 +307,7 @@ ApplicationWindow {
                 onTriggered: {
                     if (root.samArea !== null)
                         root.samArea.currentIndex = -1;
+                    root.vm.ui.filtersVisible = true;
                     mainFilterPanel.showAdvancedFilters();
                 }
             }
@@ -347,6 +353,13 @@ ApplicationWindow {
                 enabled: root.liveActive
                 checked: root.vm.ui.detailsVisible
                 onTriggered: root.vm.ui.detailsVisible = checked
+            }
+            CheckMenuItem {
+                objectName: "toggleFiltersMenuItem"
+                text: "Mostrar filtros"
+                enabled: root.liveActive
+                checked: root.vm.ui.filtersVisible
+                onTriggered: root.vm.ui.filtersVisible = checked
             }
             MenuItem {
                 text: "Janela de detalhes (grafo)"
@@ -550,6 +563,14 @@ ApplicationWindow {
                     color: SplitHandle.pressed ? Theme.accent : SplitHandle.hovered ? Theme.accentSoft : Theme.borderSoft
                     border.color: SplitHandle.pressed || SplitHandle.hovered ? Theme.accentStrong : Theme.border
                     border.width: 1
+                    // The height left by a drag is saved (bottom_pane_height); a click that moves
+                    // nothing keeps the height it had, following the window or not.
+                    SplitHandle.onPressedChanged: {
+                        if (SplitHandle.pressed)
+                            root.bottomPaneDragStartHeight = mainBottomPane.height;
+                        else if (Math.abs(mainBottomPane.height - root.bottomPaneDragStartHeight) >= 1)
+                            root.vm.ui.bottomPaneHeight = Math.round(mainBottomPane.height);
+                    }
                 }
 
                 SsaTable {
@@ -584,7 +605,7 @@ ApplicationWindow {
                 SplitView {
                     id: mainBottomPane
                     objectName: "mainBottomPane"
-                    visible: root.vm.ui.detailsVisible || !root.samShown
+                    visible: root.vm.ui.detailsVisible || root.filtersShown
                     SplitView.fillWidth: true
                     SplitView.preferredHeight: root.bottomPaneHeight
                     SplitView.minimumHeight: root.paneMinimumHeight
@@ -609,8 +630,9 @@ ApplicationWindow {
                         SplitView.minimumWidth: root.vm.ui.detailsVisible ? root.vm.ui.detailsMinimumWidth : 0
                         SplitView.preferredWidth: root.vm.ui.detailsVisible ? root.vm.ui.detailsPreferredWidth : 0
                         // With the SAM column open the details take the width the filters leave.
-                        SplitView.maximumWidth: !root.vm.ui.detailsVisible ? 0 : root.samShown ? Number.POSITIVE_INFINITY : root.vm.ui.detailsMaximumWidth
-                        SplitView.fillWidth: root.samShown
+                        // The same happens with the filters hidden in the Exibir menu.
+                        SplitView.maximumWidth: !root.vm.ui.detailsVisible ? 0 : root.filtersShown ? root.vm.ui.detailsMaximumWidth : Number.POSITIVE_INFINITY
+                        SplitView.fillWidth: !root.filtersShown
                         active: root.vm.ui.detailsVisible
                         visible: root.vm.ui.detailsVisible
                         focus: false
@@ -633,9 +655,10 @@ ApplicationWindow {
 
                     FilterPanel {
                         id: mainFilterPanel
+                        objectName: "mainFilterPanel"
                         SplitView.minimumWidth: 520
-                        SplitView.fillWidth: !root.samShown
-                        visible: !root.samShown
+                        SplitView.fillWidth: root.filtersShown
+                        visible: root.filtersShown
                         filterViewModel: root.activeBrowse.filters
                         ui: root.vm.ui
                         onApplyRequested: root.activeBrowse.apply()
@@ -756,6 +779,16 @@ ApplicationWindow {
                 return;
             root.shutdownCloseAccepted = true;
             Qt.callLater(root.close);
+        }
+    }
+
+    // Asking to filter a column from the table shows the filters again, like "Abrir filtros
+    // avancados". A change of search tab is not a request, so the signal is read, not the value.
+    Connections {
+        target: root.activeBrowse.filters
+
+        function onFocusColumnRequestChanged() {
+            root.vm.ui.filtersVisible = true;
         }
     }
 

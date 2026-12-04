@@ -29,7 +29,8 @@ Menus
   SAM abre ali; o resto vai por "Abrir no navegador". Download, anexo e PDF vao para Downloads.
 - Filtros: desfazer ou voltar filtros, copiar o historico de filtros, aplicar, abrir os filtros
   avancados, exportar a lista, exportar e importar filtros e salvar as preferencias.
-- Exibir: preferencias, mostrar ou esconder os detalhes e abrir a janela de detalhes.
+- Exibir: preferencias, mostrar ou esconder os detalhes, mostrar ou esconder os filtros e abrir
+  a janela de detalhes.
 - Analises: graficos e relatorios por divisao, setor, pessoa e semana.
   Na analise customizada, "Situacao atual" conta so as SSAs que estao hoje nas situacoes
   escolhidas (codigos separados por virgula, ou marcados na lista do botao "..."); vale para
