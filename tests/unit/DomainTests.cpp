@@ -4,6 +4,7 @@
 #include "domain/SsaDerivationMode.h"
 #include "domain/SsaRelationGraph.h"
 #include "domain/SsaTypes.h"
+#include "domain/StageIndicators.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -137,6 +138,22 @@ TEST_CASE("details field order keeps the default and reconciles a saved list") {
         return key != "situacao" && key != "numero_ssa";
     });
     REQUIRE(std::vector<std::string>(merged.begin() + 3, merged.end()) == expectedTail);
+}
+
+// Owner 2026-12-04 (item 8): none late green, up to 5% yellow, up to 15% orange, above red; the
+// exact boundary takes the milder color.
+TEST_CASE("stage late level follows the owner's thresholds with milder boundaries") {
+    using ssa::domain::StageLateLevel;
+    using ssa::domain::stageLateLevel;
+    CHECK(stageLateLevel(0, 120) == StageLateLevel::Ok);
+    CHECK(stageLateLevel(0, 0) == StageLateLevel::Ok);
+    CHECK(stageLateLevel(1, 120) == StageLateLevel::Warning);
+    CHECK(stageLateLevel(5, 100) == StageLateLevel::Warning);
+    CHECK(stageLateLevel(6, 100) == StageLateLevel::Alert);
+    CHECK(stageLateLevel(15, 100) == StageLateLevel::Alert);
+    CHECK(stageLateLevel(16, 100) == StageLateLevel::Late);
+    CHECK(stageLateLevel(7, 1) == StageLateLevel::Late);
+    CHECK(stageLateLevel(3, 0) == StageLateLevel::Late);
 }
 
 TEST_CASE("column value priority policy recognizes SMIN and SMME prefixes") {

@@ -1404,20 +1404,25 @@ TEST_CASE("A26 compact details field order is kept apart and reconciled like the
 
 // Owner 2026-12-03 (A33): "restaurar tudo" first copies the options file beside it; the copy has
 // the old content and the file itself is untouched. Without a file there is nothing to copy.
-TEST_CASE("A33 backup copies the preferences file beside it and fails without one") {
+// Owner 2026-12-04 (P148 o1): without a file the copy is no error but nothing ("fails without one"
+// before), so "Restaurar tudo" can apply the program defaults.
+TEST_CASE("A33 backup copies the preferences file beside it and gives nothing without one") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
     const auto path =
         std::filesystem::path{directory.path().toStdString()} / "ssa_cpp_preferences.json";
     const ssa::infra::preferences::JsonUserPreferencesStore store(path);
-    REQUIRE_THROWS(store.backup());
+    REQUIRE_FALSE(store.backup().has_value());
+    REQUIRE_FALSE(std::filesystem::exists(path));
 
     ssa::ports::UserPreferencesSnapshot snapshot;
     snapshot.theme = "nord";
     store.save(snapshot);
     const auto before = readBytes(path);
 
-    const auto copy = store.backup();
+    const auto backup = store.backup();
+    REQUIRE(backup.has_value());
+    const auto& copy = *backup;
     REQUIRE(copy.parent_path() == path.parent_path());
     const auto name = copy.filename().string();
     REQUIRE(name.starts_with("ssa_cpp_preferences.backup-"));

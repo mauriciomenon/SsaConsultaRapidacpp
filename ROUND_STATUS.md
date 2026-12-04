@@ -1,5 +1,42 @@
 # Status Da Rodada
 
+## Onda 3, lote 2 da interface - 2026-12-04 16h46 (branch `interface-relatorios`)
+
+- Pedido do dono (P148 o1, o2, o5, o7, o8, o9, o10 e limiares, 2026-12-04): copia e leitura do
+  arquivo de opcoes num worker, copia depois da gravacao pendente, "Restaurar tudo" sem arquivo
+  aplica o padrao do programa; textos "Salvar como padrao do usuario", "Aplicar padrao do usuario",
+  "Aplicar padrao do programa", agindo so na aba da tela (Tabela salva o rascunho da lista);
+  titulo do grafico customizado centralizado sobre os dados; tendencia so com a semana mais nova
+  atual ou anterior; faixa dos indicadores verde/amarela (ate 5%)/laranja (ate 15%)/vermelha.
+  Data de cadastro do SAM gravada sem conversao para UTC. Motivo de manter na thread da tela
+  anotado no codigo (opcoes na partida, checagem do banco, abrir arquivo, log). Documento novo
+  `docs/architecture/program-structure.md` + `.drawio` (camadas, threads, os 22 trabalhos em
+  segundo plano, metodo da varredura).
+- Local (Windows, Debug): build 16:28-16:32 sem erro; suite completa 547 de 548 (646 s). A falha
+  era o teste novo `table_section_defaults_act_on_the_search_tab_on_screen`: o padrao da Tabela
+  saia na ordem da lista de colunas, perdendo a ordem arrastada na tabela (regressao do proprio
+  lote, pega pelo teste). Corrigido em `MainPreferenceFlowCoordinator::shownValues` (colunas
+  marcadas na ordem da tabela, as novas no fim); build 16:44 e `ctest -R
+  "ssa_qml_frozen_search_tests|ssa_presentation_smoke|preferences"` 33 de 33. Suite completa nao
+  reexecutada depois da correcao; `all_qmllint` e capturas nao rodados.
+- Testes existentes alterados (contrato mudado pelo pedido do dono):
+  - `JsonPreferencesStoreTests` A33: sem arquivo a copia devolve vazio (antes lancava excecao);
+    titulo "...and gives nothing without one".
+  - `PresentationSmokeTest`: mensagens novas ("Padrao do usuario salvo/aplicado", "Nenhum padrao
+    do usuario salvo nesta secao"); a copia agora espera com QTRY (worker); `savesAtBackup()==0`
+    virou "a copia tem o valor da mudanca pendente" e `saveCount()==0` virou "o tema salvo nao
+    mudou"; o fake de `backup()` devolve `optional`.
+  - `tst_StageIndicatorStrip.qml`: os dados ganharam o campo `state`.
+  - `FrozenSearchQmlTest`: o harness guarda o `FakePreferences` num membro (antes temporario).
+- Testes novos: restaurar sem arquivo, copia com mudanca pendente, secao Tabela na aba da tela,
+  titulo centralizado, tendencia com semana velha, limiares do dominio e do view model, data do SAM
+  em tres formatos.
+- Achados ainda abertos (proximo lote, lista em `docs/architecture/program-structure.md`): os 8
+  pontos da varredura de 13 mais 2 exportacoes PNG gravadas pelo QML (grafo de derivadas e
+  diagrama de transicoes); o fechamento nao espera a copia/leitura de opcoes (job 15) nem os
+  trabalhos das abas congeladas. Varredura refeita por dois metodos em andamento (subagentes);
+  Codex sem cota ate 20:01, OpenCode erro 500, agy sem cota (dependencias externas).
+
 ## Onda 3, lote 1 da interface - 2026-12-04 16h10 (branch `interface-relatorios`)
 
 - Pedido do dono (2026-12-04): barra do topo (alturas iguais, campo editavel x so exibicao, icones

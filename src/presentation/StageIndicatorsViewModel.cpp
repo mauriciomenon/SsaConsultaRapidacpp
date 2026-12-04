@@ -194,7 +194,15 @@ namespace ssa::presentation {
             // none where that line has no number.
             const bool lateCounted =
                 indicator.value && rule != domain::StageLateRule::None && indicator.late;
+            // Owner 2026-12-04 (item 8): the level of that number in the card's number; "none"
+            // where the late line has no number.
+            static constexpr std::array kLevelNames{"ok", "warning", "alert", "late"};
+            const auto* state =
+                lateCounted ? kLevelNames.at(static_cast<std::size_t>(
+                                  domain::stageLateLevel(*indicator.late, *indicator.value)))
+                            : "none";
             rows.push_back(QVariantMap{
+                {QStringLiteral("state"), QString::fromLatin1(state)},
                 {QStringLiteral("family"), QString::fromLatin1(texts.family)},
                 {QStringLiteral("value"),
                  indicator.value ? QString::number(*indicator.value) : QStringLiteral("sem dado")},

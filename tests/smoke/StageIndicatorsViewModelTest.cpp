@@ -156,6 +156,22 @@ namespace {
             QVERIFY(!row(rows, 4).value("lateCount").isValid());
         }
 
+        // Owner 2026-12-04 (item 8): the state of each card by the share of its late line, and
+        // "none" where that line has no number.
+        void display_rows_give_the_state_of_the_late_share() {
+            const auto rows = StageIndicatorsViewModel::displayRows(
+                {indicator(SsaStage::Emission, 4), indicator(SsaStage::Programming, 5, 0),
+                 indicator(SsaStage::Execution, 100, 5), indicator(SsaStage::Execution, 100, 15),
+                 indicator(SsaStage::Execution, 9, 2), indicator(SsaStage::Execution, 3)});
+
+            QCOMPARE(row(rows, 0).value("state").toString(), QString("none"));
+            QCOMPARE(row(rows, 1).value("state").toString(), QString("ok"));
+            QCOMPARE(row(rows, 2).value("state").toString(), QString("warning"));
+            QCOMPARE(row(rows, 3).value("state").toString(), QString("alert"));
+            QCOMPARE(row(rows, 4).value("state").toString(), QString("late"));
+            QCOMPARE(row(rows, 5).value("state").toString(), QString("none"));
+        }
+
         void refresh_counts_the_search_in_front_off_the_gui_thread() {
             const auto port = std::make_shared<FakeStagePort>();
             SsaPageRequest request;

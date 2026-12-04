@@ -36,20 +36,22 @@ ColumnLayout {
         Layout.alignment: Qt.AlignRight
         spacing: Theme.gap
 
+        // Owner 2026-12-04 (P148 o8): "Salvar meu padrao", "Usar meu padrao" and "Usar padrao do
+        // programa" before.
         DefaultsButton {
             objectName: root.section + "DefaultsSave"
-            text: "Salvar meu padrao"
+            text: "Salvar como padrao do usuario"
             onClicked: root.preferenceFlow.saveSectionAsUserDefault(root.section)
         }
         DefaultsButton {
             objectName: root.section + "DefaultsUser"
-            text: "Usar meu padrao"
+            text: "Aplicar padrao do usuario"
             enabled: root.userDefaultSaved
             onClicked: root.preferenceFlow.restoreSectionUserDefault(root.section)
         }
         DefaultsButton {
             objectName: root.section + "DefaultsFactory"
-            text: "Usar padrao do programa"
+            text: "Aplicar padrao do programa"
             onClicked: root.preferenceFlow.restoreSectionFactoryDefault(root.section)
         }
     }

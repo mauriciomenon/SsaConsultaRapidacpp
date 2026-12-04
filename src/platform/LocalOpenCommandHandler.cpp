@@ -31,6 +31,9 @@ namespace ssa::platform {
         if (!validation.ok()) {
             return validation;
         }
+        // GUI thread on purpose (owner decision 2026-12-04, GUI-thread audit item 10):
+        // QDesktopServices::openUrl must be called from the GUI thread; it hands the path to the
+        // system and returns.
         if (!QDesktopServices::openUrl(QUrl::fromLocalFile(qt::toQString(resolved)))) {
             return {ports::ExternalCommandStatus::Failed, "failed to open path"};
         }

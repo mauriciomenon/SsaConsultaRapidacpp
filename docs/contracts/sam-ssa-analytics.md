@@ -227,6 +227,14 @@ Owner decisions recorded on 2026-08-09:
 - exactly 50 percent remaining is green;
 - exactly zero remaining is yellow, so overdue starts only when remaining time is negative.
 
+Added 2026-12-04 (owner): the SAM refresh stores the emission date (`data_cadastro`) as SAM
+writes it, in plant time, whatever the zone suffix of the value (`Z`, `-03:00` or none). Since July
+`SamSpreadsheetAdapter::normalizeDate` converted it to UTC, so an SSA emitted from 21:00 to 23:59
+fell on the next day; the database in use had no row from the SAM refresh (all rows came from
+spreadsheets), so no stored value changed. The Python app and scrap_report also keep the value as
+written. Test: "SAM refresh rows keep the emission date and time as SAM writes them". Open check:
+once the refresh is in use, compare one SSA emitted after 21:00 on the SAM screen and in the app.
+
 The desired color interpretation is:
 
 | Condition | Color | Meaning |
@@ -1164,6 +1172,15 @@ search of the whole base with the current projection schema; any missing week gi
 The trend counts distinct SSA numbers, the card counts rows; they match while numero_ssa is the
 logical key. Open: the 11 "em desvio" codes include the R07 partial-execution waits, and the
 ALE/ASL vs AIP/ASI conflict of R02 is still open.
+
+Owner 2026-12-04 (P148 o5): the newest of those weeks must be the ISO week of the observed day
+(local date, 5.1) or the one before it; an older newest week gives no trend, so weeks without an
+import never show an old trend as the current one.
+
+Owner 2026-12-04 (thresholds, item 8): the SAM manuals in the repository have no threshold for
+these cards, so the owner's thresholds apply to the late share of each card (late / pendentes):
+none late is green, above 0 up to 5% yellow, above 5% up to 15% orange, above 15% red; an exact
+boundary takes the milder color, as in 5.1. A card without a late number keeps the neutral color.
 
 Evidence:
 

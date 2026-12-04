@@ -234,6 +234,22 @@ TEST_CASE("stage trend is empty for a filtered search", "[infra][stages]") {
     }
 }
 
+// Owner 2026-12-04 (P148 o5): the trend shows only while the newest imported week is the week of
+// the observed day or the one before it.
+TEST_CASE("stage trend is empty when the newest week is older than the previous week",
+          "[infra][stages]") {
+    const StageFixture fixture;
+    fixture.captureWeeks(sixWeeks());
+
+    // Newest snapshot: ISO week 6 (Monday 2026-02-02). 2026-02-15 is in week 7: the week before.
+    CHECK(fixture.count({}, "2026-02-15")[1].trend == Trend{1, 2, 3, 4, 5, 6});
+    // 2026-02-16 opens week 8: week 6 is two weeks old.
+    for (const auto& indicator : fixture.count({}, "2026-02-16")) {
+        CHECK(indicator.trend.empty());
+    }
+    CHECK(fixture.count({}, "2026-03-01")[1].trend.empty());
+}
+
 TEST_CASE("stage trend is empty with fewer than six weeks or a week missing", "[infra][stages]") {
     SECTION("five weeks") {
         const StageFixture fixture;

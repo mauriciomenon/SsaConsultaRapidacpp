@@ -62,14 +62,16 @@ namespace ssa::infra::importing {
             return true;
         }
 
+        // Owner 2026-12-04: SAM dates are plant local time (GMT-3, never UTC; contract
+        // sam-ssa-analytics.md 5.1). The date and time are kept as SAM writes them, whatever its
+        // zone suffix: toUTC() moved "-03:00" and suffix-free values 3 h ahead. "Z" stays as
+        // written, as the Python app and scrap_report read it.
         std::string normalizeDate(const std::string& value) {
             if (value.find('T') != std::string::npos) {
                 const auto parsed =
                     QDateTime::fromString(QString::fromStdString(value), Qt::ISODate);
                 if (parsed.isValid()) {
-                    return parsed.toUTC()
-                        .toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"))
-                        .toStdString();
+                    return parsed.toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")).toStdString();
                 }
                 return {};
             }

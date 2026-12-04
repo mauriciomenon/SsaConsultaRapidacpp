@@ -2,7 +2,9 @@
 #include "DesktopSmokeObjectNames.h"
 #include "PresentationSmokeFakes.h"
 
+#include "domain/SsaTypes.h"
 #include "ports/IFrozenSearchPort.h"
+#include "presentation/MainPreferenceFlowCoordinator.h"
 #include "presentation/MainViewModel.h"
 #include "presentation/SearchTabsViewModel.h"
 #include "query/SsaQueryService.h"
@@ -80,10 +82,11 @@ namespace {
     // The real Main.qml over fake ports.
     struct MainWindowHarness {
         std::shared_ptr<FakeCommands> commands = std::make_shared<FakeCommands>();
+        std::shared_ptr<FakePreferences> preferences = std::make_shared<FakePreferences>();
         ssa::presentation::MainViewModel viewModel{
             std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>()),
             commands,
-            std::make_shared<FakePreferences>(),
+            preferences,
             nullptr,
             nullptr,
             nullptr,
@@ -530,6 +533,49 @@ namespace {
             QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
             QTRY_VERIFY_WITH_TIMEOUT(!dialog->isVisible(), 5000);
             window->hide();
+        }
+
+        // Owner 2026-12-04 (P148 o8, o10): the table section of Preferencias acts on the search
+        // tab on screen. Saving the user default keeps the column list as Preferencias shows it,
+        // applied or not; on a search tab the program default changes that tab only, and the
+        // current search and the saved options keep theirs.
+        void table_section_defaults_act_on_the_search_tab_on_screen() {
+            MainWindowHarness harness({{"width", 1180}, {"height", 760}});
+            QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
+            auto& viewModel = harness.viewModel;
+            const auto& preferences = harness.preferences;
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), 5000);
+            auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                viewModel.preferenceFlow());
+            QVERIFY(flow != nullptr);
+
+            const auto applied = viewModel.browse()->visibleColumns();
+            QVERIFY(applied.size() >= 2);
+            auto draft = applied;
+            draft.pop_back();
+            QVERIFY(viewModel.tabs()->activeColumns()->setColumnVisibleByKey(
+                QString::fromStdString(applied.back()), false));
+            flow->saveSectionAsUserDefault(QStringLiteral("table"));
+            QCOMPARE(flow->defaultsMessage(), QString("Padrao do usuario salvo"));
+            QCOMPARE(viewModel.browse()->visibleColumns(), applied);
+            QTRY_VERIFY_WITH_TIMEOUT(preferences->snapshot().userDefaults.contains("table"), 1000);
+            QCOMPARE(preferences->snapshot().userDefaults.at("table")->visibleColumns, draft);
+
+            viewModel.browse()->setPageSize(100);
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().pageSize, 100, 2000);
+            QTRY_VERIFY_WITH_TIMEOUT(viewModel.tabs()->canFreeze(), 5000);
+            viewModel.tabs()->freeze();
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.tabs()->activeIndex(), 1, 5000);
+            auto* frozen = viewModel.tabs()->activeBrowse();
+            QVERIFY(frozen != viewModel.browse());
+            QCOMPARE(frozen->pageSize(), 100);
+
+            flow->restoreSectionFactoryDefault(QStringLiteral("table"));
+            QCOMPARE(flow->defaultsMessage(), QString("Padrao do programa aplicado"));
+            QCOMPARE(frozen->pageSize(), ssa::domain::kDefaultPageSize);
+            QCOMPARE(viewModel.browse()->pageSize(), 100);
+            QTest::qWait(700);
+            QCOMPARE(preferences->snapshot().pageSize, 100);
         }
 
         // Owner 2026-12-03 (A12): with a search tab in front the actions that only read work and

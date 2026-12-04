@@ -27,8 +27,13 @@ Rectangle {
             spacing: Theme.spacingSm
             visible: snapshot.chart.title.length > 0 || snapshot.chart.subtitle.length > 0 || snapshot.chart.qualityText.length > 0
 
+            // Owner 2026-12-04 (P148 o9): title and subtitle centered over the plot (they sat at
+            // the left edge); a compact chart has no plot, so they center on the whole width.
             Text {
+                objectName: "analyticsChartTitle"
                 Layout.fillWidth: true
+                Layout.leftMargin: snapshot.chart.compact ? 0 : chartCanvas.leftMargin
+                Layout.rightMargin: snapshot.chart.compact ? 0 : chartCanvas.rightMargin
                 visible: snapshot.chart.title.length > 0
                 text: snapshot.chart.title
                 textFormat: Text.PlainText
@@ -37,17 +42,21 @@ Rectangle {
                 // Keeps the theme step from caption to title when the chart text grows.
                 font.pixelSize: snapshot.chart.fontSize + Theme.fontSizeTitle - Theme.fontSizeCaption
                 font.bold: true
+                horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
             }
 
             Text {
                 Layout.fillWidth: true
+                Layout.leftMargin: snapshot.chart.compact ? 0 : chartCanvas.leftMargin
+                Layout.rightMargin: snapshot.chart.compact ? 0 : chartCanvas.rightMargin
                 visible: snapshot.chart.subtitle.length > 0
                 text: snapshot.chart.subtitle
                 textFormat: Text.PlainText
                 color: snapshot.colors.mutedText
                 font.family: Theme.fontFamily
                 font.pixelSize: snapshot.chart.fontSize
+                horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
             }
 
