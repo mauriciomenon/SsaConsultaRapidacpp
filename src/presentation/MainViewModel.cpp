@@ -38,8 +38,14 @@ namespace ssa::presentation {
               std::move(commandPort), std::move(workflowService), [this] { return exportSource(); },
               *browse_.status(), preferences_, this, std::move(samSitePort),
               std::move(samSavedFilesPort)),
+          // tabs_ is built later too: the table section asks for the tab on screen only when its
+          // buttons are used.
           preferencesFlow_(browse_, ui_, columns_, *actions_.workflows(), preferences_,
-                           std::move(filterPresetStore), filterPresetService_),
+                           std::move(filterPresetStore), filterPresetService_,
+                           [this] {
+                               return MainPreferenceFlowCoordinator::TableOnScreen{
+                                   *tabs_.activeBrowse(), *tabs_.activeColumns()};
+                           }),
           columnsFlow_(
               browse_, columns_,
               [preferencesFlow = &preferencesFlow_] { preferencesFlow->scheduleSavePreferences(); },
@@ -118,6 +124,9 @@ namespace ssa::presentation {
             handleActivityStateChanged();
         });
         connectPreferenceFlows();
+        // GUI thread on purpose (owner decision 2026-12-04, GUI-thread audit item 3): the options
+        // are read once, before the first frame, so the window opens with its theme, fonts and
+        // layout; from a worker it would open with the defaults and then change.
         preferencesFlow_.applyStoredPreferences(preferences_.loadInitial());
         connectWorkflowRefresh();
     }

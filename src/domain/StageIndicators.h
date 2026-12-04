@@ -57,6 +57,31 @@ namespace ssa::domain {
     // ISO weeks of a stage trend, oldest first (the approved drawing).
     inline constexpr std::size_t kStageTrendWeeks = 6;
 
+    // Owner 2026-12-04 (item 8; contract sam-ssa-analytics.md 10.7): the state of a card by the
+    // share of its late line in its number. None late, up to 5%, up to 15%, above 15%; an exact
+    // boundary takes the milder level (as in 5.1). A late line over a number of 0 is above 15%.
+    enum class StageLateLevel : std::uint8_t {
+        Ok,
+        Warning,
+        Alert,
+        Late,
+    };
+
+    [[nodiscard]] constexpr StageLateLevel stageLateLevel(const std::int64_t late,
+                                                          const std::int64_t value) {
+        // Whole numbers: no rounding at the boundaries.
+        if (late <= 0) {
+            return StageLateLevel::Ok;
+        }
+        if (late * 100 <= value * 5) {
+            return StageLateLevel::Warning;
+        }
+        if (late * 100 <= value * 15) {
+            return StageLateLevel::Alert;
+        }
+        return StageLateLevel::Late;
+    }
+
     struct StageIndicator final {
         SsaStage stage{SsaStage::Emission};
         // Empty when the search has no row: there is nothing to count, and it is never zero.

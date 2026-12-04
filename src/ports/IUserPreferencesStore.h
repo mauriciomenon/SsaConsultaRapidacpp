@@ -221,9 +221,10 @@ namespace ssa::ports {
         }
         // Owner 2026-12-03 (A33): copies the preferences file beside it as
         // "<name>.backup-<yyyyMMdd-HHmmss>.json" and returns the copy. Throws with the reason when
-        // there is no file or the copy cannot be written.
-        [[nodiscard]] virtual std::filesystem::path backup() const {
-            throw std::runtime_error("these preferences have no file to copy");
+        // the copy cannot be written. Owner 2026-12-04 (P148 o1): nullopt when there is no file,
+        // so there is nothing to copy (it threw before).
+        [[nodiscard]] virtual std::optional<std::filesystem::path> backup() const {
+            return std::nullopt;
         }
         // Owner 2026-12-03 (A34): reads another preferences file the way load() reads this one
         // (wrong-typed keys in ignoredKeys) without changing this store. Throws with the reason

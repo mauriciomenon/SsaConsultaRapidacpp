@@ -68,6 +68,10 @@ rules.
   persisted through `IUserPreferencesStore`.
 - QML components bind to view models and do not parse search text, access SQLite, or normalize
   business terms.
+- Threads (added 2026-12-04): files, the database and processes run on a worker and the result
+  comes back by signal. The layer and thread diagrams, the list of background jobs and the four
+  kinds of work kept on the GUI thread on purpose (with the reason) are in
+  [program-structure.md](program-structure.md).
 
 ## Files and surfaces added in 0.9.98
 

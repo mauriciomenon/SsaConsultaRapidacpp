@@ -31,6 +31,13 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   "Campos...". A exclusao continua valendo quando vem de um filtro salvo, das preferencias ou da
   linha de comando, e aparece como a etiqueta "Exc: SCA, SES, STE", que se remove com o "x". Os
   botoes de situacao nao mudam.
+- Preferencias (pedido do dono de 2026-12-04): os botoes de cada aba passam a "Salvar como padrao
+  do usuario", "Aplicar padrao do usuario" e "Aplicar padrao do programa". Na aba Tabela eles agem
+  sobre a aba de pesquisa que esta na tela: salvar guarda a lista de colunas como aparece ali,
+  aplicada ou nao, e aplicar numa aba de pesquisa muda so aquela aba.
+- Indicadores por etapa (pedido do dono de 2026-12-04): a faixa do cartao segue a parcela atrasada
+  ou em desvio: verde sem nenhuma, amarela ate 5%, laranja ate 15%, vermelha acima disso (no
+  limite exato vale a cor mais branda).
 
 - Tabela de SSAs, menu do botao direito na celula (pedido do dono de 2026-12-03): os itens de abrir
   vem primeiro ("Abrir no SAM", "Abrir no SAM (navegador)", "Abrir tela de detalhes"), depois
@@ -203,6 +210,17 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Divisao "Detalhes e filtros na lateral direita": "Ocultar Filtros" nao escondia os filtros da
   lateral. Um clique sem arrastar na barra ao lado dos detalhes podia gravar uma "Largura
   detalhes" nova (por exemplo a minima que os filtros exigem); agora so arrastar grava.
+- Preferencias (pedido do dono de 2026-12-04): a copia do arquivo de opcoes e a leitura de outro
+  arquivo nao travam mais a janela, e a copia inclui a ultima mudanca feita antes de "Restaurar
+  tudo". Sem arquivo de opcoes, "Restaurar tudo" aplica o padrao do programa e avisa, em vez de
+  recusar.
+- Analises: o titulo e o subtitulo dos graficos ficam centralizados sobre a area dos dados (o do
+  grafico customizado ficava encostado na esquerda).
+- Atualizacao do SAM: a data de cadastro e gravada na hora da usina, como o SAM a escreve; antes
+  era convertida para UTC e uma SSA emitida das 21h as 23h59 podia cair no dia seguinte. O banco
+  em uso nao tinha nenhuma linha vinda dessa atualizacao.
+- Indicadores por etapa: a tendencia so aparece quando a semana importada mais nova e a atual ou a
+  anterior; com importacoes paradas ela some, em vez de mostrar semanas antigas como atuais.
 
 ## 0.9.107 - 2026-12-03 (tag `v0.9.107`; notas em `docs/release-notes-v0.9.107.md`)
 

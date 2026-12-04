@@ -310,14 +310,14 @@ namespace {
             ++saveCount_;
         }
 
-        std::filesystem::path backup() const override {
+        std::optional<std::filesystem::path> backup() const override {
             const std::scoped_lock lock(mutex_);
             if (!backupError_.empty()) {
                 throw std::runtime_error(backupError_);
             }
             backupContent_ = snapshot_;
             savesAtBackup_ = saveCount_;
-            return "ssa_cpp_preferences.backup-20261203-120000.json";
+            return std::filesystem::path{"ssa_cpp_preferences.backup-20261203-120000.json"};
         }
 
         ssa::ports::UserPreferencesSnapshot loadFile(const std::filesystem::path&) const override {
@@ -1726,7 +1726,9 @@ namespace {
             QCOMPARE(userDefaultsChanged.count(), 1);
             QVERIFY(flow->hasUserDefault("appearance"));
             QVERIFY(!flow->hasUserDefault("details"));
-            QCOMPARE(flow->defaultsMessage(), QString("Meu padrao salvo"));
+            // Owner 2026-12-04 (P148 o8): the three messages say "padrao do usuario" ("Meu padrao
+            // salvo", "Meu padrao aplicado" and "Nenhum padrao salvo nesta secao" before).
+            QCOMPARE(flow->defaultsMessage(), QString("Padrao do usuario salvo"));
 
             ui->setTheme("nord");
             ui->setDensity("compact");
@@ -1739,7 +1741,7 @@ namespace {
             QCOMPARE(ui->fontSize(), QString("large"));
             QCOMPARE(ui->mainLayout(), QString("b"));
             QVERIFY(!ui->detailsVisible());
-            QCOMPARE(flow->defaultsMessage(), QString("Meu padrao aplicado"));
+            QCOMPARE(flow->defaultsMessage(), QString("Padrao do usuario aplicado"));
             // The save of "meu padrao" may still be running; the restore is saved after it.
             QTRY_VERIFY_WITH_TIMEOUT(!preferences->snapshot().detailsVisible, 1000);
             QCOMPARE(preferences->snapshot().theme, std::string("gruvbox"));
@@ -1749,7 +1751,8 @@ namespace {
             // No "meu padrao" for the section, or a name that is not a section: nothing changes.
             flow->restoreSectionUserDefault("details");
             QVERIFY(!ui->detailsVisible());
-            QCOMPARE(flow->defaultsMessage(), QString("Nenhum padrao salvo nesta secao"));
+            QCOMPARE(flow->defaultsMessage(),
+                     QString("Nenhum padrao do usuario salvo nesta secao"));
             flow->restoreSectionFactoryDefault("nada");
             QCOMPARE(ui->theme(), QString("gruvbox"));
             QCOMPARE(flow->defaultsMessage(), QString("Secao de opcoes desconhecida: nada"));
@@ -1839,14 +1842,19 @@ namespace {
             QVERIFY(flow->hasUserDefault("appearance"));
 
             flow->restoreEverything();
+            // Owner 2026-12-04 (P148 o7): the copy runs on a worker and nothing changes before it
+            // is done.
+            QCOMPARE(ui->theme(), QString("gruvbox"));
+            QTRY_COMPARE_WITH_TIMEOUT(ui->theme(), QString("ssa-dark"), 1000);
             const auto copied = preferences->backupContent();
             QVERIFY(copied.has_value());
-            QCOMPARE(preferences->savesAtBackup(), 0);
+            // The copy holds the options before the restore. Before P148 o2 this read
+            // `savesAtBackup() == 0`; now a save still waiting is written first, with the same
+            // values, so the contract is the copied content and the restore saved after it.
             QCOMPARE(copied->theme, std::string("gruvbox"));
             QCOMPARE(flow->defaultsMessage(),
                      QString("Opcoes restauradas. Copia em "
                              "ssa_cpp_preferences.backup-20261203-120000.json."));
-            QCOMPARE(ui->theme(), QString("ssa-dark"));
             QCOMPARE(ui->fontSize(), QString("normal"));
             QCOMPARE(ui->mainLayout(), QString("a"));
             QVERIFY(!ui->detailsCompactFields());
@@ -1858,6 +1866,7 @@ namespace {
 
             QTRY_COMPARE_WITH_TIMEOUT(QString::fromStdString(preferences->snapshot().theme),
                                       QString("ssa-dark"), 1000);
+            QVERIFY(preferences->saveCount() > preferences->savesAtBackup());
             const auto saved = preferences->snapshot();
             QCOMPARE(saved.fontSize, std::string("normal"));
             QCOMPARE(saved.mainLayout, std::string("a"));
@@ -1888,11 +1897,66 @@ namespace {
             QVERIFY(flow != nullptr);
 
             flow->restoreEverything();
+            // P148 o7: the answer of the copy comes back from its worker.
+            QTRY_COMPARE_WITH_TIMEOUT(
+                flow->defaultsMessage(),
+                QString("Opcoes nao restauradas: copia nao criada (disco cheio)"), 1000);
             QCOMPARE(model.ui()->theme(), QString("gruvbox"));
-            QCOMPARE(flow->defaultsMessage(),
-                     QString("Opcoes nao restauradas: copia nao criada (disco cheio)"));
             QTest::qWait(400);
-            QCOMPARE(preferences->saveCount(), 0);
+            // Before P148 o2 this read `saveCount() == 0`; a save still waiting may now be
+            // written before the copy, with the same values, so the contract is what is saved.
+            QCOMPARE(preferences->snapshot().theme, std::string("gruvbox"));
+        }
+
+        // Owner 2026-12-04 (P148 o1): with no options file "Restaurar tudo" has nothing to copy,
+        // applies the program defaults and says so.
+        void options_restore_everything_without_a_file_applies_the_program_defaults() {
+            auto initial = preferencesWithFiltersWidthsAndSam();
+            initial.theme = "gruvbox";
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            // FakePreferences keeps the port's backup(): no file, nothing to copy.
+            auto preferences = std::make_shared<FakePreferences>(initial);
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
+                                                   preferences);
+            auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                model.preferenceFlow());
+            QVERIFY(flow != nullptr);
+
+            flow->restoreEverything();
+            QTRY_COMPARE_WITH_TIMEOUT(model.ui()->theme(), QString("ssa-dark"), 1000);
+            QCOMPARE(flow->defaultsMessage(),
+                     QString("Nenhuma preferencia salva; padrao do programa aplicado."));
+            QTRY_COMPARE_WITH_TIMEOUT(QString::fromStdString(preferences->snapshot().theme),
+                                      QString("ssa-dark"), 1000);
+            QCOMPARE(preferences->snapshot().savedFilters.size(), std::size_t{1});
+        }
+
+        // Owner 2026-12-04 (P148 o2): a change still waiting for its delayed save is written
+        // before the copy, so the copy holds it.
+        void options_copy_holds_the_change_still_waiting_to_be_saved() {
+            auto initial = preferencesWithFiltersWidthsAndSam();
+            initial.theme = "gruvbox";
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            auto preferences = std::make_shared<OptionsFilePreferences>(initial);
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
+                                                   preferences);
+            auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                model.preferenceFlow());
+            QVERIFY(flow != nullptr);
+
+            model.ui()->setTheme(QStringLiteral("nord"));
+            flow->restoreEverything();
+            // A second request while the first is copying changes nothing and says why.
+            flow->restoreEverything();
+            QCOMPARE(flow->defaultsMessage(),
+                     QString("Aguarde: a operacao anterior ainda esta em andamento"));
+            QTRY_COMPARE_WITH_TIMEOUT(model.ui()->theme(), QString("ssa-dark"), 1000);
+            const auto copied = preferences->backupContent();
+            QVERIFY(copied.has_value());
+            QCOMPARE(copied->theme, std::string("nord"));
+            QVERIFY(preferences->savesAtBackup() >= 1);
         }
 
         // Owner 2026-12-03 (A34): a file read whole gives its sections and "meu padrao" and never
@@ -1926,6 +1990,10 @@ namespace {
             const auto url = QUrl::fromLocalFile(QStringLiteral("/opcoes/outro.json"));
 
             flow->importFrom(url);
+            // P148 o7: the file is read and the options copied on a worker; nothing changes
+            // before both are done.
+            QCOMPARE(ui->theme(), QString("nord"));
+            QTRY_COMPARE_WITH_TIMEOUT(ui->theme(), QString("gruvbox"), 1000);
             // Review 2026-12-04: the options in use are copied before the file replaces them.
             const auto copied = preferences->backupContent();
             QVERIFY(copied.has_value());
@@ -1953,18 +2021,20 @@ namespace {
             wrong.ignoredKeys = {"theme", "user_defaults.table.page_size"};
             preferences->setFile(wrong);
             flow->importFrom(url);
+            QTRY_COMPARE_WITH_TIMEOUT(flow->defaultsMessage(),
+                                      QString("Arquivo recusado: valor de tipo errado em theme, "
+                                              "user_defaults.table.page_size"),
+                                      1000);
             QCOMPARE(ui->theme(), QString("gruvbox"));
             QCOMPARE(model.browse()->pageSize(), 100);
-            QCOMPARE(flow->defaultsMessage(),
-                     QString("Arquivo recusado: valor de tipo errado em theme, "
-                             "user_defaults.table.page_size"));
 
             preferences->failFile("unsupported future schema_version in preferences file");
             flow->importFrom(url);
+            QTRY_COMPARE_WITH_TIMEOUT(flow->defaultsMessage(),
+                                      QString("Arquivo recusado: unsupported future "
+                                              "schema_version in preferences file"),
+                                      1000);
             QCOMPARE(ui->theme(), QString("gruvbox"));
-            QCOMPARE(flow->defaultsMessage(),
-                     QString("Arquivo recusado: unsupported future schema_version in "
-                             "preferences file"));
 
             flow->importFrom(QUrl(QStringLiteral("https://exemplo.test/opcoes.json")));
             QCOMPARE(flow->defaultsMessage(), QString("Arquivo recusado: nao e um arquivo local"));
@@ -1975,9 +2045,10 @@ namespace {
             preferences->failBackup("disco cheio");
             ui->setTheme(QStringLiteral("nord"));
             flow->importFrom(url);
+            QTRY_COMPARE_WITH_TIMEOUT(
+                flow->defaultsMessage(),
+                QString("Opcoes nao recuperadas: copia nao criada (disco cheio)"), 1000);
             QCOMPARE(ui->theme(), QString("nord"));
-            QCOMPARE(flow->defaultsMessage(),
-                     QString("Opcoes nao recuperadas: copia nao criada (disco cheio)"));
         }
 
         // Plan finding 12 (2026-12-03): a value changed just before a restore, whose delayed save

@@ -1852,6 +1852,50 @@ namespace {
             QCOMPARE(QImage(path).size(), (snapshot->size() * 3).toSize());
         }
 
+        // Owner 2026-12-04 (P148 o9): the title of a chart is centered over its plot; it sat at
+        // the left edge of the panel.
+        void analytics_chart_title_is_centered_over_the_plot() {
+            QQmlEngine engine;
+            QQmlComponent component(&engine);
+            component.setData(R"QML(
+                import QtQuick
+                import SsaConsultaRapida
+
+                AnalyticsChart {
+                    width: 600
+                    height: 380
+                    title: "Emitidas por semana"
+                    categories: ["202645", "202646"]
+                    series: [{"name": "SSAs", "values": [4, 9]}]
+                }
+            )QML",
+                              QUrl(QStringLiteral("inmemory:/ChartTitleHarness.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            std::unique_ptr<QObject> chart(component.create());
+            QVERIFY2(chart != nullptr, qPrintable(component.errorString()));
+            QQuickWindow window;
+            window.setGeometry(0, 0, 600, 380);
+            qobject_cast<QQuickItem*>(chart.get())->setParentItem(window.contentItem());
+            window.show();
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(chart->property("hasData").toBool(), 1000);
+            auto* snapshot =
+                chart->findChild<QQuickItem*>(QStringLiteral("analyticsChartSnapshot"));
+            QVERIFY(snapshot != nullptr);
+            auto* title = snapshot->findChild<QQuickItem*>(QStringLiteral("analyticsChartTitle"));
+            auto* canvas = snapshot->findChild<QQuickItem*>(QStringLiteral("analyticsChartCanvas"));
+            QVERIFY(title != nullptr && canvas != nullptr);
+            QCOMPARE(title->property("horizontalAlignment").toInt(), int{Qt::AlignHCenter});
+            const qreal plotLeft = canvas->property("leftMargin").toReal();
+            const qreal plotRight = canvas->width() - canvas->property("rightMargin").toReal();
+            QVERIFY(plotLeft > 0);
+            const auto left = [&] { return qRound(title->mapToItem(canvas, QPointF{}).x()); };
+            QTRY_COMPARE_WITH_TIMEOUT(left(), qRound(plotLeft), 1000);
+            QCOMPARE(qRound(title->mapToItem(canvas, QPointF{title->width(), 0}).x()),
+                     qRound(plotRight));
+        }
+
         void analytics_chart_cpp_svg_export_embeds_the_chart_export_scale() {
             // Audit 2026-12-01 night (N7): the 3x export was tested for the PNG only.
             QQmlEngine engine;

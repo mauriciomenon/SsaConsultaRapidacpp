@@ -1,5 +1,19 @@
 # Handoff (atualizado 2026-12-03), branch `dev` (criada da master 54fd883 com autorizacao do dono)
 
+## ESTADO 2026-12-04 16h46 (acrescentado; onda 3 lote 2 commitado, ver ROUND_STATUS 16h46)
+- P148 o1/o2/o5/o7/o8/o9/o10, limiares dos indicadores, data do SAM sem UTC, motivos de manter na
+  thread da tela anotados, documento `docs/architecture/program-structure.md` + `.drawio`.
+- Validacao: suite 547 de 548, falha corrigida e area reexecutada 33 de 33.
+- Proximo: lote 3 (thread da tela: 8 pontos + 2 exportacoes PNG do QML + espera do fechamento),
+  depois suite completa, portatil Release e copia so do standalone para binarios_recentes.
+
+## ESTADO 2026-12-04 16h10 (acrescentado; onda 3 lote 1 em `bf49f6a`)
+- Barra do topo (alturas, icones SVG, Preferencias e Importar em icone), etiquetas dos filtros na
+  largura do texto (regressao do `b70aa89`), nome do campo dentro da caixa nos filtros avancados,
+  faixa dos indicadores pela cor do dado, divisores escuros com brilho. Validacao em
+  ROUND_STATUS.md (16h10): suite 543 de 545, as 3 checagens corrigidas no commit.
+- Proximo: lote 2 (correcoes P148, trabalho de arquivo fora da thread da tela, fuso).
+
 ## ESTADO 2026-12-04 14h10 (acrescentado; divisoes "b"/"b2" e causa do CI do Linux)
 - Divisao "b" com indicadores sob os detalhes (grade 2x2 com 4 cartoes) e divisao nova "b2"
   (filtros sob os detalhes, indicadores sozinhos sob a tabela). Lugares de cada bloco por divisao

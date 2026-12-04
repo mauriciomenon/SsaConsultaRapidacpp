@@ -55,6 +55,7 @@ Item {
                 "caption": "pendente",
                 "late": "7 em desvio",
                 "lateCount": 7,
+                "state": "late",
                 "trend": []
             },
             {
@@ -91,6 +92,32 @@ Item {
                 "caption": "pendentes",
                 "late": "0 em desvio",
                 "lateCount": 0,
+                "state": "ok",
+                "trend": []
+            }
+        ]
+    }
+    // Owner 2026-12-04 (item 8): 3 of 120 late (2.5%) and 4 of 40 (10%).
+    Components.StageIndicatorStrip {
+        id: levelStrip
+        width: 600
+        indicators: [
+            {
+                "family": "Execucao",
+                "value": "120",
+                "caption": "pendentes",
+                "late": "3 atrasadas",
+                "lateCount": 3,
+                "state": "warning",
+                "trend": []
+            },
+            {
+                "family": "Execucao",
+                "value": "40",
+                "caption": "pendentes",
+                "late": "4 atrasadas",
+                "lateCount": 4,
+                "state": "alert",
                 "trend": []
             }
         ]
@@ -203,6 +230,9 @@ Item {
             for (const bar of bars(1))
                 verify(Qt.colorEqual(bar.color, Theme.stateNone));
             compare(findChild(namedChildren(okStrip, "stageIndicatorCard")[0], "stageIndicatorLate").color, Theme.mutedText);
+            // Owner 2026-12-04 (item 8): yellow up to 5% late, orange up to 15%.
+            verify(Qt.colorEqual(stripe(levelStrip, 0), Theme.stateWarning));
+            verify(Qt.colorEqual(stripe(levelStrip, 1), Theme.stateAlert));
         }
 
         function test_card_content_keeps_a_margin_from_the_border() {

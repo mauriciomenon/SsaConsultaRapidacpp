@@ -176,9 +176,22 @@ Added on 2026-12-03; the Preferences lines above stay as they were written.
 - Importar planilhas: the default beside each box, the explanation on hover.
 - Each option tab ends with "Salvar meu padrao", "Usar meu padrao" (enabled only with a saved user
   default) and "Usar padrao do programa", with the last message under them.
+  Owner 2026-12-04 (P148 o8): the labels are now "Salvar como padrao do usuario", "Aplicar padrao
+  do usuario" and "Aplicar padrao do programa", and the messages say "padrao do usuario" ("Padrao
+  do usuario salvo", "Padrao do usuario aplicado", "Nenhum padrao do usuario salvo nesta secao").
+- Owner 2026-12-04 (P148 o10): the Tabela tab acts on the search tab on screen. Saving keeps the
+  column list as the tab shows it (applied or not) with the page size and sort of that search
+  tab; applying a default on a search tab changes that tab only, and the current search and the
+  saved options keep theirs. On the current search it works as before.
 - Padroes globais: a warning in the danger color; "Restaurar tudo..." asks first in a confirmation
   inside the window, copies the options file and restores the five sections; "Recuperar de
   arquivo..." reads a JSON options file (schema: preferences-schema.md).
+- Owner 2026-12-04 (P148 o1, o2, o7): the copy and the reading of a file run on a worker, never on
+  the GUI thread; the sections change when they are done, and a second request meanwhile only
+  says "Aguarde: a operacao anterior ainda esta em andamento". The options on screen are saved
+  before the copy, so it holds the last change. Without an options file "Restaurar tudo" has
+  nothing to copy, applies the program defaults and says "Nenhuma preferencia salva; padrao do
+  programa aplicado."
 
 ### Split of the work area and stage indicators (owner 2026-12-03, tests/smoke/LayoutLab.qml)
 

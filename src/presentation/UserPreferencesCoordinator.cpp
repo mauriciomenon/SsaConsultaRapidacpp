@@ -7,7 +7,8 @@
 #include <QThread>
 #include <QtConcurrentRun>
 
-#include <stdexcept>
+#include <exception>
+#include <mutex>
 #include <system_error>
 #include <utility>
 
@@ -21,6 +22,8 @@ namespace ssa::presentation {
         connect(&saveTimer_, &QTimer::timeout, this, &UserPreferencesCoordinator::flushPendingSave);
         connect(&watcher_, &QFutureWatcher<void>::finished, this,
                 &UserPreferencesCoordinator::finishSave);
+        connect(&fileWatcher_, &QFutureWatcher<void>::finished, this,
+                &UserPreferencesCoordinator::finishFileTask);
     }
 
     UserPreferencesCoordinator::~UserPreferencesCoordinator() {
@@ -28,6 +31,8 @@ namespace ssa::presentation {
     }
 
     void UserPreferencesCoordinator::shutdown() {
+        // A copy or a read still running holds its own state; nothing waits for it.
+        disconnect(&fileWatcher_, nullptr, this, nullptr);
         if (shuttingDown_) {
             disconnect(&watcher_, nullptr, this, nullptr);
             return;
@@ -55,6 +60,7 @@ namespace ssa::presentation {
         emit shutdownStarted();
         saveTimer_.stop();
         disconnect(&saveTimer_, nullptr, this, nullptr);
+        disconnect(&fileWatcher_, nullptr, this, nullptr);
         snapshotProvider_ = nullptr;
         hasPendingSnapshot_ = false;
         finalSnapshot_ = std::move(finalSnapshot);
@@ -177,19 +183,89 @@ namespace ssa::presentation {
         flushPendingSave();
     }
 
-    std::filesystem::path UserPreferencesCoordinator::backupFile() const {
-        if (!preferencesStore_) {
-            throw std::runtime_error("preferencias sem arquivo");
+    void UserPreferencesCoordinator::requestBackup(ports::UserPreferencesSnapshot current) {
+        if (!ensureOwnerThread("requestBackup") || shuttingDown_) {
+            return;
         }
-        return preferencesStore_->backup();
+        if (!preferencesStore_) {
+            // No store, no file: nothing to copy.
+            emit backupFinished({}, {});
+            return;
+        }
+        // The options on screen are saved first, in place of a change still waiting for its
+        // delay, so the copy holds the last one (P148 o2).
+        saveNowOrSchedule(std::move(current));
+        backupRequested_ = true;
+        startFileTaskIfReady();
     }
 
-    ports::UserPreferencesSnapshot
-    UserPreferencesCoordinator::readFile(const std::filesystem::path& path) const {
-        if (!preferencesStore_) {
-            throw std::runtime_error("preferencias sem arquivo");
+    void UserPreferencesCoordinator::requestRead(std::filesystem::path path) {
+        if (!ensureOwnerThread("requestRead") || shuttingDown_) {
+            return;
         }
-        return preferencesStore_->loadFile(path);
+        if (!preferencesStore_) {
+            emit fileRead({}, QStringLiteral("estas preferencias nao leem outro arquivo"));
+            return;
+        }
+        readRequest_ = std::move(path);
+        startFileTaskIfReady();
+    }
+
+    void UserPreferencesCoordinator::startFileTaskIfReady() {
+        // After the saves: the copy must hold the last one (P148 o2).
+        if (shuttingDown_ || fileWatcher_.isRunning() || watcher_.isRunning() ||
+            hasPendingSnapshot_ || (!backupRequested_ && !readRequest_)) {
+            return;
+        }
+        const auto task = std::make_shared<FileTaskState>();
+        if (backupRequested_) {
+            backupRequested_ = false;
+        } else {
+            task->readPath = std::move(readRequest_);
+            readRequest_.reset();
+        }
+        fileTask_ = task;
+        fileWatcher_.setFuture(QtConcurrent::run([store = preferencesStore_, task] {
+            std::string error;
+            std::optional<std::filesystem::path> copy;
+            ports::UserPreferencesSnapshot read;
+            try {
+                if (task->readPath) {
+                    read = store->loadFile(*task->readPath);
+                } else {
+                    copy = store->backup();
+                }
+            } catch (const std::exception& exception) {
+                error = exception.what();
+            } catch (...) {
+                error = "erro desconhecido";
+            }
+            if (!error.empty()) {
+                qWarning() << "UserPreferencesCoordinator file task" << error.c_str();
+            }
+            const std::scoped_lock lock(task->mutex);
+            task->error = std::move(error);
+            task->copy = std::move(copy);
+            task->read = std::move(read);
+        }));
+    }
+
+    void UserPreferencesCoordinator::finishFileTask() {
+        const auto task = std::exchange(fileTask_, nullptr);
+        if (!task) {
+            return;
+        }
+        std::unique_lock lock(task->mutex);
+        const auto error = QString::fromUtf8(task->error);
+        const QString copyName = task->copy ? qt::toQString(task->copy->filename()) : QString{};
+        const auto read = std::move(task->read);
+        lock.unlock();
+        if (task->readPath) {
+            emit fileRead(read, error);
+        } else {
+            emit backupFinished(copyName, error);
+        }
+        startFileTaskIfReady();
     }
 
     void UserPreferencesCoordinator::flushPendingSave() {
@@ -299,6 +375,7 @@ namespace ssa::presentation {
         if (hasPendingSnapshot_ || snapshotProvider_) {
             flushPendingSave();
         }
+        startFileTaskIfReady();
     }
 
     void UserPreferencesCoordinator::finishShutdown() {

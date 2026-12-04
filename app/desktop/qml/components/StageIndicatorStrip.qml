@@ -13,7 +13,8 @@ import SsaConsultaRapida
 
 GridLayout {
     id: root
-    // StageIndicatorsViewModel.indicators: family, value, caption, late and trend per card.
+    // StageIndicatorsViewModel.indicators: family, value, caption, late, lateCount, state and
+    // trend per card.
     required property var indicators
     // All cards in one row unless a place asks for fewer per row.
     property int maxColumns: indicators.length
@@ -35,10 +36,11 @@ GridLayout {
             required property var modelData
             readonly property bool known: modelData.value !== "sem dado"
             readonly property real trendMax: Math.max(0, ...modelData.trend)
-            // Owner 2026-12-04: the color tells the state of the data, from the number of the late
-            // line (lateCount); a card whose late line has no number has no state.
+            // Owner 2026-12-04: the color tells the state of the data, the level of the late line
+            // the view model gives (item 8: green, yellow up to 5%, orange up to 15%, red above);
+            // a card whose late line has no number has no state.
             readonly property bool counted: typeof modelData.lateCount === "number"
-            readonly property color stateColor: !counted ? Theme.stateNone : modelData.lateCount > 0 ? Theme.stateLate : Theme.stateOk
+            readonly property color stateColor: Theme.dataStateColor(modelData.state)
 
             objectName: "stageIndicatorCard"
             Layout.fillWidth: true

@@ -954,6 +954,26 @@ QtObject {
     readonly property color stateOk: chartSeriesColors[2]
     readonly property color stateLate: chartSeriesColors[3]
     readonly property color stateNone: chartSeriesColors[0]
+    // Owner 2026-12-04 (item 8): yellow up to 5% late, orange up to 15%, red above.
+    readonly property color stateWarning: chartSeriesColors[6]
+    readonly property color stateAlert: chartSeriesColors[1]
+
+    // The color of a data state given by the view model ("ok", "warning", "alert", "late" or
+    // "none").
+    function dataStateColor(state) {
+        switch (state) {
+        case "ok":
+            return stateOk;
+        case "warning":
+            return stateWarning;
+        case "alert":
+            return stateAlert;
+        case "late":
+            return stateLate;
+        default:
+            return stateNone;
+        }
+    }
     readonly property string fontFamily: Qt.platform.os === "windows" ? "Segoe UI" : Qt.platform.os === "linux" ? "DejaVu Sans" : "Arial"
     readonly property string fontFamilyMonospace: Qt.platform.os === "windows" ? "Consolas" : Qt.platform.os === "linux" ? "DejaVu Sans Mono" : "Menlo"
     readonly property int radius: 4

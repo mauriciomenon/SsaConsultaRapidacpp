@@ -143,10 +143,9 @@ namespace ssa::infra::preferences {
         return ports::SetAsidePreferencesFile{path_, keptAs};
     }
 
-    std::filesystem::path JsonUserPreferencesStore::backup() const {
+    std::optional<std::filesystem::path> JsonUserPreferencesStore::backup() const {
         if (!std::filesystem::exists(path_)) {
-            throw std::runtime_error(
-                json_persistence::errorMessage("no file to copy for", "preferences", path_));
+            return std::nullopt;
         }
         auto copy = path_;
         copy.replace_extension();

@@ -37,10 +37,12 @@ namespace ssa::presentation {
         void scheduleSave(std::function<ports::UserPreferencesSnapshot()> snapshotProvider);
         void saveNowOrSchedule(ports::UserPreferencesSnapshot snapshot);
         // Owner 2026-12-03 (A33, A34): a copy of the preferences file beside it, and another
-        // preferences file read by this version. Both throw with the reason.
-        [[nodiscard]] std::filesystem::path backupFile() const;
-        [[nodiscard]] ports::UserPreferencesSnapshot
-        readFile(const std::filesystem::path& path) const;
+        // preferences file read by this version. Owner 2026-12-04 (P148 o2, o7): both run on a
+        // worker, never on the GUI thread, one at a time, and answer with backupFinished or
+        // fileRead. `current` (the options on screen) is saved first, after the save in flight
+        // and in place of one still waiting for its delay, so the copy holds the last change.
+        void requestBackup(ports::UserPreferencesSnapshot current);
+        void requestRead(std::filesystem::path path);
         void beginShutdown(std::optional<ports::UserPreferencesSnapshot> finalSnapshot);
         void cancel();
         void shutdown();
@@ -51,10 +53,15 @@ namespace ssa::presentation {
         void stateChanged();
         void saved();
         void saveFailed(QString message);
+        // The file name of the copy, empty when there was no file to copy; or the reason it failed.
+        void backupFinished(const QString& copyName, const QString& error);
+        // The file read, or the reason it could not be read (then the snapshot is empty).
+        void fileRead(const ssa::ports::UserPreferencesSnapshot& snapshot, const QString& error);
 
       private slots:
         void flushPendingSave();
         void finishSave();
+        void finishFileTask();
 
       private:
         struct SaveTaskState final {
@@ -63,9 +70,18 @@ namespace ssa::presentation {
             bool canceled{false};
             bool finalSave{false};
         };
+        // A copy (no read path) or a read of another file.
+        struct FileTaskState final {
+            std::mutex mutex;
+            std::optional<std::filesystem::path> readPath;
+            std::optional<std::filesystem::path> copy;
+            ports::UserPreferencesSnapshot read;
+            std::string error;
+        };
 
         bool ensureOwnerThread(const char* operation);
         void startSave(ports::UserPreferencesSnapshot snapshot, bool finalSave);
+        void startFileTaskIfReady();
         void finishShutdown();
 
         // Null store is a supported no-persistence mode for tests and temporary sessions.
@@ -82,6 +98,10 @@ namespace ssa::presentation {
         std::shared_ptr<SaveTaskState> activeTask_;
         std::stop_source activeStopSource_;
         std::optional<ports::UserPreferencesSnapshot> finalSnapshot_;
+        QFutureWatcher<void> fileWatcher_;
+        std::shared_ptr<FileTaskState> fileTask_;
+        std::optional<std::filesystem::path> readRequest_;
+        bool backupRequested_{false};
         QString loadNotice_;
         bool hasPendingSnapshot_{false};
         bool shuttingDown_{false};

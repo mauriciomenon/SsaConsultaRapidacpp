@@ -123,8 +123,11 @@ namespace ssa::infra::sqlite {
 
         // The last ISO weeks in a row of a stock metric, oldest first, as the imports stored
         // them; empty when one of them has no snapshot (missing data is never zero, contract
-        // 6.3). Each SSA of a snapshot is in exactly one point of the executor role.
+        // 6.3). Each SSA of a snapshot is in exactly one point of the executor role. Owner
+        // 2026-12-04 (P148 o5): empty too when the newest week is older than the week before the
+        // one of `observedDate`, so an old trend never reads as the current one.
         std::vector<std::int64_t> weeklyStock(sqlite3* db, const std::string_view metric,
+                                              const std::string& observedDate,
                                               const std::atomic_bool* cancel) {
             SqliteStatement weeks(
                 db,
@@ -133,17 +136,22 @@ namespace ssa::infra::sqlite {
                 "snapshot.complete, (SELECT COALESCE(SUM(point.count), 0) FROM "
                 "analytics.activity_analytics_point AS point WHERE point.dataset = "
                 "snapshot.dataset AND point.observed_iso_week = snapshot.observed_iso_week AND "
-                "point.metric = snapshot.metric AND point.person_role = 'executor') FROM "
+                "point.metric = snapshot.metric AND point.person_role = 'executor'), "
+                "CAST(julianday(?, '-6 days', 'weekday 1') AS INTEGER) FROM "
                 "analytics.activity_analytics_snapshot AS snapshot WHERE snapshot.dataset = 'SSA' "
                 "AND snapshot.metric = ? ORDER BY snapshot.observed_iso_week DESC LIMIT ?",
                 cancel);
-            weeks.bindTextOneBased(1, std::string{metric});
-            weeks.bindInt64OneBased(2, static_cast<long long>(domain::kStageTrendWeeks));
+            weeks.bindTextOneBased(1, observedDate);
+            weeks.bindTextOneBased(2, std::string{metric});
+            weeks.bindInt64OneBased(3, static_cast<long long>(domain::kStageTrendWeeks));
             std::vector<std::int64_t> newestFirst;
             long long monday = 0;
             while (weeks.step()) {
-                // Column 0 is the day number of the Monday of the observed week.
-                const bool previousWeek = newestFirst.empty() || weeks.columnInt64(0) == monday - 7;
+                // Columns 0 and 3 are the day numbers of the Mondays of the snapshot week and of
+                // the observed day's week.
+                const bool previousWeek = newestFirst.empty()
+                                              ? weeks.columnInt64(0) >= weeks.columnInt64(3) - 7
+                                              : weeks.columnInt64(0) == monday - 7;
                 if (!previousWeek || weeks.columnInt64(1) != 1) {
                     return {};
                 }
@@ -223,7 +231,7 @@ namespace ssa::infra::sqlite {
                 break;
             }
             if (const auto metric = snapshotMetric(definition.stage); trend && !metric.empty()) {
-                indicator.trend = weeklyStock(connection.handle(), metric, cancel);
+                indicator.trend = weeklyStock(connection.handle(), metric, observedDate, cancel);
             }
         }
         transaction.commit();
