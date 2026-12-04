@@ -3,8 +3,9 @@
 // has a value, and cards of one width line up their controls. Owner 2026-12-04: no label column;
 // the field name sits inside the first box (short form when the whole one does not fit, the whole
 // name and the applied value in the tooltip) and an applied filter changes the fill and the border
-// of the box, not its text. The grid is built inside its own test function, so a failure to load
-// it (its macro card holds a chart window) stays in that function.
+// of the box, not its text. The grid is built inside its own test function, so a failure to build
+// it (its macro card holds a chart window) stays in that function; its Component is declared below
+// (2026-12-04, semgrep rule against dynamic component paths).
 import QtQuick
 import QtQuick.Controls
 import QtTest
@@ -37,6 +38,14 @@ Item {
         }
         function refreshColumnValueOptionsFor(key) {
         }
+    }
+
+    // Declared, not Qt.createComponent with a path (semgrep qml-no-dynamic-component-url); still
+    // built only inside its own test function.
+    Component {
+        id: gridComponent
+
+        Components.AdvancedTextFilterGrid {}
     }
 
     QtObject {
@@ -446,8 +455,7 @@ Item {
         }
 
         function test_grid_columns_have_no_label_column_and_cards_never_overlap() {
-            const component = Qt.createComponent("../components/AdvancedTextFilterGrid.qml");
-            compare(component.status, Component.Ready, component.errorString());
+            const component = gridComponent;
             // A JS array model gives the delegates their required properties by name.
             const rows = [
                 {
