@@ -10,6 +10,7 @@
 #include "presentation/AdvancedDerivationFilterViewModel.h"
 #include "presentation/AdvancedTextFilterViewModel.h"
 #include "presentation/AdvancedWeekFilterViewModel.h"
+#include "presentation/BackgroundTask.h"
 #include "presentation/DerivadasGraphModel.h"
 #include "presentation/DetailsViewModel.h"
 #include "presentation/ExportViewModel.h"
@@ -659,6 +660,32 @@ namespace {
             QCOMPARE(model.browse()->status()->message(),
                      QStringLiteral("Fechando quando o download ou o PDF do SAM terminar"));
             model.actions()->samPage()->transferFinished();
+            QTRY_VERIFY_WITH_TIMEOUT(model.shutdownReady(), 3000);
+        }
+
+        void shutdown_waits_for_a_background_write() {
+            // Owner 2026-12-04 (GUI-thread sweep item 7): an export or another write started by
+            // runInBackground holds the exit until it ends, so its file is not cut.
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>());
+            const auto release = std::make_shared<std::atomic_bool>(false);
+            const auto releaseOnExit = qScopeGuard([release] { release->store(true); });
+            QObject owner;
+            ssa::presentation::runInBackground(
+                owner, "Test write failed:",
+                [release] {
+                    while (!release->load()) {
+                        std::this_thread::sleep_for(std::chrono::milliseconds{1});
+                    }
+                    return true;
+                },
+                false, [](bool) {});
+
+            model.requestShutdown();
+            QTest::qWait(200);
+            QVERIFY(!model.shutdownReady());
+            release->store(true);
             QTRY_VERIFY_WITH_TIMEOUT(model.shutdownReady(), 3000);
         }
 
@@ -1501,7 +1528,13 @@ namespace {
             auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(
                 std::make_shared<CapturingImportPort>(), nullptr, nullptr, derivadasPort);
             ssa::presentation::MainViewModel model(service, commands, nullptr, nullptr, workflows);
-            QCOMPARE(model.actions()->workflows()->legacyDerivadasConverterAvailable(), true);
+            // Owner 2026-12-04: the LibreOffice lookup runs on a worker and answers by signal.
+            QSignalSpy converterChecked(
+                model.actions()->workflows(),
+                &ssa::presentation::WorkflowCommandViewModel::legacyDerivadasConverterChecked);
+            model.actions()->workflows()->checkLegacyDerivadasConverter();
+            QTRY_COMPARE_WITH_TIMEOUT(converterChecked.count(), 1, 1000);
+            QCOMPARE(converterChecked.front().at(0).toBool(), true);
             ssa::ports::UserPreferencesSnapshot preferences;
             preferences.importExecution.rowsPerChunk = 321;
             preferences.importExecution.sqliteBusyWaitMs = 125;

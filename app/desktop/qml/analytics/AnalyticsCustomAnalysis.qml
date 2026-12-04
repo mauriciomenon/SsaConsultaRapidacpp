@@ -13,6 +13,19 @@ Item {
     objectName: "analyticsCustomAnalysis"
 
     required property var analyticsViewModel
+    // done(ok) of the chart CSV being written on a worker; each CSV starts from a modal file
+    // dialog, so one is written at a time.
+    property var csvExportDone: null
+
+    Connections {
+        target: root.analyticsViewModel
+        function onExportFileWritten(succeeded) {
+            const done = root.csvExportDone;
+            root.csvExportDone = null;
+            if (done)
+                done(succeeded);
+        }
+    }
 
     readonly property var initialPeriod: analyticsViewModel.currentIsoMonthSelection()
     property int firstYear: initialPeriod.firstYear
@@ -1748,9 +1761,13 @@ Item {
                 chartModel: root.analyticsViewModel.customSeries
                 hideZeroCategories: root.hideZeroCategories
                 showExportActions: customChart.hasData
-                fileWriter: (path, content) => root.analyticsViewModel.writeExportFile(path, content)
-                itemGrabber: (item, path) => ChartImageExport.grabItemToFile(item, path)
-                svgGrabber: (item, path) => ChartImageExport.grabItemToSvgFile(item, path)
+                // The CSV answer comes back by onExportFileWritten below.
+                fileWriter: (path, content, done) => {
+                    root.csvExportDone = done;
+                    root.analyticsViewModel.writeExportFile(path, content);
+                }
+                imageWriter: (item, image, path, done) => ChartImageExport.writePng(item, image, path, done)
+                svgWriter: (item, image, shownSize, path, done) => ChartImageExport.writeSvg(item, image, shownSize, path, done)
 
                 onExportFinished: success => {
                     if (!success)

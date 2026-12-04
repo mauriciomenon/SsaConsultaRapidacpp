@@ -20,6 +20,9 @@ namespace ssa::ports {
         std::shared_ptr<ISsaBrowsePort> detailsPort;
         // Writes the rows of the snapshot, never the live database (owner 2026-12-03).
         std::shared_ptr<IExportPort> exportPort;
+        // Keeps the snapshot file: it is deleted where the last copy of this handle and of the
+        // ports above is dropped. A closed tab drops it on a worker (owner 2026-12-04, P148 o7).
+        std::shared_ptr<const void> files;
     };
 
     class IFrozenSearchPort {

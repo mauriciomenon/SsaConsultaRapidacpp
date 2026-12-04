@@ -4,6 +4,7 @@
 #include "domain/ActivityAnalyticsTypes.h"
 #include "domain/ColumnCatalog.h"
 #include "ports/IActivityAnalyticsPort.h"
+#include "ports/IActivityAnalyticsPreparationPort.h"
 #include "ports/IActivityAnalyticsSettingsPort.h"
 
 #include <QDate>
@@ -136,6 +137,15 @@ namespace {
         return std::make_shared<ActivityAnalyticsService>(port, nullptr);
     }
 
+    class FunctionalPreparationPort final : public ssa::ports::IActivityAnalyticsPreparationPort {
+      public:
+        std::function<void()> prepareFunction = [] {};
+
+        void prepare(const std::stop_token&) const override {
+            prepareFunction();
+        }
+    };
+
     double firstChartValue(const QVariantMap& result) {
         const auto series = result.value(QStringLiteral("series")).toList();
         if (series.empty()) {
@@ -151,7 +161,7 @@ namespace {
       private slots:
         void writeExportFilePersistsContent() {
             const auto port = std::make_shared<FunctionalAnalyticsPort>();
-            const ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
+            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
             QTemporaryDir directory;
             QVERIFY(directory.isValid());
             const QString path = directory.filePath(QStringLiteral("analytics-export.svg"));
@@ -160,7 +170,12 @@ namespace {
             QCOMPARE(existing.write("old"), 3);
             existing.close();
 
-            QVERIFY(model.writeExportFile(path, QStringLiteral("header\r\nvalue\r\n")));
+            // Owner 2026-12-04: written on a worker; the answer comes by signal.
+            QSignalSpy written(&model,
+                               &ssa::presentation::ActivityAnalyticsViewModel::exportFileWritten);
+            model.writeExportFile(path, QStringLiteral("header\r\nvalue\r\n"));
+            QTRY_COMPARE_WITH_TIMEOUT(written.count(), 1, 5000);
+            QVERIFY(written.front().at(0).toBool());
             QFile reader(path);
             QVERIFY(reader.open(QIODevice::ReadOnly));
             QCOMPARE(reader.readAll(), QByteArray("header\r\nvalue\r\n"));
@@ -739,6 +754,53 @@ namespace {
                                   &ssa::domain::DivisionPrefix::prefix);
             QVERIFY(prefix != ssa::domain::kDivisionPrefixes.end());
             QCOMPARE(std::string{prefix->division}, std::string{"SMIN"});
+        }
+
+        // Owner 2026-12-04 (P148 o7): the startup preparation of the analytics runs on a
+        // worker; the view model is ready only after it, counts it as work to drain, and a
+        // failure keeps it not ready (closed for the session, as before) with the cause logged.
+        void preparationRunsOffTheGuiThreadAndGatesReady() {
+            using ssa::presentation::ActivityAnalyticsViewModel;
+            const ActivityAnalyticsViewModel plain(
+                serviceFor(std::make_shared<FunctionalAnalyticsPort>()));
+            QVERIFY(plain.ready());
+            QVERIFY(!plain.hasActiveOperations());
+
+            struct Gate final {
+                std::atomic<QThread*> thread{nullptr};
+                std::atomic_bool release{false};
+            };
+            const auto gate = std::make_shared<Gate>();
+            const ReleaseOnExit releasePreparation{gate->release};
+            const auto preparation = std::make_shared<FunctionalPreparationPort>();
+            preparation->prepareFunction = [gate] {
+                gate->thread = QThread::currentThread();
+                while (!gate->release.load()) {
+                    QThread::msleep(1);
+                }
+            };
+            ActivityAnalyticsViewModel model(std::make_shared<ActivityAnalyticsService>(
+                std::make_shared<FunctionalAnalyticsPort>(), nullptr, preparation));
+            QSignalSpy ready(&model, &ActivityAnalyticsViewModel::readyChanged);
+            QVERIFY(!model.ready());
+            QVERIFY(model.hasActiveOperations());
+            QTRY_VERIFY_WITH_TIMEOUT(gate->thread.load() != nullptr, 1000);
+            QVERIFY(gate->thread.load() != QThread::currentThread());
+            gate->release = true;
+            QTRY_COMPARE_WITH_TIMEOUT(ready.count(), 1, 1000);
+            QVERIFY(model.ready());
+            QVERIFY(!model.hasActiveOperations());
+
+            const auto failing = std::make_shared<FunctionalPreparationPort>();
+            failing->prepareFunction = [] { throw std::runtime_error("sidecar is partial"); };
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral(
+                                                   "Activity analytics unavailable:.*partial")));
+            ActivityAnalyticsViewModel unavailable(std::make_shared<ActivityAnalyticsService>(
+                std::make_shared<FunctionalAnalyticsPort>(), nullptr, failing));
+            QSignalSpy unavailableReady(&unavailable, &ActivityAnalyticsViewModel::readyChanged);
+            QTRY_COMPARE_WITH_TIMEOUT(unavailableReady.count(), 1, 1000);
+            QVERIFY(!unavailable.ready());
+            QVERIFY(!unavailable.hasActiveOperations());
         }
     };
 

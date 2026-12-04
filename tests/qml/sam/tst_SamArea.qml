@@ -37,13 +37,17 @@ Item {
         function pdfFilePath(folder, title) {
             return decodeURIComponent(String(StandardPaths.writableLocation(StandardPaths.TempLocation)).replace(/^file:\/\/(\/(?=[A-Za-z]:))?/, "")) + "/sam_quick_test.pdf";
         }
+        signal savedFileRecorded(string filePath, string error)
+        // Owner 2026-12-04: like the real one, the line is answered later, from the event loop,
+        // after the caller set its notice.
         function recordSavedFile(kind, sourceUrl, filePath) {
-            if (samViewModel.failRecord) {
-                samViewModel.lastError = "Lista de arquivos do SAM nao gravada (detalhes no log)";
-                return;
-            }
-            samViewModel.lastError = "";
-            samViewModel.saved = samViewModel.saved.concat([kind + " " + filePath]);
+            const failed = samViewModel.failRecord;
+            Qt.callLater(() => {
+                samViewModel.lastError = failed ? "Lista de arquivos do SAM nao gravada (detalhes no log)" : "";
+                if (!failed)
+                    samViewModel.saved = samViewModel.saved.concat([kind + " " + filePath]);
+                samViewModel.savedFileRecorded(filePath, samViewModel.lastError);
+            });
         }
         function recordDownload(sourceUrl, directory, fileName) {
             const path = directory + "/" + fileName;

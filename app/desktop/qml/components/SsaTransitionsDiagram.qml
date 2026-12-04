@@ -16,6 +16,9 @@ Item {
     readonly property var rows: root.viewModel ? root.viewModel.transitions : []
     // Palette of the next PNG export, chosen in the background menu.
     property var exportColors: Theme.palette
+    // imageWriter(context, image, path, done): the app writes the PNG on a worker
+    // (Theme.writeGrabbedImage).
+    property var imageWriter: null
     signal copyTextRequested(string text)
 
     // PNG at twice the size, drawn with the chosen palette by a copy of the diagram placed out of
@@ -209,7 +212,7 @@ Item {
         }
         onLoaded: {
             const body = exportLoader.item as Item;
-            const grabbed = body.grabToImage(result => root.finishExport(result.saveToFile(exportLoader.fileUrl)), Qt.size(body.width * 2, body.height * 2));
+            const grabbed = body.grabToImage(result => Theme.writeGrabbedImage(root.imageWriter, body, result, exportLoader.fileUrl, ok => root.finishExport(ok)), Qt.size(body.width * 2, body.height * 2));
             if (!grabbed)
                 root.finishExport(false);
         }

@@ -133,7 +133,8 @@ namespace {
             QCOMPARE(launcher->lastTargets.databasePath, root / "data" / "ssas.db");
             QCOMPARE(launcher->lastTargets.projectRoot, root);
             QCOMPARE(launcher->lastTargets.configDir, root / "config");
-            QCOMPARE(launcher->launchThread, QThread::currentThread());
+            // Owner 2026-12-04 (P148 o7): the new instance starts on a worker too.
+            QVERIFY(launcher->launchThread != QThread::currentThread());
             QVERIFY(!model.running());
             QVERIFY(model.errorMessage().isEmpty());
         }
@@ -160,7 +161,8 @@ namespace {
             QCOMPARE(replacement.count(), 0);
 
             model.openConfiguredData();
-            QCOMPARE(replacement.count(), 1);
+            // Owner 2026-12-04: the launch answers from a worker.
+            QTRY_COMPARE_WITH_TIMEOUT(replacement.count(), 1, 3000);
             QCOMPARE(launcher->configuredCalls, 1);
             QVERIFY(model.noticeMessage().isEmpty());
         }

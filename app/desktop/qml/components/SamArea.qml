@@ -145,6 +145,16 @@ Item {
         onActivated: root.setZoom(1)
     }
 
+    // The file is on disk even when its line in the saved files list is not: the failure joins
+    // the notice while it still shows that file.
+    Connections {
+        target: root.viewModel
+        function onSavedFileRecorded(filePath, error) {
+            if (error.length > 0 && root.notice === "Baixado: " + filePath)
+                root.notice += "; " + error;
+        }
+    }
+
     // Downloads: only from the SAM (or a page saved here), to the profile's downloads folder.
     // Each accepted one counts as a write in progress until it ends, however it ends.
     Connections {
@@ -182,8 +192,9 @@ Item {
                 path = root.viewModel.recordDownload(download.url, download.downloadDirectory, download.downloadFileName);
                 if (root.reportsViewModel !== null)
                     root.reportsViewModel.noteDownload(path);
-                // The file is on disk even when its line in the saved files list is not.
-                root.notice = "Baixado: " + path + (root.viewModel.lastError.length > 0 ? "; " + root.viewModel.lastError : "");
+                // The line of the saved files list is written on a worker: a failure joins this
+                // notice when it arrives (onSavedFileRecorded).
+                root.notice = "Baixado: " + path;
             } else if (download.state !== WebEngineDownloadRequest.DownloadCancelled) {
                 root.notice = "Download nao concluido: " + download.downloadFileName + " (" + download.interruptReasonString + ")";
             }

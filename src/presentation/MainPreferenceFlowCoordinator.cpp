@@ -2,6 +2,7 @@
 // and the option sections (save and restore "meu padrao", program defaults, restore all, import).
 #include "presentation/MainPreferenceFlowCoordinator.h"
 
+#include "presentation/AsyncOperationErrorLog.h"
 #include "presentation/FilterPreferencesNormalizer.h"
 #include "presentation/UserPreferencesCoordinator.h"
 #include "qt/FilesystemPath.h"
@@ -40,11 +41,11 @@ namespace ssa::presentation {
                 }
                 qWarning() << "MainPreferenceFlowCoordinator::savePresetFile" << qt::toQString(path)
                            << exc.what();
-                return exc.what();
+                return failureText(exc);
             } catch (const std::exception& exc) {
                 qWarning() << "MainPreferenceFlowCoordinator::savePresetFile" << qt::toQString(path)
                            << exc.what();
-                return exc.what();
+                return failureText(exc);
             } catch (...) {
                 qWarning() << "MainPreferenceFlowCoordinator::savePresetFile" << qt::toQString(path)
                            << "unknown error";
@@ -65,11 +66,11 @@ namespace ssa::presentation {
                 }
                 qWarning() << "MainPreferenceFlowCoordinator::loadPresetFile" << qt::toQString(path)
                            << exc.what();
-                return {{}, exc.what()};
+                return {{}, failureText(exc)};
             } catch (const std::exception& exc) {
                 qWarning() << "MainPreferenceFlowCoordinator::loadPresetFile" << qt::toQString(path)
                            << exc.what();
-                return {{}, exc.what()};
+                return {{}, failureText(exc)};
             } catch (...) {
                 qWarning() << "MainPreferenceFlowCoordinator::loadPresetFile" << qt::toQString(path)
                            << "unknown error";

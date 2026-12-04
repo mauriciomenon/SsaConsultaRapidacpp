@@ -88,8 +88,9 @@ ApplicationWindow {
             canCancel_ = false;
             emit stateChanged();
         }
-        Q_INVOKABLE bool saveReport(const QUrl&, const QString&) const {
-            return true;
+        // Owner 2026-12-04: the real one writes on a worker and answers by reportSaved.
+        Q_INVOKABLE void saveReport(const QUrl&, const QString&) {
+            emit reportSaved(true);
         }
         void start(const QString& label = QStringLiteral("Importacao em andamento")) {
             canCancel_ = true;
@@ -182,6 +183,7 @@ ApplicationWindow {
       signals:
         void stateChanged();
         void reportChanged();
+        void reportSaved(bool succeeded);
         void progressSessionStarted(const QString& operationLabel);
         void progressChanged(int percentage, const QString& status, int currentFile, int totalFiles,
                              const QString& fileName);
@@ -770,7 +772,12 @@ ApplicationWindow {
             QTemporaryDir directory;
             QVERIFY(directory.isValid());
             const auto path = directory.filePath(QStringLiteral("relatorio.txt"));
-            QVERIFY(workflow.saveReport(QUrl::fromLocalFile(path), report));
+            // Owner 2026-12-04: written on a worker; the answer comes by reportSaved.
+            QSignalSpy savedSpy(&workflow,
+                                &ssa::presentation::WorkflowCommandViewModel::reportSaved);
+            workflow.saveReport(QUrl::fromLocalFile(path), report);
+            QTRY_COMPARE_WITH_TIMEOUT(savedSpy.count(), 1, 5000);
+            QVERIFY(savedSpy.front().at(0).toBool());
             QFile saved(path);
             QVERIFY(saved.open(QIODevice::ReadOnly));
             QCOMPARE(QString::fromUtf8(saved.readAll()), report);

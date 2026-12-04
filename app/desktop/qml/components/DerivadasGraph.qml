@@ -19,6 +19,9 @@ Flickable {
     readonly property real focusLineWidth: 2
     // Palette of the next PNG export, chosen in the background menu.
     property var exportColors: Theme.palette
+    // imageWriter(context, image, path, done): the app writes the PNG on a worker
+    // (Theme.writeGrabbedImage).
+    property var imageWriter: null
     // True while a PNG is being written: the trigger stays off so a second export cannot reuse
     // the loader and its file.
     readonly property bool exporting: exportLoader.active
@@ -338,6 +341,9 @@ Flickable {
         sourceComponent: Canvas {
             id: exportCanvas
             objectName: "derivadasGraphExportCanvas"
+            // One grab per export: a resize while the file is written paints again (owner
+            // 2026-12-04, exception sweep side note).
+            property bool grabStarted: false
             width: canvas.width * 2
             height: canvas.height * 2
             renderTarget: Canvas.Image
@@ -350,7 +356,10 @@ Flickable {
                 root.paintGraph(ctx, root.exportColors, -1);
             }
             onPainted: {
-                const grabbed = exportCanvas.grabToImage(result => root.finishExport(result.saveToFile(exportLoader.localPath)));
+                if (exportCanvas.grabStarted)
+                    return;
+                exportCanvas.grabStarted = true;
+                const grabbed = exportCanvas.grabToImage(result => Theme.writeGrabbedImage(root.imageWriter, exportCanvas, result, exportLoader.localPath, ok => root.finishExport(ok)));
                 if (!grabbed)
                     root.finishExport(false);
             }

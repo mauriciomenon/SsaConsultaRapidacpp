@@ -1,6 +1,7 @@
 // Implementation of WorkflowCommandViewModel: operation messages, progress session and reports.
 #include "presentation/WorkflowCommandViewModel.h"
 
+#include "presentation/BackgroundTask.h"
 #include "presentation/TextFileWriter.h"
 #include "qt/FilesystemPath.h"
 
@@ -16,6 +17,7 @@
 #include <algorithm>
 #include <array>
 #include <exception>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -318,8 +320,15 @@ namespace ssa::presentation {
                 &WorkflowCommandViewModel::refreshSamNow);
     }
 
-    bool WorkflowCommandViewModel::saveReport(const QUrl& file, const QString& text) const {
-        return file.isLocalFile() && writeTextFileAtomically(file.toLocalFile(), text);
+    void WorkflowCommandViewModel::saveReport(const QUrl& file, const QString& text) {
+        if (!file.isLocalFile()) {
+            emit reportSaved(false);
+            return;
+        }
+        runInBackground(
+            *this, "Workflow report save failed:",
+            [path = file.toLocalFile(), text] { return writeTextFileAtomically(path, text); },
+            false, [this](const bool succeeded) { emit reportSaved(succeeded); });
     }
 
     QVariantList WorkflowCommandViewModel::fileReportRows() const {
@@ -548,21 +557,14 @@ namespace ssa::presentation {
         runner_.importDerivations(files, importExecutionOptions());
     }
 
-    bool WorkflowCommandViewModel::legacyDerivadasConverterAvailable() {
-        try {
-            return runner_.legacySpreadsheetConverterAvailable();
-        } catch (const std::exception& error) {
-            qWarning() << "WorkflowCommandViewModel::legacyDerivadasConverterAvailable:"
-                       << error.what();
-            setResult(
-                tr("Falha ao verificar conversor XLS: %1").arg(QString::fromUtf8(error.what())),
-                false);
-        } catch (...) {
-            qWarning()
-                << "WorkflowCommandViewModel::legacyDerivadasConverterAvailable: unknown exception";
-            setResult(tr("Falha ao verificar conversor XLS: erro desconhecido"), false);
-        }
-        return false;
+    void WorkflowCommandViewModel::checkLegacyDerivadasConverter() {
+        runner_.checkLegacySpreadsheetConverter([this](const std::optional<bool> available) {
+            if (!available) {
+                // The exception text is already in the log (runInBackground).
+                setResult(tr("Falha ao verificar conversor XLS: detalhe no log"), false);
+            }
+            emit legacyDerivadasConverterChecked(available.value_or(false));
+        });
     }
 
     void WorkflowCommandViewModel::rescanFull() {

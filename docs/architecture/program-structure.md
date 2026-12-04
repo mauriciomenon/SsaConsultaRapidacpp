@@ -125,6 +125,18 @@ Found with the inventory, to handle next: close does not wait for the jobs of a 
 (only the live browse is checked) nor for job 15; `SearchTabsViewModel::clear` waits for a capture
 on the GUI thread when the database is replaced.
 
+Lot 3 (2026-12-04, owner P148 o7), added to the table above:
+
+| # | Job (run call) | Started by | Stops by | Close |
+| --- | --- | --- | --- | --- |
+| 23 | `runInBackground` (`src/presentation/BackgroundTask.h`): chart PNG/SVG and CSV exports, derivadas graph and transitions PNG, import report, LibreOffice check, new instance launch, SAM saved-file line (one-thread pool, in order), closed-tab snapshot file release | the action itself | cannot be canceled; the answer is dropped when its owner is gone | exit waits (`backgroundTasksRunning`); launches also hold `running`, SAM lines `activeTransfers` |
+| 24 | `ActivityAnalyticsViewModel::prepare` (through 23) | program start, when a database exists | not stopped | exit waits; the analytics menu waits for `ready` |
+| 25 | first `SqliteFrozenSearchPort::capture` makes the work folder and removes the folders of crashed instances | inside job 12 | as 12 | as 12 |
+
+The gaps of the paragraph above are closed: the exit waits for job 15 and for the tab releases,
+and a database switch calls `closeAll`, which no longer waits for a capture (the exit drain does).
+Timelines of detached details windows (job 13 copies) are read-only and are not waited.
+
 ## 3a. How the GUI-thread sweep is done (owner 2026-12-04)
 
 The first sweep (13 points) started from the C++ callers and missed two files written by QML
@@ -155,3 +167,4 @@ reason in a code comment.
 | Checking that the database exists and starts with the SQLite header | `DesktopMainViewModelFactory.cpp` (`hasDatabase`), `StartupOptions.cpp` | One metadata query and a 16-byte read before any window exists; they decide which window opens (setup or main). The operational database is on a local disk. |
 | Opening a file, folder or page in the system | `LocalOpenCommandHandler.cpp`, `SamCommandHandler.cpp` (`QDesktopServices::openUrl`) | Qt requires `QDesktopServices::openUrl` on the GUI thread; it hands the path to the system and returns. |
 | Writing the log | `RotatingLogWriter` | Each line is on disk when the call returns, so the last lines before a crash are kept; a queue to a worker would lose them. |
+| Whether a finished SAM download opens here (2026-12-04) | `SamSite::canOpenFile` from `SamArea.qml` `withOpenable` | Part of the open-file checks kept above: the name only on Windows; one status read on Linux and macOS, once per finished download. |

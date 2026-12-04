@@ -134,6 +134,7 @@ ApplicationWindow {
                         Layout.fillHeight: true
                         visible: root.detailsViewModel && root.detailsViewModel.graphModel.nodeCount > 0
                         graphModel: root.detailsViewModel ? root.detailsViewModel.graphModel : null
+                        imageWriter: (item, image, path, done) => ChartImageExport.writePng(item, image, path, done)
                         onNodeClicked: ssaNumber => root.navigateToSsa(ssaNumber)
                         onExportFinished: succeeded => root.graphStatusMessage = succeeded ? "Grafo exportado" : "Falha ao exportar grafo"
                     }
@@ -295,6 +296,7 @@ ApplicationWindow {
                             sourceComponent: SsaTransitionsDiagram {
                                 objectName: "detailsWindowTransitions"
                                 viewModel: root.timelineViewModel
+                                imageWriter: (item, image, path, done) => ChartImageExport.writePng(item, image, path, done)
                                 onCopyTextRequested: text => root.copyTextRequested(text)
                             }
                         }

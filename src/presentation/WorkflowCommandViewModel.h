@@ -73,9 +73,12 @@ namespace ssa::presentation {
         [[nodiscard]] const QStringList& reportIssues() const;
         [[nodiscard]] const QString& fileReportText() const;
         [[nodiscard]] QUrl suggestedReportUrl() const;
-        Q_INVOKABLE [[nodiscard]] bool legacyDerivadasConverterAvailable();
-        // Saves the progress dialog report as UTF-8 text; false when nothing was written.
-        Q_INVOKABLE [[nodiscard]] bool saveReport(const QUrl& file, const QString& text) const;
+        // Looks for LibreOffice on a worker; legacyDerivadasConverterChecked(available) follows
+        // (owner 2026-12-04, P148 o7: no file system work on the GUI thread).
+        Q_INVOKABLE void checkLegacyDerivadasConverter();
+        // Saves the progress dialog report as UTF-8 text on a worker; reportSaved(false) when
+        // nothing was written (owner 2026-12-04: no file work on the GUI thread).
+        Q_INVOKABLE void saveReport(const QUrl& file, const QString& text);
         Q_INVOKABLE [[nodiscard]] QRect availableWindowGeometry(QWindow* window) const;
         [[nodiscard]] QString runningMessage() const;
         [[nodiscard]] QString successMessage() const;
@@ -101,6 +104,8 @@ namespace ssa::presentation {
         void importExecutionSettingsChanged();
         void preferencesSaveRequested();
         void reportChanged();
+        void reportSaved(bool succeeded);
+        void legacyDerivadasConverterChecked(bool available);
         void progressSessionStarted(const QString& operationLabel);
         void progressChanged(int percentage, const QString& status, int currentFile, int totalFiles,
                              const QString& fileName);

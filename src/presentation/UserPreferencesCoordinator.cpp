@@ -1,6 +1,7 @@
 // Implementation of UserPreferencesCoordinator: initial load, debounced async save and shutdown.
 #include "presentation/UserPreferencesCoordinator.h"
 
+#include "presentation/AsyncOperationErrorLog.h"
 #include "qt/FilesystemPath.h"
 
 #include <QDebug>
@@ -123,6 +124,10 @@ namespace ssa::presentation {
         return running_;
     }
 
+    bool UserPreferencesCoordinator::fileTaskRunning() const {
+        return fileWatcher_.isRunning();
+    }
+
     bool UserPreferencesCoordinator::canceling() const {
         return canceling_;
     }
@@ -236,7 +241,7 @@ namespace ssa::presentation {
                     copy = store->backup();
                 }
             } catch (const std::exception& exception) {
-                error = exception.what();
+                error = failureText(exception);
             } catch (...) {
                 error = "erro desconhecido";
             }
@@ -321,10 +326,10 @@ namespace ssa::presentation {
                     if (exception.code() == std::errc::operation_canceled) {
                         canceled = true;
                     } else {
-                        error = exception.what();
+                        error = failureText(exception);
                     }
                 } catch (const std::exception& exc) {
-                    error = exc.what();
+                    error = failureText(exc);
                 } catch (...) {
                     error = "erro desconhecido";
                 }

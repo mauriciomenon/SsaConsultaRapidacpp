@@ -125,6 +125,9 @@ TEST_CASE("Frozen snapshot preserves all pages columns types and NULL after live
     snapshot.browsePort.reset();
     // 2026-12-03: the tab export port holds the same file, so a running export can finish.
     snapshot.exportPort.reset();
+    // 2026-12-04 (P148 o7): the files handle holds it too; the tab drops it last, on a worker.
+    REQUIRE(std::filesystem::exists(path));
+    snapshot.files.reset();
     REQUIRE_FALSE(std::filesystem::exists(path));
 }
 
@@ -195,12 +198,15 @@ TEST_CASE("Frozen work root drops folders of crashed instances and keeps live on
     writeCrashedOwnerLock(root.filePath("frozen-search-crashed.lock"));
 
     SqliteFrozenSearchPort next(fixture.path, fixture.live, fixture.work);
+    // Owner 2026-12-04 (P148 o7): the cleanup runs with the first capture, on its worker.
+    REQUIRE(root.exists("frozen-search-crashed-1"));
+    const auto nextSnapshot = next.capture(request());
 
     REQUIRE_FALSE(root.exists("frozen-search-crashed-1"));
     REQUIRE_FALSE(root.exists("frozen-search-crashed.lock"));
     REQUIRE(std::filesystem::exists(liveSnapshot.temporaryPath));
     REQUIRE(live.capture(request()).rowCount == 135);
-    REQUIRE(next.capture(request()).rowCount == 135);
+    REQUIRE(nextSnapshot.rowCount == 135);
 }
 
 TEST_CASE("Frozen orphan cleanup never follows a directory link out of the work root",
@@ -221,6 +227,8 @@ TEST_CASE("Frozen orphan cleanup never follows a directory link out of the work 
     writeCrashedOwnerLock(qt::toQString(fixture.work / "frozen-search-crashed.lock"));
 
     SqliteFrozenSearchPort freezer(fixture.path, fixture.live, fixture.work);
+    // The cleanup runs with the first capture (owner 2026-12-04, P148 o7).
+    static_cast<void>(freezer.capture(request()));
 
     REQUIRE(std::filesystem::exists(outside / "kept.txt"));
 }

@@ -2,6 +2,7 @@
 #include "presentation/MainViewModel.h"
 
 #include "domain/SsaTypes.h"
+#include "presentation/BackgroundTask.h"
 
 #include <QClipboard>
 #include <QDebug>
@@ -59,10 +60,12 @@ namespace ssa::presentation {
           stageIndicators_(
               std::move(stageIndicatorPort), [this] { return browse_.displayedRequest(); }, this),
           hasDatabase_(hasDatabase) {
+        // Owner 2026-12-04 (P148 o7, item 6.1): closeAll never waits on the GUI thread; the
+        // shutdown drain that follows waits for a capture still running (tabs_.capturing()).
         connect(&databaseSwitch_, &DatabaseSwitchViewModel::replacementStarted, &tabs_,
-                &SearchTabsViewModel::clear);
+                &SearchTabsViewModel::closeAll);
         connect(&dataSetup_, &DataSetupViewModel::replacementStarted, &tabs_,
-                &SearchTabsViewModel::clear);
+                &SearchTabsViewModel::closeAll);
         // The replacement instance is running: this one ends through the normal shutdown drain,
         // which Main.qml finishes with an exit that no window can refuse (P49).
         connect(&databaseSwitch_, &DatabaseSwitchViewModel::replacementStarted, this,
@@ -86,6 +89,13 @@ namespace ssa::presentation {
                     &MainViewModel::handleActivityStateChanged);
             connect(analytics_.get(), &ActivityAnalyticsViewModel::stateChanged, this,
                     &MainViewModel::handleActivityStateChanged);
+            // The weekly stocks of the cards come from the history the preparation just wrote.
+            connect(analytics_.get(), &ActivityAnalyticsViewModel::readyChanged, &stageIndicators_,
+                    [this] {
+                        if (analytics_->ready() && !shutdownInProgress_) {
+                            stageIndicators_.refresh();
+                        }
+                    });
         }
         shutdownPoll_.setInterval(25);
         connect(&shutdownPoll_, &QTimer::timeout, this, &MainViewModel::checkShutdownReady);
@@ -433,7 +443,12 @@ namespace ssa::presentation {
     }
 
     void MainViewModel::checkShutdownReady() {
-        if (!shutdownInProgress_ || shutdownReady_ || hasActiveOperations()) {
+        // Owner 2026-12-04 (GUI-thread sweep item 7): writes with nothing to cancel still hold
+        // the exit, so no file is cut (snapshot release, options copy/read, exports). Kept out
+        // of hasActiveOperations, which also settles the "Cancelando..." message.
+        const bool writing =
+            tabs_.releasing() || preferences_.fileTaskRunning() || backgroundTasksRunning() > 0;
+        if (!shutdownInProgress_ || shutdownReady_ || hasActiveOperations() || writing) {
             return;
         }
         shutdownPoll_.stop();
