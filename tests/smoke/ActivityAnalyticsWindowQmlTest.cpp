@@ -1900,12 +1900,39 @@ namespace {
                 window->setGeometry(0, 0, width, 900);
                 QVERIFY(waitForRenderedFrames(*window));
                 QTRY_VERIFY_WITH_TIMEOUT(box("analyticsCustomChartArea").height() > 0, 1000);
+                // A row that no longer holds the options and the commands moves the commands
+                // under the options in a second layout pass; the boxes are read after it (Linux
+                // CI 2026-12-04: read before it, the row was 728 px wide in 708).
+                QTRY_VERIFY_WITH_TIMEOUT(
+                    box("analyticsCustomChartArea").contains(box("analyticsCancelCustomAnalysis")),
+                    2000);
                 const QRectF area = box("analyticsCustomChartArea");
                 const QRectF hide = box("analyticsHideZeroCategories");
                 const QRectF include = box("analyticsIncludeEmptyPeople");
                 const QRectF list = box("analyticsListZeroValues");
                 const QRectF generate = box("analyticsGenerateChart");
                 const QRectF cancel = box("analyticsCancelCustomAnalysis");
+                // 2026-12-04: the Linux CI alone puts a command 10 px past the area at 760; the
+                // message carries the row sizes so the next run shows why.
+                auto* optionsItem = findVisualChild(*window->contentItem(),
+                                                    QStringLiteral("analyticsCustomChartOptions"));
+                auto* generateItem = findVisualChild(*window->contentItem(),
+                                                     QStringLiteral("analyticsGenerateChart"));
+                QVERIFY(optionsItem != nullptr && optionsItem->parentItem() != nullptr);
+                QVERIFY(generateItem != nullptr && generateItem->parentItem() != nullptr &&
+                        generateItem->parentItem()->parentItem() != nullptr);
+                const auto* row = optionsItem->parentItem();
+                const auto* commands = generateItem->parentItem()->parentItem();
+                const auto rowText =
+                    QStringLiteral("; row fits %1 columns %2 x %3 width %4, options implicit %5, "
+                                   "commands implicit %6 x %7 width %8")
+                        .arg(row->property("fits").toString(), row->property("columns").toString())
+                        .arg(row->x())
+                        .arg(row->width())
+                        .arg(optionsItem->implicitWidth())
+                        .arg(commands->implicitWidth())
+                        .arg(commands->x())
+                        .arg(commands->width());
                 for (const QRectF& inside : {hide, include, list, generate, cancel}) {
                     QVERIFY2(inside.isValid() && area.contains(inside),
                              qPrintable(QStringLiteral("window %1: (%2,%3 %4x%5) is not inside "
@@ -1918,7 +1945,8 @@ namespace {
                                             .arg(area.x())
                                             .arg(area.y())
                                             .arg(area.width())
-                                            .arg(area.height())));
+                                            .arg(area.height()) +
+                                        rowText));
                 }
                 QCOMPARE(include.left(), hide.left());
                 QCOMPARE(list.left(), hide.left());

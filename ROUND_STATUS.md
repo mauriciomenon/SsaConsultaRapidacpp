@@ -1,5 +1,16 @@
 # Status Da Rodada
 
+## Onda 2 da interface - resultado 2026-12-04 11h00 (commit `915292c`, publicado)
+
+- Commit `915292c` (onda 2 + correcoes da revisao so leitura) publicado no GitLab e no GitHub,
+  conferido com `git ls-remote` nos dois; PR 15 com head `915292c`. Antes do push: autor e
+  committer humanos com e-mail noreply, sem trailers, gitleaks em `6cd1002..915292c` sem achados.
+- Local (Windows, Debug): build sem avisos, suite completa 545 de 545 (512 s), `all_qmllint` 0.
+- CI do push (run 47329310380): 7 de 8 workflows verdes; `ci` verde no Windows e nos dois
+  `sam-tabs`, vermelho no Linux e no macOS por dois testes (detalhe no `RECOVERY_BACKLOG.md`,
+  P148 (p)); correcao no commit seguinte, prova so no proximo CI.
+- A secao abaixo (08h31) fica como registro; a frase "ainda sem commit" deixou de valer.
+
 ## Onda 2 da interface - 2026-12-04 08h31 (branch `interface-relatorios`, ainda sem commit)
 
 - Conteudo: Preferencias em 7 abas com meu padrao/restaurar/arquivo e "Restaurar tudo" com
