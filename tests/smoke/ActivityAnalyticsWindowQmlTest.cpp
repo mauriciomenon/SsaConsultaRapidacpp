@@ -1894,7 +1894,18 @@ namespace {
                 const QRectF generate = box("analyticsGenerateChart");
                 const QRectF cancel = box("analyticsCancelCustomAnalysis");
                 for (const QRectF& inside : {hide, include, list, generate, cancel}) {
-                    QVERIFY(inside.isValid() && area.contains(inside));
+                    QVERIFY2(inside.isValid() && area.contains(inside),
+                             qPrintable(QStringLiteral("window %1: (%2,%3 %4x%5) is not inside "
+                                                       "the area (%6,%7 %8x%9)")
+                                            .arg(width)
+                                            .arg(inside.x())
+                                            .arg(inside.y())
+                                            .arg(inside.width())
+                                            .arg(inside.height())
+                                            .arg(area.x())
+                                            .arg(area.y())
+                                            .arg(area.width())
+                                            .arg(area.height())));
                 }
                 QCOMPARE(include.left(), hide.left());
                 QCOMPARE(list.left(), hide.left());
