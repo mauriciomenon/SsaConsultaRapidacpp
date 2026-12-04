@@ -563,6 +563,11 @@ namespace {
 
             viewModel.browse()->setPageSize(100);
             QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().pageSize, 100, 2000);
+            // A new tab copies the page on screen: wait for the 100-row page to be shown (the
+            // macOS runner froze the 50-row page while the new one was still loading).
+            QTRY_VERIFY_WITH_TIMEOUT(viewModel.browse()->publishedState().has_value() &&
+                                         viewModel.browse()->publishedState()->pageSize == 100,
+                                     5000);
             QTRY_VERIFY_WITH_TIMEOUT(viewModel.tabs()->canFreeze(), 5000);
             viewModel.tabs()->freeze();
             QTRY_COMPARE_WITH_TIMEOUT(viewModel.tabs()->activeIndex(), 1, 5000);
