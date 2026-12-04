@@ -10,6 +10,8 @@
 #include <QVariantList>
 
 #include <memory>
+#include <mutex>
+#include <optional>
 #include <stop_token>
 #include <vector>
 
@@ -41,7 +43,7 @@ namespace ssa::presentation {
 
         Q_INVOKABLE void load(const QString& ssaNumber);
         // A timeline of its own for a details window, on the same port; the window owns it and
-        // its destruction stops and waits for the query.
+        // its destruction stops the query without waiting for it (owner 2026-12-04, item 6.3).
         Q_INVOKABLE ssa::presentation::SsaTimelineViewModel* createForWindow(QObject* window) const;
         // Cancel All and shutdown: stops the query; its late result is never published.
         void cancel();
@@ -63,9 +65,15 @@ namespace ssa::presentation {
             QString error;
             QString ssaNumber;
         };
+        // Void watcher and a mutex-guarded result, as BackgroundTask.h explains.
+        struct LoadState final {
+            std::mutex mutex;
+            std::optional<Loaded> loaded;
+        };
 
         std::shared_ptr<const ports::ISsaTimelinePort> port_;
-        QFutureWatcher<Loaded> watcher_;
+        QFutureWatcher<void> watcher_;
+        std::shared_ptr<LoadState> loadState_;
         std::stop_source stopSource_;
         QVariantList entries_;
         QVariantList transitions_;

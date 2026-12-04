@@ -62,10 +62,22 @@ namespace ssa::application {
 
     ActivityAnalyticsService::ActivityAnalyticsService(
         std::shared_ptr<const ports::IActivityAnalyticsPort> port,
-        std::shared_ptr<ports::IActivityAnalyticsSettingsPort> settingsPort)
-        : port_(std::move(port)), settingsPort_(std::move(settingsPort)) {
+        std::shared_ptr<ports::IActivityAnalyticsSettingsPort> settingsPort,
+        std::shared_ptr<const ports::IActivityAnalyticsPreparationPort> preparationPort)
+        : port_(std::move(port)), settingsPort_(std::move(settingsPort)),
+          preparationPort_(std::move(preparationPort)) {
         if (!port_) {
             throw std::invalid_argument("activity analytics port is required");
+        }
+    }
+
+    bool ActivityAnalyticsService::needsPreparation() const noexcept {
+        return preparationPort_ != nullptr;
+    }
+
+    void ActivityAnalyticsService::prepare(const std::stop_token& stopToken) const {
+        if (preparationPort_) {
+            preparationPort_->prepare(stopToken);
         }
     }
 

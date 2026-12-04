@@ -1,5 +1,97 @@
 # Status Da Rodada
 
+## Onda 3, lote 3 (thread da tela e excecoes) - 2026-12-04 18h53 (branch `interface-relatorios`)
+
+- Pedido do dono (P148 o7, 2026-12-04: nada de arquivo, banco ou processo na thread da tela; e
+  "isso e importante, verificar e pegar": excecao de worker nunca volta para a thread da tela).
+- Feito no working tree:
+  - Helper unico `runInBackground` (`src/presentation/BackgroundTask.h`): trabalho no worker, so
+    copias; excecao de qualquer tipo pega e registrada no worker; resposta na thread do dono, nunca
+    depois de ele morrer; watcher void e resultado com mutex; pool opcional (um thread = ordem).
+  - Exportacoes: PNG/SVG dos graficos de analise, PNG do grafo de derivadas e do diagrama de
+    transicoes, CSV do grafico e relatorio da importacao gravados no worker (resposta por sinal ou
+    callback). Erro de script devolvido pelo `QJSValue::call` vai para o log (F4).
+  - Item 4: procura do LibreOffice no worker (`checkLegacyDerivadasConverter` +
+    `legacyDerivadasConverterChecked`); o dialogo abre na resposta.
+  - Item 5: nova instancia (troca de banco e configuracao de dados) aberta no worker; `running`
+    fica ligado ate a resposta, entao o fechamento espera. QProcess e reentrante (doc Qt 6.11);
+    `applicationFilePath` ja fica em cache na partida (`StartupOptions.cpp:57`).
+  - Item 3: linha da lista de arquivos salvos do SAM gravada num pool de um thread (ordem dos
+    salvamentos), contada em `activeTransfers` ate gravar; a falha chega por `savedFileRecorded` e
+    entra no aviso da barra se ele ainda mostra aquele arquivo.
+  - Item 6.1: a troca de banco chama `closeAll` (sem espera); o dreno do fechamento ja espera a
+    captura. Item 6.3: fechar a janela de detalhes nao espera a linha do tempo.
+  - Varredura de excecoes (subagente Fable, `Downloads\Temp\interface_relatorios_2026-12-03\onda3\
+    varredura\saida-excecoes-fable.md`): nenhum caso alcancavel hoje (todo throw do src deriva de
+    std::exception). Corrigidos os latentes: F1 linha do tempo e F2 indicadores (`catch (...)`; o
+    resultado nao relanca na thread da tela), F3 texto vazio de excecao nunca vira sucesso nas
+    preferencias (`failureText`), F5 carga cancelada da linha do tempo sem aviso no log, F6 junto
+    do item 3, `main.cpp` construcao do runtime com `catch (...)` como o bloco seguinte.
+  - DerivadasGraph: uma captura por exportacao (um redimensionamento durante a gravacao pintava de
+    novo e gravava duas vezes).
+- Mensagens e logs mudados (nenhum teste fixava): "Falha interna ao abrir a nova instancia" e
+  "Falha interna ao abrir os dados configurados" sairam (qualquer excecao mostra o texto sem
+  "interna"); o log do lancamento perdeu o caminho do banco; a falha do conversor XLS mostra
+  "Falha ao verificar conversor XLS: detalhe no log" (o texto da excecao fica no log).
+- Testes existentes alterados (so a chamada ou o duble; as conferencias continuam):
+  - `ActivityAnalyticsViewModelTest::writeExportFilePersistsContent`: espera `exportFileWritten`.
+  - `WorkflowProgressDialogQmlTest`: duble `saveReport` void que emite `reportSaved`; o teste
+    espera o sinal.
+  - `ActivityAnalyticsWindowQmlTest`: duble `writeExportFile` void que emite `exportFileWritten`.
+  - `tst_AnalyticsCharts.qml`: `fileWriter` recebe `done`; `itemGrabber` virou `imageWriter`.
+  - `AdvancedPopupQmlTest` (5 testes de grafico): `itemGrabber`/`svgGrabber` viraram
+    `imageWriter`/`svgWriter` chamando `ChartImageExport.writePng/writeSvg`.
+  - `PresentationSmokeTest::derivadas_import_dispatches_local_files_and_updates_status`: a
+    checagem do LibreOffice espera o sinal.
+  - `DatabaseSwitchViewModelTest::validatesOffThreadAndSignalsOnlyAfterLaunchStarts` e
+    `DataSetupViewModelTest::defaultDestinationRunsOffThreadAndLaunchesConfiguredTargets`: a thread
+    do lancamento agora e um worker (antes conferia a thread da tela; contrato mudado pelo o7).
+  - `DataSetupViewModelTest::setupWithWarningsOpensTheAppOnlyAfterTheUserReadsThem`: espera o
+    lancamento com QTRY.
+  - `SamPageViewModelTest::saved_file_goes_to_the_history_and_a_failure_shows`: espera
+    `savedFileRecorded` antes de cada conferencia.
+  - `tst_SamArea.qml`: o duble responde por `Qt.callLater` e emite `savedFileRecorded`.
+- Testes novos: exportador responde depois, falha de gravacao responde false e contexto destruido
+  nao recebe resposta (arquivo gravado); grafo e diagrama gravados pelo escritor C++; lancador que
+  lanca excecao mantem a instancia com mensagem; linhas do SAM na ordem e contadas ate gravar.
+- Local (Windows, Debug): build 18:32-18:35 + 5 suites das exportacoes 5/5; build 18:43 + 11
+  suites (exportacoes, LibreOffice, nova instancia, abas congeladas, help/about) 11/11; build
+  18:52 + suite completa em andamento.
+- Ainda abertos do lote 3: item 1 (analises preparadas na partida), item 2 (abas congeladas:
+  limpeza na partida e liberacao no fechamento de aba), item 7 (dreno: copia/leitura de opcoes,
+  janelas de detalhe), lista de downloads do SAM (`canOpenFile` por linha na thread da tela).
+  `runInBackground` usa o pool global: uma gravacao pode esperar atras de uma importacao longa
+  (anotado; nao medido).
+- 19h10, itens que estavam abertos (working tree):
+  - Item 1: o preparo das analises (trava de escrita + captura da semana) saiu da fabrica, antes
+    da janela, e roda no worker pelo `ActivityAnalyticsViewModel` (porta nova
+    `IActivityAnalyticsPreparationPort`, adaptador `SqliteActivityAnalyticsInitializer`). O menu
+    "Analises de SSA" liga quando `ready`; falha = analises fechadas na sessao, como antes, com
+    "Activity analytics unavailable:" no log. Sem banco nao ha servico de analises (como os
+    indicadores). Os indicadores de etapa recontam quando o preparo termina. O fechamento espera
+    o preparo. Risco: uma importacao iniciada nos primeiros segundos, durante o preparo, falha
+    com a mensagem da trava de escrita (antes era impossivel: o preparo rodava antes da janela).
+  - Item 2: a pasta das abas congeladas e a limpeza das pastas velhas passaram para a primeira
+    captura (worker). Um `--project-root` sem escrita agora falha a captura com "Falha ao preparar
+    pesquisa em aba", em vez de esconder o congelamento na partida. O arquivo de uma aba fechada
+    e apagado num worker (`FrozenSearchSnapshot::files`, `SearchTabsViewModel::releasing`).
+  - Item 7: a saida espera, alem do dreno de antes, a liberacao das abas, a copia/leitura do
+    arquivo de opcoes e toda gravacao de `runInBackground` (contador `backgroundTasksRunning`).
+    Fica fora de `hasActiveOperations` para nao prender a mensagem "Cancelando...".
+  - Lista de downloads do SAM (`canOpenFile`): MANTER, dentro da decisao do dono de manter as
+    checagens de abrir arquivo (so o nome no Windows; um status no Linux/macOS por arquivo).
+  - Linhas do tempo de janelas de detalhes: so leitura, nao entram no dreno (anotado).
+- Testes existentes alterados nestes itens: `SqliteFrozenSearchTests` "drops folders of crashed
+  instances" e "never follows a directory link": a limpeza agora acontece na primeira captura,
+  entao o teste chama `capture` antes de conferir (as conferencias ficaram iguais; o primeiro
+  ganhou a conferencia de que a pasta velha ainda existe antes da captura). Duble
+  `CapturingSnapshot` ganhou `files`. `SqliteFrozenSearchTests` "preserves all pages columns
+  types and NULL": o handle novo `files` tambem segura o arquivo, entao o teste solta `files`
+  depois das duas portas (confere que o arquivo ainda existe antes e sumiu depois). Pego pela
+  suite completa das 19:22 (547 de 548).
+- Testes novos: preparo das analises fora da thread da tela e `ready` (sucesso e falha); aba
+  fechada solta o arquivo num worker; saida espera uma gravacao em segundo plano.
+
 ## Onda 3, lote 2 da interface - 2026-12-04 16h46 (branch `interface-relatorios`)
 
 - Pedido do dono (P148 o1, o2, o5, o7, o8, o9, o10 e limiares, 2026-12-04): copia e leitura do

@@ -38,9 +38,12 @@ Rectangle {
     // Legend entries in columns of one width instead of each at its own text width.
     property bool alignedLegend: false
     property int axisTickCount: 5
+    // fileWriter(path, content, done), imageWriter(context, image, path, done) and
+    // svgWriter(context, image, shownSize, path, done) write on a worker (owner 2026-12-04: no
+    // file work on the GUI thread); done(ok) ends the export.
     property var fileWriter: null
-    property var itemGrabber: null
-    property var svgGrabber: null
+    property var imageWriter: null
+    property var svgWriter: null
     // Palette of the next PNG/SVG export, chosen in the background menu.
     property var exportColors: Theme.palette
     property var pendingExport: null
@@ -167,12 +170,7 @@ Rectangle {
             root.exportFinished(false);
             return;
         }
-        root.exportWith(target => {
-            if (typeof root.itemGrabber === "function")
-                root.finishExport(root.itemGrabber(target, localPath));
-            else
-                root.saveSnapshotPng(target, localPath);
-        });
+        root.exportWith(target => root.grabExport(target, result => Theme.writeGrabbedImage(root.imageWriter, target, result, localPath, ok => root.finishExport(ok))));
     }
 
     function saveSvg(fileUrl) {
@@ -185,12 +183,12 @@ Rectangle {
             root.exportFinished(false);
             return;
         }
-        // The SVG embeds PNG bytes, which only the C++ grabber has; the app always passes it.
-        if (typeof root.svgGrabber !== "function") {
+        // The SVG embeds PNG bytes, which only the C++ writer makes; the app always passes it.
+        if (typeof root.svgWriter !== "function") {
             root.exportFinished(false);
             return;
         }
-        root.exportWith(target => root.finishExport(root.svgGrabber(target, localPath)));
+        root.exportWith(target => root.grabExport(target, result => root.svgWriter(target, result.image, Qt.size(target.width, target.height), localPath, ok => root.finishExport(ok))));
     }
 
     function csvCell(value) {
@@ -224,18 +222,18 @@ Rectangle {
             root.exportFinished(false);
             return;
         }
-        root.exportFinished(root.fileWriter(localPath, root.csvContent(categoryHeader, headers, rows)));
+        root.fileWriter(localPath, root.csvContent(categoryHeader, headers, rows), ok => root.exportFinished(ok));
     }
 
     function saveCsv(fileUrl) {
         root.saveCsvRows(fileUrl, root.xAxisTitle.length > 0 ? root.xAxisTitle : qsTr("Categoria"), root.tableHeaders, root.tableRows);
     }
 
-    // Without a grabber from C++ (QML tests): the same 2x grab, asynchronous.
-    function saveSnapshotPng(target, localPath) {
-        // The result belongs to the copy: save before dropping it. saveToFile is false without an
-        // image (QML has no isNull on the grabbed image).
-        const grabbed = target.grabToImage(result => root.finishExport(result.saveToFile(localPath)), Qt.size(target.width * root.exportScale, target.height * root.exportScale));
+    // The copy at exportScale times its pixels, grabbed asynchronously; onGrabbed(result) runs
+    // before the copy is dropped. Without an image the writers answer false (QML has no isNull on
+    // the grabbed image).
+    function grabExport(target, onGrabbed) {
+        const grabbed = target.grabToImage(onGrabbed, Qt.size(target.width * root.exportScale, target.height * root.exportScale));
         if (!grabbed)
             root.finishExport(false);
     }

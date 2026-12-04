@@ -52,6 +52,8 @@ namespace ssa::presentation {
         [[nodiscard]] bool frozenActive() const;
         [[nodiscard]] QVariantList entries() const;
         [[nodiscard]] bool capturing() const;
+        // A closed tab still deleting its snapshot file on a worker; closing the program waits.
+        [[nodiscard]] bool releasing() const;
         [[nodiscard]] bool canFreeze() const;
         Q_INVOKABLE void freeze();
         Q_INVOKABLE void select(int index);
@@ -74,6 +76,7 @@ namespace ssa::presentation {
             ColumnSettingsModel columns;
             MainColumnFlowCoordinator columnFlow;
             std::shared_ptr<ports::IExportPort> exportPort;
+            std::shared_ptr<const void> files;
         };
         struct CaptureState final {
             std::mutex mutex;
@@ -81,6 +84,8 @@ namespace ssa::presentation {
             std::exception_ptr error;
         };
         void finishCapture();
+        // Call after the tab holding these files is gone, so the worker drops the last copy.
+        void releaseFiles(std::shared_ptr<const void> files);
 
         BrowseViewModel& liveBrowse_;
         ColumnSettingsModel& liveColumns_;
@@ -93,6 +98,7 @@ namespace ssa::presentation {
         ports::UserPreferencesSnapshot capturedState_;
         int activeIndex_{0};
         quint64 nextNumber_{0};
+        int releasing_{0};
         bool capturing_{false};
     };
 

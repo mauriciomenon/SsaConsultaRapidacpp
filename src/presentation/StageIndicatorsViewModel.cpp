@@ -2,6 +2,8 @@
 // thread.
 #include "presentation/StageIndicatorsViewModel.h"
 
+#include "presentation/AsyncOperationErrorLog.h"
+
 #include <QDate>
 #include <QDebug>
 #include <QVariantMap>
@@ -143,6 +145,12 @@ namespace ssa::presentation {
                     if (!token.stop_requested()) {
                         qWarning() << "StageIndicatorsViewModel::refresh" << error.what();
                     }
+                    return {{}, QStringLiteral("Falha ao carregar os indicadores")};
+                } catch (...) {
+                    // Any other type would be rethrown by result() on the GUI thread (owner
+                    // 2026-12-04, exception sweep F2).
+                    logAsyncOperationError("StageIndicatorsViewModel::refresh",
+                                           std::current_exception());
                     return {{}, QStringLiteral("Falha ao carregar os indicadores")};
                 }
             }));

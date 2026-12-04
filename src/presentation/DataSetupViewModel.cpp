@@ -2,6 +2,7 @@
 #include "presentation/DataSetupViewModel.h"
 
 #include "presentation/AsyncOperationErrorLog.h"
+#include "presentation/BackgroundTask.h"
 #include "qt/FilesystemPath.h"
 
 #include <QDebug>
@@ -281,32 +282,28 @@ namespace ssa::presentation {
             setErrorMessage(QStringLiteral("A configuracao nao tem destino para abrir"));
             return;
         }
-        ports::ApplicationLaunchResult launch;
-        try {
-            launch = launcher_->launchConfigured(*pendingLaunchTargets_);
-        } catch (const std::exception& error) {
-            qWarning() << "DataSetupViewModel::launchPendingReplacement"
-                       << qt::toQString(pendingLaunchTargets_->databasePath) << error.what();
-            setRunning(false);
-            setProgressMessage({});
-            setErrorMessage(QStringLiteral("Falha ao abrir os dados configurados"));
-            return;
-        } catch (...) {
-            qWarning() << "DataSetupViewModel::launchPendingReplacement"
-                       << qt::toQString(pendingLaunchTargets_->databasePath) << "unknown error";
-            setRunning(false);
-            setProgressMessage({});
-            setErrorMessage(QStringLiteral("Falha interna ao abrir os dados configurados"));
-            return;
-        }
-        setRunning(false);
-        setProgressMessage({});
-        if (!launch.started) {
-            setErrorMessage(QString::fromStdString(launch.message));
-            return;
-        }
-        pendingLaunchTargets_.reset();
-        emit replacementStarted();
+        // Owner 2026-12-04 (P148 o7): the new instance starts on a worker; running holds until
+        // it answers, so closing the window waits for it.
+        setRunning(true);
+        runInBackground(
+            *this, "Configured data launch failed:",
+            [launcher = launcher_, targets = *pendingLaunchTargets_] {
+                return launcher->launchConfigured(targets);
+            },
+            ports::ApplicationLaunchResult{false, "Falha ao abrir os dados configurados"},
+            [this](const ports::ApplicationLaunchResult& launch) {
+                if (shuttingDown_) {
+                    return;
+                }
+                setRunning(false);
+                setProgressMessage({});
+                if (!launch.started) {
+                    setErrorMessage(QString::fromStdString(launch.message));
+                    return;
+                }
+                pendingLaunchTargets_.reset();
+                emit replacementStarted();
+            });
     }
 
     void DataSetupViewModel::setRunning(const bool running) {

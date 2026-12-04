@@ -85,6 +85,16 @@ Item {
             root.viewModel.transferFinished();
     }
 
+    // The PDF is on disk even when its line in the saved files list is not: the failure joins
+    // the notice while it still shows that file.
+    Connections {
+        target: root.viewModel
+        function onSavedFileRecorded(filePath, error) {
+            if (error.length > 0 && root.pageNotice === "PDF salvo em " + filePath)
+                root.pageNotice += "; " + error;
+        }
+    }
+
     // The browser hand-off runs through the command view model; its refusal shows on this bar.
     Connections {
         target: root.commands
@@ -297,8 +307,9 @@ Item {
                         return;
                     }
                     root.viewModel.recordSavedFile("pdf", root.printedUrl, filePath);
-                    // The PDF is on disk even when its line in the saved files list is not.
-                    root.pageNotice = "PDF salvo em " + filePath + (root.viewModel.lastError.length > 0 ? "; " + root.viewModel.lastError : "");
+                    // The line is written on a worker: a failure joins this notice when it
+                    // arrives (onSavedFileRecorded).
+                    root.pageNotice = "PDF salvo em " + filePath;
                     root.pdfSaved(filePath);
                 }
             }

@@ -39,16 +39,27 @@ Item {
     function requestDerivadasImport(files) {
         const requiresLegacyConverter = files.some(file => file.toString().toLowerCase().endsWith(".xls"));
         if (requiresLegacyConverter) {
-            if (!root.viewModel.actions.workflows.legacyDerivadasConverterAvailable()) {
+            // The LibreOffice lookup runs on a worker; the dialog opens on its answer.
+            root.pendingDerivadasFiles = files;
+            root.viewModel.actions.workflows.checkLegacyDerivadasConverter();
+            return;
+        }
+        root.viewModel.actions.workflows.importDerivations(files);
+    }
+
+    Connections {
+        target: root.viewModel.actions.workflows
+
+        function onLegacyDerivadasConverterChecked(available) {
+            if (root.pendingDerivadasFiles.length === 0)
+                return;
+            if (!available) {
                 root.pendingDerivadasFiles = [];
                 legacyDerivadasUnavailableDialog.open();
                 return;
             }
-            root.pendingDerivadasFiles = files;
             legacyDerivadasPreflightDialog.open();
-            return;
         }
-        root.viewModel.actions.workflows.importDerivations(files);
     }
 
     Connections {

@@ -271,6 +271,15 @@ namespace ssa::infra::sqlite {
 
     } // namespace
 
+    SqliteActivityAnalyticsInitializer::SqliteActivityAnalyticsInitializer(
+        std::filesystem::path dbPath, const int observedIsoYearWeek, std::string observedDate)
+        : dbPath_(std::move(dbPath)), observedIsoYearWeek_(observedIsoYearWeek),
+          observedDate_(std::move(observedDate)) {}
+
+    void SqliteActivityAnalyticsInitializer::prepare(const std::stop_token& stopToken) const {
+        static_cast<void>(initialize(dbPath_, observedIsoYearWeek_, observedDate_, stopToken));
+    }
+
     ActivityAnalyticsCaptureResult SqliteActivityAnalyticsInitializer::initialize(
         const std::filesystem::path& dbPath, const int observedIsoYearWeek,
         std::string observedDate, const std::stop_token& stopToken) {
@@ -296,9 +305,10 @@ namespace ssa::infra::sqlite {
             connection.handle(), busy.cancellationObserved());
         if (outdated.dropped) {
             diagnostics::traceStartupEvent("analytics_schema_reset",
-                                           "thread=gui version=" + std::to_string(kSchemaVersion));
+                                           "thread=worker version=" +
+                                               std::to_string(kSchemaVersion));
         }
-        diagnostics::traceStartupEvent("analytics_classify_start", "thread=gui");
+        diagnostics::traceStartupEvent("analytics_classify_start", "thread=worker");
         const auto baseline =
             classifyBaseline(connection.handle(), observedIsoYearWeek, busy.cancellationObserved());
         const std::string_view baselineName = [state = baseline.state] {
@@ -314,7 +324,7 @@ namespace ssa::infra::sqlite {
         }();
         const bool pointsScanned = !baseline.checkedPoints.empty();
         diagnostics::traceStartupEvent("analytics_classified",
-                                       "thread=gui state=" + std::string{baselineName} +
+                                       "thread=worker state=" + std::string{baselineName} +
                                            (pointsScanned ? " points=scanned" : ""));
         if (baseline.state == BaselineState::Ready) {
             if (pointsScanned) {
@@ -348,7 +358,7 @@ namespace ssa::infra::sqlite {
             stale.bindTextOneBased(1, std::string{kDataset});
             stale.bindInt64OneBased(2, observedIsoYearWeek);
             stale.executeAndReset();
-            diagnostics::traceStartupEvent("analytics_pending_rule_recapture", "thread=gui");
+            diagnostics::traceStartupEvent("analytics_pending_rule_recapture", "thread=worker");
         }
 
         throwIfCanceled(stopToken);
@@ -360,10 +370,10 @@ namespace ssa::infra::sqlite {
             .sourceRevision = "baseline-" + fingerprint,
             .sourceFingerprint = fingerprint,
         };
-        diagnostics::traceStartupEvent("analytics_capture_start", "thread=gui");
+        diagnostics::traceStartupEvent("analytics_capture_start", "thread=worker");
         const auto result = SqliteActivityAnalyticsProjection::capture(
             connection.handle(), "ssa_table", context, stopToken, busy.cancellationObserved());
-        diagnostics::traceStartupEvent("analytics_capture_end", "thread=gui");
+        diagnostics::traceStartupEvent("analytics_capture_end", "thread=worker");
         throwIfCanceled(stopToken);
         SqliteActivityAnalyticsProjection::restoreWarningWindow(connection.handle(), outdated,
                                                                 busy.cancellationObserved());

@@ -4,6 +4,7 @@
 
 #include "domain/ActivityAnalyticsTypes.h"
 #include "ports/IActivityAnalyticsPort.h"
+#include "ports/IActivityAnalyticsPreparationPort.h"
 #include "ports/IActivityAnalyticsSettingsPort.h"
 
 #include <memory>
@@ -37,7 +38,13 @@ namespace ssa::application {
       public:
         explicit ActivityAnalyticsService(
             std::shared_ptr<const ports::IActivityAnalyticsPort> port,
-            std::shared_ptr<ports::IActivityAnalyticsSettingsPort> settingsPort = nullptr);
+            std::shared_ptr<ports::IActivityAnalyticsSettingsPort> settingsPort = nullptr,
+            std::shared_ptr<const ports::IActivityAnalyticsPreparationPort> preparationPort =
+                nullptr);
+
+        // True when prepare() has work to do before the first read.
+        [[nodiscard]] bool needsPreparation() const noexcept;
+        void prepare(const std::stop_token& stopToken = {}) const;
 
         [[nodiscard]] domain::AnalyticsSeriesResult
         series(const domain::AnalyticsRequest& request,
@@ -59,6 +66,7 @@ namespace ssa::application {
       private:
         std::shared_ptr<const ports::IActivityAnalyticsPort> port_;
         std::shared_ptr<ports::IActivityAnalyticsSettingsPort> settingsPort_;
+        std::shared_ptr<const ports::IActivityAnalyticsPreparationPort> preparationPort_;
     };
 
 } // namespace ssa::application

@@ -6,6 +6,21 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Alterado
 
+- Exportacoes (pedido do dono de 2026-12-04: nada de arquivo na thread da tela): PNG e SVG dos
+  graficos de analise, PNG do grafo de derivadas e do diagrama de transicoes, CSV do grafico e o
+  relatorio da importacao sao gravados em segundo plano; a tela nao para enquanto o arquivo e
+  escrito e o resultado (salvo ou falha) aparece quando a gravacao termina.
+- Thread da tela (mesmo pedido): a procura do LibreOffice para planilhas .xls, a abertura da nova
+  instancia ("Carregar outro banco" e configuracao de dados) e a linha da lista de arquivos salvos
+  do SAM rodam em segundo plano; fechar uma janela de detalhes nao espera mais a linha do tempo e
+  trocar de banco nao espera a captura de uma aba congelada (o fechamento do programa espera).
+  Uma falha em segundo plano aparece como mensagem e vai para o log, sem fechar o programa.
+- Partida (mesmo pedido): a preparacao das analises (captura da semana) roda depois que a janela
+  abre; o menu "Analises de SSA" fica desligado ate ela terminar e os indicadores de etapa
+  recontam no fim. A pasta das abas de pesquisa e feita na primeira captura; com a pasta do
+  projeto sem escrita, a captura mostra "Falha ao preparar pesquisa em aba". O arquivo de uma aba
+  fechada e apagado em segundo plano, e o programa so termina de fechar depois das gravacoes em
+  andamento (exportacoes, copia das opcoes, abas).
 - Barra de busca (pedido do dono de 2026-12-04): a busca fica da mesma altura da barra de filtros
   aplicados e e a unica caixa preenchida (onde se digita, com o texto "Buscar"); a barra de filtros
   aplicados nao tem fundo e so ganha moldura quando ha filtro. Desfazer, limpar e aplicar da busca,

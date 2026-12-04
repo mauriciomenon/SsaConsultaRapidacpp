@@ -92,6 +92,9 @@ namespace {
             lastPath = path;
             launchThread = QThread::currentThread();
             ++calls;
+            if (throwOnLaunch) {
+                throw std::runtime_error("launcher failed");
+            }
             return result;
         }
 
@@ -103,6 +106,7 @@ namespace {
         std::filesystem::path lastPath;
         QThread* launchThread = nullptr;
         int calls = 0;
+        bool throwOnLaunch = false;
         ssa::ports::ApplicationLaunchResult result{true, {}};
     };
 
@@ -144,9 +148,31 @@ namespace {
             QVERIFY(validator->validationThread != QThread::currentThread());
             QCOMPARE(launcher->calls, 1);
             QCOMPARE(launcher->lastPath, path);
-            QCOMPARE(launcher->launchThread, QThread::currentThread());
+            // Owner 2026-12-04 (P148 o7): the new instance starts on a worker too.
+            QVERIFY(launcher->launchThread != QThread::currentThread());
             QVERIFY(!model.running());
             QVERIFY(model.errorMessage().isEmpty());
+        }
+
+        // Owner 2026-12-04: an exception in the worker launch is caught there and answered as
+        // an error message, never rethrown on the GUI thread.
+        void launcherExceptionKeepsCurrentInstanceWithAnError() {
+            const QTemporaryDir temporary;
+            QVERIFY(temporary.isValid());
+            auto launcher = std::make_shared<FakeLauncher>();
+            launcher->throwOnLaunch = true;
+            ssa::presentation::DatabaseSwitchViewModel model(std::make_shared<FakeValidator>(),
+                                                             launcher);
+            QSignalSpy started(&model,
+                               &ssa::presentation::DatabaseSwitchViewModel::replacementStarted);
+
+            model.openDatabase(QUrl::fromLocalFile(temporary.filePath("valid.db")));
+
+            QTRY_COMPARE_WITH_TIMEOUT(model.errorMessage(),
+                                      QStringLiteral("Falha ao abrir a nova instancia"), 3000);
+            QVERIFY(!model.running());
+            QCOMPARE(launcher->calls, 1);
+            QCOMPARE(started.count(), 0);
         }
 
         void keepsCurrentInstanceWhenValidationFails() {

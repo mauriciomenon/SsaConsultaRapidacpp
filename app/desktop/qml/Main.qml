@@ -461,7 +461,8 @@ ApplicationWindow {
             MenuItem {
                 objectName: "openAnalyticsMenuItem"
                 text: "Analises de SSA"
-                enabled: root.vm.analytics !== null
+                // Ready after the startup preparation, which runs on a worker (owner 2026-12-04).
+                enabled: root.vm.analytics !== null && root.vm.analytics.ready
                 onTriggered: root.openAnalyticsWindow()
             }
         }
@@ -1168,7 +1169,7 @@ ApplicationWindow {
     }
 
     function openAnalyticsWindow() {
-        if (root.vm.analytics === null)
+        if (root.vm.analytics === null || !root.vm.analytics.ready)
             return;
         if (!analyticsWindowLoader.active) {
             analyticsWindowLoader.active = true;

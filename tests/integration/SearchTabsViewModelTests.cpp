@@ -13,12 +13,14 @@
 #include <QSignalSpy>
 #include <QStringList>
 #include <QTest>
+#include <QThread>
 #include <QThreadPool>
 #include <QUrl>
 
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <functional>
 #include <mutex>
 #include <semaphore>
 #include <thread>
@@ -152,8 +154,13 @@ namespace {
             ssa::ports::FrozenSearchSnapshot snapshot{
                 std::move(browse), rows, 0, std::chrono::system_clock::now(), {}, {}, detailsPort};
             snapshot.exportPort = exportPort;
+            if (files) {
+                snapshot.files = files();
+            }
             return snapshot;
         }
+        // Stands for the snapshot file handle of the SQLite port.
+        std::function<std::shared_ptr<const void>()> files;
         mutable std::mutex mutex;
         mutable std::vector<ssa::domain::SsaPageRequest> requests;
         mutable std::vector<std::shared_ptr<FakeRepository>> repositories;
@@ -532,6 +539,34 @@ class SearchTabsViewModelTests final : public QObject {
         QVERIFY(keys.size() == 3);
         QCOMPARE(QString::fromStdString(keys.front()), QStringLiteral("numero_ssa"));
         QCOMPARE(QString::fromStdString(keys.at(1)), QStringLiteral("situacao"));
+    }
+
+    // Owner 2026-12-04 (P148 o7): the snapshot file of a closed tab is dropped on a worker, and
+    // releasing() holds the close drain until then.
+    void closing_a_tab_drops_its_snapshot_file_on_a_worker() {
+        struct Dropped final {
+            std::atomic<QThread*> thread{nullptr};
+        };
+        const auto dropped = std::make_shared<Dropped>();
+        Fixture fixture;
+        fixture.snapshots->files = [dropped] {
+            return std::shared_ptr<const void>(new int{0}, [dropped](const int* value) {
+                dropped->thread = QThread::currentThread();
+                delete value;
+            });
+        };
+        fixture.live.load();
+        QTRY_VERIFY(fixture.tabs.canFreeze());
+        fixture.tabs.freeze();
+        QTRY_COMPARE(fixture.tabs.entries().size(), 2);
+        QVERIFY(!fixture.tabs.releasing());
+
+        fixture.tabs.close(1);
+
+        QVERIFY(fixture.tabs.releasing());
+        QTRY_VERIFY(dropped->thread.load() != nullptr);
+        QVERIFY(dropped->thread.load() != QThread::currentThread());
+        QTRY_VERIFY(!fixture.tabs.releasing());
     }
 
     void close_all_returns_while_a_capture_is_still_running() {

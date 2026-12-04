@@ -34,7 +34,9 @@ namespace ssa::presentation {
         [[nodiscard]] bool running() const;
         [[nodiscard]] bool canceling() const;
         [[nodiscard]] bool canCancel() const;
-        [[nodiscard]] bool legacySpreadsheetConverterAvailable() const;
+        // Looks for LibreOffice on a worker (owner 2026-12-04, P148 o7); done(nullopt) when the
+        // lookup threw, never once this runner is destroyed.
+        void checkLegacySpreadsheetConverter(std::function<void(std::optional<bool>)> done);
         void importExternalFiles(const std::vector<QString>& files,
                                  ports::ImportExecutionOptions execution = {});
         void importDerivations(const std::vector<QString>& files,

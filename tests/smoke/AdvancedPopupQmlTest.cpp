@@ -1747,7 +1747,7 @@ namespace {
                     width: 560
                     height: 420
                     function exportLight(fileUrl, throughCpp) {
-                        chart.itemGrabber = throughCpp ? (item, path) => chartExporter.grabItemToFile(item, path) : null;
+                        chart.imageWriter = throughCpp ? (item, image, path, done) => chartExporter.writePng(item, image, path, done) : null;
                         chart.exportColors = Theme.palettes["classico"];
                         chart.savePng(fileUrl);
                     }
@@ -1821,7 +1821,7 @@ namespace {
                     width: 400
                     height: 380
                     exportScale: 3
-                    itemGrabber: (item, path) => chartExporter.grabItemToFile(item, path)
+                    imageWriter: (item, image, path, done) => chartExporter.writePng(item, image, path, done)
                     categories: ["202645", "202646"]
                     series: [{"name": "SSAs", "values": [4, 9]}]
                 }
@@ -1910,7 +1910,7 @@ namespace {
                     width: 400
                     height: 380
                     exportScale: 3
-                    svgGrabber: (item, path) => chartExporter.grabItemToSvgFile(item, path)
+                    svgWriter: (item, image, shownSize, path, done) => chartExporter.writeSvg(item, image, shownSize, path, done)
                     categories: ["202645", "202646"]
                     series: [{"name": "SSAs", "values": [4, 9]}]
                 }
@@ -1970,7 +1970,7 @@ namespace {
                     qualityText: "Amostra completa para verificacao de altura no export"
                     showLegend: false
                     exportScale: 2
-                    itemGrabber: (item, path) => chartExporter.grabItemToFile(item, path)
+                    imageWriter: (item, image, path, done) => chartExporter.writePng(item, image, path, done)
                     categories: ["202645", "202646"]
                     series: [
                         {"name": "IEE1 / Pessoa Numero Um", "values": [2, 1]},
@@ -2038,7 +2038,7 @@ namespace {
                     width: 560
                     height: 420
                     function exportLightSvg(fileUrl) {
-                        chart.svgGrabber = (item, path) => chartExporter.grabItemToSvgFile(item, path);
+                        chart.svgWriter = (item, image, shownSize, path, done) => chartExporter.writeSvg(item, image, shownSize, path, done);
                         chart.exportColors = Theme.palettes["classico"];
                         chart.saveSvg(fileUrl);
                     }
@@ -2117,6 +2117,147 @@ namespace {
             // Top right: the title starts at the left, so this corner is always background.
             QCOMPARE(image.pixelColor(image.width() - 3, 2), QColor(QStringLiteral("#efeeec")));
             QCOMPARE(snapshot->property("color").value<QColor>(), screenColor);
+        }
+
+        // Owner 2026-12-04 (P148 o7): no file work on the GUI thread. The exporter answers later,
+        // from the event loop; a failed write answers false; a context gone before the end drops
+        // the answer, and the file is written anyway.
+        void chart_image_export_answers_later_and_drops_the_answer_of_a_gone_context() {
+            QQmlEngine engine;
+            ssa::app::desktop::ChartImageExport exporter;
+            const QJSValue makeDone = engine.evaluate(QStringLiteral(
+                "(function () { const done = ok => done.answers.push(ok); done.answers = [];"
+                " return done; })"));
+            QVERIFY2(makeDone.isCallable(), qPrintable(makeDone.toString()));
+            const auto answers = [](const QJSValue& done) {
+                return done.property(QStringLiteral("answers"));
+            };
+            QImage image(40, 20, QImage::Format_ARGB32);
+            image.fill(Qt::darkCyan);
+            const QTemporaryDir directory;
+            QVERIFY(directory.isValid());
+
+            QObject context;
+            const auto path = directory.filePath(QStringLiteral("written.png"));
+            const QJSValue written = makeDone.call();
+            exporter.writePng(&context, image, QUrl::fromLocalFile(path).toString(), written);
+            QCOMPARE(answers(written).property(QStringLiteral("length")).toInt(), 0);
+            QTRY_COMPARE_WITH_TIMEOUT(answers(written).property(QStringLiteral("length")).toInt(),
+                                      1, 5000);
+            QVERIFY(answers(written).property(0).toBool());
+            QCOMPARE(QImage(path).pixelColor(3, 3), QColor(Qt::darkCyan));
+
+            const QJSValue failed = makeDone.call();
+            exporter.writePng(&context, image,
+                              directory.filePath(QStringLiteral("missing/folder/x.png")), failed);
+            QTRY_COMPARE_WITH_TIMEOUT(answers(failed).property(QStringLiteral("length")).toInt(), 1,
+                                      5000);
+            QVERIFY(!answers(failed).property(0).toBool());
+
+            auto gone = std::make_unique<QObject>();
+            const auto orphanPath = directory.filePath(QStringLiteral("orphan.png"));
+            const QJSValue dropped = makeDone.call();
+            exporter.writePng(gone.get(), image, orphanPath, dropped);
+            gone.reset();
+            QTRY_VERIFY_WITH_TIMEOUT(!QImage(orphanPath).isNull(), 5000);
+            QTest::qWait(200);
+            QCOMPARE(answers(dropped).property(QStringLiteral("length")).toInt(), 0);
+        }
+
+        // Owner 2026-12-04: the derivadas graph and the transitions diagram give their grabbed
+        // image to the C++ writer the app passes; the pixels match the QML-only path.
+        void graph_and_transitions_png_go_through_the_cpp_writer() {
+            ssa::presentation::DerivadasGraphModel graphModel;
+            graphModel.buildFromRelations(
+                QStringLiteral("202600001"),
+                {QVariantMap{{"role", "current"}, {"ssa", "202600001"}},
+                 QVariantMap{{"role", "child"}, {"ssa", "202600002"}, {"status", "STE"}}});
+            QQmlEngine engine;
+            ssa::app::desktop::ChartImageExport exporter;
+            engine.rootContext()->setContextProperty(QStringLiteral("chartExporter"), &exporter);
+            QQmlComponent component(&engine);
+            component.setData(R"QML(
+                import QtQuick
+                import SsaConsultaRapida
+
+                Item {
+                    required property var testGraphModel
+                    width: 600
+                    height: 520
+                    function exportBoth(graphUrl, transitionsUrl) {
+                        graph.exportColors = Theme.palettes["classico"];
+                        transitions.exportColors = Theme.palettes["classico"];
+                        graph.savePng(graphUrl);
+                        transitions.savePng(transitionsUrl);
+                    }
+                    QtObject {
+                        id: timeline
+                        property var entries: []
+                        property var transitions: [
+                            {fromCode: "APG", fromName: "Aguardando", fromWhen: "23/07/2026",
+                             toCode: "SPG", toName: "Programada", toWhen: "28/07/2026", elapsed: "5 d"}]
+                        property bool loading: false
+                        property string error: ""
+                        property string transitionsSvg: ""
+                        function load(number) {}
+                    }
+                    DerivadasGraph {
+                        id: graph
+                        objectName: "graph"
+                        width: 520
+                        height: 260
+                        graphModel: parent.testGraphModel
+                        imageWriter: (item, image, path, done) => chartExporter.writePng(item, image, path, done)
+                    }
+                    SsaTransitionsDiagram {
+                        id: transitions
+                        objectName: "transitions"
+                        y: 260
+                        width: 600
+                        height: 260
+                        viewModel: timeline
+                        imageWriter: (item, image, path, done) => chartExporter.writePng(item, image, path, done)
+                    }
+                }
+            )QML",
+                              QUrl(QStringLiteral("inmemory:/CppWriterExportHarness.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            std::unique_ptr<QObject> harness(component.createWithInitialProperties(
+                {{QStringLiteral("testGraphModel"), QVariant::fromValue<QObject*>(&graphModel)}}));
+            QVERIFY2(harness != nullptr, qPrintable(component.errorString()));
+            QQuickWindow window;
+            window.setGeometry(0, 0, 600, 520);
+            qobject_cast<QQuickItem*>(harness.get())->setParentItem(window.contentItem());
+            window.show();
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            auto* graph = harness->findChild<QQuickItem*>(QStringLiteral("graph"));
+            auto* canvas = harness->findChild<QQuickItem*>(QStringLiteral("derivadasGraphCanvas"));
+            auto* transitions = harness->findChild<QObject*>(QStringLiteral("transitions"));
+            auto* diagram = harness->findChild<QQuickItem*>(QStringLiteral("transitionsDiagram"));
+            QVERIFY(graph != nullptr && canvas != nullptr && transitions != nullptr &&
+                    diagram != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(diagram->height() > 50, 1000);
+            QSignalSpy graphSpy(graph, SIGNAL(exportFinished(bool)));
+
+            const QTemporaryDir directory;
+            QVERIFY(directory.isValid());
+            const auto graphPath = directory.filePath(QStringLiteral("graph.png"));
+            const auto transitionsPath = directory.filePath(QStringLiteral("transitions.png"));
+            QVERIFY(QMetaObject::invokeMethod(
+                harness.get(), "exportBoth", Q_ARG(QVariant, QUrl::fromLocalFile(graphPath)),
+                Q_ARG(QVariant, QUrl::fromLocalFile(transitionsPath))));
+            QTRY_COMPARE_WITH_TIMEOUT(graphSpy.count(), 1, 5000);
+            QVERIFY(graphSpy.front().at(0).toBool());
+            QTRY_COMPARE_WITH_TIMEOUT(transitions->property("statusMessage").toString(),
+                                      QStringLiteral("Diagrama exportado"), 5000);
+
+            const QImage graphImage(graphPath);
+            QCOMPARE(graphImage.size(), (canvas->size() * 2).toSize());
+            QCOMPARE(graphImage.pixelColor(1, 1), QColor(QStringLiteral("#efeeec")));
+            const QImage transitionsImage(transitionsPath);
+            QCOMPARE(transitionsImage.size(), (diagram->size() * 2).toSize());
+            QCOMPARE(transitionsImage.pixelColor(2, 2), QColor(QStringLiteral("#efeeec")));
         }
 
         void derivation_graph_png_is_twice_the_canvas_with_the_chosen_background() {

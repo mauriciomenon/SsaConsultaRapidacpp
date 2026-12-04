@@ -32,6 +32,8 @@ namespace ssa::presentation {
         // What the user must read when loadInitial fell back to the defaults; empty otherwise.
         [[nodiscard]] QString loadNotice() const;
         [[nodiscard]] bool running() const;
+        // A copy or read of the options file still on its worker: only the exit waits for it.
+        [[nodiscard]] bool fileTaskRunning() const;
         [[nodiscard]] bool canceling() const;
         [[nodiscard]] bool canCancel() const;
         void scheduleSave(std::function<ports::UserPreferencesSnapshot()> snapshotProvider);

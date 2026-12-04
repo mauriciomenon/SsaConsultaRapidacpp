@@ -2,6 +2,7 @@
 #include "presentation/SsaTimelineViewModel.h"
 
 #include "domain/ColumnCatalog.h"
+#include "presentation/AsyncOperationErrorLog.h"
 
 #include <QDebug>
 #include <QStringList>
@@ -10,6 +11,7 @@
 
 #include <algorithm>
 #include <exception>
+#include <mutex>
 #include <ranges>
 #include <string_view>
 #include <utility>
@@ -179,27 +181,32 @@ namespace ssa::presentation {
     SsaTimelineViewModel::SsaTimelineViewModel(std::shared_ptr<const ports::ISsaTimelinePort> port,
                                                QObject* parent)
         : QObject(parent), port_(std::move(port)) {
-        connect(&watcher_, &QFutureWatcher<Loaded>::finished, this, [this] {
+        connect(&watcher_, &QFutureWatcher<void>::finished, this, [this] {
             emit runningChanged();
-            const auto loaded = watcher_.result();
+            std::optional<Loaded> loaded;
+            if (loadState_) {
+                const std::scoped_lock lock(loadState_->mutex);
+                loaded = std::move(loadState_->loaded);
+            }
             // load("") keeps the watcher on the old request; its result belongs to another SSA.
             // A canceled request is no longer loading and publishes nothing.
-            if (!loading_ || loaded.ssaNumber != ssaNumber_) {
+            if (!loading_ || !loaded || loaded->ssaNumber != ssaNumber_) {
                 return;
             }
             loading_ = false;
-            error_ = loaded.error;
+            error_ = loaded->error;
             const auto timeline =
-                domain::buildSsaTimeline(loaded.data.situations, loaded.data.events);
+                domain::buildSsaTimeline(loaded->data.situations, loaded->data.events);
             entries_ = displayRows(timeline);
             transitions_ = transitionRows(timeline);
             emit changed();
         });
     }
 
+    // Owner 2026-12-04 (P148 o7, item 6.3): closing a details window never waits; the query holds
+    // copies only and its late result has nowhere to go.
     SsaTimelineViewModel::~SsaTimelineViewModel() {
         stopSource_.request_stop();
-        watcher_.waitForFinished();
     }
 
     void SsaTimelineViewModel::cancel() {
@@ -253,15 +260,23 @@ namespace ssa::presentation {
         loading_ = true;
         emit changed();
         // setFuture detaches the previous request: only this one publishes (latest wins).
-        watcher_.setFuture(QtConcurrent::run(
-            [port = port_, ssaNumber = trimmed, token = stopSource_.get_token()]() -> Loaded {
-                try {
-                    return {port->timeline(ssaNumber.toStdString(), token), {}, ssaNumber};
-                } catch (const std::exception& error) {
-                    qWarning() << "SsaTimelineViewModel::load" << error.what();
-                    return {{}, QStringLiteral("Falha ao carregar a linha do tempo"), ssaNumber};
+        loadState_ = std::make_shared<LoadState>();
+        watcher_.setFuture(QtConcurrent::run([state = loadState_, port = port_, ssaNumber = trimmed,
+                                              token = stopSource_.get_token()] {
+            Loaded loaded{{}, {}, ssaNumber};
+            try {
+                loaded.data = port->timeline(ssaNumber.toStdString(), token);
+            } catch (...) {
+                // Every type is caught here (exception sweep F1); a stopped load was replaced
+                // or canceled and is not worth a warning (F5).
+                if (!token.stop_requested()) {
+                    logAsyncOperationError("SsaTimelineViewModel::load", std::current_exception());
                 }
-            }));
+                loaded.error = QStringLiteral("Falha ao carregar a linha do tempo");
+            }
+            const std::scoped_lock lock(state->mutex);
+            state->loaded = std::move(loaded);
+        }));
     }
 
     SsaTimelineViewModel* SsaTimelineViewModel::createForWindow(QObject* window) const {

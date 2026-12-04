@@ -1201,6 +1201,16 @@ QtObject {
         dialog.open();
     }
 
+    // Saves an image grabbed in QML. The app passes writer (C++ ChartImageExport: encodes and
+    // writes on a worker, owner 2026-12-04); QML tests have no writer, so the grab result saves
+    // itself there. done(ok) ends the export.
+    function writeGrabbedImage(writer, context, result, path, done) {
+        if (typeof writer === "function")
+            writer(context, result.image, path, done);
+        else
+            done(result.saveToFile(path));
+    }
+
     // Opens a popup at a point of an item, in the window overlay (out of any clip), clamped to it.
     // The caller passes its Overlay.overlay: the attached property does not resolve in a singleton.
     function openPopupAt(popup, overlay, item, x, y) {

@@ -112,10 +112,13 @@ namespace {
             ssa::presentation::SamPageViewModel model{std::make_shared<const FakeSamSite>(),
                                                       savedFiles};
             QSignalSpy errorChanged{&model, &ssa::presentation::SamPageViewModel::lastErrorChanged};
+            // Owner 2026-12-04: the line is written on a worker; the answer comes by signal.
+            QSignalSpy recorded{&model, &ssa::presentation::SamPageViewModel::savedFileRecorded};
 
             model.recordSavedFile(QStringLiteral("download"),
                                   QUrl{QStringLiteral("https://sam.example/anexo.pdf")},
                                   QStringLiteral("C:/Users/x/Downloads/anexo.pdf"));
+            QTRY_COMPARE_WITH_TIMEOUT(recorded.count(), 1, 5000);
             QCOMPARE(savedFiles->files.size(), std::size_t{1});
             QCOMPARE(savedFiles->files.front().kind, std::string{"download"});
             QCOMPARE(savedFiles->files.front().sourceUrl,
@@ -131,15 +134,20 @@ namespace {
             model.recordSavedFile(QStringLiteral("pdf"),
                                   QUrl{QStringLiteral("https://sam.example/")},
                                   QStringLiteral("C:/x.pdf"));
+            QTRY_COMPARE_WITH_TIMEOUT(recorded.count(), 2, 5000);
             // The screen gets a fixed text; the system error stays in the log.
             QVERIFY(!model.lastError().isEmpty());
             QVERIFY(!model.lastError().contains(QStringLiteral("disk full")));
             QCOMPARE(errorChanged.count(), 1);
+            QCOMPARE(recorded.at(1).at(0).toString(),
+                     QDir::toNativeSeparators(QStringLiteral("C:/x.pdf")));
+            QCOMPARE(recorded.at(1).at(1).toString(), model.lastError());
 
             savedFiles->fail = false;
             model.recordSavedFile(QStringLiteral("pdf"),
                                   QUrl{QStringLiteral("https://sam.example/")},
                                   QStringLiteral("C:/x.pdf"));
+            QTRY_COMPARE_WITH_TIMEOUT(recorded.count(), 3, 5000);
             QVERIFY(model.lastError().isEmpty());
             QCOMPARE(errorChanged.count(), 2);
 
@@ -147,8 +155,35 @@ namespace {
                 model.recordDownload(QUrl{QStringLiteral("https://sam.example/b.xlsx")},
                                      QStringLiteral("C:/D"), QStringLiteral("b.xlsx"));
             QCOMPARE(where, QDir::toNativeSeparators(QStringLiteral("C:/D/b.xlsx")));
+            QTRY_COMPARE_WITH_TIMEOUT(recorded.count(), 4, 5000);
             QCOMPARE(savedFiles->files.back().kind, std::string{"download"});
             QCOMPARE(QString::fromStdString(savedFiles->files.back().filePath), where);
+        }
+
+        // Owner 2026-12-04 (P148 o7): the lines are written off the GUI thread, in the order of
+        // the saves, and each counts as a transfer until written, so closing waits for it.
+        void history_lines_keep_the_order_and_count_until_written() {
+            const auto savedFiles = std::make_shared<FakeSavedFiles>();
+            ssa::presentation::SamPageViewModel model{std::make_shared<const FakeSamSite>(),
+                                                      savedFiles};
+            QSignalSpy recorded{&model, &ssa::presentation::SamPageViewModel::savedFileRecorded};
+            const QUrl source{QStringLiteral("https://sam.example/")};
+
+            for (const char* name : {"C:/D/1.pdf", "C:/D/2.pdf", "C:/D/3.pdf"}) {
+                model.recordSavedFile(QStringLiteral("pdf"), source, QString::fromLatin1(name));
+            }
+            QCOMPARE(model.activeTransfers(), 3);
+            QTRY_COMPARE_WITH_TIMEOUT(recorded.count(), 3, 5000);
+            QCOMPARE(model.activeTransfers(), 0);
+            QCOMPARE(savedFiles->files.size(), std::size_t{3});
+            for (int index = 0; index < 3; ++index) {
+                const QString expected =
+                    QDir::toNativeSeparators(QStringLiteral("C:/D/%1.pdf").arg(index + 1));
+                QCOMPARE(QString::fromStdString(
+                             savedFiles->files.at(static_cast<std::size_t>(index)).filePath),
+                         expected);
+                QCOMPARE(recorded.at(index).at(0).toString(), expected);
+            }
         }
 
         // Item 8: the PDF path reaches the bar and the history in the system's own spelling.

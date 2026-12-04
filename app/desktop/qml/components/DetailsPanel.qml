@@ -219,6 +219,7 @@ Rectangle {
             visible: active && detailsTabs.currentIndex === 2
             sourceComponent: SsaTransitionsDiagram {
                 viewModel: root.timelineViewModel
+                imageWriter: (item, image, path, done) => ChartImageExport.writePng(item, image, path, done)
                 onCopyTextRequested: text => root.copyTextRequested(text)
             }
         }
