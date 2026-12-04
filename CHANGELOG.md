@@ -21,6 +21,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   projeto sem escrita, a captura mostra "Falha ao preparar pesquisa em aba". O arquivo de uma aba
   fechada e apagado em segundo plano, e o programa so termina de fechar depois das gravacoes em
   andamento (exportacoes, copia das opcoes, abas).
+- Revisao do mesmo pedido: enquanto a nova instancia abre ("Carregar outro banco" e configuracao
+  de dados) o Cancelar fica desligado, porque o programa ja iniciado nao volta atras; a preparacao
+  das analises espera alguns segundos se outro trabalho do proprio programa estiver gravando no
+  banco, em vez de deixar as analises fechadas ate reiniciar; e ela nao prende mais a mensagem
+  "Cancelando...".
 - Barra de busca (pedido do dono de 2026-12-04): a busca fica da mesma altura da barra de filtros
   aplicados e e a unica caixa preenchida (onde se digita, com o texto "Buscar"); a barra de filtros
   aplicados nao tem fundo e so ganha moldura quando ha filtro. Desfazer, limpar e aplicar da busca,

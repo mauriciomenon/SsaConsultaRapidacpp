@@ -536,9 +536,9 @@ namespace ssa::presentation {
 
     // Owner 2026-12-04 (P148 o7): the sidecar preparation (write lock, current week capture) left
     // the GUI thread. As before, a failure keeps the analytics closed for this session, with the
-    // cause in the log; closing the program waits for it (hasActiveOperations).
+    // cause in the log. It has nothing to cancel, so it is not an active operation (it would hold
+    // "Cancelando..."); closing the program waits for it through backgroundTasksRunning().
     void ActivityAnalyticsViewModel::prepare() {
-        preparing_ = true;
         runInBackground(
             *this, "Activity analytics unavailable:",
             [service = service_] {
@@ -549,10 +549,8 @@ namespace ssa::presentation {
             },
             false,
             [this](const bool prepared) {
-                preparing_ = false;
                 ready_ = prepared;
                 emit readyChanged();
-                emit activeOperationsChanged();
             });
     }
 
@@ -628,9 +626,8 @@ namespace ssa::presentation {
     }
 
     bool ActivityAnalyticsViewModel::hasActiveOperations() const noexcept {
-        return preparing_ || std::ranges::any_of(operations_, [](const auto& operation) {
-                   return !operation->completed;
-               });
+        return std::ranges::any_of(operations_,
+                                   [](const auto& operation) { return !operation->completed; });
     }
 
     void ActivityAnalyticsViewModel::loadDashboard(const domain::AnalyticsPeriod& reportPeriod,

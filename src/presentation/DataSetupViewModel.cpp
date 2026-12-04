@@ -31,7 +31,8 @@ namespace ssa::presentation {
     }
 
     bool DataSetupViewModel::canCancel() const {
-        return running_ && !canceling_;
+        // A started process cannot be called back: no cancel while the new instance starts.
+        return running_ && !canceling_ && !launching_;
     }
 
     bool DataSetupViewModel::canceling() const {
@@ -285,6 +286,8 @@ namespace ssa::presentation {
         // Owner 2026-12-04 (P148 o7): the new instance starts on a worker; running holds until
         // it answers, so closing the window waits for it.
         setRunning(true);
+        launching_ = true;
+        emit stateChanged();
         runInBackground(
             *this, "Configured data launch failed:",
             [launcher = launcher_, targets = *pendingLaunchTargets_] {
@@ -292,6 +295,7 @@ namespace ssa::presentation {
             },
             ports::ApplicationLaunchResult{false, "Falha ao abrir os dados configurados"},
             [this](const ports::ApplicationLaunchResult& launch) {
+                launching_ = false;
                 if (shuttingDown_) {
                     return;
                 }

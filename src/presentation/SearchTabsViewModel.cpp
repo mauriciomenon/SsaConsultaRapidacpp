@@ -153,6 +153,9 @@ namespace ssa::presentation {
         const std::scoped_lock lock(state->mutex);
         if (!stopSource_.stop_requested()) {
             if (state->result) {
+                // Held here too, so a tab that fails to build drops the file on a worker as well;
+                // after a success the tab holds it and this copy is not the last.
+                auto files = state->result->files;
                 try {
                     auto tab =
                         std::make_unique<FrozenTab>(std::move(*state->result), capturedState_);
@@ -168,10 +171,13 @@ namespace ssa::presentation {
                                            std::current_exception());
                     liveBrowse_.status()->setError(
                         QStringLiteral("Falha ao abrir pesquisa em nova aba"));
+                    releaseFiles(std::move(files));
                 }
             } else {
-                liveBrowse_.status()->setError(
-                    QStringLiteral("Falha ao copiar pesquisa para nova aba"));
+                // A work folder that cannot be made says so (P148 o7); other failures keep the
+                // text.
+                liveBrowse_.status()->setError(publicErrorMessage(
+                    state->error, QStringLiteral("Falha ao copiar pesquisa para nova aba")));
             }
         } else if (state->result) {
             // A capture dropped by closeAll: its file is deleted on a worker too.

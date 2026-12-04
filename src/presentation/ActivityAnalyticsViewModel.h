@@ -214,7 +214,6 @@ namespace ssa::presentation {
         QVariantList availability_;
         QVariant warningWindowDays_;
         QString errorMessage_;
-        bool preparing_{false};
         bool ready_{false};
         bool loading_{false};
         bool canceling_{false};

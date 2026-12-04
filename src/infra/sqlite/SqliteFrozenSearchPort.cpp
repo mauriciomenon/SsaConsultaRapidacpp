@@ -17,6 +17,7 @@
 #include <QUuid>
 
 #include <iostream>
+#include <system_error>
 
 namespace ssa::infra::sqlite {
 
@@ -115,7 +116,12 @@ namespace ssa::infra::sqlite {
         if (folder_) {
             return folder_;
         }
-        std::filesystem::create_directories(workRoot_);
+        std::error_code rootError;
+        std::filesystem::create_directories(workRoot_, rootError);
+        if (rootError) {
+            throw ports::OperationError("Falha ao preparar pesquisa em aba",
+                                        "work root unavailable: " + rootError.message());
+        }
         const QDir root(qt::toQString(workRoot_));
         removeCrashedOwnerFolders(root);
         const auto owner =
