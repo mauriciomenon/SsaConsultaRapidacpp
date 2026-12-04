@@ -221,8 +221,9 @@ Item {
             verify(label !== null && value !== null && more !== null);
             compare(more.small, true);
             compare(more.width, Theme.iconBoxSmall);
-            // A card on its own, without a shared width, takes its label's width.
-            compare(label.width, label.implicitWidth);
+            // A card on its own, without a shared width, takes its label's width. The layout gives
+            // whole pixels: 51 for a text 50.70 wide (macOS and Linux CI, 2026-12-04).
+            fuzzyCompare(label.width, label.implicitWidth, 1);
 
             compare(value.displayText, "Valor");
             const clear = verifyClearFollowsTheValue(textCard, "advancedClearButton_situacao", () => textCard.textFilter = "", () => textCard.textFilter = "=APV");

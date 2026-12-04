@@ -1,5 +1,13 @@
 # Handoff (atualizado 2026-12-03), branch `dev` (criada da master 54fd883 com autorizacao do dono)
 
+## ESTADO 2026-12-04 11h00 (acrescentado; onda 2 publicada em `915292c`)
+- Onda 2 commitada e publicada (`915292c`, PR 15 atualizada); suite local 545 de 545. CI: Linux e
+  macOS vermelhos por dois testes, corrigidos no commit seguinte (P148 (p)); conferir o CI dele.
+- Dono 2026-12-04: ponto 21 decidido (semana do SAM = ISO). Pedido novo em analise: na divisao
+  "b", indicadores sob os detalhes (grade de 3 por linha, ate 9) e uma variante com os filtros sob
+  os detalhes e so os indicadores sob a tabela; cartoes mais bonitos e com margem do divisor.
+- A secao de 08h31 abaixo fica como registro; "sem commit" deixou de valer.
+
 ## ESTADO 2026-12-04 08h31 (acrescentado; onda 2 da interface no working tree do branch `interface-relatorios`)
 - O branch foi publicado e a PR 15 esta aberta (dono liberou commit, push de hora em hora e a PR
   em 2026-12-03 a noite). HEAD `6cd1002`, igual ao origin (GitLab). A onda 2 inteira esta no
