@@ -72,7 +72,7 @@ Item {
     readonly property int monthComboIndex: root.periodScope === 1 ? 0 : root.periodMonth - 1
     property var lastCompleteIsoPeriod: analyticsViewModel.currentIsoMonthSelection()
     readonly property var lastCompletePeriod: root.lastCompleteIsoPeriod
-    readonly property bool canNavigateNextMonth: root.periodScope !== 1 && periodYear * 12 + periodMonth < lastCompletePeriod.year * 12 + lastCompletePeriod.month
+    readonly property bool canNavigateNextMonth: root.periodScope !== 1 && root.monthNavigationBase().year * 12 + root.monthNavigationBase().month < lastCompletePeriod.year * 12 + lastCompletePeriod.month
 
     // Owner 2026-12-03: the period is one grid. Every line has its label, first field, second
     // label and last field in the same columns, then its shortcuts in buttons of one width; a
@@ -1849,6 +1849,13 @@ Item {
 
         objectName: "analyticsZeroValuesCsvExportDialog"
         title: qsTr("Exportar lista de zeros como CSV")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "csv"
+        nameFilters: [qsTr("CSV (*.csv)")]
+        onAccepted: customChart.saveCsvRows(selectedFile, qsTr("Categoria"), [qsTr("Serie"), qsTr("Valor")], customChart.zeroRows)
+    }
+}
+s como CSV")
         fileMode: FileDialog.SaveFile
         defaultSuffix: "csv"
         nameFilters: [qsTr("CSV (*.csv)")]
