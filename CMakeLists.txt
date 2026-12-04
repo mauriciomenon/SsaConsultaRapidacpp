@@ -1336,9 +1336,13 @@ if(SSA_BUILD_TESTS)
                ENVIRONMENT
                "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Fusion")
 
+  # These programs measure rows of text. Without a font directory the offscreen
+  # platform finds no font on Windows and a row that fits on screen does not fit
+  # the test window (2026-12-03: the chart area of the analytics window).
   if(WIN32)
     set_property(
       TEST ssa_qml_theme_gallery_tests ssa_qml_help_about_tests
+           ssa_qml_activity_analytics_window_tests
       APPEND
       PROPERTY ENVIRONMENT "QT_QPA_FONTDIR=$ENV{WINDIR}/Fonts")
   endif()
