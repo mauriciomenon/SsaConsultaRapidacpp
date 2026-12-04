@@ -1,5 +1,71 @@
 # Status Da Rodada
 
+## Resultado do release 0.9.107 - 2026-12-03 22h09 (tag na `master`, so Windows 11 amd64, PUBLICADO)
+
+- Ordem do dono (2026-12-03 20h30, sobre "Push do branch interface-relatorios e release 0.9.107:
+  aguardam sua ordem"): "todos acima sim". A tag ficou na `master` em `604d8ab` (commit de merge
+  do PR 13), e nao na `dev` como dizia o plano da secao "Release 0.9.107" mais abaixo. O trabalho
+  do branch `interface-relatorios` nao entra nesta versao.
+- Criterio, tudo medido no commit `604d8ab`:
+  - CI do GitHub no push da `master`: os 8 workflows com sucesso (`ci`, Codacy Security Scan,
+    DevSkim, flawfinder, secrets, semgrep, Snyk Code, SonarCloud analysis). `ci.yml`, run
+    47184864409: os 5 jobs (`windows`, `linux`, `macos`, `linux-sam-tabs`, `macos-sam-tabs`) com
+    sucesso, na segunda tentativa do run. E a primeira prova em macOS e Linux dos ajustes
+    `d2294ed` e `e82aa7c`.
+  - Suite Debug completa (Windows, Qt 6.12.1 MSVC): 522 de 522, 0 falhas, 343.45 s.
+  - Pacote de conferencia sem `-Release`: build Release 684/684, suite Release 522 de 522 em
+    152.01 s.
+  - Portatil de conferencia aberto numa copia do banco real (backup do SQLite, `quick_check` ok,
+    104411 SSAs), em perfil isolado (`--project-root`, `--db`, `--config-dir`): sem janela
+    (saida 0) e com janela real (saida 0 em 11 s, com o teclado parado ha 198 s). Nos dois, 1283
+    de 104411 SSAs, semana 202649, tabela, detalhes e filtros carregados.
+- Tag anotada `v0.9.107` (objeto `9826dd9`) em `604d8ab`, criada as 21h42: tagger humano com
+  e-mail noreply do GitHub, mensagem sem atribuicao de ferramenta.
+- Pacote final com `scripts\package-windows.ps1 -Release` na tag (21h43 a 22h00): saida 0, suite
+  Release 522 de 522 em 136.64 s, `tagged_release: True`, pasta
+  `dist\windows\amd64\msvc\releases\0.9.107-604d8ab4428e-windows-amd64-msvc`. O portatil final foi
+  aberto na copia do banco sem janela: saida 0 em 35 s, mesma tela.
+- Checagem de publicacao, antes do push da tag:
+  - Autoria: os 38 commits de `v0.9.106..v0.9.107` tem autor e committer humanos com e-mail
+    noreply; 0 trailers `Co-authored-by`, `Signed-off-by` ou `Generated-by`. Um assunto antigo
+    (`fe379de`) cita "Claude transition"; ja estava publicado na `master`.
+  - Segredos: gitleaks no intervalo da tag, 0 achados.
+  - Dados pessoais: zip, instalador e portatil extraidos com 7-Zip (5063 arquivos, 1,27 GB) e
+    lidos em ASCII e UTF-16LE atras de caminho com nome de usuario, nome da maquina e e-mail: 0
+    ocorrencias; `release.json` e `SHA256SUMS`: 0.
+- Publicacao (22h08 a 22h09):
+  - `git push origin v0.9.107`: GitLab e GitHub; `git ls-remote origin` e `git ls-remote github`
+    mostram o mesmo objeto de tag e o commit `604d8ab`.
+  - `gh release create v0.9.107 --verify-tag`, titulo "SSA Consulta Rapida 0.9.107", tres
+    arquivos: o zip (171621177 bytes), o instalador (121972504 bytes) e o `SHA256SUMS` (278
+    bytes). Os digests que o GitHub guardou sao iguais aos do `SHA256SUMS` local (diff vazio).
+  - SHA-256 do zip: `55f72dbbcaa92b4faaa56ae81e4741e9e3bfa8c7dd33b52d98e718eb2577623e`; do
+    instalador: `c1ca90d69d4a81c8d956581273651050883df40ed59316de19674d7a60f94f87`; do portatil
+    (nao vai ao GitHub): `1ca033d9d1368000eac12c0191e29a486f3f5c13fb93bba87668a9462c4c91f6`.
+  - Nenhum workflow comecou com o push da tag.
+- Texto do release no GitHub: `docs/release-notes-v0.9.107.md` como esta na tag, mais um paragrafo
+  "Atualizacao na publicacao (2026-12-03)" com os numeros do commit da tag (522 de 522 em Debug e
+  em Release, CI verde no run 47184864409). O arquivo da tag ainda diz "521/521" e descreve o run
+  vermelho anterior; ele nao foi alterado, porque a tag nao se move.
+- Portatil final copiado para a pasta de binarios recentes do dono (fora do Git); o das 10h01, do
+  commit `f3bc0c3`, saiu de la.
+- Nota de roteiro (acrescenta a nota da secao "CI manual e release 0.9.107 preparado", que dizia
+  que o pacote nao abre com `offscreen`): o pacote abre sem janela quando o ambiente tem
+  `QT_QPA_PLATFORM=offscreen`, `QT_QPA_PLATFORM_PLUGIN_PATH` apontando para `plugins\platforms` do
+  Qt instalado e `QT_QPA_FONTDIR` para a pasta de fontes do Windows (sem ela a captura sai com
+  quadrados no lugar das letras). Essa abertura nao usa o `platforms\qwindows.dll` do pacote; a de
+  janela real usa.
+- NAO feito:
+  - Abertura com janela real do pacote FINAL. A de janela real foi do pacote de conferencia, do
+    mesmo commit; na hora do final o dono estava voltando a maquina e uma janela de teste tomaria
+    o teclado dele.
+  - Debian, macOS e arm64: retidos (decisao temporaria do dono).
+  - O `CHANGELOG.md` e as notas de dentro da tag continuam dizendo que a tag e o release "ainda
+    nao existem"; a correcao esta neste branch e entra na `master` no proximo merge.
+- Limpeza: copia do banco, perfis de teste, arquivos extraidos, copias enviadas e a copia
+  extraida do portatil apagados, com manifesto fora do Git. Nenhum processo do programa ficou
+  aberto.
+
 ## Interface e relatorios, lote A-L0 - 2026-12-03 16h (branch `interface-relatorios`, commit local, sem push)
 
 - Ordem do dono (15h40): abrir um branch novo para os dois pedidos de 2026-12-03 (interface e

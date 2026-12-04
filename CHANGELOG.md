@@ -42,6 +42,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 Nota 2026-12-03 (revisao do PR 13): versao preparada; a tag `v0.9.107` e o release ainda nao
 existem (a publicacao aguarda a decisao do dono).
 
+Nota 2026-12-03 22h09 (acrescentada; a nota acima fica como registro): publicada por ordem do
+dono. A tag `v0.9.107` esta na `master`, no commit `604d8ab`, e o release no GitHub leva o zip e o
+instalador para Windows 11 amd64. Resultado completo no `ROUND_STATUS.md`, secao "Resultado do
+release 0.9.107".
+
 ### Alterado
 
 - Tabela de SSAs (pedido do dono, 2026-12-02): clique no numero da SSA copia o numero (antes
