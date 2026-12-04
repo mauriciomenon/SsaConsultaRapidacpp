@@ -22,7 +22,7 @@ FilterCard {
     readonly property string key: "macro"
     readonly property string label: "Macro"
     readonly property bool filterActive: root.macro.selectedMacro.length > 0
-    readonly property real labelImplicitWidth: cardLabel.implicitWidth
+    readonly property real nameImplicitWidth: macroSelector.nameImplicitWidth
 
     width: cardWidth
     height: cardHeight
@@ -64,36 +64,27 @@ FilterCard {
         anchors.fill: parent
         spacing: 3
 
-        // One line: the label, the macro, the report summary and the clear button (owner mockup,
-        // AreasLab section 9); "Grafico" moved down to the header of the report rows.
+        // One line: the macro, the report summary and the clear button (owner mockup, AreasLab
+        // section 9); "Grafico" moved down to the header of the report rows. The box names the
+        // field; the chosen macro goes to the tooltip (owner 2026-12-04).
         RowLayout {
             Layout.fillWidth: true
             Layout.preferredHeight: Theme.filterRowHeight
             spacing: Theme.spacingSm
 
-            Label {
-                id: cardLabel
-                objectName: "advancedFilterLabel_" + root.key
-                Layout.preferredWidth: root.labelWidth
-                text: root.label
-                color: Theme.text
-                font.pixelSize: Theme.fontSizeBody
-                elide: Text.ElideRight
-            }
-
-            AppComboBox {
+            FilterNameBox {
                 id: macroSelector
                 Layout.minimumWidth: Theme.valueMinWidth
                 Layout.fillWidth: true
                 Layout.preferredHeight: Theme.filterRowHeight
-                leftPadding: 7
-                rightPadding: 16
+                fieldName: root.label
+                applied: root.filterActive
+                appliedText: root.selectedLabel()
                 textRole: "label"
                 valueRole: "value"
                 model: root.macro.options
                 currentIndex: root.macroIndex()
                 objectName: "macroSelector"
-                displayText: root.macro.selectedMacro.length > 0 ? root.selectedLabel() : "Macro"
                 onActivated: {
                     const selectedValue = currentValue;
                     root.macro.selectedMacro = selectedValue;

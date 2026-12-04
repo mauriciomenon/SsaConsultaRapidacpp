@@ -140,6 +140,22 @@ namespace {
             QCOMPARE(row(rows, 5).value("late").toString(), QString("0 em desvio"));
         }
 
+        void display_rows_give_the_late_number_only_where_the_late_line_has_one() {
+            // Owner 2026-12-04: the card color follows this number (none late, some late).
+            const auto rows = StageIndicatorsViewModel::displayRows(
+                {indicator(SsaStage::Emission, 4), indicator(SsaStage::Programming, 5, 0),
+                 indicator(SsaStage::Execution, 9, 2), indicator(SsaStage::Execution, 3),
+                 indicator(SsaStage::Programming, {})});
+
+            // No late rule for the stage.
+            QVERIFY(!row(rows, 0).value("lateCount").isValid());
+            QCOMPARE(row(rows, 1).value("lateCount").toLongLong(), 0LL);
+            QCOMPARE(row(rows, 2).value("lateCount").toLongLong(), 2LL);
+            // "atrasadas: sem dado" and a search without rows have no number.
+            QVERIFY(!row(rows, 3).value("lateCount").isValid());
+            QVERIFY(!row(rows, 4).value("lateCount").isValid());
+        }
+
         void refresh_counts_the_search_in_front_off_the_gui_thread() {
             const auto port = std::make_shared<FakeStagePort>();
             SsaPageRequest request;

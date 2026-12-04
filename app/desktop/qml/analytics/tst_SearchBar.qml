@@ -256,7 +256,12 @@ Item {
             const preferences = named("mainPreferencesButton");
             const theme = named("mainThemeButton");
             const plus = named("mainNewSearchTabButton");
-            verify(preferences.secondary);
+            // Owner 2026-12-04: Preferencias and Importar are icons with a hint (was:
+            // preferences.secondary, a text button).
+            compare(preferences.symbol, "settings");
+            compare(preferences.ToolTip.text, "Preferencias");
+            compare(named("mainImportXlsxButton").symbol, "download");
+            compare(named("mainImportXlsxButton").ToolTip.text, "Importar XLSX");
             verify(plus.secondary);
             compare(plus.ToolTip.text, "Nova aba");
             compare(plus.Accessible.name, "Abrir pesquisa em nova aba");
@@ -281,7 +286,10 @@ Item {
             // height that counts the scroll bar room. Its row spacing is the one to keep.
             showTerms(longTerms);
             const withScrollBar = rowGaps();
-            compare(withScrollBar.height, Theme.densityValue(searchBar.density, 126, 142, 158));
+            // Owner 2026-12-04: 6 px more, the search as tall as the applied filters bar (was 126,
+            // 142, 158).
+            compare(withScrollBar.height, Theme.densityValue(searchBar.density, 132, 148, 164));
+            compare(named("mainSearchGroup").height, Theme.densityValue(searchBar.density, 30, 34, 38));
             showTerms(shortTerms);
             const withoutScrollBar = rowGaps();
             compare(withoutScrollBar.height, withScrollBar.height - summary.scrollBarHeight);

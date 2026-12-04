@@ -27,6 +27,9 @@ ApplicationWindow {
     readonly property int splitHandleWidth: 7
     property real samColumnWidth: 0
     property real samColumnDragStartWidth: 0
+    // Width of the details when a handle beside them was pressed: only a drag saves a width
+    // (RECOVERY_BACKLOG.md P148 (o3)).
+    property real detailsDragStartWidth: 0
     readonly property var tabs: root.vm.tabs
     readonly property var activeBrowse: root.tabs.activeBrowse
     readonly property bool liveActive: !root.tabs.frozenActive
@@ -65,7 +68,7 @@ ApplicationWindow {
     readonly property bool sideShown: root.detailsAtSide && root.vm.ui.detailsVisible && !root.samShown
     // The filters entry of the Exibir menu; the SAM column takes the place of the filters.
     readonly property bool filtersShown: root.vm.ui.filtersVisible && !root.samShown
-    readonly property bool filtersAtSide: root.sideShown && root.places.filters === "side"
+    readonly property bool filtersAtSide: root.filtersShown && root.sideShown && root.places.filters === "side"
     readonly property bool filtersInBand: root.filtersShown && !root.filtersAtSide
     // The indicators show and count with the filters, for the live search only.
     readonly property bool indicatorsShown: root.liveActive && root.places.indicators !== "none" && root.filtersShown
@@ -79,8 +82,9 @@ ApplicationWindow {
     // With the details in the band, a height left by a drag (bottom_pane_height) replaces the
     // share of the window; the split view bounds it so the table keeps its minimum and the saved
     // value does not change. Without them the band follows the window, or is as tall as the
-    // indicators when they are alone in it, and a drag is not saved.
-    readonly property int bottomPaneHeight: !root.detailsAtSide ? (root.vm.ui.bottomPaneHeight > 0 ? root.vm.ui.bottomPaneHeight : root.vm.ui.mainLayout === "today" ? Theme.bottomPaneHeight(height) : Theme.bottomPaneCompactHeight(height)) : root.filtersInBand && root.indicatorsInBand ? Theme.bottomPaneCompactHeight(height) : root.filtersInBand ? Theme.filterBandHeight(height) : mainIndicatorsBlock.implicitHeight
+    // indicators when they are alone in it, and a drag is not saved. The filters alone take one
+    // row of the table more (owner 2026-12-04).
+    readonly property int bottomPaneHeight: !root.detailsAtSide ? (root.vm.ui.bottomPaneHeight > 0 ? root.vm.ui.bottomPaneHeight : root.vm.ui.mainLayout === "today" ? Theme.bottomPaneHeight(height) : Theme.bottomPaneCompactHeight(height)) : root.filtersInBand && root.indicatorsInBand ? Theme.bottomPaneCompactHeight(height) : root.filtersInBand ? Theme.filterBandHeight(height) + mainSsaTableView.rowHeight : mainIndicatorsBlock.implicitHeight
     property real bottomPaneDragStartHeight: 0
     readonly property int paneMinimumHeight: height <= 820 ? 200 : 280
     readonly property int bottomPaneMinimumHeight: !root.detailsAtSide ? (root.vm.ui.mainLayout === "today" ? root.paneMinimumHeight : Theme.bottomPaneCompactMinHeight) : root.filtersInBand ? Theme.filterBandMinHeight : mainIndicatorsBlock.implicitHeight
@@ -658,20 +662,19 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             orientation: Qt.Horizontal
-            handle: Rectangle {
+            handle: SplitBar {
                 implicitWidth: root.splitHandleWidth
                 implicitHeight: root.splitHandleWidth
-                color: SplitHandle.pressed ? Theme.accent : SplitHandle.hovered ? Theme.accentSoft : Theme.borderSoft
-                border.color: SplitHandle.pressed || SplitHandle.hovered ? Theme.accentStrong : Theme.border
-                border.width: 1
                 // Keep a user-dragged SAM width across resizes; a click without drag keeps 50/50.
-                // The width of the details column is saved as "Largura detalhes", as below.
+                // A drag of the details column is saved as "Largura detalhes", as below; a click
+                // saves nothing, also when a minimum width holds the column wider than saved.
                 SplitHandle.onPressedChanged: {
-                    if (SplitHandle.pressed)
+                    if (SplitHandle.pressed) {
                         root.samColumnDragStartWidth = samColumn.width;
-                    else if (root.samShown && Math.abs(samColumn.width - root.samColumnDragStartWidth) >= 1)
+                        root.detailsDragStartWidth = detailsSidePane.width;
+                    } else if (root.samShown && Math.abs(samColumn.width - root.samColumnDragStartWidth) >= 1)
                         root.samColumnWidth = samColumn.width;
-                    else if (detailsSidePane.visible && detailsSidePane.width !== root.vm.ui.detailsPreferredWidth)
+                    else if (detailsSidePane.visible && Math.abs(detailsSidePane.width - root.detailsDragStartWidth) >= 1)
                         root.vm.ui.detailsPanelWidth = detailsSidePane.width;
                 }
             }
@@ -683,15 +686,11 @@ ApplicationWindow {
                 // Beside the details column the filters band is never narrower than its panel.
                 SplitView.minimumWidth: root.sideShown && root.filtersInBand ? root.filterPanelMinimumWidth + Theme.gap : 420
                 orientation: Qt.Vertical
-                handle: Rectangle {
-                    implicitWidth: 7
+                handle: SplitBar {
                     implicitHeight: 9
-                    color: SplitHandle.pressed ? Theme.accent : SplitHandle.hovered ? Theme.accentSoft : Theme.borderSoft
-                    border.color: SplitHandle.pressed || SplitHandle.hovered ? Theme.accentStrong : Theme.border
-                    border.width: 1
                     // The height left by a drag is saved (bottom_pane_height); a click that moves
-                    // nothing keeps the height it had, following the window or not. The filters
-                    // band of split "b" saves nothing.
+                    // nothing keeps the height it had, following the window or not. With the
+                    // details at the right (splits "b" and "b2") the band saves nothing.
                     SplitHandle.onPressedChanged: {
                         if (SplitHandle.pressed)
                             root.bottomPaneDragStartHeight = mainBottomPane.height;
@@ -700,24 +699,32 @@ ApplicationWindow {
                     }
                 }
 
-                SsaTable {
-                    id: mainSsaTableView
-                    objectName: "mainSsaTable"
+                // Beside the details column the table keeps a theme gap from its handle, as the
+                // blocks under it do, so its border shows (owner 2026-12-04).
+                Item {
+                    objectName: "mainSsaTableArea"
                     SplitView.fillWidth: true
                     SplitView.fillHeight: true
                     SplitView.minimumHeight: root.paneMinimumHeight
-                    viewModel: root.activeBrowse
-                    columnSettings: root.tabs.activeColumns
-                    columnFlow: root.tabs.activeColumnFlow
-                    density: root.vm.ui.density
-                    internalBrowserAvailable: root.vm.actions.samPage.available
-                    onCopyDerivationSvgRequested: root.vm.copyTextToClipboard(root.activeBrowse.details.graphModel.svg)
-                    onCopyTextRequested: text => root.vm.copyTextToClipboard(text)
-                    onOpenRequested: root.openSsaInSam(root.activeBrowse.details.selectedSsaNumber)
-                    onOpenExternalRequested: root.vm.selectionFlow.openSsa(root.activeBrowse.details.selectedSsaNumber)
-                    onConfigureColumnsRequested: trigger => columnSelectorPopup.openForTrigger(trigger)
-                    onNavigateToRelationRequested: ssaNumber => root.openSsaInSam(ssaNumber)
-                    onDetailsWindowRequested: root.openDetailsWindow()
+
+                    SsaTable {
+                        id: mainSsaTableView
+                        objectName: "mainSsaTable"
+                        anchors.fill: parent
+                        anchors.rightMargin: root.sideShown ? Theme.gap : 0
+                        viewModel: root.activeBrowse
+                        columnSettings: root.tabs.activeColumns
+                        columnFlow: root.tabs.activeColumnFlow
+                        density: root.vm.ui.density
+                        internalBrowserAvailable: root.vm.actions.samPage.available
+                        onCopyDerivationSvgRequested: root.vm.copyTextToClipboard(root.activeBrowse.details.graphModel.svg)
+                        onCopyTextRequested: text => root.vm.copyTextToClipboard(text)
+                        onOpenRequested: root.openSsaInSam(root.activeBrowse.details.selectedSsaNumber)
+                        onOpenExternalRequested: root.vm.selectionFlow.openSsa(root.activeBrowse.details.selectedSsaNumber)
+                        onConfigureColumnsRequested: trigger => columnSelectorPopup.openForTrigger(trigger)
+                        onNavigateToRelationRequested: ssaNumber => root.openSsaInSam(ssaNumber)
+                        onDetailsWindowRequested: root.openDetailsWindow()
+                    }
                 }
 
                 SplitView {
@@ -730,16 +737,13 @@ ApplicationWindow {
                     // The indicators alone are not stretched: the table keeps the rest.
                     SplitView.maximumHeight: root.detailsInBand || root.filtersInBand ? Number.POSITIVE_INFINITY : root.bottomPaneHeight
                     orientation: Qt.Horizontal
-                    handle: Rectangle {
-                        implicitWidth: 7
-                        implicitHeight: 7
-                        color: SplitHandle.pressed ? Theme.accent : SplitHandle.hovered ? Theme.accentSoft : Theme.borderSoft
-                        border.color: SplitHandle.pressed || SplitHandle.hovered ? Theme.accentStrong : Theme.border
-                        border.width: 1
+                    handle: SplitBar {
                         // The width left by a drag is saved as "Largura detalhes" (details_panel_width);
                         // a click that moves nothing keeps the saved width.
                         SplitHandle.onPressedChanged: {
-                            if (!SplitHandle.pressed && root.vm.ui.detailsVisible && detailsPane.width !== root.vm.ui.detailsPreferredWidth)
+                            if (SplitHandle.pressed)
+                                root.detailsDragStartWidth = detailsPane.width;
+                            else if (root.vm.ui.detailsVisible && Math.abs(detailsPane.width - root.detailsDragStartWidth) >= 1)
                                 root.vm.ui.detailsPanelWidth = detailsPane.width;
                         }
                     }

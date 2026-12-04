@@ -1,5 +1,6 @@
 // Qt Quick Test of StageIndicatorStrip (owner 2026-12-03): one card per stage in order, "sem dado"
 // in muted text, the late line in the danger color and trend bars scaled to the number's height.
+// Owner 2026-12-04: the stripe and the late line take the state of the data.
 import QtQuick
 import QtQuick.Layouts
 import QtTest
@@ -53,6 +54,7 @@ Item {
                 "value": "1",
                 "caption": "pendente",
                 "late": "7 em desvio",
+                "lateCount": 7,
                 "trend": []
             },
             {
@@ -77,6 +79,21 @@ Item {
         width: 560
         maxColumns: 3
         indicators: strip.indicators.concat([strip.indicators[1]])
+    }
+    // A stage with none in deviation (owner 2026-12-04: green).
+    Components.StageIndicatorStrip {
+        id: okStrip
+        width: 300
+        indicators: [
+            {
+                "family": "Programacao",
+                "value": "3",
+                "caption": "pendentes",
+                "late": "0 em desvio",
+                "lateCount": 0,
+                "trend": []
+            }
+        ]
     }
 
     TestCase {
@@ -116,7 +133,10 @@ Item {
             compare(findChild(card(0), "stageIndicatorValue").text, "sem dado");
             compare(findChild(card(0), "stageIndicatorValue").color, Theme.mutedText);
             compare(findChild(card(1), "stageIndicatorValue").color, Theme.text);
-            compare(findChild(card(3), "stageIndicatorLate").color, Theme.dangerStrong);
+            // Owner 2026-12-04: the late line is red only with SSAs late or in deviation; its
+            // "sem dado" is muted as the value's (was: dangerStrong for card 3).
+            compare(findChild(card(3), "stageIndicatorLate").color, Theme.mutedText);
+            compare(findChild(card(2), "stageIndicatorLate").color, Theme.dangerStrong);
         }
 
         function test_trend_bars_scale_to_the_number_height() {
@@ -171,10 +191,18 @@ Item {
             compare(cards[1].x + cards[1].width, grid.width);
         }
 
-        function test_each_stage_has_a_stripe_of_its_own_color_and_none_is_red() {
-            const colors = namedChildren(strip, "stageIndicatorCard").map(card => String(findChild(card, "stageIndicatorStripe").color));
-            compare(new Set(colors).size, 4);
-            verify(!colors.includes(String(Qt.color(Theme.chartSeriesColors[3]))));
+        // Owner 2026-12-04: the stripe tells the state of the data (green none late, red some),
+        // blue on a card whose late line has no number; the trend bars are blue, not a state.
+        // Replaces the 2026-12-03 contract "one color per stage, none red".
+        function test_the_stripe_tells_the_state_and_the_trend_is_not_one() {
+            const stripe = (target, index) => findChild(namedChildren(target, "stageIndicatorCard")[index], "stageIndicatorStripe").color;
+            verify(Qt.colorEqual(stripe(strip, 2), Theme.stateLate));
+            verify(Qt.colorEqual(stripe(okStrip, 0), Theme.stateOk));
+            for (const index of [0, 1, 3])
+                verify(Qt.colorEqual(stripe(strip, index), Theme.stateNone), "card " + index);
+            for (const bar of bars(1))
+                verify(Qt.colorEqual(bar.color, Theme.stateNone));
+            compare(findChild(namedChildren(okStrip, "stageIndicatorCard")[0], "stageIndicatorLate").color, Theme.mutedText);
         }
 
         function test_card_content_keeps_a_margin_from_the_border() {

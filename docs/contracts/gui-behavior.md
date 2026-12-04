@@ -128,6 +128,33 @@ Added on 2026-12-03; the lines above stay as they were written and this list say
   the shortcuts did not change.
 - Font size (A25): one option moves the whole family of font sizes (`Theme.fontSize`, bound to
   `vm.ui.fontSize`); the smallest size is 11 px.
+- Owner 2026-12-04, search bar (added; the "Search bar" line above stays as written): the search
+  field and the applied filters bar have one height (`barHeight` of `SearchAndPager.qml`). The
+  search is the only filled box (accent border while typing, placeholder "Buscar"); the applied
+  filters bar has no fill and shows a frame only while something is applied. Undo, clear and
+  apply of the search, the clear-all button of the applied filters, "Importar XLSX" and
+  "Preferencias" are `IconButton`s with hints (drawings `undo`, `backspace`, `enter`, `close`,
+  `download`, `settings`); "+ Aba" stays a text button as tall as them. A tag of the applied
+  filters is as wide as its text, with the small close drawing right after the text (the tags no
+  longer stretch to fill the bar). The current week uses the font of the SSA count and has the
+  hint "Semana atual"; the search, the week, the count and the import button stand
+  `Theme.spacingLg` (16 px) apart.
+- Owner 2026-12-04, main window: every split view handle is `SplitBar.qml`, a bar a shade darker
+  than the window with a lighter middle line (`Theme.splitHandle`, `Theme.splitHandleSheen`),
+  accent colors while hovered or dragged. Beside the details column (splits "b" and "b2") the
+  table keeps `Theme.gap` from the handle, as the blocks under it. In split "b" the filters band
+  is `Theme.filterBandHeight` plus one table row. "Campos..." of the advanced filters has the
+  height and the font of the state buttons, centered on the tabs line. A click on a handle beside
+  the details, with no drag, saves no width; "Ocultar Filtros" also hides the filters of the right
+  column in split "b2".
+- Owner 2026-12-04, advanced filter cards (added; the one-line card lines above stay as written):
+  no label column. The first box of a card (`FilterNameBox.qml`) shows the field name in the muted
+  placeholder color: whole when it fits unelided, else its short form (`labelShort` of the column
+  catalog, "Reprog." for "Reprogramacoes"). The box no longer shows "Valor" nor the applied value;
+  an applied filter gives it the accent fill and the strong accent border of an included state
+  button, and its tooltip shows the whole name and, under it, the applied value. The grid keeps in
+  every card the room of the widest short name. The week cards keep the short name ("Emissao",
+  "Execucao") before their "De"/"Ate" fields, which take the same applied look one by one.
 
 ### Preferences window in seven tabs (owner 2026-12-03, A22-A34)
 
@@ -187,6 +214,14 @@ Added on 2026-12-03; the Preferences lines above stay as they were written.
   count with the filters (`vm.stageIndicators.shown` is bound to `indicatorsShown`); without a
   database their message takes their place. Blocks beside the right column keep `Theme.gap` from
   its handle. Each card has a stripe of its stage's color (the chart palette without its red).
+  Owner 2026-12-04 (replaces the sentence above, kept for history): the stripe tells the state of
+  the data, from the number of the late line (`lateCount` of `StageIndicatorsViewModel`): green
+  (`Theme.stateOk`) with none late or in deviation, red (`Theme.stateLate`) with some, blue
+  (`Theme.stateNone`) on a card whose late line has no number (no late rule for the stage, "sem
+  dado", or a search without rows). The trend bars are blue: a trend is not a state. The late line
+  is red only with SSAs late or in deviation; "0 em desvio" and "sem dado" are muted. Light yellow
+  and light orange between green and red wait for the owner's thresholds; most indicators follow
+  the data, a few may keep a fixed color.
 
 ### Details tabs, column filters, quick reports by period and SAM reports (owner 2026-12-03)
 
@@ -242,6 +277,11 @@ Added on 2026-12-03; the Preferences lines above stay as they were written.
 - Closed statuses `SCA`, `SES`, and `STE` can be excluded.
 - Resetting filters restores the default, which shows `SCA`, `SES`, and `STE` (the
   `SCA/SES/STE` exclusion checkbox starts unchecked).
+- Owner 2026-12-04 (added; the two lines above stay as written): the filter panel no longer has
+  the `SCA/SES/STE` exclusion checkbox beside "Campos...". The exclusion stays in the engine, in
+  the preferences (`exclude_sca_ses_ste`), in saved filters and in the CLI; when a saved filter
+  or a preference turns it on, the applied filters show the removable "Exc: SCA, SES, STE" tag.
+  The state buttons (AAD ...) are unchanged.
 - Advanced filters are query parameters, not QML logic:
   the emission card is a `YYYYWW` range on `semana_cadastro` and the execution card a
   `YYYYWW` range on `semana_executada`, as the two week ranges of the Python GUI; the

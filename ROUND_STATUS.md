@@ -1,5 +1,40 @@
 # Status Da Rodada
 
+## Onda 3, lote 1 da interface - 2026-12-04 16h10 (branch `interface-relatorios`)
+
+- Pedido do dono (2026-12-04): barra do topo (alturas iguais, campo editavel x so exibicao, icones
+  SVG com dica, Preferencias e Importar em icone, desfazer e "x" do mesmo tamanho, semana na
+  fonte da contagem, espacos do tema), etiquetas dos filtros aplicados de volta na largura do
+  texto (regressao do `b70aa89`), divisores mais escuros com brilho, borda da tabela junto aos
+  detalhes, faixa de filtros com uma linha da tabela a mais, "Campos..." do tamanho dos botoes de
+  estado, nome do campo dentro da caixa nos filtros avancados (formas curtas e dica), faixa dos
+  indicadores pela cor do dado (verde sem atraso, vermelho com atraso, azul sem numero), caixa
+  "Excluir SCA/SES/STE" retirada do painel. Contratos em `docs/contracts/gui-behavior.md`.
+- Local (Windows, Debug): build 15:53-15:56 sem erro; suite completa 543 de 545 (550 s). As 2
+  falhas eram testes desta rodada: `AdvancedPopupQmlTest` `summary_tags_keep_...` lia as
+  posicoes antes do polish (as etiquetas novas nascem em x 0) e `HelpAboutQmlTest`
+  `main_split_b_...` esperava a linha da tabela de 30 px, mas a densidade padrao e a compacta
+  (25 px); `main_split_b2_hides_...` comparava antes do polish. Corrigidas nos testes (espera com
+  QTRY e 188 + 25); a rodada seguinte reexecuta. Capturas offscreen de "a", "b" e "b2" com
+  detalhes em `Downloads\Temp\interface_relatorios_2026-12-03\capturas` (16:07).
+- Testes existentes alterados (contrato mudado pelo pedido do dono):
+  - `tst_SearchBar.qml`: Preferencias e Importar sao icones com dica (antes `secondary`, botao de
+    texto); altura da barra 132/148/164 (antes 126/142/158) e grupo da busca 30/34/38.
+  - `tst_StageIndicatorStrip.qml`: a faixa diz o estado do dado
+    (`test_the_stripe_tells_the_state_and_the_trend_is_not_one` no lugar de
+    `test_each_stage_has_a_stripe_of_its_own_color_and_none_is_red`); a linha de atraso sem numero
+    fica apagada.
+  - `tst_AdvancedFilterLines.qml`: sem coluna de rotulo; o nome do campo fica na caixa
+    ("Situacao" em vez de "Valor"/"=APV", dica "Situacao\n=APV").
+  - `AdvancedPopupQmlTest` `macro_combo_shows_...`: o texto da caixa e "Macro" e o valor aplicado
+    vai em `appliedText` ("Baixar").
+  - `HelpAboutQmlTest`: seletor de cartoes com 24 px centralizado; `iconOnly` falso em 1180x760;
+    faixa da divisao "b" 188 + 25.
+- Testes novos: `summary_tags_keep_the_width_of_their_text_in_a_wide_bar`,
+  `main_split_b2_hides_its_side_filters_and_a_click_saves_no_width`,
+  `display_rows_give_the_late_number_only_where_the_late_line_has_one` e cinco em
+  `tst_AdvancedFilterLines.qml`.
+
 ## Divisoes "b" e "b2" + causa do CI do Linux - 2026-12-04 14h10 (branch `interface-relatorios`)
 
 - Pedido do dono (2026-12-04): indicadores sob os detalhes na divisao "b" (grade de ate 3 por

@@ -63,12 +63,9 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             orientation: Qt.Vertical
-            handle: Rectangle {
+            handle: SplitBar {
                 implicitWidth: root.splitHandleSize
                 implicitHeight: root.splitHandleSize
-                color: SplitHandle.pressed ? Theme.accent : SplitHandle.hovered ? Theme.accentSoft : Theme.borderSoft
-                border.color: SplitHandle.pressed || SplitHandle.hovered ? Theme.accentStrong : Theme.border
-                border.width: 1
             }
 
             Rectangle {

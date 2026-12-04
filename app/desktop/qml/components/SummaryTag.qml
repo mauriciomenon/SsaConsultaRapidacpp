@@ -15,7 +15,8 @@ Control {
     property int tagTextSize: Theme.chipFontSize
     property real preferredTagWidth: naturalWidth
     property color tagAccent: Theme.accent
-    readonly property int naturalWidth: tagLabel.implicitWidth + removeButton.implicitWidth + Theme.chipChromePadding
+    // The margin before the text, the text, the gap, the remove mark and its margin.
+    readonly property int naturalWidth: Math.ceil(Theme.chipLabelMargin + tagLabel.implicitWidth + Theme.spacingSm + removeButton.implicitWidth + Theme.spacingSm)
     signal removeRequested
 
     Layout.minimumWidth: naturalWidth
@@ -54,28 +55,17 @@ Control {
             verticalAlignment: Text.AlignVCenter
         }
 
-        ToolButton {
+        // Owner 2026-12-04: the close drawing of the icon buttons, right after the text.
+        IconButton {
             id: removeButton
             objectName: "summaryTagRemoveButton"
-            readonly property color effectiveBackground: removeButton.hovered ? Theme.accentSoft : Theme.surface
-            readonly property color effectiveForeground: Theme.readableText(effectiveBackground, Theme.accentStrong)
             Layout.alignment: Qt.AlignVCenter
-            Layout.preferredWidth: root.compact ? Theme.chipRemoveButtonSizeCompact : Theme.chipRemoveButtonSize
-            Layout.preferredHeight: root.compact ? Theme.chipRemoveButtonSizeCompact : Theme.chipRemoveButtonSize
-            text: "x"
-            padding: 0
-            font.pixelSize: root.tagTextSize
-            font.bold: false
-            palette.buttonText: effectiveForeground
-            ToolTip.visible: hovered
-            ToolTip.text: "Remover filtro"
+            Layout.rightMargin: Theme.spacingSm
+            symbol: "close"
+            hint: "Remover filtro"
+            small: true
             Accessible.name: "Remover filtro " + root.text
             onClicked: root.removeRequested()
-
-            background: Rectangle {
-                color: removeButton.hovered ? Theme.accentSoft : "transparent"
-                radius: Theme.radius
-            }
         }
     }
 }

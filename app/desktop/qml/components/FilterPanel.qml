@@ -74,33 +74,30 @@ Rectangle {
                 }
             }
 
+            // Owner 2026-12-04: no "Excluir SCA, SES, STE" box here any more; the exclusion stays
+            // in the filters (a saved filter or preference with it shows the "Exc:" tag).
             Item {
                 Layout.fillWidth: true
             }
 
-            AppCheckBox {
-                id: excludeCheck
-                text: "Excluir " + root.filterViewModel.excludedStatusCodesText
-                checked: root.filterViewModel.excludeScaSesSte
-                onToggled: {
-                    root.filterViewModel.excludeScaSesSte = checked;
-                }
-            }
-
-            // An option, not a tab: right corner, as tall as the tabs. Falls back to an icon
-            // when the text would leave less than Theme.controlHeight of free header space.
+            // An option, not a tab: right corner, centered on the tabs line, with the size and the
+            // font of the state buttons (owner 2026-12-04). Falls back to an icon when the text
+            // would leave less than Theme.controlHeight of free header space.
             ActionButton {
                 id: cardSelectorButton
                 objectName: "advancedCardSelectorButton"
-                readonly property real textWidth: Math.max(100, Math.ceil(cardSelectorText.advanceWidth + leftPadding + rightPadding))
+                readonly property real textWidth: Math.ceil(cardSelectorText.advanceWidth + 2 * Theme.gap)
                 // Room of the panel (not of the header, which a layout can push past it).
-                readonly property real freeWithText: root.width - 16 - filterTabs.Layout.preferredWidth - excludeCheck.implicitWidth - textWidth - 3 * filterHeader.spacing
+                readonly property real freeWithText: root.width - 16 - filterTabs.Layout.preferredWidth - textWidth - 2 * filterHeader.spacing
                 readonly property bool iconOnly: freeWithText < Theme.controlHeight
                 visible: root.selectedTabIndex === 1
                 secondary: true
                 text: iconOnly ? String.fromCharCode(0x2630) : "Campos..." // trigram for heaven (menu)
-                implicitWidth: iconOnly ? filterTabs.height : textWidth
-                Layout.preferredHeight: filterTabs.height
+                padding: iconOnly ? 0 : Theme.gap
+                font.pixelSize: Theme.fontSizeMicro
+                implicitWidth: iconOnly ? Theme.statusShortcutHeight : textWidth
+                Layout.preferredHeight: Theme.statusShortcutHeight
+                Layout.alignment: Qt.AlignVCenter
                 ToolTip.visible: hovered
                 ToolTip.text: "Campos: escolher os filtros avancados exibidos"
                 ToolTip.delay: 0

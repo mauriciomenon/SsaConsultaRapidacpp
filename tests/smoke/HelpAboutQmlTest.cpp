@@ -1209,12 +1209,16 @@ namespace {
 
             // Owner 2026-11-12 (item 7): an option, not a tab: right corner, as tall as the tabs
             // and on their line; an icon when the text would leave the header tight.
+            // Owner 2026-12-04: the size and the font of the state buttons (24 px high),
+            // centered on the line of the tabs.
+            constexpr qreal stateButtonHeight = 24;
             for (const QSize size : {QSize{1580, 940}, QSize{1180, 760}}) {
                 window->resize(size);
                 QTRY_COMPARE_WITH_TIMEOUT(window->contentItem()->size(), QSizeF{size}, 1000);
                 QTRY_VERIFY_WITH_TIMEOUT(button->isVisible() && button->width() > 0, 1000);
-                QCOMPARE(button->height(), tabs->height());
-                QCOMPARE(button->y(), tabs->y());
+                QCOMPARE(button->height(), stateButtonHeight);
+                QVERIFY(qAbs(button->y() + button->height() / 2 -
+                             (tabs->y() + tabs->height() / 2)) <= 1);
                 QCOMPARE(button->x() + button->width(), header->width());
                 // The header stays inside the filter panel (which clips): the button is
                 // reachable, not drawn past the panel edge.
@@ -1235,7 +1239,9 @@ namespace {
                     }
                 }
             }
-            QCOMPARE(button->property("iconOnly").toBool(), true);
+            // Owner 2026-12-04: without the "Excluir SCA, SES, STE" box beside it the text fits
+            // also in the smallest window (was: an icon at 1180x760).
+            QCOMPARE(button->property("iconOnly").toBool(), false);
             window->resize(1580, 940);
             QTRY_COMPARE_WITH_TIMEOUT(button->property("iconOnly").toBool(), false, 1000);
         }
@@ -3030,8 +3036,9 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(detailsPane->isVisible(), 1000);
             QVERIFY(!sidePane->isVisible());
 
-            // Theme.filterBandHeight(940): 20% of the window height, 188 px.
-            constexpr qreal filterBandHeight = 188;
+            // Theme.filterBandHeight(940): 20% of the window height, 188 px. Owner 2026-12-04:
+            // plus one row of the table (25 px at the compact density, the default), 213 px.
+            constexpr qreal filterBandHeight = 188 + 25;
             constexpr qreal handleWidth = 7;
             viewModel.ui()->setMainLayout(QStringLiteral("b"));
             QTRY_VERIFY_WITH_TIMEOUT(sidePane->isVisible() && sidePane->width() > 0, 1000);
@@ -3181,6 +3188,66 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(qAbs(bottomPane->height() - compactHeight) <= 1, 1000);
             QVERIFY(rectOf(filterPanel).top() >= rectOf(table).bottom());
             QVERIFY(rectOf(indicatorsError).top() >= rectOf(filterPanel).bottom());
+        }
+
+        // Review of f3bbe5c (2026-12-04): in split "b2" hiding the filters in the Exibir menu
+        // hides the filters of the right column too, and a click on the handle of the column
+        // (no drag) saves no width, also while the filters hold the column wider than the saved
+        // width (RECOVERY_BACKLOG.md P148 (o3)). Owner 2026-12-04: beside the column the table
+        // keeps a theme gap from the handle, so its border shows.
+        void main_split_b2_hides_its_side_filters_and_a_click_saves_no_width() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* window = harness.show({1580, 940});
+            QVERIFY(window != nullptr);
+            QTRY_COMPARE_WITH_TIMEOUT(window->contentItem()->size(), QSizeF(1580, 940), 1000);
+            auto* table = window->findChild<QQuickItem*>(QStringLiteral("mainSsaTable"));
+            auto* sideColumn = window->findChild<QQuickItem*>(QStringLiteral("mainSideColumn"));
+            auto* sidePane = window->findChild<QQuickItem*>(QStringLiteral("mainDetailsSidePane"));
+            auto* filterPanel = window->findChild<QQuickItem*>(QStringLiteral("mainFilterPanel"));
+            QVERIFY(table != nullptr && sideColumn != nullptr && sidePane != nullptr &&
+                    filterPanel != nullptr);
+            const auto rectOf = [](const QQuickItem* item) {
+                return item->mapRectToScene(item->boundingRect());
+            };
+
+            // A saved width under the 528 px the filters need in the column.
+            constexpr int savedWidth = 420;
+            viewModel.ui()->setDetailsPanelWidth(savedWidth);
+            QCOMPARE(viewModel.ui()->detailsPreferredWidth(), savedWidth);
+            viewModel.ui()->setMainLayout(QStringLiteral("b2"));
+            QTRY_VERIFY_WITH_TIMEOUT(sidePane->isVisible() && filterPanel->isVisible(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(sideColumn->width() >= 528, 1000);
+
+            // The table border: the gap (8) and the handle (7) before the column.
+            QTRY_COMPARE_WITH_TIMEOUT(qRound(rectOf(sideColumn).left() - rectOf(table).right()),
+                                      8 + 7, 1000);
+
+            // A click on the handle, with no drag, keeps the saved width.
+            constexpr qreal handleWidth = 7;
+            const auto handle =
+                sideColumn->mapToScene(QPointF{-handleWidth / 2, sideColumn->height() / 2})
+                    .toPoint();
+            QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, handle);
+            QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, handle);
+            QTest::qWait(50);
+            QCOMPARE(viewModel.ui()->detailsPanelWidth(), savedWidth);
+
+            // The filters entry of the Exibir menu hides them in the column too; the column stays
+            // with the details.
+            viewModel.ui()->setFiltersVisible(false);
+            QTRY_VERIFY_WITH_TIMEOUT(!filterPanel->isVisible(), 1000);
+            QVERIFY(sideColumn->isVisible() && sidePane->isVisible());
+            QTRY_COMPARE_WITH_TIMEOUT(sidePane->height(), sideColumn->height(), 1000);
+            viewModel.ui()->setFiltersVisible(true);
+            QTRY_VERIFY_WITH_TIMEOUT(filterPanel->isVisible(), 1000);
+            // The column lays the details and the filters out again in a later polish.
+            QTRY_VERIFY_WITH_TIMEOUT(rectOf(filterPanel).top() >= rectOf(sidePane).bottom(), 1000);
         }
 
         // "Divisao da tela" in Exibir, right after the filters entry, holds the four splits in

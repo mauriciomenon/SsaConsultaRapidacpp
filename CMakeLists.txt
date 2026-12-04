@@ -528,6 +528,7 @@ qt_add_qml_module(
   app/desktop/qml/components/ColumnSelectorPopup.qml
   app/desktop/qml/components/DataSetupWizard.qml
   app/desktop/qml/components/FilterCard.qml
+  app/desktop/qml/components/FilterNameBox.qml
   app/desktop/qml/components/FilterFieldLabel.qml
   app/desktop/qml/components/FileWorkflowDialogs.qml
   app/desktop/qml/components/FilterTabButton.qml
@@ -557,6 +558,7 @@ qt_add_qml_module(
   app/desktop/qml/components/TabFace.qml
   app/desktop/qml/components/SummaryTag.qml
   app/desktop/qml/components/StageIndicatorStrip.qml
+  app/desktop/qml/components/SplitBar.qml
   app/desktop/qml/components/SmokeCaptureBridge.qml
   app/desktop/qml/components/SsaTable.qml
   app/desktop/qml/components/StatusPill.qml
@@ -583,6 +585,7 @@ qt_add_qml_module(
   app/desktop/qml/icons/more.svg
   app/desktop/qml/icons/plus.svg
   app/desktop/qml/icons/reload.svg
+  app/desktop/qml/icons/settings.svg
   app/desktop/qml/icons/undo.svg
   SOURCES
   app/desktop/ChartImageExport.cpp)
