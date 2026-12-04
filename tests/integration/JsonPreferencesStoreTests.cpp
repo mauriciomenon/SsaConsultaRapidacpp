@@ -947,6 +947,64 @@ TEST_CASE("json preferences store keeps the details width share optional and bou
     }
 }
 
+// Owner 2026-12-03: the dragged height of the bottom pane and "Mostrar filtros" of the Exibir menu.
+TEST_CASE("json preferences keep the bottom pane height and the filters switch optional") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+
+    // A file written before the keys existed: the pane follows the window, the filters show.
+    writeObject(path, QJsonObject{{"schema_version", 14}, {"theme", "gruvbox"}});
+    const auto older = store.load();
+    REQUIRE(older.bottomPaneHeight == 0);
+    REQUIRE(older.filtersVisible);
+    REQUIRE(older.theme == "gruvbox");
+    REQUIRE(older.ignoredKeys.empty());
+
+    // Zero or less follows the window; a height stays between the two limits.
+    for (const auto& [stored, expected] :
+         {std::pair{-40, 0}, std::pair{0, 0}, std::pair{50, 200}, std::pair{200, 200},
+          std::pair{431, 431}, std::pair{2000, 2000}, std::pair{9000, 2000}}) {
+        writeObject(path, QJsonObject{{"schema_version", 14},
+                                      {"bottom_pane_height", stored},
+                                      {"filters_visible", false}});
+        const auto loaded = store.load();
+        REQUIRE(loaded.bottomPaneHeight == expected);
+        REQUIRE_FALSE(loaded.filtersVisible);
+
+        ssa::ports::UserPreferencesSnapshot snapshot;
+        snapshot.bottomPaneHeight = stored;
+        snapshot.filtersVisible = false;
+        store.save(snapshot);
+        const auto saved = QJsonDocument::fromJson(readBytes(path)).object();
+        REQUIRE(saved.value("bottom_pane_height").toInt() == expected);
+        REQUIRE_FALSE(saved.value("filters_visible").toBool(true));
+        REQUIRE(saved.value("schema_version").toInt() == 14);
+    }
+
+    // A save only rewrites the keys that changed since the last load, so the loop above proves
+    // the bounded cases. A first save, with no file read before, writes both keys.
+    const auto freshPath = std::filesystem::path{directory.path().toStdString()} / "fresh.json";
+    ssa::ports::UserPreferencesSnapshot dragged;
+    dragged.bottomPaneHeight = 431;
+    dragged.filtersVisible = false;
+    ssa::infra::preferences::JsonUserPreferencesStore(freshPath).save(dragged);
+    const auto fresh = QJsonDocument::fromJson(readBytes(freshPath)).object();
+    REQUIRE(fresh.value("bottom_pane_height").toInt() == 431);
+    REQUIRE(fresh.value("filters_visible").isBool());
+    REQUIRE_FALSE(fresh.value("filters_visible").toBool(true));
+
+    // A value of another type keeps the default and is named.
+    writeObject(path, QJsonObject{{"schema_version", 14},
+                                  {"bottom_pane_height", "alto"},
+                                  {"filters_visible", 1}});
+    const auto wrong = store.load();
+    REQUIRE(wrong.bottomPaneHeight == 0);
+    REQUIRE(wrong.filtersVisible);
+    REQUIRE(wrong.ignoredKeys == std::vector<std::string>{"bottom_pane_height", "filters_visible"});
+}
+
 TEST_CASE("json preferences without hidden advanced filter cards show every card") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());

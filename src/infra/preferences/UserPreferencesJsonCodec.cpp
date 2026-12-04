@@ -551,6 +551,9 @@ namespace ssa::infra::preferences {
                         ports::clampDetailsPanelWidth(snapshot.detailsPanelWidth));
             root.insert("details_panel_width_percent",
                         ports::clampDetailsPanelWidthPercent(snapshot.detailsPanelWidthPercent));
+            root.insert("bottom_pane_height",
+                        ports::clampBottomPaneHeight(snapshot.bottomPaneHeight));
+            root.insert("filters_visible", snapshot.filtersVisible);
             root.insert(
                 "advanced_filter_hidden_cards",
                 visibleColumnsToJson(domain::ColumnCatalog::normalizedHiddenAdvancedFilterCards(
@@ -621,6 +624,9 @@ namespace ssa::infra::preferences {
             root.value("details_panel_width").toInt(snapshot.detailsPanelWidth));
         snapshot.detailsPanelWidthPercent = ports::clampDetailsPanelWidthPercent(
             root.value("details_panel_width_percent").toInt(snapshot.detailsPanelWidthPercent));
+        snapshot.bottomPaneHeight = ports::clampBottomPaneHeight(
+            root.value("bottom_pane_height").toInt(snapshot.bottomPaneHeight));
+        snapshot.filtersVisible = root.value("filters_visible").toBool(snapshot.filtersVisible);
         populateSortPreferences(root, snapshot);
         snapshot.filters = FilterPreferencesJsonCodec{}.filtersFromObject(root, snapshot.filters);
         snapshot.visibleColumns = readVisibleColumns(

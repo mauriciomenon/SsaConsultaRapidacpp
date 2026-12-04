@@ -34,6 +34,16 @@ Current fields:
 - `details_compact_fields`: optional boolean, default false (same lot, no schema version
   change). Lays the detail fields out in columns by the panel width. A value that is not a
   boolean keeps the default in the three keys.
+- `bottom_pane_height`: optional integer (added 2026-12-03, no schema version change). Height of
+  the bottom pane of the main window (details and filters) left by dragging the handle under the
+  table. 0, a negative value or a missing key keeps the pane following the window. A positive
+  value is read between 200 and 2000 (`ports::clampBottomPaneHeight`). The layout bounds it so
+  the table keeps its minimum height, without changing the saved value.
+- `filters_visible`: optional boolean, default true (added 2026-12-03, no schema version
+  change). "Mostrar filtros" in the Exibir menu: whether the filter panel of the main window is
+  shown. "Abrir filtros avancados" and "Filtrar coluna" set it back to true. In this key and in
+  `bottom_pane_height`, a value of another type keeps the default and the key is named in the
+  warning (P114 rule below).
 - `details_field_order`: optional ordered list of column keys (added 2026-11-11, no schema
   version change). Order of the SSA fields in the details panel and in the details window; one
   list for both views, because both show the same field set. A field outside the list is shown
