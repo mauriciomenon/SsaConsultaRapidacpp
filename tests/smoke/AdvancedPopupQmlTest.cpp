@@ -374,6 +374,9 @@ namespace {
                                     "SsaConsultaRapida", 1, 0, "AppSpinBox") >= 0);
             QVERIFY(qmlRegisterType(QUrl::fromLocalFile(components.filePath("FilterCard.qml")),
                                     "SsaConsultaRapida", 1, 0, "FilterCard") >= 0);
+            // The cards, the transitions diagram and the macro card draw their commands with it.
+            QVERIFY(qmlRegisterType(QUrl::fromLocalFile(components.filePath("IconButton.qml")),
+                                    "SsaConsultaRapida", 1, 0, "IconButton") >= 0);
             QVERIFY(
                 qmlRegisterType(QUrl::fromLocalFile(components.filePath("ValueOptionsStatus.qml")),
                                 "SsaConsultaRapida", 1, 0, "ValueOptionsStatus") >= 0);
@@ -424,6 +427,9 @@ namespace {
                         "SsaConsultaRapida", 1, 0, "DetailsRelationNavigator") >= 0);
             QVERIFY(qmlRegisterType(QUrl::fromLocalFile(components.filePath("DetailsPanel.qml")),
                                     "SsaConsultaRapida", 1, 0, "DetailsPanel") >= 0);
+            // The details tabs draw their face with it.
+            QVERIFY(qmlRegisterType(QUrl::fromLocalFile(components.filePath("TabFace.qml")),
+                                    "SsaConsultaRapida", 1, 0, "TabFace") >= 0);
             QVERIFY(
                 qmlRegisterType(QUrl::fromLocalFile(components.filePath("SavedFilterControls.qml")),
                                 "SsaConsultaRapida", 1, 0, "SavedFilterControls") >= 0);
@@ -527,7 +533,9 @@ namespace {
             window.show();
 
             QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
-            auto* openButton = findQuickItemByProperty(harnessItem, "text", QStringLiteral("..."));
+            // 2026-12-03 (owner A16): "..." is now an icon button, found by its hint.
+            auto* openButton =
+                findQuickItemByProperty(harnessItem, "hint", QStringLiteral("Selecionar valores"));
             QVERIFY(openButton != nullptr);
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
                               clickPointInWindow(*openButton));
@@ -577,14 +585,20 @@ namespace {
             }
             QCOMPARE(keys, catalogKeys);
             QCOMPARE(jsProperty(*grid, "cardChoices").toList().size(), keys.size());
-            const auto compact = grid->property("textCellHeight").toReal() - 4;
             const auto tall = grid->property("macroCellHeight").toReal();
-            QVERIFY(tall > compact);
             QTRY_VERIFY_WITH_TIMEOUT(cards.at(1)->x() > 0, 1000);
+            // 2026-12-03 (owner, one line per card): a card is its filter row inside its padding
+            // (the grid no longer has textCellHeight), and the rows and the columns have their
+            // own spacing.
+            const auto compact = cards.front()->height();
+            QCOMPARE(compact, cards.front()->property("contentHeight").toReal() +
+                                  2 * cards.front()->property("padding").toReal());
+            QVERIFY(tall > compact);
             const auto columns = static_cast<qsizetype>(std::ranges::count_if(
                 cards, [](const QQuickItem* card) { return qFuzzyIsNull(card->y()); }));
             const auto cardWidth = cards.front()->width();
             const auto spacing = cards.at(1)->x() - cardWidth;
+            const auto rowSpacing = cards.at(static_cast<std::size_t>(columns))->y() - compact;
             const auto macroIndex = keys.indexOf(QStringLiteral("macro"));
             QVERIFY(columns > 1 && macroIndex >= columns);
 
@@ -604,10 +618,10 @@ namespace {
                 const auto macroRow = macroCell < 0 ? -1 : macroCell / columns;
                 const auto rows = (shown.size() + columns - 1) / columns;
                 const auto rowTop = [&](const qsizetype row) {
-                    return static_cast<qreal>(row) * (compact + spacing) +
+                    return static_cast<qreal>(row) * (compact + rowSpacing) +
                            (macroRow >= 0 && row > macroRow ? tall - compact : 0);
                 };
-                QTRY_COMPARE_WITH_TIMEOUT(grid->height(), rowTop(rows) - spacing, 1000);
+                QTRY_COMPARE_WITH_TIMEOUT(grid->height(), rowTop(rows) - rowSpacing, 1000);
                 for (qsizetype index = 0; index < keys.size(); ++index) {
                     const auto* card = cards.at(static_cast<std::size_t>(index));
                     const auto cell = shown.indexOf(keys.at(index));

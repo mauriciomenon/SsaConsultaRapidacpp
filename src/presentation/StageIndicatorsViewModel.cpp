@@ -1,0 +1,204 @@
+// Implementation of StageIndicatorsViewModel: texts of the stage cards and the count off the GUI
+// thread.
+#include "presentation/StageIndicatorsViewModel.h"
+
+#include <QDate>
+#include <QDebug>
+#include <QVariantMap>
+#include <QtConcurrent/QtConcurrentRun>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <exception>
+#include <utility>
+
+namespace ssa::presentation {
+
+    namespace {
+
+        struct StageTexts final {
+            const char* family;
+            const char* caption;
+            const char* captionOne;
+        };
+
+        // In domain::SsaStage order. Captions of the approved drawing (owner 2026-12-03).
+        constexpr std::array<StageTexts, 4> kStageTexts{{
+            {"Emissao", "pendentes de aprovacao", "pendente de aprovacao"},
+            {"Planejamento", "pendentes", "pendente"},
+            {"Programacao", "pendentes", "pendente"},
+            {"Execucao", "pendentes", "pendente"},
+        }};
+
+        QString lateText(const domain::StageIndicator& indicator,
+                         const domain::StageLateRule rule) {
+            if (!indicator.value || rule == domain::StageLateRule::None) {
+                return {};
+            }
+            const bool overdue = rule == domain::StageLateRule::Overdue;
+            if (!indicator.late) {
+                return overdue ? QStringLiteral("atrasadas: sem dado")
+                               : QStringLiteral("em desvio: sem dado");
+            }
+            if (!overdue) {
+                return QStringLiteral("%1 em desvio").arg(*indicator.late);
+            }
+            return *indicator.late == 1 ? QStringLiteral("1 atrasada")
+                                        : QStringLiteral("%1 atrasadas").arg(*indicator.late);
+        }
+
+        domain::SsaPageRequest filtersOf(domain::SsaPageRequest request) {
+            request.pageIndex = 0;
+            request.pageSize = domain::kDefaultRequestPageSize;
+            request.sort = {};
+            request.visibleColumns.clear();
+            return request;
+        }
+
+    } // namespace
+
+    StageIndicatorsViewModel::StageIndicatorsViewModel(
+        std::shared_ptr<const ports::IStageIndicatorPort> port, RequestSource requestSource,
+        QObject* parent)
+        : QObject(parent), port_(std::move(port)), requestSource_(std::move(requestSource)) {
+        connect(&watcher_, &QFutureWatcher<Loaded>::finished, this, [this] {
+            emit runningChanged();
+            // A canceled count is no longer loading and publishes nothing.
+            if (!loading_) {
+                return;
+            }
+            auto loaded = watcher_.result();
+            loading_ = false;
+            error_ = std::move(loaded.error);
+            indicators_ = std::move(loaded.indicators);
+            emit changed();
+        });
+    }
+
+    StageIndicatorsViewModel::~StageIndicatorsViewModel() {
+        stopSource_.request_stop();
+        watcher_.waitForFinished();
+    }
+
+    QVariantList StageIndicatorsViewModel::indicators() const {
+        return indicators_;
+    }
+
+    bool StageIndicatorsViewModel::loading() const {
+        return loading_;
+    }
+
+    QString StageIndicatorsViewModel::error() const {
+        return error_;
+    }
+
+    bool StageIndicatorsViewModel::shown() const {
+        return shown_;
+    }
+
+    void StageIndicatorsViewModel::setShown(const bool shown) {
+        if (shown_ == shown) {
+            return;
+        }
+        shown_ = shown;
+        emit shownChanged();
+        if (shown_) {
+            refreshIfFiltersChanged();
+        } else {
+            cancel();
+        }
+    }
+
+    void StageIndicatorsViewModel::refresh() {
+        stopSource_.request_stop();
+        stopSource_ = {};
+        if (!shown_) {
+            // Counted when the cards are shown again.
+            countedFilters_.reset();
+            return;
+        }
+        auto request = requestSource_();
+        countedFilters_ = filtersOf(request);
+        if (!port_) {
+            indicators_.clear();
+            error_ = QStringLiteral("Indicadores indisponiveis");
+            loading_ = false;
+            emit changed();
+            return;
+        }
+        // The cards keep the last numbers until the new ones arrive; `loading` tells them apart.
+        error_.clear();
+        loading_ = true;
+        emit changed();
+        // setFuture detaches the previous count: only this one publishes (latest wins).
+        watcher_.setFuture(QtConcurrent::run(
+            [port = port_, request = std::move(request),
+             observedDate = QDate::currentDate().toString(Qt::ISODate).toStdString(),
+             token = stopSource_.get_token()]() -> Loaded {
+                try {
+                    return {displayRows(port->stageIndicators(request, observedDate, token)), {}};
+                } catch (const std::exception& error) {
+                    // A stopped count was replaced or canceled: nothing reads its result.
+                    if (!token.stop_requested()) {
+                        qWarning() << "StageIndicatorsViewModel::refresh" << error.what();
+                    }
+                    return {{}, QStringLiteral("Falha ao carregar os indicadores")};
+                }
+            }));
+    }
+
+    void StageIndicatorsViewModel::refreshIfFiltersChanged() {
+        if (countedFilters_ == filtersOf(requestSource_())) {
+            return;
+        }
+        refresh();
+    }
+
+    void StageIndicatorsViewModel::cancel() {
+        stopSource_.request_stop();
+        // The next change of the search counts again.
+        countedFilters_.reset();
+        if (!loading_) {
+            return;
+        }
+        loading_ = false;
+        // The cards held the numbers of an earlier search.
+        indicators_.clear();
+        error_ = QStringLiteral("Indicadores cancelados");
+        emit changed();
+    }
+
+    bool StageIndicatorsViewModel::running() const {
+        return watcher_.isRunning();
+    }
+
+    QVariantList
+    StageIndicatorsViewModel::displayRows(const std::vector<domain::StageIndicator>& indicators) {
+        QVariantList rows;
+        for (const auto& indicator : indicators) {
+            const auto& texts = kStageTexts.at(static_cast<std::size_t>(indicator.stage));
+            const auto definition = std::ranges::find(domain::kStageDefinitions, indicator.stage,
+                                                      &domain::StageDefinition::stage);
+            const auto rule = definition == domain::kStageDefinitions.end()
+                                  ? domain::StageLateRule::None
+                                  : definition->lateRule;
+            QVariantList trend;
+            for (const auto week : indicator.trend) {
+                trend.push_back(static_cast<qlonglong>(week));
+            }
+            const auto caption = !indicator.value        ? QString{}
+                                 : *indicator.value == 1 ? QString::fromLatin1(texts.captionOne)
+                                                         : QString::fromLatin1(texts.caption);
+            rows.push_back(QVariantMap{
+                {QStringLiteral("family"), QString::fromLatin1(texts.family)},
+                {QStringLiteral("value"),
+                 indicator.value ? QString::number(*indicator.value) : QStringLiteral("sem dado")},
+                {QStringLiteral("caption"), caption},
+                {QStringLiteral("late"), lateText(indicator, rule)},
+                {QStringLiteral("trend"), trend}});
+        }
+        return rows;
+    }
+
+} // namespace ssa::presentation

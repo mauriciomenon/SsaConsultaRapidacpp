@@ -3,6 +3,7 @@
 
 #include "infra/sqlite/SqliteFrozenSearchPort.h"
 
+#include "infra/export/CsvExportPort.h"
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteProgressHandler.h"
 #include "infra/sqlite/SqliteSsaRepository.h"
@@ -177,6 +178,7 @@ namespace ssa::infra::sqlite {
         result.browsePort =
             std::make_shared<query::SsaQueryService>(repository, nullptr, liveBrowsePort_);
         result.detailsPort = liveBrowsePort_;
+        result.exportPort = std::make_shared<exporting::CsvExportPort>(repository);
         result.fileBytes = std::filesystem::file_size(storage->path);
         result.captureDuration = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - started);

@@ -23,6 +23,7 @@
 #include "infra/sqlite/SqliteSsaAnalyticsPort.h"
 #include "infra/sqlite/SqliteSsaRepository.h"
 #include "infra/sqlite/SqliteSsaTimelinePort.h"
+#include "infra/sqlite/SqliteStageIndicatorPort.h"
 #include "platform/DesktopApplicationLauncher.h"
 #include "platform/DesktopExternalCommandPort.h"
 #include "platform/ExclusiveFilePublisher.h"
@@ -182,7 +183,11 @@ namespace ssa::app::desktop {
             ssa::platform::StartupOptions::defaultUserDataRoot(), hasDatabase,
             std::move(frozenSearchPort),
             std::make_shared<ssa::infra::sqlite::SqliteSsaTimelinePort>(databasePath(options)),
-            std::move(samSite), std::move(samSavedFiles));
+            std::move(samSite), std::move(samSavedFiles),
+            // No database, no count: the cards say "Indicadores indisponiveis".
+            hasDatabase ? std::make_shared<ssa::infra::sqlite::SqliteStageIndicatorPort>(
+                              databasePath(options))
+                        : nullptr);
         viewModel->databaseSwitch()->setCurrentDatabase(databasePath(options));
         return viewModel;
     }

@@ -612,6 +612,34 @@ namespace {
                      qPrintable(model.errorMessage()));
         }
 
+        // Owner log of 2026-12-03: every opening of the analysis window wrote four warnings of the
+        // title, one per combo still without an index, and a shortcut that moved the period wrote
+        // one more between its two fields.
+        void customTitleOfASelectionThatIsNotWholeIsTheGeneralOneWithNoWarning() {
+            ssa::presentation::ActivityAnalyticsViewModel model(
+                serviceFor(std::make_shared<FunctionalAnalyticsPort>()));
+            QTest::failOnWarning(QRegularExpression(QStringLiteral("customChartTitle")));
+            const QString general = QStringLiteral("Resultado da analise customizada");
+            QVariantMap selection{
+                {QStringLiteral("metric"), -1},    {QStringLiteral("firstYear"), 2026},
+                {QStringLiteral("firstWeek"), 45}, {QStringLiteral("lastYear"), 2026},
+                {QStringLiteral("lastWeek"), 48},  {QStringLiteral("grain"), -1},
+                {QStringLiteral("breakdown"), -1}, {QStringLiteral("personRole"), 2},
+            };
+            QCOMPARE(model.customChartTitle(selection), general);
+
+            // The first week already moved and the last one not yet.
+            selection.insert(QStringLiteral("metric"), 1);
+            selection.insert(QStringLiteral("grain"), 0);
+            selection.insert(QStringLiteral("breakdown"), 0);
+            selection.insert(QStringLiteral("firstWeek"), 49);
+            QCOMPARE(model.customChartTitle(selection), general);
+
+            selection.insert(QStringLiteral("lastWeek"), 49);
+            QCOMPARE(model.customChartTitle(selection),
+                     QStringLiteral("SSAs executadas em 202649"));
+        }
+
         // Owner 2026-12-01: the title is the metric and the period, and the legend shown apart
         // from the chart is A-Z by sector, by division or by name alone.
         void customTitleNamesMetricAndPeriodAndTheLegendSortsAToZ() {

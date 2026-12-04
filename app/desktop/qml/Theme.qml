@@ -968,6 +968,14 @@ QtObject {
     readonly property int bottomPaneMinHeight: 280
     readonly property int bottomPaneMaxHeight: 380
     readonly property real bottomPaneHeightRatio: 0.34
+    // Split "a" of the main window (owner 2026-12-03, tests/smoke/LayoutLab.qml): a lower band
+    // with one line per filter, 258 of 940 px; split "b": the filters band under the table.
+    readonly property int bottomPaneCompactMinHeight: 200
+    readonly property int bottomPaneCompactMaxHeight: 320
+    readonly property real bottomPaneCompactHeightRatio: 0.275
+    readonly property int filterBandMinHeight: 160
+    readonly property int filterBandMaxHeight: 260
+    readonly property real filterBandHeightRatio: 0.2
 
     // ---------------------------------------------------------------------------
     // TypeScale - modular scale (base 12px, ratio 8:9 = 1.125, data-dense UI).
@@ -975,12 +983,17 @@ QtObject {
     // font sizes in component bodies.
     // Base 12px is intentional for the dense SSA table UI.
     // ---------------------------------------------------------------------------
-    readonly property int fontSizeCaption: 10 // ms(-2) - badges, micro metadata
-    readonly property int fontSizeMicro: 11 // ms(-1) - secondary value labels
-    readonly property int fontSizeBody: 12 // ms(0) - body, inputs, base
-    readonly property int fontSizeLabel: 13 // ms(1) - primary field labels
-    readonly property int fontSizeTitle: 14 // ms(2) - card/section titles
-    readonly property int fontSizeHeader: 16 // ms(3) - header/title text
+    // Owner 2026-12-03: the font size option of Aparencia ("small", "normal", "large", "larger",
+    // UiSettingsViewModel.fontSize) moves the whole scale together, and no text is smaller than
+    // 11 px: the 10 px caption is gone. "normal" keeps the sizes below.
+    property string fontSize: "normal"
+    readonly property real fontScale: fontSize === "small" ? 0.92 : fontSize === "large" ? 1.15 : fontSize === "larger" ? 1.3 : 1.0
+    readonly property int fontSizeCaption: Math.max(11, Math.round(11 * fontScale)) // badges, micro metadata
+    readonly property int fontSizeMicro: Math.max(11, Math.round(11 * fontScale)) // ms(-1) - secondary value labels
+    readonly property int fontSizeBody: Math.max(11, Math.round(12 * fontScale)) // ms(0) - body, inputs, base
+    readonly property int fontSizeLabel: Math.max(11, Math.round(13 * fontScale)) // ms(1) - primary field labels
+    readonly property int fontSizeTitle: Math.max(11, Math.round(14 * fontScale)) // ms(2) - card/section titles
+    readonly property int fontSizeHeader: Math.max(11, Math.round(16 * fontScale)) // ms(3) - header/title text
 
     // ---------------------------------------------------------------------------
     // SpacingScale - every margin/padding/spacing references these. Replaces
@@ -1006,6 +1019,7 @@ QtObject {
     readonly property int iconBoxSmall: 20 // inside a tab, a chip or a dense row
     readonly property int iconSize: 16 // the drawing, in both boxes
     readonly property int tabHeight: controlHeight // browser-style tab
+    readonly property int tabSpacing: 2 // between browser-style tabs (SAM and search tabs)
     readonly property int chipFontSize: fontSizeBody // applied filter text, with one chip or many
 
     // ---------------------------------------------------------------------------
@@ -1046,37 +1060,11 @@ QtObject {
     // FilterMetrics - geometry of the advanced filter cards. Replaces literals
     // like choiceColumnWidth: 52, commandWidth: 30, operatorWidth: 32.
     // ---------------------------------------------------------------------------
-    // Grid layout of the advanced filter cards. resolveGridLayout is the
-    // SINGLE source of truth: given the available width it returns how many
-    // columns fit, the gap between cards, and the exact card width that fills
-    // the row with no trailing empty space. AdvancedTextFilterGrid consumes
-    // it and never recomputes columns/spacing/cardWidth on its own.
-    readonly property int filterCardMinSpacing: 16 // gap at narrowest layout
-    readonly property int filterCardMaxSpacing: 100 // gap at widest layout
+    // Grid of the advanced filter cards (owner 2026-12-03, one line per card):
+    // AdvancedTextFilterGrid fits as many columns (at most filterCardMaxColumns)
+    // as hold the label column plus the controls floor below.
     readonly property int filterCardMinWidth: 180 // floor so internal buttons fit
     readonly property int filterCardMaxColumns: 5
-
-    // Resolve grid geometry: pick the most columns N that fit with each card
-    // at least filterCardMinWidth (and at most filterCardMaxColumns), then
-    // derive the exact cardWidth so N*cardWidth + (N-1)*spacing == width.
-    // Spacing scales with the total width (2%), clamped to [min,max].
-    function resolveGridLayout(availableWidth) {
-        const spacing = Math.max(filterCardMinSpacing, Math.min(filterCardMaxSpacing, Math.round(availableWidth * 0.02)));
-        let columns = 1;
-        for (let n = filterCardMaxColumns; n >= 1; --n) {
-            const w = Math.floor((availableWidth - (n - 1) * spacing) / n);
-            if (w >= filterCardMinWidth) {
-                columns = n;
-                break;
-            }
-        }
-        const cardWidth = Math.floor((availableWidth - (columns - 1) * spacing) / columns);
-        return ({
-                columns: columns,
-                spacing: spacing,
-                cardWidth: cardWidth
-            });
-    }
     readonly property int choiceColumnWidth: 52 // Incluir/Excluir checkbox column
     readonly property int commandWidth: 30 // "..." action button width
     readonly property int filterCommandWidth: 22 // compact x and ... filter commands
@@ -1125,11 +1113,6 @@ QtObject {
     readonly property int themeDialogPreferredHeight: 460
     readonly property int themeDialogMinWidth: 520
     readonly property int themeDialogMinHeight: 420
-    readonly property int fieldOrderDialogPreferredWidth: 520
-    readonly property int fieldOrderDialogPreferredHeight: 640
-    readonly property int fieldOrderDialogMinWidth: 420
-    readonly property int fieldOrderDialogMinHeight: 420
-    readonly property int orderButtonWidth: 34 // "^" / "v" / "+" list buttons
 
     // Clamp a preferred dimension to the available desktop area, leaving room
     // for windowEdgeMargin on both sides.
@@ -1296,5 +1279,13 @@ QtObject {
 
     function bottomPaneHeight(windowHeight) {
         return Math.max(bottomPaneMinHeight, Math.min(bottomPaneMaxHeight, Math.round(windowHeight * bottomPaneHeightRatio)));
+    }
+
+    function bottomPaneCompactHeight(windowHeight) {
+        return Math.max(bottomPaneCompactMinHeight, Math.min(bottomPaneCompactMaxHeight, Math.round(windowHeight * bottomPaneCompactHeightRatio)));
+    }
+
+    function filterBandHeight(windowHeight) {
+        return Math.max(filterBandMinHeight, Math.min(filterBandMaxHeight, Math.round(windowHeight * filterBandHeightRatio)));
     }
 }

@@ -1,5 +1,6 @@
-// Limits and accepted values of user preferences: details panel and column widths, theme and
-// density names, with their validators and clamps. Schema: docs/contracts/preferences-schema.md.
+// Limits and accepted values of user preferences: details panel and column widths, theme,
+// density, font size and main layout names, with their validators and clamps.
+// Schema: docs/contracts/preferences-schema.md.
 #pragma once
 
 #include <algorithm>
@@ -61,6 +62,11 @@ namespace ssa::ports {
                                                                    "nordpy"};
     inline constexpr std::array<std::string_view, 3> kDensityValues{"compact", "normal",
                                                                     "comfortable"};
+    // Owner 2026-12-03 (A25): one step moves the whole family of interface font sizes.
+    inline constexpr std::array<std::string_view, 4> kFontSizeValues{"small", "normal", "large",
+                                                                     "larger"};
+    // Owner 2026-12-03: the split of the main window, today's or the A and B layouts.
+    inline constexpr std::array<std::string_view, 3> kMainLayoutValues{"today", "a", "b"};
 
     [[nodiscard]] inline bool isThemeValid(const std::string_view theme) {
         return std::ranges::any_of(
@@ -70,6 +76,14 @@ namespace ssa::ports {
     [[nodiscard]] inline bool isDensityValid(const std::string_view density) {
         return std::ranges::any_of(
             kDensityValues, [density](const std::string_view value) { return value == density; });
+    }
+
+    [[nodiscard]] inline bool isFontSizeValid(const std::string_view fontSize) {
+        return std::ranges::find(kFontSizeValues, fontSize) != kFontSizeValues.end();
+    }
+
+    [[nodiscard]] inline bool isMainLayoutValid(const std::string_view layout) {
+        return std::ranges::find(kMainLayoutValues, layout) != kMainLayoutValues.end();
     }
 
     [[nodiscard]] inline int clampDetailsPanelWidth(const int value) {

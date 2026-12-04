@@ -82,6 +82,35 @@ Item {
         }
     }
 
+    // Stand-in of SamReportsViewModel (activity B): one report that opens the home page.
+    QtObject {
+        id: reportsStandIn
+        property var families: [
+            {
+                "name": "Familia teste",
+                "reports": [
+                    {
+                        "key": "r1",
+                        "family": "Familia teste",
+                        "title": "Relatorio teste",
+                        "main": true,
+                        "ready": true,
+                        "importable": false,
+                        "lastDownload": ""
+                    }
+                ]
+            }
+        ]
+        property var noted: []
+        signal openReportRequested(string url)
+        function openReport(key) {
+            reportsStandIn.openReportRequested(String(samViewModel.homeUrl));
+        }
+        function noteDownload(path) {
+            reportsStandIn.noted = reportsStandIn.noted.concat([path]);
+        }
+    }
+
     SamTabBar {
         id: bar
         width: host.width
@@ -291,7 +320,8 @@ Item {
             findChild(home, "samPageZoomInButton").click();
             const reset = findChild(home, "samPageZoomResetButton");
             compare(reset.text, "110%");
-            reset.click();
+            // 2026-12-03 (owner, AreasLab section 7): the percent is a label now; a click still resets.
+            mouseClick(reset);
             compare(area.zoomFactor, 1.0);
             tryVerify(() => Math.abs(home.view.zoomFactor - 1.0) < 0.001, 5000, String(home.view.zoomFactor));
         }
@@ -311,7 +341,8 @@ Item {
             compare(samCommands.paths.indexOf(entry.path), -1);
 
             const button = findChild(home, "samDownloadsButton");
-            compare(button.text, "Downloads (" + area.downloads.length + ")");
+            // 2026-12-03 (owner, AreasLab section 7): the count sits beside the icon button.
+            compare(findChild(home, "samDownloadsCount").text, String(area.downloads.length));
             button.click();
             const popup = findChild(area, "samDownloadsPopup");
             verify(popup !== null, "downloads popup");
@@ -397,6 +428,31 @@ Item {
             tryVerify(() => !home.printing, 20000, "PDF still being written");
             verify(home.pageNotice.startsWith("PDF salvo em "), home.pageNotice + " / " + home.errorText);
             compare(samViewModel.activeTransfers, 0);
+        }
+
+        // Owner 2026-12-03 (activity B): the reports button shows only with the reports list; a
+        // report opens its page in a new SAM tab and a finished download is noted for the list.
+        function test_9g_the_reports_button_opens_a_report_and_notes_the_downloads() {
+            const home = loadedPage(0, "Inicio teste");
+            verify(!findChild(home, "samReportsButton").visible, "no reports button without the list");
+            area.reportsViewModel = reportsStandIn;
+            const button = findChild(home, "samReportsButton");
+            verify(button.visible, "reports button with the list");
+            const tabsBefore = area.count;
+            button.click();
+            const popup = findChild(area, "samReportsPopup");
+            tryCompare(popup, "opened", true, 20000);
+            const open = findChild(popup.contentItem, "samReportOpenButton_r1");
+            verify(open !== null, "open button of the report");
+            open.click();
+            tryCompare(popup, "visible", false, 5000);
+            tryCompare(area, "count", tabsBefore + 1, 5000);
+            loadedPage(tabsBefore, "Inicio teste");
+            area.closeTab(tabsBefore);
+            home.view.save(folder + "/sam_quick_test_relatorio.mhtml");
+            tryVerify(() => reportsStandIn.noted.length === 1, 20000, String(reportsStandIn.noted));
+            verify(reportsStandIn.noted[0].endsWith("sam_quick_test_relatorio.mhtml"), reportsStandIn.noted[0]);
+            area.reportsViewModel = null;
         }
 
         // Audit 2026-12-02 (A4): loading a URL (even the current one) clears any stale page notice.

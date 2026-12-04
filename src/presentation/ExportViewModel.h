@@ -4,9 +4,11 @@
 
 #include "application/SsaWorkflowService.h"
 #include "domain/SsaTypes.h"
+#include "presentation/StatusViewModel.h"
 
 #include <QFutureWatcher>
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QUrl>
 
@@ -16,6 +18,7 @@
 #include <mutex>
 #include <optional>
 #include <stop_token>
+#include <utility>
 
 namespace ssa::presentation {
 
@@ -29,7 +32,21 @@ namespace ssa::presentation {
         Q_PROPERTY(bool canCancel READ canCancel NOTIFY stateChanged)
 
       public:
-        using RequestFactory = std::function<domain::SsaPageRequest()>;
+        // What one export reads and where its status goes. A search tab gives its own service
+        // (over its snapshot) and its status; null means the service given here and the status
+        // the actions report on.
+        struct ExportSource final {
+            // Implicit: a factory that returns only a request exports as before.
+            ExportSource(domain::SsaPageRequest request,
+                         std::shared_ptr<application::SsaWorkflowService> service = nullptr,
+                         StatusViewModel* reportStatus = nullptr)
+                : query(std::move(request)), workflows(std::move(service)), status(reportStatus) {}
+
+            domain::SsaPageRequest query;
+            std::shared_ptr<application::SsaWorkflowService> workflows;
+            QPointer<StatusViewModel> status;
+        };
+        using RequestFactory = std::function<ExportSource()>;
 
         ExportViewModel(std::shared_ptr<application::SsaWorkflowService> workflows,
                         RequestFactory requestFactory, QThreadPool* exportThreadPool = nullptr,
@@ -42,6 +59,8 @@ namespace ssa::presentation {
         [[nodiscard]] bool running() const;
         [[nodiscard]] bool canceling() const;
         [[nodiscard]] bool canCancel() const;
+        // Status of the last export asked; null for the default one or when its tab closed.
+        [[nodiscard]] StatusViewModel* runStatus() const;
 
       signals:
         void lastResultChanged();
@@ -69,6 +88,7 @@ namespace ssa::presentation {
         QFutureWatcher<void> exportWatcher_;
         std::shared_ptr<ResultState> resultState_;
         std::stop_source exportStopSource_;
+        QPointer<StatusViewModel> runStatus_;
         QString lastMessage_;
         QString lastStatus_{"idle"};
         bool lastSucceeded_{false};

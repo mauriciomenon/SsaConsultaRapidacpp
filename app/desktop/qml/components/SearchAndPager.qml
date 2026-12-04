@@ -1,5 +1,5 @@
 // Top bar of a search: general search field with undo, clear and apply, current week and SSA
-// count, new tab, import, preferences and theme buttons, the filter summary, the saved filters
+// count, import, preferences, theme and new tab buttons, the filter summary, the saved filters
 // and the pager row.
 pragma ComponentBehavior: Bound
 
@@ -18,6 +18,8 @@ Rectangle {
     property bool newSearchEnabled: false
     property bool importEnabled: true
     property bool preferencesEnabled: true
+    // The Filtros menu, switched apart from Preferencias and the theme button.
+    property bool savedFiltersEnabled: true
     readonly property var filterViewModel: viewModel.filters
     readonly property int compactControlHeight: Theme.densityValue(root.density, 24, 28, 32)
     // Undo, clear and apply are glyph-only: body size made the Enter arrow look short.
@@ -49,7 +51,9 @@ Rectangle {
         }
     }
 
-    Layout.preferredHeight: Theme.densityValue(root.density, 126, 142, 158)
+    // Owner 2026-12-03: the fixed height counts the scroll bar room under the applied filters;
+    // while they fit the width, that room goes to the table below.
+    Layout.preferredHeight: Theme.densityValue(root.density, 126, 142, 158) - filterSummary.scrollBarHeight + filterSummary.scrollBarReserve
     color: Theme.surface
     border.color: Theme.border
     radius: Theme.radius
@@ -155,7 +159,8 @@ Rectangle {
                 verticalAlignment: Text.AlignVCenter
             }
             Row {
-                Layout.leftMargin: 38
+                // Owner 2026-12-03: the same theme gap on both sides of the SSA count.
+                Layout.leftMargin: Theme.gap
                 Layout.preferredHeight: root.compactControlHeight
                 spacing: 4
 
@@ -183,26 +188,8 @@ Rectangle {
                 }
             }
             ActionButton {
-                objectName: "mainNewSearchTabButton"
-                // Owner 2026-11-04: 8 px after "SSAs" (week and count gaps 40 -> 38 pay for it),
-                // so "Importar XLSX" and everything to its right keep their original position.
-                Layout.leftMargin: 8
-                Layout.minimumWidth: implicitWidth
-                text: "+"
-                enabled: root.newSearchEnabled
-                padding: 8
-                font.pixelSize: Theme.fontSizeLabel
-                implicitWidth: 32
-                implicitHeight: root.compactControlHeight
-                Accessible.name: "Abrir pesquisa em nova aba"
-                ToolTip.visible: hovered
-                ToolTip.text: "Abrir a pesquisa atual em uma nova aba."
-                ToolTip.delay: 400
-                onClicked: root.newSearchRequested()
-            }
-            ActionButton {
                 objectName: "mainImportXlsxButton"
-                Layout.leftMargin: 4
+                Layout.leftMargin: Theme.gap
                 text: "Importar XLSX"
                 enabled: root.importEnabled
                 padding: 8
@@ -216,37 +203,51 @@ Rectangle {
                 enabled: root.preferencesEnabled
                 Layout.leftMargin: Theme.gap
                 text: "Preferencias"
+                secondary: true
                 padding: 8
                 font.pixelSize: Theme.fontSizeLabel
                 implicitWidth: implicitContentWidth + leftPadding + rightPadding
                 implicitHeight: root.compactControlHeight
                 onClicked: root.preferencesRequested()
             }
-            Button {
+            // Owner 2026-12-03: the icon button box with a sample of the theme color in place of
+            // a drawing.
+            IconButton {
                 objectName: "mainThemeButton"
                 enabled: root.preferencesEnabled
                 Layout.leftMargin: Theme.gap
-                Layout.preferredWidth: 28
-                Layout.preferredHeight: 28
-                implicitWidth: 28
-                implicitHeight: 28
-                padding: 0
-                topInset: 0
-                bottomInset: 0
-                leftInset: 0
-                rightInset: 0
-                text: ""
+                density: root.density
+                hint: "Tema"
                 Accessible.name: "Selecionar tema"
-                ToolTip.text: qsTr("Tema")
-                ToolTip.visible: hovered
-                ToolTip.delay: 400
-                background: Rectangle {
-                    radius: 14
+                onClicked: root.themeDialogRequested()
+
+                Rectangle {
+                    objectName: "mainThemeColorSample"
+                    anchors.centerIn: parent
+                    width: Theme.iconSize
+                    height: Theme.iconSize
+                    radius: Theme.radius
                     color: Theme.accent
                     border.color: Theme.border
-                    border.width: 1
                 }
-                onClicked: root.themeDialogRequested()
+            }
+            ActionButton {
+                objectName: "mainNewSearchTabButton"
+                // Owner 2026-12-03: "+ Aba" right of the theme button, no longer beside "SSAs".
+                Layout.leftMargin: Theme.gap
+                Layout.minimumWidth: implicitWidth
+                text: "+ Aba"
+                secondary: true
+                enabled: root.newSearchEnabled
+                padding: Theme.spacingMd
+                font.pixelSize: Theme.fontSizeLabel
+                implicitWidth: implicitContentWidth + leftPadding + rightPadding
+                implicitHeight: root.compactControlHeight
+                Accessible.name: "Abrir pesquisa em nova aba"
+                ToolTip.visible: hovered
+                ToolTip.text: "Nova aba"
+                ToolTip.delay: 400
+                onClicked: root.newSearchRequested()
             }
         }
 
@@ -261,6 +262,7 @@ Rectangle {
             radius: Theme.radius
 
             RowLayout {
+                id: appliedFilterRow
                 anchors.fill: parent
                 anchors.margins: 3
                 spacing: Theme.gap
@@ -284,10 +286,12 @@ Rectangle {
 
                 SavedFilterControls {
                     id: savedFilterControls
-                    enabled: root.preferencesEnabled
-                    // Same height as before the scroll-bar reserve, aligned with the tags.
-                    Layout.preferredHeight: filterSummary.tagAreaHeight
-                    Layout.alignment: Qt.AlignTop
+                    enabled: root.savedFiltersEnabled
+                    // The height of the tag area, centered in the box also while the scroll bar
+                    // takes room under the tags. From the row, not from the summary: the summary
+                    // grows with this height, and the box stayed tall once the tags fit again.
+                    Layout.preferredHeight: appliedFilterRow.height - filterSummary.scrollBarReserve
+                    Layout.alignment: Qt.AlignVCenter
                     Layout.preferredWidth: 96
                     Layout.maximumWidth: 96
                     viewModel: root.viewModel
@@ -304,6 +308,7 @@ Rectangle {
         }
 
         PagerQuickFilters {
+            objectName: "mainPagerRow"
             Layout.fillWidth: true
             viewModel: root.viewModel
             filterViewModel: root.filterViewModel

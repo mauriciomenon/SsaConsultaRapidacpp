@@ -143,22 +143,18 @@ Item {
                 font.bold: true
                 font.pixelSize: Theme.fontSizeLabel
             }
-            ActionButton {
-                text: "Copiar"
-                implicitWidth: 70
-                implicitHeight: 26
+            IconButton {
+                objectName: "transitionsCopyButton"
+                symbol: "copy"
+                hint: "Copiar SVG"
                 enabled: root.rows.length > 0
-                ToolTip.visible: hovered
-                ToolTip.text: "Copiar diagrama SVG"
-                ToolTip.delay: 0
                 onClicked: root.copyTextRequested(root.viewModel.transitionsSvg)
             }
-            ActionButton {
+            IconButton {
                 id: pngButton
                 objectName: "transitionsPngButton"
-                text: "PNG"
-                implicitWidth: 54
-                implicitHeight: 26
+                symbol: "download"
+                hint: "Salvar PNG"
                 // One export at a time: a second one would reuse the loader and its file.
                 enabled: root.rows.length > 0 && !exportLoader.active
                 onClicked: exportMenu.openUnder(pngButton)

@@ -1,4 +1,5 @@
-// Implementation of MainPreferenceFlowCoordinator: preferences snapshot, saved filters, presets.
+// Implementation of MainPreferenceFlowCoordinator: preferences snapshot, saved filters, presets
+// and the option sections (save and restore "meu padrao", program defaults, restore all, import).
 #include "presentation/MainPreferenceFlowCoordinator.h"
 
 #include "presentation/FilterPreferencesNormalizer.h"
@@ -6,11 +7,14 @@
 #include "qt/FilesystemPath.h"
 
 #include <QDebug>
+#include <QStringList>
 #include <QVariantMap>
 #include <QtConcurrentRun>
 
 #include <algorithm>
 #include <filesystem>
+#include <memory>
+#include <span>
 #include <stdexcept>
 #include <system_error>
 #include <utility>
@@ -172,6 +176,7 @@ namespace ssa::presentation {
         // Applied columns only: browse_ already wrote them; the column popup draft is not state.
         browse_.writePreferences(snapshot);
         snapshot.savedFilters = savedFilters_;
+        snapshot.userDefaults = userDefaults_;
         workflows_.writePreferences(snapshot);
         normalizeFilterPreferences(snapshot.filters);
         normalizeSavedFilterPreferences(snapshot.savedFilters);
@@ -198,6 +203,8 @@ namespace ssa::presentation {
         auto storedSavedFilters = snapshot.savedFilters;
         normalizeSavedFilterPreferences(storedSavedFilters);
         setSavedFilters(std::move(storedSavedFilters));
+        userDefaults_ = snapshot.userDefaults;
+        emit userDefaultsChanged();
     }
 
     void MainPreferenceFlowCoordinator::scheduleSavePreferences() {
@@ -472,6 +479,168 @@ namespace ssa::presentation {
         browse_.apply();
         emit this->statusErrorClearRequested();
         emit this->statusMessageRequested("Filtros importados");
+    }
+
+    void MainPreferenceFlowCoordinator::saveSectionAsUserDefault(const QString& name) {
+        if (shuttingDown_) {
+            return;
+        }
+        const auto* section = knownSection(name);
+        if (section == nullptr) {
+            return;
+        }
+        auto values = std::make_shared<ports::UserPreferencesSnapshot>();
+        ports::copyPreferenceSection(*section, buildPreferencesSnapshot(), *values);
+        userDefaults_[std::string{section->name}] = std::move(values);
+        emit userDefaultsChanged();
+        saveNowOrSchedule();
+        setDefaultsMessage(QStringLiteral("Meu padrao salvo"));
+    }
+
+    void MainPreferenceFlowCoordinator::restoreSectionUserDefault(const QString& name) {
+        if (shuttingDown_) {
+            return;
+        }
+        const auto* section = knownSection(name);
+        if (section == nullptr) {
+            return;
+        }
+        const auto saved = userDefaults_.find(std::string{section->name});
+        if (saved == userDefaults_.end()) {
+            setDefaultsMessage(QStringLiteral("Nenhum padrao salvo nesta secao"));
+            return;
+        }
+        applySections(*saved->second, std::span{section, 1});
+        setDefaultsMessage(QStringLiteral("Meu padrao aplicado"));
+    }
+
+    void MainPreferenceFlowCoordinator::restoreSectionFactoryDefault(const QString& name) {
+        if (shuttingDown_) {
+            return;
+        }
+        const auto* section = knownSection(name);
+        if (section == nullptr) {
+            return;
+        }
+        applySections(ports::defaultUserPreferences(), std::span{section, 1});
+        setDefaultsMessage(QStringLiteral("Padrao do programa aplicado"));
+    }
+
+    bool MainPreferenceFlowCoordinator::hasUserDefault(const QString& section) const {
+        return userDefaults_.contains(section.toStdString());
+    }
+
+    void MainPreferenceFlowCoordinator::restoreEverything() {
+        if (shuttingDown_) {
+            return;
+        }
+        const auto copy = backupBeforeReplacing(QStringLiteral("Opcoes nao restauradas"));
+        if (!copy) {
+            return;
+        }
+        applySections(ports::defaultUserPreferences(), ports::kPreferenceSections);
+        setDefaultsMessage(QStringLiteral("Opcoes restauradas. Copia em %1.")
+                               .arg(qt::toQString(copy->filename())));
+    }
+
+    std::optional<std::filesystem::path>
+    MainPreferenceFlowCoordinator::backupBeforeReplacing(const QString& refusal) {
+        try {
+            return preferences_.backupFile();
+        } catch (const std::exception& error) {
+            qWarning() << "MainPreferenceFlowCoordinator backup before replacing" << error.what();
+            setDefaultsMessage(QStringLiteral("%1: copia nao criada (%2)")
+                                   .arg(refusal, QString::fromUtf8(error.what())));
+            return std::nullopt;
+        }
+    }
+
+    void MainPreferenceFlowCoordinator::importFrom(const QUrl& fileUrl) {
+        if (shuttingDown_) {
+            return;
+        }
+        if (!fileUrl.isLocalFile()) {
+            setDefaultsMessage(QStringLiteral("Arquivo recusado: nao e um arquivo local"));
+            return;
+        }
+        const auto path = localFilePath(fileUrl);
+        ports::UserPreferencesSnapshot imported;
+        try {
+            imported = preferences_.readFile(path);
+        } catch (const std::exception& error) {
+            qWarning() << "MainPreferenceFlowCoordinator::importFrom" << qt::toQString(path)
+                       << error.what();
+            setDefaultsMessage(
+                QStringLiteral("Arquivo recusado: %1").arg(QString::fromUtf8(error.what())));
+            return;
+        }
+        if (!imported.ignoredKeys.empty()) {
+            QStringList keys;
+            for (const auto& key : imported.ignoredKeys) {
+                keys << QString::fromStdString(key);
+            }
+            setDefaultsMessage(QStringLiteral("Arquivo recusado: valor de tipo errado em %1")
+                                   .arg(keys.join(QStringLiteral(", "))));
+            return;
+        }
+        // Review 2026-12-04: the file replaces every section, so the current options are copied
+        // first, as for "Restaurar tudo".
+        const auto copy = backupBeforeReplacing(QStringLiteral("Opcoes nao recuperadas"));
+        if (!copy) {
+            return;
+        }
+        // A file without "meu padrao" keeps the current one.
+        if (!imported.userDefaults.empty()) {
+            userDefaults_ = imported.userDefaults;
+            emit userDefaultsChanged();
+        }
+        applySections(imported, ports::kPreferenceSections);
+        setDefaultsMessage(
+            QStringLiteral("Opcoes recuperadas de %1. Copia em %2.")
+                .arg(qt::toQString(path.filename()), qt::toQString(copy->filename())));
+    }
+
+    const ports::PreferenceSection*
+    MainPreferenceFlowCoordinator::knownSection(const QString& name) {
+        const auto* section = ports::findPreferenceSection(name.toStdString());
+        if (section == nullptr) {
+            setDefaultsMessage(QStringLiteral("Secao de opcoes desconhecida: %1").arg(name));
+        }
+        return section;
+    }
+
+    // Owner 2026-12-03: restored or imported sections reach the view models that show them and
+    // are saved through the queue of the preferences coordinator, so a delayed save still pending
+    // builds its snapshot from these values and never writes an older one back.
+    void MainPreferenceFlowCoordinator::applySections(
+        const ports::UserPreferencesSnapshot& values,
+        const std::span<const ports::PreferenceSection> sections) {
+        auto snapshot = buildPreferencesSnapshot();
+        bool tableChanged = false;
+        for (const auto& section : sections) {
+            ports::copyPreferenceSection(section, values, snapshot);
+            tableChanged = tableChanged || section.name == "table";
+        }
+        ui_.applyPreferences(snapshot);
+        // The setters, not applyPreferences: that one also restarts the SAM refresh timer.
+        workflows_.setImportRowsPerChunk(snapshot.importExecution.rowsPerChunk);
+        workflows_.setImportSqliteBusyWaitMs(snapshot.importExecution.sqliteBusyWaitMs);
+        if (tableChanged) {
+            // As at startup: the filter state goes back unchanged (its undo list is cleared),
+            // then the first page loads with the new size, columns and sort.
+            browse_.applyPreferences(snapshot);
+            columns_.applyPreferences(snapshot);
+            browse_.apply();
+        }
+        saveNowOrSchedule();
+    }
+
+    void MainPreferenceFlowCoordinator::setDefaultsMessage(const QString& message) {
+        if (defaultsMessage_ == message) {
+            return;
+        }
+        defaultsMessage_ = message;
+        emit defaultsMessageChanged();
     }
 
     void MainPreferenceFlowCoordinator::requestSaveFromSignal() {

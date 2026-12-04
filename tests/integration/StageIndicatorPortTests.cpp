@@ -1,0 +1,256 @@
+// Catch2 tests of the SQLite stage indicator port: the stages of the searched rows, the late line
+// of each rule, "sem dado" for a search without rows and the weekly trend of the whole base.
+#include "domain/StageIndicators.h"
+#include "infra/sqlite/SqliteActivityAnalyticsProjection.h"
+#include "infra/sqlite/SqliteStageIndicatorPort.h"
+
+#include <QTemporaryDir>
+
+#include <catch2/catch_test_macros.hpp>
+#include <sqlite3.h>
+
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace {
+
+    using ssa::domain::SsaPageRequest;
+    using ssa::domain::SsaStage;
+    using ssa::domain::StageIndicator;
+    using Trend = std::vector<std::int64_t>;
+
+    void execute(sqlite3* db, const std::string& sql) {
+        char* error = nullptr;
+        const int result = sqlite3_exec(db, sql.c_str(), nullptr, nullptr, &error);
+        const std::string message = error == nullptr ? "" : error;
+        sqlite3_free(error);
+        INFO(message);
+        REQUIRE(result == SQLITE_OK);
+    }
+
+    class StageFixture final {
+      public:
+        StageFixture() {
+            REQUIRE(directory_.isValid());
+            dbPath_ = std::filesystem::path{directory_.path().toStdString()} / "stages.sqlite";
+            executeSql(
+                "CREATE TABLE ssa_table("
+                "numero_ssa TEXT, situacao TEXT, setor_emissor TEXT, setor_executor TEXT, "
+                "semana_cadastro INTEGER, semana_programada INTEGER, semana_executada INTEGER, "
+                "solicitante TEXT, responsavel_programacao TEXT, responsavel_execucao TEXT, "
+                "data_limite TEXT, status_execucao_prazo TEXT)");
+            // 007 is overdue by its date, 008 by its status, 009 is on time and 010 has no
+            // known class (contract 9.7).
+            executeSql("INSERT INTO ssa_table VALUES"
+                       "('001','ASE','EEE','IEE3',202601,NULL,NULL,'Req','Plan','Exec',NULL,''),"
+                       "('002','ADI','EEE','IEE3',202601,NULL,NULL,'Req','Plan','Exec',NULL,''),"
+                       "('003','APL','EEE','MEC1',202601,NULL,NULL,'Req','Plan','',NULL,''),"
+                       "('004','APG','EEE','IEE3',202601,NULL,NULL,'Req','Plan','Exec',NULL,''),"
+                       "('005','ALE','EEE','IEE3',202601,NULL,NULL,'Req','Plan','Exec',NULL,''),"
+                       "('006',' asl ','EEE','MEC1',202601,NULL,NULL,'Req','Plan','Exec',NULL,''),"
+                       "('007','SPG','EEE','IEE3',202601,NULL,NULL,'Req','Plan','Exec',"
+                       "'2026-01-10','Dentro do Prazo'),"
+                       "('008','spg','EEE','IEE3',202601,NULL,NULL,'Req','Plan','Exec',NULL,"
+                       "'Fora de Prazo'),"
+                       "('009','SPG','EEE','MEC1',202601,NULL,NULL,'Req','Plan','Exec',"
+                       "'2026-03-01','Dentro do Prazo'),"
+                       "('010','SPG','EEE','MEC1',202601,NULL,NULL,'Req','Plan','Exec',"
+                       "'2026-01-10','Nao Aplica'),"
+                       "('011','STE','EEE','IEE3',202601,NULL,NULL,'Req','Plan','Exec',NULL,'')");
+        }
+
+        void executeSql(const std::string& sql) const {
+            sqlite3* db = nullptr;
+            REQUIRE(sqlite3_open(dbPath_.string().c_str(), &db) == SQLITE_OK);
+            execute(db, sql);
+            REQUIRE(sqlite3_close(db) == SQLITE_OK);
+        }
+
+        void capture(const int isoYearWeek, std::string observedDate) const {
+            sqlite3* db = nullptr;
+            REQUIRE(sqlite3_open(dbPath_.string().c_str(), &db) == SQLITE_OK);
+            ssa::infra::sqlite::SqliteActivityAnalyticsProjection::attachSidecar(db);
+            const auto revision = "r" + std::to_string(isoYearWeek);
+            const ssa::infra::sqlite::ActivityAnalyticsCaptureContext context{
+                .observedIsoYearWeek = isoYearWeek,
+                .observedDate = std::move(observedDate),
+                .sourceRevision = revision,
+                .sourceFingerprint = revision,
+            };
+            const auto result = ssa::infra::sqlite::SqliteActivityAnalyticsProjection::capture(
+                db, "ssa_table", context);
+            REQUIRE(result.changed);
+            REQUIRE(sqlite3_close(db) == SQLITE_OK);
+        }
+
+        // One more APL row before each capture: the planning stock grows by one each week.
+        void captureWeeks(const std::vector<std::pair<int, std::string>>& weeks) const {
+            int added = 0;
+            for (const auto& [week, date] : weeks) {
+                if (added > 0) {
+                    executeSql("INSERT INTO ssa_table(numero_ssa, situacao, setor_executor) "
+                               "VALUES('1" +
+                               std::to_string(added) + "', 'APL', 'MEC1')");
+                }
+                ++added;
+                capture(week, date);
+            }
+        }
+
+        [[nodiscard]] std::vector<StageIndicator>
+        count(const SsaPageRequest& request = {},
+              const std::string& observedDate = "2026-02-01") const {
+            const ssa::infra::sqlite::SqliteStageIndicatorPort port{dbPath_};
+            auto indicators = port.stageIndicators(request, observedDate);
+            REQUIRE(indicators.size() == ssa::domain::kStageDefinitions.size());
+            return indicators;
+        }
+
+      private:
+        QTemporaryDir directory_;
+        std::filesystem::path dbPath_;
+    };
+
+    SsaPageRequest filtered(const std::string& column, const std::string& value) {
+        SsaPageRequest request;
+        request.columnFilters[column] = value;
+        return request;
+    }
+
+    // ISO weeks 1 to 6 of 2026, one Thursday each.
+    std::vector<std::pair<int, std::string>> sixWeeks() {
+        return {{202601, "2026-01-01"}, {202602, "2026-01-08"}, {202603, "2026-01-15"},
+                {202604, "2026-01-22"}, {202605, "2026-01-29"}, {202606, "2026-02-05"}};
+    }
+
+} // namespace
+
+TEST_CASE("stage indicators count each stage of the whole base by its situation codes",
+          "[infra][stages]") {
+    const StageFixture fixture;
+    const auto indicators = fixture.count();
+
+    CHECK(indicators[0].stage == SsaStage::Emission);
+    CHECK(indicators[0].value == 2);
+    CHECK(!indicators[0].late.has_value());
+    CHECK(indicators[1].stage == SsaStage::Planning);
+    CHECK(indicators[1].value == 1);
+    CHECK(!indicators[1].late.has_value());
+    CHECK(indicators[2].stage == SsaStage::Programming);
+    CHECK(indicators[2].value == 1);
+    // R02: ALE and " asl " are waiting/deviation states, read trimmed and without case.
+    CHECK(indicators[2].late == 2);
+    CHECK(indicators[3].stage == SsaStage::Execution);
+    CHECK(indicators[3].value == 4);
+    // 007 by its past data_limite, 008 by "Fora de Prazo"; 009 is on time, 010 not applicable.
+    CHECK(indicators[3].late == 2);
+    // No weekly snapshot was ever captured: no trend.
+    for (const auto& indicator : indicators) {
+        CHECK(indicator.trend.empty());
+    }
+}
+
+TEST_CASE("stage indicators measure the deadline to the observed day", "[infra][stages]") {
+    const StageFixture fixture;
+
+    // On 2026-01-05 the data_limite of 007 is still five days ahead: only 008 is late.
+    CHECK(fixture.count({}, "2026-01-05")[3].late == 1);
+}
+
+TEST_CASE("stage indicators count only the rows of the search", "[infra][stages]") {
+    const StageFixture fixture;
+    const auto indicators = fixture.count(filtered("setor_executor", "MEC1"));
+
+    CHECK(indicators[0].value == 0);
+    CHECK(indicators[1].value == 1);
+    CHECK(indicators[2].value == 0);
+    CHECK(indicators[2].late == 1);
+    CHECK(indicators[3].value == 2);
+    // 009 has a known class (on time), so zero late is a count, not a missing value.
+    CHECK(indicators[3].late == 0);
+}
+
+TEST_CASE("stage indicators give no late count when no SSA of the stage has a known class",
+          "[infra][stages]") {
+    const StageFixture fixture;
+
+    const auto unknown = fixture.count(filtered("numero_ssa", "010"));
+    CHECK(unknown[3].value == 1);
+    CHECK(!unknown[3].late.has_value());
+
+    // Without SSAs in the stage there is nothing late: zero, not unknown.
+    const auto none = fixture.count(filtered("numero_ssa", "001"));
+    CHECK(none[3].value == 0);
+    CHECK(none[3].late == 0);
+}
+
+TEST_CASE("stage indicators have no data for a search without rows, never zero",
+          "[infra][stages]") {
+    const StageFixture fixture;
+
+    for (const auto& indicator : fixture.count(filtered("setor_executor", "NADA"))) {
+        CHECK(!indicator.value.has_value());
+        CHECK(!indicator.late.has_value());
+        CHECK(indicator.trend.empty());
+    }
+    fixture.executeSql("DELETE FROM ssa_table");
+    for (const auto& indicator : fixture.count()) {
+        CHECK(!indicator.value.has_value());
+    }
+}
+
+TEST_CASE("stage trend reads six consecutive weekly snapshots of the whole base, oldest first",
+          "[infra][stages]") {
+    const StageFixture fixture;
+    fixture.captureWeeks(sixWeeks());
+
+    const auto indicators = fixture.count();
+    // Nothing keeps the emission approval stock.
+    CHECK(indicators[0].trend.empty());
+    CHECK(indicators[1].trend == Trend{1, 2, 3, 4, 5, 6});
+    CHECK(indicators[1].value == 6);
+    CHECK(indicators[2].trend == Trend{1, 1, 1, 1, 1, 1});
+    CHECK(indicators[3].trend == Trend{4, 4, 4, 4, 4, 4});
+
+    // Page, sort and columns select the same rows.
+    SsaPageRequest paged;
+    paged.pageIndex = 3;
+    paged.sort.columnKey = "situacao";
+    paged.sort.ascending = true;
+    paged.visibleColumns = {"numero_ssa", "situacao"};
+    CHECK(fixture.count(paged)[1].trend == Trend{1, 2, 3, 4, 5, 6});
+}
+
+TEST_CASE("stage trend is empty for a filtered search", "[infra][stages]") {
+    const StageFixture fixture;
+    fixture.captureWeeks(sixWeeks());
+
+    for (const auto& indicator : fixture.count(filtered("setor_executor", "MEC1"))) {
+        CHECK(indicator.trend.empty());
+    }
+}
+
+TEST_CASE("stage trend is empty with fewer than six weeks or a week missing", "[infra][stages]") {
+    SECTION("five weeks") {
+        const StageFixture fixture;
+        auto weeks = sixWeeks();
+        weeks.pop_back();
+        fixture.captureWeeks(weeks);
+        CHECK(fixture.count()[1].trend.empty());
+    }
+    SECTION("ISO week 4 missing") {
+        const StageFixture fixture;
+        fixture.captureWeeks({{202601, "2026-01-01"},
+                              {202602, "2026-01-08"},
+                              {202603, "2026-01-15"},
+                              {202605, "2026-01-29"},
+                              {202606, "2026-02-05"},
+                              {202607, "2026-02-12"}});
+        // A week without a snapshot is missing data, never a zero stock (contract 6.3).
+        CHECK(fixture.count()[1].trend.empty());
+    }
+}

@@ -78,9 +78,9 @@ namespace {
                                     "SsaConsultaRapida", 1, 0, "AppSpinBox") >= 0);
             QVERIFY(qmlRegisterType(QUrl::fromLocalFile(components.filePath("AppCheckBox.qml")),
                                     "SsaConsultaRapida", 1, 0, "AppCheckBox") >= 0);
-            // The gallery pages also draw these.
-            for (const char* name :
-                 {"IconButton", "FilterTabButton", "FrozenSearchTabBar", "SummaryTag"}) {
+            // The gallery pages also draw these; every tab bar takes its face from TabFace.
+            for (const char* name : {"IconButton", "FilterTabButton", "FrozenSearchTabBar",
+                                     "SummaryTag", "SamTabBar", "TabFace"}) {
                 const QString file = QString::fromLatin1(name) + QStringLiteral(".qml");
                 QVERIFY(qmlRegisterType(QUrl::fromLocalFile(components.filePath(file)),
                                         "SsaConsultaRapida", 1, 0, name) >= 0);

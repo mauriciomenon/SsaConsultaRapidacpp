@@ -46,6 +46,8 @@ namespace ssa::presentation {
         [[nodiscard]] BrowseViewModel* activeBrowse() const;
         [[nodiscard]] ColumnSettingsModel* activeColumns() const;
         [[nodiscard]] QObject* activeColumnFlow() const;
+        // The export port of the search tab in front; null on the live tab.
+        [[nodiscard]] std::shared_ptr<ports::IExportPort> activeExportPort() const;
         [[nodiscard]] int activeIndex() const;
         [[nodiscard]] bool frozenActive() const;
         [[nodiscard]] QVariantList entries() const;
@@ -71,6 +73,7 @@ namespace ssa::presentation {
             BrowseViewModel browse;
             ColumnSettingsModel columns;
             MainColumnFlowCoordinator columnFlow;
+            std::shared_ptr<ports::IExportPort> exportPort;
         };
         struct CaptureState final {
             std::mutex mutex;

@@ -1,5 +1,6 @@
 // Row of the SSAs related to the selected one (origin, current, derived, related); activating
-// one asks to load it in the details.
+// one asks to load it in the details. The graph, the relation pager and the show/hide button sit
+// inside the box, at its top right corner (owner 2026-12-03, A04).
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -12,11 +13,15 @@ Rectangle {
     objectName: "detailsRelationNavigator"
     required property var viewModel
     property string density: "normal"
+    // The user that keeps the collapse state shows the show/hide button and answers it.
+    property bool collapsible: false
+    property bool collapsed: false
     readonly property int valueTextSize: Theme.densityValue(root.density, 12, 13, 15)
     readonly property int relationNodeHeight: Theme.densityValue(root.density, 36, 40, 44)
     readonly property int relationNodeMinWidth: Theme.densityValue(root.density, 78, 86, 94)
     signal graphWindowRequested
     signal loadRelationRequested(int relationIndex)
+    signal collapseToggled
 
     function relationBadge(role) {
         if (role === "parent")
@@ -77,17 +82,23 @@ Rectangle {
     }
 
     Layout.fillWidth: true
-    Layout.preferredHeight: relationsLayout.implicitHeight + 6
+    // Collapsed, the box keeps the row of controls and its margins.
+    Layout.preferredHeight: Math.max(relationsLayout.implicitHeight + 6, relationControls.height + 2 * Theme.spacingSm)
     visible: root.viewModel.relationCount > 0 || root.viewModel.relationLoading || root.viewModel.relationError.length > 0
     color: Theme.surface
     border.color: Theme.border
     radius: Theme.radius
     clip: true
 
+    // The status and the nodes take the width left of the controls.
     ColumnLayout {
         id: relationsLayout
-        anchors.fill: parent
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.right: relationControls.left
         anchors.margins: 5
+        anchors.rightMargin: Theme.gap
         spacing: 3
 
         Label {
@@ -105,7 +116,7 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             Layout.preferredHeight: root.relationNodeHeight + 12
-            visible: root.viewModel.relationCount > 0
+            visible: root.viewModel.relationCount > 0 && !root.collapsed
             spacing: 8
 
             Flickable {
@@ -123,10 +134,11 @@ Rectangle {
                     y: Math.round((relationsFlick.height - height) / 2)
                     spacing: 5
 
-                    // P144: no nodes while the row is collapsed or the details are hidden; the
+                    // P144: no nodes while the box is collapsed or the details are hidden; the
                     // relations change on every selected row.
                     Repeater {
-                        model: root.visible ? root.viewModel.relations : []
+                        objectName: "relationNodeRepeater"
+                        model: root.visible && !root.collapsed ? root.viewModel.relations : []
 
                         delegate: Row {
                             id: relationRow
@@ -244,6 +256,63 @@ Rectangle {
                     }
                 }
             }
+        }
+    }
+
+    // Graph, relation pager and show/hide; they stay in place while the box is collapsed.
+    Row {
+        id: relationControls
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.margins: Theme.spacingSm
+        spacing: Theme.spacingSm
+
+        IconButton {
+            objectName: "detailsGraphButton"
+            visible: root.viewModel.relationCount > 0
+            symbol: "graph"
+            hint: "Grafo"
+            small: true
+            enabled: root.viewModel.selectedSsaNumber.length > 0
+            onClicked: root.graphWindowRequested()
+        }
+
+        Row {
+            objectName: "detailsRelationPager"
+            visible: root.viewModel.relationCount > 0
+            spacing: Theme.spacingSm
+
+            IconButton {
+                symbol: "chevron-left"
+                hint: "Anterior"
+                small: true
+                enabled: root.viewModel.canSelectPreviousRelation
+                onClicked: root.viewModel.selectPreviousRelation()
+            }
+
+            Label {
+                anchors.verticalCenter: parent.verticalCenter
+                text: (root.viewModel.currentRelationIndex + 1) + "/" + root.viewModel.relationCount
+                color: Theme.mutedText
+                font.pixelSize: Theme.fontSizeCaption
+            }
+
+            IconButton {
+                symbol: "chevron-right"
+                hint: "Proxima"
+                small: true
+                enabled: root.viewModel.canSelectNextRelation
+                onClicked: root.viewModel.selectNextRelation()
+            }
+        }
+
+        IconButton {
+            objectName: "detailsRelationsToggle"
+            visible: root.collapsible
+            symbol: root.collapsed ? "chevron-down" : "chevron-up"
+            hint: root.collapsed ? "Mostrar" : "Ocultar"
+            small: true
+            onClicked: root.collapseToggled()
         }
     }
 }

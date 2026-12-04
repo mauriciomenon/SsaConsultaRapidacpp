@@ -1,6 +1,6 @@
 // MainPreferenceFlowCoordinator: builds, applies and saves the user preferences snapshot across
-// the view models, and manages the saved filters (save, apply, remove, export and import of
-// preset files).
+// the view models, manages the saved filters (save, apply, remove, export and import of preset
+// files) and the option sections ("meu padrao", program defaults, restore all, import).
 #pragma once
 
 #include "application/FilterPresetService.h"
@@ -17,10 +17,12 @@
 #include <QUrl>
 #include <QVariantList>
 
+#include <filesystem>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <stop_token>
 #include <string>
 #include <vector>
@@ -37,6 +39,9 @@ namespace ssa::presentation {
     class MainPreferenceFlowCoordinator final : public QObject {
         Q_OBJECT
         Q_PROPERTY(QVariantList savedFilters READ savedFilters NOTIFY savedFiltersChanged)
+        // Owner 2026-12-03 (A27, A30, A33, A34): the last result of the option sections, in
+        // Portuguese, for the Preferencias screen.
+        Q_PROPERTY(QString defaultsMessage READ defaultsMessage NOTIFY defaultsMessageChanged)
 
       public:
         MainPreferenceFlowCoordinator(BrowseViewModel& browse, UiSettingsViewModel& ui,
@@ -75,11 +80,30 @@ namespace ssa::presentation {
         Q_INVOKABLE void removeSavedFilter(const QString& name);
         Q_INVOKABLE void exportFilterPreset(const QUrl& outputUrl);
         Q_INVOKABLE void importFilterPreset(const QUrl& inputUrl);
+        [[nodiscard]] QString defaultsMessage() const {
+            return defaultsMessage_;
+        }
+        // Owner 2026-12-03 (A27, A30): section is "appearance", "details", "table",
+        // "advanced_filters" or "import" (ports::kPreferenceSections); another name changes
+        // nothing and says so in defaultsMessage. Restoring with no "meu padrao" changes nothing.
+        Q_INVOKABLE void saveSectionAsUserDefault(const QString& section);
+        Q_INVOKABLE void restoreSectionUserDefault(const QString& section);
+        Q_INVOKABLE void restoreSectionFactoryDefault(const QString& section);
+        Q_INVOKABLE bool hasUserDefault(const QString& section) const;
+        // Owner 2026-12-03 (A33): copies the preferences file first; only then every section
+        // takes the code defaults. "Meu padrao", saved filters, column widths and SAM stay.
+        Q_INVOKABLE void restoreEverything();
+        // Owner 2026-12-03 (A34): the sections and "meu padrao" of another preferences file. A
+        // file this version does not read whole (unreadable, newer, wrong-typed key) changes
+        // nothing.
+        Q_INVOKABLE void importFrom(const QUrl& fileUrl);
 
       signals:
         void shutdownStarted();
         void stateChanged();
         void savedFiltersChanged();
+        void userDefaultsChanged();
+        void defaultsMessageChanged();
         void statusMessageRequested(const QString& message);
         void statusErrorRequested(const QString& message);
         void statusErrorClearRequested();
@@ -104,6 +128,14 @@ namespace ssa::presentation {
         void finishExportFilterPreset();
         void finishImportFilterPreset();
         void setSavedFilters(std::vector<ports::SavedFilterSnapshot> filters);
+        // Null, with the message set, for a name that is not a section.
+        const ports::PreferenceSection* knownSection(const QString& name);
+        void applySections(const ports::UserPreferencesSnapshot& values,
+                           std::span<const ports::PreferenceSection> sections);
+        // Copies the preferences file before every section changes; on failure the message
+        // starts with `refusal` and nothing may change.
+        std::optional<std::filesystem::path> backupBeforeReplacing(const QString& refusal);
+        void setDefaultsMessage(const QString& message);
 
         BrowseViewModel& browse_;
         UiSettingsViewModel& ui_;
@@ -113,6 +145,8 @@ namespace ssa::presentation {
         std::shared_ptr<ports::IFilterPresetStore> presetStore_;
         application::FilterPresetService& presetService_;
         std::vector<ports::SavedFilterSnapshot> savedFilters_;
+        std::map<std::string, std::shared_ptr<const ports::UserPreferencesSnapshot>> userDefaults_;
+        QString defaultsMessage_;
         QFutureWatcher<void> exportPresetWatcher_;
         QFutureWatcher<void> importPresetWatcher_;
         std::shared_ptr<ExportPresetTaskState> exportPresetTask_;

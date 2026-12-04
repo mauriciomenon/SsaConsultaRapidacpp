@@ -870,12 +870,15 @@ namespace ssa::presentation {
         emit customSeriesChanged();
     }
 
+    // The form asks for the title on every change: while it is built (a combo has no index yet),
+    // while a period is typed and while a shortcut sets it field by field. A selection that is
+    // not whole is no failure here and gets the general title; the request reports what is wrong
+    // on screen when the user asks for the chart (owner log of 2026-12-03, five warnings on each
+    // opening of the window).
     QString ActivityAnalyticsViewModel::customChartTitle(const QVariantMap& selection) const {
         try {
             return customChartTitleFromSelection(selection);
-        } catch (const std::exception& error) {
-            qWarning() << "ActivityAnalyticsViewModel::customChartTitle" << selection
-                       << error.what();
+        } catch (const std::exception&) {
             return QStringLiteral("Resultado da analise customizada");
         }
     }

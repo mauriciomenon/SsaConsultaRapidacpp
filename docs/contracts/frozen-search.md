@@ -27,6 +27,8 @@ Status: implementado (branch `rev`, 2026-11-03); aceite conferido na tela real c
 5. Abas congeladas nunca importam, nunca chamam a SAM e nunca gravam preferencias. Sem limite fixo
    de abas ou de linhas no codigo: quando o buffer for grande, so um aviso nao invasivo na area de
    status (pode ficar lento). Fechar o app ou trocar de banco descarta todas.
+   (2026-12-03, dono, A12) A aba nunca importa, nunca atualiza pela SAM e nunca grava os filtros e
+   colunas dela como preferencia; abrir o SAM e a SSA, Preferencias, tema e exportar funcionam nela.
 6. Pesquisas em abas diferentes rodam em paralelo e de forma independente.
 7. Implementar o caminho mais simples primeiro e refinar depois; detalhes de uma SSA podem ler o
    banco ao vivo (como no Python) - nao criar fluxo adaptado so para isso.
@@ -38,6 +40,9 @@ Status: implementado (branch `rev`, 2026-11-03); aceite conferido na tela real c
 - Filtrar a aba congelada e limpar os filtros: volta exatamente ao conjunto congelado, nunca alem.
 - Reset: volta a pesquisa ao vivo da aba principal.
 - Aba congelada nao dispara importacao, SAM nem gravacao de preferencias.
+  (2026-12-03, A12) Atualizacao pela SAM continua fora; abrir o SAM e a SSA a partir da aba vale.
+- (2026-12-03) A exportacao de uma aba sai do snapshot e nao do banco ao vivo, inclusive com um
+  filtro removido; "Exportando dados..." e o resultado aparecem na barra de status da aba.
 
 ## Desenho escolhido
 
@@ -48,6 +53,9 @@ Status: implementado (branch `rev`, 2026-11-03); aceite conferido na tela real c
   Reaplicar os filtros capturados (inclusive HasDerived/ClosedDerived) reproduz o buffer inteiro.
 - O repositorio abre o snapshot em ReadOnly; busca usa LIKE. Detalhes e navegacao de derivadas
   consultam o banco ao vivo pelo port existente. Nao ha fluxo especial de detalhes congelados.
+- (2026-12-03) Cada captura entrega tambem um port de exportacao CSV sobre o mesmo repositorio do
+  snapshot (`FrozenSearchSnapshot::exportPort`); uma exportacao em andamento segura o arquivo
+  temporario ate terminar.
 - `SearchTabsViewModel` possui browse, colunas e requests independentes por aba, sem callbacks
   de persistencia. A captura roda fora da GUI e so parte de um resultado publicado com sucesso;
   drafts nao entram. Resultado vazio gera buffer vazio. Congelar fica disponivel na aba ao vivo.
@@ -58,6 +66,18 @@ Status: implementado (branch `rev`, 2026-11-03); aceite conferido na tela real c
   "Fechar aba (voltar a pesquisa atual)". "Congelar" fica so como nome interno do conceito.
 - "Fechar aba (voltar a pesquisa atual)" e X fecham a aba e selecionam a aba ao vivo.
   Fechar o app ou iniciar troca/configuracao de banco descarta as abas e cancela capturas.
+- (2026-12-03, dono, A07/A12-A14) "Abrir pesquisa em nova aba" fica no menu Exibir. As abas sao
+  como no navegador, com o x dentro de cada aba (dica "Fechar aba", igual as abas do SAM);
+  "Pesquisa atual" nao tem x; o botao longo "Fechar aba (voltar a pesquisa atual)" saiu. Fechar a
+  aba da frente seleciona a vizinha da esquerda (P74). Numa aba continuam desligados: Importacao,
+  Manutencao, atualizar pela SAM, exportar e importar filtros, Salvar preferencias, Filtros
+  salvos, Importar da barra e Cancelar consulta. Ligam: Preferencias, tema, Exibir, abrir pastas,
+  Guia de instalacao, abrir o SAM e a SSA, "Exportar resultados" e "Exportar lista".
+- (2026-12-03, dono: "ligar e ajustar exportar a aba aberta") "Exportar resultados" e "Exportar
+  lista" exportam a aba da frente, com os filtros, a ordenacao e as colunas visiveis dela; na
+  "Pesquisa atual" exportam a pesquisa ao vivo. As linhas saem do buffer da aba. "Exportando
+  dados..." e o resultado aparecem na barra de status da aba onde a exportacao foi pedida (se ela
+  for fechada antes do fim, na pesquisa atual).
 - Os temporarios ficam fora do repositorio, em pasta por processo, com posse RAII compartilhada
   pelos leitores. Fechar cancela leitores; o ultimo leitor libera o arquivo, sem apagar sob I/O.
 - Nao ha limite de linhas/abas. `kLargeFrozenSearchRowCount = 100000` e o unico limiar de aviso:

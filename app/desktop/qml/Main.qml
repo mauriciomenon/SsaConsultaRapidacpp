@@ -31,12 +31,19 @@ ApplicationWindow {
     readonly property var activeBrowse: root.tabs.activeBrowse
     readonly property bool liveActive: !root.tabs.frozenActive
     property bool shutdownCloseAccepted: false
+    // Owner 2026-12-03: the split of the work area (tests/smoke/LayoutLab.qml). "today" and "a"
+    // keep the details and the filters below the table, "a" in a lower band; "b" puts the details
+    // at the right in the whole height and leaves the filters alone below the table.
+    readonly property bool detailsAtSide: root.vm.ui.mainLayout === "b"
+    readonly property bool detailsInBand: root.vm.ui.detailsVisible && !root.detailsAtSide
     // A height left by a drag (bottom_pane_height) replaces the share of the window. The split
-    // view bounds it so the table keeps its minimum; the saved value does not change.
-    readonly property int bottomPaneHeight: root.vm.ui.bottomPaneHeight > 0 ? root.vm.ui.bottomPaneHeight : Theme.bottomPaneHeight(height)
+    // view bounds it so the table keeps its minimum; the saved value does not change. The
+    // filters band of "b" follows the window only.
+    readonly property int bottomPaneHeight: root.detailsAtSide ? Theme.filterBandHeight(height) : root.vm.ui.bottomPaneHeight > 0 ? root.vm.ui.bottomPaneHeight : root.vm.ui.mainLayout === "today" ? Theme.bottomPaneHeight(height) : Theme.bottomPaneCompactHeight(height)
     property real bottomPaneDragStartHeight: 0
     readonly property int paneMinimumHeight: height <= 820 ? 200 : 280
-    // "Mostrar filtros" of the Exibir menu; the SAM column takes the place of the filters.
+    readonly property int bottomPaneMinimumHeight: root.detailsAtSide ? Theme.filterBandMinHeight : root.vm.ui.mainLayout === "today" ? root.paneMinimumHeight : Theme.bottomPaneCompactMinHeight
+    // The filters entry of the Exibir menu; the SAM column takes the place of the filters.
     readonly property bool filtersShown: root.vm.ui.filtersVisible && !root.samShown
     // Switching or setting up the database relaunches the app, which would cancel these.
     readonly property bool dataOperationRunning: root.vm.actions.workflows.running || root.vm.actions.exports.running
@@ -118,13 +125,6 @@ ApplicationWindow {
             title: "Arquivo"
 
             MenuItem {
-                id: freezeSearchMenuItem
-                objectName: "freezeSearchMenuItem"
-                text: "Abrir pesquisa em nova aba"
-                enabled: root.tabs.canFreeze
-                onTriggered: root.tabs.freeze()
-            }
-            MenuItem {
                 text: "Carregar dados"
                 enabled: !root.activeBrowse.status.loading
                 onTriggered: root.activeBrowse.reload()
@@ -144,23 +144,23 @@ ApplicationWindow {
             MenuItem {
                 objectName: "exportResultsMenuItem"
                 text: "Exportar resultados"
-                enabled: root.liveActive && !root.vm.actions.exports.running
+                enabled: !root.vm.actions.exports.running
                 onTriggered: fileDialogs.openExportResults()
             }
             MenuSeparator {}
             MenuItem {
                 text: "Abrir pasta de entrada"
-                enabled: root.liveActive && !root.vm.actions.commands.running
+                enabled: !root.vm.actions.commands.running
                 onTriggered: root.vm.actions.commands.openInputFolder()
             }
             MenuItem {
                 text: "Abrir pasta de processados"
-                enabled: root.liveActive && !root.vm.actions.commands.running
+                enabled: !root.vm.actions.commands.running
                 onTriggered: root.vm.actions.commands.openProcessedFolder()
             }
             MenuItem {
                 text: "Abrir pasta de redundantes"
-                enabled: root.liveActive && !root.vm.actions.commands.running
+                enabled: !root.vm.actions.commands.running
                 onTriggered: root.vm.actions.commands.openRedundantFolder()
             }
             MenuSeparator {}
@@ -217,29 +217,22 @@ ApplicationWindow {
         Menu {
             id: samMenu
             title: "SAM"
-            enabled: root.liveActive
 
             Component.onCompleted: {
                 if (root.vm.actions.samPage.available)
                     return;
                 samMenu.removeItem(openSsaSamPageMenuItem);
-                samMenu.removeItem(openSamPageMenuItem);
             }
 
             MenuItem {
                 text: "Abrir SAM"
                 onTriggered: root.vm.actions.commands.openSamHome()
             }
+            // The SSA selected in the tab in front, a search tab included.
             MenuItem {
                 text: "Abrir SSA selecionada"
                 enabled: root.activeBrowse.details.selectedSsaNumber.length > 0
-                onTriggered: root.vm.selectionFlow.openSelectedSsa()
-            }
-            MenuItem {
-                id: openSamPageMenuItem
-                objectName: "openSamPageMenuItem"
-                text: "Abrir SAM no programa"
-                onTriggered: root.openSamPage(root.vm.actions.samPage.homeUrl)
+                onTriggered: root.vm.selectionFlow.openSsa(root.activeBrowse.details.selectedSsaNumber)
             }
             MenuItem {
                 id: openSsaSamPageMenuItem
@@ -263,6 +256,7 @@ ApplicationWindow {
             }
             MenuItem {
                 text: "Configurar atualizacao"
+                enabled: root.liveActive
                 onTriggered: root.openSamRefreshDialog()
             }
         }
@@ -313,7 +307,7 @@ ApplicationWindow {
             }
             MenuItem {
                 text: "Exportar lista"
-                enabled: root.liveActive && !root.vm.actions.exports.running
+                enabled: !root.vm.actions.exports.running
                 onTriggered: fileDialogs.openExportResults()
             }
             MenuItem {
@@ -337,34 +331,77 @@ ApplicationWindow {
             }
         }
 
+        // Owner 2026-12-03 (A06, A07): the entries say what a click does, with no check mark.
         Menu {
+            id: viewMenu
             objectName: "viewMenu"
             title: "Exibir"
 
+            Component.onCompleted: {
+                if (root.vm.actions.samPage.available)
+                    return;
+                viewMenu.removeItem(openSamPageMenuItem);
+            }
+
             MenuItem {
-                objectName: "openPreferencesMenuItem"
-                text: "Preferencias"
-                enabled: root.liveActive
-                onTriggered: mainPreferencesDialog.open()
-            }
-            CheckMenuItem {
                 objectName: "toggleDetailsMenuItem"
-                text: "Mostrar detalhes"
-                enabled: root.liveActive
-                checked: root.vm.ui.detailsVisible
-                onTriggered: root.vm.ui.detailsVisible = checked
+                text: root.vm.ui.detailsVisible ? "Ocultar Detalhes das SSAs" : "Exibir Detalhes das SSAs"
+                onTriggered: root.vm.ui.detailsVisible = !root.vm.ui.detailsVisible
             }
-            CheckMenuItem {
+            MenuItem {
                 objectName: "toggleFiltersMenuItem"
-                text: "Mostrar filtros"
-                enabled: root.liveActive
-                checked: root.vm.ui.filtersVisible
-                onTriggered: root.vm.ui.filtersVisible = checked
+                text: root.vm.ui.filtersVisible ? "Ocultar Filtros" : "Exibir Filtros"
+                enabled: !root.samShown
+                onTriggered: root.vm.ui.filtersVisible = !root.vm.ui.filtersVisible
+            }
+            // Owner 2026-12-03: a choice among three, so the chosen one keeps its mark; the group
+            // keeps a click on the chosen one from clearing it.
+            Menu {
+                objectName: "mainLayoutMenu"
+                title: "Divisao da tela"
+
+                ButtonGroup {
+                    id: mainLayoutGroup
+                }
+                CheckMenuItem {
+                    objectName: "mainLayoutTodayItem"
+                    text: "Detalhes e filtros embaixo"
+                    checked: root.vm.ui.mainLayout === "today"
+                    ButtonGroup.group: mainLayoutGroup
+                    onTriggered: root.vm.ui.mainLayout = "today"
+                }
+                CheckMenuItem {
+                    objectName: "mainLayoutAItem"
+                    text: "Faixa de baixo menor (padrao)"
+                    checked: root.vm.ui.mainLayout === "a"
+                    ButtonGroup.group: mainLayoutGroup
+                    onTriggered: root.vm.ui.mainLayout = "a"
+                }
+                CheckMenuItem {
+                    objectName: "mainLayoutBItem"
+                    text: "Detalhes na lateral direita"
+                    checked: root.vm.ui.mainLayout === "b"
+                    ButtonGroup.group: mainLayoutGroup
+                    onTriggered: root.vm.ui.mainLayout = "b"
+                }
             }
             MenuItem {
                 text: "Janela de detalhes (grafo)"
                 enabled: root.activeBrowse.details.selectedSsaNumber.length > 0
                 onTriggered: root.openDetailsWindow()
+            }
+            MenuItem {
+                id: openSamPageMenuItem
+                objectName: "openSamPageMenuItem"
+                text: "Abrir SAM no programa"
+                onTriggered: root.openSamPage(root.vm.actions.samPage.homeUrl)
+            }
+            MenuItem {
+                id: freezeSearchMenuItem
+                objectName: "freezeSearchMenuItem"
+                text: "Abrir pesquisa em nova aba"
+                enabled: root.tabs.canFreeze
+                onTriggered: root.tabs.freeze()
             }
         }
 
@@ -431,7 +468,7 @@ ApplicationWindow {
             MenuItem {
                 objectName: "installationGuideMenuItem"
                 text: "Guia de instalacao"
-                enabled: root.liveActive && !root.vm.actions.commands.running
+                enabled: !root.vm.actions.commands.running
                 onTriggered: root.vm.actions.commands.openInstallationGuide()
             }
             MenuSeparator {}
@@ -440,12 +477,28 @@ ApplicationWindow {
                 onTriggered: root.openAboutDialog()
             }
         }
+
+        // Owner 2026-12-03 (A05): an entry of its own, without a menu, that opens the dialog.
+        // shortcut: the menu bar is native only on macOS (Qt 6.8+), where an entry without a
+        // menu is not documented; check it there when the macOS package is built again.
+        MenuBarItem {
+            objectName: "openPreferencesMenuItem"
+            text: "Preferencias"
+            onTriggered: root.openPreferences()
+        }
     }
 
     Binding {
         target: Theme
         property: "themeName"
         value: root.vm.ui.resolvedTheme
+    }
+
+    // Owner 2026-12-03: one option moves the whole family of font sizes.
+    Binding {
+        target: Theme
+        property: "fontSize"
+        value: root.vm.ui.fontSize
     }
 
     Binding {
@@ -517,10 +570,11 @@ ApplicationWindow {
             ssaCountText: root.activeBrowse.totalRows + "/" + root.activeBrowse.totalRowsAll
             newSearchEnabled: freezeSearchMenuItem.enabled
             importEnabled: root.liveActive && !root.vm.actions.workflows.running
-            preferencesEnabled: root.liveActive
+            preferencesEnabled: true
+            savedFiltersEnabled: root.liveActive
             onNewSearchRequested: freezeSearchMenuItem.triggered()
             onImportRequested: fileDialogs.openImportData()
-            onPreferencesRequested: mainPreferencesDialog.open()
+            onPreferencesRequested: root.openPreferences()
             onThemeDialogRequested: mainThemeDialog.open()
             onExportRequested: fileDialogs.openExportResults()
             onSaveFiltersRequested: root.vm.preferenceFlow.savePreferences()
@@ -528,8 +582,30 @@ ApplicationWindow {
             onImportFiltersRequested: fileDialogs.openImportFilters()
         }
 
+        // The details panel below the table or, in split "b", at the right: one Loader each.
+        Component {
+            id: detailsPanelComponent
+
+            DetailsPanel {
+                viewModel: root.activeBrowse.details
+                timelineViewModel: root.vm.timeline
+                density: root.vm.ui.density
+                // Owner 2026-12-03 (A26): the compact fields keep an order of their own.
+                fieldOrder: root.vm.ui.detailsCompactFields ? root.vm.ui.detailsCompactFieldOrder.orderedKeys : root.vm.ui.detailsFieldOrder.orderedKeys
+                relationsShownAtStart: root.vm.ui.detailsRelationsShown
+                relationsCollapsed: root.detailsRelationsCollapsed
+                onRelationsCollapsedChanged: root.detailsRelationsCollapsed = relationsCollapsed
+                relationsBelow: root.vm.ui.detailsRelationsBelow
+                compactFields: root.vm.ui.detailsCompactFields
+                onGraphWindowRequested: root.openDetailsWindow()
+                onCopyTextRequested: text => root.vm.copyTextToClipboard(text)
+                onLoadRelationRequested: relationIndex => root.activeBrowse.details.requestLoadRelationAt(relationIndex)
+            }
+        }
+
         // Left: table over details and filters; right, with a SAM page in front: the SAM column
-        // in the whole height below the search (the filters step aside meanwhile).
+        // in the whole height below the search (the filters step aside meanwhile). In split "b"
+        // the details column takes the right side while no SAM page is in front.
         SplitView {
             id: mainWorkSplitView
             objectName: "mainWorkSplitView"
@@ -543,11 +619,14 @@ ApplicationWindow {
                 border.color: SplitHandle.pressed || SplitHandle.hovered ? Theme.accentStrong : Theme.border
                 border.width: 1
                 // Keep a user-dragged SAM width across resizes; a click without drag keeps 50/50.
+                // The width of the details column is saved as "Largura detalhes", as below.
                 SplitHandle.onPressedChanged: {
                     if (SplitHandle.pressed)
                         root.samColumnDragStartWidth = samColumn.width;
                     else if (root.samShown && Math.abs(samColumn.width - root.samColumnDragStartWidth) >= 1)
                         root.samColumnWidth = samColumn.width;
+                    else if (detailsSidePane.visible && detailsSidePane.width !== root.vm.ui.detailsPreferredWidth)
+                        root.vm.ui.detailsPanelWidth = detailsSidePane.width;
                 }
             }
 
@@ -555,7 +634,8 @@ ApplicationWindow {
                 id: mainContentSplitView
                 objectName: "mainContentSplitView"
                 SplitView.fillWidth: true
-                SplitView.minimumWidth: 420
+                // Split "b": the filters band under the table is never narrower than its panel.
+                SplitView.minimumWidth: root.detailsAtSide && root.filtersShown ? filterColumn.SplitView.minimumWidth : 420
                 orientation: Qt.Vertical
                 handle: Rectangle {
                     implicitWidth: 7
@@ -564,11 +644,12 @@ ApplicationWindow {
                     border.color: SplitHandle.pressed || SplitHandle.hovered ? Theme.accentStrong : Theme.border
                     border.width: 1
                     // The height left by a drag is saved (bottom_pane_height); a click that moves
-                    // nothing keeps the height it had, following the window or not.
+                    // nothing keeps the height it had, following the window or not. The filters
+                    // band of split "b" saves nothing.
                     SplitHandle.onPressedChanged: {
                         if (SplitHandle.pressed)
                             root.bottomPaneDragStartHeight = mainBottomPane.height;
-                        else if (Math.abs(mainBottomPane.height - root.bottomPaneDragStartHeight) >= 1)
+                        else if (!root.detailsAtSide && Math.abs(mainBottomPane.height - root.bottomPaneDragStartHeight) >= 1)
                             root.vm.ui.bottomPaneHeight = Math.round(mainBottomPane.height);
                     }
                 }
@@ -586,29 +667,20 @@ ApplicationWindow {
                     internalBrowserAvailable: root.vm.actions.samPage.available
                     onCopyDerivationSvgRequested: root.vm.copyTextToClipboard(root.activeBrowse.details.graphModel.svg)
                     onCopyTextRequested: text => root.vm.copyTextToClipboard(text)
-                    onOpenRequested: {
-                        if (root.liveActive)
-                            root.openSsaInSam(root.activeBrowse.details.selectedSsaNumber);
-                    }
-                    onOpenExternalRequested: {
-                        if (root.liveActive)
-                            root.vm.selectionFlow.openSelectedSsa();
-                    }
+                    onOpenRequested: root.openSsaInSam(root.activeBrowse.details.selectedSsaNumber)
+                    onOpenExternalRequested: root.vm.selectionFlow.openSsa(root.activeBrowse.details.selectedSsaNumber)
                     onConfigureColumnsRequested: trigger => columnSelectorPopup.openForTrigger(trigger)
-                    onNavigateToRelationRequested: ssaNumber => {
-                        if (root.liveActive)
-                            root.openSsaInSam(ssaNumber);
-                    }
+                    onNavigateToRelationRequested: ssaNumber => root.openSsaInSam(ssaNumber)
                     onDetailsWindowRequested: root.openDetailsWindow()
                 }
 
                 SplitView {
                     id: mainBottomPane
                     objectName: "mainBottomPane"
-                    visible: root.vm.ui.detailsVisible || root.filtersShown
+                    visible: root.detailsInBand || root.filtersShown
                     SplitView.fillWidth: true
                     SplitView.preferredHeight: root.bottomPaneHeight
-                    SplitView.minimumHeight: root.paneMinimumHeight
+                    SplitView.minimumHeight: root.bottomPaneMinimumHeight
                     orientation: Qt.Horizontal
                     handle: Rectangle {
                         implicitWidth: 7
@@ -633,37 +705,71 @@ ApplicationWindow {
                         // The same happens with the filters hidden in the Exibir menu.
                         SplitView.maximumWidth: !root.vm.ui.detailsVisible ? 0 : root.filtersShown ? root.vm.ui.detailsMaximumWidth : Number.POSITIVE_INFINITY
                         SplitView.fillWidth: !root.filtersShown
-                        active: root.vm.ui.detailsVisible
-                        visible: root.vm.ui.detailsVisible
+                        active: root.detailsInBand
+                        visible: root.detailsInBand
                         focus: false
 
-                        sourceComponent: DetailsPanel {
-                            viewModel: root.activeBrowse.details
-                            timelineViewModel: root.vm.timeline
-                            density: root.vm.ui.density
-                            fieldOrder: root.vm.ui.detailsFieldOrder.orderedKeys
-                            relationsShownAtStart: root.vm.ui.detailsRelationsShown
-                            relationsCollapsed: root.detailsRelationsCollapsed
-                            onRelationsCollapsedChanged: root.detailsRelationsCollapsed = relationsCollapsed
-                            relationsBelow: root.vm.ui.detailsRelationsBelow
-                            compactFields: root.vm.ui.detailsCompactFields
-                            onGraphWindowRequested: root.openDetailsWindow()
-                            onCopyTextRequested: text => root.vm.copyTextToClipboard(text)
-                            onLoadRelationRequested: relationIndex => root.activeBrowse.details.requestLoadRelationAt(relationIndex)
-                        }
+                        sourceComponent: detailsPanelComponent
                     }
 
-                    FilterPanel {
-                        id: mainFilterPanel
-                        objectName: "mainFilterPanel"
+                    // The filters and, in splits "a" and "b" of the live search, the indicators per
+                    // stage under them (tests/smoke/LayoutLab.qml, split "a").
+                    ColumnLayout {
+                        id: filterColumn
                         SplitView.minimumWidth: 520
                         SplitView.fillWidth: root.filtersShown
                         visible: root.filtersShown
-                        filterViewModel: root.activeBrowse.filters
-                        ui: root.vm.ui
-                        onApplyRequested: root.activeBrowse.apply()
+                        spacing: Theme.gap
+
+                        FilterPanel {
+                            id: mainFilterPanel
+                            objectName: "mainFilterPanel"
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            filterViewModel: root.activeBrowse.filters
+                            ui: root.vm.ui
+                            onApplyRequested: root.activeBrowse.apply()
+                        }
+                        StageIndicatorStrip {
+                            id: mainStageIndicators
+                            objectName: "mainStageIndicators"
+                            Layout.fillWidth: true
+                            visible: root.liveActive && root.vm.ui.mainLayout !== "today"
+                            indicators: root.vm.stageIndicators.indicators
+                            // Review 2026-12-04: the numbers of the previous search fade while
+                            // the new count runs.
+                            opacity: root.vm.stageIndicators.loading ? 0.5 : 1.0
+                        }
+                        // Hidden cards (split "today", filters hidden, a search tab in front)
+                        // count nothing.
+                        Binding {
+                            target: root.vm.stageIndicators
+                            property: "shown"
+                            value: mainStageIndicators.visible
+                        }
+                        Label {
+                            objectName: "mainStageIndicatorsError"
+                            Layout.fillWidth: true
+                            visible: root.liveActive && root.vm.ui.mainLayout !== "today" && text.length > 0
+                            text: root.vm.stageIndicators.error
+                            elide: Text.ElideRight
+                            color: Theme.mutedText
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSizeLabel
+                        }
                     }
                 }
+            }
+
+            // Split "b": the details at the right in the whole height of the work area.
+            Loader {
+                id: detailsSidePane
+                objectName: "mainDetailsSidePane"
+                SplitView.minimumWidth: root.vm.ui.detailsMinimumWidth
+                SplitView.preferredWidth: root.vm.ui.detailsPreferredWidth
+                active: root.detailsAtSide && root.vm.ui.detailsVisible && !root.samShown
+                visible: active
+                sourceComponent: detailsPanelComponent
             }
 
             ColumnLayout {
@@ -712,7 +818,8 @@ ApplicationWindow {
         id: mainPreferencesDialog
         viewModel: root.vm
         browse: root.activeBrowse
-        themeDialog: mainThemeDialog
+        columns: root.tabs.activeColumns
+        columnFlow: root.tabs.activeColumnFlow
         advancedCardChoices: mainFilterPanel.advancedCardChoices
         advancedShownKeys: mainFilterPanel.advancedShownKeys
     }
@@ -788,6 +895,8 @@ ApplicationWindow {
         target: root.activeBrowse.filters
 
         function onFocusColumnRequestChanged() {
+            if (root.samArea !== null)
+                root.samArea.currentIndex = -1;
             root.vm.ui.filtersVisible = true;
         }
     }
@@ -885,6 +994,12 @@ ApplicationWindow {
         onCopyTextRequested: text => root.vm.copyTextToClipboard(text)
     }
 
+    // The columns window would stay open beside Preferences with columns staged twice.
+    function openPreferences() {
+        columnSelectorPopup.close();
+        mainPreferencesDialog.open();
+    }
+
     function openDetailsWindow() {
         const ssaNumber = root.activeBrowse.details.selectedSsaNumber;
         if (ssaNumber.length === 0)
@@ -935,7 +1050,8 @@ ApplicationWindow {
         if (samAreaLoader.item === null)
             samAreaLoader.setSource(Qt.resolvedUrl("components/SamArea.qml"), {
                 viewModel: root.vm.actions.samPage,
-                commands: root.vm.actions.commands
+                commands: root.vm.actions.commands,
+                reportsViewModel: root.vm.actions.samReports
             });
         if (root.samArea === null) {
             console.error("SAM tabs did not load:", samAreaLoader.status === Loader.Error ? "QML error, see the lines above" : "unknown");

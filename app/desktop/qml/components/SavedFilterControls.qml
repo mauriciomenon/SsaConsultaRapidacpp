@@ -209,31 +209,23 @@ Item {
                                 verticalAlignment: Text.AlignVCenter
                             }
 
-                            ToolButton {
+                            IconButton {
                                 id: removeSavedFilter
-                                Layout.preferredWidth: 22
-                                Layout.preferredHeight: 22
-                                text: "x"
-                                padding: 0
-                                font.pixelSize: Theme.fontSizeMicro
-                                font.bold: false
-                                palette.buttonText: Theme.readableText(removeSavedFilter.hovered ? Theme.accentSoft : savedFilterTag.effectiveBackground, Theme.text)
-                                ToolTip.visible: hovered
-                                ToolTip.text: "Remover filtro salvo"
+                                objectName: "savedFilterRemove-" + savedFilterTag.index
+                                symbol: "close"
+                                hint: "Remover filtro"
                                 Accessible.name: "Remover filtro salvo " + savedFilterTag.filterName
+                                small: true
+                                density: root.density
+                                Layout.rightMargin: Theme.spacingSm
                                 onClicked: root.preferenceFlow.removeSavedFilter(savedFilterTag.filterName)
-
-                                background: Rectangle {
-                                    color: removeSavedFilter.hovered ? Theme.accentSoft : "transparent"
-                                    radius: Theme.radius
-                                }
                             }
                         }
 
                         MouseArea {
                             id: savedFilterMouse
                             anchors.fill: parent
-                            anchors.rightMargin: removeSavedFilter.width
+                            anchors.rightMargin: removeSavedFilter.width + removeSavedFilter.Layout.rightMargin
                             hoverEnabled: true
                             onClicked: {
                                 savedFilterTag.forceActiveFocus();

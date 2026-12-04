@@ -1,0 +1,154 @@
+// Qt Quick Test of StageIndicatorStrip (owner 2026-12-03): one card per stage in order, "sem dado"
+// in muted text, the late line in the danger color and trend bars scaled to the number's height.
+import QtQuick
+import QtQuick.Layouts
+import QtTest
+import SsaConsultaRapida
+import "../components" as Components
+
+Item {
+    id: scene
+    width: 900
+    height: 500
+
+    // As in Main.qml: the filters fill the band and the strip sits under them.
+    ColumnLayout {
+        id: band
+        y: 220
+        width: scene.width
+        height: 260
+
+        Rectangle {
+            id: bandPanel
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+        }
+        Components.StageIndicatorStrip {
+            id: bandStrip
+            Layout.fillWidth: true
+            indicators: strip.indicators
+        }
+    }
+
+    Components.StageIndicatorStrip {
+        id: strip
+        width: scene.width
+        indicators: [
+            {
+                "family": "Emissao",
+                "value": "sem dado",
+                "caption": "",
+                "late": "",
+                "trend": []
+            },
+            {
+                "family": "Planejamento",
+                "value": "48",
+                "caption": "pendentes",
+                "late": "",
+                "trend": [2, 4, 0, 8, 6, 4]
+            },
+            {
+                "family": "Programacao",
+                "value": "1",
+                "caption": "pendente",
+                "late": "7 em desvio",
+                "trend": []
+            },
+            {
+                "family": "Execucao",
+                "value": "120",
+                "caption": "pendentes",
+                "late": "atrasadas: sem dado",
+                "trend": [0, 0, 0, 0, 0, 0]
+            }
+        ]
+    }
+
+    TestCase {
+        name: "StageIndicatorStrip"
+        when: windowShown
+
+        function namedChildren(item, name) {
+            const found = [];
+            for (let index = 0; index < item.children.length; ++index) {
+                if (item.children[index].objectName === name)
+                    found.push(item.children[index]);
+            }
+            return found;
+        }
+
+        function card(index) {
+            return namedChildren(strip, "stageIndicatorCard")[index];
+        }
+
+        function bars(cardIndex) {
+            const trend = findChild(card(cardIndex), "stageIndicatorTrend");
+            return namedChildren(trend.children[0], "stageIndicatorBar");
+        }
+
+        function test_one_card_per_stage_in_order() {
+            const cards = namedChildren(strip, "stageIndicatorCard");
+            compare(cards.length, 4);
+            compare(findChild(cards[0], "stageIndicatorFamily").text, "Emissao");
+            compare(findChild(cards[1], "stageIndicatorFamily").text, "Planejamento");
+            compare(findChild(cards[2], "stageIndicatorFamily").text, "Programacao");
+            compare(findChild(cards[3], "stageIndicatorFamily").text, "Execucao");
+            compare(findChild(cards[2], "stageIndicatorCaption").text, "pendente");
+            compare(findChild(cards[2], "stageIndicatorLate").text, "7 em desvio");
+        }
+
+        function test_unknown_value_is_muted_and_a_count_is_not() {
+            compare(findChild(card(0), "stageIndicatorValue").text, "sem dado");
+            compare(findChild(card(0), "stageIndicatorValue").color, Theme.mutedText);
+            compare(findChild(card(1), "stageIndicatorValue").color, Theme.text);
+            compare(findChild(card(3), "stageIndicatorLate").color, Theme.dangerStrong);
+        }
+
+        function test_trend_bars_scale_to_the_number_height() {
+            const area = findChild(card(1), "stageIndicatorTrend");
+            const value = findChild(card(1), "stageIndicatorValue");
+            tryVerify(() => area.height > 0);
+            compare(area.height, value.implicitHeight);
+            const drawn = bars(1);
+            compare(drawn.length, 6);
+            // Oldest first: [2, 4, 0, 8, 6, 4]; the largest week fills the area.
+            compare(drawn[3].height, area.height);
+            fuzzyCompare(drawn[0].height, area.height * 2 / 8, 0.01);
+            fuzzyCompare(drawn[4].height, area.height * 6 / 8, 0.01);
+            compare(drawn[2].height, 0);
+            verify(drawn[0].x < drawn[1].x);
+        }
+
+        function test_no_trend_draws_no_bars() {
+            verify(!findChild(card(0), "stageIndicatorTrend").visible);
+            compare(bars(0).length, 0);
+            compare(bars(2).length, 0);
+        }
+
+        function test_a_trend_of_zeros_draws_flat_bars() {
+            const drawn = bars(3);
+            compare(drawn.length, 6);
+            for (const bar of drawn)
+                compare(bar.height, 0);
+        }
+
+        // 2026-12-04: the strip took the whole band of split "a" and the filters had none.
+        function test_the_strip_keeps_its_height_under_a_panel_that_fills_the_band() {
+            tryVerify(() => bandStrip.height > 0);
+            compare(bandStrip.height, bandStrip.implicitHeight);
+            compare(bandPanel.height, band.height - band.spacing - bandStrip.height);
+        }
+
+        function test_card_content_keeps_a_margin_from_the_border() {
+            const family = findChild(card(1), "stageIndicatorFamily");
+            tryVerify(() => family.width > 0);
+            const position = family.mapToItem(card(1), 0, 0);
+            verify(position.x >= Theme.gap);
+            verify(position.y >= Theme.gap);
+            const late = findChild(card(2), "stageIndicatorLate");
+            const bottom = late.mapToItem(card(2), 0, late.height).y;
+            verify(bottom <= card(2).height - Theme.gap);
+        }
+    }
+}

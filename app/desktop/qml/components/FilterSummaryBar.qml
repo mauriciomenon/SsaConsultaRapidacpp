@@ -28,12 +28,14 @@ Rectangle {
     readonly property bool hasExclusionFilter: filterViewModel.hasExclusionFilter
     readonly property int activeTagCount: filterViewModel.activeFilterEntries.length + searchTagCount + (hasActiveExclusion ? 1 : 0)
     readonly property bool compact: activeTagCount >= 2
-    readonly property int tagTextSize: compact ? 11 : 12
     readonly property color filterAccent: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.26)
     readonly property int frameBorderWidth: hasAnyActive && hasExclusionFilter ? Theme.summaryBorderWidthExcluded : Theme.summaryBorderWidth
     readonly property color frameBorderColor: hasAnyActive ? Theme.accent : Theme.borderSoft
-    // Room kept below the tags for the horizontal scroll bar, so it never covers their text.
-    readonly property real scrollBarReserve: summaryScroller.ScrollBar.horizontal.implicitHeight
+    // Owner 2026-12-03: the scroll bar and its room below the tags exist only while the tags do
+    // not fit the width; the room keeps the bar from covering their text.
+    readonly property bool tagsOverflow: hasAnyActive && !tagMetrics.fits
+    readonly property real scrollBarHeight: summaryScroller.ScrollBar.horizontal.implicitHeight
+    readonly property real scrollBarReserve: tagsOverflow ? scrollBarHeight : 0
     readonly property real tagAreaHeight: height - scrollBarReserve
     // Mirror the previous bar behavior: share surplus width while natural minima fit.
     readonly property var tagMetrics: {
@@ -112,6 +114,7 @@ Rectangle {
 
         ScrollView {
             id: summaryScroller
+            objectName: "summaryTagScroller"
             visible: root.hasAnyActive
             readonly property int maxAvailableWidth: Math.max(Theme.summaryMinWidth, root.width - clearSummaryButton.width - tagGroup.spacing - Theme.summaryClearButtonOffset)
             width: maxAvailableWidth
@@ -121,7 +124,7 @@ Rectangle {
             contentHeight: availableHeight
             contentWidth: summaryTags.width
             ScrollBar.vertical.policy: ScrollBar.AlwaysOff
-            ScrollBar.horizontal.policy: summaryTags.width > availableWidth ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
+            ScrollBar.horizontal.policy: root.tagsOverflow ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
 
             RowLayout {
                 id: summaryTags
@@ -139,7 +142,6 @@ Rectangle {
                         text: "Busca: " + modelData
                         tooltipText: "Busca: " + modelData
                         compact: root.compact
-                        tagTextSize: root.tagTextSize
                         preferredTagWidth: root.preferredWidthForTag(naturalWidth)
                         tagAccent: root.filterAccent
                         onRemoveRequested: root.removeSearchTermRequested(index)
@@ -151,7 +153,6 @@ Rectangle {
                     text: "Busca: '" + root.trimmedSearchText + "'"
                     tooltipText: root.trimmedSearchText
                     compact: root.compact
-                    tagTextSize: root.tagTextSize
                     preferredTagWidth: root.preferredWidthForTag(naturalWidth)
                     tagAccent: root.filterAccent
                     onRemoveRequested: root.clearSearchRequested()
@@ -162,7 +163,6 @@ Rectangle {
                     text: "Exc: " + root.filterViewModel.excludedStatusCodesText
                     tooltipText: "Excluindo " + root.filterViewModel.excludedStatusCodesText
                     compact: root.compact
-                    tagTextSize: root.tagTextSize
                     preferredTagWidth: root.preferredWidthForTag(naturalWidth)
                     tagAccent: root.filterAccent
                     onRemoveRequested: {
@@ -178,7 +178,6 @@ Rectangle {
                         text: modelData.text
                         tooltipText: modelData.text
                         compact: root.compact
-                        tagTextSize: root.tagTextSize
                         preferredTagWidth: root.preferredWidthForTag(naturalWidth)
                         tagAccent: root.filterAccent
                         onRemoveRequested: root.filterViewModel.removeActiveFilter(modelData)

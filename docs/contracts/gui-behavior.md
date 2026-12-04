@@ -49,6 +49,12 @@ Added on 2026-12-03; the lines above stay as they were written.
   navegador externo" (system browser). In builds without the SAM tabs (no Qt WebEngine: macOS,
   MinGW) the menu keeps the single entry "Abrir SAM", the double click opens the system browser
   and nothing else changes.
+- Correction 2026-12-03 (owner items A18-A20): the two entries are now "Abrir no SAM" and "Abrir
+  no SAM (navegador)". The cell menu opens with "Abrir no SAM", "Abrir no SAM (navegador)" and
+  "Abrir tela de detalhes", then "Filtrar igual" and "Filtrar diferente" (the text no longer
+  shows the value, which was cut on long cells; the filter still uses the whole cell value), then
+  the four copy entries and "Alterar colunas visiveis". Without the SAM tabs the single entry is
+  still "Abrir SAM". objectNames and action ids did not change.
 - Opening inside the program is the default wherever the table opens an SSA, the "derivada de"
   link included. The SAM menu and the toolbar are unchanged.
 - Checkable menu entries ("Mostrar detalhes" in Exibir, "Atualizacao automatica" in SAM) start
@@ -81,6 +87,121 @@ Added on 2026-12-03; the lines above stay as they were written.
   hidden too the bottom pane goes away and the table takes its height. "Abrir filtros avancados"
   (menu Filtros) and "Filtrar coluna" (table header menu) show the filters again. With a SAM tab
   open nothing changes: the SAM column already takes the place of the filters.
+
+### Interface wave of 2026-12-03 (owner items A01-A35, approved mockups)
+
+Added on 2026-12-03; the lines above stay as they were written and this list says what changed.
+
+- Menus (A05-A07): "Preferencias" is an entry of its own in the menu bar, right of "Ajuda", with
+  no menu; one click opens the window (on the native macOS menu bar an entry without a menu is
+  not documented by Qt: the "Preferencias" button of the search bar stays there). Exibir lists,
+  in order: "Exibir/Ocultar Detalhes das SSAs", "Exibir/Ocultar Filtros" (off while a SAM tab is
+  in front), "Janela de detalhes (grafo)", "Abrir SAM no programa" (moved from the SAM menu; only
+  in builds with the SAM tabs) and "Abrir pesquisa em nova aba" (moved from Arquivo). The
+  show/hide entries have no check box and say what a click does, so of the checkable entries
+  above only "Atualizacao automatica" stays. "Filtrar coluna" with a SAM tab in front closes the
+  SAM column and shows the filters.
+- Search tabs (A12-A14): browser-style tabs with the close mark inside each tab (hint "Fechar
+  aba", like the SAM tabs, same spacing); "Pesquisa atual" has none. What works on a search tab
+  and what stays off is listed in `docs/contracts/frozen-search.md`; exporting a tab writes its
+  own rows.
+- Search bar (A08-A11): "+ Aba" right of the theme button; the same gap on both sides of
+  "xx/xx SSAs"; applied filters in `Theme.chipFontSize` with one chip or many; their scroll bar
+  shows only when they overflow, and without it the bar gives that room back to the table;
+  "Filtros" centered in its box; "Preferencias" and "+ Aba" as secondary buttons and the theme
+  button as an icon box with a sample of the theme color (gallery section 4).
+- "Alterar colunas visiveis" (A21) is a window of its own: native close button, centered over the
+  main window on every opening, non modal, Esc closes it, and closing without "Aplicar" discards
+  the staged columns as the popup did. "Restaurar padrao" and "Reverter" are icon buttons; no
+  "Colunas" heading (the title bar names the window). Opening Preferences closes it first.
+- Icon buttons (A15-A17): the one-character buttons of the advanced filters, the pager, the
+  sector retry and the saved filter, and the copy/PNG buttons of the transitions diagram and of
+  the details window graph are `IconButton`s with a short hint; the accessible name keeps the
+  filter name. A drawing alone is shown even when a text is given with it.
+- Details (A01-A04): no "Relacoes (n)" header; the graph button, the relation pager and a
+  show/hide button sit inside the relations box at its top right corner; collapsed, the box keeps
+  only that row. Compact fields form a grid with one label width.
+- SAM bar (gallery section 7): back, forward, reload, zoom out, zoom in, downloads and open in
+  the browser are icon buttons with hints; the zoom percent is a label that still returns to
+  100% on a click; the downloads count sits beside its button in muted micro text and hides at
+  zero ("Downloads (n)" above names that button). The zoom hints no longer show the shortcuts;
+  the shortcuts did not change.
+- Font size (A25): one option moves the whole family of font sizes (`Theme.fontSize`, bound to
+  `vm.ui.fontSize`); the smallest size is 11 px.
+
+### Preferences window in seven tabs (owner 2026-12-03, A22-A34)
+
+Added on 2026-12-03; the Preferences lines above stay as they were written.
+
+- Every opening centers the window on the work area of the main window's screen; moved by hand it
+  stays until closed; resizing does not move it.
+- Seven tabs: Aparencia, Detalhes, Tabela, Filtros avancados, Importar planilhas, Atualizacao SAM,
+  Padroes globais; the first six keep their index. Titles and labels in `fontSizeLabel`, controls
+  in `fontSizeBody`; the label/control grid sits at the left and the lists fill the card.
+- Aparencia: Tema, Densidade, Tamanho da fonte (Pequena/Normal/Grande/Maior = small/normal/large/
+  larger) and the theme list beside its colors. "Personalizar tema..." is gone; the theme button
+  of the main window still opens the theme window with OK/Cancelar.
+- Detalhes: the field order list is inside the tab; "Campos padrao" / "Campos compactos" chooses
+  which order it edits (the compact grid of the panel has its own order, A26; the details window
+  keeps the standard one).
+- Filtros avancados: no explanatory sentence; a "Todos" box replaces "Mostrar todos" (the filter
+  panel popup keeps its button).
+- Importar planilhas: the default beside each box, the explanation on hover.
+- Each option tab ends with "Salvar meu padrao", "Usar meu padrao" (enabled only with a saved user
+  default) and "Usar padrao do programa", with the last message under them.
+- Padroes globais: a warning in the danger color; "Restaurar tudo..." asks first in a confirmation
+  inside the window, copies the options file and restores the five sections; "Recuperar de
+  arquivo..." reads a JSON options file (schema: preferences-schema.md).
+
+### Split of the work area and stage indicators (owner 2026-12-03, tests/smoke/LayoutLab.qml)
+
+- Exibir > "Divisao da tela" (after the filters entry) chooses `vm.ui.mainLayout` ("today", "a"
+  default, "b"), one entry always marked. "today": the bottom band of before
+  (`Theme.bottomPaneHeight`, minimum 200/280). "a": the same panes, band
+  `Theme.bottomPaneCompactHeight` (minimum `Theme.bottomPaneCompactMinHeight`);
+  `bottom_pane_height` is shared by both and a drag still saves it. "b": the details
+  (`mainDetailsSidePane`) at the right in the whole height with the details width option (its
+  handle saves `details_panel_width`), the filters alone in a band under the table
+  (`Theme.filterBandHeight`, minimum `Theme.filterBandMinHeight`, a drag is not saved; the table
+  column is never narrower than the filter panel); with a SAM page in front the SAM column takes
+  the right side and no details are shown.
+- Stage indicators (`StageIndicatorStrip`, `vm.stageIndicators`): in splits "a" and "b", under
+  the filters of the live search only (a search tab is a snapshot the live database does not
+  hold), four cards Emissao, Planejamento, Programacao, Execucao. Rules:
+  docs/contracts/sam-ssa-analytics.md 10.7. A count failure shows its message in muted text
+  under the cards. The count runs off the GUI thread, again only when the filters change or after
+  an import; Cancel All and shutdown stop it. Review 2026-12-04: hidden cards (split "today",
+  filters hidden, a search tab in front) count nothing and showing them again counts the search
+  in front (`vm.stageIndicators.shown`, bound to the strip's visibility); while a new count runs
+  the cards keep the earlier numbers at half opacity.
+
+### Details tabs, column filters, quick reports by period and SAM reports (owner 2026-12-03)
+
+- Details tabs of the panel and of the details window are browser-style tabs (`BrowserTabBar`,
+  the face of the SAM tabs), each as wide as its title, `Theme.tabSpacing` apart.
+- Column filters: one line per column, the name (widest name width) and one box with the field
+  and the "Limpar" and "Aplicar" icons; two columns of lines when two fit; the box border takes
+  the accent color while it has a value; the field keeps the focus after apply or clear. Enter
+  still applies.
+- Advanced filters: one line per card, the label (one width for all cards: the widest label plus
+  `Theme.gap`, at most 180) and the card's controls in their old order; the applied value shows
+  in the value box and whole in its tooltip (week cards: at the end of the line); the clear icon
+  shows only while the card has a value; the macro "Grafico" button sits in the header of its
+  report rows. Columns: as many as hold the label plus `Theme.filterCardMinWidth` less
+  `Theme.iconBoxSmall`, at most `Theme.filterCardMaxColumns`; `Theme.cardPadding` between
+  columns, `Theme.gap` between rows; a card is `Theme.filterRowHeight` plus its padding high, the
+  macro row 132 while its report shows.
+- Custom analysis, quick reports: "Juntos" (default, the five buttons as before) or "Por periodo"
+  ("Prazo das pendentes por area" and the rows Semanais, Mensais, Anuais, each with "Por setor"
+  and "Setor/pessoa"). Each button only fills the selection, as before; the choice is not saved.
+- Custom analysis widths come from the texts (period fields and shortcuts, chart options), so a
+  larger font widens them; the shortcuts stand beside their line whenever the whole line fits, and
+  the chart commands go under the options when the row does not hold both.
+- SAM reports (activity B, B-R3a): a list button in the SAM bar (shown when the SAM area has the
+  reports view model) opens a popup with the SAM reports by family, the five main ones in bold.
+  "Abrir" opens the report page in a new SAM tab; a report without a known page has the button
+  disabled. A finished SAM download sets the time of its report in the list (this session only).
+  No import from this list.
 
 ## Cancellation And Shutdown
 

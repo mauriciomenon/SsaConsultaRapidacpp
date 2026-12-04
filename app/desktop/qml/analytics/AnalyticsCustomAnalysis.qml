@@ -36,7 +36,8 @@ Item {
     property bool initialDimensionsRequested: false
     property bool metricInitialized: false
     property bool quickPresetWaitingForDimensions: false
-    // The waiting quick report had no division and no sector chosen: it tries the default ones.
+    // The waiting quick report had no division and no sector chosen, or lost the ones it kept:
+    // it tries the default ones.
     property bool quickPresetDefaultScopePending: false
 
     readonly property int metricIndex: metricCombo.currentIndex
@@ -51,7 +52,7 @@ Item {
     // Legend in the chart (0) or apart from it, A-Z by sector (1), division (2) or name (3).
     readonly property int legendModeIndex: legendCombo.currentIndex
     // "Prazo das pendentes" names deadline classes, not people or sectors: they keep their order.
-    readonly property var separateLegendEntries: legendModeIndex === 0 ? [] : metricIndex === 8 ? customChart.legendEntries : analyticsViewModel.sortedLegendEntries(legendEntriesWithSector(), legendModeIndex - 1, breakdownIndex)
+    readonly property var separateLegendEntries: legendModeIndex <= 0 ? [] : metricIndex === 8 ? customChart.legendEntries : analyticsViewModel.sortedLegendEntries(legendEntriesWithSector(), legendModeIndex - 1, breakdownIndex)
     readonly property bool requiresExplicitPeople: breakdownIndex === 2 || breakdownIndex === 3
     readonly property bool usesSectorSelection: breakdownIndex === 1 || breakdownIndex === 3
     readonly property bool usesPeopleSelection: requiresExplicitPeople
@@ -77,10 +78,53 @@ Item {
     // Owner 2026-12-03: the period is one grid. Every line has its label, first field, second
     // label and last field in the same columns, then its shortcuts in buttons of one width; a
     // narrow form puts the shortcuts under their line.
-    readonly property bool periodShortcutsBeside: root.width >= 900
+    // The widths come from the texts, so a larger font (Preferences) widens them instead of
+    // cutting them. The fields hold a year, and between the first and the last one the month line
+    // (two arrows, the month and its year); the shortcuts take the width of the widest of them.
+    readonly property real periodLastLabelWidth: Math.max(lastYearLabel.implicitWidth, lastWeekLabel.implicitWidth)
+    readonly property int periodFieldWidth: Math.ceil(Math.max(firstYearField.implicitWidth, previousMonthButton.Layout.preferredWidth + monthCombo.Layout.preferredWidth + nextMonthButton.Layout.preferredWidth + root.compactControlSpacing - root.periodLastLabelWidth))
+    readonly property int periodShortcutWidth: Math.ceil(Math.max(yearToDateButton.implicitWidth, lastTwelveMonthsButton.implicitWidth, lastMonthButton.implicitWidth, currentMonthToDateButton.implicitWidth, calendarToggleButton.implicitWidth))
+    // A line with its shortcuts beside it: label, field, label, field, margin and two shortcuts.
+    readonly property real periodBesideWidth: Math.max(firstYearLabel.implicitWidth, monthLabel.implicitWidth, firstWeekLabel.implicitWidth) + root.periodLastLabelWidth + root.periodFieldWidth * 2 + root.compactControlSpacing * 4 + Theme.cardGap + root.periodShortcutWidth * 2 + Theme.gap
+    readonly property bool periodShortcutsBeside: periodArea.width - Theme.cardGap * 2 >= root.periodBesideWidth
     readonly property int periodLineStep: periodShortcutsBeside ? 1 : 2
-    readonly property int periodFieldWidth: Math.round(104 * root.compactControlScale)
-    readonly property int periodShortcutWidth: Math.round(176 * root.compactControlScale)
+    // Owner 2026-12-03 (point 14): the quick reports by period. Each row takes the period of a
+    // report of today: the ISO week of "Executadas/setor semana", the ISO month of "Executadas/setor
+    // mes ISO" and the year of "Ano ate agora"; each column the breakdown of an executed report.
+    readonly property var quickPeriods: [
+        {
+            "key": "Week",
+            "title": qsTr("Semanais"),
+            "selection": () => root.analyticsViewModel.currentIsoWeekSelection(),
+            "scope": 0
+        },
+        {
+            "key": "Month",
+            "title": qsTr("Mensais"),
+            "selection": () => root.analyticsViewModel.currentIsoMonthSelection(),
+            "scope": 2
+        },
+        {
+            "key": "Year",
+            "title": qsTr("Anuais"),
+            "selection": () => root.analyticsViewModel.yearToDateSelection(),
+            "scope": 1
+        }
+    ]
+    // The two executed breakdowns of today: "Executadas por pessoa" and "Executadas setor/pessoa"
+    // are the same breakdown (3) and differ only in the period, so one column holds both.
+    readonly property var quickKinds: [
+        {
+            "key": "Sector",
+            "title": qsTr("Por setor"),
+            "breakdown": 1
+        },
+        {
+            "key": "SectorPerson",
+            "title": qsTr("Setor/pessoa"),
+            "breakdown": 3
+        }
+    ]
 
     // The shortcuts of one line of the period.
     component PeriodShortcuts: Row {
@@ -279,11 +323,10 @@ Item {
         root.analyticsViewModel.clearCustomSeries();
     }
 
+    // Returns whether it asked for the dimensions; a form never opened asks when it opens.
     function invalidateCustomAnalysisIfActive() {
         root.invalidateCustomChart();
-        if (root.active || root.initialDimensionsRequested)
-            return root.refreshDimensions();
-        return true;
+        return (root.active || root.initialDimensionsRequested) && root.refreshDimensions();
     }
 
     function invalidateCustomAnalysis() {
@@ -358,6 +401,7 @@ Item {
         return root.changePersonRole(index);
     }
 
+    // Returns whether it asked for the dimensions.
     function applyPeriod(period, scope) {
         root.periodScope = scope === undefined ? 0 : scope;
         root.periodYear = period.year;
@@ -366,11 +410,11 @@ Item {
         root.firstWeek = period.firstWeek;
         root.lastYear = period.lastYear;
         root.lastWeek = period.lastWeek;
-        root.onPeriodEdited();
+        return root.onPeriodEdited();
     }
 
     function onPeriodEdited() {
-        root.invalidateCustomAnalysisIfActive();
+        return root.invalidateCustomAnalysisIfActive();
     }
 
     // Owner 2026-12-01, no contradictory choices: a year or week typed by hand is no longer the
@@ -518,7 +562,8 @@ Item {
     }
 
     // The quick reports keep the divisions and sectors the user chose (owner 2026-12-01); the
-    // people follow them, so applyQuickPreset clears the people for all five.
+    // people follow them, so applyQuickPreset clears the people for all of them. Each configure
+    // function returns whether it asked for the dimensions.
     function configureOverdueByArea() {
         metricCombo.currentIndex = 8;
         grainCombo.currentIndex = 0;
@@ -526,36 +571,14 @@ Item {
         return root.invalidateCustomAnalysis();
     }
 
-    function configureExecutedByPerson() {
+    // The executed reports: by sector (breakdown 1) or by sector and person (3), as executor. A
+    // period replaces the one shown; without one the period shown stays.
+    function configureExecuted(breakdown, period, scope) {
         metricCombo.currentIndex = 1;
         grainCombo.currentIndex = 0;
-        breakdownCombo.currentIndex = 3;
+        breakdownCombo.currentIndex = breakdown;
         roleCombo.currentIndex = 2;
-        return root.invalidateCustomAnalysis();
-    }
-
-    function configureExecutedBySectorWeek() {
-        metricCombo.currentIndex = 1;
-        grainCombo.currentIndex = 0;
-        breakdownCombo.currentIndex = 1;
-        roleCombo.currentIndex = 2;
-        root.applyPeriod(root.analyticsViewModel.currentIsoWeekSelection());
-    }
-
-    function configureExecutedBySectorMonth() {
-        metricCombo.currentIndex = 1;
-        grainCombo.currentIndex = 0;
-        breakdownCombo.currentIndex = 1;
-        roleCombo.currentIndex = 2;
-        root.applyPeriod(root.analyticsViewModel.currentIsoMonthSelection(), 2);
-    }
-
-    function configureExecutedBySectorPerson() {
-        metricCombo.currentIndex = 1;
-        grainCombo.currentIndex = 0;
-        breakdownCombo.currentIndex = 3;
-        roleCombo.currentIndex = 2;
-        root.applyPeriod(root.analyticsViewModel.currentIsoWeekSelection());
+        return period === undefined ? root.invalidateCustomAnalysis() : root.applyPeriod(period, scope);
     }
 
     function isoWeekLabel(year, week) {
@@ -566,9 +589,9 @@ Item {
     function applyQuickPreset(configureFn) {
         const nothingChosen = root.selectedDivisions.length === 0 && root.selectedSectors.length === 0;
         root.selectedPeople = [];
-        configureFn();
-        // configureFn refreshes the dimensions; onDimensionValuesChanged completes the selection.
-        root.quickPresetWaitingForDimensions = root.requiresExplicitPeople || root.analyticsViewModel.loading;
+        // Only the dimensions the preset asked for complete the selection, in
+        // onDimensionValuesChanged; a form that asked nothing does not take a later result.
+        root.quickPresetWaitingForDimensions = configureFn();
         root.quickPresetDefaultScopePending = nothingChosen && root.quickPresetWaitingForDimensions;
     }
 
@@ -638,7 +661,14 @@ Item {
             // Cleared lists (import, database switch) are not a result; their reload is.
             if (Object.keys(root.analyticsViewModel.dimensionValues).length === 0)
                 return;
-            if (!root.pruneOrphanSelections() || !root.quickPresetWaitingForDimensions)
+            if (!root.pruneOrphanSelections()) {
+                // A waiting quick report whose kept division or sector is gone, with nothing left
+                // chosen, starts on the default scope as a click with nothing chosen does.
+                if (root.quickPresetWaitingForDimensions && root.selectedDivisions.length === 0 && root.selectedSectors.length === 0)
+                    root.quickPresetDefaultScopePending = true;
+                return;
+            }
+            if (!root.quickPresetWaitingForDimensions)
                 return;
             // The default scope is tried once; its own lists then complete the selection below.
             const tryDefaultScope = root.quickPresetDefaultScopePending;
@@ -693,6 +723,8 @@ Item {
                 spacing: Theme.cardGap
 
                 AreaBox {
+                    id: periodArea
+
                     objectName: "analyticsCustomPeriodArea"
                     title: qsTr("Periodo")
 
@@ -703,12 +735,16 @@ Item {
                         rowSpacing: root.compactControlSpacing
 
                         Label {
+                            id: firstYearLabel
+
                             Layout.row: 0
                             Layout.column: 0
                             text: qsTr("Ano inicial")
                             color: Theme.text
                         }
                         AppSpinBox {
+                            id: firstYearField
+
                             objectName: "analyticsCustomFirstYear"
                             Layout.row: 0
                             Layout.column: 1
@@ -724,6 +760,8 @@ Item {
                             }
                         }
                         Label {
+                            id: lastYearLabel
+
                             Layout.row: 0
                             Layout.column: 2
                             text: qsTr("Ano final")
@@ -749,12 +787,16 @@ Item {
                             beside: root.periodShortcutsBeside
 
                             ActionButton {
+                                id: yearToDateButton
+
                                 objectName: "analyticsCustomYearToDate"
                                 width: root.periodShortcutWidth
                                 text: qsTr("Ano ate agora")
                                 onClicked: root.applyYearToDate()
                             }
                             ActionButton {
+                                id: lastTwelveMonthsButton
+
                                 objectName: "analyticsCustomLastTwelveMonths"
                                 width: root.periodShortcutWidth
                                 text: qsTr("Ultimos 12 meses")
@@ -763,6 +805,8 @@ Item {
                         }
 
                         Label {
+                            id: monthLabel
+
                             Layout.row: root.periodLineStep
                             Layout.column: 0
                             text: qsTr("Periodo mensal")
@@ -777,6 +821,8 @@ Item {
                             spacing: root.compactControlSpacing
 
                             ActionButton {
+                                id: previousMonthButton
+
                                 objectName: "analyticsCustomPreviousMonth"
                                 Layout.preferredWidth: Theme.controlHeight * root.compactControlScale
                                 text: "<"
@@ -811,6 +857,8 @@ Item {
                                 onValueModified: root.applySelectedMonth(value, root.periodMonth)
                             }
                             ActionButton {
+                                id: nextMonthButton
+
                                 objectName: "analyticsCustomNextMonth"
                                 Layout.preferredWidth: Theme.controlHeight * root.compactControlScale
                                 text: ">"
@@ -823,12 +871,16 @@ Item {
                             beside: root.periodShortcutsBeside
 
                             ActionButton {
+                                id: lastMonthButton
+
                                 objectName: "analyticsCustomLastMonth"
                                 width: root.periodShortcutWidth
                                 text: qsTr("Ultimo mes")
                                 onClicked: root.applyLastMonth()
                             }
                             ActionButton {
+                                id: currentMonthToDateButton
+
                                 objectName: "analyticsCustomCurrentMonthToDate"
                                 width: root.periodShortcutWidth
                                 text: qsTr("Mes atual ate agora")
@@ -837,6 +889,8 @@ Item {
                         }
 
                         Label {
+                            id: firstWeekLabel
+
                             Layout.row: root.periodLineStep * 2
                             Layout.column: 0
                             text: qsTr("Semana inicial")
@@ -857,6 +911,8 @@ Item {
                             }
                         }
                         Label {
+                            id: lastWeekLabel
+
                             Layout.row: root.periodLineStep * 2
                             Layout.column: 2
                             text: qsTr("Semana final")
@@ -882,6 +938,8 @@ Item {
                             beside: root.periodShortcutsBeside
 
                             ActionButton {
+                                id: calendarToggleButton
+
                                 objectName: "analyticsCustomCalendarToggle"
                                 width: root.periodShortcutWidth
                                 text: root.isoCalendarVisible ? qsTr("Ocultar calendario") : qsTr("Mostrar calendario")
@@ -1180,11 +1238,32 @@ Item {
                         objectName: "analyticsCustomQuickReportsArea"
                         title: qsTr("Relatorios rapidos")
 
+                        // Owner 2026-12-03 (point 14): the five reports together, as before and
+                        // by default, or the executed ones by period. The choice is not saved.
+                        TabBar {
+                            id: quickReportsMode
+
+                            objectName: "analyticsQuickReportsMode"
+                            Layout.preferredHeight: Theme.controlHeight
+
+                            TabButton {
+                                width: implicitWidth
+                                text: qsTr("Juntos")
+                                font.family: Theme.fontFamily
+                            }
+                            TabButton {
+                                width: implicitWidth
+                                text: qsTr("Por periodo")
+                                font.family: Theme.fontFamily
+                            }
+                        }
+
                         Flow {
                             id: customQuickPresetFlow
 
                             objectName: "analyticsCustomQuickPresetFlow"
                             Layout.fillWidth: true
+                            visible: quickReportsMode.currentIndex === 0
                             spacing: root.compactControlSpacing
 
                             ActionButton {
@@ -1201,7 +1280,7 @@ Item {
                                 text: qsTr("Executadas por pessoa")
                                 secondary: true
                                 enabled: !root.analyticsViewModel.loading
-                                onClicked: root.applyQuickPreset(root.configureExecutedByPerson)
+                                onClicked: root.applyQuickPreset(() => root.configureExecuted(3))
                             }
                             ActionButton {
                                 objectName: "analyticsExecutedBySectorWeek"
@@ -1209,7 +1288,7 @@ Item {
                                 text: qsTr("Executadas/setor semana")
                                 secondary: true
                                 enabled: !root.analyticsViewModel.loading
-                                onClicked: root.applyQuickPreset(root.configureExecutedBySectorWeek)
+                                onClicked: root.applyQuickPreset(() => root.configureExecuted(1, root.analyticsViewModel.currentIsoWeekSelection()))
                             }
                             ActionButton {
                                 objectName: "analyticsExecutedBySectorMonth"
@@ -1217,7 +1296,7 @@ Item {
                                 text: qsTr("Executadas/setor mes ISO")
                                 secondary: true
                                 enabled: !root.analyticsViewModel.loading
-                                onClicked: root.applyQuickPreset(root.configureExecutedBySectorMonth)
+                                onClicked: root.applyQuickPreset(() => root.configureExecuted(1, root.analyticsViewModel.currentIsoMonthSelection(), 2))
                             }
                             ActionButton {
                                 objectName: "analyticsExecutedBySectorPerson"
@@ -1225,7 +1304,57 @@ Item {
                                 text: qsTr("Executadas setor/pessoa")
                                 secondary: true
                                 enabled: !root.analyticsViewModel.loading
-                                onClicked: root.applyQuickPreset(root.configureExecutedBySectorPerson)
+                                onClicked: root.applyQuickPreset(() => root.configureExecuted(3, root.analyticsViewModel.currentIsoWeekSelection()))
+                            }
+                        }
+
+                        // "Prazo das pendentes" has no period: it stands once, above the rows.
+                        ActionButton {
+                            objectName: "analyticsQuickOverdueByArea"
+                            visible: quickReportsMode.currentIndex === 1
+                            text: qsTr("Prazo das pendentes por area")
+                            secondary: true
+                            enabled: !root.analyticsViewModel.loading
+                            onClicked: root.applyQuickPreset(root.configureOverdueByArea)
+                        }
+                        GridLayout {
+                            objectName: "analyticsQuickPeriodGrid"
+                            visible: quickReportsMode.currentIndex === 1
+                            columns: root.quickKinds.length + 1
+                            columnSpacing: root.compactControlSpacing
+                            rowSpacing: root.compactControlSpacing
+
+                            Repeater {
+                                model: root.quickPeriods.map(period => period.title)
+
+                                delegate: Label {
+                                    required property int index
+                                    required property string modelData
+
+                                    Layout.row: index
+                                    Layout.column: 0
+                                    text: modelData
+                                    color: Theme.text
+                                }
+                            }
+                            // Row by row: the period of the row with each breakdown.
+                            Repeater {
+                                model: root.quickPeriods.length * root.quickKinds.length
+
+                                delegate: ActionButton {
+                                    required property int index
+                                    readonly property var period: root.quickPeriods[Math.floor(index / root.quickKinds.length)]
+                                    readonly property var kind: root.quickKinds[index % root.quickKinds.length]
+
+                                    objectName: "analyticsQuick" + period.key + kind.key
+                                    Layout.row: Math.floor(index / root.quickKinds.length)
+                                    Layout.column: index % root.quickKinds.length + 1
+                                    Layout.fillWidth: true
+                                    text: kind.title
+                                    secondary: true
+                                    enabled: !root.analyticsViewModel.loading
+                                    onClicked: root.applyQuickPreset(() => root.configureExecuted(kind.breakdown, period.selection(), period.scope))
+                                }
                             }
                         }
                     }
@@ -1234,17 +1363,29 @@ Item {
                     // others. The options stand three per column and the width of one more
                     // column is kept free for the next ones.
                     AreaBox {
+                        id: chartArea
+
                         objectName: "analyticsCustomChartArea"
                         title: qsTr("Grafico")
 
-                        RowLayout {
+                        // The commands go under the options when the row does not hold both (a
+                        // larger font, a narrow window) instead of past the border of the area.
+                        GridLayout {
+                            id: chartRow
+
+                            readonly property bool fits: chartArea.width - Theme.cardGap * 2 >= chartOptions.implicitWidth + chartCommands.implicitWidth + columnSpacing * 3
+
                             Layout.fillWidth: true
-                            spacing: Theme.cardGap * 2
+                            columns: fits ? 4 : 1
+                            columnSpacing: Theme.cardGap * 2
+                            rowSpacing: Theme.gap
 
                             GridLayout {
                                 id: chartOptions
 
                                 objectName: "analyticsCustomChartOptions"
+                                // Only the reserve and the free space give way to a short row.
+                                Layout.minimumWidth: implicitWidth
                                 flow: GridLayout.TopToBottom
                                 rows: 3
                                 columnSpacing: Theme.cardGap * 2
@@ -1283,11 +1424,18 @@ Item {
                                 objectName: "analyticsCustomChartOptionsReserve"
                                 Layout.preferredWidth: chartOptions.implicitWidth
                                 Layout.minimumWidth: 0
+                                visible: chartRow.fits
                             }
                             Item {
                                 Layout.fillWidth: true
+                                visible: chartRow.fits
                             }
                             ColumnLayout {
+                                id: chartCommands
+
+                                // Under the options it fills the row: its commands keep the right corner.
+                                Layout.fillWidth: !chartRow.fits
+                                Layout.minimumWidth: implicitWidth
                                 Layout.alignment: Qt.AlignRight | Qt.AlignBottom
                                 spacing: Theme.gap
 

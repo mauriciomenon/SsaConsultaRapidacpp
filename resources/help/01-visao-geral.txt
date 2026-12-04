@@ -11,12 +11,15 @@ Tela principal
   programa (no navegador, nas versoes sem as abas do SAM). Clique em "derivada de" abre a SSA de
   origem do mesmo modo; clique na quantidade de derivadas abre a janela de detalhes.
 - Parar o mouse sobre a situacao mostra a descricao do codigo (ver Situacoes).
-- Botao direito numa celula da tabela: Filtrar igual a / Filtrar diferente de esse valor, e
-  Abrir SSA no programa ou Abrir SSA no navegador externo (nas versoes sem as abas do SAM, um
-  item so: Abrir SAM, que abre no navegador).
+- Botao direito numa celula da tabela: Abrir no SAM ou Abrir no SAM (navegador) (nas versoes
+  sem as abas do SAM, um item so: Abrir SAM, que abre no navegador), Abrir tela de detalhes, e
+  Filtrar igual / Filtrar diferente ao valor da celula.
 
 Menus
-- Arquivo: abrir a pesquisa atual em nova aba, recarregar os dados, configurar a pasta de dados,
+- Abas de pesquisa: "Abrir pesquisa em nova aba" (menu Exibir ou botao "+ Aba") guarda a pesquisa
+  atual numa aba, como no navegador; o x dentro da aba fecha. Numa aba de pesquisa funcionam
+  Preferencias, tema, abrir no SAM e exportar (as linhas saem da propria aba).
+- Arquivo: recarregar os dados, configurar a pasta de dados,
   carregar outro banco, exportar os resultados e abrir as pastas de entrada, de processados e de
   redundantes.
 - Importacao: relatorio da ultima importacao, importar planilhas de outra pasta, importar
@@ -24,13 +27,25 @@ Menus
   orfas de derivadas.
 - SAM: abrir o SAM, abrir no SAM a SSA selecionada e configurar a atualizacao direta pelo SAM
   (desligada por padrao).
-- SAM no programa (Windows e Linux): "Abrir SAM no programa" e "Abrir SSA selecionada no programa" abrem
+- SAM no programa (Windows e Linux): "Abrir SAM no programa" (menu Exibir) e "Abrir SSA
+  selecionada no programa" (menu SAM) abrem
   o SAM numa aba ao lado de "Consulta"; link que abriria nova janela vira aba. So o endereco do
   SAM abre ali; o resto vai por "Abrir no navegador". Download, anexo e PDF vao para Downloads.
 - Filtros: desfazer ou voltar filtros, copiar o historico de filtros, aplicar, abrir os filtros
   avancados, exportar a lista, exportar e importar filtros e salvar as preferencias.
-- Exibir: preferencias, mostrar ou esconder os detalhes, mostrar ou esconder os filtros e abrir
-  a janela de detalhes.
+- Exibir: exibir ou ocultar os detalhes das SSAs, exibir ou ocultar os filtros, escolher a
+  divisao da tela (detalhes e filtros embaixo, faixa de baixo menor, que e o padrao, ou detalhes
+  na lateral direita), abrir a janela de detalhes, abrir o SAM no programa e abrir a pesquisa
+  atual em nova aba.
+- Indicadores por etapa: na faixa de baixo menor e com detalhes na lateral, sob os filtros da
+  pesquisa atual, quatro cartoes mostram quantas SSAs da busca estao em cada etapa: Emissao (ASE
+  e ADI, pendentes de aprovacao), Planejamento (APL), Programacao (APG; "em desvio" conta as SSAs
+  em situacao de espera) e Execucao (SPG; "atrasadas" segue o Status prazo). Busca sem SSAs
+  mostra "sem dado", nunca zero. As barras mostram as ultimas seis semanas importadas, da mais
+  antiga para a mais nova, so quando a busca nao tem filtro e nao falta semana.
+- Relatorios do SAM: numa aba do SAM, o botao de lista da barra mostra os relatorios do SAM por
+  familia (os cinco principais em negrito); "Abrir" abre a pagina do relatorio numa nova aba do
+  SAM, e ao lado aparece o horario do ultimo download dele nesta sessao.
 - Analises: graficos e relatorios por divisao, setor, pessoa e semana.
   Na analise customizada, "Situacao atual" conta so as SSAs que estao hoje nas situacoes
   escolhidas (codigos separados por virgula, ou marcados na lista do botao "..."); vale para
@@ -38,3 +53,10 @@ Menus
 - Manutencao: atualizar dados, reescaneamento completo, contar referencias orfas, compactar o
   banco, historico de logs e erros e cancelar a consulta em andamento.
 - Ajuda: esta ajuda, o guia de instalacao e a janela Sobre (versao e dados do build).
+- Preferencias: item proprio na barra de menus, a direita de Ajuda; um clique abre a janela.
+  A janela abre no centro da tela da janela principal. Abas: Aparencia (tema, densidade, tamanho
+  da fonte e cores do tema), Detalhes (opcoes do painel e ordem dos campos padrao e dos
+  compactos), Tabela, Filtros avancados, Importar planilhas, Atualizacao SAM e Padroes globais.
+  Em cada aba: Salvar meu padrao, Usar meu padrao e Usar padrao do programa. Em Padroes globais:
+  Restaurar tudo (copia o arquivo de opcoes antes; filtros salvos e Atualizacao SAM nao mudam) e
+  Recuperar de arquivo.

@@ -15,6 +15,7 @@
 #include <QJsonObject>
 #include <QLockFile>
 #include <QSaveFile>
+#include <QStringList>
 #include <QTemporaryDir>
 
 #include <algorithm>
@@ -23,6 +24,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <memory>
 #include <stop_token>
 #include <string>
 #include <string_view>
@@ -1224,4 +1226,243 @@ TEST_CASE("json filter preset store canonicalizes legacy reprogramming equals") 
     store.save(path, loaded);
     REQUIRE_FALSE(
         QJsonDocument::fromJson(readBytes(path)).object().contains("reprogramming_equals"));
+}
+
+// Owner 2026-12-03 (A32): the options file keeps the selected values, "meu padrao" and the
+// program defaults. A file written before them loads as it did; the first save adds the program
+// defaults (for reference only, never read back) and no "meu padrao".
+TEST_CASE("A32 preferences without the new keys load as before and the first save adds the "
+          "program defaults") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    writeObject(path, QJsonObject{{"schema_version", 14},
+                                  {"theme", "gruvbox"},
+                                  {"density", "comfortable"},
+                                  {"page_size", 50}});
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+
+    const auto loaded = store.load();
+    REQUIRE(loaded.theme == "gruvbox");
+    REQUIRE(loaded.density == "comfortable");
+    REQUIRE(loaded.pageSize == 50);
+    REQUIRE(loaded.fontSize == "normal");
+    REQUIRE(loaded.mainLayout == "a");
+    REQUIRE(loaded.detailsCompactFieldOrder ==
+            ssa::domain::ColumnCatalog::defaultDetailsFieldKeys());
+    REQUIRE(loaded.userDefaults.empty());
+    REQUIRE(loaded.ignoredKeys.empty());
+
+    store.save(loaded);
+    auto saved = QJsonDocument::fromJson(readBytes(path)).object();
+    REQUIRE_FALSE(saved.contains("user_defaults"));
+    REQUIRE(saved.value("theme").toString() == "gruvbox");
+    const auto factory = saved.value("factory_defaults").toObject();
+    REQUIRE(factory.keys() ==
+            QStringList{"advanced_filters", "appearance", "details", "import", "table"});
+    REQUIRE(factory.value("appearance").toObject() == QJsonObject{{"theme", "ssa-dark"},
+                                                                  {"density", "compact"},
+                                                                  {"font_size", "normal"},
+                                                                  {"main_layout", "a"}});
+    const auto table = factory.value("table").toObject();
+    REQUIRE(table.value("page_size").toInt() == ssa::domain::kDefaultPageSize);
+    REQUIRE(table.value("visible_columns").toArray().size() ==
+            static_cast<qsizetype>(ssa::domain::ColumnCatalog::defaultVisibleKeys().size()));
+    REQUIRE(factory.value("import")
+                .toObject()
+                .value("import_execution")
+                .toObject()
+                .value("rows_per_chunk")
+                .toInt() == ssa::ports::ImportExecutionPreferencesSnapshot::kDefaultRowsPerChunk);
+
+    // The program defaults are never read: a changed value there changes nothing.
+    saved.insert("factory_defaults", QJsonObject{{"appearance", QJsonObject{{"theme", 5}}}});
+    writeObject(path, saved);
+    const auto reread = store.load();
+    REQUIRE(reread.theme == "gruvbox");
+    REQUIRE(reread.ignoredKeys.empty());
+}
+
+// Owner 2026-12-03 (A32): "meu padrao" is kept by section, read like the same keys at the top of
+// the file, and a value of the wrong type inside it is named like any other.
+TEST_CASE("A32 meu padrao round trips by section and names its wrong-typed keys") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+    auto appearance = std::make_shared<ssa::ports::UserPreferencesSnapshot>();
+    appearance->theme = "nord";
+    appearance->fontSize = "large";
+    appearance->mainLayout = "b";
+    auto table = std::make_shared<ssa::ports::UserPreferencesSnapshot>();
+    table->pageSize = 100;
+    table->visibleColumns = {"numero_ssa", "situacao"};
+    ssa::ports::UserPreferencesSnapshot snapshot;
+    snapshot.userDefaults = {{"appearance", appearance}, {"table", table}};
+    store.save(snapshot);
+
+    const auto saved =
+        QJsonDocument::fromJson(readBytes(path)).object().value("user_defaults").toObject();
+    REQUIRE(saved.keys() == QStringList{"appearance", "table"});
+    REQUIRE(saved.value("appearance").toObject() == QJsonObject{{"theme", "nord"},
+                                                                {"density", "compact"},
+                                                                {"font_size", "large"},
+                                                                {"main_layout", "b"}});
+    REQUIRE(saved.value("table").toObject().value("page_size").toInt() == 100);
+
+    const auto loaded = store.load();
+    REQUIRE(loaded.userDefaults.size() == 2);
+    REQUIRE(loaded.userDefaults.at("appearance")->theme == "nord");
+    REQUIRE(loaded.userDefaults.at("appearance")->fontSize == "large");
+    REQUIRE(loaded.userDefaults.at("appearance")->mainLayout == "b");
+    REQUIRE(loaded.userDefaults.at("table")->pageSize == 100);
+    REQUIRE(loaded.userDefaults.at("table")->visibleColumns ==
+            std::vector<std::string>{"numero_ssa", "situacao"});
+    REQUIRE(loaded.theme == "ssa-dark");
+    REQUIRE(loaded.ignoredKeys.empty());
+
+    writeObject(
+        path,
+        QJsonObject{{"schema_version", 14},
+                    {"user_defaults",
+                     QJsonObject{{"appearance", QJsonObject{{"theme", 5}, {"density", "normal"}}},
+                                 {"table", "x"}}}});
+    const auto wrong = store.load();
+    REQUIRE(wrong.ignoredKeys ==
+            std::vector<std::string>{"user_defaults.appearance.theme", "user_defaults.table"});
+    REQUIRE(wrong.userDefaults.at("appearance")->theme == "ssa-dark");
+    REQUIRE(wrong.userDefaults.at("appearance")->density == "normal");
+    REQUIRE_FALSE(wrong.userDefaults.contains("table"));
+}
+
+// Owner 2026-12-03 (A25 and the main window split): both choices are kept, and a missing,
+// unknown or wrong-typed value reads as the default; only the wrong type is named.
+TEST_CASE("A25 font size and main layout round trip and read the default otherwise") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+    ssa::ports::UserPreferencesSnapshot snapshot;
+    snapshot.fontSize = "larger";
+    snapshot.mainLayout = "today";
+    store.save(snapshot);
+    const auto saved = QJsonDocument::fromJson(readBytes(path)).object();
+    REQUIRE(saved.value("font_size").toString() == "larger");
+    REQUIRE(saved.value("main_layout").toString() == "today");
+    const auto loaded = store.load();
+    REQUIRE(loaded.fontSize == "larger");
+    REQUIRE(loaded.mainLayout == "today");
+
+    writeObject(path, QJsonObject{{"schema_version", 14}});
+    const auto missing = store.load();
+    REQUIRE(missing.fontSize == "normal");
+    REQUIRE(missing.mainLayout == "a");
+
+    writeObject(path,
+                QJsonObject{{"schema_version", 14}, {"font_size", "huge"}, {"main_layout", "c"}});
+    const auto unknown = store.load();
+    REQUIRE(unknown.fontSize == "normal");
+    REQUIRE(unknown.mainLayout == "a");
+    REQUIRE(unknown.ignoredKeys.empty());
+
+    writeObject(path, QJsonObject{{"schema_version", 14}, {"font_size", 3}, {"main_layout", true}});
+    const auto wrong = store.load();
+    REQUIRE(wrong.fontSize == "normal");
+    REQUIRE(wrong.mainLayout == "a");
+    REQUIRE(wrong.ignoredKeys == std::vector<std::string>{"font_size", "main_layout"});
+}
+
+// Owner 2026-12-03 (A26): the compact "Campos" grid has its own field order, reconciled like the
+// standard one and independent of it.
+TEST_CASE("A26 compact details field order is kept apart and reconciled like the standard one") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+    const auto defaults = ssa::domain::ColumnCatalog::defaultDetailsFieldKeys();
+    ssa::ports::UserPreferencesSnapshot snapshot;
+    snapshot.detailsFieldOrder = {"situacao", "numero_ssa"};
+    snapshot.detailsCompactFieldOrder = {"solicitante", "removed_field", "solicitante", "id"};
+    store.save(snapshot);
+
+    const auto loaded = store.load();
+    REQUIRE(loaded.detailsFieldOrder ==
+            ssa::domain::ColumnCatalog::normalizedDetailsFieldKeys({"situacao", "numero_ssa"}));
+    REQUIRE(loaded.detailsCompactFieldOrder ==
+            ssa::domain::ColumnCatalog::normalizedDetailsFieldKeys({"solicitante"}));
+    REQUIRE(loaded.detailsFieldOrder.front() == "situacao");
+    REQUIRE(loaded.detailsCompactFieldOrder.front() == "solicitante");
+
+    writeObject(path, QJsonObject{{"schema_version", 14},
+                                  {"details_field_order", QJsonArray{"parciais"}},
+                                  {"details_compact_field_order", 7}});
+    const auto wrong = store.load();
+    REQUIRE(wrong.detailsCompactFieldOrder == defaults);
+    REQUIRE(wrong.detailsFieldOrder.front() == "parciais");
+    REQUIRE(wrong.ignoredKeys == std::vector<std::string>{"details_compact_field_order"});
+}
+
+// Owner 2026-12-03 (A33): "restaurar tudo" first copies the options file beside it; the copy has
+// the old content and the file itself is untouched. Without a file there is nothing to copy.
+TEST_CASE("A33 backup copies the preferences file beside it and fails without one") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path =
+        std::filesystem::path{directory.path().toStdString()} / "ssa_cpp_preferences.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+    REQUIRE_THROWS(store.backup());
+
+    ssa::ports::UserPreferencesSnapshot snapshot;
+    snapshot.theme = "nord";
+    store.save(snapshot);
+    const auto before = readBytes(path);
+
+    const auto copy = store.backup();
+    REQUIRE(copy.parent_path() == path.parent_path());
+    const auto name = copy.filename().string();
+    REQUIRE(name.starts_with("ssa_cpp_preferences.backup-"));
+    REQUIRE(name.ends_with(".json"));
+    REQUIRE(name.size() ==
+            std::string_view{"ssa_cpp_preferences.backup-yyyyMMdd-HHmmss.json"}.size());
+    REQUIRE(readBytes(copy) == before);
+    REQUIRE(readBytes(path) == before);
+}
+
+// Owner 2026-12-03 (A34): "recuperar de arquivo" reads another file through this version's codec,
+// so a newer schema or a wrong type is caught before anything changes; this store's own file is
+// not touched.
+TEST_CASE("A34 another preferences file is read by this version without touching the store") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const auto other = std::filesystem::path{directory.path().toStdString()} / "outro.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+    writeObject(other,
+                QJsonObject{{"schema_version", 14},
+                            {"theme", "gruvbox"},
+                            {"font_size", "large"},
+                            {"sam_refresh", QJsonObject{{"executor_sectors", "MEL4"}}},
+                            {"user_defaults",
+                             QJsonObject{{"details", QJsonObject{{"details_visible", false}}}}}});
+
+    const auto read = store.loadFile(other);
+    REQUIRE(read.theme == "gruvbox");
+    REQUIRE(read.fontSize == "large");
+    REQUIRE(read.samRefresh.executorSectors == "MEL4");
+    REQUIRE_FALSE(read.userDefaults.at("details")->detailsVisible);
+    REQUIRE(read.ignoredKeys.empty());
+    REQUIRE_FALSE(std::filesystem::exists(path));
+
+    writeObject(other, QJsonObject{{"schema_version", 14}, {"theme", 5}});
+    REQUIRE(store.loadFile(other).ignoredKeys == std::vector<std::string>{"theme"});
+
+    writeObject(other, QJsonObject{{"schema_version", 15}, {"theme", "gruvbox"}});
+    try {
+        static_cast<void>(store.loadFile(other));
+        FAIL("a newer schema must be refused");
+    } catch (const std::runtime_error& error) {
+        REQUIRE(std::string{error.what()}.find("future schema_version") != std::string::npos);
+    }
+    REQUIRE_THROWS(
+        store.loadFile(std::filesystem::path{directory.path().toStdString()} / "missing.json"));
 }
