@@ -6,6 +6,7 @@
 
 #include <QFutureWatcher>
 #include <QObject>
+#include <QScopeGuard>
 #include <QThreadPool>
 #include <QtConcurrentRun>
 
@@ -52,6 +53,8 @@ namespace ssa::presentation {
         ++backgroundTasksRunning();
         watcher->setFuture(
             QtConcurrent::run(pool, [context, state, work = std::move(work)]() mutable {
+                // Down on every way out, so the exit drain never waits for a finished task.
+                const auto ended = qScopeGuard([] { --backgroundTasksRunning(); });
                 try {
                     Result result = work();
                     const std::scoped_lock lock(state->mutex);
@@ -59,7 +62,6 @@ namespace ssa::presentation {
                 } catch (...) {
                     logAsyncOperationError(context, std::current_exception());
                 }
-                --backgroundTasksRunning();
             }));
     }
 

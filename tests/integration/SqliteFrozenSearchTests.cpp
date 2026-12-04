@@ -3,6 +3,7 @@
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteFrozenSearchPort.h"
 #include "infra/sqlite/SqliteSsaRepository.h"
+#include "ports/OperationError.h"
 #include "qt/FilesystemPath.h"
 #include "query/SsaQueryService.h"
 
@@ -207,6 +208,29 @@ TEST_CASE("Frozen work root drops folders of crashed instances and keeps live on
     REQUIRE(std::filesystem::exists(liveSnapshot.temporaryPath));
     REQUIRE(live.capture(request()).rowCount == 135);
     REQUIRE(nextSnapshot.rowCount == 135);
+}
+
+// Review of lot 3 (2026-12-04): a work root that cannot be made fails the capture with the text
+// the user reads, and the next capture tries again.
+TEST_CASE("Frozen work root that cannot be made fails the capture and the next one retries",
+          "[infra][frozen]") {
+    Fixture fixture;
+    const auto blocker = qt::toFileSystemPath(fixture.directory.filePath("blocker"));
+    QFile file(qt::toQString(blocker));
+    REQUIRE(file.open(QIODevice::WriteOnly));
+    file.close();
+    SqliteFrozenSearchPort freezer(fixture.path, fixture.live, blocker / "tmp");
+
+    std::string message;
+    try {
+        static_cast<void>(freezer.capture(request()));
+    } catch (const ports::OperationError& error) {
+        message = error.what();
+    }
+    REQUIRE(message == "Falha ao preparar pesquisa em aba");
+
+    REQUIRE(std::filesystem::remove(blocker));
+    REQUIRE(freezer.capture(request()).rowCount == 135);
 }
 
 TEST_CASE("Frozen orphan cleanup never follows a directory link out of the work root",

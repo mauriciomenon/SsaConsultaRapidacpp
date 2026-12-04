@@ -1,5 +1,52 @@
 # Status Da Rodada
 
+## Onda 3, lote 3: correcoes da revisao do Fable - 2026-12-04 20h05 (branch `interface-relatorios`)
+
+- Lote 3 commitado e publicado em `dfe3e15` (GitHub e GitLab iguais, PR 15 atualizado). Revisao so
+  leitura do lote por subagente Fable (relatorio em
+  `Downloads\Temp\interface_relatorios_2026-12-03\onda3\revisao\saida-fable-lote3.md`): 0 alto,
+  1 medio, 6 baixos; cada um conferido no codigo antes de mexer.
+- Corrigido no working tree:
+  1. (medio) Pasta das abas que nao pode ser feita: `workFolder` passa o erro do
+     `create_directories` para `OperationError("Falha ao preparar pesquisa em aba")` e
+     `finishCapture` mostra o texto de um `OperationError` (`publicErrorMessage`, agora em
+     `AsyncOperationErrorLog.h`, que tambem serve o `FilterPanelDistinctValueFetcher`, sem a copia
+     local). Antes a tela dizia "Falha ao copiar pesquisa para nova aba".
+  2. Preparo das analises: `SqliteActivityAnalyticsInitializer::prepare` (so no worker) espera ate
+     5 s a trava de escrita presa por outro trabalho do proprio programa (resumo de derivadas da
+     primeira pagina), como esse resumo ja faz com 1 s; erro de permissao falha na hora.
+     `initialize` nao mudou (o teste "requires the database write lock" segue igual).
+  3. O preparo saiu de `ActivityAnalyticsViewModel::hasActiveOperations` (volta ao texto de antes
+     do lote): nao prende mais o "Cancelando..."; a saida espera por ele pelo
+     `backgroundTasksRunning()`. Membro `preparing_` removido.
+  4. `runInBackground`: o contador desce num `qScopeGuard`, em toda saida do worker.
+  5. Troca de banco e configuracao de dados: `launching_` desliga o Cancelar enquanto a nova
+     instancia abre (processo iniciado nao volta atras).
+  6. Aba que falha ao montar: a copia local do `files` faz o arquivo ser apagado no worker tambem
+     nesse caminho de erro.
+- Testes novos: `SqliteFrozenSearchTests` "work root that cannot be made fails the capture and the
+  next one retries"; `SearchTabsViewModelTests::a_failed_capture_shows_the_port_text`;
+  `ActivityAnalyticsInitializerTests` "preparation waits for a write lock held for a moment";
+  `DatabaseSwitchViewModelTest::launchOffersNoCancelAndLogsItsExceptionOnTheWorker`;
+  `DataSetupViewModelTest::launchOffersNoCancelAndAnExceptionKeepsTheCurrentInstance` (este cobre
+  tambem o lancador que lanca excecao, que faltava).
+- Teste alterado (do proprio lote 3, contrato invertido pelo item 3):
+  `ActivityAnalyticsViewModelTest::preparationRunsOffTheGuiThreadAndGatesReady` linha "durante o
+  preparo" passou de `hasActiveOperations()` verdadeiro para falso, e ganhou
+  `backgroundTasksRunning() > 0`. Dubles: `CapturingSnapshot.folderFails`; `FakeLauncher.hold`,
+  `entered` (e `throwOnLaunch` no da configuracao de dados).
+- Validacao (Windows 11, Qt 6.12.1 MSVC, Debug): build exit 0 (20:04-20:05, o primeiro build
+  falhou so no teste novo por `REQUIRE_THROWS_WITH`, que este Catch2 nao traz sem os matchers;
+  trocado por checagem do texto); testes da area (abas congeladas, analises, troca de banco,
+  configuracao de dados, filtros, presentation) 82 de 82 (20:05-20:07); clang-format, semgrep
+  (0), detect-secrets, gitleaks e cppcheck limpos nos 21 arquivos. Suite completa rodando no
+  commit; resultado no proximo registro. P147 (d) marcado FECHADO (ja conferido, nada a corrigir).
+- Fica para depois (RECOVERY_BACKLOG P148): reforco do teste da ordem da lista do SAM (duble com
+  thread e atraso), checagem de thread no `closeAll`, teste do menu das analises e da recontagem
+  dos indicadores no `readyChanged`, teste do `fileTaskRunning` segurando a saida; parar o preparo
+  na saida (stop token) se o preparo real for longo; import iniciado durante o preparo ainda pode
+  receber "banco em uso" (risco ja anotado).
+
 ## Onda 3, lote 3 (thread da tela e excecoes) - 2026-12-04 18h53 (branch `interface-relatorios`)
 
 - Pedido do dono (P148 o7, 2026-12-04: nada de arquivo, banco ou processo na thread da tela; e

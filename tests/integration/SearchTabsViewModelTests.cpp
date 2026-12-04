@@ -2,6 +2,7 @@
 #include "../smoke/PresentationSmokeFakes.h"
 
 #include "application/SsaWorkflowService.h"
+#include "ports/OperationError.h"
 #include "presentation/FilterPanelAdvancedViewModel.h"
 #include "presentation/MainViewModel.h"
 #include "presentation/SearchTabsViewModel.h"
@@ -9,6 +10,7 @@
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QRegularExpression>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QStringList>
@@ -157,10 +159,15 @@ namespace {
             if (files) {
                 snapshot.files = files();
             }
+            if (folderFails) {
+                throw ssa::ports::OperationError("Falha ao preparar pesquisa em aba",
+                                                 "test work root unavailable");
+            }
             return snapshot;
         }
         // Stands for the snapshot file handle of the SQLite port.
         std::function<std::shared_ptr<const void>()> files;
+        bool folderFails{false};
         mutable std::mutex mutex;
         mutable std::vector<ssa::domain::SsaPageRequest> requests;
         mutable std::vector<std::shared_ptr<FakeRepository>> repositories;
@@ -567,6 +574,25 @@ class SearchTabsViewModelTests final : public QObject {
         QTRY_VERIFY(dropped->thread.load() != nullptr);
         QVERIFY(dropped->thread.load() != QThread::currentThread());
         QTRY_VERIFY(!fixture.tabs.releasing());
+    }
+
+    // Review of lot 3 (2026-12-04): a capture that fails with an OperationError (work folder that
+    // cannot be made) shows its own text, not the copy failure.
+    void a_failed_capture_shows_the_port_text() {
+        Fixture fixture;
+        fixture.snapshots->folderFails = true;
+        fixture.live.load();
+        QTRY_VERIFY(fixture.tabs.canFreeze());
+        QTest::ignoreMessage(QtWarningMsg,
+                             QRegularExpression(QStringLiteral(
+                                 "Frozen search capture failed:.*test work root unavailable")));
+
+        fixture.tabs.freeze();
+
+        QTRY_VERIFY(!fixture.tabs.capturing());
+        QCOMPARE(fixture.live.status()->error(),
+                 QStringLiteral("Falha ao preparar pesquisa em aba"));
+        QCOMPARE(fixture.tabs.entries().size(), 1);
     }
 
     void close_all_returns_while_a_capture_is_still_running() {

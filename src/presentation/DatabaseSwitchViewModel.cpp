@@ -35,7 +35,8 @@ namespace ssa::presentation {
     }
 
     bool DatabaseSwitchViewModel::canCancel() const {
-        return running_ && !canceling_;
+        // A started process cannot be called back: no cancel while the new instance starts.
+        return running_ && !canceling_ && !launching_;
     }
 
     QString DatabaseSwitchViewModel::errorMessage() const {
@@ -154,6 +155,8 @@ namespace ssa::presentation {
 
         // Owner 2026-12-04 (P148 o7): the new instance starts on a worker; running holds until
         // it answers, so closing the window waits for it.
+        launching_ = true;
+        emit stateChanged();
         runInBackground(
             *this, "Database switch launch failed:",
             [launcher = launcher_, path = pendingPath_] {
@@ -161,6 +164,7 @@ namespace ssa::presentation {
             },
             ports::ApplicationLaunchResult{false, "Falha ao abrir a nova instancia"},
             [this](const ports::ApplicationLaunchResult& launch) {
+                launching_ = false;
                 if (shuttingDown_) {
                     return;
                 }

@@ -6,6 +6,7 @@
 #include "ports/IActivityAnalyticsPort.h"
 #include "ports/IActivityAnalyticsPreparationPort.h"
 #include "ports/IActivityAnalyticsSettingsPort.h"
+#include "presentation/BackgroundTask.h"
 
 #include <QDate>
 #include <QElapsedTimer>
@@ -757,8 +758,10 @@ namespace {
         }
 
         // Owner 2026-12-04 (P148 o7): the startup preparation of the analytics runs on a
-        // worker; the view model is ready only after it, counts it as work to drain, and a
-        // failure keeps it not ready (closed for the session, as before) with the cause logged.
+        // worker; the view model is ready only after it, and a failure keeps it not ready
+        // (closed for the session, as before) with the cause logged. Review of lot 3: it has
+        // nothing to cancel, so it is not an active operation; the exit waits for it through
+        // backgroundTasksRunning().
         void preparationRunsOffTheGuiThreadAndGatesReady() {
             using ssa::presentation::ActivityAnalyticsViewModel;
             const ActivityAnalyticsViewModel plain(
@@ -783,7 +786,8 @@ namespace {
                 std::make_shared<FunctionalAnalyticsPort>(), nullptr, preparation));
             QSignalSpy ready(&model, &ActivityAnalyticsViewModel::readyChanged);
             QVERIFY(!model.ready());
-            QVERIFY(model.hasActiveOperations());
+            QVERIFY(!model.hasActiveOperations());
+            QVERIFY(ssa::presentation::backgroundTasksRunning() > 0);
             QTRY_VERIFY_WITH_TIMEOUT(gate->thread.load() != nullptr, 1000);
             QVERIFY(gate->thread.load() != QThread::currentThread());
             gate->release = true;

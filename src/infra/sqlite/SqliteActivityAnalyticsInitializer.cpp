@@ -11,8 +11,10 @@
 #include "ports/OperationError.h"
 #include "query/ActivityAnalyticsSqlBuilder.h"
 
+#include <chrono>
 #include <optional>
 #include <string>
+#include <thread>
 #include <utility>
 
 namespace ssa::infra::sqlite {
@@ -276,7 +278,18 @@ namespace ssa::infra::sqlite {
         : dbPath_(std::move(dbPath)), observedIsoYearWeek_(observedIsoYearWeek),
           observedDate_(std::move(observedDate)) {}
 
+    // Worker only (P148 o7): at startup a writer of this same program (the derived count summary
+    // of the first page) can hold the lock for a moment. Wait for it up to 5 s, as that summary
+    // retries after 1 s, instead of closing the analytics for the session; a lock that cannot be
+    // read (permission) still fails at once in initialize.
     void SqliteActivityAnalyticsInitializer::prepare(const std::stop_token& stopToken) const {
+        for (int attempt = 0; attempt < 20 && !stopToken.stop_requested(); ++attempt) {
+            const SqliteDatabaseWriteLock probe(dbPath_);
+            if (probe.acquired() || probe.error() != QLockFile::LockFailedError) {
+                break;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds{250});
+        }
         static_cast<void>(initialize(dbPath_, observedIsoYearWeek_, observedDate_, stopToken));
     }
 
