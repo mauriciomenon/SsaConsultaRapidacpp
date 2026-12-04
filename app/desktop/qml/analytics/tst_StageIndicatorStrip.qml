@@ -65,6 +65,20 @@ Item {
         ]
     }
 
+    // Owner 2026-12-04: under the details, at most three cards per row (Main.qml, split "b").
+    Components.StageIndicatorStrip {
+        id: grid
+        width: 560
+        maxColumns: 3
+        indicators: strip.indicators
+    }
+    Components.StageIndicatorStrip {
+        id: gridOfFive
+        width: 560
+        maxColumns: 3
+        indicators: strip.indicators.concat([strip.indicators[1]])
+    }
+
     TestCase {
         name: "StageIndicatorStrip"
         when: windowShown
@@ -138,6 +152,29 @@ Item {
             tryVerify(() => bandStrip.height > 0);
             compare(bandStrip.height, bandStrip.implicitHeight);
             compare(bandPanel.height, band.height - band.spacing - bandStrip.height);
+        }
+
+        // Four cards in three columns are two rows of two, five are a row of three and one of
+        // two: no row is left mostly empty. The cards of a grid have one width.
+        function test_a_grid_shares_the_cards_evenly_between_its_rows() {
+            compare(strip.columns, 4);
+            compare(grid.columns, 2);
+            compare(gridOfFive.columns, 3);
+            const cards = namedChildren(grid, "stageIndicatorCard");
+            tryVerify(() => cards[3].width > 0);
+            compare(cards[1].y, cards[0].y);
+            verify(cards[2].y >= cards[0].y + cards[0].height + grid.rowSpacing);
+            compare(cards[2].x, cards[0].x);
+            verify(cards[1].x >= cards[0].x + cards[0].width + grid.columnSpacing);
+            for (const card of cards)
+                compare(card.width, cards[0].width);
+            compare(cards[1].x + cards[1].width, grid.width);
+        }
+
+        function test_each_stage_has_a_stripe_of_its_own_color_and_none_is_red() {
+            const colors = namedChildren(strip, "stageIndicatorCard").map(card => String(findChild(card, "stageIndicatorStripe").color));
+            compare(new Set(colors).size, 4);
+            verify(!colors.includes(String(Qt.color(Theme.chartSeriesColors[3]))));
         }
 
         function test_card_content_keeps_a_margin_from_the_border() {

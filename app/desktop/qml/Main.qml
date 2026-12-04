@@ -31,20 +31,59 @@ ApplicationWindow {
     readonly property var activeBrowse: root.tabs.activeBrowse
     readonly property bool liveActive: !root.tabs.frozenActive
     property bool shutdownCloseAccepted: false
-    // Owner 2026-12-03: the split of the work area (tests/smoke/LayoutLab.qml). "today" and "a"
-    // keep the details and the filters below the table, "a" in a lower band; "b" puts the details
-    // at the right in the whole height and leaves the filters alone below the table.
-    readonly property bool detailsAtSide: root.vm.ui.mainLayout === "b"
+    // Owner 2026-12-03/04: the split of the work area (tests/smoke/LayoutLab.qml). Where the
+    // details, the filters and the stage indicators go in each split: "band" under the table,
+    // "side" in the column at the right, "none" not shown. A new split is one line here, one
+    // value in ports::kMainLayoutValues and one entry in the Exibir menu.
+    readonly property var splitPlaces: ({
+            "today": {
+                "details": "band",
+                "filters": "band",
+                "indicators": "none"
+            },
+            "a": {
+                "details": "band",
+                "filters": "band",
+                "indicators": "band"
+            },
+            "b": {
+                "details": "side",
+                "filters": "band",
+                "indicators": "side"
+            },
+            "b2": {
+                "details": "side",
+                "filters": "side",
+                "indicators": "band"
+            }
+        })
+    readonly property var places: root.splitPlaces[root.vm.ui.mainLayout]
+    readonly property bool detailsAtSide: root.places.details === "side"
     readonly property bool detailsInBand: root.vm.ui.detailsVisible && !root.detailsAtSide
-    // A height left by a drag (bottom_pane_height) replaces the share of the window. The split
-    // view bounds it so the table keeps its minimum; the saved value does not change. The
-    // filters band of "b" follows the window only.
-    readonly property int bottomPaneHeight: root.detailsAtSide ? Theme.filterBandHeight(height) : root.vm.ui.bottomPaneHeight > 0 ? root.vm.ui.bottomPaneHeight : root.vm.ui.mainLayout === "today" ? Theme.bottomPaneHeight(height) : Theme.bottomPaneCompactHeight(height)
-    property real bottomPaneDragStartHeight: 0
-    readonly property int paneMinimumHeight: height <= 820 ? 200 : 280
-    readonly property int bottomPaneMinimumHeight: root.detailsAtSide ? Theme.filterBandMinHeight : root.vm.ui.mainLayout === "today" ? root.paneMinimumHeight : Theme.bottomPaneCompactMinHeight
+    // The column at the right holds the details; without them (hidden, or a SAM page in front)
+    // the blocks of the column go back under the table.
+    readonly property bool sideShown: root.detailsAtSide && root.vm.ui.detailsVisible && !root.samShown
     // The filters entry of the Exibir menu; the SAM column takes the place of the filters.
     readonly property bool filtersShown: root.vm.ui.filtersVisible && !root.samShown
+    readonly property bool filtersAtSide: root.sideShown && root.places.filters === "side"
+    readonly property bool filtersInBand: root.filtersShown && !root.filtersAtSide
+    // The indicators show and count with the filters, for the live search only.
+    readonly property bool indicatorsShown: root.liveActive && root.places.indicators !== "none" && root.filtersShown
+    readonly property bool indicatorsAtSide: root.sideShown && root.places.indicators === "side"
+    // Nothing to draw (no database) takes no room.
+    readonly property bool indicatorsDrawn: root.indicatorsShown && (root.vm.stageIndicators.indicators.length > 0 || root.vm.stageIndicators.error.length > 0)
+    readonly property bool indicatorsInBand: root.indicatorsDrawn && !root.indicatorsAtSide
+    // The column of the band beside (or instead of) the details.
+    readonly property bool bandColumnShown: root.filtersInBand || root.indicatorsInBand
+    readonly property int filterPanelMinimumWidth: 520
+    // With the details in the band, a height left by a drag (bottom_pane_height) replaces the
+    // share of the window; the split view bounds it so the table keeps its minimum and the saved
+    // value does not change. Without them the band follows the window, or is as tall as the
+    // indicators when they are alone in it, and a drag is not saved.
+    readonly property int bottomPaneHeight: !root.detailsAtSide ? (root.vm.ui.bottomPaneHeight > 0 ? root.vm.ui.bottomPaneHeight : root.vm.ui.mainLayout === "today" ? Theme.bottomPaneHeight(height) : Theme.bottomPaneCompactHeight(height)) : root.filtersInBand && root.indicatorsInBand ? Theme.bottomPaneCompactHeight(height) : root.filtersInBand ? Theme.filterBandHeight(height) : mainIndicatorsBlock.implicitHeight
+    property real bottomPaneDragStartHeight: 0
+    readonly property int paneMinimumHeight: height <= 820 ? 200 : 280
+    readonly property int bottomPaneMinimumHeight: !root.detailsAtSide ? (root.vm.ui.mainLayout === "today" ? root.paneMinimumHeight : Theme.bottomPaneCompactMinHeight) : root.filtersInBand ? Theme.filterBandMinHeight : mainIndicatorsBlock.implicitHeight
     // Switching or setting up the database relaunches the app, which would cancel these.
     readonly property bool dataOperationRunning: root.vm.actions.workflows.running || root.vm.actions.exports.running
 
@@ -354,7 +393,7 @@ ApplicationWindow {
                 enabled: !root.samShown
                 onTriggered: root.vm.ui.filtersVisible = !root.vm.ui.filtersVisible
             }
-            // Owner 2026-12-03: a choice among three, so the chosen one keeps its mark; the group
+            // Owner 2026-12-03: a choice among four, so the chosen one keeps its mark; the group
             // keeps a click on the chosen one from clearing it.
             Menu {
                 objectName: "mainLayoutMenu"
@@ -383,6 +422,13 @@ ApplicationWindow {
                     checked: root.vm.ui.mainLayout === "b"
                     ButtonGroup.group: mainLayoutGroup
                     onTriggered: root.vm.ui.mainLayout = "b"
+                }
+                CheckMenuItem {
+                    objectName: "mainLayoutB2Item"
+                    text: "Detalhes e filtros na lateral direita"
+                    checked: root.vm.ui.mainLayout === "b2"
+                    ButtonGroup.group: mainLayoutGroup
+                    onTriggered: root.vm.ui.mainLayout = "b2"
                 }
             }
             MenuItem {
@@ -634,8 +680,8 @@ ApplicationWindow {
                 id: mainContentSplitView
                 objectName: "mainContentSplitView"
                 SplitView.fillWidth: true
-                // Split "b": the filters band under the table is never narrower than its panel.
-                SplitView.minimumWidth: root.detailsAtSide && root.filtersShown ? filterColumn.SplitView.minimumWidth : 420
+                // Beside the details column the filters band is never narrower than its panel.
+                SplitView.minimumWidth: root.sideShown && root.filtersInBand ? root.filterPanelMinimumWidth + Theme.gap : 420
                 orientation: Qt.Vertical
                 handle: Rectangle {
                     implicitWidth: 7
@@ -677,10 +723,12 @@ ApplicationWindow {
                 SplitView {
                     id: mainBottomPane
                     objectName: "mainBottomPane"
-                    visible: root.detailsInBand || root.filtersShown
+                    visible: root.detailsInBand || root.bandColumnShown
                     SplitView.fillWidth: true
                     SplitView.preferredHeight: root.bottomPaneHeight
                     SplitView.minimumHeight: root.bottomPaneMinimumHeight
+                    // The indicators alone are not stretched: the table keeps the rest.
+                    SplitView.maximumHeight: root.detailsInBand || root.filtersInBand ? Number.POSITIVE_INFINITY : root.bottomPaneHeight
                     orientation: Qt.Horizontal
                     handle: Rectangle {
                         implicitWidth: 7
@@ -703,8 +751,8 @@ ApplicationWindow {
                         SplitView.preferredWidth: root.vm.ui.detailsVisible ? root.vm.ui.detailsPreferredWidth : 0
                         // With the SAM column open the details take the width the filters leave.
                         // The same happens with the filters hidden in the Exibir menu.
-                        SplitView.maximumWidth: !root.vm.ui.detailsVisible ? 0 : root.filtersShown ? root.vm.ui.detailsMaximumWidth : Number.POSITIVE_INFINITY
-                        SplitView.fillWidth: !root.filtersShown
+                        SplitView.maximumWidth: !root.vm.ui.detailsVisible ? 0 : root.bandColumnShown ? root.vm.ui.detailsMaximumWidth : Number.POSITIVE_INFINITY
+                        SplitView.fillWidth: !root.bandColumnShown
                         active: root.detailsInBand
                         visible: root.detailsInBand
                         focus: false
@@ -712,64 +760,117 @@ ApplicationWindow {
                         sourceComponent: detailsPanelComponent
                     }
 
-                    // The filters and, in splits "a" and "b" of the live search, the indicators per
-                    // stage under them (tests/smoke/LayoutLab.qml, split "a").
+                    // The places of the filters and of the indicators per stage under the table
+                    // (tests/smoke/LayoutLab.qml, split "a"). Beside the details column the
+                    // blocks keep a gap from its handle.
                     ColumnLayout {
                         id: filterColumn
-                        SplitView.minimumWidth: 520
-                        SplitView.fillWidth: root.filtersShown
-                        visible: root.filtersShown
+                        SplitView.minimumWidth: root.filtersInBand ? root.filterPanelMinimumWidth : 0
+                        SplitView.fillWidth: root.bandColumnShown
+                        visible: root.bandColumnShown
                         spacing: Theme.gap
 
-                        FilterPanel {
-                            id: mainFilterPanel
-                            objectName: "mainFilterPanel"
+                        Item {
+                            id: bandFiltersSlot
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            filterViewModel: root.activeBrowse.filters
-                            ui: root.vm.ui
-                            onApplyRequested: root.activeBrowse.apply()
+                            Layout.rightMargin: root.sideShown ? Theme.gap : 0
+                            visible: root.filtersInBand
+
+                            // One panel for every split: it moves to the place of the split
+                            // and keeps its tab and its cards.
+                            FilterPanel {
+                                id: mainFilterPanel
+                                objectName: "mainFilterPanel"
+                                parent: root.filtersAtSide ? sideFiltersSlot : bandFiltersSlot
+                                anchors.fill: parent
+                                filterViewModel: root.activeBrowse.filters
+                                ui: root.vm.ui
+                                onApplyRequested: root.activeBrowse.apply()
+                            }
                         }
-                        StageIndicatorStrip {
-                            id: mainStageIndicators
-                            objectName: "mainStageIndicators"
+                        Item {
+                            id: bandIndicatorsSlot
                             Layout.fillWidth: true
-                            visible: root.liveActive && root.vm.ui.mainLayout !== "today"
-                            indicators: root.vm.stageIndicators.indicators
-                            // Review 2026-12-04: the numbers of the previous search fade while
-                            // the new count runs.
-                            opacity: root.vm.stageIndicators.loading ? 0.5 : 1.0
+                            Layout.preferredHeight: mainIndicatorsBlock.implicitHeight
+                            Layout.rightMargin: root.sideShown ? Theme.gap : 0
+                            visible: root.indicatorsInBand
+
+                            // A row under the table, a grid of at most three per row under the
+                            // details (owner 2026-12-04).
+                            ColumnLayout {
+                                id: mainIndicatorsBlock
+                                parent: root.indicatorsAtSide ? sideIndicatorsSlot : bandIndicatorsSlot
+                                anchors.fill: parent
+                                spacing: Theme.gap
+
+                                StageIndicatorStrip {
+                                    id: mainStageIndicators
+                                    objectName: "mainStageIndicators"
+                                    Layout.fillWidth: true
+                                    visible: root.vm.stageIndicators.indicators.length > 0
+                                    maxColumns: root.indicatorsAtSide ? 3 : root.vm.stageIndicators.indicators.length
+                                    indicators: root.vm.stageIndicators.indicators
+                                    // Review 2026-12-04: the numbers of the previous search fade
+                                    // while the new count runs.
+                                    opacity: root.vm.stageIndicators.loading ? 0.5 : 1.0
+                                }
+                                Label {
+                                    objectName: "mainStageIndicatorsError"
+                                    Layout.fillWidth: true
+                                    visible: text.length > 0
+                                    text: root.vm.stageIndicators.error
+                                    elide: Text.ElideRight
+                                    color: Theme.mutedText
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fontSizeLabel
+                                }
+                            }
                         }
                         // Hidden cards (split "today", filters hidden, a search tab in front)
                         // count nothing.
                         Binding {
                             target: root.vm.stageIndicators
                             property: "shown"
-                            value: mainStageIndicators.visible
-                        }
-                        Label {
-                            objectName: "mainStageIndicatorsError"
-                            Layout.fillWidth: true
-                            visible: root.liveActive && root.vm.ui.mainLayout !== "today" && text.length > 0
-                            text: root.vm.stageIndicators.error
-                            elide: Text.ElideRight
-                            color: Theme.mutedText
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontSizeLabel
+                            value: root.indicatorsShown
                         }
                     }
                 }
             }
 
-            // Split "b": the details at the right in the whole height of the work area.
-            Loader {
-                id: detailsSidePane
-                objectName: "mainDetailsSidePane"
-                SplitView.minimumWidth: root.vm.ui.detailsMinimumWidth
+            // Splits "b" and "b2": the details at the right in the whole height of the work
+            // area, over the blocks the split puts with them, a gap away from the handle.
+            ColumnLayout {
+                id: mainSideColumn
+                objectName: "mainSideColumn"
+                SplitView.minimumWidth: root.filtersAtSide ? Math.max(root.vm.ui.detailsMinimumWidth, root.filterPanelMinimumWidth + Theme.gap) : root.vm.ui.detailsMinimumWidth
                 SplitView.preferredWidth: root.vm.ui.detailsPreferredWidth
-                active: root.detailsAtSide && root.vm.ui.detailsVisible && !root.samShown
-                visible: active
-                sourceComponent: detailsPanelComponent
+                visible: root.sideShown
+                spacing: Theme.gap
+
+                Loader {
+                    id: detailsSidePane
+                    objectName: "mainDetailsSidePane"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    active: root.sideShown
+                    visible: active
+                    sourceComponent: detailsPanelComponent
+                }
+                Item {
+                    id: sideFiltersSlot
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Theme.bottomPaneCompactHeight(root.height)
+                    Layout.leftMargin: Theme.gap
+                    visible: root.filtersAtSide
+                }
+                Item {
+                    id: sideIndicatorsSlot
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: mainIndicatorsBlock.implicitHeight
+                    Layout.leftMargin: Theme.gap
+                    visible: root.indicatorsAtSide && root.indicatorsDrawn
+                }
             }
 
             ColumnLayout {

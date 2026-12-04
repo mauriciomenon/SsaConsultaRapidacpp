@@ -174,6 +174,19 @@ Added on 2026-12-03; the Preferences lines above stay as they were written.
   filters hidden, a search tab in front) count nothing and showing them again counts the search
   in front (`vm.stageIndicators.shown`, bound to the strip's visibility); while a new count runs
   the cards keep the earlier numbers at half opacity.
+- Owner 2026-12-04 (added; the two items above stay as the record of 2026-12-03): Main.qml
+  `splitPlaces` says where the details, the filters and the indicators go in each split ("band"
+  under the table, "side" in the right column `mainSideColumn`, "none"); one filter panel and one
+  indicator block move between the places and keep their state. "b" now puts the indicators under
+  the details, in a grid of at most three cards per row whose rows share the cards evenly (four
+  are two rows of two); the filters stay alone under the table. New "b2" ("Detalhes e filtros na
+  lateral direita"): the filters under the details (`Theme.bottomPaneCompactHeight`), the
+  indicators alone in one row under the table, a band as tall as they are. The right column
+  exists only with the details shown and no SAM page in front; otherwise its blocks go back under
+  the table (band of split "a" when filters and indicators share it). The indicators show and
+  count with the filters (`vm.stageIndicators.shown` is bound to `indicatorsShown`); without a
+  database their message takes their place. Blocks beside the right column keep `Theme.gap` from
+  its handle. Each card has a stripe of its stage's color (the chart palette without its red).
 
 ### Details tabs, column filters, quick reports by period and SAM reports (owner 2026-12-03)
 

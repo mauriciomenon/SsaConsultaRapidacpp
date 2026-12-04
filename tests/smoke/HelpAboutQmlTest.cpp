@@ -3042,9 +3042,23 @@ namespace {
             const auto sideRect = sidePane->mapRectToScene(sidePane->boundingRect());
             const auto filtersRect = filterPanel->mapRectToScene(filterPanel->boundingRect());
             QVERIFY(sideRect.left() >= tableRect.right());
-            QVERIFY(qAbs(sidePane->height() - workSplit->height()) <= handleWidth);
             QVERIFY(filtersRect.top() >= tableRect.bottom());
             QVERIFY(filtersRect.right() <= sideRect.left());
+            // Owner 2026-12-04: the column of the details takes the whole height, the details
+            // on top and the indicators under them, a gap away from the handle. Without a
+            // database their message stands in for the cards.
+            auto* sideColumn = window->findChild<QQuickItem*>(QStringLiteral("mainSideColumn"));
+            auto* indicatorsError =
+                window->findChild<QQuickItem*>(QStringLiteral("mainStageIndicatorsError"));
+            QVERIFY(sideColumn != nullptr && indicatorsError != nullptr);
+            QVERIFY(qAbs(sideColumn->height() - workSplit->height()) <= handleWidth);
+            const auto columnRect = sideColumn->mapRectToScene(sideColumn->boundingRect());
+            QCOMPARE(sideRect.top(), columnRect.top());
+            QTRY_VERIFY_WITH_TIMEOUT(indicatorsError->isVisible(), 1000);
+            const auto errorRect = indicatorsError->mapRectToScene(indicatorsError->boundingRect());
+            QVERIFY(errorRect.top() >= sideRect.bottom());
+            QVERIFY(errorRect.left() >= columnRect.left() + 8);
+            QVERIFY(qAbs(errorRect.bottom() - columnRect.bottom()) <= 1);
             qInfo() << "split b table" << tableRect << "details" << sideRect << "filters"
                     << filtersRect;
 
@@ -3109,7 +3123,67 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(detailsPane->width(), sideWidth + dragDistance, 1000);
         }
 
-        // "Divisao da tela" in Exibir, right after the filters entry, holds the three splits in
+        // Split "b2" (owner 2026-12-04): the filters under the details in the column at the
+        // right, the indicators alone in a band under the table as tall as they are. Without the
+        // details the filters go back under the table, with the indicators under them.
+        void main_split_b2_puts_the_filters_under_the_details_and_the_indicators_under_the_table() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* window = harness.show({1580, 940});
+            QVERIFY(window != nullptr);
+            QTRY_COMPARE_WITH_TIMEOUT(window->contentItem()->size(), QSizeF(1580, 940), 1000);
+            auto* workSplit = window->findChild<QQuickItem*>(QStringLiteral("mainWorkSplitView"));
+            auto* table = window->findChild<QQuickItem*>(QStringLiteral("mainSsaTable"));
+            auto* bottomPane = window->findChild<QQuickItem*>(QStringLiteral("mainBottomPane"));
+            auto* sideColumn = window->findChild<QQuickItem*>(QStringLiteral("mainSideColumn"));
+            auto* sidePane = window->findChild<QQuickItem*>(QStringLiteral("mainDetailsSidePane"));
+            auto* filterPanel = window->findChild<QQuickItem*>(QStringLiteral("mainFilterPanel"));
+            auto* indicatorsError =
+                window->findChild<QQuickItem*>(QStringLiteral("mainStageIndicatorsError"));
+            QVERIFY(workSplit != nullptr && table != nullptr && bottomPane != nullptr &&
+                    sideColumn != nullptr && sidePane != nullptr && filterPanel != nullptr &&
+                    indicatorsError != nullptr);
+            const auto rectOf = [](const QQuickItem* item) {
+                return item->mapRectToScene(item->boundingRect());
+            };
+
+            viewModel.ui()->setMainLayout(QStringLiteral("b2"));
+            QTRY_VERIFY_WITH_TIMEOUT(sidePane->isVisible() && sidePane->width() > 0, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(indicatorsError->isVisible(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(rectOf(filterPanel).top() >= rectOf(sidePane).bottom(), 1000);
+            const auto columnRect = rectOf(sideColumn);
+            const auto filtersRect = rectOf(filterPanel);
+            QVERIFY(qAbs(sideColumn->height() - workSplit->height()) <= 7);
+            QCOMPARE(rectOf(sidePane).top(), columnRect.top());
+            QVERIFY(filtersRect.left() >= columnRect.left() + 8);
+            QVERIFY(qAbs(filtersRect.bottom() - columnRect.bottom()) <= 1);
+            // Theme.bottomPaneCompactHeight(940): 27.5% of the window height, 259 px.
+            QVERIFY(qAbs(filterPanel->height() - 259) <= 1);
+            // The band holds the indicators only (here their message) and is as tall as they are.
+            const auto errorRect = rectOf(indicatorsError);
+            QVERIFY(errorRect.top() >= rectOf(table).bottom());
+            QVERIFY(errorRect.right() <= columnRect.left());
+            QTRY_VERIFY_WITH_TIMEOUT(qAbs(bottomPane->height() - indicatorsError->height()) <= 1,
+                                     1000);
+            qInfo() << "split b2 table" << rectOf(table) << "details" << rectOf(sidePane)
+                    << "filters" << filtersRect << "band" << rectOf(bottomPane);
+
+            // Without the details the column goes away and the filters come back under the
+            // table, with the indicators under them, in the band of split "a".
+            constexpr qreal compactHeight = 259;
+            viewModel.ui()->setDetailsVisible(false);
+            QTRY_VERIFY_WITH_TIMEOUT(!sideColumn->isVisible(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(qAbs(bottomPane->height() - compactHeight) <= 1, 1000);
+            QVERIFY(rectOf(filterPanel).top() >= rectOf(table).bottom());
+            QVERIFY(rectOf(indicatorsError).top() >= rectOf(filterPanel).bottom());
+        }
+
+        // "Divisao da tela" in Exibir, right after the filters entry, holds the four splits in
         // order; one is always the chosen one, also after a click on the chosen one.
         void view_menu_split_entries_keep_exactly_one_chosen() {
             auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
@@ -3137,17 +3211,18 @@ namespace {
             QCOMPARE(filtersEntry->objectName(), QStringLiteral("toggleFiltersMenuItem"));
             QCOMPARE(qvariant_cast<QObject*>(splitEntry->property("subMenu")), splitMenu);
 
-            const QStringList names{QStringLiteral("mainLayoutTodayItem"),
-                                    QStringLiteral("mainLayoutAItem"),
-                                    QStringLiteral("mainLayoutBItem")};
+            const QStringList names{
+                QStringLiteral("mainLayoutTodayItem"), QStringLiteral("mainLayoutAItem"),
+                QStringLiteral("mainLayoutBItem"), QStringLiteral("mainLayoutB2Item")};
             const QStringList texts{QStringLiteral("Detalhes e filtros embaixo"),
                                     QStringLiteral("Faixa de baixo menor (padrao)"),
-                                    QStringLiteral("Detalhes na lateral direita")};
+                                    QStringLiteral("Detalhes na lateral direita"),
+                                    QStringLiteral("Detalhes e filtros na lateral direita")};
             const QStringList values{QStringLiteral("today"), QStringLiteral("a"),
-                                     QStringLiteral("b")};
-            QCOMPARE(splitMenu->property("count").toInt(), 3);
+                                     QStringLiteral("b"), QStringLiteral("b2")};
+            QCOMPARE(splitMenu->property("count").toInt(), 4);
             QList<QQuickItem*> entries;
-            for (int index = 0; index < 3; ++index) {
+            for (int index = 0; index < 4; ++index) {
                 auto* entry = itemAt(*splitMenu, index);
                 QVERIFY(entry != nullptr);
                 QCOMPARE(entry->objectName(), names.at(index));
@@ -3164,7 +3239,7 @@ namespace {
             QVERIFY(entries.at(1)->property("checked").toBool());
 
             // A real click (press and release) goes through the check state of the entry, as the
-            // mouse does: the chosen "a" first, then "b" twice, "today" and "a".
+            // mouse does: the chosen "a" first, then "b" twice, "b2", "today" and "a".
             // A sub-menu opens from its entry in the open parent menu; popup() on it alone left
             // it closed (2026-12-04 run).
             QVERIFY(QMetaObject::invokeMethod(viewMenu, "popup"));
@@ -3172,7 +3247,7 @@ namespace {
             QVERIFY(QMetaObject::invokeMethod(splitEntry, "click"));
             QTRY_VERIFY_WITH_TIMEOUT(entries.front()->isVisible() && entries.front()->width() > 0,
                                      1000);
-            for (const int index : {1, 2, 2, 0, 1}) {
+            for (const int index : {1, 2, 2, 3, 0, 1}) {
                 QVERIFY(QMetaObject::invokeMethod(entries.at(index), "click"));
                 QTRY_COMPARE_WITH_TIMEOUT(viewModel.ui()->mainLayout(), values.at(index), 1000);
                 QCOMPARE(checkedCount(), 1);

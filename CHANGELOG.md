@@ -158,10 +158,22 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   semana. Numa aba de pesquisa os cartoes nao aparecem (a aba e uma copia que o banco ao vivo
   nao tem). Os cartoes so contam enquanto estao na tela, e os numeros da busca anterior ficam
   esmaecidos ate a contagem nova terminar.
+- Divisao da tela (dono 2026-12-04): em "Detalhes na lateral direita" os indicadores passam para
+  baixo dos detalhes, em grade de ate tres por linha (quatro cartoes ficam em duas linhas de dois),
+  e os filtros ficam sozinhos sob a tabela. Nova divisao "Detalhes e filtros na lateral direita":
+  filtros sob os detalhes e so os indicadores, numa linha, sob a tabela, que ganha altura. Sem
+  detalhes na tela os filtros e indicadores voltam para baixo da tabela. Cada cartao tem uma faixa
+  da cor da sua etapa, e os blocos ao lado da coluna da direita ficam afastados da barra divisoria.
 - Relatorios do SAM (atividade B): na barra de uma aba do SAM, um botao de lista abre os
   relatorios do SAM por familia, os cinco principais em negrito; "Abrir" abre a pagina do
   relatorio numa nova aba do SAM, e o horario do ultimo download de cada relatorio nesta sessao
   aparece ao lado. Nada e importado por aqui.
+
+### Corrigido
+
+- Analises, area "Grafico": com a fonte "grande" das Preferencias (e no Linux, de fonte mais
+  larga) os botoes "Gerar grafico" e "Cancelar" saiam para fora da caixa numa janela estreita.
+  A coluna livre ao lado das opcoes agora cede espaco.
 
 ## 0.9.107 - 2026-12-03 (tag `v0.9.107`; notas em `docs/release-notes-v0.9.107.md`)
 
