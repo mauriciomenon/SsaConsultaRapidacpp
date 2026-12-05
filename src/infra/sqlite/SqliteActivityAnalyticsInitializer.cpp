@@ -11,8 +11,10 @@
 #include "ports/OperationError.h"
 #include "query/ActivityAnalyticsSqlBuilder.h"
 
+#include <chrono>
 #include <optional>
 #include <string>
+#include <thread>
 #include <utility>
 
 namespace ssa::infra::sqlite {
@@ -271,6 +273,26 @@ namespace ssa::infra::sqlite {
 
     } // namespace
 
+    SqliteActivityAnalyticsInitializer::SqliteActivityAnalyticsInitializer(
+        std::filesystem::path dbPath, const int observedIsoYearWeek, std::string observedDate)
+        : dbPath_(std::move(dbPath)), observedIsoYearWeek_(observedIsoYearWeek),
+          observedDate_(std::move(observedDate)) {}
+
+    // Worker only (P148 o7): at startup a writer of this same program (the derived count summary
+    // of the first page) can hold the lock for a moment. Wait for it up to 5 s, as that summary
+    // retries after 1 s, instead of closing the analytics for the session; a lock that cannot be
+    // read (permission) still fails at once in initialize.
+    void SqliteActivityAnalyticsInitializer::prepare(const std::stop_token& stopToken) const {
+        for (int attempt = 0; attempt < 20 && !stopToken.stop_requested(); ++attempt) {
+            const SqliteDatabaseWriteLock probe(dbPath_);
+            if (probe.acquired() || probe.error() != QLockFile::LockFailedError) {
+                break;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds{250});
+        }
+        static_cast<void>(initialize(dbPath_, observedIsoYearWeek_, observedDate_, stopToken));
+    }
+
     ActivityAnalyticsCaptureResult SqliteActivityAnalyticsInitializer::initialize(
         const std::filesystem::path& dbPath, const int observedIsoYearWeek,
         std::string observedDate, const std::stop_token& stopToken) {
@@ -296,9 +318,10 @@ namespace ssa::infra::sqlite {
             connection.handle(), busy.cancellationObserved());
         if (outdated.dropped) {
             diagnostics::traceStartupEvent("analytics_schema_reset",
-                                           "thread=gui version=" + std::to_string(kSchemaVersion));
+                                           "thread=worker version=" +
+                                               std::to_string(kSchemaVersion));
         }
-        diagnostics::traceStartupEvent("analytics_classify_start", "thread=gui");
+        diagnostics::traceStartupEvent("analytics_classify_start", "thread=worker");
         const auto baseline =
             classifyBaseline(connection.handle(), observedIsoYearWeek, busy.cancellationObserved());
         const std::string_view baselineName = [state = baseline.state] {
@@ -314,7 +337,7 @@ namespace ssa::infra::sqlite {
         }();
         const bool pointsScanned = !baseline.checkedPoints.empty();
         diagnostics::traceStartupEvent("analytics_classified",
-                                       "thread=gui state=" + std::string{baselineName} +
+                                       "thread=worker state=" + std::string{baselineName} +
                                            (pointsScanned ? " points=scanned" : ""));
         if (baseline.state == BaselineState::Ready) {
             if (pointsScanned) {
@@ -348,7 +371,7 @@ namespace ssa::infra::sqlite {
             stale.bindTextOneBased(1, std::string{kDataset});
             stale.bindInt64OneBased(2, observedIsoYearWeek);
             stale.executeAndReset();
-            diagnostics::traceStartupEvent("analytics_pending_rule_recapture", "thread=gui");
+            diagnostics::traceStartupEvent("analytics_pending_rule_recapture", "thread=worker");
         }
 
         throwIfCanceled(stopToken);
@@ -360,10 +383,10 @@ namespace ssa::infra::sqlite {
             .sourceRevision = "baseline-" + fingerprint,
             .sourceFingerprint = fingerprint,
         };
-        diagnostics::traceStartupEvent("analytics_capture_start", "thread=gui");
+        diagnostics::traceStartupEvent("analytics_capture_start", "thread=worker");
         const auto result = SqliteActivityAnalyticsProjection::capture(
             connection.handle(), "ssa_table", context, stopToken, busy.cancellationObserved());
-        diagnostics::traceStartupEvent("analytics_capture_end", "thread=gui");
+        diagnostics::traceStartupEvent("analytics_capture_end", "thread=worker");
         throwIfCanceled(stopToken);
         SqliteActivityAnalyticsProjection::restoreWarningWindow(connection.handle(), outdated,
                                                                 busy.cancellationObserved());

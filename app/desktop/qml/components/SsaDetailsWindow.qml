@@ -63,12 +63,9 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             orientation: Qt.Vertical
-            handle: Rectangle {
+            handle: SplitBar {
                 implicitWidth: root.splitHandleSize
                 implicitHeight: root.splitHandleSize
-                color: SplitHandle.pressed ? Theme.accent : SplitHandle.hovered ? Theme.accentSoft : Theme.borderSoft
-                border.color: SplitHandle.pressed || SplitHandle.hovered ? Theme.accentStrong : Theme.border
-                border.width: 1
             }
 
             Rectangle {
@@ -102,23 +99,18 @@ ApplicationWindow {
                             font.pixelSize: Theme.fontSizeLabel
                         }
 
-                        ActionButton {
-                            text: "Copiar"
-                            implicitWidth: 70
-                            implicitHeight: 26
+                        IconButton {
+                            symbol: "copy"
+                            hint: "Copiar SVG"
                             enabled: root.detailsViewModel && root.detailsViewModel.graphModel.nodeCount > 0
-                            ToolTip.visible: hovered
-                            ToolTip.text: "Copiar diagrama SVG"
-                            ToolTip.delay: 0
                             onClicked: root.copyTextRequested(root.detailsViewModel.graphModel.svg)
                         }
 
-                        ActionButton {
+                        IconButton {
                             id: graphPngButton
                             objectName: "graphPngButton"
-                            text: "PNG"
-                            implicitWidth: 54
-                            implicitHeight: 26
+                            symbol: "download"
+                            hint: "Salvar PNG"
                             enabled: root.detailsViewModel && root.detailsViewModel.graphModel.nodeCount > 0 && !derivadasGraph.exporting
                             onClicked: graphExportMenu.openUnder(graphPngButton)
                         }
@@ -142,6 +134,7 @@ ApplicationWindow {
                         Layout.fillHeight: true
                         visible: root.detailsViewModel && root.detailsViewModel.graphModel.nodeCount > 0
                         graphModel: root.detailsViewModel ? root.detailsViewModel.graphModel : null
+                        imageWriter: (item, image, path, done) => ChartImageExport.writePng(item, image, path, done)
                         onNodeClicked: ssaNumber => root.navigateToSsa(ssaNumber)
                         onExportFinished: succeeded => root.graphStatusMessage = succeeded ? "Grafo exportado" : "Falha ao exportar grafo"
                     }
@@ -172,24 +165,14 @@ ApplicationWindow {
                     anchors.margins: 6
                     spacing: 4
 
-                    TabBar {
+                    BrowserTabBar {
                         id: windowTabs
                         objectName: "detailsWindowTabs"
                         Layout.fillWidth: true
                         Layout.preferredHeight: Theme.controlHeight
                         visible: root.timelineViewModel !== null
-
-                        FilterTabButton {
-                            text: "Detalhes"
-                        }
-                        FilterTabButton {
-                            objectName: "detailsWindowTimelineTab"
-                            text: "Linha do tempo"
-                        }
-                        FilterTabButton {
-                            objectName: "detailsWindowTransitionsTab"
-                            text: "Transicoes"
-                        }
+                        titles: ["Detalhes", "Linha do tempo", "Transicoes"]
+                        tabObjectNames: ["", "detailsWindowTimelineTab", "detailsWindowTransitionsTab"]
                     }
 
                     StackLayout {
@@ -313,6 +296,7 @@ ApplicationWindow {
                             sourceComponent: SsaTransitionsDiagram {
                                 objectName: "detailsWindowTransitions"
                                 viewModel: root.timelineViewModel
+                                imageWriter: (item, image, path, done) => ChartImageExport.writePng(item, image, path, done)
                                 onCopyTextRequested: text => root.copyTextRequested(text)
                             }
                         }

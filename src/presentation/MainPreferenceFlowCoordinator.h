@@ -1,6 +1,6 @@
 // MainPreferenceFlowCoordinator: builds, applies and saves the user preferences snapshot across
-// the view models, and manages the saved filters (save, apply, remove, export and import of
-// preset files).
+// the view models, manages the saved filters (save, apply, remove, export and import of preset
+// files) and the option sections ("meu padrao", program defaults, restore all, import).
 #pragma once
 
 #include "application/FilterPresetService.h"
@@ -17,10 +17,13 @@
 #include <QUrl>
 #include <QVariantList>
 
+#include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <stop_token>
 #include <string>
 #include <vector>
@@ -37,14 +40,25 @@ namespace ssa::presentation {
     class MainPreferenceFlowCoordinator final : public QObject {
         Q_OBJECT
         Q_PROPERTY(QVariantList savedFilters READ savedFilters NOTIFY savedFiltersChanged)
+        // Owner 2026-12-03 (A27, A30, A33, A34): the last result of the option sections, in
+        // Portuguese, for the Preferencias screen.
+        Q_PROPERTY(QString defaultsMessage READ defaultsMessage NOTIFY defaultsMessageChanged)
 
       public:
+        // The search tab on screen (the live search or a search tab): its browse view and its
+        // column list, which Preferencias shows as a draft until "Aplicar colunas".
+        struct TableOnScreen final {
+            BrowseViewModel& browse;
+            ColumnSettingsModel& columns;
+        };
+
         MainPreferenceFlowCoordinator(BrowseViewModel& browse, UiSettingsViewModel& ui,
                                       ColumnSettingsModel& columns,
                                       WorkflowCommandViewModel& workflows,
                                       UserPreferencesCoordinator& preferences,
                                       std::shared_ptr<ports::IFilterPresetStore> presetStore,
                                       application::FilterPresetService& presetService,
+                                      std::function<TableOnScreen()> tableOnScreen,
                                       QObject* parent = nullptr);
         ~MainPreferenceFlowCoordinator() override;
 
@@ -75,11 +89,35 @@ namespace ssa::presentation {
         Q_INVOKABLE void removeSavedFilter(const QString& name);
         Q_INVOKABLE void exportFilterPreset(const QUrl& outputUrl);
         Q_INVOKABLE void importFilterPreset(const QUrl& inputUrl);
+        [[nodiscard]] QString defaultsMessage() const {
+            return defaultsMessage_;
+        }
+        // Owner 2026-12-03 (A27, A30): section is "appearance", "details", "table",
+        // "advanced_filters" or "import" (ports::kPreferenceSections); another name changes
+        // nothing and says so in defaultsMessage. Restoring with no "meu padrao" changes nothing.
+        // Owner 2026-12-04 (P148 o8, o10): the table section saves what Preferencias shows (the
+        // column list as it stands) of the search tab on screen, and a restore changes only that
+        // tab; on a search tab the saved options, which follow the live search, stay.
+        Q_INVOKABLE void saveSectionAsUserDefault(const QString& section);
+        Q_INVOKABLE void restoreSectionUserDefault(const QString& section);
+        Q_INVOKABLE void restoreSectionFactoryDefault(const QString& section);
+        Q_INVOKABLE bool hasUserDefault(const QString& section) const;
+        // Owner 2026-12-03 (A33): copies the preferences file first; only then every section
+        // takes the code defaults. "Meu padrao", saved filters, column widths and SAM stay.
+        // Owner 2026-12-04 (P148 o1, o7): the copy runs on a worker and the sections change when
+        // it is done; with no file there is nothing to copy and the defaults apply.
+        Q_INVOKABLE void restoreEverything();
+        // Owner 2026-12-03 (A34): the sections and "meu padrao" of another preferences file. A
+        // file this version does not read whole (unreadable, newer, wrong-typed key) changes
+        // nothing. The file is read, and the options copied, on a worker (P148 o7).
+        Q_INVOKABLE void importFrom(const QUrl& fileUrl);
 
       signals:
         void shutdownStarted();
         void stateChanged();
         void savedFiltersChanged();
+        void userDefaultsChanged();
+        void defaultsMessageChanged();
         void statusMessageRequested(const QString& message);
         void statusErrorRequested(const QString& message);
         void statusErrorClearRequested();
@@ -101,9 +139,32 @@ namespace ssa::presentation {
             bool canceled{false};
         };
 
+        // The values that replace every section once the options file is copied.
+        struct Replacement final {
+            ports::UserPreferencesSnapshot values;
+            // The file name they came from; empty for "Restaurar tudo".
+            QString source;
+        };
+
         void finishExportFilterPreset();
         void finishImportFilterPreset();
         void setSavedFilters(std::vector<ports::SavedFilterSnapshot> filters);
+        // Null, with the message set, for a name that is not a section.
+        const ports::PreferenceSection* knownSection(const QString& name);
+        void applySections(const ports::UserPreferencesSnapshot& values,
+                           std::span<const ports::PreferenceSection> sections);
+        // The values one section shows now (the table: the tab on screen and its column list).
+        [[nodiscard]] ports::UserPreferencesSnapshot
+        shownValues(const ports::PreferenceSection& section) const;
+        // One section back to `values`, on the tab on screen for the table section.
+        void applySectionOnScreen(const ports::UserPreferencesSnapshot& values,
+                                  const ports::PreferenceSection& section);
+        // True, with the message set, while a restore or an import is still copying or reading.
+        bool replacementBusy();
+        void finishRead(const ports::UserPreferencesSnapshot& snapshot, const QString& error);
+        // Every section changes only after the copy; on failure nothing changes.
+        void finishBackup(const QString& copyName, const QString& error);
+        void setDefaultsMessage(const QString& message);
 
         BrowseViewModel& browse_;
         UiSettingsViewModel& ui_;
@@ -112,7 +173,12 @@ namespace ssa::presentation {
         UserPreferencesCoordinator& preferences_;
         std::shared_ptr<ports::IFilterPresetStore> presetStore_;
         application::FilterPresetService& presetService_;
+        std::function<TableOnScreen()> tableOnScreen_;
         std::vector<ports::SavedFilterSnapshot> savedFilters_;
+        std::map<std::string, std::shared_ptr<const ports::UserPreferencesSnapshot>> userDefaults_;
+        std::optional<std::filesystem::path> importing_;
+        std::optional<Replacement> replacement_;
+        QString defaultsMessage_;
         QFutureWatcher<void> exportPresetWatcher_;
         QFutureWatcher<void> importPresetWatcher_;
         std::shared_ptr<ExportPresetTaskState> exportPresetTask_;

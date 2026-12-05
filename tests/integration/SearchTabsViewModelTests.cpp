@@ -2,6 +2,7 @@
 #include "../smoke/PresentationSmokeFakes.h"
 
 #include "application/SsaWorkflowService.h"
+#include "ports/OperationError.h"
 #include "presentation/FilterPanelAdvancedViewModel.h"
 #include "presentation/MainViewModel.h"
 #include "presentation/SearchTabsViewModel.h"
@@ -9,14 +10,19 @@
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QRegularExpression>
 #include <QScopeGuard>
 #include <QSignalSpy>
+#include <QStringList>
 #include <QTest>
+#include <QThread>
 #include <QThreadPool>
+#include <QUrl>
 
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <functional>
 #include <mutex>
 #include <semaphore>
 #include <thread>
@@ -147,9 +153,21 @@ namespace {
                            std::make_shared<GatedBrowse>(repository, gate))
                      : std::make_shared<ssa::query::SsaQueryService>(repository);
             lastBrowse = browse;
-            return {std::move(browse), rows, 0, std::chrono::system_clock::now(), {}, {},
-                    detailsPort};
+            ssa::ports::FrozenSearchSnapshot snapshot{
+                std::move(browse), rows, 0, std::chrono::system_clock::now(), {}, {}, detailsPort};
+            snapshot.exportPort = exportPort;
+            if (files) {
+                snapshot.files = files();
+            }
+            if (folderFails) {
+                throw ssa::ports::OperationError("Falha ao preparar pesquisa em aba",
+                                                 "test work root unavailable");
+            }
+            return snapshot;
         }
+        // Stands for the snapshot file handle of the SQLite port.
+        std::function<std::shared_ptr<const void>()> files;
+        bool folderFails{false};
         mutable std::mutex mutex;
         mutable std::vector<ssa::domain::SsaPageRequest> requests;
         mutable std::vector<std::shared_ptr<FakeRepository>> repositories;
@@ -157,6 +175,7 @@ namespace {
         std::size_t rows{1};
         std::shared_ptr<QueryGate> gate;
         std::shared_ptr<ssa::ports::ISsaBrowsePort> detailsPort;
+        std::shared_ptr<ssa::ports::IExportPort> exportPort;
         mutable std::weak_ptr<ssa::ports::ISsaBrowsePort> lastBrowse;
     };
 
@@ -188,6 +207,63 @@ namespace {
             return true;
         }
         std::atomic_int calls{0};
+    };
+
+    // Rows a test changes after a capture; filters are ignored, as in FakeRepository.
+    class EditableRepository final : public ssa::ports::ISsaRepository {
+      public:
+        explicit EditableRepository(std::vector<ssa::domain::SsaRecord> rows)
+            : rows_(std::move(rows)) {}
+
+        ssa::domain::SsaPageResult page(const ssa::domain::SsaPageRequest& request,
+                                        std::stop_token = {}) const override {
+            auto rows = currentRows();
+            const auto total = rows.size();
+            return {std::move(rows), total, request.pageIndex, request.pageSize};
+        }
+        std::size_t count(const ssa::domain::SsaPageRequest&, std::stop_token = {}) const override {
+            return currentRows().size();
+        }
+        std::optional<ssa::domain::SsaRecord>
+        recordBySsaNumber(const ssa::domain::SsaNumber&, std::stop_token = {}) const override {
+            return std::nullopt;
+        }
+        std::vector<ssa::domain::SsaDerivadaEntry>
+        derivadasDiretas(const ssa::domain::SsaNumber&, std::stop_token = {}) const override {
+            return {};
+        }
+        std::vector<std::string> distinctValues(const ssa::domain::DistinctValuesRequest&,
+                                                std::stop_token = {}) const override {
+            return {};
+        }
+        std::size_t maxValueLength(std::string_view, std::stop_token = {}) const override {
+            return 0;
+        }
+        ssa::ports::SsaReadResult readAll(const ssa::domain::SsaPageRequest&,
+                                          ssa::ports::SsaRecordConsumer consume,
+                                          std::stop_token = {}) const override {
+            std::size_t rowCount = 0;
+            for (const auto& row : currentRows()) {
+                if (auto error = consume(row); error.has_value()) {
+                    return {rowCount, *error};
+                }
+                ++rowCount;
+            }
+            return {rowCount, {}};
+        }
+        void setRows(std::vector<ssa::domain::SsaRecord> rows) {
+            const std::scoped_lock lock(mutex_);
+            rows_ = std::move(rows);
+        }
+
+      private:
+        [[nodiscard]] std::vector<ssa::domain::SsaRecord> currentRows() const {
+            const std::scoped_lock lock(mutex_);
+            return rows_;
+        }
+
+        mutable std::mutex mutex_;
+        std::vector<ssa::domain::SsaRecord> rows_;
     };
 
     struct Fixture final {
@@ -472,6 +548,53 @@ class SearchTabsViewModelTests final : public QObject {
         QCOMPARE(QString::fromStdString(keys.at(1)), QStringLiteral("situacao"));
     }
 
+    // Owner 2026-12-04 (P148 o7): the snapshot file of a closed tab is dropped on a worker, and
+    // releasing() holds the close drain until then.
+    void closing_a_tab_drops_its_snapshot_file_on_a_worker() {
+        struct Dropped final {
+            std::atomic<QThread*> thread{nullptr};
+        };
+        const auto dropped = std::make_shared<Dropped>();
+        Fixture fixture;
+        fixture.snapshots->files = [dropped] {
+            return std::shared_ptr<const void>(new int{0}, [dropped](const int* value) {
+                dropped->thread = QThread::currentThread();
+                delete value;
+            });
+        };
+        fixture.live.load();
+        QTRY_VERIFY(fixture.tabs.canFreeze());
+        fixture.tabs.freeze();
+        QTRY_COMPARE(fixture.tabs.entries().size(), 2);
+        QVERIFY(!fixture.tabs.releasing());
+
+        fixture.tabs.close(1);
+
+        QVERIFY(fixture.tabs.releasing());
+        QTRY_VERIFY(dropped->thread.load() != nullptr);
+        QVERIFY(dropped->thread.load() != QThread::currentThread());
+        QTRY_VERIFY(!fixture.tabs.releasing());
+    }
+
+    // Review of lot 3 (2026-12-04): a capture that fails with an OperationError (work folder that
+    // cannot be made) shows its own text, not the copy failure.
+    void a_failed_capture_shows_the_port_text() {
+        Fixture fixture;
+        fixture.snapshots->folderFails = true;
+        fixture.live.load();
+        QTRY_VERIFY(fixture.tabs.canFreeze());
+        QTest::ignoreMessage(QtWarningMsg,
+                             QRegularExpression(QStringLiteral(
+                                 "Frozen search capture failed:.*test work root unavailable")));
+
+        fixture.tabs.freeze();
+
+        QTRY_VERIFY(!fixture.tabs.capturing());
+        QCOMPARE(fixture.live.status()->error(),
+                 QStringLiteral("Falha ao preparar pesquisa em aba"));
+        QCOMPARE(fixture.tabs.entries().size(), 1);
+    }
+
     void close_all_returns_while_a_capture_is_still_running() {
         // P49: shutdown must not freeze the GUI waiting for a slow capture.
         auto held = std::make_shared<HeldCapture>();
@@ -528,6 +651,172 @@ class SearchTabsViewModelTests final : public QObject {
         QTRY_VERIFY(!frozen->status()->loading());
         QTRY_COMPARE(model.browse()->displayedRequest().searchText, std::string{"live-blocked"});
         QCOMPARE(frozen->displayedRequest().searchText, std::string{});
+    }
+
+    // Owner 2026-12-03: "Exportar resultados" and "Exportar lista" export the tab in front.
+    void export_uses_the_request_of_the_tab_in_front() {
+        auto service =
+            std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+        auto exportPort = std::make_shared<CapturingExportPort>();
+        auto tabExport = std::make_shared<CapturingExportPort>();
+        auto workflows =
+            std::make_shared<ssa::application::SsaWorkflowService>(nullptr, exportPort);
+        auto snapshots = std::make_shared<CapturingSnapshot>();
+        snapshots->exportPort = tabExport;
+        ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(), nullptr,
+                                               nullptr, workflows, nullptr, nullptr, nullptr,
+                                               nullptr, nullptr, nullptr, {}, true, snapshots);
+        ssa::ports::UserPreferencesSnapshot applied;
+        applied.filters.quickSector.clear();
+        applied.filters.columnFilters = {{"situacao", "=APV"}};
+        applied.visibleColumns = {"numero_ssa", "situacao", "descricao_ssa"};
+        applied.sortColumnKey = "situacao";
+        applied.sortAscending = true;
+        model.browse()->applyPreferences(applied);
+        model.browse()->load();
+        QTRY_VERIFY(model.tabs()->canFreeze());
+        QTRY_VERIFY(!model.browse()->backgroundWorkRunning());
+        auto* exports = model.actions()->exports();
+        auto live = model.browse()->displayedRequest();
+        live.pageIndex = 0;
+
+        // (a) Live tab in front: the live displayed request, as before.
+        exports->exportFilteredList(QUrl::fromLocalFile(QStringLiteral("/tmp/ssa-export-a.csv")));
+        QVERIFY(exports->running());
+        QTRY_VERIFY(!exports->running());
+        QCOMPARE(exportPort->request().query, live);
+
+        // (b) A search tab with its own filters, sort and columns: the request of that tab.
+        model.tabs()->freeze();
+        QTRY_VERIFY(model.tabs()->frozenActive());
+        auto* frozen = model.tabs()->activeBrowse();
+        QTRY_VERIFY(frozen->publishedState().has_value());
+        frozen->filters()->setColumnFilters({{"situacao", "=STE"}});
+        frozen->apply();
+        QTRY_VERIFY(frozen->displayedRequest().columnFilters != live.columnFilters);
+        QTRY_VERIFY(!frozen->backgroundWorkRunning());
+        frozen->sortByColumn(0);
+        QTRY_VERIFY(frozen->displayedRequest().sort != live.sort);
+        QTRY_VERIFY(!frozen->backgroundWorkRunning());
+        auto* flow = static_cast<ssa::presentation::MainColumnFlowCoordinator*>(
+            model.tabs()->activeColumnFlow());
+        QVERIFY(flow->setColumnVisibleAndApply(QStringLiteral("descricao_ssa"), false));
+        QTRY_VERIFY(frozen->displayedRequest().visibleColumns != live.visibleColumns);
+        QTRY_VERIFY(!frozen->backgroundWorkRunning());
+        auto tab = frozen->displayedRequest();
+        tab.pageIndex = 0;
+        exports->exportFilteredList(QUrl::fromLocalFile(QStringLiteral("/tmp/ssa-export-b.csv")));
+        QVERIFY(exports->running());
+        QTRY_VERIFY(!exports->running());
+        QCOMPARE(tabExport->request().query, tab);
+        QVERIFY(tabExport->request().query != live);
+
+        // (c) Back on the live tab: the live port and the live request again.
+        model.tabs()->select(0);
+        exports->exportFilteredList(QUrl::fromLocalFile(QStringLiteral("/tmp/ssa-export-c.csv")));
+        QVERIFY(exports->running());
+        QTRY_VERIFY(!exports->running());
+        QCOMPARE(exportPort->request().outputPath.filename().string(),
+                 std::string{"ssa-export-c.csv"});
+        QCOMPARE(exportPort->request().query, live);
+    }
+
+    // Owner 2026-12-03: a search tab exports the rows of its snapshot, never the live database.
+    void tab_export_writes_the_snapshot_not_the_live_database() {
+        const auto record = [](const char* number, const char* situacao, const char* descricao) {
+            return ssa::domain::SsaRecord{
+                {{"numero_ssa", number}, {"situacao", situacao}, {"descricao_ssa", descricao}}};
+        };
+        auto live = std::make_shared<EditableRepository>(
+            std::vector{record("202600001", "APV", "antes"), record("202600002", "STE", "antes")});
+        // What the real capture copies for the "=APV" search; the export port of the tab reads it.
+        auto buffer =
+            std::make_shared<EditableRepository>(std::vector{record("202600001", "APV", "antes")});
+        auto liveExport = std::make_shared<CapturingExportPort>(live);
+        auto tabExport = std::make_shared<CapturingExportPort>(buffer);
+        auto snapshots = std::make_shared<CapturingSnapshot>();
+        snapshots->exportPort = tabExport;
+        ssa::presentation::MainViewModel model(
+            std::make_shared<ssa::query::SsaQueryService>(live), std::make_shared<FakeCommands>(),
+            nullptr, nullptr,
+            std::make_shared<ssa::application::SsaWorkflowService>(nullptr, liveExport), nullptr,
+            nullptr, nullptr, nullptr, nullptr, nullptr, {}, true, snapshots);
+        model.browse()->filters()->setColumnFilters({{"situacao", "=APV"}});
+        model.browse()->apply();
+        QTRY_VERIFY(model.tabs()->canFreeze());
+        QTRY_VERIFY(!model.browse()->backgroundWorkRunning());
+        model.tabs()->freeze();
+        QTRY_VERIFY(model.tabs()->frozenActive());
+        auto* frozen = model.tabs()->activeBrowse();
+        QTRY_VERIFY(frozen->publishedState().has_value());
+        // After the capture another writer changes a row and imports a new one.
+        live->setRows({record("202600001", "APV", "depois"), record("202600002", "STE", "antes"),
+                       record("202600003", "APV", "nova")});
+        auto* exports = model.actions()->exports();
+        const std::vector<std::string> captured{"202600001 antes"};
+
+        // (a) The tab writes the captured value; the live tab writes the changed and new rows.
+        exports->exportFilteredList(QUrl::fromLocalFile(QStringLiteral("/tmp/ssa-export-tab.csv")));
+        QVERIFY(exports->running());
+        QTRY_VERIFY(!exports->running());
+        QCOMPARE(tabExport->rows(), captured);
+        QVERIFY(!tabExport->request().query.columnFilters.empty());
+        model.tabs()->select(0);
+        exports->exportFilteredList(
+            QUrl::fromLocalFile(QStringLiteral("/tmp/ssa-export-live.csv")));
+        QVERIFY(exports->running());
+        QTRY_VERIFY(!exports->running());
+        QCOMPARE(liveExport->rows(), (std::vector<std::string>{
+                                         "202600001 depois", "202600002 antes", "202600003 nova"}));
+
+        // (b) A filter removed on the tab still writes only the rows of the snapshot.
+        model.tabs()->select(1);
+        frozen->filters()->setColumnFilters({});
+        frozen->apply();
+        QTRY_VERIFY(frozen->displayedRequest().columnFilters.empty());
+        QTRY_VERIFY(!frozen->backgroundWorkRunning());
+        exports->exportFilteredList(QUrl::fromLocalFile(QStringLiteral("/tmp/ssa-export-tab.csv")));
+        QVERIFY(exports->running());
+        QTRY_VERIFY(!exports->running());
+        QVERIFY(tabExport->request().query.columnFilters.empty());
+        QCOMPARE(tabExport->rows(), captured);
+    }
+
+    // Owner 2026-12-03: a tab export shows "exportando" and its result on the tab it was asked on.
+    void tab_export_reports_on_the_tab_status() {
+        QStringList liveMessages;
+        QStringList tabMessages;
+        auto snapshots = std::make_shared<CapturingSnapshot>();
+        snapshots->exportPort = std::make_shared<CapturingExportPort>();
+        ssa::presentation::MainViewModel model(
+            std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>()),
+            std::make_shared<FakeCommands>(), nullptr, nullptr,
+            std::make_shared<ssa::application::SsaWorkflowService>(
+                nullptr, std::make_shared<CapturingExportPort>()),
+            nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, {}, true, snapshots);
+        model.browse()->load();
+        QTRY_VERIFY(model.tabs()->canFreeze());
+        model.tabs()->freeze();
+        QTRY_VERIFY(model.tabs()->frozenActive());
+        auto* frozen = model.tabs()->activeBrowse();
+        QTRY_VERIFY(frozen->publishedState().has_value());
+        QTRY_VERIFY(!frozen->backgroundWorkRunning());
+        auto* liveStatus = model.browse()->status();
+        auto* tabStatus = frozen->status();
+        connect(liveStatus, &ssa::presentation::StatusViewModel::changed, this,
+                [&liveMessages, liveStatus] { liveMessages << liveStatus->message(); });
+        connect(tabStatus, &ssa::presentation::StatusViewModel::changed, this,
+                [&tabMessages, tabStatus] { tabMessages << tabStatus->message(); });
+
+        auto* exports = model.actions()->exports();
+        exports->exportFilteredList(QUrl::fromLocalFile(QStringLiteral("/tmp/ssa-export-tab.csv")));
+        QVERIFY(exports->running());
+        QTRY_VERIFY(!exports->running());
+
+        QVERIFY(tabMessages.contains(QStringLiteral("Exportando dados...")));
+        QCOMPARE(tabStatus->message(), QStringLiteral("Exportacao concluida"));
+        QVERIFY(!liveMessages.contains(QStringLiteral("Exportando dados...")));
+        QVERIFY(!liveMessages.contains(QStringLiteral("Exportacao concluida")));
     }
 };
 

@@ -339,10 +339,11 @@ TestCase {
 
         let exportedPath = "";
         let exportedContent = "";
-        item.fileWriter = function (path, content) {
+        // Owner 2026-12-04: the writer runs on a worker and answers through done.
+        item.fileWriter = function (path, content, done) {
             exportedPath = path;
             exportedContent = content;
-            return true;
+            done(true);
         };
         item.saveCsv("C:/tmp/relatorio");
 
@@ -387,15 +388,16 @@ TestCase {
 
         // Owner 2026-11-23: the export draws a copy of the whole card (light or dark, 2x) so the
         // screen never changes; the copy only lives during the grab.
+        // Owner 2026-12-04: the copy is grabbed here and the writer gets it as the context.
         let grabbed = null;
-        item.itemGrabber = function (target, path) {
+        item.imageWriter = function (target, image, path, done) {
             grabbed = {
                 "name": target.objectName,
                 "width": target.width,
                 "height": target.height,
                 "isCanvas": target === canvas
             };
-            return path.length > 0;
+            done(path.length > 0);
         };
         item.savePng("C:/tmp/analytics-export-test.png");
         tryVerify(() => grabbed !== null, 3000); // after the copy has drawn its plot
@@ -413,14 +415,14 @@ TestCase {
         item.exportColors = Theme.palettes["classico"];
 
         let grabbed = null;
-        item.itemGrabber = function (target, path) {
+        item.imageWriter = function (target, image, path, done) {
             const exportCanvas = findChildByObjectName(target, "analyticsChartExportCanvas");
             grabbed = {
                 "color": String(target.color),
                 "renderScale": target.renderScale,
                 "canvasFound": exportCanvas !== null
             };
-            return true;
+            done(true);
         };
         item.savePng("C:/tmp/analytics-export-test.png");
         tryVerify(() => grabbed !== null, 3000); // after the copy has drawn its plot

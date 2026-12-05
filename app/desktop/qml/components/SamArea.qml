@@ -16,6 +16,8 @@ Item {
 
     required property var viewModel
     required property var commands
+    // SamReportsViewModel (activity B); without it the SAM bar has no reports button.
+    property var reportsViewModel: null
     // -1 shows the search; 0 or more shows that SAM tab.
     property int currentIndex: -1
     property string notice: ""
@@ -35,6 +37,16 @@ Item {
     property bool openPending: false
 
     Component.onCompleted: root.profile = profilePrototype.instance()
+
+    // A report of the reports popup opens its page in a new SAM tab, as SAM > Abrir SAM does.
+    Connections {
+        target: root.reportsViewModel
+
+        function onOpenReportRequested(url) {
+            reportsPopup.close();
+            root.openTab(url, null);
+        }
+    }
 
     function pageAt(index) {
         return pages.itemAt(index) as SamPage;
@@ -133,6 +145,16 @@ Item {
         onActivated: root.setZoom(1)
     }
 
+    // The file is on disk even when its line in the saved files list is not: the failure joins
+    // the notice while it still shows that file.
+    Connections {
+        target: root.viewModel
+        function onSavedFileRecorded(filePath, error) {
+            if (error.length > 0 && root.notice === "Baixado: " + filePath)
+                root.notice += "; " + error;
+        }
+    }
+
     // Downloads: only from the SAM (or a page saved here), to the profile's downloads folder.
     // Each accepted one counts as a write in progress until it ends, however it ends.
     Connections {
@@ -168,8 +190,11 @@ Item {
             let path = "";
             if (completed) {
                 path = root.viewModel.recordDownload(download.url, download.downloadDirectory, download.downloadFileName);
-                // The file is on disk even when its line in the saved files list is not.
-                root.notice = "Baixado: " + path + (root.viewModel.lastError.length > 0 ? "; " + root.viewModel.lastError : "");
+                if (root.reportsViewModel !== null)
+                    root.reportsViewModel.noteDownload(path);
+                // The line of the saved files list is written on a worker: a failure joins this
+                // notice when it arrives (onSavedFileRecorded).
+                root.notice = "Baixado: " + path;
             } else if (download.state !== WebEngineDownloadRequest.DownloadCancelled) {
                 root.notice = "Download nao concluido: " + download.downloadFileName + " (" + download.interruptReasonString + ")";
             }
@@ -214,6 +239,7 @@ Item {
                 areaNotice: root.notice
                 zoomFactor: root.zoomFactor
                 downloadCount: root.downloads.length
+                reportsEnabled: root.reportsViewModel !== null
                 // A closing tab changes its title too; only a live row is renamed.
                 onTitleChanged: {
                     if (tab.index >= 0 && tab.index < tabList.count)
@@ -229,6 +255,9 @@ Item {
                 }
                 onDownloadsRequested: function (trigger) {
                     downloadsPopup.openFor(trigger);
+                }
+                onReportsRequested: function (trigger) {
+                    reportsPopup.openFor(trigger);
                 }
                 onPdfSaved: function (filePath) {
                     root.listSaved({
@@ -246,63 +275,62 @@ Item {
         }
     }
 
-    // This session's downloads and PDFs (AGENTS popup pattern: anchored under the button that
-    // opened it, in the window overlay, size from its content, clamped to the window).
-    Popup {
-        id: downloadsPopup
-        objectName: "samDownloadsPopup"
+    // A popup of the SAM bar (AGENTS popup pattern: anchored under the button that opened it, in
+    // the window overlay, size from its content, clamped to the window).
+    component BarPopup: Popup {
+        id: barPopup
         property Item trigger: null
         padding: Theme.spacingSm
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
         function resolvePopupGeometry() {
             const overlayRoot = Overlay.overlay;
-            if (overlayRoot === null || downloadsPopup.trigger === null)
+            if (overlayRoot === null || barPopup.trigger === null)
                 return null;
-            const origin = downloadsPopup.trigger.mapToItem(overlayRoot, 0, 0);
-            const popupWidth = Math.min(downloadsPopup.implicitWidth, overlayRoot.width - Theme.popupMargin * 2);
-            const popupHeight = Theme.clampedPopupHeight(overlayRoot.height, downloadsPopup.implicitHeight, 0);
+            const origin = barPopup.trigger.mapToItem(overlayRoot, 0, 0);
+            const popupWidth = Math.min(barPopup.implicitWidth, overlayRoot.width - Theme.popupMargin * 2);
+            const popupHeight = Theme.clampedPopupHeight(overlayRoot.height, barPopup.implicitHeight, 0);
             return {
-                x: Theme.clampedPopupX(overlayRoot.width, origin.x + downloadsPopup.trigger.width, popupWidth),
-                y: Theme.clampedPopupY(overlayRoot.height, origin.y, downloadsPopup.trigger.height, popupHeight),
+                x: Theme.clampedPopupX(overlayRoot.width, origin.x + barPopup.trigger.width, popupWidth),
+                y: Theme.clampedPopupY(overlayRoot.height, origin.y, barPopup.trigger.height, popupHeight),
                 width: popupWidth,
                 height: popupHeight
             };
         }
 
         function updateGeometry() {
-            const geometry = downloadsPopup.resolvePopupGeometry();
+            const geometry = barPopup.resolvePopupGeometry();
             if (geometry === null)
                 return;
-            downloadsPopup.x = geometry.x;
-            downloadsPopup.y = geometry.y;
-            downloadsPopup.width = geometry.width;
-            downloadsPopup.height = geometry.height;
+            barPopup.x = geometry.x;
+            barPopup.y = geometry.y;
+            barPopup.width = geometry.width;
+            barPopup.height = geometry.height;
         }
 
         function openFor(item) {
             const overlayRoot = Overlay.overlay;
             if (item === null || overlayRoot === null)
                 return;
-            downloadsPopup.trigger = item;
-            downloadsPopup.parent = overlayRoot;
-            downloadsPopup.updateGeometry();
-            downloadsPopup.open();
+            barPopup.trigger = item;
+            barPopup.parent = overlayRoot;
+            barPopup.updateGeometry();
+            barPopup.open();
         }
 
         // The rows can measure their text between openFor() and the popup becoming visible, a
         // change the handlers below then skip: measured once more when open (2026-11-30).
-        onOpened: downloadsPopup.updateGeometry()
-        // A download added or finished while open changes the content size.
+        onOpened: barPopup.updateGeometry()
+        // A row added or changed while open changes the content size.
         onImplicitWidthChanged: {
-            if (downloadsPopup.visible)
-                downloadsPopup.updateGeometry();
+            if (barPopup.visible)
+                barPopup.updateGeometry();
         }
         onImplicitHeightChanged: {
-            if (downloadsPopup.visible)
-                downloadsPopup.updateGeometry();
+            if (barPopup.visible)
+                barPopup.updateGeometry();
         }
-        onClosed: downloadsPopup.trigger = null
+        onClosed: barPopup.trigger = null
 
         background: Rectangle {
             color: Theme.panel
@@ -310,6 +338,22 @@ Item {
             border.width: 1
             radius: Theme.radius
         }
+    }
+
+    // Activity B (B-R3a): the SAM reports by family; "Abrir" opens the report page in a SAM tab.
+    BarPopup {
+        id: reportsPopup
+        objectName: "samReportsPopup"
+
+        contentItem: SamReportsPanel {
+            viewModel: root.reportsViewModel
+        }
+    }
+
+    // This session's downloads and PDFs.
+    BarPopup {
+        id: downloadsPopup
+        objectName: "samDownloadsPopup"
 
         contentItem: ScrollView {
             id: downloadsScroll

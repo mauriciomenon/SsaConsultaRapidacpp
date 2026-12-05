@@ -943,8 +943,37 @@ QtObject {
     readonly property color dangerStrong: palette.dangerStrong
     readonly property color rowAlt: palette.rowAlt
     readonly property color rowSelected: palette.rowSelected
+    // Split view handles (owner 2026-12-04): a shade darker than the window and a lighter middle
+    // line, close to the background with a glossy look.
+    readonly property color splitHandle: Qt.darker(window, dark ? 1.3 : 1.1)
+    readonly property color splitHandleSheen: Qt.lighter(splitHandle, dark ? 1.4 : 1.06)
     // Categorical colors for chart series without a color of their own; the same on every theme.
     readonly property var chartSeriesColors: ["#4c78a8", "#f58518", "#54a24b", "#e45756", "#72b7b2", "#b279a2", "#eeca3b", "#9d755d", "#ff9da6", "#17becf", "#2f4b7c", "#8c6d31"]
+    // Owner 2026-12-04: colors of a data state on the indicator cards, from the chart palette:
+    // green with none late, red with some; blue marks what is not a state.
+    readonly property color stateOk: chartSeriesColors[2]
+    readonly property color stateLate: chartSeriesColors[3]
+    readonly property color stateNone: chartSeriesColors[0]
+    // Owner 2026-12-04 (item 8): yellow up to 5% late, orange up to 15%, red above.
+    readonly property color stateWarning: chartSeriesColors[6]
+    readonly property color stateAlert: chartSeriesColors[1]
+
+    // The color of a data state given by the view model ("ok", "warning", "alert", "late" or
+    // "none").
+    function dataStateColor(state) {
+        switch (state) {
+        case "ok":
+            return stateOk;
+        case "warning":
+            return stateWarning;
+        case "alert":
+            return stateAlert;
+        case "late":
+            return stateLate;
+        default:
+            return stateNone;
+        }
+    }
     readonly property string fontFamily: Qt.platform.os === "windows" ? "Segoe UI" : Qt.platform.os === "linux" ? "DejaVu Sans" : "Arial"
     readonly property string fontFamilyMonospace: Qt.platform.os === "windows" ? "Consolas" : Qt.platform.os === "linux" ? "DejaVu Sans Mono" : "Menlo"
     readonly property int radius: 4
@@ -968,6 +997,14 @@ QtObject {
     readonly property int bottomPaneMinHeight: 280
     readonly property int bottomPaneMaxHeight: 380
     readonly property real bottomPaneHeightRatio: 0.34
+    // Split "a" of the main window (owner 2026-12-03, tests/smoke/LayoutLab.qml): a lower band
+    // with one line per filter, 258 of 940 px; split "b": the filters band under the table.
+    readonly property int bottomPaneCompactMinHeight: 200
+    readonly property int bottomPaneCompactMaxHeight: 320
+    readonly property real bottomPaneCompactHeightRatio: 0.275
+    readonly property int filterBandMinHeight: 160
+    readonly property int filterBandMaxHeight: 260
+    readonly property real filterBandHeightRatio: 0.2
 
     // ---------------------------------------------------------------------------
     // TypeScale - modular scale (base 12px, ratio 8:9 = 1.125, data-dense UI).
@@ -975,12 +1012,17 @@ QtObject {
     // font sizes in component bodies.
     // Base 12px is intentional for the dense SSA table UI.
     // ---------------------------------------------------------------------------
-    readonly property int fontSizeCaption: 10 // ms(-2) - badges, micro metadata
-    readonly property int fontSizeMicro: 11 // ms(-1) - secondary value labels
-    readonly property int fontSizeBody: 12 // ms(0) - body, inputs, base
-    readonly property int fontSizeLabel: 13 // ms(1) - primary field labels
-    readonly property int fontSizeTitle: 14 // ms(2) - card/section titles
-    readonly property int fontSizeHeader: 16 // ms(3) - header/title text
+    // Owner 2026-12-03: the font size option of Aparencia ("small", "normal", "large", "larger",
+    // UiSettingsViewModel.fontSize) moves the whole scale together, and no text is smaller than
+    // 11 px: the 10 px caption is gone. "normal" keeps the sizes below.
+    property string fontSize: "normal"
+    readonly property real fontScale: fontSize === "small" ? 0.92 : fontSize === "large" ? 1.15 : fontSize === "larger" ? 1.3 : 1.0
+    readonly property int fontSizeCaption: Math.max(11, Math.round(11 * fontScale)) // badges, micro metadata
+    readonly property int fontSizeMicro: Math.max(11, Math.round(11 * fontScale)) // ms(-1) - secondary value labels
+    readonly property int fontSizeBody: Math.max(11, Math.round(12 * fontScale)) // ms(0) - body, inputs, base
+    readonly property int fontSizeLabel: Math.max(11, Math.round(13 * fontScale)) // ms(1) - primary field labels
+    readonly property int fontSizeTitle: Math.max(11, Math.round(14 * fontScale)) // ms(2) - card/section titles
+    readonly property int fontSizeHeader: Math.max(11, Math.round(16 * fontScale)) // ms(3) - header/title text
 
     // ---------------------------------------------------------------------------
     // SpacingScale - every margin/padding/spacing references these. Replaces
@@ -988,6 +1030,7 @@ QtObject {
     // ---------------------------------------------------------------------------
     readonly property int spacingSm: 4
     readonly property int spacingMd: gap // 8 - alias of the canonical gap
+    readonly property int spacingLg: 2 * gap // 16 - comfort room between groups of a bar
 
     // ---------------------------------------------------------------------------
     // ControlHeights - unified row/control heights. Ends the 26 vs 28 vs 24
@@ -997,6 +1040,17 @@ QtObject {
     readonly property int chipHeight: 26 // summary tag at normal density
     readonly property int chipHeightCompact: 24 // summary tag when >= 2 chips
     readonly property int statusShortcutHeight: 24 // status shortcut button
+
+    // ---------------------------------------------------------------------------
+    // IconButton - owner 2026-12-03: every icon button is one of these two squares,
+    // whatever the bar it sits in. The drawing has one size: a smaller one was hard to read.
+    // ---------------------------------------------------------------------------
+    readonly property int iconBox: 26 // beside inputs and in bars, at normal density
+    readonly property int iconBoxSmall: 20 // inside a tab, a chip or a dense row
+    readonly property int iconSize: 16 // the drawing, in both boxes
+    readonly property int tabHeight: controlHeight // browser-style tab
+    readonly property int tabSpacing: 2 // between browser-style tabs (SAM and search tabs)
+    readonly property int chipFontSize: fontSizeBody // applied filter text, with one chip or many
 
     // ---------------------------------------------------------------------------
     // PopupMetrics - widths/heights/margins for value popups.
@@ -1036,37 +1090,12 @@ QtObject {
     // FilterMetrics - geometry of the advanced filter cards. Replaces literals
     // like choiceColumnWidth: 52, commandWidth: 30, operatorWidth: 32.
     // ---------------------------------------------------------------------------
-    // Grid layout of the advanced filter cards. resolveGridLayout is the
-    // SINGLE source of truth: given the available width it returns how many
-    // columns fit, the gap between cards, and the exact card width that fills
-    // the row with no trailing empty space. AdvancedTextFilterGrid consumes
-    // it and never recomputes columns/spacing/cardWidth on its own.
-    readonly property int filterCardMinSpacing: 16 // gap at narrowest layout
-    readonly property int filterCardMaxSpacing: 100 // gap at widest layout
+    // Grid of the advanced filter cards (owner 2026-12-03, one line per card):
+    // AdvancedTextFilterGrid fits as many columns (at most filterCardMaxColumns)
+    // as hold the label column plus the controls floor below. Owner 2026-12-04: no
+    // label column; the widest field name in its short form takes its place.
     readonly property int filterCardMinWidth: 180 // floor so internal buttons fit
     readonly property int filterCardMaxColumns: 5
-
-    // Resolve grid geometry: pick the most columns N that fit with each card
-    // at least filterCardMinWidth (and at most filterCardMaxColumns), then
-    // derive the exact cardWidth so N*cardWidth + (N-1)*spacing == width.
-    // Spacing scales with the total width (2%), clamped to [min,max].
-    function resolveGridLayout(availableWidth) {
-        const spacing = Math.max(filterCardMinSpacing, Math.min(filterCardMaxSpacing, Math.round(availableWidth * 0.02)));
-        let columns = 1;
-        for (let n = filterCardMaxColumns; n >= 1; --n) {
-            const w = Math.floor((availableWidth - (n - 1) * spacing) / n);
-            if (w >= filterCardMinWidth) {
-                columns = n;
-                break;
-            }
-        }
-        const cardWidth = Math.floor((availableWidth - (columns - 1) * spacing) / columns);
-        return ({
-                columns: columns,
-                spacing: spacing,
-                cardWidth: cardWidth
-            });
-    }
     readonly property int choiceColumnWidth: 52 // Incluir/Excluir checkbox column
     readonly property int commandWidth: 30 // "..." action button width
     readonly property int filterCommandWidth: 22 // compact x and ... filter commands
@@ -1079,13 +1108,9 @@ QtObject {
     readonly property int weekFieldWidth: 72 // week/year field in week filter cards
 
     // ---------------------------------------------------------------------------
-    // ChipMetrics - summary tag sizing. chipTextFactor/chipChromePadding back
-    // the legacy JS estimator and are removed once Slice 6 lands the symmetric
-    // QML implicit-width algorithm.
+    // ChipMetrics - summary tag sizing. A tag is as wide as its text and its remove mark, an
+    // icon button of the small box (owner 2026-12-04).
     // ---------------------------------------------------------------------------
-    readonly property int chipChromePadding: 26 // label+button chrome allowance in SummaryTag
-    readonly property int chipRemoveButtonSize: 24
-    readonly property int chipRemoveButtonSizeCompact: 22
     readonly property int chipLabelMargin: 8
     readonly property int chipRemoveTooltipTimeoutMs: 10000
 
@@ -1095,7 +1120,6 @@ QtObject {
     readonly property int summaryMinWidth: 220 // minimum scroll area for the tag row
     readonly property int summaryClearButtonOffset: 12 // clearance after the clear button
     readonly property int summaryTagSpacing: 6 // spacing between summary tags
-    readonly property int summaryClearButtonWidth: 46
     readonly property int summaryLeftMargin: 4
     // Frame border: normal vs thicker when any exclusion (!) is active.
     // Border is drawn inside the bar bounds so status-shortcut spacing is untouched.
@@ -1115,11 +1139,6 @@ QtObject {
     readonly property int themeDialogPreferredHeight: 460
     readonly property int themeDialogMinWidth: 520
     readonly property int themeDialogMinHeight: 420
-    readonly property int fieldOrderDialogPreferredWidth: 520
-    readonly property int fieldOrderDialogPreferredHeight: 640
-    readonly property int fieldOrderDialogMinWidth: 420
-    readonly property int fieldOrderDialogMinHeight: 420
-    readonly property int orderButtonWidth: 34 // "^" / "v" / "+" list buttons
 
     // Clamp a preferred dimension to the available desktop area, leaving room
     // for windowEdgeMargin on both sides.
@@ -1180,6 +1199,16 @@ QtObject {
     function openExportDialog(dialog, baseName, suffix) {
         dialog.selectedFile = suggestedExportFile(baseName, suffix);
         dialog.open();
+    }
+
+    // Saves an image grabbed in QML. The app passes writer (C++ ChartImageExport: encodes and
+    // writes on a worker, owner 2026-12-04); QML tests have no writer, so the grab result saves
+    // itself there. done(ok) ends the export.
+    function writeGrabbedImage(writer, context, result, path, done) {
+        if (typeof writer === "function")
+            writer(context, result.image, path, done);
+        else
+            done(result.saveToFile(path));
     }
 
     // Opens a popup at a point of an item, in the window overlay (out of any clip), clamped to it.
@@ -1286,5 +1315,13 @@ QtObject {
 
     function bottomPaneHeight(windowHeight) {
         return Math.max(bottomPaneMinHeight, Math.min(bottomPaneMaxHeight, Math.round(windowHeight * bottomPaneHeightRatio)));
+    }
+
+    function bottomPaneCompactHeight(windowHeight) {
+        return Math.max(bottomPaneCompactMinHeight, Math.min(bottomPaneCompactMaxHeight, Math.round(windowHeight * bottomPaneCompactHeightRatio)));
+    }
+
+    function filterBandHeight(windowHeight) {
+        return Math.max(filterBandMinHeight, Math.min(filterBandMaxHeight, Math.round(windowHeight * filterBandHeightRatio)));
     }
 }

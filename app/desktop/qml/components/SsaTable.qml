@@ -38,8 +38,6 @@ Rectangle {
     property string contextRowText: ""
     property string contextSsaNumber: ""
     property string contextColumnKey: ""
-    // Menu label only: long values are cut and "&" is not a mnemonic. The filter gets the full value.
-    readonly property string contextCellLabel: (contextCellText.length > 30 ? contextCellText.substring(0, 30) + "..." : contextCellText).replace(/&/g, "&&")
     readonly property bool contextCellFilterable: contextCellText.length > 0 && viewModel.filters.columns.canFilterByCell(contextColumnKey)
 
     function firstCellCenterForSmoke() {
@@ -96,6 +94,44 @@ Rectangle {
         }
 
         MenuItem {
+            objectName: "openSamAction"
+            property string actionId: "open_sam"
+            text: root.internalBrowserAvailable ? "Abrir no SAM" : "Abrir SAM"
+            enabled: root.contextSsaNumber.length > 0
+            onTriggered: root.openRequested()
+        }
+        MenuItem {
+            id: openSamExternalAction
+            objectName: "openSamExternalAction"
+            property string actionId: "open_sam_external"
+            text: "Abrir no SAM (navegador)"
+            enabled: root.contextSsaNumber.length > 0
+            onTriggered: root.openExternalRequested()
+        }
+        MenuItem {
+            objectName: "openDetailsAction"
+            property string actionId: "open_details"
+            text: "Abrir tela de detalhes"
+            enabled: root.contextSsaNumber.length > 0
+            onTriggered: root.detailsWindowRequested()
+        }
+        MenuSeparator {}
+        MenuItem {
+            objectName: "filterEqualsCellAction"
+            property string actionId: "filter_equals_cell"
+            text: "Filtrar igual"
+            enabled: root.contextCellFilterable
+            onTriggered: root.viewModel.filters.columns.filterByCellValue(root.contextColumnKey, root.contextCellText, false)
+        }
+        MenuItem {
+            objectName: "filterDifferentCellAction"
+            property string actionId: "filter_different_cell"
+            text: "Filtrar diferente"
+            enabled: root.contextCellFilterable
+            onTriggered: root.viewModel.filters.columns.filterByCellValue(root.contextColumnKey, root.contextCellText, true)
+        }
+        MenuSeparator {}
+        MenuItem {
             objectName: "copyCellAction"
             property string actionId: "copy_cell"
             text: "Copiar celula"
@@ -124,43 +160,6 @@ Rectangle {
             onTriggered: root.copyDerivationSvgRequested()
         }
         MenuSeparator {}
-        MenuItem {
-            objectName: "filterEqualsCellAction"
-            property string actionId: "filter_equals_cell"
-            text: "Filtrar igual a " + root.contextCellLabel
-            enabled: root.contextCellFilterable
-            onTriggered: root.viewModel.filters.columns.filterByCellValue(root.contextColumnKey, root.contextCellText, false)
-        }
-        MenuItem {
-            objectName: "filterDifferentCellAction"
-            property string actionId: "filter_different_cell"
-            text: "Filtrar diferente de " + root.contextCellLabel
-            enabled: root.contextCellFilterable
-            onTriggered: root.viewModel.filters.columns.filterByCellValue(root.contextColumnKey, root.contextCellText, true)
-        }
-        MenuSeparator {}
-        MenuItem {
-            objectName: "openSamAction"
-            property string actionId: "open_sam"
-            text: root.internalBrowserAvailable ? "Abrir SSA no programa" : "Abrir SAM"
-            enabled: root.contextSsaNumber.length > 0
-            onTriggered: root.openRequested()
-        }
-        MenuItem {
-            id: openSamExternalAction
-            objectName: "openSamExternalAction"
-            property string actionId: "open_sam_external"
-            text: "Abrir SSA no navegador externo"
-            enabled: root.contextSsaNumber.length > 0
-            onTriggered: root.openExternalRequested()
-        }
-        MenuItem {
-            objectName: "openDetailsAction"
-            property string actionId: "open_details"
-            text: "Abrir tela de detalhes"
-            enabled: root.contextSsaNumber.length > 0
-            onTriggered: root.detailsWindowRequested()
-        }
         MenuItem {
             id: cellConfigureColumnsAction
             objectName: "cellConfigureColumnsAction"

@@ -135,6 +135,9 @@ int main(int argc, char* argv[]) {
     } catch (const std::exception& exc) {
         std::cerr << "startup error: " << exc.what() << '\n';
         return 2;
+    } catch (...) {
+        std::cerr << "startup error: unknown exception while creating desktop runtime\n";
+        return 2;
     }
 
     QQmlApplicationEngine engine;

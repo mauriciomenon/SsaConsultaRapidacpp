@@ -58,6 +58,8 @@ namespace ssa::platform {
                effectivePort(page) == effectivePort(samBaseUrl_);
     }
 
+    // GUI thread on purpose (owner 2026-12-04, P148 o7: the checks of opening a file stay): the
+    // name only on Windows; one status read on Linux and macOS, once per finished download.
     bool SamSite::canOpenFile(const std::string_view filePath) const {
         return !filePath.empty() && isOpenableFile(qt::toFileSystemPath(QString::fromUtf8(
                                         filePath.data(), static_cast<qsizetype>(filePath.size()))));

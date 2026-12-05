@@ -8,10 +8,8 @@ import QtQuick.Layouts
 import QtQuick.Window
 import SsaConsultaRapida
 
-// Same skeleton as AdvancedTextFilterCard (ColumnLayout with two RowLayouts)
-// so the "Macro" title lands on the same baseline as the other filter cards.
-// The report table, when visible, is an extra child of the ColumnLayout and
-// does not affect the title position.
+// The same line as the other filter cards, so "Macro" lands on their baseline. The report
+// table, when visible, is an extra child of the ColumnLayout under the line.
 FilterCard {
     id: root
     required property var macro
@@ -24,6 +22,7 @@ FilterCard {
     readonly property string key: "macro"
     readonly property string label: "Macro"
     readonly property bool filterActive: root.macro.selectedMacro.length > 0
+    readonly property real nameImplicitWidth: macroSelector.nameImplicitWidth
 
     width: cardWidth
     height: cardHeight
@@ -65,26 +64,33 @@ FilterCard {
         anchors.fill: parent
         spacing: 3
 
+        // One line: the macro, the report summary and the clear button (owner mockup, AreasLab
+        // section 9); "Grafico" moved down to the header of the report rows. The box names the
+        // field; the chosen macro goes to the tooltip (owner 2026-12-04).
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 16
-            spacing: 4
+            Layout.preferredHeight: Theme.filterRowHeight
+            spacing: Theme.spacingSm
 
-            Label {
+            FilterNameBox {
+                id: macroSelector
+                Layout.minimumWidth: Theme.valueMinWidth
                 Layout.fillWidth: true
-                text: root.label
-                color: Theme.text
-                font.pixelSize: Theme.fontSizeBody
-                elide: Text.ElideRight
-            }
-
-            ActionButton {
-                visible: root.reportRowCount > 0 && !root.graphOnly
-                text: "Grafico"
-                implicitHeight: 18
-                padding: 2
-                font.pixelSize: Theme.fontSizeMicro
-                onClicked: root.openGraph()
+                Layout.preferredHeight: Theme.filterRowHeight
+                fieldName: root.label
+                applied: root.filterActive
+                appliedText: root.selectedLabel()
+                textRole: "label"
+                valueRole: "value"
+                model: root.macro.options
+                currentIndex: root.macroIndex()
+                objectName: "macroSelector"
+                onActivated: {
+                    const selectedValue = currentValue;
+                    root.macro.selectedMacro = selectedValue;
+                    if (selectedValue === "ssas_para_baixar")
+                        root.applyRequested();
+                }
             }
 
             Label {
@@ -107,45 +113,12 @@ FilterCard {
                     id: reportSummaryHover
                 }
             }
-        }
 
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.preferredHeight: Theme.filterRowHeight
-            spacing: 4
-
-            AppComboBox {
-                id: macroSelector
-                Layout.minimumWidth: Theme.valueMinWidth
-                Layout.fillWidth: true
-                Layout.preferredHeight: Theme.filterRowHeight
-                leftPadding: 7
-                rightPadding: 16
-                textRole: "label"
-                valueRole: "value"
-                model: root.macro.options
-                currentIndex: root.macroIndex()
-                objectName: "macroSelector"
-                displayText: root.macro.selectedMacro.length > 0 ? root.selectedLabel() : "Macro"
-                onActivated: {
-                    const selectedValue = currentValue;
-                    root.macro.selectedMacro = selectedValue;
-                    if (selectedValue === "ssas_para_baixar")
-                        root.applyRequested();
-                }
-            }
-
-            ActionButton {
-                text: "x"
-                implicitWidth: Theme.filterCommandWidth
-                implicitHeight: Theme.filterRowHeight
-                padding: 0
-                font.bold: false
-                font.pixelSize: Theme.fontSizeMicro
-                ToolTip.visible: hovered
-                ToolTip.text: "Limpar macro"
-                ToolTip.delay: 0
-                Accessible.name: "Limpar macro"
+            IconButton {
+                visible: root.filterActive
+                symbol: "close"
+                hint: "Limpar macro"
+                small: true
                 onClicked: {
                     root.macro.selectedMacro = "";
                     root.applyRequested();
@@ -185,6 +158,15 @@ FilterCard {
                     color: Theme.text
                     font.pixelSize: Theme.fontSizeMicro
                     elide: Text.ElideRight
+                }
+                // Before "SSAs", so that heading stays over the counts.
+                ActionButton {
+                    visible: root.reportRowCount > 0 && !root.graphOnly
+                    text: "Grafico"
+                    implicitHeight: 18
+                    padding: 2
+                    font.pixelSize: Theme.fontSizeMicro
+                    onClicked: root.openGraph()
                 }
                 Label {
                     Layout.preferredWidth: 42

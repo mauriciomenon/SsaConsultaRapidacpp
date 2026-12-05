@@ -28,7 +28,7 @@ namespace ssa::presentation {
         : QObject(parent), commands_(requireCommandPort(std::move(commandPort)), this),
           exports_(workflowService, std::move(requestFactory), nullptr, this),
           workflows_(std::move(workflowService), this), currentWeek_(this),
-          samPage_(std::move(samSite), std::move(samSavedFiles), this),
+          samReports_(samSite, this), samPage_(std::move(samSite), std::move(samSavedFiles), this),
           statusCoordinator_(commands_, exports_, workflows_, status, preferences, this) {}
 
     CommandViewModel* DesktopActionsViewModel::commands() {
@@ -49,6 +49,10 @@ namespace ssa::presentation {
 
     SamPageViewModel* DesktopActionsViewModel::samPage() {
         return &samPage_;
+    }
+
+    SamReportsViewModel* DesktopActionsViewModel::samReports() {
+        return &samReports_;
     }
 
 } // namespace ssa::presentation

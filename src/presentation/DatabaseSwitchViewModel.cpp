@@ -2,6 +2,7 @@
 #include "presentation/DatabaseSwitchViewModel.h"
 
 #include "presentation/AsyncOperationErrorLog.h"
+#include "presentation/BackgroundTask.h"
 #include "qt/FilesystemPath.h"
 
 #include <QDebug>
@@ -34,7 +35,8 @@ namespace ssa::presentation {
     }
 
     bool DatabaseSwitchViewModel::canCancel() const {
-        return running_ && !canceling_;
+        // A started process cannot be called back: no cancel while the new instance starts.
+        return running_ && !canceling_ && !launching_;
     }
 
     QString DatabaseSwitchViewModel::errorMessage() const {
@@ -151,29 +153,29 @@ namespace ssa::presentation {
             return;
         }
 
-        ports::ApplicationLaunchResult launch;
-        try {
-            launch = launcher_->launchWithDatabase(pendingPath_);
-        } catch (const std::exception& exception) {
-            qWarning() << "DatabaseSwitchViewModel::finishValidation launch"
-                       << qt::toQString(pendingPath_) << exception.what();
-            setRunning(false);
-            setErrorMessage(QStringLiteral("Falha ao abrir a nova instancia"));
-            return;
-        } catch (...) {
-            qWarning() << "DatabaseSwitchViewModel::finishValidation launch"
-                       << qt::toQString(pendingPath_) << "unknown error";
-            setRunning(false);
-            setErrorMessage(QStringLiteral("Falha interna ao abrir a nova instancia"));
-            return;
-        }
-        pendingPath_.clear();
-        setRunning(false);
-        if (!launch.started) {
-            setErrorMessage(QString::fromStdString(launch.message));
-            return;
-        }
-        emit replacementStarted();
+        // Owner 2026-12-04 (P148 o7): the new instance starts on a worker; running holds until
+        // it answers, so closing the window waits for it.
+        launching_ = true;
+        emit stateChanged();
+        runInBackground(
+            *this, "Database switch launch failed:",
+            [launcher = launcher_, path = pendingPath_] {
+                return launcher->launchWithDatabase(path);
+            },
+            ports::ApplicationLaunchResult{false, "Falha ao abrir a nova instancia"},
+            [this](const ports::ApplicationLaunchResult& launch) {
+                launching_ = false;
+                if (shuttingDown_) {
+                    return;
+                }
+                pendingPath_.clear();
+                setRunning(false);
+                if (!launch.started) {
+                    setErrorMessage(QString::fromStdString(launch.message));
+                    return;
+                }
+                emit replacementStarted();
+            });
     }
 
     void DatabaseSwitchViewModel::setRunning(const bool isRunning) {

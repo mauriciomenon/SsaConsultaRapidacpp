@@ -17,6 +17,7 @@
 #include <chrono>
 #include <exception>
 #include <filesystem>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -382,6 +383,48 @@ namespace ssa::tests::presentation_smoke {
         std::size_t syncCalls_{0};
         bool legacyConverterAvailable_{true};
         ssa::ports::WorkflowResult nextResult_;
+    };
+
+    // Keeps the last export request and, given a repository, the rows the export would write
+    // ("numero_ssa descricao_ssa"); read once the export has finished.
+    class CapturingExportPort final : public ssa::ports::IExportPort {
+      public:
+        explicit CapturingExportPort(
+            std::shared_ptr<const ssa::ports::ISsaRepository> repository = nullptr)
+            : repository_(std::move(repository)) {}
+
+        ssa::ports::WorkflowResult
+        exportFilteredList(const ssa::ports::ExportFilteredListRequest& request,
+                           std::stop_token = {}) override {
+            request_ = request;
+            if (repository_) {
+                rows_.clear();
+                const auto read = repository_->readAll(
+                    request.query,
+                    [this](const ssa::domain::SsaRecord& row) -> std::optional<std::string> {
+                        rows_.push_back(std::string{row.valueOf("numero_ssa")} + " " +
+                                        std::string{row.valueOf("descricao_ssa")});
+                        return std::nullopt;
+                    });
+                if (!read.ok()) {
+                    return {ssa::ports::WorkflowStatus::Failed, read.error};
+                }
+            }
+            return {ssa::ports::WorkflowStatus::Succeeded, "exported"};
+        }
+
+        [[nodiscard]] const ssa::ports::ExportFilteredListRequest& request() const {
+            return request_;
+        }
+
+        [[nodiscard]] const std::vector<std::string>& rows() const {
+            return rows_;
+        }
+
+      private:
+        std::shared_ptr<const ssa::ports::ISsaRepository> repository_;
+        ssa::ports::ExportFilteredListRequest request_;
+        std::vector<std::string> rows_;
     };
 
     class CapturingMaintenancePort final : public ssa::ports::IDatabaseMaintenancePort {

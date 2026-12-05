@@ -26,6 +26,7 @@ namespace ssa::presentation {
         void onCommandResult();
         void onExportRunning();
         void onExportResult();
+        [[nodiscard]] StatusViewModel& exportStatus() const;
         void onWorkflowRunning();
         void onWorkflowResult();
         void onPreferenceSaveFailed(const QString& message);

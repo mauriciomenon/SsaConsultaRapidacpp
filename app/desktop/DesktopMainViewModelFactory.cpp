@@ -5,7 +5,6 @@
 #include "application/ActivityAnalyticsService.h"
 #include "application/SsaBrowseService.h"
 #include "application/SsaWorkflowService.h"
-#include "diagnostics/StartupTrace.h"
 #include "domain/ColumnCatalog.h"
 #include "domain/SsaTypes.h"
 #include "infra/export/CsvExportPort.h"
@@ -23,6 +22,7 @@
 #include "infra/sqlite/SqliteSsaAnalyticsPort.h"
 #include "infra/sqlite/SqliteSsaRepository.h"
 #include "infra/sqlite/SqliteSsaTimelinePort.h"
+#include "infra/sqlite/SqliteStageIndicatorPort.h"
 #include "platform/DesktopApplicationLauncher.h"
 #include "platform/DesktopExternalCommandPort.h"
 #include "platform/ExclusiveFilePublisher.h"
@@ -60,19 +60,21 @@ namespace ssa::app::desktop {
             return std::make_shared<ssa::infra::sqlite::SqliteSsaRepository>(databasePath(options));
         }
 
+        // Owner 2026-12-04 (P148 o7): the sidecar preparation (write lock, current week capture)
+        // runs on a worker once the view model exists; the analytics menu waits for it.
         std::shared_ptr<const ssa::application::ActivityAnalyticsService>
         createAnalyticsService(const ssa::platform::StartupOptions& options) {
             const auto dbPath = databasePath(options);
             const auto observedDate = QDate::currentDate();
             int observedIsoYear = 0;
             const int observedIsoWeek = observedDate.weekNumber(&observedIsoYear);
-            static_cast<void>(ssa::infra::sqlite::SqliteActivityAnalyticsInitializer::initialize(
-                dbPath, observedIsoYear * ssa::domain::kYearWeekMultiplier + observedIsoWeek,
-                observedDate.toString(Qt::ISODate).toStdString()));
             const auto analyticsPort =
                 std::make_shared<ssa::infra::sqlite::SqliteSsaAnalyticsPort>(dbPath);
-            return std::make_shared<ssa::application::ActivityAnalyticsService>(analyticsPort,
-                                                                                analyticsPort);
+            return std::make_shared<ssa::application::ActivityAnalyticsService>(
+                analyticsPort, analyticsPort,
+                std::make_shared<ssa::infra::sqlite::SqliteActivityAnalyticsInitializer>(
+                    dbPath, observedIsoYear * ssa::domain::kYearWeekMultiplier + observedIsoWeek,
+                    observedDate.toString(Qt::ISODate).toStdString()));
         }
 
         std::shared_ptr<ssa::application::SsaWorkflowService>
@@ -142,22 +144,15 @@ namespace ssa::app::desktop {
             ssa::platform::publishFileExclusively);
         // An empty file (a failed first write) or one that is not SQLite is no database, so the
         // setup opens instead of a window that fails on every query (P96 item 3).
+        // GUI thread on purpose (GUI-thread audit item 4, 2026-12-04): one metadata query and a
+        // 16-byte read, before any window exists, decide which window opens.
         const bool hasDatabase = std::filesystem::is_regular_file(databasePath(options)) &&
                                  ssa::infra::importing::hasSqliteHeader(databasePath(options));
-        std::shared_ptr<const ssa::application::ActivityAnalyticsService> analyticsService;
-        ssa::diagnostics::traceStartupEvent("analytics_start", "thread=gui");
-        try {
-            analyticsService = createAnalyticsService(options);
-            ssa::diagnostics::traceStartupEvent("analytics_end", "thread=gui outcome=success");
-        } catch (const std::exception& exception) {
-            ssa::diagnostics::traceStartupEvent("analytics_end", "thread=gui outcome=unavailable");
-            qWarning() << "Activity analytics unavailable:" << exception.what();
-        } catch (...) {
-            ssa::diagnostics::traceStartupEvent("analytics_end", "thread=gui outcome=unavailable");
-            qWarning() << "Activity analytics unavailable: unknown initialization error";
-        }
-        // A work folder that cannot be created (read-only --project-root) only disables frozen
-        // tabs; SearchTabsViewModel treats a null port as "freezing unavailable".
+        // No database, no analytics (as the stage indicators below): the setup window opens.
+        const auto analyticsService = hasDatabase ? createAnalyticsService(options) : nullptr;
+        // SearchTabsViewModel treats a null port as "freezing unavailable". The work folder is
+        // made by the first capture, on its worker (owner 2026-12-04, P148 o7): a read-only
+        // --project-root fails that capture with "Falha ao preparar pesquisa em aba".
         std::shared_ptr<ssa::infra::sqlite::SqliteFrozenSearchPort> frozenSearchPort;
         try {
             frozenSearchPort = std::make_shared<ssa::infra::sqlite::SqliteFrozenSearchPort>(
@@ -182,7 +177,11 @@ namespace ssa::app::desktop {
             ssa::platform::StartupOptions::defaultUserDataRoot(), hasDatabase,
             std::move(frozenSearchPort),
             std::make_shared<ssa::infra::sqlite::SqliteSsaTimelinePort>(databasePath(options)),
-            std::move(samSite), std::move(samSavedFiles));
+            std::move(samSite), std::move(samSavedFiles),
+            // No database, no count: the cards say "Indicadores indisponiveis".
+            hasDatabase ? std::make_shared<ssa::infra::sqlite::SqliteStageIndicatorPort>(
+                              databasePath(options))
+                        : nullptr);
         viewModel->databaseSwitch()->setCurrentDatabase(databasePath(options));
         return viewModel;
     }

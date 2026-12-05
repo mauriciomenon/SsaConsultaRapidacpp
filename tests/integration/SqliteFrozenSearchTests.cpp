@@ -3,6 +3,7 @@
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteFrozenSearchPort.h"
 #include "infra/sqlite/SqliteSsaRepository.h"
+#include "ports/OperationError.h"
 #include "qt/FilesystemPath.h"
 #include "query/SsaQueryService.h"
 
@@ -123,6 +124,11 @@ TEST_CASE("Frozen snapshot preserves all pages columns types and NULL after live
     REQUIRE(snapshot.browsePort->details(domain::SsaNumber{"202500001"}) == std::nullopt);
     const auto path = snapshot.temporaryPath;
     snapshot.browsePort.reset();
+    // 2026-12-03: the tab export port holds the same file, so a running export can finish.
+    snapshot.exportPort.reset();
+    // 2026-12-04 (P148 o7): the files handle holds it too; the tab drops it last, on a worker.
+    REQUIRE(std::filesystem::exists(path));
+    snapshot.files.reset();
     REQUIRE_FALSE(std::filesystem::exists(path));
 }
 
@@ -193,12 +199,38 @@ TEST_CASE("Frozen work root drops folders of crashed instances and keeps live on
     writeCrashedOwnerLock(root.filePath("frozen-search-crashed.lock"));
 
     SqliteFrozenSearchPort next(fixture.path, fixture.live, fixture.work);
+    // Owner 2026-12-04 (P148 o7): the cleanup runs with the first capture, on its worker.
+    REQUIRE(root.exists("frozen-search-crashed-1"));
+    const auto nextSnapshot = next.capture(request());
 
     REQUIRE_FALSE(root.exists("frozen-search-crashed-1"));
     REQUIRE_FALSE(root.exists("frozen-search-crashed.lock"));
     REQUIRE(std::filesystem::exists(liveSnapshot.temporaryPath));
     REQUIRE(live.capture(request()).rowCount == 135);
-    REQUIRE(next.capture(request()).rowCount == 135);
+    REQUIRE(nextSnapshot.rowCount == 135);
+}
+
+// Review of lot 3 (2026-12-04): a work root that cannot be made fails the capture with the text
+// the user reads, and the next capture tries again.
+TEST_CASE("Frozen work root that cannot be made fails the capture and the next one retries",
+          "[infra][frozen]") {
+    Fixture fixture;
+    const auto blocker = qt::toFileSystemPath(fixture.directory.filePath("blocker"));
+    QFile file(qt::toQString(blocker));
+    REQUIRE(file.open(QIODevice::WriteOnly));
+    file.close();
+    SqliteFrozenSearchPort freezer(fixture.path, fixture.live, blocker / "tmp");
+
+    std::string message;
+    try {
+        static_cast<void>(freezer.capture(request()));
+    } catch (const ports::OperationError& error) {
+        message = error.what();
+    }
+    REQUIRE(message == "Falha ao preparar pesquisa em aba");
+
+    REQUIRE(std::filesystem::remove(blocker));
+    REQUIRE(freezer.capture(request()).rowCount == 135);
 }
 
 TEST_CASE("Frozen orphan cleanup never follows a directory link out of the work root",
@@ -219,6 +251,8 @@ TEST_CASE("Frozen orphan cleanup never follows a directory link out of the work 
     writeCrashedOwnerLock(qt::toQString(fixture.work / "frozen-search-crashed.lock"));
 
     SqliteFrozenSearchPort freezer(fixture.path, fixture.live, fixture.work);
+    // The cleanup runs with the first capture (owner 2026-12-04, P148 o7).
+    static_cast<void>(freezer.capture(request()));
 
     REQUIRE(std::filesystem::exists(outside / "kept.txt"));
 }

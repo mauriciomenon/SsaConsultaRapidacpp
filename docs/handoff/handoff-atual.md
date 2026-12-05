@@ -1,5 +1,82 @@
 # Handoff (atualizado 2026-12-03), branch `dev` (criada da master 54fd883 com autorizacao do dono)
 
+## ESTADO 2026-12-04 16h46 (acrescentado; onda 3 lote 2 commitado, ver ROUND_STATUS 16h46)
+- P148 o1/o2/o5/o7/o8/o9/o10, limiares dos indicadores, data do SAM sem UTC, motivos de manter na
+  thread da tela anotados, documento `docs/architecture/program-structure.md` + `.drawio`.
+- Validacao: suite 547 de 548, falha corrigida e area reexecutada 33 de 33.
+- Proximo: lote 3 (thread da tela: 8 pontos + 2 exportacoes PNG do QML + espera do fechamento),
+  depois suite completa, portatil Release e copia so do standalone para binarios_recentes.
+
+## ESTADO 2026-12-04 16h10 (acrescentado; onda 3 lote 1 em `bf49f6a`)
+- Barra do topo (alturas, icones SVG, Preferencias e Importar em icone), etiquetas dos filtros na
+  largura do texto (regressao do `b70aa89`), nome do campo dentro da caixa nos filtros avancados,
+  faixa dos indicadores pela cor do dado, divisores escuros com brilho. Validacao em
+  ROUND_STATUS.md (16h10): suite 543 de 545, as 3 checagens corrigidas no commit.
+- Proximo: lote 2 (correcoes P148, trabalho de arquivo fora da thread da tela, fuso).
+
+## ESTADO 2026-12-04 14h10 (acrescentado; divisoes "b"/"b2" e causa do CI do Linux)
+- Divisao "b" com indicadores sob os detalhes (grade 2x2 com 4 cartoes) e divisao nova "b2"
+  (filtros sob os detalhes, indicadores sozinhos sob a tabela). Lugares de cada bloco por divisao
+  em `splitPlaces` (Main.qml). Area "Grafico" das Analises: a coluna livre cede espaco (causa do
+  CI do Linux e do estouro com fonte grande no Windows). Validacao em ROUND_STATUS.md (14h10).
+- Proximo: ler o CI do commit destas mudancas (Linux da area "Grafico").
+
+## ESTADO 2026-12-04 11h00 (acrescentado; onda 2 publicada em `915292c`)
+- Onda 2 commitada e publicada (`915292c`, PR 15 atualizada); suite local 545 de 545. CI: Linux e
+  macOS vermelhos por dois testes, corrigidos no commit seguinte (P148 (p)); conferir o CI dele.
+- Dono 2026-12-04: ponto 21 decidido (semana do SAM = ISO). Pedido novo em analise: na divisao
+  "b", indicadores sob os detalhes (grade de 3 por linha, ate 9) e uma variante com os filtros sob
+  os detalhes e so os indicadores sob a tabela; cartoes mais bonitos e com margem do divisor.
+- A secao de 08h31 abaixo fica como registro; "sem commit" deixou de valer.
+
+## ESTADO 2026-12-04 08h31 (acrescentado; onda 2 da interface no working tree do branch `interface-relatorios`)
+- O branch foi publicado e a PR 15 esta aberta (dono liberou commit, push de hora em hora e a PR
+  em 2026-12-03 a noite). HEAD `6cd1002`, igual ao origin (GitLab). A onda 2 inteira esta no
+  working tree, sem commit: lista no `ROUND_STATUS.md`, secao "Onda 2 da interface".
+- Ordem do dono de 2026-12-04: compilar so quando valer a pena (juntar as correcoes e fazer um
+  build so). Testes QML se conferem pelo runner das analises lendo do fonte, sem compilar.
+- Proximo: resultado do build unico e da suite completa, capturas das tres divisoes, commit,
+  checagens de publicacao, push, `git ls-remote` nos dois remotes e corpo da PR 15.
+
+## ESTADO 2026-12-03 22h10 (acrescentado; release 0.9.107 PUBLICADO, branch `interface-relatorios` com 12 commits locais sem push)
+- Release 0.9.107 publicado por ordem do dono (20h30: "sim"): tag anotada `v0.9.107` na `master`
+  em `604d8ab`, no GitLab e no GitHub; release no GitHub com o zip, o instalador Windows 11 amd64
+  e o `SHA256SUMS`, digests conferidos. Criterio cumprido nesse commit: CI do GitHub verde
+  (`ci.yml` run 47184864409, os 5 jobs), Debug 522 de 522, Release 522 de 522 duas vezes, pacote
+  aberto na copia do banco. Tudo no `ROUND_STATUS.md`, secao "Resultado do release 0.9.107". A
+  frase "Release 0.9.107 continua sem tag" do estado das 16h26 deixou de valer.
+- Faltou: abrir com janela real o pacote FINAL (foi aberto sem janela; o de conferencia, do mesmo
+  commit, foi aberto com janela). Debian, macOS e arm64 continuam retidos.
+- Branch `interface-relatorios`: 12 commits locais sobre `ccfdb59`, sem push (o `git push` do
+  branch foi negado ao agente pelo classificador; o dono roda
+  `git push -u origin interface-relatorios`). Depois dos commits `8ff6228` e `96fe8cf` so
+  rodaram os programas de teste da area (analise 27 de 27, galeria 8 de 8): a suite Debug
+  completa do branch esta devida e entra no fim do proximo lote.
+- Decisoes do dono da noite (lista de 25 pontos; copia literal e tabela fora do Git): divisao da
+  tela com as escolhas hoje, A e B, A como padrao; "Preferencias" vira item proprio a direita de
+  Ajuda e a janela centra toda vez; "Alterar colunas visiveis" vira janela propria com o x
+  nativo; exportar a aba de pesquisa aberta entra agora; arquivo de opcoes com tres blocos;
+  rolagem horizontal fina nos filtros aplicados; opcao de tamanho de fonte (a familia inteira de
+  tamanhos muda junta); "Restaurar tudo" so as opcoes; menor fonte 11 px; lembrar a altura da
+  faixa de baixo e poder esconder os filtros. Abertas: separar anuais, mensais e semanais; a
+  regra de "atrasada" dos indicadores; as cinco perguntas da busca de relatorios.
+
+## ESTADO 2026-12-03 16h26 (acrescentado; PR 13 mesclado na `master`, branch `interface-relatorios` com o primeiro lote)
+- PR 13 (`dev` -> `master`) mesclado as 16h25 por ordem do dono: `master` = `604d8ab` no GitLab e
+  no GitHub, commit de merge sem squash (pais `8046f07` e `ccfdb59`, arvore igual a da `dev`).
+  A `dev` continua em `ccfdb59` nos dois provedores.
+- CI do ultimo commit do PR antes do merge: `windows`, `linux`, `linux-sam-tabs` e `Analysis`
+  verdes; o teste P132 dos dois escritores passou no Windows do CI em 0,69 s. Os dois jobs de
+  macOS nao rodaram (o GitHub cancelou por falta de maquina depois de 15 min); o dono foi
+  avisado e mandou mesclar assim. A primeira prova de macOS das correcoes do P145 e o CI do
+  push na `master` (run `47184864409`): ler o resultado e corrigir se falhar.
+- Branch `interface-relatorios` (criado da `dev` em `ccfdb59`, com ordem dedicada do dono):
+  um commit local, sem push, com o lote A-L0 (botao de icone unico, 12 desenhos SVG, pagina de
+  galeria e testes novos). Detalhes e validacao no `ROUND_STATUS.md`, secao "Interface e
+  relatorios, lote A-L0". Nenhuma tela do programa mudou: a troca nas telas espera o "sim" do
+  dono ao mockup.
+- Release 0.9.107 continua sem tag e sem publicacao.
+
 ## ESTADO 2026-12-03 15h40 (acrescentado; lote do PR 13 publicado, dois testes ajustados, merge condicionado ao CI)
 - Push da `dev` as 15h30 por ordem do dono: GitLab e GitHub em `9a50e6d` (cinco commits de
   correcao da revisao e o ajuste do teste do lancador). As 75 conversas dos revisores foram

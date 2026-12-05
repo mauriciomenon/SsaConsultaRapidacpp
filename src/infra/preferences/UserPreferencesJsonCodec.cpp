@@ -1,5 +1,6 @@
 // Implementation of UserPreferencesJsonCodec: reading and checking each key, the schema
-// migrations and the document written back.
+// migrations and the document written back, with the option sections saved as the user's
+// default and the code defaults.
 
 #include "infra/preferences/UserPreferencesJsonCodec.h"
 
@@ -16,8 +17,12 @@
 #include <array>
 #include <cmath>
 #include <iterator>
+#include <map>
+#include <memory>
 #include <span>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 #include <utility>
 
 namespace ssa::infra::preferences {
@@ -543,6 +548,8 @@ namespace ssa::infra::preferences {
             root.insert("page_size", domain::clampPageSize(snapshot.pageSize));
             root.insert("theme", QString::fromStdString(snapshot.theme));
             root.insert("density", QString::fromStdString(snapshot.density));
+            root.insert("font_size", QString::fromStdString(snapshot.fontSize));
+            root.insert("main_layout", QString::fromStdString(snapshot.mainLayout));
             root.insert("details_visible", snapshot.detailsVisible);
             root.insert("details_relations_shown", snapshot.detailsRelationsShown);
             root.insert("details_relations_below", snapshot.detailsRelationsBelow);
@@ -551,6 +558,9 @@ namespace ssa::infra::preferences {
                         ports::clampDetailsPanelWidth(snapshot.detailsPanelWidth));
             root.insert("details_panel_width_percent",
                         ports::clampDetailsPanelWidthPercent(snapshot.detailsPanelWidthPercent));
+            root.insert("bottom_pane_height",
+                        ports::clampBottomPaneHeight(snapshot.bottomPaneHeight));
+            root.insert("filters_visible", snapshot.filtersVisible);
             root.insert(
                 "advanced_filter_hidden_cards",
                 visibleColumnsToJson(domain::ColumnCatalog::normalizedHiddenAdvancedFilterCards(
@@ -566,7 +576,60 @@ namespace ssa::infra::preferences {
             root.insert("details_field_order",
                         visibleColumnsToJson(domain::ColumnCatalog::normalizedDetailsFieldKeys(
                             snapshot.detailsFieldOrder)));
+            root.insert("details_compact_field_order",
+                        visibleColumnsToJson(domain::ColumnCatalog::normalizedDetailsFieldKeys(
+                            snapshot.detailsCompactFieldOrder)));
             root.insert("saved_filters", savedFiltersToJson(snapshot.savedFilters));
+        }
+
+        // Every key of a snapshot, without the option sections saved apart.
+        QJsonObject preferencesToJson(const ports::UserPreferencesSnapshot& snapshot) {
+            QJsonObject root;
+            writeWindowPreferences(root, snapshot);
+            writeColumnPreferences(root, snapshot);
+            root.insert("sam_refresh", samRefreshPreferencesToJson(snapshot.samRefresh));
+            root.insert("import_execution",
+                        importExecutionPreferencesToJson(snapshot.importExecution));
+            FilterPreferencesJsonCodec{}.writeFilters(root, snapshot.filters);
+            return root;
+        }
+
+        QString jsonKey(const std::string_view key) {
+            return QString::fromLatin1(key.data(), static_cast<qsizetype>(key.size()));
+        }
+
+        // The keys of one section found in a document; a key the document lacks stays out.
+        QJsonObject sectionToJson(const QJsonObject& root,
+                                  const ports::PreferenceSection& section) {
+            QJsonObject object;
+            for (const auto key : section.keys) {
+                if (const auto name = jsonKey(key); root.contains(name)) {
+                    object.insert(name, root.value(name));
+                }
+            }
+            return object;
+        }
+
+        // Owner 2026-12-03 (A32): each section saved as "meu padrao" reads like the same keys at
+        // the top of the file. A section that is not an object is left out (the type check names
+        // it), and so is a key that does not belong to its section.
+        std::map<std::string, std::shared_ptr<const ports::UserPreferencesSnapshot>>
+        readUserDefaults(const QJsonObject& root) {
+            std::map<std::string, std::shared_ptr<const ports::UserPreferencesSnapshot>> sections;
+            const auto saved = root.value("user_defaults").toObject();
+            for (const auto& section : ports::kPreferenceSections) {
+                const auto value = saved.value(jsonKey(section.name));
+                if (!value.isObject()) {
+                    continue;
+                }
+                auto keys = sectionToJson(value.toObject(), section);
+                keys.insert("schema_version", ports::kCurrentUserPreferencesSchemaVersion);
+                sections.emplace(
+                    std::string{section.name},
+                    std::make_shared<const ports::UserPreferencesSnapshot>(
+                        UserPreferencesJsonCodec::snapshotFromDocument(QJsonDocument(keys))));
+            }
+            return sections;
         }
 
         // P114 (owner 2026-11-25): a value of another type than the one written for the defaults
@@ -610,6 +673,15 @@ namespace ssa::infra::preferences {
             root.value("theme").toString(QString::fromStdString(snapshot.theme)).toStdString();
         snapshot.density =
             root.value("density").toString(QString::fromStdString(snapshot.density)).toStdString();
+        // A missing, unknown or wrong-typed font size or main layout reads as the default.
+        if (const auto fontSize = root.value("font_size").toString().toStdString();
+            ports::isFontSizeValid(fontSize)) {
+            snapshot.fontSize = fontSize;
+        }
+        if (const auto layout = root.value("main_layout").toString().toStdString();
+            ports::isMainLayoutValid(layout)) {
+            snapshot.mainLayout = layout;
+        }
         snapshot.detailsVisible = root.value("details_visible").toBool(snapshot.detailsVisible);
         snapshot.detailsRelationsShown =
             root.value("details_relations_shown").toBool(snapshot.detailsRelationsShown);
@@ -621,6 +693,9 @@ namespace ssa::infra::preferences {
             root.value("details_panel_width").toInt(snapshot.detailsPanelWidth));
         snapshot.detailsPanelWidthPercent = ports::clampDetailsPanelWidthPercent(
             root.value("details_panel_width_percent").toInt(snapshot.detailsPanelWidthPercent));
+        snapshot.bottomPaneHeight = ports::clampBottomPaneHeight(
+            root.value("bottom_pane_height").toInt(snapshot.bottomPaneHeight));
+        snapshot.filtersVisible = root.value("filters_visible").toBool(snapshot.filtersVisible);
         populateSortPreferences(root, snapshot);
         snapshot.filters = FilterPreferencesJsonCodec{}.filtersFromObject(root, snapshot.filters);
         snapshot.visibleColumns = readVisibleColumns(
@@ -629,6 +704,9 @@ namespace ssa::infra::preferences {
         migrateDefaultQuickSector(snapshot);
         snapshot.columnWidths = readColumnWidths(root);
         snapshot.detailsFieldOrder = readDetailsFieldOrder(root);
+        snapshot.detailsCompactFieldOrder = domain::ColumnCatalog::normalizedDetailsFieldKeys(
+            readKeyList(root, QLatin1StringView{"details_compact_field_order"}));
+        snapshot.userDefaults = readUserDefaults(root);
         snapshot.advancedFilterHiddenCards =
             domain::ColumnCatalog::normalizedHiddenAdvancedFilterCards(
                 readKeyList(root, QLatin1StringView{"advanced_filter_hidden_cards"}));
@@ -645,19 +723,34 @@ namespace ssa::infra::preferences {
         migrateSchema11DerivationWidth(snapshot);
         migrateSchema12VisibleColumns(snapshot);
         snapshot.schemaVersion = ports::kCurrentUserPreferencesSchemaVersion;
-        appendWrongTypeKeys(documentFromSnapshot(ports::UserPreferencesSnapshot{}).object(), root,
-                            QString{}, snapshot.ignoredKeys);
+        auto expected = documentFromSnapshot(ports::UserPreferencesSnapshot{}).object();
+        // user_defaults has the shape of factory_defaults; factory_defaults is never read, so a
+        // value changed there is not checked.
+        expected.insert("user_defaults", expected.take("factory_defaults"));
+        appendWrongTypeKeys(expected, root, QString{}, snapshot.ignoredKeys);
         return snapshot;
     }
 
     QJsonDocument
     UserPreferencesJsonCodec::documentFromSnapshot(const ports::UserPreferencesSnapshot& snapshot) {
-        QJsonObject root;
-        writeWindowPreferences(root, snapshot);
-        writeColumnPreferences(root, snapshot);
-        root.insert("sam_refresh", samRefreshPreferencesToJson(snapshot.samRefresh));
-        root.insert("import_execution", importExecutionPreferencesToJson(snapshot.importExecution));
-        FilterPreferencesJsonCodec{}.writeFilters(root, snapshot.filters);
+        auto root = preferencesToJson(snapshot);
+        // Owner 2026-12-03 (A32): the code defaults of each section, for reference only; and the
+        // sections the user saved as his default, only when there is one.
+        const auto defaults = preferencesToJson(ports::defaultUserPreferences());
+        QJsonObject factoryDefaults;
+        QJsonObject userDefaults;
+        for (const auto& section : ports::kPreferenceSections) {
+            factoryDefaults.insert(jsonKey(section.name), sectionToJson(defaults, section));
+            if (const auto values = snapshot.userDefaults.find(std::string{section.name});
+                values != snapshot.userDefaults.end()) {
+                userDefaults.insert(jsonKey(section.name),
+                                    sectionToJson(preferencesToJson(*values->second), section));
+            }
+        }
+        root.insert("factory_defaults", factoryDefaults);
+        if (!userDefaults.isEmpty()) {
+            root.insert("user_defaults", userDefaults);
+        }
         return QJsonDocument(root);
     }
 

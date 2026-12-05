@@ -86,12 +86,21 @@ namespace ssa::presentation {
         return running_ && !canceling_;
     }
 
+    StatusViewModel* ExportViewModel::runStatus() const {
+        return runStatus_.data();
+    }
+
     void ExportViewModel::exportFilteredList(const QUrl& outputUrl) try {
         if (exportWatcher_.isRunning()) {
             setExportState("rejected", "an export is already running", false);
             return;
         }
-        if (!workflows_) {
+        // A factory that throws reports on the default status, as before.
+        runStatus_.clear();
+        auto source = requestFactory_();
+        runStatus_ = source.status;
+        const auto workflows = source.workflows ? std::move(source.workflows) : workflows_;
+        if (!workflows) {
             setExportState("not_implemented", "export workflow is not configured", false);
             return;
         }
@@ -102,7 +111,7 @@ namespace ssa::presentation {
 
         ports::ExportFilteredListRequest request;
         request.outputPath = qt::toFileSystemPath(outputUrl.toLocalFile());
-        request.query = requestFactory_();
+        request.query = std::move(source.query);
         request.query.pageIndex = 0;
         const auto columns = SsaColumnDisplayCatalog{}.resolveAll(request.query.visibleColumns);
         request.headerLabels.reserve(columns.size());
@@ -114,7 +123,6 @@ namespace ssa::presentation {
         emit runningChanged();
         emit stateChanged();
 
-        const std::shared_ptr<application::SsaWorkflowService> workflows = workflows_;
         const auto state = std::make_shared<ResultState>();
         resultState_ = state;
         exportStopSource_ = std::stop_source{};

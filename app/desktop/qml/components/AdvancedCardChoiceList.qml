@@ -14,6 +14,8 @@ ColumnLayout {
     // [{key, label}] in grid order, and the keys of the cards the grid shows now.
     required property var cards
     required property var shownKeys
+    // "Todos" as the first check box of the list, in place of the "Mostrar todos" button.
+    property bool allAsCheckBox: false
 
     spacing: 8
 
@@ -24,6 +26,20 @@ ColumnLayout {
 
         Column {
             spacing: 2
+
+            AppCheckBox {
+                objectName: "advancedCardChoiceAll"
+                visible: root.allAsCheckBox
+                height: 22
+                text: "Todos"
+                // Checked and locked while every card is shown; checking it shows them all.
+                checked: root.ui.advancedFilterHiddenCards.length === 0
+                enabled: root.ui.advancedFilterHiddenCards.length > 0
+                onToggled: {
+                    root.ui.showAllAdvancedFilterCards();
+                    checked = Qt.binding(() => root.ui.advancedFilterHiddenCards.length === 0);
+                }
+            }
 
             Repeater {
                 model: root.cards
@@ -49,12 +65,14 @@ ColumnLayout {
     Rectangle {
         Layout.fillWidth: true
         Layout.preferredHeight: 1
+        visible: !root.allAsCheckBox
         color: Theme.border
     }
 
     ActionButton {
         objectName: "advancedCardShowAllButton"
         Layout.alignment: Qt.AlignRight
+        visible: !root.allAsCheckBox
         text: "Mostrar todos"
         enabled: root.ui.advancedFilterHiddenCards.length > 0
         onClicked: root.ui.showAllAdvancedFilterCards()

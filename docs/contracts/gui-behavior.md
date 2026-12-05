@@ -49,6 +49,12 @@ Added on 2026-12-03; the lines above stay as they were written.
   navegador externo" (system browser). In builds without the SAM tabs (no Qt WebEngine: macOS,
   MinGW) the menu keeps the single entry "Abrir SAM", the double click opens the system browser
   and nothing else changes.
+- Correction 2026-12-03 (owner items A18-A20): the two entries are now "Abrir no SAM" and "Abrir
+  no SAM (navegador)". The cell menu opens with "Abrir no SAM", "Abrir no SAM (navegador)" and
+  "Abrir tela de detalhes", then "Filtrar igual" and "Filtrar diferente" (the text no longer
+  shows the value, which was cut on long cells; the filter still uses the whole cell value), then
+  the four copy entries and "Alterar colunas visiveis". Without the SAM tabs the single entry is
+  still "Abrir SAM". objectNames and action ids did not change.
 - Opening inside the program is the default wherever the table opens an SSA, the "derivada de"
   link included. The SAM menu and the toolbar are unchanged.
 - Checkable menu entries ("Mostrar detalhes" in Exibir, "Atualizacao automatica" in SAM) start
@@ -63,6 +69,200 @@ Added on 2026-12-03; the lines above stay as they were written.
 - Views inside hidden containers hold no rows (P144): the "Erros e avisos" list of the import
   window while the log covers it, the relations diagram while collapsed and the saved filter
   menus while closed. The table is told that its headers changed only when they did.
+
+### Bottom pane height and "Mostrar filtros" (owner 2026-12-03)
+
+Added on 2026-12-03; the lines above stay as they were written.
+
+- Bottom pane (details and filters) of the main window: until the user drags the handle under
+  the table, its height follows the window (`Theme.bottomPaneHeight`: 34% of the window height,
+  between 280 and 380). A drag saves the height it leaves (`bottom_pane_height`) and the pane
+  opens with it the next time. A click on the handle that moves nothing saves nothing. A saved
+  height that would leave the table under its minimum (200 up to a window 820 high, 280 above)
+  is shown bounded; the saved value stays and comes back when the window grows. There is no
+  control yet that returns to the height that follows the window: removing the key or saving 0
+  does it.
+- Exibir menu: "Mostrar filtros", checkable like "Mostrar detalhes" and right under it, saved as
+  `filters_visible`. With the filters hidden the details take the whole row; with the details
+  hidden too the bottom pane goes away and the table takes its height. "Abrir filtros avancados"
+  (menu Filtros) and "Filtrar coluna" (table header menu) show the filters again. With a SAM tab
+  open nothing changes: the SAM column already takes the place of the filters.
+
+### Interface wave of 2026-12-03 (owner items A01-A35, approved mockups)
+
+Added on 2026-12-03; the lines above stay as they were written and this list says what changed.
+
+- Menus (A05-A07): "Preferencias" is an entry of its own in the menu bar, right of "Ajuda", with
+  no menu; one click opens the window (on the native macOS menu bar an entry without a menu is
+  not documented by Qt: the "Preferencias" button of the search bar stays there). Exibir lists,
+  in order: "Exibir/Ocultar Detalhes das SSAs", "Exibir/Ocultar Filtros" (off while a SAM tab is
+  in front), "Janela de detalhes (grafo)", "Abrir SAM no programa" (moved from the SAM menu; only
+  in builds with the SAM tabs) and "Abrir pesquisa em nova aba" (moved from Arquivo). The
+  show/hide entries have no check box and say what a click does, so of the checkable entries
+  above only "Atualizacao automatica" stays. "Filtrar coluna" with a SAM tab in front closes the
+  SAM column and shows the filters.
+- Search tabs (A12-A14): browser-style tabs with the close mark inside each tab (hint "Fechar
+  aba", like the SAM tabs, same spacing); "Pesquisa atual" has none. What works on a search tab
+  and what stays off is listed in `docs/contracts/frozen-search.md`; exporting a tab writes its
+  own rows.
+- Search bar (A08-A11): "+ Aba" right of the theme button; the same gap on both sides of
+  "xx/xx SSAs"; applied filters in `Theme.chipFontSize` with one chip or many; their scroll bar
+  shows only when they overflow, and without it the bar gives that room back to the table;
+  "Filtros" centered in its box; "Preferencias" and "+ Aba" as secondary buttons and the theme
+  button as an icon box with a sample of the theme color (gallery section 4).
+- "Alterar colunas visiveis" (A21) is a window of its own: native close button, centered over the
+  main window on every opening, non modal, Esc closes it, and closing without "Aplicar" discards
+  the staged columns as the popup did. "Restaurar padrao" and "Reverter" are icon buttons; no
+  "Colunas" heading (the title bar names the window). Opening Preferences closes it first.
+- Icon buttons (A15-A17): the one-character buttons of the advanced filters, the pager, the
+  sector retry and the saved filter, and the copy/PNG buttons of the transitions diagram and of
+  the details window graph are `IconButton`s with a short hint; the accessible name keeps the
+  filter name. A drawing alone is shown even when a text is given with it.
+- Details (A01-A04): no "Relacoes (n)" header; the graph button, the relation pager and a
+  show/hide button sit inside the relations box at its top right corner; collapsed, the box keeps
+  only that row. Compact fields form a grid with one label width.
+- SAM bar (gallery section 7): back, forward, reload, zoom out, zoom in, downloads and open in
+  the browser are icon buttons with hints; the zoom percent is a label that still returns to
+  100% on a click; the downloads count sits beside its button in muted micro text and hides at
+  zero ("Downloads (n)" above names that button). The zoom hints no longer show the shortcuts;
+  the shortcuts did not change.
+- Font size (A25): one option moves the whole family of font sizes (`Theme.fontSize`, bound to
+  `vm.ui.fontSize`); the smallest size is 11 px.
+- Owner 2026-12-04, search bar (added; the "Search bar" line above stays as written): the search
+  field and the applied filters bar have one height (`barHeight` of `SearchAndPager.qml`). The
+  search is the only filled box (accent border while typing, placeholder "Buscar"); the applied
+  filters bar has no fill and shows a frame only while something is applied. Undo, clear and
+  apply of the search, the clear-all button of the applied filters, "Importar XLSX" and
+  "Preferencias" are `IconButton`s with hints (drawings `undo`, `backspace`, `enter`, `close`,
+  `download`, `settings`); "+ Aba" stays a text button as tall as them. A tag of the applied
+  filters is as wide as its text, with the small close drawing right after the text (the tags no
+  longer stretch to fill the bar). The current week uses the font of the SSA count and has the
+  hint "Semana atual"; the search, the week, the count and the import button stand
+  `Theme.spacingLg` (16 px) apart.
+- Owner 2026-12-04, main window: every split view handle is `SplitBar.qml`, a bar a shade darker
+  than the window with a lighter middle line (`Theme.splitHandle`, `Theme.splitHandleSheen`),
+  accent colors while hovered or dragged. Beside the details column (splits "b" and "b2") the
+  table keeps `Theme.gap` from the handle, as the blocks under it. In split "b" the filters band
+  is `Theme.filterBandHeight` plus one table row. "Campos..." of the advanced filters has the
+  height and the font of the state buttons, centered on the tabs line. A click on a handle beside
+  the details, with no drag, saves no width; "Ocultar Filtros" also hides the filters of the right
+  column in split "b2".
+- Owner 2026-12-04, advanced filter cards (added; the one-line card lines above stay as written):
+  no label column. The first box of a card (`FilterNameBox.qml`) shows the field name in the muted
+  placeholder color: whole when it fits unelided, else its short form (`labelShort` of the column
+  catalog, "Reprog." for "Reprogramacoes"). The box no longer shows "Valor" nor the applied value;
+  an applied filter gives it the accent fill and the strong accent border of an included state
+  button, and its tooltip shows the whole name and, under it, the applied value. The grid keeps in
+  every card the room of the widest short name. The week cards keep the short name ("Emissao",
+  "Execucao") before their "De"/"Ate" fields, which take the same applied look one by one.
+
+### Preferences window in seven tabs (owner 2026-12-03, A22-A34)
+
+Added on 2026-12-03; the Preferences lines above stay as they were written.
+
+- Every opening centers the window on the work area of the main window's screen; moved by hand it
+  stays until closed; resizing does not move it.
+- Seven tabs: Aparencia, Detalhes, Tabela, Filtros avancados, Importar planilhas, Atualizacao SAM,
+  Padroes globais; the first six keep their index. Titles and labels in `fontSizeLabel`, controls
+  in `fontSizeBody`; the label/control grid sits at the left and the lists fill the card.
+- Aparencia: Tema, Densidade, Tamanho da fonte (Pequena/Normal/Grande/Maior = small/normal/large/
+  larger) and the theme list beside its colors. "Personalizar tema..." is gone; the theme button
+  of the main window still opens the theme window with OK/Cancelar.
+- Detalhes: the field order list is inside the tab; "Campos padrao" / "Campos compactos" chooses
+  which order it edits (the compact grid of the panel has its own order, A26; the details window
+  keeps the standard one).
+- Filtros avancados: no explanatory sentence; a "Todos" box replaces "Mostrar todos" (the filter
+  panel popup keeps its button).
+- Importar planilhas: the default beside each box, the explanation on hover.
+- Each option tab ends with "Salvar meu padrao", "Usar meu padrao" (enabled only with a saved user
+  default) and "Usar padrao do programa", with the last message under them.
+  Owner 2026-12-04 (P148 o8): the labels are now "Salvar como padrao do usuario", "Aplicar padrao
+  do usuario" and "Aplicar padrao do programa", and the messages say "padrao do usuario" ("Padrao
+  do usuario salvo", "Padrao do usuario aplicado", "Nenhum padrao do usuario salvo nesta secao").
+- Owner 2026-12-04 (P148 o10): the Tabela tab acts on the search tab on screen. Saving keeps the
+  column list as the tab shows it (applied or not) with the page size and sort of that search
+  tab; applying a default on a search tab changes that tab only, and the current search and the
+  saved options keep theirs. On the current search it works as before.
+- Padroes globais: a warning in the danger color; "Restaurar tudo..." asks first in a confirmation
+  inside the window, copies the options file and restores the five sections; "Recuperar de
+  arquivo..." reads a JSON options file (schema: preferences-schema.md).
+- Owner 2026-12-04 (P148 o1, o2, o7): the copy and the reading of a file run on a worker, never on
+  the GUI thread; the sections change when they are done, and a second request meanwhile only
+  says "Aguarde: a operacao anterior ainda esta em andamento". The options on screen are saved
+  before the copy, so it holds the last change. Without an options file "Restaurar tudo" has
+  nothing to copy, applies the program defaults and says "Nenhuma preferencia salva; padrao do
+  programa aplicado."
+
+### Split of the work area and stage indicators (owner 2026-12-03, tests/smoke/LayoutLab.qml)
+
+- Exibir > "Divisao da tela" (after the filters entry) chooses `vm.ui.mainLayout` ("today", "a"
+  default, "b"), one entry always marked. "today": the bottom band of before
+  (`Theme.bottomPaneHeight`, minimum 200/280). "a": the same panes, band
+  `Theme.bottomPaneCompactHeight` (minimum `Theme.bottomPaneCompactMinHeight`);
+  `bottom_pane_height` is shared by both and a drag still saves it. "b": the details
+  (`mainDetailsSidePane`) at the right in the whole height with the details width option (its
+  handle saves `details_panel_width`), the filters alone in a band under the table
+  (`Theme.filterBandHeight`, minimum `Theme.filterBandMinHeight`, a drag is not saved; the table
+  column is never narrower than the filter panel); with a SAM page in front the SAM column takes
+  the right side and no details are shown.
+- Stage indicators (`StageIndicatorStrip`, `vm.stageIndicators`): in splits "a" and "b", under
+  the filters of the live search only (a search tab is a snapshot the live database does not
+  hold), four cards Emissao, Planejamento, Programacao, Execucao. Rules:
+  docs/contracts/sam-ssa-analytics.md 10.7. A count failure shows its message in muted text
+  under the cards. The count runs off the GUI thread, again only when the filters change or after
+  an import; Cancel All and shutdown stop it. Review 2026-12-04: hidden cards (split "today",
+  filters hidden, a search tab in front) count nothing and showing them again counts the search
+  in front (`vm.stageIndicators.shown`, bound to the strip's visibility); while a new count runs
+  the cards keep the earlier numbers at half opacity.
+- Owner 2026-12-04 (added; the two items above stay as the record of 2026-12-03): Main.qml
+  `splitPlaces` says where the details, the filters and the indicators go in each split ("band"
+  under the table, "side" in the right column `mainSideColumn`, "none"); one filter panel and one
+  indicator block move between the places and keep their state. "b" now puts the indicators under
+  the details, in a grid of at most three cards per row whose rows share the cards evenly (four
+  are two rows of two); the filters stay alone under the table. New "b2" ("Detalhes e filtros na
+  lateral direita"): the filters under the details (`Theme.bottomPaneCompactHeight`), the
+  indicators alone in one row under the table, a band as tall as they are. The right column
+  exists only with the details shown and no SAM page in front; otherwise its blocks go back under
+  the table (band of split "a" when filters and indicators share it). The indicators show and
+  count with the filters (`vm.stageIndicators.shown` is bound to `indicatorsShown`); without a
+  database their message takes their place. Blocks beside the right column keep `Theme.gap` from
+  its handle. Each card has a stripe of its stage's color (the chart palette without its red).
+  Owner 2026-12-04 (replaces the sentence above, kept for history): the stripe tells the state of
+  the data, from the number of the late line (`lateCount` of `StageIndicatorsViewModel`): green
+  (`Theme.stateOk`) with none late or in deviation, red (`Theme.stateLate`) with some, blue
+  (`Theme.stateNone`) on a card whose late line has no number (no late rule for the stage, "sem
+  dado", or a search without rows). The trend bars are blue: a trend is not a state. The late line
+  is red only with SSAs late or in deviation; "0 em desvio" and "sem dado" are muted. Light yellow
+  and light orange between green and red wait for the owner's thresholds; most indicators follow
+  the data, a few may keep a fixed color.
+
+### Details tabs, column filters, quick reports by period and SAM reports (owner 2026-12-03)
+
+- Details tabs of the panel and of the details window are browser-style tabs (`BrowserTabBar`,
+  the face of the SAM tabs), each as wide as its title, `Theme.tabSpacing` apart.
+- Column filters: one line per column, the name (widest name width) and one box with the field
+  and the "Limpar" and "Aplicar" icons; two columns of lines when two fit; the box border takes
+  the accent color while it has a value; the field keeps the focus after apply or clear. Enter
+  still applies.
+- Advanced filters: one line per card, the label (one width for all cards: the widest label plus
+  `Theme.gap`, at most 180) and the card's controls in their old order; the applied value shows
+  in the value box and whole in its tooltip (week cards: at the end of the line); the clear icon
+  shows only while the card has a value; the macro "Grafico" button sits in the header of its
+  report rows. Columns: as many as hold the label plus `Theme.filterCardMinWidth` less
+  `Theme.iconBoxSmall`, at most `Theme.filterCardMaxColumns`; `Theme.cardPadding` between
+  columns, `Theme.gap` between rows; a card is `Theme.filterRowHeight` plus its padding high, the
+  macro row 132 while its report shows.
+- Custom analysis, quick reports: "Juntos" (default, the five buttons as before) or "Por periodo"
+  ("Prazo das pendentes por area" and the rows Semanais, Mensais, Anuais, each with "Por setor"
+  and "Setor/pessoa"). Each button only fills the selection, as before; the choice is not saved.
+- Custom analysis widths come from the texts (period fields and shortcuts, chart options), so a
+  larger font widens them; the shortcuts stand beside their line whenever the whole line fits, and
+  the chart commands go under the options when the row does not hold both.
+- SAM reports (activity B, B-R3a): a list button in the SAM bar (shown when the SAM area has the
+  reports view model) opens a popup with the SAM reports by family, the five main ones in bold.
+  "Abrir" opens the report page in a new SAM tab; a report without a known page has the button
+  disabled. A finished SAM download sets the time of its report in the list (this session only).
+  No import from this list.
 
 ## Cancellation And Shutdown
 
@@ -90,6 +290,11 @@ Added on 2026-12-03; the lines above stay as they were written.
 - Closed statuses `SCA`, `SES`, and `STE` can be excluded.
 - Resetting filters restores the default, which shows `SCA`, `SES`, and `STE` (the
   `SCA/SES/STE` exclusion checkbox starts unchecked).
+- Owner 2026-12-04 (added; the two lines above stay as written): the filter panel no longer has
+  the `SCA/SES/STE` exclusion checkbox beside "Campos...". The exclusion stays in the engine, in
+  the preferences (`exclude_sca_ses_ste`), in saved filters and in the CLI; when a saved filter
+  or a preference turns it on, the applied filters show the removable "Exc: SCA, SES, STE" tag.
+  The state buttons (AAD ...) are unchanged.
 - Advanced filters are query parameters, not QML logic:
   the emission card is a `YYYYWW` range on `semana_cadastro` and the execution card a
   `YYYYWW` range on `semana_executada`, as the two week ranges of the Python GUI; the

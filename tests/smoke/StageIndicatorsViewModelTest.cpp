@@ -1,0 +1,300 @@
+// QtTest smoke tests of the stage indicators view model: card texts, the count of the search in
+// front, recount only on a filter change, error, missing port and cancel.
+#include "presentation/StageIndicatorsViewModel.h"
+
+#include <QDate>
+#include <QRegularExpression>
+#include <QSignalSpy>
+#include <QTest>
+#include <QVariantMap>
+
+#include <chrono>
+#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <system_error>
+#include <thread>
+#include <utility>
+#include <vector>
+
+namespace {
+
+    using ssa::domain::SsaPageRequest;
+    using ssa::domain::SsaStage;
+    using ssa::domain::StageIndicator;
+    using ssa::presentation::StageIndicatorsViewModel;
+
+    StageIndicator indicator(const SsaStage stage, const std::optional<std::int64_t> value,
+                             const std::optional<std::int64_t> late = {},
+                             std::vector<std::int64_t> trend = {}) {
+        StageIndicator result;
+        result.stage = stage;
+        result.value = value;
+        result.late = late;
+        result.trend = std::move(trend);
+        return result;
+    }
+
+    std::vector<StageIndicator> fourStages() {
+        return {indicator(SsaStage::Emission, 12, {}, {3, 5, 4, 6, 5, 7}),
+                indicator(SsaStage::Planning, 48), indicator(SsaStage::Programming, 31, 7),
+                indicator(SsaStage::Execution, 120, 14)};
+    }
+
+    class FakeStagePort final : public ssa::ports::IStageIndicatorPort {
+      public:
+        [[nodiscard]] std::vector<StageIndicator>
+        stageIndicators(const SsaPageRequest& request, const std::string& observedDate,
+                        const std::stop_token stopToken) const override {
+            {
+                const std::scoped_lock lock(mutex_);
+                ++calls_;
+                lastRequest_ = request;
+                lastDate_ = observedDate;
+            }
+            while (block && !stopToken.stop_requested()) {
+                std::this_thread::sleep_for(std::chrono::milliseconds{1});
+            }
+            if (block) {
+                throw std::system_error(std::make_error_code(std::errc::operation_canceled));
+            }
+            if (fail) {
+                throw std::runtime_error("count failed");
+            }
+            return fourStages();
+        }
+
+        [[nodiscard]] int calls() const {
+            const std::scoped_lock lock(mutex_);
+            return calls_;
+        }
+
+        [[nodiscard]] SsaPageRequest lastRequest() const {
+            const std::scoped_lock lock(mutex_);
+            return lastRequest_;
+        }
+
+        [[nodiscard]] std::string lastDate() const {
+            const std::scoped_lock lock(mutex_);
+            return lastDate_;
+        }
+
+        // Set before a refresh, never while a count runs.
+        bool fail = false;
+        bool block = false;
+
+      private:
+        mutable std::mutex mutex_;
+        mutable int calls_ = 0;
+        mutable SsaPageRequest lastRequest_;
+        mutable std::string lastDate_;
+    };
+
+    QVariantMap row(const QVariantList& rows, const int index) {
+        return rows.at(index).toMap();
+    }
+
+    class StageIndicatorsViewModelTest final : public QObject {
+        Q_OBJECT
+
+      private slots:
+        void display_rows_give_the_texts_of_each_card() {
+            const auto rows = StageIndicatorsViewModel::displayRows(fourStages());
+
+            QCOMPARE(rows.size(), 4);
+            QCOMPARE(row(rows, 0).value("family").toString(), QString("Emissao"));
+            QCOMPARE(row(rows, 0).value("value").toString(), QString("12"));
+            QCOMPARE(row(rows, 0).value("caption").toString(), QString("pendentes de aprovacao"));
+            QCOMPARE(row(rows, 0).value("late").toString(), QString());
+            QCOMPARE(row(rows, 0).value("trend").toList(),
+                     (QVariantList{3LL, 5LL, 4LL, 6LL, 5LL, 7LL}));
+            QCOMPARE(row(rows, 1).value("family").toString(), QString("Planejamento"));
+            QCOMPARE(row(rows, 1).value("caption").toString(), QString("pendentes"));
+            QVERIFY(row(rows, 1).value("trend").toList().isEmpty());
+            QCOMPARE(row(rows, 2).value("family").toString(), QString("Programacao"));
+            QCOMPARE(row(rows, 2).value("late").toString(), QString("7 em desvio"));
+            QCOMPARE(row(rows, 3).value("family").toString(), QString("Execucao"));
+            QCOMPARE(row(rows, 3).value("late").toString(), QString("14 atrasadas"));
+        }
+
+        void display_rows_use_the_singular_and_say_sem_dado() {
+            const auto rows = StageIndicatorsViewModel::displayRows(
+                {indicator(SsaStage::Emission, 1), indicator(SsaStage::Planning, 1),
+                 indicator(SsaStage::Execution, 1, 1), indicator(SsaStage::Execution, 3),
+                 indicator(SsaStage::Execution, {}), indicator(SsaStage::Programming, 0, 0)});
+
+            QCOMPARE(row(rows, 0).value("caption").toString(), QString("pendente de aprovacao"));
+            QCOMPARE(row(rows, 1).value("caption").toString(), QString("pendente"));
+            QCOMPARE(row(rows, 2).value("late").toString(), QString("1 atrasada"));
+            // SSAs in the stage, none with a known deadline class.
+            QCOMPARE(row(rows, 3).value("late").toString(), QString("atrasadas: sem dado"));
+            // A search without rows: no number, no caption, no late line.
+            QCOMPARE(row(rows, 4).value("value").toString(), QString("sem dado"));
+            QCOMPARE(row(rows, 4).value("caption").toString(), QString());
+            QCOMPARE(row(rows, 4).value("late").toString(), QString());
+            // Zero is a count.
+            QCOMPARE(row(rows, 5).value("value").toString(), QString("0"));
+            QCOMPARE(row(rows, 5).value("late").toString(), QString("0 em desvio"));
+        }
+
+        void display_rows_give_the_late_number_only_where_the_late_line_has_one() {
+            // Owner 2026-12-04: the card color follows this number (none late, some late).
+            const auto rows = StageIndicatorsViewModel::displayRows(
+                {indicator(SsaStage::Emission, 4), indicator(SsaStage::Programming, 5, 0),
+                 indicator(SsaStage::Execution, 9, 2), indicator(SsaStage::Execution, 3),
+                 indicator(SsaStage::Programming, {})});
+
+            // No late rule for the stage.
+            QVERIFY(!row(rows, 0).value("lateCount").isValid());
+            QCOMPARE(row(rows, 1).value("lateCount").toLongLong(), 0LL);
+            QCOMPARE(row(rows, 2).value("lateCount").toLongLong(), 2LL);
+            // "atrasadas: sem dado" and a search without rows have no number.
+            QVERIFY(!row(rows, 3).value("lateCount").isValid());
+            QVERIFY(!row(rows, 4).value("lateCount").isValid());
+        }
+
+        // Owner 2026-12-04 (item 8): the state of each card by the share of its late line, and
+        // "none" where that line has no number.
+        void display_rows_give_the_state_of_the_late_share() {
+            const auto rows = StageIndicatorsViewModel::displayRows(
+                {indicator(SsaStage::Emission, 4), indicator(SsaStage::Programming, 5, 0),
+                 indicator(SsaStage::Execution, 100, 5), indicator(SsaStage::Execution, 100, 15),
+                 indicator(SsaStage::Execution, 9, 2), indicator(SsaStage::Execution, 3)});
+
+            QCOMPARE(row(rows, 0).value("state").toString(), QString("none"));
+            QCOMPARE(row(rows, 1).value("state").toString(), QString("ok"));
+            QCOMPARE(row(rows, 2).value("state").toString(), QString("warning"));
+            QCOMPARE(row(rows, 3).value("state").toString(), QString("alert"));
+            QCOMPARE(row(rows, 4).value("state").toString(), QString("late"));
+            QCOMPARE(row(rows, 5).value("state").toString(), QString("none"));
+        }
+
+        void refresh_counts_the_search_in_front_off_the_gui_thread() {
+            const auto port = std::make_shared<FakeStagePort>();
+            SsaPageRequest request;
+            request.searchText = "bomba";
+            StageIndicatorsViewModel model(port, [&request] { return request; });
+            QSignalSpy running(&model, &StageIndicatorsViewModel::runningChanged);
+
+            model.refresh();
+
+            QVERIFY(model.loading());
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 3000);
+            QCOMPARE(model.indicators().size(), 4);
+            QVERIFY(model.error().isEmpty());
+            QCOMPARE(QString::fromStdString(port->lastRequest().searchText), QString("bomba"));
+            QCOMPARE(QString::fromStdString(port->lastDate()),
+                     QDate::currentDate().toString(Qt::ISODate));
+            QTRY_COMPARE_WITH_TIMEOUT(running.count(), 1, 3000);
+        }
+
+        void refresh_if_filters_changed_skips_page_sort_and_columns() {
+            const auto port = std::make_shared<FakeStagePort>();
+            SsaPageRequest request;
+            StageIndicatorsViewModel model(port, [&request] { return request; });
+            model.refreshIfFiltersChanged();
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 3000);
+            QCOMPARE(port->calls(), 1);
+
+            request.pageIndex = 4;
+            request.sort.columnKey = "situacao";
+            request.visibleColumns = {"numero_ssa"};
+            model.refreshIfFiltersChanged();
+            QVERIFY(!model.loading());
+            QCOMPARE(port->calls(), 1);
+
+            request.columnFilters["setor_executor"] = "IEE3";
+            model.refreshIfFiltersChanged();
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 3000);
+            QCOMPARE(port->calls(), 2);
+
+            // After an import the same filters count other rows.
+            model.refresh();
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 3000);
+            QCOMPARE(port->calls(), 3);
+        }
+
+        // Review 2026-12-04: each count scans every filtered row, so hidden cards count nothing;
+        // shown again, they count the search in front once.
+        void hidden_cards_count_nothing_and_count_once_shown_again() {
+            const auto port = std::make_shared<FakeStagePort>();
+            StageIndicatorsViewModel model(port, [] { return SsaPageRequest{}; });
+
+            model.setShown(false);
+            model.refreshIfFiltersChanged();
+            model.refresh();
+            QVERIFY(!model.loading());
+            QVERIFY(!model.running());
+            QCOMPARE(port->calls(), 0);
+
+            model.setShown(true);
+            QVERIFY(model.loading());
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 3000);
+            QCOMPARE(port->calls(), 1);
+            QCOMPARE(model.indicators().size(), 4);
+
+            // A new page of the same search counts nothing again.
+            model.refreshIfFiltersChanged();
+            QVERIFY(!model.loading());
+            QCOMPARE(port->calls(), 1);
+        }
+
+        void failed_count_reports_an_error_and_clears_the_cards() {
+            const auto port = std::make_shared<FakeStagePort>();
+            StageIndicatorsViewModel model(port, [] { return SsaPageRequest{}; });
+            model.refresh();
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 3000);
+            QCOMPARE(model.indicators().size(), 4);
+            port->fail = true;
+            QTest::ignoreMessage(QtWarningMsg,
+                                 QRegularExpression("StageIndicatorsViewModel::refresh.*"));
+
+            model.refresh();
+
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 3000);
+            QCOMPARE(model.error(), QString("Falha ao carregar os indicadores"));
+            QVERIFY(model.indicators().isEmpty());
+        }
+
+        void missing_port_reports_unavailable() {
+            StageIndicatorsViewModel model(nullptr, [] { return SsaPageRequest{}; });
+            QSignalSpy changed(&model, &StageIndicatorsViewModel::changed);
+
+            model.refresh();
+
+            QCOMPARE(changed.count(), 1);
+            QVERIFY(!model.loading());
+            QVERIFY(!model.running());
+            QCOMPARE(model.error(), QString("Indicadores indisponiveis"));
+            QVERIFY(model.indicators().isEmpty());
+        }
+
+        void cancel_stops_the_count_and_publishes_nothing() {
+            const auto port = std::make_shared<FakeStagePort>();
+            StageIndicatorsViewModel model(port, [] { return SsaPageRequest{}; });
+            model.refresh();
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 3000);
+            port->block = true;
+            model.refresh();
+            QTRY_COMPARE_WITH_TIMEOUT(port->calls(), 2, 3000);
+            QVERIFY(model.loading());
+
+            model.cancel();
+
+            QVERIFY(!model.loading());
+            QCOMPARE(model.error(), QString("Indicadores cancelados"));
+            QVERIFY(model.indicators().isEmpty());
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 3000);
+            QVERIFY(model.indicators().isEmpty());
+            QCOMPARE(model.error(), QString("Indicadores cancelados"));
+        }
+    };
+
+} // namespace
+
+QTEST_GUILESS_MAIN(StageIndicatorsViewModelTest)
+
+#include "StageIndicatorsViewModelTest.moc"

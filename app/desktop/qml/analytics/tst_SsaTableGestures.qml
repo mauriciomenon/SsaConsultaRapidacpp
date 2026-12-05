@@ -175,8 +175,8 @@ Item {
             const external = findChild(tabbedTable, "openSamExternalAction");
             verify(open !== null);
             verify(external !== null);
-            compare(open.text, "Abrir SSA no programa");
-            compare(external.text, "Abrir SSA no navegador externo");
+            compare(open.text, "Abrir no SAM");
+            compare(external.text, "Abrir no SAM (navegador)");
             compare(external.actionId, "open_sam_external");
             // The entries are enabled only for the row the right click fell on.
             verify(!external.enabled);

@@ -504,6 +504,29 @@ namespace {
 
 } // namespace
 
+// Owner 2026-12-04: the emission date of a SAM refresh row is plant local time and is kept as
+// written, whatever the zone suffix and the zone of the machine: 22:30 never becomes the next day.
+TEST_CASE("SAM refresh rows keep the emission date and time as SAM writes them") {
+    const auto adaptedDate = [](const std::string& emission) {
+        ssa::infra::importing::SpreadsheetTable sheet;
+        sheet.rows.push_back({"ssa_number", "localization", "description", "issue_datetime",
+                              "emission_datetime", "emitter_sector", "executor_sector", "year_week",
+                              "situation_desc", "process_status", "detail_present"});
+        sheet.rows.push_back({"202600001", "LOC", "Descricao", "", emission, "IEE2", "IEE3",
+                              "202629", "SCC", "", "true"});
+        ssa::ports::SamArtifact artifact;
+        artifact.executorSector = "IEE3";
+        artifact.manifestRows = 1;
+        artifact.detailRows = 1;
+        const auto result = ssa::infra::importing::SamSpreadsheetAdapter::adapt({sheet}, artifact);
+        REQUIRE(result.ok());
+        return result.table.rows.at(1).at(3);
+    };
+    CHECK(adaptedDate("2026-07-15T22:30:00-03:00") == "2026-07-15 22:30:00");
+    CHECK(adaptedDate("2026-07-15T22:30:00Z") == "2026-07-15 22:30:00");
+    CHECK(adaptedDate("2026-07-15T22:30:00") == "2026-07-15 22:30:00");
+}
+
 TEST_CASE("SAM refresh rows read the situation code before \" - \" whatever the spaces") {
     CHECK(adaptedSamSituation("ALE  - AGUARDANDO LIBERACAO DO EQUIPAMENTO") == "ALE");
     CHECK(adaptedSamSituation("ALE\t- AGUARDANDO LIBERACAO DO EQUIPAMENTO") == "ALE");

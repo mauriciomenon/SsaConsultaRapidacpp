@@ -14,20 +14,6 @@
 #include <utility>
 
 namespace ssa::presentation {
-    namespace {
-        QString publicErrorMessage(const std::exception_ptr& error) {
-            try {
-                std::rethrow_exception(error);
-            } catch (const ports::OperationError& exception) {
-                return QString::fromUtf8(exception.what());
-            } catch (const std::exception&) {
-                return QStringLiteral("Falha ao consultar valores");
-            } catch (...) {
-                return QStringLiteral("Falha ao consultar valores");
-            }
-        }
-
-    } // namespace
 
     FilterPanelDistinctValueFetcher::FilterPanelDistinctValueFetcher(
         std::shared_ptr<ports::ISsaBrowsePort> browsePort, QObject* parent)
@@ -166,7 +152,10 @@ namespace ssa::presentation {
             emit this->valuesCanceled(activeRequestToken_);
         } else {
             if (result && result->error) {
-                emit this->valuesFailed(activeRequestToken_, publicErrorMessage(result->error));
+                emit this->valuesFailed(
+                    activeRequestToken_,
+                    publicErrorMessage(result->error,
+                                       QStringLiteral("Falha ao consultar valores")));
             } else {
                 auto values = result ? std::move(result->values) : std::vector<std::string>{};
                 const auto maxValueLength = result ? result->maxValueLength : 0;

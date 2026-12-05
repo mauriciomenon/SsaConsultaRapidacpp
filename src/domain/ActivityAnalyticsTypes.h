@@ -77,6 +77,11 @@ namespace ssa::domain {
         DivisionPrefix{"OUO", "OPUO"}, DivisionPrefix{"SOA", "OP"},
     };
 
+    // Owner 2026-12-01 (P141 b): a quick report asked with no division and no sector chosen starts
+    // on these ("SMIN.DT / IEE3") when the data has both; otherwise it takes every sector.
+    inline constexpr std::string_view kQuickReportDefaultDivision{"SMIN"};
+    inline constexpr std::string_view kQuickReportDefaultSector{"IEE3"};
+
     enum class RegistrationCohort : std::uint8_t {
         RegisteredInPeriod,
         RegisteredBeforePeriod,

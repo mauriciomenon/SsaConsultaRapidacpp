@@ -52,6 +52,7 @@
 namespace {
 
     using ssa::tests::presentation_smoke::activeFilterEntry;
+    using ssa::tests::presentation_smoke::CapturingExportPort;
     using ssa::tests::presentation_smoke::CapturingImportPort;
     using ssa::tests::presentation_smoke::FakeCommands;
     using ssa::tests::presentation_smoke::FakeFilterPresetStore;
@@ -363,23 +364,6 @@ namespace {
         executadasReport(const ssa::domain::SsaPageRequest&, bool, std::stop_token) const override {
             return {{"MAM2", "202631", "BRUNO", 2}, {"MEG2", "202631", "ANA", 3}};
         }
-    };
-
-    class CapturingExportPort final : public ssa::ports::IExportPort {
-      public:
-        ssa::ports::WorkflowResult
-        exportFilteredList(const ssa::ports::ExportFilteredListRequest& request,
-                           std::stop_token = {}) override {
-            request_ = request;
-            return {ssa::ports::WorkflowStatus::Succeeded, "exported"};
-        }
-
-        [[nodiscard]] const ssa::ports::ExportFilteredListRequest& request() const {
-            return request_;
-        }
-
-      private:
-        ssa::ports::ExportFilteredListRequest request_;
     };
 
     class PresentationFilterSmokeTest final : public QObject {

@@ -3,6 +3,7 @@
 
 #include "infra/sqlite/SqliteFrozenSearchPort.h"
 
+#include "infra/export/CsvExportPort.h"
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteProgressHandler.h"
 #include "infra/sqlite/SqliteSsaRepository.h"
@@ -16,6 +17,7 @@
 #include <QUuid>
 
 #include <iostream>
+#include <system_error>
 
 namespace ssa::infra::sqlite {
 
@@ -99,27 +101,48 @@ namespace ssa::infra::sqlite {
 
     SqliteFrozenSearchPort::SqliteFrozenSearchPort(
         std::filesystem::path liveDatabase, std::shared_ptr<ports::ISsaBrowsePort> liveBrowsePort,
-        const std::filesystem::path& workRoot)
-        : liveDatabase_(std::move(liveDatabase)), liveBrowsePort_(std::move(liveBrowsePort)) {
-        std::filesystem::create_directories(workRoot);
-        const QDir root(qt::toQString(workRoot));
+        std::filesystem::path workRoot)
+        : liveDatabase_(std::move(liveDatabase)), liveBrowsePort_(std::move(liveBrowsePort)),
+          workRoot_(std::move(workRoot)) {
+        if (!liveBrowsePort_) {
+            throw ports::OperationError("Falha ao preparar pesquisa em aba",
+                                        "live browse port unavailable");
+        }
+    }
+
+    // A folder that cannot be made fails this capture with the message; the next one tries again.
+    std::shared_ptr<SqliteFrozenSearchPort::WorkFolder> SqliteFrozenSearchPort::workFolder() const {
+        const std::scoped_lock lock(folderMutex_);
+        if (folder_) {
+            return folder_;
+        }
+        std::error_code rootError;
+        std::filesystem::create_directories(workRoot_, rootError);
+        if (rootError) {
+            throw ports::OperationError("Falha ao preparar pesquisa em aba",
+                                        "work root unavailable: " + rootError.message());
+        }
+        const QDir root(qt::toQString(workRoot_));
         removeCrashedOwnerFolders(root);
         const auto owner =
             root.filePath("frozen-search-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
-        folder_ = std::make_shared<WorkFolder>(owner);
-        if (!folder_->lock.tryLock() || !folder_->directory.isValid() || !liveBrowsePort_) {
+        auto folder = std::make_shared<WorkFolder>(owner);
+        if (!folder->lock.tryLock() || !folder->directory.isValid()) {
             throw ports::OperationError("Falha ao preparar pesquisa em aba",
-                                        "temporary directory or live browse port unavailable");
+                                        "temporary directory unavailable");
         }
+        folder_ = std::move(folder);
+        return folder_;
     }
 
     ports::FrozenSearchSnapshot
     SqliteFrozenSearchPort::capture(const domain::SsaPageRequest& request,
                                     const std::stop_token stopToken) const {
         const auto started = std::chrono::steady_clock::now();
+        const auto folder = workFolder();
         const auto storage = std::make_shared<SnapshotStorage>();
-        storage->folder = folder_;
-        storage->path = qt::toFileSystemPath(folder_->directory.filePath(
+        storage->folder = folder;
+        storage->path = qt::toFileSystemPath(folder->directory.filePath(
             QUuid::createUuid().toString(QUuid::WithoutBraces) + ".sqlite"));
         ports::FrozenSearchSnapshot result;
         result.temporaryPath = storage->path;
@@ -177,6 +200,8 @@ namespace ssa::infra::sqlite {
         result.browsePort =
             std::make_shared<query::SsaQueryService>(repository, nullptr, liveBrowsePort_);
         result.detailsPort = liveBrowsePort_;
+        result.exportPort = std::make_shared<exporting::CsvExportPort>(repository);
+        result.files = storage;
         result.fileBytes = std::filesystem::file_size(storage->path);
         result.captureDuration = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - started);

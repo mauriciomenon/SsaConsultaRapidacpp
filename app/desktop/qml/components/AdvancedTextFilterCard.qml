@@ -3,7 +3,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import SsaConsultaRapida
 
@@ -11,6 +10,8 @@ FilterCard {
     id: root
     required property string key
     required property string label
+    // Short form of the label (model role labelShort), shown when the whole one does not fit.
+    property string labelShort
     required property var operatorModes
     required property var allValues
     required property var visibleValues
@@ -33,6 +34,7 @@ FilterCard {
     // True while the value combo or the multi-select popup shows the value list.
     readonly property bool valueListOpen: valuePopup.visible || advancedValueSelector.popup.visible
     readonly property bool filterActive: root.textFilter.length > 0
+    readonly property real nameImplicitWidth: advancedValueSelector.nameImplicitWidth
 
     function currentOperatorText() {
         if (root.operatorIndex >= 0 && root.operatorIndex < root.operatorModes.length) {
@@ -55,112 +57,74 @@ FilterCard {
     color: "transparent"
     border.color: "transparent"
 
-    ColumnLayout {
+    // One line of controls (owner mockup, AreasLab section 9); the field name sits inside the value
+    // box (owner 2026-12-04).
+    RowLayout {
         anchors.fill: parent
-        spacing: 3
+        spacing: Theme.spacingSm
 
-        RowLayout {
+        AppComboBox {
+            id: advancedOperator
+            objectName: "advancedOperator_" + root.key
+            Layout.preferredWidth: Theme.operatorWidth
+            Layout.preferredHeight: Theme.filterRowHeight
+            leftPadding: 0
+            rightPadding: 0
+            indicator: null
+            popup.width: Theme.operatorPopupWidth
+            textRole: "label"
+            valueRole: "mode"
+            model: root.operatorModes
+            currentIndex: root.operatorIndex
+            displayText: root.currentOperatorText()
+            onActivated: root.operatorModeRequested(currentValue)
+        }
+
+        FilterNameBox {
+            id: advancedValueSelector
+            objectName: "advancedValueSelector_" + root.key
+            Layout.minimumWidth: Theme.valueMinWidth
             Layout.fillWidth: true
-            Layout.preferredHeight: 16
-            spacing: 4
-
-            Label {
-                Layout.preferredWidth: Math.min(180, Math.max(72, implicitWidth + 8))
-                text: root.label
-                color: Theme.text
-                font.pixelSize: Theme.fontSizeBody
-                elide: Text.ElideRight
+            Layout.preferredWidth: Math.max(Theme.valuePreferredWidth, root.cardWidth * Theme.valuePreferredRatio)
+            Layout.preferredHeight: Theme.filterRowHeight
+            fieldName: root.label
+            fieldShortName: root.labelShort
+            applied: root.filterActive
+            appliedText: root.textFilter
+            loading: root.valuesLoading
+            popup.width: valuePopup.width
+            enabled: root.operatorIndex >= 0
+            model: root.visibleValues
+            onPressedChanged: {
+                if (pressed)
+                    root.optionsRequested();
             }
-
-            Label {
-                Layout.fillWidth: true
-                visible: root.textFilter.length > 0
-                text: root.textFilter
-                textFormat: Text.PlainText
-                color: Theme.accentStrong
-                font.pixelSize: Theme.fontSizeMicro
-                horizontalAlignment: Text.AlignLeft
-                elide: Text.ElideRight
+            onActivated: function (index) {
+                if (root.valuesLoading)
+                    return;
+                if (index < 0 || index >= root.visibleValues.length)
+                    return;
+                root.selectedValueRequested(root.visibleValues[index]);
             }
         }
 
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.preferredHeight: Theme.filterRowHeight
-            spacing: 4
-
-            AppComboBox {
-                id: advancedOperator
-                Layout.preferredWidth: Theme.operatorWidth
-                Layout.preferredHeight: Theme.filterRowHeight
-                leftPadding: 0
-                rightPadding: 0
-                indicator: null
-                popup.width: Theme.operatorPopupWidth
-                textRole: "label"
-                valueRole: "mode"
-                model: root.operatorModes
-                currentIndex: root.operatorIndex
-                displayText: root.currentOperatorText()
-                onActivated: root.operatorModeRequested(currentValue)
-            }
-
-            AppComboBox {
-                id: advancedValueSelector
-                objectName: "advancedValueSelector_" + root.key
-                Layout.minimumWidth: Theme.valueMinWidth
-                Layout.fillWidth: true
-                Layout.preferredWidth: Math.max(Theme.valuePreferredWidth, root.cardWidth * Theme.valuePreferredRatio)
-                Layout.preferredHeight: Theme.filterRowHeight
-                leftPadding: 7
-                rightPadding: 16
-                popup.width: valuePopup.width
-                enabled: root.operatorIndex >= 0
-                model: root.visibleValues
-                displayText: "Valor"
-                ToolTip.visible: hovered && root.valuesLoading
-                ToolTip.text: "Carregando valores"
-                ToolTip.delay: 0
-                onPressedChanged: {
-                    if (pressed)
-                        root.optionsRequested();
-                }
-                onActivated: function (index) {
-                    if (root.valuesLoading)
-                        return;
-                    if (index < 0 || index >= root.visibleValues.length)
-                        return;
-                    root.selectedValueRequested(root.visibleValues[index]);
-                }
-            }
-
-            ActionButton {
-                id: openMultiSelectButton
-                text: "..."
-                implicitWidth: Theme.filterCommandWidth
-                implicitHeight: Theme.filterRowHeight
-                padding: 0
-                font.pixelSize: Theme.fontSizeMicro
-                font.bold: false
-                ToolTip.visible: hovered
-                ToolTip.text: "Selecionar valores para incluir ou excluir"
-                Accessible.name: "Selecionar valores de " + root.label
-                ToolTip.delay: 0
-                onClicked: valuePopup.openForCurrentFilter()
-            }
-            ActionButton {
-                text: "x"
-                implicitWidth: Theme.filterCommandWidth
-                implicitHeight: Theme.filterRowHeight
-                padding: 0
-                font.bold: false
-                font.pixelSize: Theme.fontSizeMicro
-                ToolTip.visible: hovered
-                ToolTip.text: "Limpar filtro"
-                Accessible.name: "Limpar filtro " + root.label
-                ToolTip.delay: 0
-                onClicked: root.textFilterClearRequested()
-            }
+        IconButton {
+            id: openMultiSelectButton
+            objectName: "advancedValuesButton_" + root.key
+            symbol: "more"
+            hint: "Selecionar valores"
+            small: true
+            Accessible.name: "Selecionar valores de " + root.label
+            onClicked: valuePopup.openForCurrentFilter()
+        }
+        IconButton {
+            objectName: "advancedClearButton_" + root.key
+            visible: root.filterActive
+            symbol: "close"
+            hint: "Limpar filtro"
+            small: true
+            Accessible.name: "Limpar filtro " + root.label
+            onClicked: root.textFilterClearRequested()
         }
     }
 

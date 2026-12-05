@@ -21,7 +21,12 @@ FilterCard {
     // Card id (ColumnCatalog::advancedFilterCardKeys) and title, as the card selector lists it.
     readonly property string key: "week_execution"
     readonly property string label: "Execucao (AnoSemana)"
+    // The name in front of the fields: a placeholder would vanish with the typed weeks.
+    readonly property string labelShort: "Execucao"
     readonly property bool filterActive: root.week.executionWeekStartFilter.length > 0 || root.week.executionWeekEndFilter.length > 0
+    readonly property real nameImplicitWidth: cardLabel.implicitWidth
+    // The whole name and, while a range is applied, that range (it had a label of its own).
+    readonly property string fieldTip: root.filterActive ? root.label + "\n" + root.week.executionWeekStartFilter + (root.week.executionWeekEndFilter.length > 0 ? ".." + root.week.executionWeekEndFilter : "+") : root.label
 
     width: cardWidth
     height: cardHeight
@@ -35,9 +40,13 @@ FilterCard {
         root.rangeEndDraft = root.week.executionWeekEndFilter;
     }
 
+    // A field whose bound is applied takes the look of an included state shortcut
+    // (PagerQuickFilters.qml): accent fill, strong accent border and readable text.
     function fieldBorder(valid, control) {
         if (!valid)
             return Theme.danger;
+        if (control.applied)
+            return Theme.accentStrong;
         return control.activeFocus ? Theme.accent : Theme.border;
     }
 
@@ -64,95 +73,81 @@ FilterCard {
         }
     }
 
-    ColumnLayout {
+    // One line: the short name, the two fields and the clear button (owner mockup, AreasLab
+    // section 9); the applied range goes to the tooltip of the fields (owner 2026-12-04).
+    RowLayout {
         anchors.fill: parent
-        spacing: 3
+        spacing: Theme.spacingSm
 
-        RowLayout {
+        Label {
+            id: cardLabel
+            objectName: "advancedFilterLabel_" + root.key
+            text: root.labelShort
+            color: Theme.text
+            font.pixelSize: Theme.fontSizeBody
+        }
+
+        AppTextField {
+            id: rangeStartField
+            readonly property bool applied: root.week.executionWeekStartFilter.length > 0
+            objectName: "executionWeekStartField"
+            Layout.minimumWidth: 70
             Layout.fillWidth: true
-            Layout.preferredHeight: 16
-            spacing: 4
-
-            Label {
-                Layout.fillWidth: true
-                text: root.label
-                color: Theme.text
-                font.pixelSize: Theme.fontSizeBody
-                elide: Text.ElideRight
-            }
-
-            Label {
-                Layout.preferredWidth: Math.min(96, Math.max(60, root.cardWidth * 0.16))
-                visible: root.week.executionWeekStartFilter.length > 0
-                text: root.week.executionWeekStartFilter + (root.week.executionWeekEndFilter.length > 0 ? ".." + root.week.executionWeekEndFilter : "+")
-                color: Theme.accentStrong
-                font.pixelSize: Theme.fontSizeMicro
-                horizontalAlignment: Text.AlignRight
-                elide: Text.ElideRight
+            Layout.preferredHeight: Theme.filterRowHeight
+            placeholderText: "De"
+            text: root.rangeStartDraft
+            color: rangeStartField.applied ? Theme.readableText(Theme.accent, Theme.accentText) : Theme.text
+            inputMethodHints: Qt.ImhDigitsOnly
+            ToolTip.visible: rangeStartField.hovered
+            ToolTip.text: root.fieldTip
+            ToolTip.delay: 0
+            onTextEdited: root.rangeStartDraft = text
+            onAccepted: root.submit()
+            background: Rectangle {
+                color: rangeStartField.applied ? Theme.accent : Theme.panelRaised
+                border.color: root.fieldBorder(rangeStartField.text.length === 0 || root.week.isYearWeekValid(rangeStartField.text), rangeStartField)
+                border.width: 1
+                radius: Theme.radius
             }
         }
 
-        RowLayout {
+        AppTextField {
+            id: rangeEndField
+            readonly property bool applied: root.week.executionWeekEndFilter.length > 0
+            objectName: "executionWeekEndField"
+            Layout.minimumWidth: 70
             Layout.fillWidth: true
             Layout.preferredHeight: Theme.filterRowHeight
-            spacing: 4
-
-            AppTextField {
-                id: rangeStartField
-                objectName: "executionWeekStartField"
-                Layout.minimumWidth: 70
-                Layout.fillWidth: true
-                Layout.preferredHeight: Theme.filterRowHeight
-                placeholderText: "De"
-                text: root.rangeStartDraft
-                inputMethodHints: Qt.ImhDigitsOnly
-                onTextEdited: root.rangeStartDraft = text
-                onAccepted: root.submit()
-                background: Rectangle {
-                    color: Theme.panelRaised
-                    border.color: root.fieldBorder(rangeStartField.text.length === 0 || root.week.isYearWeekValid(rangeStartField.text), rangeStartField)
-                    border.width: 1
-                    radius: Theme.radius
-                }
+            placeholderText: "Ate"
+            text: root.rangeEndDraft
+            color: rangeEndField.applied ? Theme.readableText(Theme.accent, Theme.accentText) : Theme.text
+            inputMethodHints: Qt.ImhDigitsOnly
+            ToolTip.visible: rangeEndField.hovered
+            ToolTip.text: root.fieldTip
+            ToolTip.delay: 0
+            onTextEdited: root.rangeEndDraft = text
+            onAccepted: root.submit()
+            background: Rectangle {
+                color: rangeEndField.applied ? Theme.accent : Theme.panelRaised
+                border.color: root.fieldBorder(rangeEndField.text.length === 0 || root.week.isYearWeekValid(rangeEndField.text), rangeEndField)
+                border.width: 1
+                radius: Theme.radius
             }
+        }
 
-            AppTextField {
-                id: rangeEndField
-                objectName: "executionWeekEndField"
-                Layout.minimumWidth: 70
-                Layout.fillWidth: true
-                Layout.preferredHeight: Theme.filterRowHeight
-                placeholderText: "Ate"
-                text: root.rangeEndDraft
-                inputMethodHints: Qt.ImhDigitsOnly
-                onTextEdited: root.rangeEndDraft = text
-                onAccepted: root.submit()
-                background: Rectangle {
-                    color: Theme.panelRaised
-                    border.color: root.fieldBorder(rangeEndField.text.length === 0 || root.week.isYearWeekValid(rangeEndField.text), rangeEndField)
-                    border.width: 1
-                    radius: Theme.radius
-                }
-            }
-
-            ActionButton {
-                text: "x"
-                implicitWidth: Theme.filterCommandWidth
-                implicitHeight: Theme.filterRowHeight
-                padding: 0
-                font.bold: false
-                font.pixelSize: Theme.fontSizeMicro
-                Accessible.name: "Limpar filtro de semana de execucao"
-                ToolTip.visible: hovered
-                ToolTip.text: "Limpar Execucao"
-                ToolTip.delay: 0
-                onClicked: {
-                    root.rangeStartDraft = "";
-                    root.rangeEndDraft = "";
-                    root.week.executionWeekStartFilter = "";
-                    root.week.executionWeekEndFilter = "";
-                    root.applyRequested();
-                }
+        IconButton {
+            objectName: "executionWeekClearButton"
+            visible: root.filterActive
+            symbol: "close"
+            hint: "Limpar Execucao"
+            small: true
+            Accessible.name: "Limpar filtro de semana de execucao"
+            onClicked: {
+                root.rangeStartDraft = "";
+                root.rangeEndDraft = "";
+                root.week.executionWeekStartFilter = "";
+                root.week.executionWeekEndFilter = "";
+                root.applyRequested();
             }
         }
     }

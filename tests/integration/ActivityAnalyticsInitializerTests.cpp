@@ -9,10 +9,13 @@
 #include <catch2/catch_test_macros.hpp>
 #include <sqlite3.h>
 
+#include <chrono>
 #include <filesystem>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <system_error>
+#include <thread>
 
 namespace {
 
@@ -320,6 +323,26 @@ TEST_CASE("activity analytics initializer requires the database write lock") {
     CHECK(scalarInt(db, "SELECT COUNT(*) FROM analytics.sqlite_master "
                         "WHERE type='table' AND name LIKE 'activity_analytics_%'") == 0);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
+// Review of lot 3 (2026-12-04): at startup a writer of the same program can hold the lock for a
+// moment; the preparation on its worker waits for it instead of closing the analytics.
+TEST_CASE("activity analytics preparation waits for a write lock held for a moment") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = createFixture(directory, "ssas.db");
+    auto heldLock = std::make_unique<ssa::infra::sqlite::SqliteDatabaseWriteLock>(path);
+    REQUIRE(heldLock->acquired());
+    std::thread holder([&heldLock] {
+        std::this_thread::sleep_for(std::chrono::milliseconds{400});
+        heldLock.reset();
+    });
+
+    const ssa::infra::sqlite::SqliteActivityAnalyticsInitializer preparation(path, 202605,
+                                                                             "2026-02-01");
+    // The lock is held when prepare starts: without the wait, initialize throws at once.
+    REQUIRE_NOTHROW(preparation.prepare({}));
+    holder.join();
 }
 
 TEST_CASE("import capture over a version 1 history restarts it and keeps the warning window") {

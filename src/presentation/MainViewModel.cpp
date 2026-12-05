@@ -2,6 +2,7 @@
 #include "presentation/MainViewModel.h"
 
 #include "domain/SsaTypes.h"
+#include "presentation/BackgroundTask.h"
 
 #include <QClipboard>
 #include <QDebug>
@@ -25,19 +26,27 @@ namespace ssa::presentation {
         const bool hasDatabase, std::shared_ptr<ports::IFrozenSearchPort> frozenSearchPort,
         std::shared_ptr<const ports::ISsaTimelinePort> timelinePort,
         std::shared_ptr<const ports::ISamSitePort> samSitePort,
-        std::shared_ptr<ports::ISamSavedFilesPort> samSavedFilesPort)
+        std::shared_ptr<ports::ISamSavedFilesPort> samSavedFilesPort,
+        std::shared_ptr<const ports::IStageIndicatorPort> stageIndicatorPort)
         : QObject(parent), browse_(std::move(browsePort), std::move(reportPort), this),
           columns_(this), ui_(this), preferences_(std::move(preferencesStore), this),
           databaseSwitch_(std::move(databaseValidator), applicationLauncher, this),
           dataSetup_(std::move(dataSetupPort), std::move(applicationLauncher),
                      std::move(defaultHomeRoot), this),
           logs_(this), timeline_(std::move(timelinePort), this),
+          // tabs_ is built after actions_: the factory runs only when an export starts.
           actions_(
-              std::move(commandPort), std::move(workflowService),
-              [this] { return browse_.displayedRequest(); }, *browse_.status(), preferences_, this,
-              std::move(samSitePort), std::move(samSavedFilesPort)),
+              std::move(commandPort), std::move(workflowService), [this] { return exportSource(); },
+              *browse_.status(), preferences_, this, std::move(samSitePort),
+              std::move(samSavedFilesPort)),
+          // tabs_ is built later too: the table section asks for the tab on screen only when its
+          // buttons are used.
           preferencesFlow_(browse_, ui_, columns_, *actions_.workflows(), preferences_,
-                           std::move(filterPresetStore), filterPresetService_),
+                           std::move(filterPresetStore), filterPresetService_,
+                           [this] {
+                               return MainPreferenceFlowCoordinator::TableOnScreen{
+                                   *tabs_.activeBrowse(), *tabs_.activeColumns()};
+                           }),
           columnsFlow_(
               browse_, columns_,
               [preferencesFlow = &preferencesFlow_] { preferencesFlow->scheduleSavePreferences(); },
@@ -48,11 +57,15 @@ namespace ssa::presentation {
               }),
           selectionFlow_(browse_, *actions_.commands()), requestFlow_(browse_),
           tabs_(browse_, columns_, columnsFlow_, std::move(frozenSearchPort), this),
+          stageIndicators_(
+              std::move(stageIndicatorPort), [this] { return browse_.displayedRequest(); }, this),
           hasDatabase_(hasDatabase) {
+        // Owner 2026-12-04 (P148 o7, item 6.1): closeAll never waits on the GUI thread; the
+        // shutdown drain that follows waits for a capture still running (tabs_.capturing()).
         connect(&databaseSwitch_, &DatabaseSwitchViewModel::replacementStarted, &tabs_,
-                &SearchTabsViewModel::clear);
+                &SearchTabsViewModel::closeAll);
         connect(&dataSetup_, &DataSetupViewModel::replacementStarted, &tabs_,
-                &SearchTabsViewModel::clear);
+                &SearchTabsViewModel::closeAll);
         // The replacement instance is running: this one ends through the normal shutdown drain,
         // which Main.qml finishes with an exit that no window can refuse (P49).
         connect(&databaseSwitch_, &DatabaseSwitchViewModel::replacementStarted, this,
@@ -62,6 +75,11 @@ namespace ssa::presentation {
         connect(&tabs_, &SearchTabsViewModel::changed, this, &MainViewModel::activityStateChanged);
         connect(&timeline_, &SsaTimelineViewModel::runningChanged, this,
                 &MainViewModel::handleActivityStateChanged);
+        connect(&stageIndicators_, &StageIndicatorsViewModel::runningChanged, this,
+                &MainViewModel::handleActivityStateChanged);
+        // A new page of the live search counts again only when its filters changed.
+        connect(&browse_, &BrowseViewModel::pageChanged, &stageIndicators_,
+                &StageIndicatorsViewModel::refreshIfFiltersChanged);
         connect(actions_.samPage(), &SamPageViewModel::activeTransfersChanged, this,
                 &MainViewModel::handleActivityStateChanged);
         if (analyticsService) {
@@ -71,6 +89,13 @@ namespace ssa::presentation {
                     &MainViewModel::handleActivityStateChanged);
             connect(analytics_.get(), &ActivityAnalyticsViewModel::stateChanged, this,
                     &MainViewModel::handleActivityStateChanged);
+            // The weekly stocks of the cards come from the history the preparation just wrote.
+            connect(analytics_.get(), &ActivityAnalyticsViewModel::readyChanged, &stageIndicators_,
+                    [this] {
+                        if (analytics_->ready() && !shutdownInProgress_) {
+                            stageIndicators_.refresh();
+                        }
+                    });
         }
         shutdownPoll_.setInterval(25);
         connect(&shutdownPoll_, &QTimer::timeout, this, &MainViewModel::checkShutdownReady);
@@ -109,6 +134,9 @@ namespace ssa::presentation {
             handleActivityStateChanged();
         });
         connectPreferenceFlows();
+        // GUI thread on purpose (owner decision 2026-12-04, GUI-thread audit item 3): the options
+        // are read once, before the first frame, so the window opens with its theme, fonts and
+        // layout; from a worker it would open with the defaults and then change.
         preferencesFlow_.applyStoredPreferences(preferences_.loadInitial());
         connectWorkflowRefresh();
     }
@@ -139,6 +167,18 @@ namespace ssa::presentation {
                 browse_.status(), [status = browse_.status()] { status->setError({}); });
     }
 
+    ExportViewModel::ExportSource MainViewModel::exportSource() {
+        // Owner 2026-12-03: the tab in front is exported. A search tab writes its own snapshot,
+        // never the live database (a tab without an export port fails as not implemented), and
+        // reports on its own status.
+        auto* browse = tabs_.activeBrowse();
+        auto snapshotExport = tabs_.frozenActive()
+                                  ? std::make_shared<application::SsaWorkflowService>(
+                                        nullptr, tabs_.activeExportPort())
+                                  : nullptr;
+        return {browse->displayedRequest(), std::move(snapshotExport), browse->status()};
+    }
+
     void MainViewModel::connectWorkflowRefresh() {
         connect(
             actions_.workflows(), &WorkflowCommandViewModel::lastResultChanged, &browse_, [this] {
@@ -151,6 +191,10 @@ namespace ssa::presentation {
                 // Analytics snapshots can change without SSA rows changing.
                 if (analytics_ && (workflows->lastSucceeded() || workflows->lastDataChanged())) {
                     analytics_->invalidateAfterImport();
+                }
+                // The same filters count other rows (and other weekly stocks) after an import.
+                if (workflows->lastSucceeded() || workflows->lastDataChanged()) {
+                    stageIndicators_.refresh();
                 }
                 if (!workflows->lastDataChanged()) {
                     // A newer result owns the status bar now: a reload still running for an
@@ -233,6 +277,10 @@ namespace ssa::presentation {
 
     SsaTimelineViewModel* MainViewModel::timeline() {
         return &timeline_;
+    }
+
+    StageIndicatorsViewModel* MainViewModel::stageIndicators() {
+        return &stageIndicators_;
     }
 
     QObject* MainViewModel::columnFlow() {
@@ -324,6 +372,7 @@ namespace ssa::presentation {
         preferencesFlow_.cancel();
         preferences_.cancel();
         timeline_.cancel();
+        stageIndicators_.cancel();
         if (hadActivity) {
             browse_.status()->setMessage(QStringLiteral("Cancelando..."));
         }
@@ -376,7 +425,8 @@ namespace ssa::presentation {
                actions_.exports()->running() || databaseSwitch_.running() || dataSetup_.running() ||
                actions_.commands()->running() || preferences_.running() ||
                preferencesFlow_.running() || browse_.backgroundWorkRunning() ||
-               timeline_.running() || actions_.samPage()->activeTransfers() > 0 ||
+               timeline_.running() || stageIndicators_.running() ||
+               actions_.samPage()->activeTransfers() > 0 ||
                (analytics_ && analytics_->hasActiveOperations());
     }
 
@@ -393,7 +443,12 @@ namespace ssa::presentation {
     }
 
     void MainViewModel::checkShutdownReady() {
-        if (!shutdownInProgress_ || shutdownReady_ || hasActiveOperations()) {
+        // Owner 2026-12-04 (GUI-thread sweep item 7): writes with nothing to cancel still hold
+        // the exit, so no file is cut (snapshot release, options copy/read, exports). Kept out
+        // of hasActiveOperations, which also settles the "Cancelando..." message.
+        const bool writing =
+            tabs_.releasing() || preferences_.fileTaskRunning() || backgroundTasksRunning() > 0;
+        if (!shutdownInProgress_ || shutdownReady_ || hasActiveOperations() || writing) {
             return;
         }
         shutdownPoll_.stop();

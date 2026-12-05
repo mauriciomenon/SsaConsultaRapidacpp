@@ -70,6 +70,7 @@ namespace ssa::presentation {
         QUrl currentFolder_;
         bool running_ = false;
         bool canceling_ = false;
+        bool launching_ = false;
         bool shuttingDown_ = false;
     };
 
