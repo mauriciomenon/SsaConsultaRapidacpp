@@ -5,6 +5,7 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -92,6 +93,13 @@ namespace {
             lastPath = path;
             launchThread = QThread::currentThread();
             ++calls;
+            entered = true;
+            while (hold.load()) {
+                QThread::msleep(1);
+            }
+            if (throwOnLaunch) {
+                throw std::runtime_error("launcher failed");
+            }
             return result;
         }
 
@@ -103,6 +111,9 @@ namespace {
         std::filesystem::path lastPath;
         QThread* launchThread = nullptr;
         int calls = 0;
+        bool throwOnLaunch = false;
+        std::atomic_bool hold = false;
+        std::atomic_bool entered = false;
         ssa::ports::ApplicationLaunchResult result{true, {}};
     };
 
@@ -144,9 +155,63 @@ namespace {
             QVERIFY(validator->validationThread != QThread::currentThread());
             QCOMPARE(launcher->calls, 1);
             QCOMPARE(launcher->lastPath, path);
-            QCOMPARE(launcher->launchThread, QThread::currentThread());
+            // Owner 2026-12-04 (P148 o7): the new instance starts on a worker too.
+            QVERIFY(launcher->launchThread != QThread::currentThread());
             QVERIFY(!model.running());
             QVERIFY(model.errorMessage().isEmpty());
+        }
+
+        // Owner 2026-12-04: an exception in the worker launch is caught there and answered as
+        // an error message, never rethrown on the GUI thread.
+        void launcherExceptionKeepsCurrentInstanceWithAnError() {
+            const QTemporaryDir temporary;
+            QVERIFY(temporary.isValid());
+            auto launcher = std::make_shared<FakeLauncher>();
+            launcher->throwOnLaunch = true;
+            ssa::presentation::DatabaseSwitchViewModel model(std::make_shared<FakeValidator>(),
+                                                             launcher);
+            QSignalSpy started(&model,
+                               &ssa::presentation::DatabaseSwitchViewModel::replacementStarted);
+
+            model.openDatabase(QUrl::fromLocalFile(temporary.filePath("valid.db")));
+
+            QTRY_COMPARE_WITH_TIMEOUT(model.errorMessage(),
+                                      QStringLiteral("Falha ao abrir a nova instancia"), 3000);
+            QVERIFY(!model.running());
+            QCOMPARE(launcher->calls, 1);
+            QCOMPARE(started.count(), 0);
+        }
+
+        // Review of lot 3 (2026-12-04): a started process cannot be called back, so no cancel is
+        // offered while the new instance starts; an exception there is logged on the worker.
+        void launchOffersNoCancelAndLogsItsExceptionOnTheWorker() {
+            const QTemporaryDir temporary;
+            QVERIFY(temporary.isValid());
+            auto launcher = std::make_shared<FakeLauncher>();
+            launcher->hold = true;
+            launcher->throwOnLaunch = true;
+            const auto releaseLaunch = qScopeGuard([launcher] { launcher->hold = false; });
+            ssa::presentation::DatabaseSwitchViewModel model(std::make_shared<FakeValidator>(),
+                                                             launcher);
+            QSignalSpy started(&model,
+                               &ssa::presentation::DatabaseSwitchViewModel::replacementStarted);
+
+            model.openDatabase(QUrl::fromLocalFile(temporary.filePath("valid.db")));
+            QTRY_VERIFY_WITH_TIMEOUT(launcher->entered.load(), 3000);
+            QVERIFY(model.running());
+            QVERIFY(!model.canCancel());
+            model.cancel();
+            QVERIFY(!model.canceling());
+
+            QTest::ignoreMessage(QtWarningMsg,
+                                 QRegularExpression(QStringLiteral(
+                                     "Database switch launch failed:.*launcher failed")));
+            launcher->hold = false;
+            QTRY_COMPARE_WITH_TIMEOUT(model.errorMessage(),
+                                      QStringLiteral("Falha ao abrir a nova instancia"), 3000);
+            QVERIFY(launcher->launchThread != QThread::currentThread());
+            QVERIFY(!model.running());
+            QCOMPARE(started.count(), 0);
         }
 
         void keepsCurrentInstanceWhenValidationFails() {

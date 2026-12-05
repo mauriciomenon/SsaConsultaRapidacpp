@@ -25,6 +25,8 @@ Item {
     property real zoomFactor: 1.0
     // How many files the SAM area lists in its downloads popup.
     property int downloadCount: 0
+    // The SAM area has the SAM reports list (activity B): the bar shows its button.
+    property bool reportsEnabled: false
     property url requestedUrl
     property url lastSamUrl
     property url printedUrl
@@ -46,6 +48,7 @@ Item {
     signal navigationStarted
     signal zoomRequested(real factor)
     signal downloadsRequested(Item trigger)
+    signal reportsRequested(Item trigger)
     signal pdfSaved(string filePath)
 
     function load(url) {
@@ -82,6 +85,16 @@ Item {
             root.viewModel.transferFinished();
     }
 
+    // The PDF is on disk even when its line in the saved files list is not: the failure joins
+    // the notice while it still shows that file.
+    Connections {
+        target: root.viewModel
+        function onSavedFileRecorded(filePath, error) {
+            if (error.length > 0 && root.pageNotice === "PDF salvo em " + filePath)
+                root.pageNotice += "; " + error;
+        }
+    }
+
     // The browser hand-off runs through the command view model; its refusal shows on this bar.
     Connections {
         target: root.commands
@@ -102,36 +115,30 @@ Item {
             Layout.fillWidth: true
             Layout.leftMargin: Theme.spacingSm
             Layout.rightMargin: Theme.spacingSm
+            // The button boxes keep off the tab above and the line below.
+            Layout.topMargin: Theme.spacingSm
+            Layout.bottomMargin: Theme.spacingSm
             spacing: 2
 
-            ToolButton {
+            IconButton {
                 objectName: "samPageBackButton"
-                text: String.fromCharCode(0x2190)
-                flat: true
+                symbol: "arrow-left"
+                hint: "Voltar"
                 enabled: root.view !== null && root.view.canGoBack
-                Accessible.name: "Voltar"
-                ToolTip.visible: hovered
-                ToolTip.text: "Voltar"
                 onClicked: root.view.goBack()
             }
-            ToolButton {
+            IconButton {
                 objectName: "samPageForwardButton"
-                text: String.fromCharCode(0x2192)
-                flat: true
+                symbol: "arrow-right"
+                hint: "Avancar"
                 enabled: root.view !== null && root.view.canGoForward
-                Accessible.name: "Avancar"
-                ToolTip.visible: hovered
-                ToolTip.text: "Avancar"
                 onClicked: root.view.goForward()
             }
-            ToolButton {
+            IconButton {
                 objectName: "samPageReloadButton"
-                text: String.fromCharCode(0x21bb)
-                flat: true
+                symbol: "reload"
+                hint: "Recarregar"
                 enabled: root.view !== null
-                Accessible.name: "Recarregar"
-                ToolTip.visible: hovered
-                ToolTip.text: "Recarregar"
                 onClicked: root.reload()
             }
             Label {
@@ -145,44 +152,67 @@ Item {
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontSizeBody
             }
-            ToolButton {
+            IconButton {
                 objectName: "samPageZoomOutButton"
-                text: "-"
-                flat: true
-                Accessible.name: "Diminuir zoom"
-                ToolTip.visible: hovered
-                ToolTip.text: "Diminuir zoom (Ctrl+-)"
+                symbol: "minus"
+                hint: "Diminuir zoom"
                 onClicked: root.zoomRequested(root.zoomFactor - 0.1)
             }
-            ToolButton {
+            // The percent is a label; a click on it still puts the zoom back to 100%.
+            Label {
                 objectName: "samPageZoomResetButton"
+                leftPadding: Theme.spacingSm
+                rightPadding: Theme.spacingSm
                 text: Math.round(root.zoomFactor * 100) + "%"
-                flat: true
-                Accessible.name: "Voltar o zoom a 100%"
-                ToolTip.visible: hovered
+                color: Theme.text
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSizeBody
+                ToolTip.visible: zoomHover.hovered
                 ToolTip.text: "Voltar a 100% (Ctrl+0)"
-                onClicked: root.zoomRequested(1.0)
+
+                HoverHandler {
+                    id: zoomHover
+                }
+                TapHandler {
+                    onTapped: root.zoomRequested(1.0)
+                }
             }
-            ToolButton {
+            IconButton {
                 objectName: "samPageZoomInButton"
-                text: "+"
-                flat: true
-                Accessible.name: "Aumentar zoom"
-                ToolTip.visible: hovered
-                ToolTip.text: "Aumentar zoom (Ctrl++)"
+                symbol: "plus"
+                hint: "Aumentar zoom"
                 onClicked: root.zoomRequested(root.zoomFactor + 0.1)
             }
-            ToolButton {
+            IconButton {
+                id: reportsButton
+                objectName: "samReportsButton"
+                Layout.leftMargin: Theme.gap
+                visible: root.reportsEnabled
+                symbol: "list"
+                hint: "Relatorios do SAM"
+                onClicked: root.reportsRequested(reportsButton)
+            }
+            IconButton {
                 id: downloadsButton
                 objectName: "samDownloadsButton"
-                text: "Downloads (" + root.downloadCount + ")"
-                flat: true
+                Layout.leftMargin: root.reportsEnabled ? 0 : Theme.gap
+                symbol: "download"
+                hint: "Downloads"
                 onClicked: root.downloadsRequested(downloadsButton)
             }
-            ToolButton {
+            Label {
+                objectName: "samDownloadsCount"
+                visible: root.downloadCount > 0
+                text: String(root.downloadCount)
+                color: Theme.mutedText
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSizeMicro
+            }
+            IconButton {
                 objectName: "samPageBrowserButton"
-                text: "Abrir no navegador"
-                flat: true
+                Layout.leftMargin: Theme.gap
+                symbol: "external"
+                hint: "Abrir no navegador"
                 enabled: root.view !== null && !root.commands.running
                 onClicked: root.openInBrowser()
             }
@@ -277,8 +307,9 @@ Item {
                         return;
                     }
                     root.viewModel.recordSavedFile("pdf", root.printedUrl, filePath);
-                    // The PDF is on disk even when its line in the saved files list is not.
-                    root.pageNotice = "PDF salvo em " + filePath + (root.viewModel.lastError.length > 0 ? "; " + root.viewModel.lastError : "");
+                    // The line is written on a worker: a failure joins this notice when it
+                    // arrives (onSavedFileRecorded).
+                    root.pageNotice = "PDF salvo em " + filePath;
                     root.pdfSaved(filePath);
                 }
             }

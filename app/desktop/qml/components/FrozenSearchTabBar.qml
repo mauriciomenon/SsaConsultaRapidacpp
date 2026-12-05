@@ -1,5 +1,5 @@
-// Tab bar of the searches: the current search and the frozen ones, which the user selects and
-// closes. Contract: docs/contracts/frozen-search.md.
+// Browser-style tabs of the searches: the current search, which never closes, and the frozen
+// ones, each with its close mark inside. Contract: docs/contracts/frozen-search.md.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -7,65 +7,78 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import SsaConsultaRapida
 
-RowLayout {
+TabBar {
     id: root
     objectName: "frozenSearchTabBar"
     required property var tabs
     signal switching
-    spacing: Theme.gap
+    spacing: Theme.tabSpacing
+    implicitHeight: Theme.tabHeight
+    // The view model owns the choice: a click asks it through select().
+    currentIndex: root.tabs.activeIndex
 
-    ScrollView {
-        Layout.fillWidth: true
-        Layout.preferredHeight: Theme.controlHeight
-        contentHeight: availableHeight
-        clip: true
-        ScrollBar.vertical.policy: ScrollBar.AlwaysOff
-        Row {
-            spacing: Theme.gap
-            Repeater {
-                model: root.tabs.entries
-                Row {
-                    id: tabEntry
-                    required property int index
-                    required property var modelData
-                    FilterTabButton {
-                        objectName: "frozenTabButton_" + tabEntry.index
-                        text: tabEntry.modelData.title
-                        // Selection follows the view model; a click must not toggle it locally.
-                        checkable: false
-                        checked: root.tabs.activeIndex === tabEntry.index
-                        implicitHeight: Theme.controlHeight
-                        leftPadding: 12
-                        rightPadding: 12
-                        ToolTip.visible: hovered
-                        ToolTip.text: tabEntry.modelData.tooltip
-                        onClicked: {
-                            root.switching();
-                            root.tabs.select(tabEntry.index);
-                        }
-                    }
-                    ActionButton {
-                        objectName: "closeFrozenTabButton_" + tabEntry.index
-                        visible: tabEntry.index > 0
-                        text: "X"
-                        implicitWidth: Theme.controlHeight
-                        Accessible.name: "Fechar " + tabEntry.modelData.title
-                        onClicked: {
-                            root.switching();
-                            root.tabs.close(tabEntry.index);
-                        }
+    // The line under the tabs, as in SamTabBar.
+    background: Item {
+        Rectangle {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: 1
+            color: Theme.border
+        }
+    }
+
+    Repeater {
+        model: root.tabs.entries
+
+        TabButton {
+            id: searchTab
+            required property int index
+            required property var modelData
+            objectName: "frozenTabButton_" + searchTab.index
+            text: searchTab.modelData.title
+            width: implicitWidth
+            implicitHeight: Theme.tabHeight
+            focusPolicy: Qt.NoFocus
+            leftPadding: Theme.cardPadding
+            rightPadding: searchTab.index > 0 ? Theme.spacingSm : Theme.cardPadding
+            ToolTip.visible: searchTab.hovered && !closeButton.hovered
+            ToolTip.text: searchTab.modelData.tooltip
+            onClicked: {
+                root.switching();
+                root.tabs.select(searchTab.index);
+            }
+
+            contentItem: RowLayout {
+                spacing: Theme.spacingSm
+
+                Label {
+                    text: searchTab.text
+                    textFormat: Text.PlainText
+                    color: Theme.text
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontSizeBody
+                }
+                IconButton {
+                    id: closeButton
+                    objectName: "closeFrozenTabButton_" + searchTab.index
+                    visible: searchTab.index > 0
+                    symbol: "close"
+                    hint: "Fechar aba" // as on the SAM tabs
+                    small: true
+                    danger: true
+                    focusPolicy: Qt.NoFocus
+                    Accessible.name: "Fechar " + searchTab.text
+                    onClicked: {
+                        root.switching();
+                        root.tabs.close(searchTab.index);
                     }
                 }
             }
-        }
-    }
-    ActionButton {
-        objectName: "unfreezeSearchButton"
-        visible: root.tabs.frozenActive
-        text: "Fechar aba (voltar a pesquisa atual)"
-        onClicked: {
-            root.switching();
-            root.tabs.close(root.tabs.activeIndex);
+            background: TabFace {
+                active: searchTab.checked
+                hot: searchTab.hovered
+            }
         }
     }
 }

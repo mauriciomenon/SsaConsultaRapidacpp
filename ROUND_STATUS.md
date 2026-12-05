@@ -1,5 +1,558 @@
 # Status Da Rodada
 
+## PR 15: revisao final, varredura das listas antigas e merge - 2026-12-04 23h55
+
+- Revisao final do PR inteiro (Fable, so leitura, 22h22-22h35, HEAD `e4309b5e`, 26 commits, foco
+  nos commits com menos revisao): veredito "pode mesclar", 0 alta e 0 media confirmadas. Registrado
+  em `RECOVERY_BACKLOG.md` P150: (m) macOS nao confirmado, o pacote pode sair sem o plugin de SVG
+  (o app nao liga `Qt6::Svg`) e os icones ficariam vazios no .app; (n) fechar Preferencias descarta o
+  rascunho de colunas da pesquisa ao vivo e nao o da aba da frente (`PreferencesDialog.qml:61`
+  contra `:145`); (o) quatro baixos. Conferi (m) e (n) no codigo.
+- Varredura das listas antigas (Fable, so leitura, 22h31-22h45: lista de controle de 11-04, plano
+  do PR 10, alinhamento SAM, handoffs antigos, repo Python, clone antigo): 159 itens abertos, 91 ja
+  registrados, 9 feitos sem registro, 59 abertos sem registro, agora no P151 (44 linhas, fonte e
+  quem decide). Conferi cinco no codigo: (2), (9), (10), (14) e (21).
+- Dono, antes das 23h52: "anota isso nos docs agora em tudo deixa tudo ok faz merge e prepara para fechar".
+  Merge `interface-relatorios` -> `master` sem squash, autor e committer humanos, como o do PR 13.
+  Antes do merge: CI do ultimo commit de codigo (`0ef9a9ec`) 8 de 8 verde; depois dele so commits
+  de documentos; suite completa 550 de 550 no `0ef9a9ec`; pacote portatil aberto num banco real.
+- Depois do merge, na ordem: P147 (a), P150 (n) (uma linha mais um teste), o resto do P150, a
+  triagem do P151 com o dono. P149 fica para um release futuro.
+
+## PR 15: inventario do pedido e o que fica para depois - 2026-12-04 22h15
+
+- Inventario so leitura (subagente Opus) de A01-A35, B01-B08 e dos 25 pontos do dono, com cinco
+  afirmacoes conferidas por mim no codigo. Atividade A: 31 feitos, 3 feitos com ressalva (A01 e A25
+  sem os mockups 2 e 3; A31 sem a medicao da dica), 1 parcial (A17), A35 intocado. Atividade B: so a
+  parte semi-automatica (catalogo, botao "Relatorios do SAM", os 5 principais em negrito).
+- Dono 2026-12-04 22h: P149 sai para um release futuro; P147 (a), a atividade B e as cinco lacunas
+  do inventario ficam para depois do PR 15 (`RECOVERY_BACKLOG.md` P150, que tambem corrige por
+  acrescimo a linha P141 do ponto 14). Nada de codigo nesta entrada.
+
+## Onda 3, lote 3: entrega - 2026-12-04 20h30 (branch `interface-relatorios`)
+
+- Publicado nos dois remotes: `dfe3e15` (lote 3) e `0ef9a9ec` (correcoes da revisao, abaixo). PR 15
+  com o texto atualizado.
+- Suite completa do `0ef9a9ec`: 550 de 550 (20:07-20:15, Debug, Windows 11, Qt 6.12.1 MSVC).
+- Pacote portatil Release do `0ef9a9ec` (`package-windows.ps1 -SkipTests`; a suite Debug acima
+  testa o mesmo codigo): exit 0 (20:15-20:26). Aberto com janela numa copia `.backup` do banco real
+  (quick_check ok, 104411 linhas), perfil limpo (`--project-root`, `--db`, `--config-dir` em pasta
+  temporaria): exit 0 em 31 s, tabela carregada (1283/104411 SSAs no filtro salvo, pagina 1 de 26),
+  indicadores de etapa na tela; o log so tem o aviso conhecido do MenuBar (P148 i). Exe copiado
+  para `Downloads\Temp\binarios_recentes` (SHA-256 `F60538E235CA...`, 122218420 bytes); copia do
+  banco e perfil apagados, manifesto em `Downloads\Temp\interface_relatorios_2026-12-03\pacote_0ef9a9ec`.
+- Falta: decisao do dono (sim/nao) para fechar e mesclar o PR 15. Depois do PR: P147 (a) e (e).
+
+## Onda 3, lote 3: correcoes da revisao do Fable - 2026-12-04 20h05 (branch `interface-relatorios`)
+
+- Lote 3 commitado e publicado em `dfe3e15` (GitHub e GitLab iguais, PR 15 atualizado). Revisao so
+  leitura do lote por subagente Fable (relatorio em
+  `Downloads\Temp\interface_relatorios_2026-12-03\onda3\revisao\saida-fable-lote3.md`): 0 alto,
+  1 medio, 6 baixos; cada um conferido no codigo antes de mexer.
+- Corrigido no working tree:
+  1. (medio) Pasta das abas que nao pode ser feita: `workFolder` passa o erro do
+     `create_directories` para `OperationError("Falha ao preparar pesquisa em aba")` e
+     `finishCapture` mostra o texto de um `OperationError` (`publicErrorMessage`, agora em
+     `AsyncOperationErrorLog.h`, que tambem serve o `FilterPanelDistinctValueFetcher`, sem a copia
+     local). Antes a tela dizia "Falha ao copiar pesquisa para nova aba".
+  2. Preparo das analises: `SqliteActivityAnalyticsInitializer::prepare` (so no worker) espera ate
+     5 s a trava de escrita presa por outro trabalho do proprio programa (resumo de derivadas da
+     primeira pagina), como esse resumo ja faz com 1 s; erro de permissao falha na hora.
+     `initialize` nao mudou (o teste "requires the database write lock" segue igual).
+  3. O preparo saiu de `ActivityAnalyticsViewModel::hasActiveOperations` (volta ao texto de antes
+     do lote): nao prende mais o "Cancelando..."; a saida espera por ele pelo
+     `backgroundTasksRunning()`. Membro `preparing_` removido.
+  4. `runInBackground`: o contador desce num `qScopeGuard`, em toda saida do worker.
+  5. Troca de banco e configuracao de dados: `launching_` desliga o Cancelar enquanto a nova
+     instancia abre (processo iniciado nao volta atras).
+  6. Aba que falha ao montar: a copia local do `files` faz o arquivo ser apagado no worker tambem
+     nesse caminho de erro.
+- Testes novos: `SqliteFrozenSearchTests` "work root that cannot be made fails the capture and the
+  next one retries"; `SearchTabsViewModelTests::a_failed_capture_shows_the_port_text`;
+  `ActivityAnalyticsInitializerTests` "preparation waits for a write lock held for a moment";
+  `DatabaseSwitchViewModelTest::launchOffersNoCancelAndLogsItsExceptionOnTheWorker`;
+  `DataSetupViewModelTest::launchOffersNoCancelAndAnExceptionKeepsTheCurrentInstance` (este cobre
+  tambem o lancador que lanca excecao, que faltava).
+- Teste alterado (do proprio lote 3, contrato invertido pelo item 3):
+  `ActivityAnalyticsViewModelTest::preparationRunsOffTheGuiThreadAndGatesReady` linha "durante o
+  preparo" passou de `hasActiveOperations()` verdadeiro para falso, e ganhou
+  `backgroundTasksRunning() > 0`. Dubles: `CapturingSnapshot.folderFails`; `FakeLauncher.hold`,
+  `entered` (e `throwOnLaunch` no da configuracao de dados).
+- Validacao (Windows 11, Qt 6.12.1 MSVC, Debug): build exit 0 (20:04-20:05, o primeiro build
+  falhou so no teste novo por `REQUIRE_THROWS_WITH`, que este Catch2 nao traz sem os matchers;
+  trocado por checagem do texto); testes da area (abas congeladas, analises, troca de banco,
+  configuracao de dados, filtros, presentation) 82 de 82 (20:05-20:07); clang-format, semgrep
+  (0), detect-secrets, gitleaks e cppcheck limpos nos 21 arquivos. Suite completa rodando no
+  commit; resultado no proximo registro. P147 (d) marcado FECHADO (ja conferido, nada a corrigir).
+- Fica para depois (RECOVERY_BACKLOG P148): reforco do teste da ordem da lista do SAM (duble com
+  thread e atraso), checagem de thread no `closeAll`, teste do menu das analises e da recontagem
+  dos indicadores no `readyChanged`, teste do `fileTaskRunning` segurando a saida; parar o preparo
+  na saida (stop token) se o preparo real for longo; import iniciado durante o preparo ainda pode
+  receber "banco em uso" (risco ja anotado).
+
+## Onda 3, lote 3 (thread da tela e excecoes) - 2026-12-04 18h53 (branch `interface-relatorios`)
+
+- Pedido do dono (P148 o7, 2026-12-04: nada de arquivo, banco ou processo na thread da tela; e
+  "isso e importante, verificar e pegar": excecao de worker nunca volta para a thread da tela).
+- Feito no working tree:
+  - Helper unico `runInBackground` (`src/presentation/BackgroundTask.h`): trabalho no worker, so
+    copias; excecao de qualquer tipo pega e registrada no worker; resposta na thread do dono, nunca
+    depois de ele morrer; watcher void e resultado com mutex; pool opcional (um thread = ordem).
+  - Exportacoes: PNG/SVG dos graficos de analise, PNG do grafo de derivadas e do diagrama de
+    transicoes, CSV do grafico e relatorio da importacao gravados no worker (resposta por sinal ou
+    callback). Erro de script devolvido pelo `QJSValue::call` vai para o log (F4).
+  - Item 4: procura do LibreOffice no worker (`checkLegacyDerivadasConverter` +
+    `legacyDerivadasConverterChecked`); o dialogo abre na resposta.
+  - Item 5: nova instancia (troca de banco e configuracao de dados) aberta no worker; `running`
+    fica ligado ate a resposta, entao o fechamento espera. QProcess e reentrante (doc Qt 6.11);
+    `applicationFilePath` ja fica em cache na partida (`StartupOptions.cpp:57`).
+  - Item 3: linha da lista de arquivos salvos do SAM gravada num pool de um thread (ordem dos
+    salvamentos), contada em `activeTransfers` ate gravar; a falha chega por `savedFileRecorded` e
+    entra no aviso da barra se ele ainda mostra aquele arquivo.
+  - Item 6.1: a troca de banco chama `closeAll` (sem espera); o dreno do fechamento ja espera a
+    captura. Item 6.3: fechar a janela de detalhes nao espera a linha do tempo.
+  - Varredura de excecoes (subagente Fable, `Downloads\Temp\interface_relatorios_2026-12-03\onda3\
+    varredura\saida-excecoes-fable.md`): nenhum caso alcancavel hoje (todo throw do src deriva de
+    std::exception). Corrigidos os latentes: F1 linha do tempo e F2 indicadores (`catch (...)`; o
+    resultado nao relanca na thread da tela), F3 texto vazio de excecao nunca vira sucesso nas
+    preferencias (`failureText`), F5 carga cancelada da linha do tempo sem aviso no log, F6 junto
+    do item 3, `main.cpp` construcao do runtime com `catch (...)` como o bloco seguinte.
+  - DerivadasGraph: uma captura por exportacao (um redimensionamento durante a gravacao pintava de
+    novo e gravava duas vezes).
+- Mensagens e logs mudados (nenhum teste fixava): "Falha interna ao abrir a nova instancia" e
+  "Falha interna ao abrir os dados configurados" sairam (qualquer excecao mostra o texto sem
+  "interna"); o log do lancamento perdeu o caminho do banco; a falha do conversor XLS mostra
+  "Falha ao verificar conversor XLS: detalhe no log" (o texto da excecao fica no log).
+- Testes existentes alterados (so a chamada ou o duble; as conferencias continuam):
+  - `ActivityAnalyticsViewModelTest::writeExportFilePersistsContent`: espera `exportFileWritten`.
+  - `WorkflowProgressDialogQmlTest`: duble `saveReport` void que emite `reportSaved`; o teste
+    espera o sinal.
+  - `ActivityAnalyticsWindowQmlTest`: duble `writeExportFile` void que emite `exportFileWritten`.
+  - `tst_AnalyticsCharts.qml`: `fileWriter` recebe `done`; `itemGrabber` virou `imageWriter`.
+  - `AdvancedPopupQmlTest` (5 testes de grafico): `itemGrabber`/`svgGrabber` viraram
+    `imageWriter`/`svgWriter` chamando `ChartImageExport.writePng/writeSvg`.
+  - `PresentationSmokeTest::derivadas_import_dispatches_local_files_and_updates_status`: a
+    checagem do LibreOffice espera o sinal.
+  - `DatabaseSwitchViewModelTest::validatesOffThreadAndSignalsOnlyAfterLaunchStarts` e
+    `DataSetupViewModelTest::defaultDestinationRunsOffThreadAndLaunchesConfiguredTargets`: a thread
+    do lancamento agora e um worker (antes conferia a thread da tela; contrato mudado pelo o7).
+  - `DataSetupViewModelTest::setupWithWarningsOpensTheAppOnlyAfterTheUserReadsThem`: espera o
+    lancamento com QTRY.
+  - `SamPageViewModelTest::saved_file_goes_to_the_history_and_a_failure_shows`: espera
+    `savedFileRecorded` antes de cada conferencia.
+  - `tst_SamArea.qml`: o duble responde por `Qt.callLater` e emite `savedFileRecorded`.
+- Testes novos: exportador responde depois, falha de gravacao responde false e contexto destruido
+  nao recebe resposta (arquivo gravado); grafo e diagrama gravados pelo escritor C++; lancador que
+  lanca excecao mantem a instancia com mensagem; linhas do SAM na ordem e contadas ate gravar.
+- Local (Windows, Debug): build 18:32-18:35 + 5 suites das exportacoes 5/5; build 18:43 + 11
+  suites (exportacoes, LibreOffice, nova instancia, abas congeladas, help/about) 11/11; build
+  18:52 + suite completa em andamento.
+- Ainda abertos do lote 3: item 1 (analises preparadas na partida), item 2 (abas congeladas:
+  limpeza na partida e liberacao no fechamento de aba), item 7 (dreno: copia/leitura de opcoes,
+  janelas de detalhe), lista de downloads do SAM (`canOpenFile` por linha na thread da tela).
+  `runInBackground` usa o pool global: uma gravacao pode esperar atras de uma importacao longa
+  (anotado; nao medido).
+- 19h10, itens que estavam abertos (working tree):
+  - Item 1: o preparo das analises (trava de escrita + captura da semana) saiu da fabrica, antes
+    da janela, e roda no worker pelo `ActivityAnalyticsViewModel` (porta nova
+    `IActivityAnalyticsPreparationPort`, adaptador `SqliteActivityAnalyticsInitializer`). O menu
+    "Analises de SSA" liga quando `ready`; falha = analises fechadas na sessao, como antes, com
+    "Activity analytics unavailable:" no log. Sem banco nao ha servico de analises (como os
+    indicadores). Os indicadores de etapa recontam quando o preparo termina. O fechamento espera
+    o preparo. Risco: uma importacao iniciada nos primeiros segundos, durante o preparo, falha
+    com a mensagem da trava de escrita (antes era impossivel: o preparo rodava antes da janela).
+  - Item 2: a pasta das abas congeladas e a limpeza das pastas velhas passaram para a primeira
+    captura (worker). Um `--project-root` sem escrita agora falha a captura com "Falha ao preparar
+    pesquisa em aba", em vez de esconder o congelamento na partida. O arquivo de uma aba fechada
+    e apagado num worker (`FrozenSearchSnapshot::files`, `SearchTabsViewModel::releasing`).
+  - Item 7: a saida espera, alem do dreno de antes, a liberacao das abas, a copia/leitura do
+    arquivo de opcoes e toda gravacao de `runInBackground` (contador `backgroundTasksRunning`).
+    Fica fora de `hasActiveOperations` para nao prender a mensagem "Cancelando...".
+  - Lista de downloads do SAM (`canOpenFile`): MANTER, dentro da decisao do dono de manter as
+    checagens de abrir arquivo (so o nome no Windows; um status no Linux/macOS por arquivo).
+  - Linhas do tempo de janelas de detalhes: so leitura, nao entram no dreno (anotado).
+- Testes existentes alterados nestes itens: `SqliteFrozenSearchTests` "drops folders of crashed
+  instances" e "never follows a directory link": a limpeza agora acontece na primeira captura,
+  entao o teste chama `capture` antes de conferir (as conferencias ficaram iguais; o primeiro
+  ganhou a conferencia de que a pasta velha ainda existe antes da captura). Duble
+  `CapturingSnapshot` ganhou `files`. `SqliteFrozenSearchTests` "preserves all pages columns
+  types and NULL": o handle novo `files` tambem segura o arquivo, entao o teste solta `files`
+  depois das duas portas (confere que o arquivo ainda existe antes e sumiu depois). Pego pela
+  suite completa das 19:22 (547 de 548).
+- Testes novos: preparo das analises fora da thread da tela e `ready` (sucesso e falha); aba
+  fechada solta o arquivo num worker; saida espera uma gravacao em segundo plano.
+
+## Onda 3, lote 2 da interface - 2026-12-04 16h46 (branch `interface-relatorios`)
+
+- Pedido do dono (P148 o1, o2, o5, o7, o8, o9, o10 e limiares, 2026-12-04): copia e leitura do
+  arquivo de opcoes num worker, copia depois da gravacao pendente, "Restaurar tudo" sem arquivo
+  aplica o padrao do programa; textos "Salvar como padrao do usuario", "Aplicar padrao do usuario",
+  "Aplicar padrao do programa", agindo so na aba da tela (Tabela salva o rascunho da lista);
+  titulo do grafico customizado centralizado sobre os dados; tendencia so com a semana mais nova
+  atual ou anterior; faixa dos indicadores verde/amarela (ate 5%)/laranja (ate 15%)/vermelha.
+  Data de cadastro do SAM gravada sem conversao para UTC. Motivo de manter na thread da tela
+  anotado no codigo (opcoes na partida, checagem do banco, abrir arquivo, log). Documento novo
+  `docs/architecture/program-structure.md` + `.drawio` (camadas, threads, os 22 trabalhos em
+  segundo plano, metodo da varredura).
+- Local (Windows, Debug): build 16:28-16:32 sem erro; suite completa 547 de 548 (646 s). A falha
+  era o teste novo `table_section_defaults_act_on_the_search_tab_on_screen`: o padrao da Tabela
+  saia na ordem da lista de colunas, perdendo a ordem arrastada na tabela (regressao do proprio
+  lote, pega pelo teste). Corrigido em `MainPreferenceFlowCoordinator::shownValues` (colunas
+  marcadas na ordem da tabela, as novas no fim); build 16:44 e `ctest -R
+  "ssa_qml_frozen_search_tests|ssa_presentation_smoke|preferences"` 33 de 33. Suite completa nao
+  reexecutada depois da correcao; `all_qmllint` e capturas nao rodados.
+- Testes existentes alterados (contrato mudado pelo pedido do dono):
+  - `JsonPreferencesStoreTests` A33: sem arquivo a copia devolve vazio (antes lancava excecao);
+    titulo "...and gives nothing without one".
+  - `PresentationSmokeTest`: mensagens novas ("Padrao do usuario salvo/aplicado", "Nenhum padrao
+    do usuario salvo nesta secao"); a copia agora espera com QTRY (worker); `savesAtBackup()==0`
+    virou "a copia tem o valor da mudanca pendente" e `saveCount()==0` virou "o tema salvo nao
+    mudou"; o fake de `backup()` devolve `optional`.
+  - `tst_StageIndicatorStrip.qml`: os dados ganharam o campo `state`.
+  - `FrozenSearchQmlTest`: o harness guarda o `FakePreferences` num membro (antes temporario).
+- Testes novos: restaurar sem arquivo, copia com mudanca pendente, secao Tabela na aba da tela,
+  titulo centralizado, tendencia com semana velha, limiares do dominio e do view model, data do SAM
+  em tres formatos.
+- Achados ainda abertos (proximo lote, lista em `docs/architecture/program-structure.md`): os 8
+  pontos da varredura de 13 mais 2 exportacoes PNG gravadas pelo QML (grafo de derivadas e
+  diagrama de transicoes); o fechamento nao espera a copia/leitura de opcoes (job 15) nem os
+  trabalhos das abas congeladas. Varredura refeita por dois metodos em andamento (subagentes);
+  Codex sem cota ate 20:01, OpenCode erro 500, agy sem cota (dependencias externas).
+
+## Onda 3, lote 1 da interface - 2026-12-04 16h10 (branch `interface-relatorios`)
+
+- Pedido do dono (2026-12-04): barra do topo (alturas iguais, campo editavel x so exibicao, icones
+  SVG com dica, Preferencias e Importar em icone, desfazer e "x" do mesmo tamanho, semana na
+  fonte da contagem, espacos do tema), etiquetas dos filtros aplicados de volta na largura do
+  texto (regressao do `b70aa89`), divisores mais escuros com brilho, borda da tabela junto aos
+  detalhes, faixa de filtros com uma linha da tabela a mais, "Campos..." do tamanho dos botoes de
+  estado, nome do campo dentro da caixa nos filtros avancados (formas curtas e dica), faixa dos
+  indicadores pela cor do dado (verde sem atraso, vermelho com atraso, azul sem numero), caixa
+  "Excluir SCA/SES/STE" retirada do painel. Contratos em `docs/contracts/gui-behavior.md`.
+- Local (Windows, Debug): build 15:53-15:56 sem erro; suite completa 543 de 545 (550 s). As 2
+  falhas eram testes desta rodada: `AdvancedPopupQmlTest` `summary_tags_keep_...` lia as
+  posicoes antes do polish (as etiquetas novas nascem em x 0) e `HelpAboutQmlTest`
+  `main_split_b_...` esperava a linha da tabela de 30 px, mas a densidade padrao e a compacta
+  (25 px); `main_split_b2_hides_...` comparava antes do polish. Corrigidas nos testes (espera com
+  QTRY e 188 + 25); a rodada seguinte reexecuta. Capturas offscreen de "a", "b" e "b2" com
+  detalhes em `Downloads\Temp\interface_relatorios_2026-12-03\capturas` (16:07).
+- Testes existentes alterados (contrato mudado pelo pedido do dono):
+  - `tst_SearchBar.qml`: Preferencias e Importar sao icones com dica (antes `secondary`, botao de
+    texto); altura da barra 132/148/164 (antes 126/142/158) e grupo da busca 30/34/38.
+  - `tst_StageIndicatorStrip.qml`: a faixa diz o estado do dado
+    (`test_the_stripe_tells_the_state_and_the_trend_is_not_one` no lugar de
+    `test_each_stage_has_a_stripe_of_its_own_color_and_none_is_red`); a linha de atraso sem numero
+    fica apagada.
+  - `tst_AdvancedFilterLines.qml`: sem coluna de rotulo; o nome do campo fica na caixa
+    ("Situacao" em vez de "Valor"/"=APV", dica "Situacao\n=APV").
+  - `AdvancedPopupQmlTest` `macro_combo_shows_...`: o texto da caixa e "Macro" e o valor aplicado
+    vai em `appliedText` ("Baixar").
+  - `HelpAboutQmlTest`: seletor de cartoes com 24 px centralizado; `iconOnly` falso em 1180x760;
+    faixa da divisao "b" 188 + 25.
+- Testes novos: `summary_tags_keep_the_width_of_their_text_in_a_wide_bar`,
+  `main_split_b2_hides_its_side_filters_and_a_click_saves_no_width`,
+  `display_rows_give_the_late_number_only_where_the_late_line_has_one` e cinco em
+  `tst_AdvancedFilterLines.qml`.
+
+## Divisoes "b" e "b2" + causa do CI do Linux - 2026-12-04 14h10 (branch `interface-relatorios`)
+
+- Pedido do dono (2026-12-04): indicadores sob os detalhes na divisao "b" (grade de ate 3 por
+  linha) e divisao nova "b2" (filtros sob os detalhes, indicadores sozinhos sob a tabela); codigo
+  flexivel para outras divisoes (`splitPlaces` no Main.qml); cartoes com faixa de cor por etapa e
+  afastados da barra divisoria. Contrato em `docs/contracts/gui-behavior.md`.
+- CI do `df9a158`: macOS verde, Linux ainda vermelho na area "Grafico"; causa real achada e
+  corrigida (P148 (r) no `RECOVERY_BACKLOG.md`).
+- Local (Windows, Debug): build 13:46 + suite completa 545 de 545 (575 s, sem a correcao da area
+  "Grafico", editada depois); build incremental com ela + `ctest -R "analytics|activity"` 52 de
+  52; teste novo visto falhando sem a correcao; runner QML dos indicadores 11 de 11;
+  `all_qmllint` 0; capturas offscreen de "a", "b" e "b2" em
+  `Downloads\Temp\interface_relatorios_2026-12-03\capturas`.
+- Testes existentes alterados (contrato mudado pelo pedido do dono): `HelpAboutQmlTest`
+  `main_split_b_...` (a coluna da direita, nao mais os detalhes, ocupa a altura toda; os
+  indicadores ficam sob os detalhes) e `view_menu_split_entries_...` (4 entradas em vez de 3);
+  `ActivityAnalyticsWindowQmlTest` `chart_area_...` (a espera nao derruba o teste; as checagens
+  sao as mesmas).
+
+## Onda 2 da interface - resultado 2026-12-04 11h00 (commit `915292c`, publicado)
+
+- Commit `915292c` (onda 2 + correcoes da revisao so leitura) publicado no GitLab e no GitHub,
+  conferido com `git ls-remote` nos dois; PR 15 com head `915292c`. Antes do push: autor e
+  committer humanos com e-mail noreply, sem trailers, gitleaks em `6cd1002..915292c` sem achados.
+- Local (Windows, Debug): build sem avisos, suite completa 545 de 545 (512 s), `all_qmllint` 0.
+- CI do push (run 47329310380): 7 de 8 workflows verdes; `ci` verde no Windows e nos dois
+  `sam-tabs`, vermelho no Linux e no macOS por dois testes (detalhe no `RECOVERY_BACKLOG.md`,
+  P148 (p)); correcao no commit seguinte, prova so no proximo CI.
+- A secao abaixo (08h31) fica como registro; a frase "ainda sem commit" deixou de valer.
+
+## Onda 2 da interface - 2026-12-04 08h31 (branch `interface-relatorios`, ainda sem commit)
+
+- Conteudo: Preferencias em 7 abas com meu padrao/restaurar/arquivo e "Restaurar tudo" com
+  backup; divisao Hoje/A/B (A padrao); indicadores por etapa sob os filtros da pesquisa ao vivo;
+  abas de detalhes estilo navegador; filtros por coluna em grade; filtros avancados numa linha;
+  relatorios rapidos "Juntos"/"Por periodo"; botao "Relatorios do SAM". Detalhe no
+  `RECOVERY_BACKLOG.md`, linhas P147 e P148.
+- Suite completa de 2026-12-04 00h14-00h24: 539 de 545. As 6 falhas eram testes novos da onda e
+  runners sem registro de tipos. Corrigidas no working tree; tres eram defeitos do produto
+  (P148 k): caixa de filtros presa alta depois de remover chips, abas sem face (`TabFace.qml`) e
+  faixa de indicadores tomando a divisao "a".
+- Validado antes do build final: os 6 programas QML focados passaram (build de 08h15) e o runner
+  das analises, lido do fonte, deu 166 de 166. Em andamento: build unico, suite completa e
+  `all_qmllint`. Depois: capturas das tres divisoes, medicao da partida, commit, checagens de
+  publicacao, push e PR 15.
+
+## Resultado do release 0.9.107 - 2026-12-03 22h09 (tag na `master`, so Windows 11 amd64, PUBLICADO)
+
+- Ordem do dono (2026-12-03 20h30, sobre "Push do branch interface-relatorios e release 0.9.107:
+  aguardam sua ordem"): "todos acima sim". A tag ficou na `master` em `604d8ab` (commit de merge
+  do PR 13), e nao na `dev` como dizia o plano da secao "Release 0.9.107" mais abaixo. O trabalho
+  do branch `interface-relatorios` nao entra nesta versao.
+- Criterio, tudo medido no commit `604d8ab`:
+  - CI do GitHub no push da `master`: os 8 workflows com sucesso (`ci`, Codacy Security Scan,
+    DevSkim, flawfinder, secrets, semgrep, Snyk Code, SonarCloud analysis). `ci.yml`, run
+    47184864409: os 5 jobs (`windows`, `linux`, `macos`, `linux-sam-tabs`, `macos-sam-tabs`) com
+    sucesso, na segunda tentativa do run. E a primeira prova em macOS e Linux dos ajustes
+    `d2294ed` e `e82aa7c`.
+  - Suite Debug completa (Windows, Qt 6.12.1 MSVC): 522 de 522, 0 falhas, 343.45 s.
+  - Pacote de conferencia sem `-Release`: build Release 684/684, suite Release 522 de 522 em
+    152.01 s.
+  - Portatil de conferencia aberto numa copia do banco real (backup do SQLite, `quick_check` ok,
+    104411 SSAs), em perfil isolado (`--project-root`, `--db`, `--config-dir`): sem janela
+    (saida 0) e com janela real (saida 0 em 11 s, com o teclado parado ha 198 s). Nos dois, 1283
+    de 104411 SSAs, semana 202649, tabela, detalhes e filtros carregados.
+- Tag anotada `v0.9.107` (objeto `9826dd9`) em `604d8ab`, criada as 21h42: tagger humano com
+  e-mail noreply do GitHub, mensagem sem atribuicao de ferramenta.
+- Pacote final com `scripts\package-windows.ps1 -Release` na tag (21h43 a 22h00): saida 0, suite
+  Release 522 de 522 em 136.64 s, `tagged_release: True`, pasta
+  `dist\windows\amd64\msvc\releases\0.9.107-604d8ab4428e-windows-amd64-msvc`. O portatil final foi
+  aberto na copia do banco sem janela: saida 0 em 35 s, mesma tela.
+- Checagem de publicacao, antes do push da tag:
+  - Autoria: os 38 commits de `v0.9.106..v0.9.107` tem autor e committer humanos com e-mail
+    noreply; 0 trailers `Co-authored-by`, `Signed-off-by` ou `Generated-by`. Um assunto antigo
+    (`fe379de`) cita "Claude transition"; ja estava publicado na `master`.
+  - Segredos: gitleaks no intervalo da tag, 0 achados.
+  - Dados pessoais: zip, instalador e portatil extraidos com 7-Zip (5063 arquivos, 1,27 GB) e
+    lidos em ASCII e UTF-16LE atras de caminho com nome de usuario, nome da maquina e e-mail: 0
+    ocorrencias; `release.json` e `SHA256SUMS`: 0.
+- Publicacao (22h08 a 22h09):
+  - `git push origin v0.9.107`: GitLab e GitHub; `git ls-remote origin` e `git ls-remote github`
+    mostram o mesmo objeto de tag e o commit `604d8ab`.
+  - `gh release create v0.9.107 --verify-tag`, titulo "SSA Consulta Rapida 0.9.107", tres
+    arquivos: o zip (171621177 bytes), o instalador (121972504 bytes) e o `SHA256SUMS` (278
+    bytes). Os digests que o GitHub guardou sao iguais aos do `SHA256SUMS` local (diff vazio).
+  - SHA-256 do zip: `55f72dbbcaa92b4faaa56ae81e4741e9e3bfa8c7dd33b52d98e718eb2577623e`; do
+    instalador: `c1ca90d69d4a81c8d956581273651050883df40ed59316de19674d7a60f94f87`; do portatil
+    (nao vai ao GitHub): `1ca033d9d1368000eac12c0191e29a486f3f5c13fb93bba87668a9462c4c91f6`.
+  - Nenhum workflow comecou com o push da tag.
+- Texto do release no GitHub: `docs/release-notes-v0.9.107.md` como esta na tag, mais um paragrafo
+  "Atualizacao na publicacao (2026-12-03)" com os numeros do commit da tag (522 de 522 em Debug e
+  em Release, CI verde no run 47184864409). O arquivo da tag ainda diz "521/521" e descreve o run
+  vermelho anterior; ele nao foi alterado, porque a tag nao se move.
+- Portatil final copiado para a pasta de binarios recentes do dono (fora do Git); o das 10h01, do
+  commit `f3bc0c3`, saiu de la.
+- Nota de roteiro (acrescenta a nota da secao "CI manual e release 0.9.107 preparado", que dizia
+  que o pacote nao abre com `offscreen`): o pacote abre sem janela quando o ambiente tem
+  `QT_QPA_PLATFORM=offscreen`, `QT_QPA_PLATFORM_PLUGIN_PATH` apontando para `plugins\platforms` do
+  Qt instalado e `QT_QPA_FONTDIR` para a pasta de fontes do Windows (sem ela a captura sai com
+  quadrados no lugar das letras). Essa abertura nao usa o `platforms\qwindows.dll` do pacote; a de
+  janela real usa.
+- NAO feito:
+  - Abertura com janela real do pacote FINAL. A de janela real foi do pacote de conferencia, do
+    mesmo commit; na hora do final o dono estava voltando a maquina e uma janela de teste tomaria
+    o teclado dele.
+  - Debian, macOS e arm64: retidos (decisao temporaria do dono).
+  - O `CHANGELOG.md` e as notas de dentro da tag continuam dizendo que a tag e o release "ainda
+    nao existem"; a correcao esta neste branch e entra na `master` no proximo merge.
+- Limpeza: copia do banco, perfis de teste, arquivos extraidos, copias enviadas e a copia
+  extraida do portatil apagados, com manifesto fora do Git. Nenhum processo do programa ficou
+  aberto.
+
+## Interface e relatorios, lote A-L0 - 2026-12-03 16h (branch `interface-relatorios`, commit local, sem push)
+
+- Ordem do dono (15h40): abrir um branch novo para os dois pedidos de 2026-12-03 (interface e
+  busca automatizada de relatorios) e incluir a verificacao de qualidade grafica e de fontes.
+  Branch `interface-relatorios` criado da `dev` em `ccfdb59`. O plano fica fora do Git
+  (`.clawness/work/sessao-2026-12-03/plano-ui-relatorios-v2.md`, secoes 0 a 9).
+- Atualizacao 20h55, respostas do dono das 20h30 (MOCKUP 1 e mockup das areas APROVADOS, "so o
+  conteudo da aba escolhida esta pequeno"; divisao A como padrao e pedido de mais opcoes "que
+  misturasse B e C com o navegador de SSA e juntando os demais dados, filtros e indicadores";
+  "Ano ate agora" para de limpar: sim; padrao dos rapidos fixo em SMIN / IEE3; lembrar a altura
+  da faixa de baixo e esconder os filtros em "Exibir": sim; push do branch e release 0.9.107:
+  sim). Feito neste lote, no working tree e depois em commit local, sem push:
+  (1) analise customizada (`app/desktop/qml/analytics/AnalyticsCustomAnalysis.qml`): o Periodo
+  virou uma grade so (rotulo, primeiro campo, segundo rotulo e ultimo campo alinhados entre as
+  tres linhas, cinco campos de uma largura, atalhos em botoes de uma largura ao lado da linha,
+  ou embaixo dela abaixo de 900 px); area nova "Grafico" com as tres opcoes de marcar na
+  vertical, uma coluna reservada e "Gerar grafico" / "Cancelar" no canto inferior direito;
+  "Ano ate agora" nao limpa mais divisoes, setores e pessoas. Tres slots novos em
+  `tests/smoke/ActivityAnalyticsWindowQmlTest.cpp`:
+  `period_fields_and_shortcuts_stand_in_columns_of_one_width`,
+  `chart_area_holds_three_options_in_a_column_and_the_two_commands` e
+  `year_to_date_keeps_the_chosen_scope_and_fills_an_empty_one`. Nenhuma linha de slot antigo
+  desse arquivo foi removida.
+  (2) mockups: a caixa "conteudo da aba escolhida" (`tests/smoke/ControlsLab.qml`) e "campos da
+  SSA escolhida" (`tests/smoke/AreasLab.qml`) passou de 34 / 30 px com letra de 10 px para 56 px
+  com a letra da tabela. Leitura minha do pedido: "conteudo da aba" e a caixa sob as abas.
+  (3) pagina nova `tests/smoke/LayoutMixLab.qml` (desenhada pela `LayoutLab.qml`, que ganhou
+  `heading`, `schemes` gravavel, o painel "Navegador do SAM", rotulo proprio por painel e o nome
+  da tabela a esquerda da gaveta): hoje com o SAM aberto (12 linhas, tabela de 775 px) e cinco
+  mistas: F = B + C (detalhes na lateral, filtros em gaveta, indicadores em faixa; 20 linhas,
+  1136 px), G = F com o SAM aberto (20 linhas, 774 px), H = F com o SAM em aba da lateral
+  (20 linhas, 1036 px), I = lateral unica com abas Detalhes, SAM, Filtros e Indicadores
+  (23 linhas, 1036 px), J = SAM a direita e faixa de baixo com abas (14 linhas, 774 px). Leitura
+  minha do pedido: "navegador de SSA" e a pagina do SAM dentro do programa. Slot novo
+  `layout_gallery_draws_the_mixed_splits_with_the_sam_browser`
+  (`tests/smoke/ThemeGallerySmokeTest.cpp`). Mudanca em slot antigo a declarar: o corpo de
+  `layout_gallery_draws_today_and_five_options_with_their_table_rows` (criado hoje em `e4ebbfc`)
+  foi para a funcao `drawLayoutStudy`, que os dois slots chamam, com as mesmas verificacoes e as
+  mesmas seis contagens de linhas.
+  Validacao deste lote: um build (dois alvos de teste, 62 s e 6 s, na trava compartilhada);
+  `ssa_qml_activity_analytics_window_tests` 27 de 27 e `ssa_qml_theme_gallery_tests` 8 de 8, sem
+  tela. Prova de ida e volta, uma quebra por slot novo, cada uma derruba o seu: limpar a selecao
+  em `applyYearToDate` ("Actual size 0, Expected SMME"), campo "Semana inicial" 10 px mais largo
+  (`same(box(name).width(), firstYear.width())`), `rows: 2` nas opcoes do grafico (terceira opcao
+  em x 254 em vez de 26), detalhes de G por cima do SAM (`!rect.intersects(other)`). A suite
+  completa NAO foi rodada depois deste lote: fica para o fim do lote seguinte, num build so.
+  Push: o `git push -u origin interface-relatorios` foi negado pelo classificador do modo
+  automatico do Claude Code; fica para o dono rodar. Release 0.9.107: nao comecado (pede arvore
+  limpa na `master`, um build Release e janela real para conferir o pacote).
+- Atualizacao 19h58, estudo da divisao da tela principal (pedido novo do dono as 19h32: "estudar
+  melhores divisoes da tela principal que o esquema atual com detalhes embaixo do lado esquerdo
+  filtros do lado direito ... oferecer algumas opcoes"): pagina nova `tests/smoke/LayoutLab.qml`,
+  desenhada pelo slot novo `layout_gallery_draws_today_and_five_options_with_their_table_rows`
+  de `tests/smoke/ThemeGallerySmokeTest.cpp`, com a janela de hoje e cinco opcoes em escala
+  (1580 por 940, densidade normal). Nenhuma tela do programa muda. Medidas de hoje
+  (`app/desktop/qml/Main.qml:520-674` e a captura do smoke): area de trabalho 1564 por 722,
+  tabela 1564 por 392 (12 linhas de 30 px sob o cabecalho de 30), faixa de baixo 320 px (34% da
+  altura, `Theme.bottomPaneHeightRatio`, limites 280 a 380) com detalhes 558 e filtros 999 de
+  largura. Linhas de tabela calculadas pela pagina a partir dos paineis de cada opcao: hoje 12;
+  A (mesma divisao, faixa menor com filtros de uma linha e indicadores) 14; B (detalhes na
+  lateral direita, filtros em faixa sob a tabela) 16; C (filtros em gaveta, detalhes embaixo na
+  largura toda) 15; D (tres colunas) 23, com a tabela em 828 px; E (faixa de baixo com abas) 14.
+  O slot confere esses numeros, que todo painel fica dentro da area de trabalho e que nenhum
+  cobre outro (a gaveta e a excecao, porque abre por cima). Prova de ida e volta: com o painel
+  de detalhes da opcao A por cima da tabela o slot falha em `!rect.intersects(other)`. Dois
+  achados de leitura do codigo para a conversa com o dono: a altura da faixa de baixo nao e
+  lembrada (`Main.qml:589` liga a altura a janela e o puxador de `Main.qml:547-553` nao grava
+  nada, ao contrario da largura dos detalhes em `Main.qml:600-603`) e o menu "Exibir" so
+  esconde os detalhes (`Main.qml:344-350`), nunca os filtros.
+- Atualizacao 19h35, validacao e commits locais dos lotes das 17h10: a primeira suite completa
+  atravessou a espera do laptop (tampa fechada, maquina congelada das 17:14:02 as 18:58) e foi
+  descartada; a segunda rodou das 19:00:37 as 19:10:11 com 522 de 522 (572,99 s), `all_qmllint`
+  exit 0 e nenhuma entrada em espera no intervalo. Commits locais, sem push: `499e56b`
+  (correcoes do MOCKUP 1), `d3b6a05` (analise customizada em tres areas), `25b298c` (docs). O CI
+  da `master` (`604d8ab`) ficou todo verde depois da nova rodada do job `macos` (20,7 min).
+- Atualizacao 19h35, mockup das outras areas (o dono perguntou se o mesmo tratamento do MOCKUP 1
+  tinha sido avaliado para detalhes, navegador do SAM e filtros: nao tinha): pagina nova
+  `tests/smoke/AreasLab.qml`, desenhada pelo slot novo
+  `areas_gallery_draws_every_proposed_icon_button_in_the_theme_box` de
+  `tests/smoke/ThemeGallerySmokeTest.cpp` nos temas paper e ssa-dark, com "Hoje" e "Proposta"
+  de: abas de detalhes (Campos, Linha do tempo, Transicoes), barra do navegador do SAM, filtros
+  por coluna e filtros avancados com uma faixa de indicadores por familia de relatorio. Os
+  numeros dos indicadores sao EXEMPLO: o que conta como atrasada em cada etapa e definicao do
+  dono. As linhas "Hoje" foram redesenhadas com os componentes e as medidas lidas no codigo
+  (`FilterTabButton`, `SamPage.qml:107-188`, `ColumnFilterRow.qml:20-72`,
+  `AdvancedTextFilterCard.qml:58-164`), nao sao captura da tela real. Seis desenhos novos em
+  `app/desktop/qml/icons/` (`arrow-left`, `arrow-right`, `reload`, `minus`, `download`,
+  `external`), ainda fora do `CMakeLists.txt` porque nenhuma tela do programa os usa. Mudanca em
+  teste existente, sem afrouxar nada: o slot `controls_gallery_draws_every_icon_button_in_the_theme_box`
+  passou a chamar o auxiliar privado `drawGalleryPage` (carregar a pagina, desenhar nos dois
+  temas, conferir que cabe, salvar a imagem: as mesmas verificacoes, agora usadas pelas duas
+  paginas) e o registro de `IconButton`, `FilterTabButton`, `FrozenSearchTabBar` e `SummaryTag`
+  foi para `initTestCase`. `tests/smoke/ControlsLab.qml` usa `tests/smoke/LabTabFace.qml` no
+  lugar da copia interna. Prova de ida e volta: com um desenho inexistente na pagina o slot novo
+  falha pelo aviso do Qt.
+- Atualizacao 19h35, relatorios rapidos da analise customizada (resto do P141 b): mantem a
+  divisao e o setor escolhidos e, sem nada escolhido, comecam em SMIN / IEE3 quando os dois
+  estao nas listas; sem eles, todos os setores, como antes (o teste antigo
+  `executed_by_person_preset_fills_current_dimension_values_without_running` continua igual e
+  verde). O padrao mora no dominio (`src/domain/ActivityAnalyticsTypes.h`) e chega a tela pelo
+  view model; a tela so compara com as listas. Efeito colateral medido no teste: com o padrao
+  o relatorio faz um pedido de listas a mais (o das pessoas do setor padrao). Testes novos
+  `quick_report_starts_on_the_default_scope_and_keeps_a_chosen_one` (janela) e
+  `quickReportDefaultScopeIsTheOwnerDivisionAndSector` (view model real); o
+  `FakeAnalyticsViewModel` ganhou as duas propriedades. Provas de ida e volta: padrao desligado
+  falha com "selectedDivisions size 0, esperado SMIN"; relatorio limpando a divisao falha com
+  "size 0, esperado SMME". Suite completa dos dois lotes: 19:23:47 a 19:31:14, 522 de 522
+  (446,44 s), `all_qmllint` exit 0, nenhuma entrada em espera.
+- Atualizacao 17h10, resposta do dono ao MOCKUP 1 ("bem feito, especialmente no tema claro") e
+  tres correcoes pedidas, aplicadas: `icons/backspace.svg` mais longo (13 por 8 no lugar de 11,5
+  por 9); o botao pequeno era pouco legivel, entao o desenho passa a ter um tamanho so (16 px) e
+  o pequeno so tem a caixa menor (20 px): saiu a medida `iconSizeSmall` do `Theme.qml` (ficam
+  cinco medidas novas, nao seis) e a propriedade `drawing` do `IconButton.qml`;
+  `tst_IconButton.qml` confere o desenho do pequeno contra `iconSize`; na galeria, a bola do tema
+  vira um quadrado de 14 px dentro da caixa do botao de icone, e a secao 4 ganhou a linha "Hoje".
+  O dono aprovou as abas de pesquisa, a barra e os chips como estavam no mockup.
+- Atualizacao 17h10, analise customizada (P141 b; o dono cobrou e mandou incluir nesta etapa):
+  `app/desktop/qml/analytics/AnalyticsCustomAnalysis.qml` reorganizado em tres areas com titulo
+  (componente interno `AreaBox`, mesmo desenho das caixas de Divisoes, Setores e Pessoas):
+  Periodo (linha 1 "Ano inicial", "Ano final", "Ano ate agora", "Ultimos 12 meses"; linha 2 o
+  periodo mensal; linha 3 "Semana inicial" e "Semana final"; os tres rotulos da esquerda com a
+  mesma largura, para os campos comecarem no mesmo x), Metricas (grade de sempre mais a janela de
+  alerta e "Atualizar opcoes") e Relatorios rapidos (os cinco botoes). Contradicao removida: ano
+  ou semana digitados a mao chamam `onRangeTyped()`, que zera o mes (`periodMonth` 0, `periodScope`
+  0) e faz o ano do periodo mensal seguir o "Ano final"; o campo do mes mostra "-". Antes o campo
+  continuava mostrando o mes antigo e a nota "Mes ISO de referencia" continuava na tela.
+  Nenhum `objectName` antigo mudou; `analyticsCustomActionControls` continua ancestral dos botoes
+  rapidos (o teste antigo mede o botao dentro dele). Teste novo em slot novo:
+  `custom_form_areas_follow_the_owner_order_and_a_typed_range_shows_no_month`
+  (`tests/smoke/ActivityAnalyticsWindowQmlTest.cpp`), em 1180 e 760 px de largura; nenhum slot
+  antigo mudou. Antes de compilar, os 22 slots antigos passaram contra a tela nova (o teste le o
+  QML da pasta de fontes); depois de compilar so esse programa de teste, 23 de 23. Falta de
+  P141 (b): relatorios rapidos com a divisao e o setor escolhidos e padrao SMIN.DT / IEE3, e a
+  decisao de separar ou nao anuais, mensais e semanais (ver a linha do P141 no backlog).
+- Atualizacao 17h05, CI do push na `master` (`604d8ab`, run `47184864409`): `windows`, `linux`,
+  `linux-sam-tabs` e `macos-sam-tabs` verdes (primeira vez que um job de macOS roda desde o
+  P145); o job `macos` foi cancelado de novo pelo GitHub por falta de maquina, sem rodar nenhum
+  passo. Pedido de nova rodada so desse job feito as 17h06 (`gh run rerun --failed`).
+- Atualizacao 16h26: PR 13 mesclado na `master` por ordem do dono ("Merge agora", depois de
+  avisado de que os dois jobs de macOS do CI nao rodaram: o GitHub cancelou por falta de
+  maquina, "The job was not acquired by Runner of type hosted even after multiple attempts").
+  `master` = `604d8ab` no GitLab e no GitHub (`git ls-remote` nos dois), commit de merge sem
+  squash com autor e committer humanos; o GitHub marcou o PR como MERGED. Antes do merge, no CI
+  de `ccfdb59`: `windows` (40 min), `linux`, `linux-sam-tabs` e `Analysis` verdes; P132 dos dois
+  escritores 0,69 s no Windows do CI. Pendente de leitura: CI do push na `master`
+  (run `47184864409`), primeira prova de macOS das correcoes do P145.
+- Antes do lote, em `ccfdb59`: build completo dev e suite completa 522 de 522 (415 s); o teste
+  P132 dos dois escritores passou em 0,54 s. Fecha o item "a suite completa nao foi rodada de
+  novo" da atualizacao de 15h40 abaixo.
+- Lote A-L0 (base da linguagem visual; nenhuma tela do programa muda ainda):
+  - `app/desktop/qml/components/IconButton.qml` (novo): o botao de icone unico. Caixa quadrada
+    do tema (26 px; 22 e 30 nas densidades; 20 px na versao pequena de aba, chip e linha densa),
+    sem moldura em repouso, fundo so com o mouse em cima ou pressionado, cor de perigo so nesses
+    dois estados, e uma dica curta que e tambem o nome acessivel.
+  - `app/desktop/qml/icons/` (novo): 12 desenhos SVG proprios (desfazer, limpar, aplicar, mais,
+    fechar, quatro setas, tres pontos, grafo, copiar). Motivo: os caracteres de texto usados hoje
+    vem de fonte de reserva, que muda por sistema (`components/SearchAndPager.qml:86`). O pacote
+    do Windows ja leva o suporte a SVG (`Qt6Svg.dll`, `imageformats/qsvg.dll`): nenhuma DLL nova.
+  - `app/desktop/qml/Theme.qml`: seis medidas novas (`iconBox`, `iconBoxSmall`, `iconSize`,
+    `iconSizeSmall`, `tabHeight`, `chipFontSize`); nenhuma medida antiga muda.
+  - `tests/smoke/ControlsLab.qml` (novo): pagina de galeria com o que existe hoje e a proposta,
+    lado a lado: botoes de icone, campo de busca, abas de pesquisa estilo navegador (fechar
+    dentro da aba), "+ Aba" e chips de filtro em 12 px. E o MOCKUP 1.
+  - Testes novos: `app/desktop/qml/analytics/tst_IconButton.qml` (6 funcoes: caixa por tamanho e
+    densidade, arquivo do desenho, dica, clique, cor de perigo, contraste do estado pressionado)
+    e o slot novo `controls_gallery_draws_every_icon_button_in_the_theme_box` em
+    `tests/smoke/ThemeGallerySmokeTest.cpp` (17 botoes da galeria na caixa do tema; falha com
+    aviso de arquivo que nao abre ou de laco de binding; grava a imagem por tema). Nenhum slot
+    antigo mudou. A/B: com a altura do botao errada de proposito os dois ficam vermelhos (28 em
+    vez de 26); desfeito, verdes.
+  - `CMakeLists.txt`: `IconButton.qml` e os 12 SVG no modulo QML do programa (backup datado fora
+    do Git, em `Downloads/Temp/interface_relatorios_2026-12-03/backup/`).
+  - Validacao do lote (Windows, Debug): build completo dev exit 0; suite completa 522 de 522
+    (589,61 s; os testes novos entram em `ssa_qml_analytics_charts_tests` e
+    `ssa_qml_theme_gallery_tests`, por isso a contagem nao muda); `all_qmllint` exit 0;
+    `clang-format` e `qmlformat` sem diferenca; semgrep, detect-secrets e trufflehog sem achado
+    nos 19 arquivos. Nao rodou: Release, pacote, Debian e macOS.
+  - Imagens do MOCKUP 1 (fora do Git): `Downloads/Temp/interface_relatorios_2026-12-03/mockup1/`
+    (`paper.png` e `ssa-dark.png`). O dono ainda nao aprovou: nenhuma tela usa o botao novo.
+- Achado de qualidade de fonte (so medida, nada mudou): a captura sem tela desenha as letras por
+  outro motor. O `qoffscreen.dll` do Qt 6.12.1 so cita `QFreeTypeFontDatabase`; a janela real usa
+  as bases do Windows (`qwindows.dll`). O proprio projeto ja passa `QT_QPA_FONTDIR` aos testes
+  sem tela por isso (`CMakeLists.txt`, propriedade dos testes de galeria). As capturas sem tela
+  valem para posicao e tamanho, nao para nitidez de letra. O programa nao escolhe o modo de
+  desenho do texto (`app/desktop/main.cpp` so define a familia): comparar os tres modos do Qt na
+  janela real e o lote A-Q0 do plano.
+
 ## Revisao do PR 13 (`dev` -> `master`) - 2026-12-03 tarde (branch `dev`, commits locais, sem push)
 
 - PR 13 aberto em 2026-12-03 12h36 com a `dev` em `f3bc0c3`

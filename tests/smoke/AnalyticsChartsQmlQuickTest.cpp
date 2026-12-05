@@ -1,38 +1,27 @@
-// Qt Quick Test runner for the analytics tst_*.qml files: registers Theme and chart types.
+// Qt Quick Test runner for the analytics tst_*.qml files: registers Theme and the module types.
+#include <QByteArray>
 #include <QDir>
 #include <QFileInfo>
+#include <QList>
 #include <QQmlEngine>
 #include <QtQml/qqml.h>
 #include <QtQuickTest/quicktest.h>
 
-#include <array>
-
 namespace {
 
-    struct QmlTypeRegistration {
-        const char* fileName;
-        const char* typeName;
-    };
-
-    constexpr std::array<QmlTypeRegistration, 10> kAnalyticsTypes{{
-        {"AnalyticsChart.qml", "AnalyticsChart"},
-        {"AnalyticsChartCanvas.qml", "AnalyticsChartCanvas"},
-        {"AnalyticsChartLegend.qml", "AnalyticsChartLegend"},
-        {"AnalyticsChartSnapshot.qml", "AnalyticsChartSnapshot"},
-        {"AnalyticsChartTable.qml", "AnalyticsChartTable"},
-        {"AnalyticsChartTooltip.qml", "AnalyticsChartTooltip"},
-        {"SimpleBarChart.qml", "SimpleBarChart"},
-        {"StackedBarChart.qml", "StackedBarChart"},
-        {"PercentStackedBarChart.qml", "PercentStackedBarChart"},
-        {"TrendLineChart.qml", "TrendLineChart"},
-    }};
-
-    // Components that the files under test take from the module by name.
-    constexpr std::array<QmlTypeRegistration, 3> kComponentTypes{{
-        {"ExportBackgroundMenu.qml", "ExportBackgroundMenu"},
-        {"ActionButton.qml", "ActionButton"},
-        {"AppTextField.qml", "AppTextField"},
-    }};
+    // The files under test take the module's types by name (a card uses IconButton, a panel its
+    // rows), so every analytics and component file is a type of the module here, as in the app.
+    void registerModuleTypes(const QDir& folder) {
+        // The Qt docs do not say whether the name is copied, so it lives as long as the runner.
+        static QList<QByteArray> typeNames;
+        for (const QFileInfo& file : folder.entryInfoList({QStringLiteral("*.qml")}, QDir::Files)) {
+            if (!file.baseName().startsWith(QStringLiteral("tst_"))) {
+                typeNames.append(file.baseName().toUtf8());
+                qmlRegisterType(QUrl::fromLocalFile(file.filePath()), "SsaConsultaRapida", 1, 0,
+                                typeNames.constLast().constData());
+            }
+        }
+    }
 
     [[nodiscard]] QDir repositoryRoot() {
         QDir root = QFileInfo(QString::fromUtf8(__FILE__)).dir();
@@ -53,17 +42,8 @@ namespace {
             qmlRegisterSingletonType(themeUrl, "SsaConsultaRapida", 1, 0, "Theme");
 
             const QDir analytics(root.filePath(QStringLiteral("app/desktop/qml/analytics")));
-            for (const auto& registration : kAnalyticsTypes) {
-                const QUrl url = QUrl::fromLocalFile(
-                    analytics.filePath(QString::fromUtf8(registration.fileName)));
-                qmlRegisterType(url, "SsaConsultaRapida", 1, 0, registration.typeName);
-            }
-            const QDir components(root.filePath(QStringLiteral("app/desktop/qml/components")));
-            for (const auto& registration : kComponentTypes) {
-                const QUrl url = QUrl::fromLocalFile(
-                    components.filePath(QString::fromUtf8(registration.fileName)));
-                qmlRegisterType(url, "SsaConsultaRapida", 1, 0, registration.typeName);
-            }
+            registerModuleTypes(analytics);
+            registerModuleTypes(QDir{root.filePath(QStringLiteral("app/desktop/qml/components"))});
 
             engine->addImportPath(root.filePath(QStringLiteral("app/desktop/qml")));
             engine->addImportPath(analytics.path());

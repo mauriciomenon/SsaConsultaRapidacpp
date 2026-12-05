@@ -1,133 +1,86 @@
-// Popup that chooses and orders the visible table columns, with select all, restore default,
-// apply and revert.
+// Window that chooses and orders the visible table columns, with select all, restore default,
+// apply and revert. Owner 2026-12-03 (A21): a dialog window of its own with the native close
+// button, in place of the popup with a large "Fechar" at the top.
 pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Window
 import SsaConsultaRapida
 
-Popup {
+Window {
     id: root
     objectName: "columnSelectorPopup"
     required property var viewModel
     property var columns: viewModel.columns
     property var columnFlow: viewModel.columnFlow
-    property var trigger: null
     readonly property int minPopupWidth: 320
     readonly property int maxPopupWidth: 760
     readonly property int minPopupHeight: 360
     readonly property int maxPopupHeight: 560
 
-    width: minPopupWidth
-    height: minPopupHeight
-    modal: false
-    focus: true
-    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-    padding: 0
+    title: "Alterar colunas visiveis"
+    // Non modal, as the popup was: the table stays usable while the window is open.
+    modality: Qt.NonModal
+    flags: Qt.Dialog | Qt.WindowTitleHint | Qt.WindowCloseButtonHint
+    color: Theme.panel
+    minimumWidth: Math.max(root.minPopupWidth, content.implicitWidth + 2 * Theme.cardPadding)
+    minimumHeight: Math.max(root.minPopupHeight, content.implicitHeight + 2 * Theme.cardPadding)
+    width: root.maxPopupWidth
+    height: root.maxPopupHeight
 
-    function resolvePopupGeometry() {
-        const overlayRoot = Overlay.overlay;
-        if (overlayRoot === null || root.trigger === null) {
-            return null;
-        }
-        const origin = root.trigger.mapToItem(overlayRoot, 0, 0);
-        const boundsWidth = overlayRoot.width;
-        const boundsHeight = overlayRoot.height;
-        const popupWidth = Math.max(root.minPopupWidth, Math.min(root.maxPopupWidth, boundsWidth - Theme.popupMargin * 2));
-        const popupHeight = Theme.clampedPopupHeight(boundsHeight, root.maxPopupHeight, root.minPopupHeight);
-        return {
-            x: Theme.clampedPopupX(boundsWidth, origin.x + root.trigger.width, popupWidth),
-            y: Theme.clampedPopupY(boundsHeight, origin.y, root.trigger.height, popupHeight),
-            width: popupWidth,
-            height: popupHeight
-        };
+    // Every opening centers the window over the main window (its transient parent), inside the
+    // work area of that window's screen.
+    function open() {
+        const owner = root.transientParent;
+        // Asked for the main window: this one has no screen or frame of its own until shown.
+        const area = root.viewModel.actions.workflows.availableWindowGeometry(owner);
+        root.width = Math.min(root.width, area.width);
+        root.height = Math.min(root.height, area.height);
+        root.x = Math.max(area.x, Math.min(Math.round(owner.x + (owner.width - root.width) / 2), area.x + area.width - root.width));
+        root.y = Math.max(area.y, Math.min(Math.round(owner.y + (owner.height - root.height) / 2), area.y + area.height - root.height));
+        root.show();
+        root.raise();
+        root.requestActivate();
     }
 
-    function updateGeometry() {
-        const geometry = root.resolvePopupGeometry();
-        if (geometry === null) {
-            return;
-        }
-        root.x = geometry.x;
-        root.y = geometry.y;
-        root.width = geometry.width;
-        root.height = geometry.height;
-    }
-
+    // The menu item only placed the popup; the window opens over the main window whatever the item.
     function openForTrigger(triggerItem) {
-        const overlayRoot = Overlay.overlay;
-        if (triggerItem === null || overlayRoot === null) {
-            return;
-        }
-        root.trigger = triggerItem;
-        root.parent = overlayRoot;
-        root.updateGeometry();
         root.open();
     }
 
-    onAboutToShow: {
-        updateGeometry();
-        popupColumnList.applyOwnFilter();
-    }
-    onClosed: {
-        trigger = null;
-        popupColumnList.dropPendingFilter();
-        // Only "Aplicar" keeps the staged columns; closing discards them (a no-op after apply).
-        root.columnFlow.discardColumnSettings();
-    }
-
-    Connections {
-        target: root.parent
-
-        function onWidthChanged() {
-            if (root.visible) {
-                root.updateGeometry();
-            }
-        }
-
-        function onHeightChanged() {
-            if (root.visible) {
-                root.updateGeometry();
-            }
+    onVisibleChanged: {
+        if (visible) {
+            popupColumnList.applyOwnFilter();
+        } else {
+            popupColumnList.dropPendingFilter();
+            // Only "Aplicar" keeps the staged columns; closing discards them (a no-op after apply).
+            root.columnFlow.discardColumnSettings();
         }
     }
 
-    background: Rectangle {
-        color: Theme.panel
-        border.color: Theme.border
-        border.width: 1
-        radius: Theme.radius
+    Shortcut {
+        sequence: "Esc"
+        onActivated: root.close()
     }
 
     ColumnLayout {
+        id: content
+        objectName: "columnSelectorContent"
         anchors.fill: parent
-        anchors.margins: 12
+        anchors.margins: Theme.cardPadding
         spacing: Theme.gap
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: Theme.gap
-
-            Label {
-                Layout.fillWidth: true
-                text: "Colunas"
-                color: Theme.text
-                font.bold: true
-                font.pixelSize: Theme.fontSizeTitle
-                elide: Text.ElideRight
-            }
-            ActionButton {
-                text: "Fechar"
-                onClicked: root.close()
-            }
-        }
-
+        // No "Colunas" heading: the title bar already names the window.
         ColumnConfigList {
             id: popupColumnList
+            objectName: "columnSelectorList"
 
             Layout.fillWidth: true
             Layout.fillHeight: true
+            // The window already gives the margin: the list starts at the edge of the buttons.
+            contentMargin: 0
             viewModel: root.columns
         }
 
@@ -135,12 +88,14 @@ Popup {
             Layout.fillWidth: true
             spacing: Theme.gap
 
+            // No drawing in icons/ reads as "select all", so this one keeps its text.
             ActionButton {
                 text: "Selecionar tudo"
                 onClicked: root.columns.selectAll()
             }
-            ActionButton {
-                text: "Restaurar padrao"
+            IconButton {
+                symbol: "reload"
+                hint: "Restaurar padrao"
                 onClicked: root.columnFlow.resetColumnSettings()
             }
 
@@ -152,8 +107,9 @@ Popup {
                 text: "Aplicar"
                 onClicked: root.columnFlow.applyColumnSettings()
             }
-            ActionButton {
-                text: "Reverter"
+            IconButton {
+                symbol: "undo"
+                hint: "Reverter"
                 onClicked: root.columnFlow.discardColumnSettings()
             }
         }

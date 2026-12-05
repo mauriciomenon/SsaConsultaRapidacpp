@@ -9,7 +9,7 @@
 namespace ssa::presentation {
 
     UiSettingsViewModel::UiSettingsViewModel(QObject* parent)
-        : QObject(parent), detailsFieldOrder_(this) {
+        : QObject(parent), detailsFieldOrder_(this), detailsCompactFieldOrder_(this) {
         emitDetailsWidthLayoutChanged();
         preferencesSaveDebounce_.setSingleShot(true);
         preferencesSaveDebounce_.setInterval(250);
@@ -61,6 +61,24 @@ namespace ssa::presentation {
         emit settingsChanged();
     }
 
+    void UiSettingsViewModel::setFontSize(const QString& value) {
+        if (!applyChoiceValue(fontSize_, value, ports::isFontSizeValid(value.toStdString()))) {
+            return;
+        }
+        emit fontSizeChanged();
+        schedulePreferencesSave();
+        emit settingsChanged();
+    }
+
+    void UiSettingsViewModel::setMainLayout(const QString& value) {
+        if (!applyChoiceValue(mainLayout_, value, ports::isMainLayoutValid(value.toStdString()))) {
+            return;
+        }
+        emit mainLayoutChanged();
+        schedulePreferencesSave();
+        emit settingsChanged();
+    }
+
     bool UiSettingsViewModel::detailsVisible() const {
         return detailsVisible_;
     }
@@ -81,6 +99,29 @@ namespace ssa::presentation {
         }
         option = value;
         emit detailsOptionsChanged();
+        schedulePreferencesSave();
+        emit settingsChanged();
+    }
+
+    void UiSettingsViewModel::setFiltersVisible(const bool value) {
+        if (filtersVisible_ == value) {
+            return;
+        }
+        filtersVisible_ = value;
+        bottomPaneOptionEdited();
+    }
+
+    void UiSettingsViewModel::setBottomPaneHeight(const int value) {
+        const int bounded = ports::clampBottomPaneHeight(value);
+        if (bottomPaneHeight_ == bounded) {
+            return;
+        }
+        bottomPaneHeight_ = bounded;
+        bottomPaneOptionEdited();
+    }
+
+    void UiSettingsViewModel::bottomPaneOptionEdited() {
+        emit bottomPaneOptionsChanged();
         schedulePreferencesSave();
         emit settingsChanged();
     }
@@ -231,17 +272,26 @@ namespace ssa::presentation {
 
     void UiSettingsViewModel::applyPreferences(const ports::UserPreferencesSnapshot& snapshot) {
         detailsFieldOrder_.setOrder(snapshot.detailsFieldOrder);
+        detailsCompactFieldOrder_.setOrder(snapshot.detailsCompactFieldOrder);
         applyAdvancedFilterHiddenCards(snapshot.advancedFilterHiddenCards);
         const QString theme = QString::fromStdString(snapshot.theme);
         const bool themeWasUpdated = applyThemeValue(theme);
         const QString density = QString::fromStdString(snapshot.density);
         const bool densityWasUpdated = applyDensityValue(density);
+        const bool fontSizeWasUpdated =
+            applyChoiceValue(fontSize_, QString::fromStdString(snapshot.fontSize),
+                             ports::isFontSizeValid(snapshot.fontSize));
+        const bool mainLayoutWasUpdated =
+            applyChoiceValue(mainLayout_, QString::fromStdString(snapshot.mainLayout),
+                             ports::isMainLayoutValid(snapshot.mainLayout));
         detailsVisible_ = snapshot.detailsVisible;
         detailsRelationsShown_ = snapshot.detailsRelationsShown;
         detailsRelationsBelow_ = snapshot.detailsRelationsBelow;
         detailsCompactFields_ = snapshot.detailsCompactFields;
         applyDetailsPanelWidthValue(snapshot.detailsPanelWidth);
         applyDetailsPanelWidthPercentValue(snapshot.detailsPanelWidthPercent);
+        filtersVisible_ = snapshot.filtersVisible;
+        bottomPaneHeight_ = ports::clampBottomPaneHeight(snapshot.bottomPaneHeight);
         emitDetailsWidthLayoutChanged();
         if (themeWasUpdated) {
             emit themeChanged();
@@ -250,23 +300,35 @@ namespace ssa::presentation {
         if (densityWasUpdated) {
             emit densityChanged();
         }
+        if (fontSizeWasUpdated) {
+            emit fontSizeChanged();
+        }
+        if (mainLayoutWasUpdated) {
+            emit mainLayoutChanged();
+        }
         emit detailsVisibleChanged();
         emit detailsOptionsChanged();
         emit detailsPanelWidthChanged();
         emit detailsPanelWidthPercentChanged();
+        emit bottomPaneOptionsChanged();
         emit settingsChanged();
     }
 
     void UiSettingsViewModel::writePreferences(ports::UserPreferencesSnapshot& snapshot) const {
         snapshot.theme = theme_.toStdString();
         snapshot.density = density_.toStdString();
+        snapshot.fontSize = fontSize_.toStdString();
+        snapshot.mainLayout = mainLayout_.toStdString();
         snapshot.detailsVisible = detailsVisible_;
         snapshot.detailsRelationsShown = detailsRelationsShown_;
         snapshot.detailsRelationsBelow = detailsRelationsBelow_;
         snapshot.detailsCompactFields = detailsCompactFields_;
         snapshot.detailsPanelWidth = detailsPanelWidth_;
         snapshot.detailsPanelWidthPercent = detailsPanelWidthPercent_;
+        snapshot.filtersVisible = filtersVisible_;
+        snapshot.bottomPaneHeight = bottomPaneHeight_;
         snapshot.detailsFieldOrder = detailsFieldOrder_.order();
+        snapshot.detailsCompactFieldOrder = detailsCompactFieldOrder_.order();
         snapshot.advancedFilterHiddenCards = advancedFilterHiddenCards_;
     }
 
@@ -292,6 +354,15 @@ namespace ssa::presentation {
             return false;
         }
         density_ = value;
+        return true;
+    }
+
+    bool UiSettingsViewModel::applyChoiceValue(QString& field, const QString& value,
+                                               const bool accepted) {
+        if (!accepted || field == value) {
+            return false;
+        }
+        field = value;
         return true;
     }
 

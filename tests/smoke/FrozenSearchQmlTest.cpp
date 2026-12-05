@@ -2,7 +2,9 @@
 #include "DesktopSmokeObjectNames.h"
 #include "PresentationSmokeFakes.h"
 
+#include "domain/SsaTypes.h"
 #include "ports/IFrozenSearchPort.h"
+#include "presentation/MainPreferenceFlowCoordinator.h"
 #include "presentation/MainViewModel.h"
 #include "presentation/SearchTabsViewModel.h"
 #include "query/SsaQueryService.h"
@@ -80,10 +82,11 @@ namespace {
     // The real Main.qml over fake ports.
     struct MainWindowHarness {
         std::shared_ptr<FakeCommands> commands = std::make_shared<FakeCommands>();
+        std::shared_ptr<FakePreferences> preferences = std::make_shared<FakePreferences>();
         ssa::presentation::MainViewModel viewModel{
             std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>()),
             commands,
-            std::make_shared<FakePreferences>(),
+            preferences,
             nullptr,
             nullptr,
             nullptr,
@@ -169,12 +172,15 @@ namespace {
             QCOMPARE(frozenButton->property("text").toString(), QStringLiteral("Pesquisa 1"));
             QVERIFY(frozenButton->property("checked").toBool());
             QVERIFY(!liveButton->property("checked").toBool());
-            for (const auto* name :
-                 {"mainImportXlsxButton", "mainPreferencesButton", "savePreferencesMenuItem"}) {
+            for (const auto* name : {"mainImportXlsxButton", "savePreferencesMenuItem"}) {
                 auto* action = window->findChild<QObject*>(name);
                 QVERIFY(action != nullptr);
                 QVERIFY2(!action->property("enabled").toBool(), name);
             }
+            // Owner 2026-12-03 (A12): Preferencias opens with a search tab in front.
+            auto* preferencesButton = window->findChild<QObject*>("mainPreferencesButton");
+            QVERIFY(preferencesButton != nullptr);
+            QVERIFY(preferencesButton->property("enabled").toBool());
 
             QSignalSpy frames(window, &QQuickWindow::frameSwapped);
             window->requestUpdate();
@@ -199,10 +205,11 @@ namespace {
             QTRY_COMPARE(viewModel.tabs()->activeIndex(), 1);
             QVERIFY(frozenButton->property("checked").toBool());
             QVERIFY(!liveButton->property("checked").toBool());
-            auto* reset = window->findChild<QQuickItem*>("unfreezeSearchButton");
+            // Owner 2026-12-03 (A13, A14): the long close button is gone; the close mark inside
+            // the tab in front closes it.
+            QVERIFY(window->findChild<QQuickItem*>("unfreezeSearchButton") == nullptr);
+            auto* reset = visualItem(*window->contentItem(), "closeFrozenTabButton_1");
             QVERIFY(reset != nullptr);
-            QCOMPARE(reset->property("text").toString(),
-                     QStringLiteral("Fechar aba (voltar a pesquisa atual)"));
             clickItem(*window, *reset);
             QTRY_COMPARE(viewModel.tabs()->activeIndex(), 0);
             QTRY_COMPARE(viewModel.tabs()->entries().size(), 1);
@@ -254,11 +261,15 @@ namespace {
             QVERIFY(bar != nullptr);
             QVERIFY(plus->isVisible());
             QVERIFY(plus->isEnabled());
-            QCOMPARE(plus->property("text").toString(), QStringLiteral("+"));
+            // 2026-12-03 (owner A08): "+ Aba" moved from beside the count to the right of the
+            // theme button.
+            QCOMPARE(plus->property("text").toString(), QStringLiteral("+ Aba"));
             QCOMPARE(plus->isEnabled(), menu->property("enabled").toBool());
             QCOMPARE(plus->height(), import->height());
             QVERIFY(count->mapToScene({count->width(), 0}).x() < plus->mapToScene({0, 0}).x());
-            QVERIFY(plus->mapToScene({plus->width(), 0}).x() < import->mapToScene({0, 0}).x());
+            auto* theme = window->findChild<QQuickItem*>("mainThemeButton");
+            QVERIFY(theme != nullptr);
+            QVERIFY(theme->mapToScene({theme->width(), 0}).x() < plus->mapToScene({0, 0}).x());
             QVERIFY(window->contentItem()->contains(plus->mapToItem(
                 window->contentItem(), QPointF(plus->width() / 2, plus->height() / 2))));
             QCOMPARE(viewModel.tabs()->entries().size(), 1);
@@ -308,9 +319,9 @@ namespace {
             rightClickFirstCell(*window, *table);
             QTRY_VERIFY_WITH_TIMEOUT(menu->property("visible").toBool(), 5000);
             QCOMPARE(table->property("contextColumnKey").toString(), QString("numero_ssa"));
-            QCOMPARE(equals->property("text").toString(), QString("Filtrar igual a 202500001"));
-            QCOMPARE(different->property("text").toString(),
-                     QString("Filtrar diferente de 202500001"));
+            // 2026-12-03 (owner A20): the entries no longer carry the cell value in their text.
+            QCOMPARE(equals->property("text").toString(), QString("Filtrar igual"));
+            QCOMPARE(different->property("text").toString(), QString("Filtrar diferente"));
             QVERIFY(different->isEnabled());
             QTRY_VERIFY_WITH_TIMEOUT(equals->isVisible() && equals->isEnabled(), 5000);
             clickItem(*window, *equals);
@@ -319,12 +330,12 @@ namespace {
                 (std::map<std::string, std::string>{{"numero_ssa", "=202500001"}}), 5000);
             QTRY_VERIFY_WITH_TIMEOUT(!menu->property("visible").toBool(), 5000);
 
-            // The label shortens a long value and shows "&"; the filter keeps the whole value.
+            // A long value with "&": the label stays short (owner A20, 2026-12-03) and the filter
+            // keeps the whole value.
             const QString longValue = QStringLiteral("BOMBA & MOTOR, CASA DE FORCA UNIDADE 01");
             table->setProperty("contextColumnKey", QStringLiteral("descricao_ssa"));
             table->setProperty("contextCellText", longValue);
-            QCOMPARE(different->property("text").toString(),
-                     QString("Filtrar diferente de BOMBA && MOTOR, CASA DE FORCA U..."));
+            QCOMPARE(different->property("text").toString(), QString("Filtrar diferente"));
             QVERIFY(QMetaObject::invokeMethod(menu, "popup"));
             QTRY_VERIFY_WITH_TIMEOUT(different->isVisible() && different->isEnabled(), 5000);
             clickItem(*window, *different);
@@ -468,6 +479,258 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(exit.count(), 1, 5000);
             QCOMPARE(exit.front().front().toInt(), 0);
             QCOMPARE(quit.count(), 0);
+        }
+
+        // Owner 2026-12-03 (A05, A12): Preferencias is a menu bar entry of its own, right of
+        // Ajuda, and it opens the dialog with the current search or a search tab in front.
+        void preferences_entry_sits_after_help_and_opens_the_dialog_in_every_tab() {
+            MainWindowHarness harness({{"width", 1180}, {"height", 760}});
+            QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
+            auto& viewModel = harness.viewModel;
+            auto* window = harness.window;
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 5000);
+            auto* entry = window->findChild<QQuickItem*>("openPreferencesMenuItem");
+            auto* helpMenu = window->findChild<QObject*>("helpMenu");
+            auto* dialog = window->findChild<QQuickWindow*>("ssaSmokePreferencesDialog");
+            auto* button = window->findChild<QQuickItem*>("mainPreferencesButton");
+            QVERIFY(entry != nullptr && helpMenu != nullptr && dialog != nullptr &&
+                    button != nullptr);
+            QCOMPARE(entry->property("text").toString(), QStringLiteral("Preferencias"));
+            QVERIFY(qvariant_cast<QObject*>(entry->property("menu")) == nullptr);
+            auto* menuBar = qvariant_cast<QObject*>(entry->property("menuBar"));
+            QVERIFY(menuBar != nullptr);
+            const int count = menuBar->property("count").toInt();
+            QQuickItem* last = nullptr;
+            QQuickItem* beforeLast = nullptr;
+            QVERIFY(QMetaObject::invokeMethod(menuBar, "itemAt", Q_RETURN_ARG(QQuickItem*, last),
+                                              Q_ARG(int, count - 1)));
+            QVERIFY(QMetaObject::invokeMethod(
+                menuBar, "itemAt", Q_RETURN_ARG(QQuickItem*, beforeLast), Q_ARG(int, count - 2)));
+            QCOMPARE(last, entry);
+            QVERIFY(beforeLast != nullptr);
+            QCOMPARE(qvariant_cast<QObject*>(beforeLast->property("menu")), helpMenu);
+            QVERIFY(beforeLast->mapToScene({beforeLast->width(), 0}).x() <=
+                    entry->mapToScene({0, 0}).x());
+
+            // One click on the entry opens the dialog: there is no menu in between.
+            QVERIFY(entry->isVisible() && entry->isEnabled());
+            clickItem(*window, *entry);
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isVisible(), 5000);
+            QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+            QTRY_VERIFY_WITH_TIMEOUT(!dialog->isVisible(), 5000);
+
+            QTRY_VERIFY_WITH_TIMEOUT(viewModel.tabs()->canFreeze(), 5000);
+            viewModel.tabs()->freeze();
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.tabs()->activeIndex(), 1, 5000);
+            QVERIFY(entry->isEnabled());
+            QVERIFY(QMetaObject::invokeMethod(entry, "triggered"));
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isVisible(), 5000);
+            QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+            QTRY_VERIFY_WITH_TIMEOUT(!dialog->isVisible(), 5000);
+            QVERIFY(button->isEnabled());
+            clickItem(*window, *button);
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isVisible(), 5000);
+            QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+            QTRY_VERIFY_WITH_TIMEOUT(!dialog->isVisible(), 5000);
+            window->hide();
+        }
+
+        // Owner 2026-12-04 (P148 o8, o10): the table section of Preferencias acts on the search
+        // tab on screen. Saving the user default keeps the column list as Preferencias shows it,
+        // applied or not; on a search tab the program default changes that tab only, and the
+        // current search and the saved options keep theirs.
+        void table_section_defaults_act_on_the_search_tab_on_screen() {
+            MainWindowHarness harness({{"width", 1180}, {"height", 760}});
+            QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
+            auto& viewModel = harness.viewModel;
+            const auto& preferences = harness.preferences;
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), 5000);
+            auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                viewModel.preferenceFlow());
+            QVERIFY(flow != nullptr);
+
+            const auto applied = viewModel.browse()->visibleColumns();
+            QVERIFY(applied.size() >= 2);
+            auto draft = applied;
+            draft.pop_back();
+            QVERIFY(viewModel.tabs()->activeColumns()->setColumnVisibleByKey(
+                QString::fromStdString(applied.back()), false));
+            flow->saveSectionAsUserDefault(QStringLiteral("table"));
+            QCOMPARE(flow->defaultsMessage(), QString("Padrao do usuario salvo"));
+            QCOMPARE(viewModel.browse()->visibleColumns(), applied);
+            QTRY_VERIFY_WITH_TIMEOUT(preferences->snapshot().userDefaults.contains("table"), 1000);
+            QCOMPARE(preferences->snapshot().userDefaults.at("table")->visibleColumns, draft);
+
+            viewModel.browse()->setPageSize(100);
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().pageSize, 100, 2000);
+            // A new tab copies the page on screen: wait for the 100-row page to be shown (the
+            // macOS runner froze the 50-row page while the new one was still loading).
+            QTRY_VERIFY_WITH_TIMEOUT(viewModel.browse()->publishedState().has_value() &&
+                                         viewModel.browse()->publishedState()->pageSize == 100,
+                                     5000);
+            QTRY_VERIFY_WITH_TIMEOUT(viewModel.tabs()->canFreeze(), 5000);
+            viewModel.tabs()->freeze();
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.tabs()->activeIndex(), 1, 5000);
+            auto* frozen = viewModel.tabs()->activeBrowse();
+            QVERIFY(frozen != viewModel.browse());
+            QCOMPARE(frozen->pageSize(), 100);
+
+            flow->restoreSectionFactoryDefault(QStringLiteral("table"));
+            QCOMPARE(flow->defaultsMessage(), QString("Padrao do programa aplicado"));
+            QCOMPARE(frozen->pageSize(), ssa::domain::kDefaultPageSize);
+            QCOMPARE(viewModel.browse()->pageSize(), 100);
+            QTest::qWait(700);
+            QCOMPARE(preferences->snapshot().pageSize, 100);
+        }
+
+        // Owner 2026-12-03 (A12): with a search tab in front the actions that only read work and
+        // open the SSA of that tab; importing, maintenance, the SAM refresh and every write of
+        // the filters of the current search stay off, as before.
+        void search_tab_turns_on_the_reading_actions_and_keeps_the_writes_off() {
+            MainWindowHarness harness({{"width", 1180}, {"height", 760}});
+            QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
+            auto& viewModel = harness.viewModel;
+            const auto& commands = harness.commands;
+            auto* window = harness.window;
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(viewModel.tabs()->canFreeze(), 5000);
+            viewModel.tabs()->freeze();
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.tabs()->activeIndex(), 1, 5000);
+            auto* frozen = viewModel.tabs()->activeBrowse();
+            QVERIFY(frozen != viewModel.browse());
+            QTRY_COMPARE_WITH_TIMEOUT(frozen->tableModel()->rowCount(), 1, 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(!frozen->status()->loading(), 5000);
+            frozen->selectRow(0);
+            QTRY_COMPARE_WITH_TIMEOUT(frozen->details()->selectedSsaNumber(),
+                                      QStringLiteral("202500001"), 5000);
+            // Only the tab has a selection: an action reading the current search opens nothing.
+            // The current search selects its first row when its page loads, the same SSA here,
+            // so its selection is cleared to tell the two apart.
+            viewModel.browse()->details()->clearRecord();
+            QVERIFY(viewModel.browse()->details()->selectedSsaNumber().isEmpty());
+
+            const auto menuOf = [window](const char* entryName) {
+                auto* entry = window->findChild<QObject*>(entryName);
+                return entry != nullptr ? qvariant_cast<QObject*>(entry->property("menu"))
+                                        : nullptr;
+            };
+            const auto entryOf = [](QObject* menu, const QString& text) {
+                for (int index = 0; menu != nullptr && index < menu->property("count").toInt();
+                     ++index) {
+                    QQuickItem* item = nullptr;
+                    QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem*, item),
+                                              Q_ARG(int, index));
+                    if (item != nullptr && item->property("text").toString() == text) {
+                        return static_cast<QObject*>(item);
+                    }
+                }
+                return static_cast<QObject*>(nullptr);
+            };
+            auto* fileMenu = menuOf("exportResultsMenuItem");
+            auto* samMenu = menuOf("samAutoRefreshMenuItem");
+            auto* filtersMenu = menuOf("exportFiltersMenuItem");
+            auto* importMenu = menuOf("openImportDataMenuItem");
+            auto* maintenanceMenu = window->findChild<QObject*>("maintenanceMenu");
+            QVERIFY(fileMenu != nullptr && samMenu != nullptr && filtersMenu != nullptr &&
+                    importMenu != nullptr && maintenanceMenu != nullptr);
+            const auto named = [window](const char* name) {
+                return window->findChild<QObject*>(name);
+            };
+
+            QVERIFY(samMenu->property("enabled").toBool());
+            for (auto* action :
+                 {named("mainPreferencesButton"), named("mainThemeButton"),
+                  named("openPreferencesMenuItem"), named("toggleDetailsMenuItem"),
+                  named("toggleFiltersMenuItem"),
+                  entryOf(fileMenu, QStringLiteral("Abrir pasta de entrada")),
+                  entryOf(fileMenu, QStringLiteral("Abrir pasta de processados")),
+                  entryOf(fileMenu, QStringLiteral("Abrir pasta de redundantes")),
+                  named("installationGuideMenuItem"), entryOf(samMenu, QStringLiteral("Abrir SAM")),
+                  entryOf(samMenu, QStringLiteral("Abrir SSA selecionada")),
+                  named("exportResultsMenuItem"),
+                  entryOf(filtersMenu, QStringLiteral("Exportar lista"))}) {
+                QVERIFY(action != nullptr);
+                QVERIFY2(action->property("enabled").toBool(),
+                         qPrintable(action->objectName() + action->property("text").toString()));
+            }
+            QVERIFY(!importMenu->property("enabled").toBool());
+            for (auto* action :
+                 {entryOf(maintenanceMenu, QStringLiteral("Atualizar dados")),
+                  entryOf(maintenanceMenu, QStringLiteral("Reescaneamento completo")),
+                  entryOf(maintenanceMenu, QStringLiteral("Contar referencias orfas")),
+                  named("compactDatabaseMenuItem"), named("cancelAllMenuItem"),
+                  entryOf(samMenu, QStringLiteral("Atualizar agora")),
+                  named("samAutoRefreshMenuItem"),
+                  entryOf(samMenu, QStringLiteral("Configurar atualizacao")),
+                  named("exportFiltersMenuItem"), named("importFiltersMenuItem"),
+                  named("savePreferencesMenuItem"), named("mainFiltersButton"),
+                  named("mainImportXlsxButton")}) {
+                QVERIFY(action != nullptr);
+                QVERIFY2(!action->property("enabled").toBool(),
+                         qPrintable(action->objectName() + action->property("text").toString()));
+            }
+
+            // "Abrir SSA selecionada" of the SAM menu and "Abrir SAM" of the cell menu open the
+            // SSA selected in the tab (in the browser: this build has no SAM tabs).
+            const auto opened = commands->commands().size();
+            QVERIFY(QMetaObject::invokeMethod(
+                entryOf(samMenu, QStringLiteral("Abrir SSA selecionada")), "triggered"));
+            QTRY_COMPARE_WITH_TIMEOUT(commands->commands().size(), opened + 1, 5000);
+            QCOMPARE(commands->commands().back().kind, ssa::ports::ExternalCommandKind::OpenSsa);
+            QCOMPARE(commands->commands().back().parameters.at("ssa_number"),
+                     std::string("202500001"));
+            // One command at a time: the next waits for the first to finish.
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.actions()->commands()->running(), 5000);
+            // 2026-12-04: a build with the SAM tabs opens "Abrir no SAM" in a tab of the program;
+            // its browser entry reads the same selection.
+            auto* openCell = window->findChild<QObject*>(viewModel.actions()->samPage()->available()
+                                                             ? "openSamExternalAction"
+                                                             : "openSamAction");
+            QVERIFY(openCell != nullptr);
+            QVERIFY(QMetaObject::invokeMethod(openCell, "triggered"));
+            QTRY_COMPARE_WITH_TIMEOUT(commands->commands().size(), opened + 2, 5000);
+            QCOMPARE(commands->commands().back().kind, ssa::ports::ExternalCommandKind::OpenSsa);
+            QCOMPARE(commands->commands().back().parameters.at("ssa_number"),
+                     std::string("202500001"));
+            QCOMPARE(viewModel.tabs()->activeIndex(), 1);
+            window->hide();
+        }
+
+        // The filters entry of Exibir is one choice for the window: changing the search tab
+        // neither shows nor hides the filters.
+        void switching_search_tabs_keeps_the_filters_choice() {
+            MainWindowHarness harness({{"width", 1180}, {"height", 760}});
+            QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
+            auto& viewModel = harness.viewModel;
+            auto* window = harness.window;
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(viewModel.tabs()->canFreeze(), 5000);
+            viewModel.ui()->setFiltersVisible(false);
+            viewModel.tabs()->freeze();
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.tabs()->activeIndex(), 1, 5000);
+            QVERIFY(!viewModel.ui()->filtersVisible());
+
+            auto* liveTab = visualItem(*window->contentItem(), "frozenTabButton_0");
+            auto* frozenTab = visualItem(*window->contentItem(), "frozenTabButton_1");
+            QVERIFY(liveTab != nullptr && frozenTab != nullptr);
+            // As in freeze_switch_reset_and_close: click once the tab has loaded and drawn.
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.tabs()->activeBrowse()->status()->loading(), 5000);
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.tabs()->activeBrowse()->totalRows(), 1, 5000);
+            QSignalSpy frames(window, &QQuickWindow::frameSwapped);
+            window->requestUpdate();
+            QTRY_VERIFY_WITH_TIMEOUT(!frames.isEmpty(), 5000);
+            clickItem(*window, *liveTab);
+            QTRY_COMPARE(viewModel.tabs()->activeIndex(), 0);
+            QVERIFY(!viewModel.ui()->filtersVisible());
+            clickItem(*window, *frozenTab);
+            QTRY_COMPARE(viewModel.tabs()->activeIndex(), 1);
+            QVERIFY(!viewModel.ui()->filtersVisible());
+
+            viewModel.ui()->setFiltersVisible(true);
+            clickItem(*window, *liveTab);
+            QTRY_COMPARE(viewModel.tabs()->activeIndex(), 0);
+            QVERIFY(viewModel.ui()->filtersVisible());
+            window->hide();
         }
     };
 } // namespace

@@ -3,19 +3,26 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QFont>
+#include <QGuiApplication>
 #include <QImage>
+#include <QJSValue>
+#include <QList>
 #include <QObject>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QRect>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QStringList>
 #include <QTest>
+#include <QVariantMap>
 #include <QtGlobal>
 #include <QtQml/qqml.h>
 
 #include <memory>
+#include <utility>
 
 namespace {
 
@@ -71,6 +78,13 @@ namespace {
                                     "SsaConsultaRapida", 1, 0, "AppSpinBox") >= 0);
             QVERIFY(qmlRegisterType(QUrl::fromLocalFile(components.filePath("AppCheckBox.qml")),
                                     "SsaConsultaRapida", 1, 0, "AppCheckBox") >= 0);
+            // The gallery pages also draw these; every tab bar takes its face from TabFace.
+            for (const char* name : {"IconButton", "FilterTabButton", "FrozenSearchTabBar",
+                                     "SummaryTag", "SamTabBar", "TabFace"}) {
+                const QString file = QString::fromLatin1(name) + QStringLiteral(".qml");
+                QVERIFY(qmlRegisterType(QUrl::fromLocalFile(components.filePath(file)),
+                                        "SsaConsultaRapida", 1, 0, name) >= 0);
+            }
         }
 
         void shared_controls_use_pixel_sizes_and_fit_content() {
@@ -324,6 +338,195 @@ ApplicationWindow {
                 }
             }
             window->hide();
+        }
+
+        // Owner 2026-12-03: one icon button for the whole application. The gallery page shows it
+        // under today's buttons, and this renders the page per theme for the owner to compare.
+        void controls_gallery_draws_every_icon_button_in_the_theme_box() {
+            QTest::failOnWarning(QRegularExpression(QStringLiteral("Cannot open|Binding loop")));
+            QQmlEngine engine;
+            std::unique_ptr<QObject> page;
+            drawGalleryPage(engine, QStringLiteral("ControlsLab.qml"), QStringLiteral("controls"),
+                            page);
+            if (QTest::currentTestFailed()) {
+                return;
+            }
+            auto* window = qobject_cast<QQuickWindow*>(page.get());
+            auto* content = window->findChild<QQuickItem*>(QStringLiteral("galleryContent"));
+            const auto* theme = engine.singletonInstance<QObject*>("SsaConsultaRapida", "Theme");
+
+            int boxes = 0;
+            for (const char* prefix : {"labIcon_", "labSmallIcon_"}) {
+                const char* token = qstrcmp(prefix, "labIcon_") == 0 ? "iconBox" : "iconBoxSmall";
+                for (const QString& symbol : window->property("symbols").toStringList()) {
+                    const auto* button =
+                        findVisualChild(*content, QString::fromLatin1(prefix) + symbol);
+                    if (button == nullptr) {
+                        continue; // the small row shows only some of the drawings
+                    }
+                    QCOMPARE(button->width(), theme->property(token).toReal());
+                    QCOMPARE(button->height(), theme->property(token).toReal());
+                    ++boxes;
+                }
+            }
+            QCOMPARE(boxes, 17);
+            window->hide();
+        }
+
+        // Owner 2026-12-03: the detail tabs, the SAM browser bar and the two filter panels as they
+        // are today and as proposed, for him to compare before any of those screens changes.
+        void areas_gallery_draws_every_proposed_icon_button_in_the_theme_box() {
+            // "Cannot open" is a drawing the page names and the icons folder does not have.
+            QTest::failOnWarning(QRegularExpression(QStringLiteral("Cannot open|Binding loop")));
+            QQmlEngine engine;
+            std::unique_ptr<QObject> page;
+            drawGalleryPage(engine, QStringLiteral("AreasLab.qml"), QStringLiteral("areas"), page);
+            if (QTest::currentTestFailed()) {
+                return;
+            }
+            auto* window = qobject_cast<QQuickWindow*>(page.get());
+            const auto* theme = engine.singletonInstance<QObject*>("SsaConsultaRapida", "Theme");
+
+            int boxes = 0;
+            QList<QQuickItem*> pending{window->contentItem()};
+            while (!pending.isEmpty()) {
+                const auto* item = pending.takeLast();
+                pending.append(item->childItems());
+                if (!item->property("symbol").isValid() || !item->property("small").isValid()) {
+                    continue; // not an icon button
+                }
+                const char* token = item->property("small").toBool() ? "iconBoxSmall" : "iconBox";
+                QCOMPARE(item->width(), theme->property(token).toReal());
+                QCOMPARE(item->height(), theme->property(token).toReal());
+                ++boxes;
+            }
+            // 7 in the browser bar, 2 in each of the 4 column filters and of the 6 advanced
+            // filters.
+            QCOMPARE(boxes, 27);
+            window->hide();
+        }
+
+        // Owner 2026-12-03: other ways to split the main window than the table over details and
+        // filters, drawn to scale for him to choose from. The numbers under each drawing come
+        // from its panes, so the panes are checked: inside the work area, none over another.
+        void layout_gallery_draws_today_and_five_options_with_their_table_rows() {
+            // Whole 30 px rows under the 30 px header; today is the 392 px table of the capture.
+            drawLayoutStudy(QStringLiteral("LayoutLab.qml"), QStringLiteral("layout"),
+                            {{QStringLiteral("today"), 12},
+                             {QStringLiteral("a"), 14},
+                             {QStringLiteral("b"), 16},
+                             {QStringLiteral("c"), 15},
+                             {QStringLiteral("d"), 23},
+                             {QStringLiteral("e"), 14}});
+        }
+
+        // Owner 2026-12-03, after the first page: splits that mix the details column with the
+        // filter drawer, with the SAM browser of the program open, and splits that join details,
+        // filters and indicators in one pane. Today's window with the SAM open is the reference.
+        void layout_gallery_draws_the_mixed_splits_with_the_sam_browser() {
+            drawLayoutStudy(QStringLiteral("LayoutMixLab.qml"), QStringLiteral("layout-mix"),
+                            {{QStringLiteral("today"), 12},
+                             {QStringLiteral("f"), 20},
+                             {QStringLiteral("g"), 20},
+                             {QStringLiteral("h"), 20},
+                             {QStringLiteral("i"), 23},
+                             {QStringLiteral("j"), 14}});
+        }
+
+      private:
+        // Draws a page of the layout study and checks what its numbers stand on: the table rows
+        // of each drawing, and its panes inside the work area with none over another.
+        static void drawLayoutStudy(const QString& file, const QString& folder,
+                                    const QList<std::pair<QString, int>>& expectedRows) {
+            QTest::failOnWarning(QRegularExpression(QStringLiteral("Cannot open|Binding loop")));
+            QQmlEngine engine;
+            std::unique_ptr<QObject> page;
+            drawGalleryPage(engine, file, folder, page);
+            if (QTest::currentTestFailed()) {
+                return;
+            }
+            auto* window = qobject_cast<QQuickWindow*>(page.get());
+
+            for (const auto& [key, rows] : expectedRows) {
+                const auto* scheme =
+                    findVisualChild(*window->contentItem(), QStringLiteral("layoutScheme_") + key);
+                QVERIFY2(scheme != nullptr, qPrintable(key));
+                QCOMPARE(scheme->property("tableRows").toInt(), rows);
+            }
+
+            QVariant schemes = window->property("schemes");
+            if (schemes.userType() == qMetaTypeId<QJSValue>()) {
+                schemes = schemes.value<QJSValue>().toVariant();
+            }
+            QCOMPARE(schemes.toList().size(), expectedRows.size());
+            const QRect work(QPoint{}, window->property("workArea").toRectF().size().toSize());
+            QCOMPARE(work.size(), QSize(1564, 722));
+            for (const QVariant& schemeEntry : schemes.toList()) {
+                const QVariantMap scheme = schemeEntry.toMap();
+                const QByteArray key = scheme.value(QStringLiteral("key")).toString().toLatin1();
+                QList<QRect> placed;
+                for (const QVariant& paneEntry : scheme.value(QStringLiteral("panes")).toList()) {
+                    const QVariantMap pane = paneEntry.toMap();
+                    const QRect rect(pane.value(QStringLiteral("x")).toInt(),
+                                     pane.value(QStringLiteral("y")).toInt(),
+                                     pane.value(QStringLiteral("w")).toInt(),
+                                     pane.value(QStringLiteral("h")).toInt());
+                    QVERIFY2(work.contains(rect), key.constData());
+                    // The drawer opens over the table; every other pane has its own place.
+                    if (pane.value(QStringLiteral("kind")).toString() == QStringLiteral("drawer")) {
+                        continue;
+                    }
+                    for (const QRect& other : placed) {
+                        QVERIFY2(!rect.intersects(other), key.constData());
+                    }
+                    placed.append(rect);
+                }
+                QVERIFY2(!placed.isEmpty(), key.constData());
+            }
+            window->hide();
+        }
+
+        // Loads a gallery page of tests/smoke, draws it in both themes and saves one image per
+        // theme under theme-gallery/<folder>. The caller returns when QTest::currentTestFailed().
+        static void drawGalleryPage(QQmlEngine& engine, const QString& file, const QString& folder,
+                                    std::unique_ptr<QObject>& page) {
+            const auto* theme = engine.singletonInstance<QObject*>("SsaConsultaRapida", "Theme");
+            QVERIFY(theme != nullptr);
+            // The application sets its family in main() and Windows gives it 9 pt; without both
+            // the page of today's controls would be drawn in another family and size.
+            QFont applicationFont(theme->property("fontFamily").toString());
+            applicationFont.setPointSize(9);
+            QGuiApplication::setFont(applicationFont);
+            QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
+                                                 QStringLiteral("tests/smoke/") + file)));
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+
+            page.reset(component.create());
+            QVERIFY2(page != nullptr, qPrintable(component.errorString()));
+            auto* window = qobject_cast<QQuickWindow*>(page.get());
+            QVERIFY(window != nullptr);
+            const auto* content = window->findChild<QQuickItem*>(QStringLiteral("galleryContent"));
+            QVERIFY(content != nullptr);
+
+            const QString output = QDir(QCoreApplication::applicationDirPath())
+                                       .filePath(QStringLiteral("theme-gallery/") + folder);
+            QVERIFY(QDir().mkpath(output));
+            window->show();
+            for (const QString& name : {QStringLiteral("paper"), QStringLiteral("ssa-dark")}) {
+                QSignalSpy frameSpy(window, &QQuickWindow::frameSwapped);
+                QVERIFY(window->setProperty("selectedTheme", name));
+                window->requestUpdate();
+                QTRY_COMPARE_WITH_TIMEOUT(window->property("renderedTheme").toString(), name, 1000);
+                // ActionButton animates its color for 90 ms: the image is of the settled page.
+                QTest::qWait(250);
+                QTRY_VERIFY_WITH_TIMEOUT(frameSpy.count() > 0, 1000);
+                // The page is one column: taller than the window means a cut section.
+                QVERIFY(content->childItems().constFirst()->implicitHeight() <= content->height());
+                const QImage image = window->grabWindow();
+                QVERIFY(!image.isNull());
+                QVERIFY(image.save(QDir(output).filePath(name + QStringLiteral(".png"))));
+            }
         }
     };
 

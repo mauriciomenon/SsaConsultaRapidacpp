@@ -374,6 +374,12 @@ namespace {
                                     "SsaConsultaRapida", 1, 0, "AppSpinBox") >= 0);
             QVERIFY(qmlRegisterType(QUrl::fromLocalFile(components.filePath("FilterCard.qml")),
                                     "SsaConsultaRapida", 1, 0, "FilterCard") >= 0);
+            // The first box of the advanced cards names its field (owner 2026-12-04).
+            QVERIFY(qmlRegisterType(QUrl::fromLocalFile(components.filePath("FilterNameBox.qml")),
+                                    "SsaConsultaRapida", 1, 0, "FilterNameBox") >= 0);
+            // The cards, the transitions diagram and the macro card draw their commands with it.
+            QVERIFY(qmlRegisterType(QUrl::fromLocalFile(components.filePath("IconButton.qml")),
+                                    "SsaConsultaRapida", 1, 0, "IconButton") >= 0);
             QVERIFY(
                 qmlRegisterType(QUrl::fromLocalFile(components.filePath("ValueOptionsStatus.qml")),
                                 "SsaConsultaRapida", 1, 0, "ValueOptionsStatus") >= 0);
@@ -424,6 +430,9 @@ namespace {
                         "SsaConsultaRapida", 1, 0, "DetailsRelationNavigator") >= 0);
             QVERIFY(qmlRegisterType(QUrl::fromLocalFile(components.filePath("DetailsPanel.qml")),
                                     "SsaConsultaRapida", 1, 0, "DetailsPanel") >= 0);
+            // The details tabs draw their face with it.
+            QVERIFY(qmlRegisterType(QUrl::fromLocalFile(components.filePath("TabFace.qml")),
+                                    "SsaConsultaRapida", 1, 0, "TabFace") >= 0);
             QVERIFY(
                 qmlRegisterType(QUrl::fromLocalFile(components.filePath("SavedFilterControls.qml")),
                                 "SsaConsultaRapida", 1, 0, "SavedFilterControls") >= 0);
@@ -527,7 +536,9 @@ namespace {
             window.show();
 
             QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
-            auto* openButton = findQuickItemByProperty(harnessItem, "text", QStringLiteral("..."));
+            // 2026-12-03 (owner A16): "..." is now an icon button, found by its hint.
+            auto* openButton =
+                findQuickItemByProperty(harnessItem, "hint", QStringLiteral("Selecionar valores"));
             QVERIFY(openButton != nullptr);
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
                               clickPointInWindow(*openButton));
@@ -577,14 +588,20 @@ namespace {
             }
             QCOMPARE(keys, catalogKeys);
             QCOMPARE(jsProperty(*grid, "cardChoices").toList().size(), keys.size());
-            const auto compact = grid->property("textCellHeight").toReal() - 4;
             const auto tall = grid->property("macroCellHeight").toReal();
-            QVERIFY(tall > compact);
             QTRY_VERIFY_WITH_TIMEOUT(cards.at(1)->x() > 0, 1000);
+            // 2026-12-03 (owner, one line per card): a card is its filter row inside its padding
+            // (the grid no longer has textCellHeight), and the rows and the columns have their
+            // own spacing.
+            const auto compact = cards.front()->height();
+            QCOMPARE(compact, cards.front()->property("contentHeight").toReal() +
+                                  2 * cards.front()->property("padding").toReal());
+            QVERIFY(tall > compact);
             const auto columns = static_cast<qsizetype>(std::ranges::count_if(
                 cards, [](const QQuickItem* card) { return qFuzzyIsNull(card->y()); }));
             const auto cardWidth = cards.front()->width();
             const auto spacing = cards.at(1)->x() - cardWidth;
+            const auto rowSpacing = cards.at(static_cast<std::size_t>(columns))->y() - compact;
             const auto macroIndex = keys.indexOf(QStringLiteral("macro"));
             QVERIFY(columns > 1 && macroIndex >= columns);
 
@@ -604,10 +621,10 @@ namespace {
                 const auto macroRow = macroCell < 0 ? -1 : macroCell / columns;
                 const auto rows = (shown.size() + columns - 1) / columns;
                 const auto rowTop = [&](const qsizetype row) {
-                    return static_cast<qreal>(row) * (compact + spacing) +
+                    return static_cast<qreal>(row) * (compact + rowSpacing) +
                            (macroRow >= 0 && row > macroRow ? tall - compact : 0);
                 };
-                QTRY_COMPARE_WITH_TIMEOUT(grid->height(), rowTop(rows) - spacing, 1000);
+                QTRY_COMPARE_WITH_TIMEOUT(grid->height(), rowTop(rows) - rowSpacing, 1000);
                 for (qsizetype index = 0; index < keys.size(); ++index) {
                     const auto* card = cards.at(static_cast<std::size_t>(index));
                     const auto cell = shown.indexOf(keys.at(index));
@@ -862,6 +879,80 @@ namespace {
             QVERIFY(remove != nullptr);
             QVERIFY(QMetaObject::invokeMethod(remove, "clicked"));
             QCOMPARE(bar->property("removedIndex").toInt(), 1);
+        }
+
+        void summary_tags_keep_the_width_of_their_text_in_a_wide_bar() {
+            // Owner 2026-12-04: a tag never stretches to fill the bar; its "x" stays right after
+            // the text and the tags sit side by side from the left.
+            QQmlEngine engine;
+            QQmlComponent component(&engine);
+            component.setData(R"QML(
+                import QtQuick
+                import SsaConsultaRapida
+
+                FilterSummaryBar {
+                    width: 1200
+                    height: 40
+                    filterViewModel: QtObject {
+                        property var activeFilterEntries: []
+                        property bool excludeScaSesSte: false
+                        property bool hasExclusionFilter: false
+                        property string excludedStatusCodesText: ""
+                    }
+                    searchText: "TRAFO"
+                    searchTerms: ["contem TRAFO"]
+                }
+            )QML",
+                              QUrl(QStringLiteral("inmemory:/WideSummaryHarness.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            QQuickWindow window;
+            window.setGeometry(0, 0, 1200, 40);
+            std::unique_ptr<QObject> bar(component.create());
+            QVERIFY2(bar != nullptr, qPrintable(component.errorString()));
+            qobject_cast<QQuickItem*>(bar.get())->setParentItem(window.contentItem());
+            window.show();
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+
+            const auto tags = [&bar] {
+                QList<QQuickItem*> found;
+                QList<QQuickItem*> pending{qobject_cast<QQuickItem*>(bar.get())};
+                while (!pending.isEmpty()) {
+                    auto* item = pending.takeFirst();
+                    if (item->objectName() == QStringLiteral("searchTermTag") &&
+                        item->isVisible()) {
+                        found.push_back(item);
+                    }
+                    pending.append(item->childItems());
+                }
+                std::ranges::sort(found, {}, &QQuickItem::x);
+                return found;
+            };
+            const auto checkTag = [](QQuickItem* tag) {
+                QCOMPARE(qRound(tag->width()), tag->property("naturalWidth").toInt());
+                auto* remove =
+                    tag->findChild<QQuickItem*>(QStringLiteral("summaryTagRemoveButton"));
+                QVERIFY(remove != nullptr);
+                // The theme margin after the "x", inside the tag.
+                QCOMPARE(qRound(tag->width() - (remove->x() + remove->width())), 4);
+            };
+            QTRY_COMPARE_WITH_TIMEOUT(tags().size(), 1, 1000);
+            QVERIFY(tags().first()->width() < 300);
+            checkTag(tags().first());
+
+            QVERIFY(
+                bar->setProperty("searchTerms", QStringList({"contem TRAFO", "comeca com IEE3"})));
+            QTRY_COMPARE_WITH_TIMEOUT(tags().size(), 2, 1000);
+            // Theme.summaryTagSpacing between them, no spread. The new tags are placed in a later
+            // polish: both start at x 0.
+            const auto gap = [&tags] {
+                const auto pair = tags();
+                return qRound(pair.at(1)->x() - (pair.at(0)->x() + pair.at(0)->width()));
+            };
+            QTRY_COMPARE_WITH_TIMEOUT(gap(), 6, 1000);
+            const auto pair = tags();
+            checkTag(pair.at(0));
+            checkTag(pair.at(1));
         }
 
         void timeline_and_transitions_without_data_show_only_the_message_at_the_top() {
@@ -1141,7 +1232,10 @@ namespace {
             QVERIFY2(card != nullptr, qPrintable(component.errorString()));
             auto* combo = card->findChild<QObject*>(QStringLiteral("macroSelector"));
             QVERIFY(combo != nullptr);
-            QCOMPARE(combo->property("displayText").toString(), QStringLiteral("Baixar"));
+            // Owner 2026-12-04: the box names its field and the chosen macro goes to its tooltip,
+            // still by its label, never by the internal key (was: displayText "Baixar").
+            QCOMPARE(combo->property("displayText").toString(), QStringLiteral("Macro"));
+            QCOMPARE(combo->property("appliedText").toString(), QStringLiteral("Baixar"));
         }
 
         void macro_chart_window_period_buttons_call_the_view_model() {
@@ -1653,7 +1747,7 @@ namespace {
                     width: 560
                     height: 420
                     function exportLight(fileUrl, throughCpp) {
-                        chart.itemGrabber = throughCpp ? (item, path) => chartExporter.grabItemToFile(item, path) : null;
+                        chart.imageWriter = throughCpp ? (item, image, path, done) => chartExporter.writePng(item, image, path, done) : null;
                         chart.exportColors = Theme.palettes["classico"];
                         chart.savePng(fileUrl);
                     }
@@ -1727,7 +1821,7 @@ namespace {
                     width: 400
                     height: 380
                     exportScale: 3
-                    itemGrabber: (item, path) => chartExporter.grabItemToFile(item, path)
+                    imageWriter: (item, image, path, done) => chartExporter.writePng(item, image, path, done)
                     categories: ["202645", "202646"]
                     series: [{"name": "SSAs", "values": [4, 9]}]
                 }
@@ -1758,6 +1852,50 @@ namespace {
             QCOMPARE(QImage(path).size(), (snapshot->size() * 3).toSize());
         }
 
+        // Owner 2026-12-04 (P148 o9): the title of a chart is centered over its plot; it sat at
+        // the left edge of the panel.
+        void analytics_chart_title_is_centered_over_the_plot() {
+            QQmlEngine engine;
+            QQmlComponent component(&engine);
+            component.setData(R"QML(
+                import QtQuick
+                import SsaConsultaRapida
+
+                AnalyticsChart {
+                    width: 600
+                    height: 380
+                    title: "Emitidas por semana"
+                    categories: ["202645", "202646"]
+                    series: [{"name": "SSAs", "values": [4, 9]}]
+                }
+            )QML",
+                              QUrl(QStringLiteral("inmemory:/ChartTitleHarness.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            std::unique_ptr<QObject> chart(component.create());
+            QVERIFY2(chart != nullptr, qPrintable(component.errorString()));
+            QQuickWindow window;
+            window.setGeometry(0, 0, 600, 380);
+            qobject_cast<QQuickItem*>(chart.get())->setParentItem(window.contentItem());
+            window.show();
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(chart->property("hasData").toBool(), 1000);
+            auto* snapshot =
+                chart->findChild<QQuickItem*>(QStringLiteral("analyticsChartSnapshot"));
+            QVERIFY(snapshot != nullptr);
+            auto* title = snapshot->findChild<QQuickItem*>(QStringLiteral("analyticsChartTitle"));
+            auto* canvas = snapshot->findChild<QQuickItem*>(QStringLiteral("analyticsChartCanvas"));
+            QVERIFY(title != nullptr && canvas != nullptr);
+            QCOMPARE(title->property("horizontalAlignment").toInt(), int{Qt::AlignHCenter});
+            const qreal plotLeft = canvas->property("leftMargin").toReal();
+            const qreal plotRight = canvas->width() - canvas->property("rightMargin").toReal();
+            QVERIFY(plotLeft > 0);
+            const auto left = [&] { return qRound(title->mapToItem(canvas, QPointF{}).x()); };
+            QTRY_COMPARE_WITH_TIMEOUT(left(), qRound(plotLeft), 1000);
+            QCOMPARE(qRound(title->mapToItem(canvas, QPointF{title->width(), 0}).x()),
+                     qRound(plotRight));
+        }
+
         void analytics_chart_cpp_svg_export_embeds_the_chart_export_scale() {
             // Audit 2026-12-01 night (N7): the 3x export was tested for the PNG only.
             QQmlEngine engine;
@@ -1772,7 +1910,7 @@ namespace {
                     width: 400
                     height: 380
                     exportScale: 3
-                    svgGrabber: (item, path) => chartExporter.grabItemToSvgFile(item, path)
+                    svgWriter: (item, image, shownSize, path, done) => chartExporter.writeSvg(item, image, shownSize, path, done)
                     categories: ["202645", "202646"]
                     series: [{"name": "SSAs", "values": [4, 9]}]
                 }
@@ -1832,7 +1970,7 @@ namespace {
                     qualityText: "Amostra completa para verificacao de altura no export"
                     showLegend: false
                     exportScale: 2
-                    itemGrabber: (item, path) => chartExporter.grabItemToFile(item, path)
+                    imageWriter: (item, image, path, done) => chartExporter.writePng(item, image, path, done)
                     categories: ["202645", "202646"]
                     series: [
                         {"name": "IEE1 / Pessoa Numero Um", "values": [2, 1]},
@@ -1900,7 +2038,7 @@ namespace {
                     width: 560
                     height: 420
                     function exportLightSvg(fileUrl) {
-                        chart.svgGrabber = (item, path) => chartExporter.grabItemToSvgFile(item, path);
+                        chart.svgWriter = (item, image, shownSize, path, done) => chartExporter.writeSvg(item, image, shownSize, path, done);
                         chart.exportColors = Theme.palettes["classico"];
                         chart.saveSvg(fileUrl);
                     }
@@ -1979,6 +2117,147 @@ namespace {
             // Top right: the title starts at the left, so this corner is always background.
             QCOMPARE(image.pixelColor(image.width() - 3, 2), QColor(QStringLiteral("#efeeec")));
             QCOMPARE(snapshot->property("color").value<QColor>(), screenColor);
+        }
+
+        // Owner 2026-12-04 (P148 o7): no file work on the GUI thread. The exporter answers later,
+        // from the event loop; a failed write answers false; a context gone before the end drops
+        // the answer, and the file is written anyway.
+        void chart_image_export_answers_later_and_drops_the_answer_of_a_gone_context() {
+            QQmlEngine engine;
+            ssa::app::desktop::ChartImageExport exporter;
+            const QJSValue makeDone = engine.evaluate(QStringLiteral(
+                "(function () { const done = ok => done.answers.push(ok); done.answers = [];"
+                " return done; })"));
+            QVERIFY2(makeDone.isCallable(), qPrintable(makeDone.toString()));
+            const auto answers = [](const QJSValue& done) {
+                return done.property(QStringLiteral("answers"));
+            };
+            QImage image(40, 20, QImage::Format_ARGB32);
+            image.fill(Qt::darkCyan);
+            const QTemporaryDir directory;
+            QVERIFY(directory.isValid());
+
+            QObject context;
+            const auto path = directory.filePath(QStringLiteral("written.png"));
+            const QJSValue written = makeDone.call();
+            exporter.writePng(&context, image, QUrl::fromLocalFile(path).toString(), written);
+            QCOMPARE(answers(written).property(QStringLiteral("length")).toInt(), 0);
+            QTRY_COMPARE_WITH_TIMEOUT(answers(written).property(QStringLiteral("length")).toInt(),
+                                      1, 5000);
+            QVERIFY(answers(written).property(0).toBool());
+            QCOMPARE(QImage(path).pixelColor(3, 3), QColor(Qt::darkCyan));
+
+            const QJSValue failed = makeDone.call();
+            exporter.writePng(&context, image,
+                              directory.filePath(QStringLiteral("missing/folder/x.png")), failed);
+            QTRY_COMPARE_WITH_TIMEOUT(answers(failed).property(QStringLiteral("length")).toInt(), 1,
+                                      5000);
+            QVERIFY(!answers(failed).property(0).toBool());
+
+            auto gone = std::make_unique<QObject>();
+            const auto orphanPath = directory.filePath(QStringLiteral("orphan.png"));
+            const QJSValue dropped = makeDone.call();
+            exporter.writePng(gone.get(), image, orphanPath, dropped);
+            gone.reset();
+            QTRY_VERIFY_WITH_TIMEOUT(!QImage(orphanPath).isNull(), 5000);
+            QTest::qWait(200);
+            QCOMPARE(answers(dropped).property(QStringLiteral("length")).toInt(), 0);
+        }
+
+        // Owner 2026-12-04: the derivadas graph and the transitions diagram give their grabbed
+        // image to the C++ writer the app passes; the pixels match the QML-only path.
+        void graph_and_transitions_png_go_through_the_cpp_writer() {
+            ssa::presentation::DerivadasGraphModel graphModel;
+            graphModel.buildFromRelations(
+                QStringLiteral("202600001"),
+                {QVariantMap{{"role", "current"}, {"ssa", "202600001"}},
+                 QVariantMap{{"role", "child"}, {"ssa", "202600002"}, {"status", "STE"}}});
+            QQmlEngine engine;
+            ssa::app::desktop::ChartImageExport exporter;
+            engine.rootContext()->setContextProperty(QStringLiteral("chartExporter"), &exporter);
+            QQmlComponent component(&engine);
+            component.setData(R"QML(
+                import QtQuick
+                import SsaConsultaRapida
+
+                Item {
+                    required property var testGraphModel
+                    width: 600
+                    height: 520
+                    function exportBoth(graphUrl, transitionsUrl) {
+                        graph.exportColors = Theme.palettes["classico"];
+                        transitions.exportColors = Theme.palettes["classico"];
+                        graph.savePng(graphUrl);
+                        transitions.savePng(transitionsUrl);
+                    }
+                    QtObject {
+                        id: timeline
+                        property var entries: []
+                        property var transitions: [
+                            {fromCode: "APG", fromName: "Aguardando", fromWhen: "23/07/2026",
+                             toCode: "SPG", toName: "Programada", toWhen: "28/07/2026", elapsed: "5 d"}]
+                        property bool loading: false
+                        property string error: ""
+                        property string transitionsSvg: ""
+                        function load(number) {}
+                    }
+                    DerivadasGraph {
+                        id: graph
+                        objectName: "graph"
+                        width: 520
+                        height: 260
+                        graphModel: parent.testGraphModel
+                        imageWriter: (item, image, path, done) => chartExporter.writePng(item, image, path, done)
+                    }
+                    SsaTransitionsDiagram {
+                        id: transitions
+                        objectName: "transitions"
+                        y: 260
+                        width: 600
+                        height: 260
+                        viewModel: timeline
+                        imageWriter: (item, image, path, done) => chartExporter.writePng(item, image, path, done)
+                    }
+                }
+            )QML",
+                              QUrl(QStringLiteral("inmemory:/CppWriterExportHarness.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+            std::unique_ptr<QObject> harness(component.createWithInitialProperties(
+                {{QStringLiteral("testGraphModel"), QVariant::fromValue<QObject*>(&graphModel)}}));
+            QVERIFY2(harness != nullptr, qPrintable(component.errorString()));
+            QQuickWindow window;
+            window.setGeometry(0, 0, 600, 520);
+            qobject_cast<QQuickItem*>(harness.get())->setParentItem(window.contentItem());
+            window.show();
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            auto* graph = harness->findChild<QQuickItem*>(QStringLiteral("graph"));
+            auto* canvas = harness->findChild<QQuickItem*>(QStringLiteral("derivadasGraphCanvas"));
+            auto* transitions = harness->findChild<QObject*>(QStringLiteral("transitions"));
+            auto* diagram = harness->findChild<QQuickItem*>(QStringLiteral("transitionsDiagram"));
+            QVERIFY(graph != nullptr && canvas != nullptr && transitions != nullptr &&
+                    diagram != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(diagram->height() > 50, 1000);
+            QSignalSpy graphSpy(graph, SIGNAL(exportFinished(bool)));
+
+            const QTemporaryDir directory;
+            QVERIFY(directory.isValid());
+            const auto graphPath = directory.filePath(QStringLiteral("graph.png"));
+            const auto transitionsPath = directory.filePath(QStringLiteral("transitions.png"));
+            QVERIFY(QMetaObject::invokeMethod(
+                harness.get(), "exportBoth", Q_ARG(QVariant, QUrl::fromLocalFile(graphPath)),
+                Q_ARG(QVariant, QUrl::fromLocalFile(transitionsPath))));
+            QTRY_COMPARE_WITH_TIMEOUT(graphSpy.count(), 1, 5000);
+            QVERIFY(graphSpy.front().at(0).toBool());
+            QTRY_COMPARE_WITH_TIMEOUT(transitions->property("statusMessage").toString(),
+                                      QStringLiteral("Diagrama exportado"), 5000);
+
+            const QImage graphImage(graphPath);
+            QCOMPARE(graphImage.size(), (canvas->size() * 2).toSize());
+            QCOMPARE(graphImage.pixelColor(1, 1), QColor(QStringLiteral("#efeeec")));
+            const QImage transitionsImage(transitionsPath);
+            QCOMPARE(transitionsImage.size(), (diagram->size() * 2).toSize());
+            QCOMPARE(transitionsImage.pixelColor(2, 2), QColor(QStringLiteral("#efeeec")));
         }
 
         void derivation_graph_png_is_twice_the_canvas_with_the_chosen_background() {

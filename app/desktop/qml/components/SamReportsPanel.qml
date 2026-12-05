@@ -1,0 +1,99 @@
+// SAM reports panel (activity B, B-R3a): the SAM reports by family, the five main ones in bold, an
+// open button that asks the view model for the report page in a SAM tab, and the time of the last
+// download of each report. No import here: only some file names have an import profile.
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import SsaConsultaRapida
+
+ScrollView {
+    id: root
+    objectName: "samReportsPanel"
+
+    // SamReportsViewModel: families [{name, reports: [{key, family, title, main, ready,
+    // importable, lastDownload}]}] and openReport(key).
+    required property var viewModel
+
+    padding: Theme.gap
+    clip: true
+    // A long title is cut, never scrolled sideways.
+    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+    ColumnLayout {
+        width: root.availableWidth
+        spacing: Theme.spacingSm
+
+        Label {
+            objectName: "samReportsHeader"
+            text: "Relatorios do SAM"
+            color: Theme.text
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontSizeTitle
+            font.bold: true
+        }
+
+        Repeater {
+            // Null in a SAM area built without the reports (tests, builds without the SAM site).
+            model: root.viewModel === null ? [] : root.viewModel.families
+
+            delegate: ColumnLayout {
+                id: group
+                required property var modelData
+                Layout.fillWidth: true
+                Layout.topMargin: Theme.gap
+                spacing: Theme.spacingSm
+
+                Label {
+                    objectName: "samReportFamily_" + group.modelData.name
+                    text: group.modelData.name
+                    color: Theme.mutedText
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontSizeLabel
+                }
+
+                Repeater {
+                    model: group.modelData.reports
+
+                    delegate: RowLayout {
+                        id: row
+                        required property var modelData
+                        objectName: "samReportRow_" + row.modelData.key
+                        Layout.fillWidth: true
+                        Layout.leftMargin: Theme.gap
+                        spacing: Theme.gap
+
+                        Label {
+                            objectName: "samReportTitle_" + row.modelData.key
+                            Layout.fillWidth: true
+                            text: row.modelData.title
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            color: Theme.text
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSizeBody
+                            font.bold: row.modelData.main
+                        }
+                        Label {
+                            objectName: "samReportLastDownload_" + row.modelData.key
+                            visible: text.length > 0
+                            text: row.modelData.lastDownload
+                            textFormat: Text.PlainText
+                            color: Theme.mutedText
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSizeBody
+                        }
+                        IconButton {
+                            objectName: "samReportOpenButton_" + row.modelData.key
+                            symbol: "external"
+                            hint: row.modelData.ready ? "Abrir" : "Sem endereco"
+                            enabled: row.modelData.ready
+                            onClicked: root.viewModel.openReport(row.modelData.key)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

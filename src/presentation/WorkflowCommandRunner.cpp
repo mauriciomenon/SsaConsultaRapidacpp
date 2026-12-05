@@ -2,6 +2,7 @@
 #include "presentation/WorkflowCommandRunner.h"
 
 #include "presentation/AsyncOperationErrorLog.h"
+#include "presentation/BackgroundTask.h"
 
 #include "ports/OperationError.h"
 #include "qt/FilesystemPath.h"
@@ -55,8 +56,14 @@ namespace ssa::presentation {
         return state_ == State::Running;
     }
 
-    bool WorkflowCommandRunner::legacySpreadsheetConverterAvailable() const {
-        return workflows_ && workflows_->legacySpreadsheetConverterAvailable();
+    void WorkflowCommandRunner::checkLegacySpreadsheetConverter(
+        std::function<void(std::optional<bool>)> done) {
+        runInBackground(
+            *this, "Legacy spreadsheet converter check failed:",
+            [workflows = workflows_]() -> std::optional<bool> {
+                return workflows && workflows->legacySpreadsheetConverterAvailable();
+            },
+            std::optional<bool>{}, std::move(done));
     }
 
     void WorkflowCommandRunner::importExternalFiles(const std::vector<QString>& files,

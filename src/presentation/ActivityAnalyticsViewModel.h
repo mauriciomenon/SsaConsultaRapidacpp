@@ -29,6 +29,9 @@ namespace ssa::presentation {
 
     class ActivityAnalyticsViewModel final : public QObject {
         Q_OBJECT
+        // False while the startup preparation runs on a worker, and after it failed (owner
+        // 2026-12-04, P148 o7): the analytics window opens only when true.
+        Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
         Q_PROPERTY(bool loading READ loading NOTIFY stateChanged)
         Q_PROPERTY(bool canceling READ canceling NOTIFY stateChanged)
         Q_PROPERTY(bool canCancel READ canCancel NOTIFY stateChanged)
@@ -43,6 +46,9 @@ namespace ssa::presentation {
         Q_PROPERTY(QVariantList stateOptions READ stateOptions CONSTANT)
         // Upper end of the warning window fields (P130 item 4: the domain range).
         Q_PROPERTY(int maxWarningWindowDays READ maxWarningWindowDays CONSTANT)
+        // Division and sector a quick report starts on when the user chose none (P141 b).
+        Q_PROPERTY(QString quickReportDefaultDivision READ quickReportDefaultDivision CONSTANT)
+        Q_PROPERTY(QString quickReportDefaultSector READ quickReportDefaultSector CONSTANT)
 
       public:
         enum class RequestKind : std::uint8_t {
@@ -60,6 +66,7 @@ namespace ssa::presentation {
             QObject* parent = nullptr);
         ~ActivityAnalyticsViewModel() override;
 
+        [[nodiscard]] bool ready() const noexcept;
         [[nodiscard]] bool loading() const noexcept;
         [[nodiscard]] bool canceling() const noexcept;
         [[nodiscard]] bool canCancel() const noexcept;
@@ -73,6 +80,8 @@ namespace ssa::presentation {
         [[nodiscard]] static int maxWarningWindowDays() noexcept {
             return domain::kMaxWarningWindowDays;
         }
+        [[nodiscard]] static QString quickReportDefaultDivision();
+        [[nodiscard]] static QString quickReportDefaultSector();
         [[nodiscard]] bool hasActiveOperations() const noexcept;
 
         void loadDashboard(const domain::AnalyticsPeriod& reportPeriod,
@@ -94,7 +103,8 @@ namespace ssa::presentation {
         Q_INVOKABLE [[nodiscard]] QString customChartTitle(const QVariantMap& selection) const;
         Q_INVOKABLE [[nodiscard]] QVariantList sortedLegendEntries(const QVariantList& entries,
                                                                    int order, int breakdown) const;
-        Q_INVOKABLE bool writeExportFile(const QString& path, const QString& content) const;
+        // Writes on a worker; exportFileWritten(ok) follows (owner 2026-12-04, P148 o7).
+        Q_INVOKABLE void writeExportFile(const QString& path, const QString& content);
         // Chart and CSV exports run in QML; a failed one is shown in the window error message.
         Q_INVOKABLE void reportExportFailure();
         Q_INVOKABLE bool requestDashboard(const QVariantMap& selection);
@@ -111,6 +121,7 @@ namespace ssa::presentation {
         void invalidateAfterImport();
 
       signals:
+        void readyChanged();
         void stateChanged();
         void errorMessageChanged();
         void dashboardChanged();
@@ -123,6 +134,7 @@ namespace ssa::presentation {
         void canceled();
         void replaced();
         void failed(QString message);
+        void exportFileWritten(bool succeeded);
         void metricUnavailable(int metric, QString reason);
         void activeOperationsChanged();
         void invalidated();
@@ -173,6 +185,7 @@ namespace ssa::presentation {
 
         using Work = std::function<TaskResult(const std::stop_token&)>;
 
+        void prepare();
         void start(RequestKind kind, Work work);
         void finish(std::uint64_t operationId);
         void stop(Operation& operation);
@@ -201,6 +214,7 @@ namespace ssa::presentation {
         QVariantList availability_;
         QVariant warningWindowDays_;
         QString errorMessage_;
+        bool ready_{false};
         bool loading_{false};
         bool canceling_{false};
         bool shuttingDown_{false};

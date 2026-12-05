@@ -4,10 +4,253 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+### Alterado
+
+- Exportacoes (pedido do dono de 2026-12-04: nada de arquivo na thread da tela): PNG e SVG dos
+  graficos de analise, PNG do grafo de derivadas e do diagrama de transicoes, CSV do grafico e o
+  relatorio da importacao sao gravados em segundo plano; a tela nao para enquanto o arquivo e
+  escrito e o resultado (salvo ou falha) aparece quando a gravacao termina.
+- Thread da tela (mesmo pedido): a procura do LibreOffice para planilhas .xls, a abertura da nova
+  instancia ("Carregar outro banco" e configuracao de dados) e a linha da lista de arquivos salvos
+  do SAM rodam em segundo plano; fechar uma janela de detalhes nao espera mais a linha do tempo e
+  trocar de banco nao espera a captura de uma aba congelada (o fechamento do programa espera).
+  Uma falha em segundo plano aparece como mensagem e vai para o log, sem fechar o programa.
+- Partida (mesmo pedido): a preparacao das analises (captura da semana) roda depois que a janela
+  abre; o menu "Analises de SSA" fica desligado ate ela terminar e os indicadores de etapa
+  recontam no fim. A pasta das abas de pesquisa e feita na primeira captura; com a pasta do
+  projeto sem escrita, a captura mostra "Falha ao preparar pesquisa em aba". O arquivo de uma aba
+  fechada e apagado em segundo plano, e o programa so termina de fechar depois das gravacoes em
+  andamento (exportacoes, copia das opcoes, abas).
+- Revisao do mesmo pedido: enquanto a nova instancia abre ("Carregar outro banco" e configuracao
+  de dados) o Cancelar fica desligado, porque o programa ja iniciado nao volta atras; a preparacao
+  das analises espera alguns segundos se outro trabalho do proprio programa estiver gravando no
+  banco, em vez de deixar as analises fechadas ate reiniciar; e ela nao prende mais a mensagem
+  "Cancelando...".
+- Barra de busca (pedido do dono de 2026-12-04): a busca fica da mesma altura da barra de filtros
+  aplicados e e a unica caixa preenchida (onde se digita, com o texto "Buscar"); a barra de filtros
+  aplicados nao tem fundo e so ganha moldura quando ha filtro. Desfazer, limpar e aplicar da busca,
+  o "x" de limpar todos os filtros, "Importar XLSX" e "Preferencias" viram botoes de icone com dica.
+  Cada filtro aplicado fica com a largura do proprio texto e o "x" logo depois dele. A semana
+  atual fica na mesma fonte da contagem de SSAs, com a dica "Semana atual", e semana, contagem e
+  Importar ganham espaco igual entre si.
+- Janela principal (pedido do dono de 2026-12-04): as barras divisorias ficam num tom um pouco mais
+  escuro que o fundo, com brilho no meio; com os detalhes na lateral direita a tabela ganha uma
+  folga da barra e a borda dela aparece; na divisao "Detalhes na lateral direita" a faixa de
+  filtros ganha a altura de uma linha da tabela; "Campos..." dos filtros avancados fica do tamanho
+  dos botoes de situacao.
+- Filtros avancados (pedido do dono de 2026-12-04): sai a coluna de rotulos; o nome do campo fica
+  dentro da primeira caixa de cada filtro, no lugar de "Valor" (nomes longos abreviados, como
+  "Resp. Exec.", com o nome inteiro na dica). A caixa nao mostra mais o valor aplicado: filtro
+  aplicado muda o fundo e a borda da caixa, como os botoes de situacao, e o valor vai para a dica.
+  As semanas de emissao e de execucao mantem o nome curto antes dos campos "De" e "Ate".
+- Indicadores por etapa (pedido do dono de 2026-12-04): a faixa colorida de cada cartao passa a
+  mostrar o estado do dado: verde sem nenhuma SSA atrasada ou em desvio, vermelha com alguma, azul
+  quando o cartao nao tem esse numero. As barras de tendencia ficam azuis, e a linha de atraso so
+  fica vermelha quando ha atraso.
+- Painel de filtros (pedido do dono de 2026-12-04): sai a caixa "Excluir SCA, SES, STE" ao lado de
+  "Campos...". A exclusao continua valendo quando vem de um filtro salvo, das preferencias ou da
+  linha de comando, e aparece como a etiqueta "Exc: SCA, SES, STE", que se remove com o "x". Os
+  botoes de situacao nao mudam.
+- Preferencias (pedido do dono de 2026-12-04): os botoes de cada aba passam a "Salvar como padrao
+  do usuario", "Aplicar padrao do usuario" e "Aplicar padrao do programa". Na aba Tabela eles agem
+  sobre a aba de pesquisa que esta na tela: salvar guarda a lista de colunas como aparece ali,
+  aplicada ou nao, e aplicar numa aba de pesquisa muda so aquela aba.
+- Indicadores por etapa (pedido do dono de 2026-12-04): a faixa do cartao segue a parcela atrasada
+  ou em desvio: verde sem nenhuma, amarela ate 5%, laranja ate 15%, vermelha acima disso (no
+  limite exato vale a cor mais branda).
+
+- Tabela de SSAs, menu do botao direito na celula (pedido do dono de 2026-12-03): os itens de abrir
+  vem primeiro ("Abrir no SAM", "Abrir no SAM (navegador)", "Abrir tela de detalhes"), depois
+  "Filtrar igual" e "Filtrar diferente", depois as copias e "Alterar colunas visiveis". Os filtros
+  nao mostram mais o valor no texto (saiam cortados com valores longos) e continuam usando o valor
+  inteiro da celula. "Abrir SSA no programa" vira "Abrir no SAM" e "Abrir SSA no navegador externo"
+  vira "Abrir no SAM (navegador)". Sem as abas do SAM o item unico continua "Abrir SAM".
+- Detalhes (pedido do dono de 2026-12-03, A01 a A04): sai o botao "Relacoes (n)"; o grafo, as setas
+  de relacao e um botao discreto de mostrar/ocultar ficam dentro da caixa de relacoes, no canto
+  direito, e saem da linha do numero da SSA. Recolhida, a caixa fica com a altura dos botoes.
+  Campos compactos viram uma grade: cada campo ocupa uma celula de mesma largura (descricoes ocupam
+  a linha), os rotulos tem uma largura so e os valores de uma coluna comecam no mesmo ponto.
+- Barra de busca (pedido do dono de 2026-12-03, A08 a A11): "+ Aba" passa para a direita do botao
+  de tema (antes era um "+" ao lado de "SSAs"); "xx/xx SSAs" fica com a mesma distancia dos dois
+  lados; os filtros aplicados voltam a fonte do tema com um ou varios filtros; a barra de rolagem
+  dos filtros aplicados so aparece quando eles nao cabem, e sem ela a faixa nao guarda espaco vazio
+  embaixo (a tabela ganha esses pixels); "Filtros" fica centralizado na caixa. "Preferencias",
+  o botao de tema e "+ Aba" seguem o desenho aprovado (botoes discretos; tema como caixa de icone
+  com a amostra da cor).
+- "Alterar colunas visiveis" (pedido do dono de 2026-12-03, A21) vira uma janela propria, com o x
+  da janela no lugar do botao "Fechar" grande; abre centrada sobre a janela principal, pode ser
+  redimensionada, e fechar sem "Aplicar" descarta as mudancas como antes. "Restaurar padrao" e
+  "Reverter" viram botoes de icone com dica.
+- Botoes de icone (pedido do dono de 2026-12-03, A15 a A17): os botoes de um caractere dos filtros
+  avancados ("...", "x"), do paginador ("<", ">"), da recarga de setores ("!") e do filtro salvo
+  ("x"), e os botoes "Copiar" e "PNG" do diagrama de transicoes, viram botoes de icone do mesmo
+  tamanho, com dica curta ao passar o mouse. O mesmo vale para "Copiar" e "PNG" do grafo da janela
+  de detalhes.
+- Menus (pedido do dono de 2026-12-03, A05 a A07): "Preferencias" vira item proprio da barra de
+  menus, a direita de Ajuda (um clique abre a janela). No Exibir saem as caixas de marcar: os
+  itens dizem o que o clique faz ("Exibir/Ocultar Detalhes das SSAs", "Exibir/Ocultar Filtros");
+  entram "Abrir SAM no programa" (vindo do menu SAM) e "Abrir pesquisa em nova aba" (vindo do
+  Arquivo).
+- Abas de pesquisa (pedido do dono de 2026-12-03, A12 a A14): abas como no navegador, com o x
+  dentro de cada aba; sai o botao "Fechar aba (voltar a pesquisa atual)". Numa aba de pesquisa
+  passam a funcionar Preferencias, tema, abrir pastas, guia de instalacao, abrir no SAM, "Exportar
+  resultados" e "Exportar lista"; importar, atualizar pela SAM, filtros salvos, exportar e
+  importar filtros e salvar preferencias continuam desligados.
+- Exportar numa aba de pesquisa (pedido do dono de 2026-12-03): exporta as linhas da propria aba,
+  com os filtros, a ordem e as colunas dela, nunca o banco ao vivo; "Exportando dados..." e o
+  resultado aparecem na barra de status da aba.
+- Abas do SAM, barra de cima (desenho aprovado na galeria): voltar, avancar, recarregar, diminuir e
+  aumentar zoom, downloads e abrir no navegador viram botoes de icone com dica; o percentual do
+  zoom vira texto (um clique continua voltando a 100%) e o numero de downloads aparece discreto ao
+  lado do botao, so quando ha algum. As dicas de zoom nao mostram mais o atalho (Ctrl+-, Ctrl++ e
+  Ctrl+0 continuam iguais).
+- Tamanho da fonte (pedido do dono de 2026-12-03, A25): a escala inteira de tamanhos acompanha a
+  opcao, e o menor tamanho de letra passa de 10 para 11 px.
+- Preferencias (pedido do dono de 2026-12-03, A22 a A34): a janela abre no centro da tela da
+  janela principal toda vez, com margens maiores e titulos e rotulos na fonte de rotulo. Sete
+  abas: Aparencia, Detalhes, Tabela, Filtros avancados, Importar planilhas, Atualizacao SAM e
+  Padroes globais (nova). Aparencia junta tema, densidade, tamanho da fonte (Pequena, Normal,
+  Grande, Maior) e a lista de temas com as cores; sai "Personalizar tema..." (o botao de tema da
+  janela principal continua abrindo a janela de tema com OK/Cancelar). Detalhes passa a ter a
+  ordem dos campos dentro da aba, com a escolha "Campos padrao" / "Campos compactos"; sai a
+  janela "Ordem dos campos...". Filtros avancados: sai a frase de explicacao e uma caixa "Todos"
+  marca ou desmarca todos os cartoes. Importar planilhas mostra o padrao ao lado de cada caixa e
+  a explicacao ao passar o mouse.
+- Detalhes, abas "Campos", "Linha do tempo" e "Transicoes" do painel e "Detalhes", "Linha do
+  tempo" e "Transicoes" da janela (pedido do dono de 2026-12-03): viram abas de navegador, iguais
+  as de pesquisa e do SAM, cada uma na largura do proprio titulo.
+- Filtros por coluna (pedido do dono de 2026-12-03): cada coluna vira uma linha com o nome e uma
+  caixa com o texto, o icone "Limpar" e o icone "Aplicar"; saem os botoes de texto. As linhas
+  ficam em duas colunas quando cabem e em uma no painel estreito; os nomes tem a largura do maior
+  e a caixa ganha a borda de destaque quando tem valor. Depois de aplicar ou limpar, o foco fica
+  no campo.
+- Filtros avancados (pedido do dono de 2026-12-03, desenho das areas, secao 9): cada filtro ocupa
+  uma linha so, com o nome a esquerda (todos com a largura do maior) e os controles a direita; o
+  valor aplicado aparece dentro da caixa de valor (antes numa linha propria) e inteiro na dica; o
+  x de limpar so aparece quando o filtro tem valor e os icones ficam pequenos. As semanas mostram
+  o intervalo aplicado no fim da linha; no macro, "Grafico" passa para o cabecalho das linhas do
+  relatorio. Na largura atual do painel a grade tem tres colunas (antes quatro ou cinco) e uma no
+  painel estreito.
+- Analise customizada, relatorios rapidos (dono 2026-12-03, ponto 14): a area ganha a escolha
+  "Juntos" / "Por periodo". "Juntos" e o padrao e mostra os cinco botoes de antes, sem mudanca.
+  "Por periodo" mostra "Prazo das pendentes por area" e tres linhas, "Semanais", "Mensais" e
+  "Anuais", cada uma com "Por setor" e "Setor/pessoa": as executadas da semana ISO atual, do mes
+  ISO atual ou do ano ate agora. Como os outros, os botoes so preenchem a selecao. A escolha nao
+  fica salva.
+- Analise customizada, fonte maior: os campos e os atalhos do Periodo e as opcoes da area
+  "Grafico" passam a ter a largura dos seus textos e nao saem cortados quando a fonte cresce. Os
+  atalhos ficam ao lado da linha sempre que ela inteira cabe (antes, so com a janela a partir de
+  900 px); "Gerar grafico" e "Cancelar" passam para baixo das opcoes quando nao cabem ao lado.
+
+- Analise customizada (pedido do dono de 2026-12-01, P141 b): o formulario passa a ter tres areas
+  com titulo, nesta ordem: Periodo, Metricas e Relatorios rapidos. No Periodo, "Ano inicial" e
+  "Ano final" ficam na primeira linha, com "Ano ate agora" e "Ultimos 12 meses"; na segunda vem o
+  periodo mensal; na terceira, "Semana inicial" e "Semana final". Um ano ou uma semana digitados
+  a mao deixam de conviver com um mes que nao vale mais: o campo do mes mostra "-" ate um mes ser
+  escolhido de novo, e o ano ao lado dele acompanha o "Ano final". A janela de alerta e
+  "Atualizar opcoes" ficam na area Metricas. Nenhuma opcao saiu da tela.
+- Analise customizada, relatorios rapidos (pedido do dono de 2026-12-01, P141 b): os cinco botoes
+  passam a manter as divisoes e os setores ja marcados (antes limpavam tudo e marcavam todos os
+  setores). Com uma divisao marcada e nenhum setor, entram todos os setores dela. Sem nada
+  marcado, o relatorio comeca na divisao SMIN (SMIN.DT) e no setor IEE3, quando os dois existem
+  nos dados do periodo; se nao existem, continua valendo "todos os setores". As pessoas seguem o
+  setor: nos relatorios por pessoa entram todas as do setor escolhido. O relatorio continua sem
+  rodar sozinho: o botao so preenche a selecao. "Ano ate agora" nao mudou (ainda limpa a
+  selecao). (Mudou depois, no mesmo ciclo: ver o item de "Ano ate agora" abaixo.)
+- Analise customizada, Periodo (pedido do dono de 2026-12-03: "a parte de datas nao esta
+  organizada de verdade"): os campos do periodo ficam em colunas. O rotulo, o primeiro campo, o
+  segundo rotulo e o ultimo campo de cada linha ficam alinhados com os das outras linhas; os
+  cinco campos de ano e de semana tem a mesma largura; o periodo mensal ocupa da primeira a
+  ultima coluna de campos; os atalhos de cada linha ("Ano ate agora", "Ultimos 12 meses",
+  "Ultimo mes", "Mes atual ate agora", "Mostrar calendario") viram botoes de uma largura so, ao
+  lado da linha a que pertencem (embaixo dela na janela estreita). Nenhum texto mudou.
+- Analise customizada, area "Grafico" (mesmo pedido): "Gerar grafico", "Cancelar" e as tres
+  opcoes de marcar ("Ocultar categorias sem ocorrencias", "Incluir pessoas sem ocorrencias",
+  "Listar valores zero") ganham uma area propria com titulo, como as outras, depois dos
+  relatorios rapidos. As tres opcoes ficam uma embaixo da outra, com lugar reservado para mais
+  uma coluna, e os dois botoes ficam no canto inferior direito da area.
+- Analise customizada, "Ano ate agora" (dono 2026-12-03: sim): o atalho deixa de limpar as
+  divisoes, os setores e as pessoas marcados; so troca o periodo. Sem nada marcado continua como
+  antes: entram os setores e as pessoas que a quebra escolhida pede.
+- Janela principal, faixa de baixo (dono 2026-12-03: sim): a altura que voce deixa ao arrastar a
+  divisoria entre a tabela e a faixa de detalhes e filtros passa a ser lembrada na proxima
+  abertura (antes voltava para 34% da janela). Sem arrasto nada muda: a faixa continua seguindo a
+  janela. Numa janela pequena a altura guardada e limitada para a tabela nao sumir, e volta quando
+  a janela cresce.
+
+### Adicionado
+
+- Menu Exibir, "Mostrar filtros" (dono 2026-12-03: sim): marca ou desmarca para mostrar ou
+  esconder o painel de filtros, logo abaixo de "Mostrar detalhes". Com os filtros escondidos os
+  detalhes ocupam a linha inteira; com os dois escondidos a tabela ocupa a altura toda. "Abrir
+  filtros avancados" e "Filtrar coluna" (menu do cabecalho da tabela) mostram os filtros de novo.
+  A escolha fica guardada.
+- Preferencias, meu padrao e padrao do programa (pedido do dono de 2026-12-03, A27 e A32 a A34):
+  cada aba de opcoes termina com "Salvar meu padrao", "Usar meu padrao" e "Usar padrao do
+  programa". Na aba Padroes globais, "Restaurar tudo..." pergunta antes, copia o arquivo de opcoes
+  ao lado dele (`<nome>.backup-<data-hora>.json`) e volta as cinco secoes ao padrao do programa
+  (filtros salvos, larguras de coluna, Atualizacao SAM e filtros aplicados nao mudam);
+  "Recuperar de arquivo..." le um arquivo de opcoes e recusa um arquivo com valor de tipo errado
+  ou de versao mais nova, sem mudar nada; o arquivo aceito tambem so entra depois da copia das
+  opcoes em uso, como em "Restaurar tudo". O arquivo de opcoes passa a ter tres blocos: os valores
+  escolhidos, `user_defaults` (meu padrao) e `factory_defaults` (so referencia).
+- Ordem propria dos campos compactos (A26): a grade compacta do painel de detalhes tem a sua
+  ordem, separada da ordem dos campos padrao; a janela de detalhes continua com a ordem padrao.
+- Menu Exibir, "Divisao da tela" (dono 2026-12-03): escolha entre tres divisoes da janela
+  principal. "Detalhes e filtros embaixo" e a de antes; "Faixa de baixo menor (padrao)" mantem os
+  mesmos paineis numa faixa mais baixa; "Detalhes na lateral direita" poe os detalhes numa coluna
+  na altura toda, com os filtros numa faixa sob a tabela (a altura dessa faixa segue a janela e
+  nao e guardada; com uma pagina do SAM na frente a coluna de detalhes da lugar ao SAM). A
+  largura dos detalhes e a mesma opcao nas tres. A escolha fica guardada.
+- Indicadores por etapa (dono 2026-12-03): nas divisoes "Faixa de baixo menor" e "Detalhes na
+  lateral direita", sob os filtros da pesquisa atual, quatro cartoes contam as SSAs da busca em
+  cada etapa: Emissao (ASE e ADI, pendentes de aprovacao), Planejamento (APL), Programacao (APG,
+  com as "em desvio" em situacao de espera) e Execucao (SPG, com as atrasadas pelo Status prazo).
+  Busca sem SSAs mostra "sem dado", nunca zero. As barras mostram as ultimas seis semanas
+  importadas, da mais antiga para a mais nova, so quando a busca nao tem filtro e nao falta
+  semana. Numa aba de pesquisa os cartoes nao aparecem (a aba e uma copia que o banco ao vivo
+  nao tem). Os cartoes so contam enquanto estao na tela, e os numeros da busca anterior ficam
+  esmaecidos ate a contagem nova terminar.
+- Divisao da tela (dono 2026-12-04): em "Detalhes na lateral direita" os indicadores passam para
+  baixo dos detalhes, em grade de ate tres por linha (quatro cartoes ficam em duas linhas de dois),
+  e os filtros ficam sozinhos sob a tabela. Nova divisao "Detalhes e filtros na lateral direita":
+  filtros sob os detalhes e so os indicadores, numa linha, sob a tabela, que ganha altura. Sem
+  detalhes na tela os filtros e indicadores voltam para baixo da tabela. Cada cartao tem uma faixa
+  da cor da sua etapa, e os blocos ao lado da coluna da direita ficam afastados da barra divisoria.
+- Relatorios do SAM (atividade B): na barra de uma aba do SAM, um botao de lista abre os
+  relatorios do SAM por familia, os cinco principais em negrito; "Abrir" abre a pagina do
+  relatorio numa nova aba do SAM, e o horario do ultimo download de cada relatorio nesta sessao
+  aparece ao lado. Nada e importado por aqui.
+
+### Corrigido
+
+- Analises, area "Grafico": com a fonte "grande" das Preferencias (e no Linux, de fonte mais
+  larga) os botoes "Gerar grafico" e "Cancelar" saiam para fora da caixa numa janela estreita.
+  A coluna livre ao lado das opcoes agora cede espaco.
+- Divisao "Detalhes e filtros na lateral direita": "Ocultar Filtros" nao escondia os filtros da
+  lateral. Um clique sem arrastar na barra ao lado dos detalhes podia gravar uma "Largura
+  detalhes" nova (por exemplo a minima que os filtros exigem); agora so arrastar grava.
+- Preferencias (pedido do dono de 2026-12-04): a copia do arquivo de opcoes e a leitura de outro
+  arquivo nao travam mais a janela, e a copia inclui a ultima mudanca feita antes de "Restaurar
+  tudo". Sem arquivo de opcoes, "Restaurar tudo" aplica o padrao do programa e avisa, em vez de
+  recusar.
+- Analises: o titulo e o subtitulo dos graficos ficam centralizados sobre a area dos dados (o do
+  grafico customizado ficava encostado na esquerda).
+- Atualizacao do SAM: a data de cadastro e gravada na hora da usina, como o SAM a escreve; antes
+  era convertida para UTC e uma SSA emitida das 21h as 23h59 podia cair no dia seguinte. O banco
+  em uso nao tinha nenhuma linha vinda dessa atualizacao.
+- Indicadores por etapa: a tendencia so aparece quando a semana importada mais nova e a atual ou a
+  anterior; com importacoes paradas ela some, em vez de mostrar semanas antigas como atuais.
+
 ## 0.9.107 - 2026-12-03 (tag `v0.9.107`; notas em `docs/release-notes-v0.9.107.md`)
 
 Nota 2026-12-03 (revisao do PR 13): versao preparada; a tag `v0.9.107` e o release ainda nao
 existem (a publicacao aguarda a decisao do dono).
+
+Nota 2026-12-03 22h09 (acrescentada; a nota acima fica como registro): publicada por ordem do
+dono. A tag `v0.9.107` esta na `master`, no commit `604d8ab`, e o release no GitHub leva o zip e o
+instalador para Windows 11 amd64. Resultado completo no `ROUND_STATUS.md`, secao "Resultado do
+release 0.9.107".
 
 ### Alterado
 
@@ -24,6 +267,16 @@ existem (a publicacao aguarda a decisao do dono).
 
 ### Corrigido
 
+- "Filtrar coluna" (menu do cabecalho) com uma aba do SAM na frente fecha a coluna do SAM e mostra
+  os filtros; o item de mostrar/ocultar filtros do Exibir fica desligado enquanto o SAM esta na
+  frente.
+- Janela de analises: abrir a analise customizada nao enche mais o log com cinco avisos
+  ("analytics metric is invalid" e "sortedLegendEntries: invalid order -2"). Eles vinham do
+  formulario ainda sendo montado, com as caixas de escolha vazias, e de um periodo trocado campo
+  a campo; o titulo do grafico usa o titulo geral nesses momentos e a legenda separada so e pedida
+  com uma ordem valida. Um pedido de grafico com escolha invalida continua mostrando o erro na tela.
+- Botoes de icone: um botao com desenho e texto ao mesmo tempo mostra so o desenho, dentro da
+  caixa (antes o texto saia ao lado, fora dela).
 - Revisao do PR 13 (2026-12-03, depois do commit de versao):
   - Tabela de SSAs: duplo clique com o botao direito no numero da SSA nao abre mais a SSA (o
     segundo clique direito pertence ao menu da celula).

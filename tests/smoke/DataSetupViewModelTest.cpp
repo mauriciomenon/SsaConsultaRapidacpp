@@ -7,6 +7,7 @@
 
 #include <QElapsedTimer>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -93,6 +94,13 @@ namespace {
             lastTargets = targets;
             launchThread = QThread::currentThread();
             ++configuredCalls;
+            entered = true;
+            while (hold.load()) {
+                QThread::msleep(1);
+            }
+            if (throwOnLaunch) {
+                throw std::runtime_error("launcher failed");
+            }
             if (configuredCalls == 1 && firstConfiguredResult) {
                 return *firstConfiguredResult;
             }
@@ -105,6 +113,9 @@ namespace {
         int configuredCalls = 0;
         std::optional<ssa::ports::ApplicationLaunchResult> firstConfiguredResult;
         ssa::ports::ApplicationLaunchResult result{true, {}};
+        bool throwOnLaunch = false;
+        std::atomic_bool hold = false;
+        std::atomic_bool entered = false;
     };
 
     class DataSetupViewModelTest final : public QObject {
@@ -133,9 +144,45 @@ namespace {
             QCOMPARE(launcher->lastTargets.databasePath, root / "data" / "ssas.db");
             QCOMPARE(launcher->lastTargets.projectRoot, root);
             QCOMPARE(launcher->lastTargets.configDir, root / "config");
-            QCOMPARE(launcher->launchThread, QThread::currentThread());
+            // Owner 2026-12-04 (P148 o7): the new instance starts on a worker too.
+            QVERIFY(launcher->launchThread != QThread::currentThread());
             QVERIFY(!model.running());
             QVERIFY(model.errorMessage().isEmpty());
+        }
+
+        // Review of lot 3 (2026-12-04): a started process cannot be called back, so no cancel is
+        // offered while the new instance starts; an exception there is logged on the worker and
+        // keeps the current instance with an error.
+        void launchOffersNoCancelAndAnExceptionKeepsTheCurrentInstance() {
+            const QTemporaryDir temporary;
+            QVERIFY(temporary.isValid());
+            const auto root = ssa::qt::toFileSystemPath(temporary.path()) / "home-root";
+            auto launcher = std::make_shared<FakeLauncher>();
+            launcher->hold = true;
+            launcher->throwOnLaunch = true;
+            const auto releaseLaunch = qScopeGuard([launcher] { launcher->hold = false; });
+            ssa::presentation::DataSetupViewModel model(std::make_shared<FakeDataSetupPort>(),
+                                                        launcher, ssa::qt::toQString(root));
+            QSignalSpy replacement(&model,
+                                   &ssa::presentation::DataSetupViewModel::replacementStarted);
+
+            model.setAction(0);
+            model.execute();
+            QTRY_VERIFY_WITH_TIMEOUT(launcher->entered.load(), 3000);
+            QVERIFY(model.running());
+            QVERIFY(!model.canCancel());
+            model.cancel();
+            QVERIFY(!model.canceling());
+
+            QTest::ignoreMessage(QtWarningMsg,
+                                 QRegularExpression(QStringLiteral(
+                                     "Configured data launch failed:.*launcher failed")));
+            launcher->hold = false;
+            QTRY_COMPARE_WITH_TIMEOUT(model.errorMessage(),
+                                      QStringLiteral("Falha ao abrir os dados configurados"), 3000);
+            QVERIFY(launcher->launchThread != QThread::currentThread());
+            QVERIFY(!model.running());
+            QCOMPARE(replacement.count(), 0);
         }
 
         void setupWithWarningsOpensTheAppOnlyAfterTheUserReadsThem() {
@@ -160,7 +207,8 @@ namespace {
             QCOMPARE(replacement.count(), 0);
 
             model.openConfiguredData();
-            QCOMPARE(replacement.count(), 1);
+            // Owner 2026-12-04: the launch answers from a worker.
+            QTRY_COMPARE_WITH_TIMEOUT(replacement.count(), 1, 3000);
             QCOMPARE(launcher->configuredCalls, 1);
             QVERIFY(model.noticeMessage().isEmpty());
         }

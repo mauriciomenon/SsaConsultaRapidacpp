@@ -25,19 +25,22 @@ Item {
     readonly property var shownKeys: root.cardItems.filter(card => card.shown).map(card => card.key)
     signal applyRequested
 
-    // The Flow measures only the cards it positions; childrenRect also counts hidden ones.
+    // The Grid measures only the cards it positions; childrenRect also counts hidden ones.
     implicitHeight: gridFlow.implicitHeight
     height: implicitHeight
-    // Single source of truth: Theme.resolveGridLayout picks columns, gap and
-    // cardWidth together so cards fill the row with no trailing empty space.
-    readonly property var gridLayout: Theme.resolveGridLayout(root.width)
-    // Text and reprogramming cards share the same compact height so their
-    // titles land on the same baseline. Macro grows whenever its report
-    // section is shown: rows, or the loading and error lines before any row.
-    readonly property int textCellHeight: 56
+    // Owner mockup (AreasLab section 9): one line per card. Owner 2026-12-04: no label column, each
+    // box shows its field name inside it; the widest name in its short form, the room every box
+    // keeps for it.
+    readonly property real nameWidth: Math.ceil(root.cardItems.reduce((widest, card) => Math.max(widest, card.nameImplicitWidth), 0))
+    // A card holds the controls floor less the clear button, which shows only while the card has
+    // a value, plus that name room; the cards fill the row with no trailing empty space.
+    readonly property int columns: Math.max(1, Math.min(Theme.filterCardMaxColumns, Math.floor((root.width + Theme.cardPadding) / (root.nameWidth + Theme.filterCardMinWidth - Theme.iconBoxSmall + Theme.cardPadding))))
+    readonly property int cardWidth: Math.floor((root.width - (root.columns - 1) * Theme.cardPadding) / root.columns)
+    // The macro row grows whenever its report section is shown: rows, or the loading and error
+    // lines before any row. Every other row is one line high.
+    readonly property int macroCellHeight: 132
     readonly property var macro: root.advanced.macro
     readonly property bool macroReportShown: !root.macro.reportGraphOnly && (root.macro.reportRows.length > 0 || root.macro.reportLoading || root.macro.reportError.length > 0)
-    readonly property int macroCellHeight: root.macroReportShown ? 132 : textCellHeight - 4
 
     function collectCards() {
         const cards = [];
@@ -56,11 +59,11 @@ Item {
         return filterActive || root.hiddenCards.indexOf(key) < 0;
     }
 
-    // Rows are counted among the cards on screen, so the macro row grows wherever it lands.
-    function heightForCard(key) {
-        const columns = root.gridLayout.columns;
-        const row = cardKey => Math.floor(root.shownKeys.indexOf(cardKey) / columns);
-        return row(key) === row("macro") ? root.macroCellHeight : root.textCellHeight - 4;
+    // Rows are counted among the cards on screen, so the macro row grows wherever it lands. A line
+    // is the filter row inside the card's padding.
+    function heightForCard(card) {
+        const row = cardKey => Math.floor(root.shownKeys.indexOf(cardKey) / root.columns);
+        return root.macroReportShown && row(card.key) === row("macro") ? root.macroCellHeight : Theme.filterRowHeight + 2 * card.padding;
     }
 
     function prepareSmokeValues(columnKey, values) {
@@ -79,10 +82,12 @@ Item {
         };
     }
 
-    Flow {
+    Grid {
         id: gridFlow
         anchors.fill: parent
-        spacing: root.gridLayout.spacing
+        columns: root.columns
+        columnSpacing: Theme.cardPadding
+        rowSpacing: Theme.gap
 
         // Text filter cards (14 cells: Setor emissor, ..., Situacao parcial).
         Repeater {
@@ -93,6 +98,8 @@ Item {
             AdvancedTextFilterCard {
                 id: textDelegate
                 required property int index
+                // The short form of the name comes from the model role of the same name.
+                required labelShort
                 property var loadedValueOptions: []
                 property bool valueOptionsLoading: false
                 property int loadedMaxValueLength: 0
@@ -113,9 +120,9 @@ Item {
                 }
 
                 visible: shown
-                cardWidth: root.gridLayout.cardWidth
-                cardHeight: root.heightForCard(textDelegate.key)
-                contentHeight: root.textCellHeight - 4 - 2 * padding
+                cardWidth: root.cardWidth
+                cardHeight: root.heightForCard(textDelegate)
+                contentHeight: Theme.filterRowHeight
                 operatorModes: root.textFilters.operatorModes
                 allValues: loadedValueOptions
                 visibleValues: loadedValueOptions
@@ -165,8 +172,8 @@ Item {
                 required property int index
                 readonly property bool shown: root.cardShown(macroCard.key, macroCard.filterActive)
                 visible: shown
-                cardWidth: root.gridLayout.cardWidth
-                cardHeight: root.macroCellHeight
+                cardWidth: root.cardWidth
+                cardHeight: root.heightForCard(macroCard)
                 macro: root.advanced.macro
                 onApplyRequested: root.applyRequested()
             }
@@ -183,9 +190,9 @@ Item {
                 required property int index
                 readonly property bool shown: root.cardShown(reprogrammingCard.key, reprogrammingCard.filterActive)
                 visible: shown
-                cardWidth: root.gridLayout.cardWidth
-                cardHeight: root.heightForCard(reprogrammingCard.key)
-                contentHeight: root.textCellHeight - 4 - 2 * padding
+                cardWidth: root.cardWidth
+                cardHeight: root.heightForCard(reprogrammingCard)
+                contentHeight: Theme.filterRowHeight
                 filterViewModel: root.filterViewModel
                 derivation: root.advanced.derivation
                 onApplyRequested: root.applyRequested()
@@ -203,9 +210,9 @@ Item {
                 required property int index
                 readonly property bool shown: root.cardShown(weekEmissionCard.key, weekEmissionCard.filterActive)
                 visible: shown
-                cardWidth: root.gridLayout.cardWidth
-                cardHeight: root.heightForCard(weekEmissionCard.key)
-                contentHeight: root.textCellHeight - 4 - 2 * padding
+                cardWidth: root.cardWidth
+                cardHeight: root.heightForCard(weekEmissionCard)
+                contentHeight: Theme.filterRowHeight
                 week: root.advanced.week
                 onApplyRequested: root.applyRequested()
             }
@@ -222,9 +229,9 @@ Item {
                 required property int index
                 readonly property bool shown: root.cardShown(weekExecutionCard.key, weekExecutionCard.filterActive)
                 visible: shown
-                cardWidth: root.gridLayout.cardWidth
-                cardHeight: root.heightForCard(weekExecutionCard.key)
-                contentHeight: root.textCellHeight - 4 - 2 * padding
+                cardWidth: root.cardWidth
+                cardHeight: root.heightForCard(weekExecutionCard)
+                contentHeight: Theme.filterRowHeight
                 week: root.advanced.week
                 onApplyRequested: root.applyRequested()
             }
@@ -241,9 +248,9 @@ Item {
                 required property int index
                 readonly property bool shown: root.cardShown(derivationCard.key, derivationCard.filterActive)
                 visible: shown
-                cardWidth: root.gridLayout.cardWidth
-                cardHeight: root.heightForCard(derivationCard.key)
-                contentHeight: root.textCellHeight - 4 - 2 * padding
+                cardWidth: root.cardWidth
+                cardHeight: root.heightForCard(derivationCard)
+                contentHeight: Theme.filterRowHeight
                 derivation: root.advanced.derivation
                 onApplyRequested: root.applyRequested()
             }

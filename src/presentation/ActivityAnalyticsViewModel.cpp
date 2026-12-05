@@ -4,9 +4,11 @@
 #include "presentation/AsyncOperationErrorLog.h"
 
 #include "application/ActivityAnalyticsChartModelBuilder.h"
+#include "diagnostics/StartupTrace.h"
 #include "domain/ActivityAnalyticsTypes.h"
 #include "domain/ColumnCatalog.h"
 #include "domain/SamOrganizationalUnits.h"
+#include "presentation/BackgroundTask.h"
 #include "presentation/TextFileWriter.h"
 
 #include <QDate>
@@ -525,6 +527,35 @@ namespace ssa::presentation {
         if (!service_) {
             throw std::invalid_argument("activity analytics service is required");
         }
+        if (service_->needsPreparation()) {
+            prepare();
+        } else {
+            ready_ = true;
+        }
+    }
+
+    // Owner 2026-12-04 (P148 o7): the sidecar preparation (write lock, current week capture) left
+    // the GUI thread. As before, a failure keeps the analytics closed for this session, with the
+    // cause in the log. It has nothing to cancel, so it is not an active operation (it would hold
+    // "Cancelando..."); closing the program waits for it through backgroundTasksRunning().
+    void ActivityAnalyticsViewModel::prepare() {
+        runInBackground(
+            *this, "Activity analytics unavailable:",
+            [service = service_] {
+                diagnostics::traceStartupEvent("analytics_start", "thread=worker");
+                service->prepare();
+                diagnostics::traceStartupEvent("analytics_end", "thread=worker outcome=success");
+                return true;
+            },
+            false,
+            [this](const bool prepared) {
+                ready_ = prepared;
+                emit readyChanged();
+            });
+    }
+
+    bool ActivityAnalyticsViewModel::ready() const noexcept {
+        return ready_;
     }
 
     ActivityAnalyticsViewModel::~ActivityAnalyticsViewModel() {
@@ -571,6 +602,14 @@ namespace ssa::presentation {
 
     const QVariant& ActivityAnalyticsViewModel::warningWindowDays() const noexcept {
         return warningWindowDays_;
+    }
+
+    QString ActivityAnalyticsViewModel::quickReportDefaultDivision() {
+        return stringViewText(domain::kQuickReportDefaultDivision);
+    }
+
+    QString ActivityAnalyticsViewModel::quickReportDefaultSector() {
+        return stringViewText(domain::kQuickReportDefaultSector);
     }
 
     QVariantList ActivityAnalyticsViewModel::stateOptions() {
@@ -862,12 +901,15 @@ namespace ssa::presentation {
         emit customSeriesChanged();
     }
 
+    // The form asks for the title on every change: while it is built (a combo has no index yet),
+    // while a period is typed and while a shortcut sets it field by field. A selection that is
+    // not whole is no failure here and gets the general title; the request reports what is wrong
+    // on screen when the user asks for the chart (owner log of 2026-12-03, five warnings on each
+    // opening of the window).
     QString ActivityAnalyticsViewModel::customChartTitle(const QVariantMap& selection) const {
         try {
             return customChartTitleFromSelection(selection);
-        } catch (const std::exception& error) {
-            qWarning() << "ActivityAnalyticsViewModel::customChartTitle" << selection
-                       << error.what();
+        } catch (const std::exception&) {
             return QStringLiteral("Resultado da analise customizada");
         }
     }
@@ -931,9 +973,11 @@ namespace ssa::presentation {
         return sorted;
     }
 
-    bool ActivityAnalyticsViewModel::writeExportFile(const QString& path,
-                                                     const QString& content) const {
-        return writeTextFileAtomically(path, content);
+    void ActivityAnalyticsViewModel::writeExportFile(const QString& path, const QString& content) {
+        runInBackground(
+            *this, "Analytics export write failed:",
+            [path, content] { return writeTextFileAtomically(path, content); }, false,
+            [this](const bool succeeded) { emit exportFileWritten(succeeded); });
     }
 
     void ActivityAnalyticsViewModel::reportExportFailure() {

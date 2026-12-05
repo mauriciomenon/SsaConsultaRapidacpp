@@ -1,5 +1,5 @@
 // DesktopActionsViewModel: groups the action view models QML uses (external commands, export,
-// workflows, current week, SAM tabs) and connects their results to the status bar.
+// workflows, current week, SAM tabs and SAM reports) and connects their results to the status bar.
 #pragma once
 
 #include "application/SsaWorkflowService.h"
@@ -9,6 +9,7 @@
 #include "presentation/CurrentWeekViewModel.h"
 #include "presentation/ExportViewModel.h"
 #include "presentation/SamPageViewModel.h"
+#include "presentation/SamReportsViewModel.h"
 #include "presentation/StatusViewModel.h"
 #include "presentation/UserPreferencesCoordinator.h"
 #include "presentation/WorkflowCommandViewModel.h"
@@ -26,6 +27,7 @@ namespace ssa::presentation {
         Q_PROPERTY(WorkflowCommandViewModel* workflows READ workflows CONSTANT)
         Q_PROPERTY(CurrentWeekViewModel* currentWeek READ currentWeek CONSTANT)
         Q_PROPERTY(SamPageViewModel* samPage READ samPage CONSTANT)
+        Q_PROPERTY(SamReportsViewModel* samReports READ samReports CONSTANT)
 
       public:
         // Without the SAM site or saved files port the SAM tabs are unavailable.
@@ -42,12 +44,15 @@ namespace ssa::presentation {
         [[nodiscard]] WorkflowCommandViewModel* workflows();
         [[nodiscard]] CurrentWeekViewModel* currentWeek();
         [[nodiscard]] SamPageViewModel* samPage();
+        [[nodiscard]] SamReportsViewModel* samReports();
 
       private:
         CommandViewModel commands_;
         ExportViewModel exports_;
         WorkflowCommandViewModel workflows_;
         CurrentWeekViewModel currentWeek_;
+        // Before samPage_: it copies the SAM site port that samPage_ then takes.
+        SamReportsViewModel samReports_;
         SamPageViewModel samPage_;
         ActionStatusCoordinator statusCoordinator_;
     };

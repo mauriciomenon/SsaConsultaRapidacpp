@@ -304,7 +304,8 @@ ApplicationWindow {
         defaultSuffix: "txt"
         nameFilters: ["Texto (*.txt)"]
         selectedFile: root.workflowViewModel.suggestedReportUrl
-        onAccepted: root.reportFeedback = root.workflowViewModel.saveReport(selectedFile, root.reportText()) ? "Relatorio salvo" : "Falha ao salvar o relatorio"
+        // Written on a worker; onReportSaved below shows the result.
+        onAccepted: root.workflowViewModel.saveReport(selectedFile, root.reportText())
     }
     ColumnLayout {
         id: mainColumn
@@ -723,6 +724,9 @@ ApplicationWindow {
     }
     Connections {
         target: root.workflowViewModel
+        function onReportSaved(succeeded) {
+            root.reportFeedback = succeeded ? "Relatorio salvo" : "Falha ao salvar o relatorio";
+        }
         function onProgressSessionStarted(operationLabel) {
             root.beginSession(operationLabel);
         }

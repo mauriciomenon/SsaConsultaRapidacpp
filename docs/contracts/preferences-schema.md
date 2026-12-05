@@ -33,7 +33,51 @@ Current fields:
   change). Places the relations diagram below the fields instead of above them.
 - `details_compact_fields`: optional boolean, default false (same lot, no schema version
   change). Lays the detail fields out in columns by the panel width. A value that is not a
-  boolean keeps the default in the three keys.
+  boolean keeps the default in the three keys. Since 2026-12-03 (owner item A01) the columns form
+  a grid: every field takes one cell of the same width, a long text or a value with a line break
+  takes the whole row, and every label has one width so the values of a column start at the same
+  x.
+- `bottom_pane_height`: optional integer (added 2026-12-03, no schema version change). Height of
+  the bottom pane of the main window (details and filters) left by dragging the handle under the
+  table. 0, a negative value or a missing key keeps the pane following the window. A positive
+  value is read between 200 and 2000 (`ports::clampBottomPaneHeight`). The layout bounds it so
+  the table keeps its minimum height, without changing the saved value.
+- `filters_visible`: optional boolean, default true (added 2026-12-03, no schema version
+  change). "Mostrar filtros" in the Exibir menu: whether the filter panel of the main window is
+  shown. "Abrir filtros avancados" and "Filtrar coluna" set it back to true. In this key and in
+  `bottom_pane_height`, a value of another type keeps the default and the key is named in the
+  warning (P114 rule below).
+- Optional keys added 2026-12-03 (owner, A25, A26, A32-A34; no schema version change):
+  - `font_size`: "small" | "normal" | "large" | "larger". Default "normal". An unknown value
+    reads as "normal"; a wrong type is named in ignoredKeys.
+  - `main_layout`: "today" | "a" | "b" (the split of the work area). Default "a". An unknown value
+    reads as "a"; a wrong type is named in ignoredKeys.
+  - `details_compact_field_order`: list of field keys for the compact grid of the details panel.
+    It is independent of `details_field_order` and reconciled the same way: unknown keys,
+    duplicates, "id" and "valores_originais" are dropped, and the missing default fields are
+    appended.
+  - `user_defaults` ("meu padrao"): an object keyed by section. Each value is an object with the
+    keys of that section, read like the same keys at the top of the file. A section that is not
+    an object, and each wrong-typed key inside one, is named in ignoredKeys (for example
+    "user_defaults.appearance.theme"). Keys outside the section are ignored. Written only when at
+    least one section was saved.
+  - `factory_defaults`: the same shape, holding the code defaults. Written on every save, for
+    reference only, never read or type-checked.
+  - The file holds three blocks: the selected values (top-level keys), `user_defaults` and
+    `factory_defaults`. Sections: appearance = theme, density, font_size, main_layout; details =
+    details_visible, details_panel_width, details_panel_width_percent, details_relations_shown,
+    details_relations_below, details_compact_fields, details_field_order,
+    details_compact_field_order; table = page_size, visible_columns, sort_column_key,
+    sort_ascending; advanced_filters = advanced_filter_hidden_cards; import = import_execution.
+    A restore or an import never changes saved_filters, column_widths, sam_refresh, the filter
+    state keys, bottom_pane_height or filters_visible.
+  - "Restaurar tudo" first copies the file beside itself as `<name>.backup-<yyyyMMdd-HHmmss>.json`,
+    under the same lock file as a save; a copy that already exists is never overwritten. If the
+    copy fails, or there is no file, nothing changes. Then the five sections take the code
+    defaults and `user_defaults` is kept.
+  - "Recuperar de arquivo" reads the file with this version's codec. It refuses a file that is
+    unreadable, of a newer schema, or has any wrong-typed key, and then nothing changes.
+    Otherwise it applies the five sections, and also the file's `user_defaults` when it has any.
 - `details_field_order`: optional ordered list of column keys (added 2026-11-11, no schema
   version change). Order of the SSA fields in the details panel and in the details window; one
   list for both views, because both show the same field set. A field outside the list is shown

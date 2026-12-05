@@ -12,6 +12,8 @@ Rectangle {
     required property var filterViewModel
     required property string searchText
     property bool framed: true
+    // Density of the bar: the clear button has the box of the icon buttons beside the search.
+    property string density: "normal"
     // Labels of the search terms ("contem X", "exclui X"); text without any term keeps one tag.
     property var searchTerms: []
     signal clearSearchRequested
@@ -28,46 +30,28 @@ Rectangle {
     readonly property bool hasExclusionFilter: filterViewModel.hasExclusionFilter
     readonly property int activeTagCount: filterViewModel.activeFilterEntries.length + searchTagCount + (hasActiveExclusion ? 1 : 0)
     readonly property bool compact: activeTagCount >= 2
-    readonly property int tagTextSize: compact ? 11 : 12
     readonly property color filterAccent: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.26)
     readonly property int frameBorderWidth: hasAnyActive && hasExclusionFilter ? Theme.summaryBorderWidthExcluded : Theme.summaryBorderWidth
     readonly property color frameBorderColor: hasAnyActive ? Theme.accent : Theme.borderSoft
-    // Room kept below the tags for the horizontal scroll bar, so it never covers their text.
-    readonly property real scrollBarReserve: summaryScroller.ScrollBar.horizontal.implicitHeight
+    // Owner 2026-12-03: the scroll bar and its room below the tags exist only while the tags do
+    // not fit the width; the room keeps the bar from covering their text.
+    readonly property bool tagsOverflow: hasAnyActive && !tagsFit
+    readonly property real scrollBarHeight: summaryScroller.ScrollBar.horizontal.implicitHeight
+    readonly property real scrollBarReserve: tagsOverflow ? scrollBarHeight : 0
     readonly property real tagAreaHeight: height - scrollBarReserve
-    // Mirror the previous bar behavior: share surplus width while natural minima fit.
-    readonly property var tagMetrics: {
-        const naturalWidths = [];
+    // Owner 2026-12-04: each tag is as wide as its text, its remove mark right after the text
+    // (the tags no longer stretch to fill the bar).
+    readonly property bool tagsFit: {
+        let count = 0;
+        let totalWidth = 0;
         for (let index = 0; index < summaryTags.children.length; ++index) {
             const child = summaryTags.children[index];
-            if (child.visible && child.naturalWidth !== undefined)
-                naturalWidths.push(Number(child.naturalWidth));
+            if (child.visible && child.naturalWidth !== undefined) {
+                totalWidth += Number(child.naturalWidth);
+                ++count;
+            }
         }
-        const count = naturalWidths.length;
-        const spacingWidth = Math.max(0, count - 1) * Theme.summaryTagSpacing;
-        const availableWidth = Math.max(0, summaryScroller.availableWidth - spacingWidth);
-        let totalNaturalWidth = 0;
-        let maximumNaturalWidth = 0;
-        for (let index = 0; index < count; ++index) {
-            totalNaturalWidth += naturalWidths[index];
-            maximumNaturalWidth = Math.max(maximumNaturalWidth, naturalWidths[index]);
-        }
-        const equalWidth = count > 0 ? availableWidth / count : 0;
-        const fits = count > 0 && totalNaturalWidth <= availableWidth;
-        return {
-            equalWidth: equalWidth,
-            fits: fits,
-            useEqualWidths: fits && maximumNaturalWidth <= equalWidth,
-            surplusPerTag: fits ? (availableWidth - totalNaturalWidth) / count : 0
-        };
-    }
-
-    function preferredWidthForTag(naturalWidth) {
-        if (!tagMetrics.fits)
-            return naturalWidth;
-        if (tagMetrics.useEqualWidths)
-            return tagMetrics.equalWidth;
-        return naturalWidth + tagMetrics.surplusPerTag;
+        return count > 0 && totalWidth + (count - 1) * Theme.summaryTagSpacing <= summaryScroller.availableWidth;
     }
 
     // Python _apply_frame_style: idle = input/panel border, active = accent.
@@ -86,17 +70,16 @@ Rectangle {
         height: parent.height
         spacing: Theme.summaryTagSpacing
 
-        ActionButton {
+        // Owner 2026-12-04: the box and the drawing of the undo button above it.
+        IconButton {
             id: clearSummaryButton
+            objectName: "clearSummaryButton"
             y: Math.round((root.tagAreaHeight - height) / 2)
-            text: "x"
-            implicitWidth: Theme.summaryClearButtonWidth
-            implicitHeight: root.compact ? Theme.chipHeightCompact : Theme.chipHeight
+            symbol: "close"
+            hint: "Limpar filtros"
+            density: root.density
             enabled: root.hasAnyActive
-            ToolTip.visible: hovered
-            ToolTip.text: "Limpar filtros"
             Accessible.name: "Limpar todos os filtros"
-            ToolTip.delay: 0
             onClicked: root.clearAllRequested()
         }
 
@@ -112,6 +95,7 @@ Rectangle {
 
         ScrollView {
             id: summaryScroller
+            objectName: "summaryTagScroller"
             visible: root.hasAnyActive
             readonly property int maxAvailableWidth: Math.max(Theme.summaryMinWidth, root.width - clearSummaryButton.width - tagGroup.spacing - Theme.summaryClearButtonOffset)
             width: maxAvailableWidth
@@ -121,11 +105,12 @@ Rectangle {
             contentHeight: availableHeight
             contentWidth: summaryTags.width
             ScrollBar.vertical.policy: ScrollBar.AlwaysOff
-            ScrollBar.horizontal.policy: summaryTags.width > availableWidth ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
+            ScrollBar.horizontal.policy: root.tagsOverflow ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
 
             RowLayout {
                 id: summaryTags
-                width: Math.max(summaryScroller.availableWidth, implicitWidth)
+                // As wide as the tags: a wider layout would spread them apart.
+                width: implicitWidth
                 height: summaryScroller.availableHeight
                 spacing: Theme.summaryTagSpacing
 
@@ -139,8 +124,6 @@ Rectangle {
                         text: "Busca: " + modelData
                         tooltipText: "Busca: " + modelData
                         compact: root.compact
-                        tagTextSize: root.tagTextSize
-                        preferredTagWidth: root.preferredWidthForTag(naturalWidth)
                         tagAccent: root.filterAccent
                         onRemoveRequested: root.removeSearchTermRequested(index)
                     }
@@ -151,8 +134,6 @@ Rectangle {
                     text: "Busca: '" + root.trimmedSearchText + "'"
                     tooltipText: root.trimmedSearchText
                     compact: root.compact
-                    tagTextSize: root.tagTextSize
-                    preferredTagWidth: root.preferredWidthForTag(naturalWidth)
                     tagAccent: root.filterAccent
                     onRemoveRequested: root.clearSearchRequested()
                 }
@@ -162,8 +143,6 @@ Rectangle {
                     text: "Exc: " + root.filterViewModel.excludedStatusCodesText
                     tooltipText: "Excluindo " + root.filterViewModel.excludedStatusCodesText
                     compact: root.compact
-                    tagTextSize: root.tagTextSize
-                    preferredTagWidth: root.preferredWidthForTag(naturalWidth)
                     tagAccent: root.filterAccent
                     onRemoveRequested: {
                         root.filterViewModel.excludeScaSesSte = false;
@@ -178,8 +157,6 @@ Rectangle {
                         text: modelData.text
                         tooltipText: modelData.text
                         compact: root.compact
-                        tagTextSize: root.tagTextSize
-                        preferredTagWidth: root.preferredWidthForTag(naturalWidth)
                         tagAccent: root.filterAccent
                         onRemoveRequested: root.filterViewModel.removeActiveFilter(modelData)
                     }

@@ -1,6 +1,6 @@
-// UiSettingsViewModel: interface settings for QML (theme, density, details panel visibility and
-// width, order of the details fields, hidden advanced filter cards), read from and written to
-// the preferences snapshot.
+// UiSettingsViewModel: interface settings for QML (theme, density, font size, main layout,
+// details panel visibility and width, order of the details fields in the standard and compact
+// views, hidden advanced filter cards), read from and written to the preferences snapshot.
 #pragma once
 
 #include "ports/IUserPreferencesStore.h"
@@ -23,6 +23,11 @@ namespace ssa::presentation {
         Q_PROPERTY(QString theme READ theme WRITE setTheme NOTIFY themeChanged)
         Q_PROPERTY(QString resolvedTheme READ resolvedTheme NOTIFY resolvedThemeChanged)
         Q_PROPERTY(QString density READ density WRITE setDensity NOTIFY densityChanged)
+        // Owner 2026-12-03 (A25): "small", "normal", "large" or "larger"; the whole family of
+        // interface font sizes follows it.
+        Q_PROPERTY(QString fontSize READ fontSize WRITE setFontSize NOTIFY fontSizeChanged)
+        // Owner 2026-12-03: the split of the main window, "today", "a", "b" or "b2" (2026-12-04).
+        Q_PROPERTY(QString mainLayout READ mainLayout WRITE setMainLayout NOTIFY mainLayoutChanged)
         Q_PROPERTY(bool detailsVisible READ detailsVisible WRITE setDetailsVisible NOTIFY
                        detailsVisibleChanged)
         // Owner 2026-12-01 (lot E): the relations diagram starts shown (collapsing it lasts only
@@ -54,7 +59,17 @@ namespace ssa::presentation {
             int detailsPreferredWidth READ detailsPreferredWidth NOTIFY detailsWidthLayoutChanged)
         Q_PROPERTY(
             int detailsMaximumWidth READ detailsMaximumWidth NOTIFY detailsWidthLayoutChanged)
+        // Owner 2026-12-03: "Mostrar filtros" of the Exibir menu, and the height of the bottom
+        // pane (details and filters) left by a drag; 0 lets the pane follow the window.
+        Q_PROPERTY(bool filtersVisible READ filtersVisible WRITE setFiltersVisible NOTIFY
+                       bottomPaneOptionsChanged)
+        Q_PROPERTY(int bottomPaneHeight READ bottomPaneHeight WRITE setBottomPaneHeight NOTIFY
+                       bottomPaneOptionsChanged)
         Q_PROPERTY(DetailsFieldOrderModel* detailsFieldOrder READ detailsFieldOrder CONSTANT)
+        // Owner 2026-12-03 (A26): the field order of the compact "Campos" grid, apart from the
+        // standard one.
+        Q_PROPERTY(
+            DetailsFieldOrderModel* detailsCompactFieldOrder READ detailsCompactFieldOrder CONSTANT)
         // Advanced filter cards the user chose not to show, for every search tab.
         Q_PROPERTY(QStringList advancedFilterHiddenCards READ advancedFilterHiddenCards NOTIFY
                        advancedFilterHiddenCardsChanged)
@@ -67,6 +82,14 @@ namespace ssa::presentation {
         [[nodiscard]] QString resolvedTheme() const;
         [[nodiscard]] QString density() const;
         void setDensity(const QString& value);
+        [[nodiscard]] QString fontSize() const {
+            return fontSize_;
+        }
+        void setFontSize(const QString& value);
+        [[nodiscard]] QString mainLayout() const {
+            return mainLayout_;
+        }
+        void setMainLayout(const QString& value);
         void setSystemTheme(const QString& theme);
         [[nodiscard]] bool detailsVisible() const;
         void setDetailsVisible(bool value);
@@ -101,11 +124,32 @@ namespace ssa::presentation {
         [[nodiscard]] int detailsMinimumWidth() const;
         [[nodiscard]] int detailsPreferredWidth() const;
         [[nodiscard]] int detailsMaximumWidth() const;
+        [[nodiscard]] bool filtersVisible() const {
+            return filtersVisible_;
+        }
+        void setFiltersVisible(bool value);
+        [[nodiscard]] int bottomPaneHeight() const {
+            return bottomPaneHeight_;
+        }
+        void setBottomPaneHeight(int value);
         [[nodiscard]] DetailsFieldOrderModel* detailsFieldOrder();
+        [[nodiscard]] DetailsFieldOrderModel* detailsCompactFieldOrder() {
+            return &detailsCompactFieldOrder_;
+        }
         // Rows of detailsFieldOrder; every change is saved with the preferences.
         Q_INVOKABLE void moveDetailsField(int fromRow, int toRow);
         Q_INVOKABLE void includeDetailsField(int row);
         Q_INVOKABLE void resetDetailsFieldOrder();
+        // The same for the rows of detailsCompactFieldOrder.
+        Q_INVOKABLE void moveDetailsCompactField(int fromRow, int toRow) {
+            detailsFieldOrderEdited(detailsCompactFieldOrder_.move(fromRow, toRow));
+        }
+        Q_INVOKABLE void includeDetailsCompactField(int row) {
+            detailsFieldOrderEdited(detailsCompactFieldOrder_.include(row));
+        }
+        Q_INVOKABLE void resetDetailsCompactFieldOrder() {
+            detailsFieldOrderEdited(detailsCompactFieldOrder_.setOrder({}));
+        }
         [[nodiscard]] QStringList advancedFilterHiddenCards() const;
         // Unknown card keys are ignored; every change is saved with the preferences.
         Q_INVOKABLE void setAdvancedFilterCardShown(const QString& key, bool shown);
@@ -118,10 +162,13 @@ namespace ssa::presentation {
         void themeChanged();
         void resolvedThemeChanged();
         void densityChanged();
+        void fontSizeChanged();
+        void mainLayoutChanged();
         void detailsVisibleChanged();
         void detailsOptionsChanged();
         void detailsPanelWidthChanged();
         void detailsPanelWidthPercentChanged();
+        void bottomPaneOptionsChanged();
         void advancedFilterHiddenCardsChanged();
         void settingsChanged();
         void detailsWidthLayoutChanged();
@@ -131,27 +178,35 @@ namespace ssa::presentation {
         [[nodiscard]] details_layout::DetailsPanelGeometry detailsLayoutGeometry() const;
         bool applyThemeValue(const QString& value);
         bool applyDensityValue(const QString& value);
+        // Font size and main layout: the value replaces the field when accepted and different.
+        static bool applyChoiceValue(QString& field, const QString& value, bool accepted);
         bool applyDetailsPanelWidthValue(int value);
         bool applyDetailsPanelWidthPercentValue(int value);
         [[nodiscard]] int windowShareOf(int width) const;
         void emitDetailsWidthLayoutChanged();
         void schedulePreferencesSave();
         void updateDetailsOption(bool& option, bool value);
+        void bottomPaneOptionEdited();
         void detailsFieldOrderEdited(bool changed);
         bool applyAdvancedFilterHiddenCards(const std::vector<std::string>& keys);
         void saveAdvancedFilterHiddenCards(const std::vector<std::string>& keys);
 
         DetailsFieldOrderModel detailsFieldOrder_;
+        DetailsFieldOrderModel detailsCompactFieldOrder_;
         std::vector<std::string> advancedFilterHiddenCards_;
         QString theme_ = "ssa-dark";
         QString systemTheme_ = "light";
         QString density_ = "compact";
+        QString fontSize_ = "normal";
+        QString mainLayout_ = "a";
         bool detailsVisible_ = true;
         bool detailsRelationsShown_ = true;
         bool detailsRelationsBelow_ = false;
         bool detailsCompactFields_ = false;
         int detailsPanelWidth_ = ports::kDefaultDetailsPanelWidth;
         int detailsPanelWidthPercent_ = 0;
+        bool filtersVisible_ = true;
+        int bottomPaneHeight_ = 0;
         int detailsViewportWidth_ = 1280;
         QTimer preferencesSaveDebounce_;
     };

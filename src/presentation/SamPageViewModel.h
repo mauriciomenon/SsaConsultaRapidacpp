@@ -9,6 +9,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QThreadPool>
 #include <QUrl>
 
 #include <memory>
@@ -30,7 +31,8 @@ namespace ssa::presentation {
         [[nodiscard]] bool available() const;
         [[nodiscard]] QUrl homeUrl() const;
         [[nodiscard]] const QString& lastError() const;
-        // Downloads and PDF prints started and not finished: closing the program waits for them.
+        // Downloads and PDF prints started and not finished, and saved files lines still being
+        // written: closing the program waits for them.
         [[nodiscard]] int activeTransfers() const;
 
         // Empty when the number is not a valid SSA number.
@@ -44,6 +46,7 @@ namespace ssa::presentation {
         // True only for a file type the program opens (the site port, the same rule as the
         // OpenPath command): otherwise the downloads list offers only its folder.
         Q_INVOKABLE [[nodiscard]] bool canOpenFile(const QString& path) const;
+        // Writes the line on a worker; savedFileRecorded(path, lastError) follows.
         Q_INVOKABLE void recordSavedFile(const QString& kind, const QUrl& sourceUrl,
                                          const QString& filePath);
         // Records a finished download and returns where it went, in the system's own spelling.
@@ -56,6 +59,8 @@ namespace ssa::presentation {
       signals:
         void lastErrorChanged();
         void activeTransfersChanged();
+        // The line of filePath (system spelling) was written (empty error) or not.
+        void savedFileRecorded(const QString& filePath, const QString& error);
 
       private:
         void setLastError(QString error);
@@ -64,6 +69,7 @@ namespace ssa::presentation {
         std::shared_ptr<ports::ISamSavedFilesPort> savedFiles_;
         QString lastError_;
         int activeTransfers_{0};
+        QThreadPool historyWriter_;
     };
 
 } // namespace ssa::presentation

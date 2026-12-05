@@ -1,0 +1,62 @@
+// Combo box of an advanced filter card that names its field (owner 2026-12-04, no label column):
+// the name sits inside the box in the muted placeholder color, whole when it fits unelided, else
+// in its short form, elided only past that. An applied filter gives the box the look of an
+// included state shortcut (PagerQuickFilters.qml) and the box keeps the name; the applied value
+// goes to the tooltip, under the whole name.
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls
+import SsaConsultaRapida
+
+AppComboBox {
+    id: root
+    required property string fieldName
+    // "" when the field has no short form.
+    property string fieldShortName: ""
+    required property bool applied
+    property string appliedText: ""
+    property bool loading: false
+    // The name in its shortest form: the grid keeps room for it in every box.
+    readonly property real nameImplicitWidth: Math.ceil(shortNameMetrics.advanceWidth)
+
+    leftPadding: 7
+    rightPadding: 16
+    // The text item repeats the paddings (AppComboBox), so the name fits when it and both paddings
+    // fit the available width, as the smoke fit probe measures it.
+    displayText: root.fieldShortName.length === 0 || Math.ceil(fullNameMetrics.advanceWidth) + root.leftPadding + root.rightPadding <= root.availableWidth ? root.fieldName : root.fieldShortName
+    ToolTip.visible: root.hovered
+    ToolTip.text: root.loading ? "Carregando valores" : root.applied ? root.fieldName + "\n" + root.appliedText : root.fieldName
+    ToolTip.delay: 0
+    Accessible.name: root.fieldName
+
+    TextMetrics {
+        id: fullNameMetrics
+        font: root.font
+        text: root.fieldName
+    }
+
+    TextMetrics {
+        id: shortNameMetrics
+        font: root.font
+        text: root.fieldShortName.length > 0 ? root.fieldShortName : root.fieldName
+    }
+
+    background: Rectangle {
+        color: root.applied ? Theme.accent : root.enabled ? Theme.panelRaised : Theme.rowAlt
+        border.color: root.applied ? Theme.accentStrong : root.activeFocus ? Theme.accent : Theme.border
+        radius: Theme.radius
+    }
+
+    contentItem: Text {
+        leftPadding: root.leftPadding
+        rightPadding: root.rightPadding
+        text: root.displayText
+        textFormat: Text.PlainText
+        color: root.applied ? Theme.readableText(Theme.accent, Theme.accentText) : Theme.mutedText
+        font: root.font
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+        elide: Text.ElideRight
+    }
+}

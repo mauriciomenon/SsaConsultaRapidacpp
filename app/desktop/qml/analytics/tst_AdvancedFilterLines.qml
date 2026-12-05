@@ -1,0 +1,499 @@
+// Qt Quick Test of the advanced filter cards on one line (owner 2026-12-03, AreasLab section 9):
+// the controls share one line inside the card padding, the clear button shows only while the card
+// has a value, and cards of one width line up their controls. Owner 2026-12-04: no label column;
+// the field name sits inside the first box (short form when the whole one does not fit, the whole
+// name and the applied value in the tooltip) and an applied filter changes the fill and the border
+// of the box, not its text. The grid is built inside its own test function, so a failure to build
+// it (its macro card holds a chart window) stays in that function; its Component is declared below
+// (2026-12-04, semgrep rule against dynamic component paths).
+import QtQuick
+import QtQuick.Controls
+import QtTest
+import SsaConsultaRapida
+import "../components" as Components
+
+// The cards sit beside the TestCase, not inside it: a TestCase is invisible and its children get
+// no mouse events.
+Item {
+    id: scene
+    width: 420
+    height: 360
+
+    // Stand-in for the filter panel view model, as the reprogramming card reads it.
+    QtObject {
+        id: filterModel
+        signal columnValueOptionsChangedFor(string key)
+        signal columnValueOptionsReset
+        function columnValueOptionsFor(key) {
+            return [];
+        }
+        function columnValueOptionsLoadingFor(key) {
+            return false;
+        }
+        function columnValueOptionsErrorFor(key) {
+            return "";
+        }
+        function columnValueMaxLengthFor(key) {
+            return 0;
+        }
+        function refreshColumnValueOptionsFor(key) {
+        }
+    }
+
+    // Declared, not Qt.createComponent with a path (semgrep qml-no-dynamic-component-url); still
+    // built only inside its own test function.
+    Component {
+        id: gridComponent
+
+        Components.AdvancedTextFilterGrid {}
+    }
+
+    QtObject {
+        id: derivationModel
+        property string derivationMode: "root"
+        property var derivationModeOptions: ["all", "root", "derived", "has", "closed"]
+        property bool onlyReprogrammed: true
+        property var reprogrammingValues: ["1"]
+        property var reprogrammingModeOptions: ["eq", "lte", "gte"]
+        property string reprogrammingMode: "eq"
+    }
+
+    QtObject {
+        id: weekModel
+        property string issueWeekStartFilter: "202601"
+        property string issueWeekEndFilter: "202602"
+        property string executionWeekStartFilter: "202603"
+        property string executionWeekEndFilter: "202604"
+        signal changed
+        function isYearWeekValid(text) {
+            return true;
+        }
+        function currentYearWeek() {
+            return 202650;
+        }
+    }
+
+    // Stand-in for the macro view model, as the macro card of the grid reads it.
+    QtObject {
+        id: macroModel
+        property string selectedMacro: ""
+        property var options: []
+        property bool reportGraphOnly: false
+        property var reportRows: []
+        property bool reportLoading: false
+        property string reportError: ""
+        property string reportTitle: ""
+        property string reportText: ""
+        property var reportChart: ({})
+    }
+
+    QtObject {
+        id: advancedModel
+        property var macro: macroModel
+        property var derivation: derivationModel
+        property var week: weekModel
+    }
+
+    Components.AdvancedTextFilterCard {
+        id: textCard
+        x: 10
+        y: 10
+        key: "situacao"
+        label: "Situacao"
+        operatorModes: [
+            {
+                "label": "=",
+                "mode": "equals"
+            }
+        ]
+        allValues: []
+        visibleValues: []
+        valuesLoading: false
+        maxValueLength: 0
+        textFilter: ""
+        includeValues: []
+        excludeValues: []
+        operatorIndex: 0
+        operatorLabel: "="
+        cardWidth: 400
+        cardHeight: Theme.filterRowHeight + 2 * textCard.padding
+    }
+
+    Components.AdvancedReprogrammingFilterCard {
+        id: reprogrammingCard
+        x: 10
+        y: 60
+        filterViewModel: filterModel
+        derivation: derivationModel
+        cardWidth: 400
+        cardHeight: Theme.filterRowHeight + 2 * reprogrammingCard.padding
+    }
+
+    Components.AdvancedDerivationFilterCard {
+        id: derivationCard
+        x: 10
+        y: 110
+        derivation: derivationModel
+        cardWidth: 400
+        cardHeight: Theme.filterRowHeight + 2 * derivationCard.padding
+    }
+
+    Components.AdvancedWeekEmissionCard {
+        id: emissionCard
+        x: 10
+        y: 160
+        week: weekModel
+        cardWidth: 400
+        cardHeight: Theme.filterRowHeight + 2 * emissionCard.padding
+    }
+
+    Components.AdvancedWeekExecutionCard {
+        id: executionCard
+        x: 10
+        y: 210
+        week: weekModel
+        cardWidth: 400
+        cardHeight: Theme.filterRowHeight + 2 * executionCard.padding
+    }
+
+    // No short form here: the whole name stays and elides only as the last resort.
+    Components.AdvancedTextFilterCard {
+        id: shortCard
+        x: 10
+        y: 260
+        key: "anomalia"
+        label: "Anomalia"
+        operatorModes: textCard.operatorModes
+        allValues: []
+        visibleValues: []
+        valuesLoading: false
+        maxValueLength: 0
+        textFilter: ""
+        includeValues: []
+        excludeValues: []
+        operatorIndex: 0
+        operatorLabel: "="
+        cardWidth: 400
+        cardHeight: Theme.filterRowHeight + 2 * shortCard.padding
+    }
+
+    Components.AdvancedTextFilterCard {
+        id: longCard
+        x: 10
+        y: 310
+        key: "responsavel_programacao"
+        label: "Responsavel programacao"
+        // The short form of SsaColumnDisplayCatalog.cpp.
+        labelShort: "Resp. Plan."
+        operatorModes: textCard.operatorModes
+        allValues: []
+        visibleValues: []
+        valuesLoading: false
+        maxValueLength: 0
+        textFilter: ""
+        includeValues: []
+        excludeValues: []
+        operatorIndex: 0
+        operatorLabel: "="
+        cardWidth: 400
+        cardHeight: Theme.filterRowHeight + 2 * longCard.padding
+    }
+
+    TestCase {
+        name: "AdvancedFilterLines"
+        when: windowShown
+
+        function init() {
+            textCard.textFilter = "";
+            textCard.valuesLoading = false;
+            shortCard.cardWidth = 400;
+            longCard.cardWidth = 400;
+            derivationModel.derivationMode = "root";
+            derivationModel.onlyReprogrammed = true;
+            derivationModel.reprogrammingValues = ["1"];
+            weekModel.issueWeekStartFilter = "202601";
+            weekModel.issueWeekEndFilter = "202602";
+            weekModel.executionWeekStartFilter = "202603";
+            weekModel.executionWeekEndFilter = "202604";
+        }
+
+        function centerY(item, card) {
+            return item.mapToItem(card, 0, item.height / 2).y;
+        }
+
+        // The two named parts share one line, and every part given lies inside the card padding of
+        // a card one filter row high: nothing is left for a second line. 2026-12-04: the cards
+        // with no label any more name two of their controls.
+        function verifyOneLine(card, leftName, rightName, parts) {
+            const left = findChild(card, leftName);
+            const right = findChild(card, rightName);
+            verify(left !== null, leftName);
+            verify(right !== null, rightName);
+            tryVerify(() => Math.abs(centerY(left, card) - centerY(right, card)) <= 1, 5000, leftName + " and " + rightName + " on one line");
+            for (const part of [left, right].concat(parts)) {
+                const top = part.mapToItem(card, 0, 0).y;
+                verify(top >= card.padding - 0.5 && top + part.height <= card.height - card.padding + 0.5, card.label + ": a part at y " + top + " height " + part.height + " is out of the line");
+            }
+        }
+
+        // The clear button is a small icon shown only while the card has a value.
+        function verifyClearFollowsTheValue(card, clearName, clearValue, setValue) {
+            const clear = findChild(card, clearName);
+            verify(clear !== null, clearName);
+            compare(clear.small, true);
+            clearValue();
+            tryVerify(() => !card.filterActive && !clear.visible, 5000, clearName + " hidden without a value");
+            setValue();
+            tryVerify(() => card.filterActive && clear.visible, 5000, clearName + " shown with a value");
+            compare(clear.width, Theme.iconBoxSmall);
+            return clear;
+        }
+
+        function test_text_card_is_one_line_with_the_applied_filter_in_the_value_box() {
+            const value = findChild(textCard, "advancedValueSelector_situacao");
+            const more = findChild(textCard, "advancedValuesButton_situacao");
+            verify(value !== null && more !== null);
+            compare(more.small, true);
+            compare(more.width, Theme.iconBoxSmall);
+            // 2026-12-04 (owner): no label column; the field name, not "Valor" nor the applied
+            // value, is the text of the value box, and the applied value goes to its tooltip.
+            compare(findChild(textCard, "advancedFilterLabel_situacao"), null);
+
+            compare(value.displayText, "Situacao");
+            const clear = verifyClearFollowsTheValue(textCard, "advancedClearButton_situacao", () => textCard.textFilter = "", () => textCard.textFilter = "=APV");
+            compare(value.displayText, "Situacao");
+            compare(value.ToolTip.text, "Situacao\n=APV");
+            verifyOneLine(textCard, "advancedOperator_situacao", "advancedValueSelector_situacao", [more, clear]);
+        }
+
+        function test_reprogramming_card_is_one_line_and_clear_follows_the_values() {
+            const clear = verifyClearFollowsTheValue(reprogrammingCard, "reprogrammingClearButton", () => {
+                derivationModel.onlyReprogrammed = false;
+                derivationModel.reprogrammingValues = [];
+            }, () => derivationModel.reprogrammingValues = ["2"]);
+            verifyOneLine(reprogrammingCard, "reprogrammingOperatorSelector", "reprogrammingValueSelector", [clear]);
+        }
+
+        function test_derivation_card_is_one_line_and_clear_follows_the_mode() {
+            verifyClearFollowsTheValue(derivationCard, "derivationClearButton", () => derivationModel.derivationMode = "all", () => derivationModel.derivationMode = "has");
+            verifyOneLine(derivationCard, "derivationModeSelector", "derivationClearButton", []);
+        }
+
+        function test_week_cards_are_one_line_and_clear_follows_their_range() {
+            const emissionClear = verifyClearFollowsTheValue(emissionCard, "issueWeekClearButton", () => {
+                weekModel.issueWeekStartFilter = "";
+                weekModel.issueWeekEndFilter = "";
+            }, () => weekModel.issueWeekStartFilter = "202610");
+            verifyOneLine(emissionCard, "advancedFilterLabel_week_emission", "issueWeekStartField", [findChild(emissionCard, "issueWeekEndField"), emissionClear]);
+
+            const executionClear = verifyClearFollowsTheValue(executionCard, "executionWeekClearButton", () => {
+                weekModel.executionWeekStartFilter = "";
+                weekModel.executionWeekEndFilter = "";
+            }, () => weekModel.executionWeekStartFilter = "202610");
+            verifyOneLine(executionCard, "advancedFilterLabel_week_execution", "executionWeekStartField", [findChild(executionCard, "executionWeekEndField"), executionClear]);
+        }
+
+        // 2026-12-04 (owner): the label column is gone, so cards of one width line up their
+        // controls whatever the length of the names inside their boxes.
+        function test_cards_given_one_label_width_line_up_their_controls() {
+            const shortValue = findChild(shortCard, "advancedValueSelector_anomalia");
+            const longValue = findChild(longCard, "advancedValueSelector_responsavel_programacao");
+            const shortOperator = findChild(shortCard, "advancedOperator_anomalia");
+            const longOperator = findChild(longCard, "advancedOperator_responsavel_programacao");
+            verify(shortValue !== null && longValue !== null && shortOperator !== null && longOperator !== null);
+            tryVerify(() => shortValue.displayText.length < longValue.displayText.length, 5000, "names of different lengths");
+            tryVerify(() => shortValue.width > 0 && shortValue.width === longValue.width, 5000, "value boxes of one width");
+            compare(shortOperator.mapToItem(scene, 0, 0).x, longOperator.mapToItem(scene, 0, 0).x);
+            compare(shortValue.mapToItem(scene, 0, 0).x, longValue.mapToItem(scene, 0, 0).x);
+        }
+
+        // Owner 2026-12-04: no card keeps a label column; the field name is the text of the first
+        // box, in the muted placeholder color while nothing is applied, and that box takes the
+        // room the label had. The week cards keep the short name in front of their fields.
+        function test_field_name_sits_inside_the_first_box_of_each_card() {
+            for (const [card, key] of [[textCard, "situacao"], [reprogrammingCard, "reprogramming"], [derivationCard, "derivation"]])
+                compare(findChild(card, "advancedFilterLabel_" + key), null, key);
+
+            const textBox = findChild(textCard, "advancedValueSelector_situacao");
+            const operator = findChild(textCard, "advancedOperator_situacao");
+            const more = findChild(textCard, "advancedValuesButton_situacao");
+            verify(textBox !== null && operator !== null && more !== null);
+            compare(textBox.displayText, "Situacao");
+            compare(textBox.Accessible.name, "Situacao");
+            verify(Qt.colorEqual(textBox.contentItem.color, Theme.mutedText));
+            tryVerify(() => Math.abs(textBox.width - (textCard.width - 2 * textCard.padding - operator.width - more.width - 2 * Theme.spacingSm)) <= 1, 5000, "the value box takes the room of the label");
+
+            const reprogrammingBox = findChild(reprogrammingCard, "reprogrammingValueSelector");
+            verify(reprogrammingBox !== null);
+            compare(reprogrammingBox.displayText, "Reprogramacoes");
+            compare(reprogrammingBox.Accessible.name, "Reprogramacoes");
+
+            derivationModel.derivationMode = "all";
+            const derivationBox = findChild(derivationCard, "derivationModeSelector");
+            verify(derivationBox !== null);
+            compare(derivationBox.displayText, "Derivacao");
+            verify(Qt.colorEqual(derivationBox.contentItem.color, Theme.mutedText));
+
+            // A placeholder would vanish with the typed weeks, so the name stays in front.
+            compare(findChild(emissionCard, "advancedFilterLabel_week_emission").text, "Emissao");
+            compare(findChild(executionCard, "advancedFilterLabel_week_execution").text, "Execucao");
+        }
+
+        // The whole name when it fits unelided, else the short form; a name with no short form
+        // stays whole and elides only as the last resort.
+        function test_long_name_shows_its_short_form_when_the_whole_one_does_not_fit() {
+            const box = findChild(longCard, "advancedValueSelector_responsavel_programacao");
+            verify(box !== null);
+            tryVerify(() => box.displayText === "Responsavel programacao" && !box.contentItem.truncated, 5000, "whole name in a wide box");
+
+            longCard.cardWidth = 200;
+            tryVerify(() => box.displayText === "Resp. Plan.", 5000, "short form in a narrow box");
+            // The rule of the smoke fit probe: the text with its paddings fits the box.
+            tryVerify(() => !box.contentItem.truncated && box.contentItem.implicitWidth <= box.availableWidth + 0.5, 5000, "short form unelided");
+            compare(box.ToolTip.text, "Responsavel programacao");
+
+            const plain = findChild(shortCard, "advancedValueSelector_anomalia");
+            verify(plain !== null);
+            shortCard.cardWidth = 150;
+            tryVerify(() => plain.contentItem.truncated, 5000, "a name with no short form elides when nothing else fits");
+            compare(plain.displayText, "Anomalia");
+        }
+
+        function test_tooltip_carries_the_whole_name_and_the_applied_value() {
+            const textBox = findChild(textCard, "advancedValueSelector_situacao");
+            verify(textBox !== null);
+            compare(textBox.ToolTip.text, "Situacao");
+            textCard.textFilter = "=APV;=APG";
+            compare(textBox.ToolTip.text, "Situacao\n=APV;=APG");
+            textCard.valuesLoading = true;
+            compare(textBox.ToolTip.text, "Carregando valores");
+
+            compare(findChild(reprogrammingCard, "reprogrammingValueSelector").ToolTip.text, "Reprogramacoes\nTodas com Reprog.");
+            compare(findChild(derivationCard, "derivationModeSelector").ToolTip.text, "Derivacao\nSo raiz");
+
+            const emissionStart = findChild(emissionCard, "issueWeekStartField");
+            compare(emissionStart.ToolTip.text, "Emissao (AnoSemana)\n202601..202602");
+            compare(findChild(executionCard, "executionWeekEndField").ToolTip.text, "Execucao (AnoSemana)\n202603..202604");
+            weekModel.issueWeekStartFilter = "";
+            weekModel.issueWeekEndFilter = "";
+            compare(emissionStart.ToolTip.text, "Emissao (AnoSemana)");
+        }
+
+        // An applied filter gives the box the look of an included state shortcut
+        // (PagerQuickFilters.qml): accent fill, strong accent border, readable text; the text is
+        // still the name.
+        function verifyLook(box, applied, plainText) {
+            const fill = applied ? Theme.accent : Theme.panelRaised;
+            const border = applied ? Theme.accentStrong : Theme.border;
+            const text = applied ? Theme.readableText(Theme.accent, Theme.accentText) : plainText;
+            verify(Qt.colorEqual(box.background.color, fill), box.objectName + " fill " + box.background.color);
+            verify(Qt.colorEqual(box.background.border.color, border), box.objectName + " border " + box.background.border.color);
+            verify(Qt.colorEqual(box.contentItem.color, text), box.objectName + " text " + box.contentItem.color);
+        }
+
+        function test_applied_filter_changes_the_fill_and_the_border_not_the_name() {
+            const textBox = findChild(textCard, "advancedValueSelector_situacao");
+            verifyLook(textBox, false, Theme.mutedText);
+            textCard.textFilter = "=APV";
+            verifyLook(textBox, true, Theme.mutedText);
+            compare(textBox.displayText, "Situacao");
+
+            const reprogrammingBox = findChild(reprogrammingCard, "reprogrammingValueSelector");
+            verifyLook(reprogrammingBox, true, Theme.mutedText);
+            derivationModel.onlyReprogrammed = false;
+            derivationModel.reprogrammingValues = [];
+            verifyLook(reprogrammingBox, false, Theme.mutedText);
+
+            const derivationBox = findChild(derivationCard, "derivationModeSelector");
+            verifyLook(derivationBox, true, Theme.mutedText);
+            derivationModel.derivationMode = "all";
+            verifyLook(derivationBox, false, Theme.mutedText);
+
+            // A week field takes the look while its own bound is applied.
+            const start = findChild(emissionCard, "issueWeekStartField");
+            const end = findChild(emissionCard, "issueWeekEndField");
+            verify(Qt.colorEqual(start.background.color, Theme.accent));
+            verify(Qt.colorEqual(start.background.border.color, Theme.accentStrong));
+            verify(Qt.colorEqual(start.color, Theme.readableText(Theme.accent, Theme.accentText)));
+            weekModel.issueWeekStartFilter = "";
+            verify(Qt.colorEqual(start.background.color, Theme.panelRaised));
+            verify(Qt.colorEqual(start.background.border.color, Theme.border));
+            verify(Qt.colorEqual(start.color, Theme.text));
+            verify(Qt.colorEqual(end.background.color, Theme.accent));
+        }
+
+        // The grid has no label column: a card holds the controls floor plus the widest name in
+        // its short form, so every box shows its name unelided and no card runs into the next
+        // one. The first problem found, or "" (read again until the layouts settle).
+        function cardsWholeProblem(grid) {
+            const outside = (card, item) => {
+                for (const child of item.children) {
+                    if (!child.visible || child.width <= 0)
+                        continue;
+                    const right = child.mapToItem(card, child.width, 0).x;
+                    if (right > card.width - card.padding + 0.5)
+                        return card.key + ": a part ends at " + right + " of " + card.width;
+                    const inner = outside(card, child);
+                    if (inner.length > 0)
+                        return inner;
+                }
+                return "";
+            };
+            for (const card of grid.cardItems) {
+                const problem = outside(card, card);
+                if (problem.length > 0)
+                    return problem;
+            }
+            for (const name of ["advancedValueSelector_responsavel_execucao", "macroSelector", "reprogrammingValueSelector", "derivationModeSelector"]) {
+                const box = findChild(grid, name);
+                if (box === null)
+                    return name + " not found";
+                if (box.contentItem.truncated || box.contentItem.implicitWidth > box.availableWidth + 0.5)
+                    return name + " shows " + box.displayText + " elided";
+            }
+            return "";
+        }
+
+        function test_grid_columns_have_no_label_column_and_cards_never_overlap() {
+            const component = gridComponent;
+            // A JS array model gives the delegates their required properties by name.
+            const rows = [
+                {
+                    "key": "responsavel_execucao",
+                    "label": "Responsavel execucao",
+                    "labelShort": "Resp. Exec.",
+                    "textFilter": "",
+                    "includeValues": [],
+                    "excludeValues": [],
+                    "operatorIndex": 0,
+                    "operatorLabel": "="
+                }
+            ];
+            rows.operatorModes = textCard.operatorModes;
+            const grid = createTemporaryObject(component, scene, {
+                "width": 900,
+                "filterViewModel": filterModel,
+                "textFilters": rows,
+                "advanced": advancedModel,
+                "hiddenCards": []
+            });
+            verify(grid !== null);
+            compare(grid.labelWidth, undefined);
+            tryVerify(() => grid.cardItems.length === 6 && grid.cardItems[1].x > 0, 5000, "cards laid out");
+            compare(findChild(grid, "advancedValueSelector_responsavel_execucao").fieldShortName, "Resp. Exec.");
+            // The room for the names comes from the names: the widest one in its short form.
+            compare(grid.nameWidth, Math.ceil(Math.max(...grid.cardItems.map(card => card.nameImplicitWidth))));
+            const wideColumns = grid.columns;
+            verify(wideColumns > 1);
+            tryVerify(() => cardsWholeProblem(grid) === "", 5000, "every card at 900 holds its controls and shows its name whole");
+
+            grid.width = 500;
+            tryVerify(() => grid.columns < wideColumns, 5000, "fewer columns in a narrow grid");
+            tryVerify(() => grid.cardItems.every(card => Math.abs(card.width - grid.cardWidth) < 0.5), 5000, "cards resized");
+            tryVerify(() => cardsWholeProblem(grid) === "", 5000, "every card at 500 holds its controls and shows its name whole");
+
+            grid.width = 2000;
+            tryCompare(grid, "columns", Theme.filterCardMaxColumns);
+        }
+    }
+}
