@@ -1,5 +1,19 @@
 # Status Da Rodada
 
+## Onda 3, lote 3: entrega - 2026-12-04 20h30 (branch `interface-relatorios`)
+
+- Publicado nos dois remotes: `dfe3e15` (lote 3) e `0ef9a9ec` (correcoes da revisao, abaixo). PR 15
+  com o texto atualizado.
+- Suite completa do `0ef9a9ec`: 550 de 550 (20:07-20:15, Debug, Windows 11, Qt 6.12.1 MSVC).
+- Pacote portatil Release do `0ef9a9ec` (`package-windows.ps1 -SkipTests`; a suite Debug acima
+  testa o mesmo codigo): exit 0 (20:15-20:26). Aberto com janela numa copia `.backup` do banco real
+  (quick_check ok, 104411 linhas), perfil limpo (`--project-root`, `--db`, `--config-dir` em pasta
+  temporaria): exit 0 em 31 s, tabela carregada (1283/104411 SSAs no filtro salvo, pagina 1 de 26),
+  indicadores de etapa na tela; o log so tem o aviso conhecido do MenuBar (P148 i). Exe copiado
+  para `Downloads\Temp\binarios_recentes` (SHA-256 `F60538E235CA...`, 122218420 bytes); copia do
+  banco e perfil apagados, manifesto em `Downloads\Temp\interface_relatorios_2026-12-03\pacote_0ef9a9ec`.
+- Falta: decisao do dono (sim/nao) para fechar e mesclar o PR 15. Depois do PR: P147 (a) e (e).
+
 ## Onda 3, lote 3: correcoes da revisao do Fable - 2026-12-04 20h05 (branch `interface-relatorios`)
 
 - Lote 3 commitado e publicado em `dfe3e15` (GitHub e GitLab iguais, PR 15 atualizado). Revisao so
