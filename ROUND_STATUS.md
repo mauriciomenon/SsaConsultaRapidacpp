@@ -1,5 +1,18 @@
 # Status Da Rodada
 
+## Release 0.9.108 - 2026-12-05 (so Windows 11 amd64)
+
+- Ordem do dono (2026-12-05 00h, na pergunta da branch nova do pos-PR): "antes crie o release e
+  tag imediatamente"; a branch nova comeca ja como a versao seguinte (0.9.109).
+- Conteudo: a `master` em `4e28df95` (merge do PR 15) mais este commit de versao.
+- Ordem: commit `release: 0.9.108` na `master`; tag local `v0.9.108`; `scripts\package-windows.ps1
+  -Release -Version 0.9.108` no HEAD da tag (suite Release completa); portatil aberto na copia do
+  banco; checagem antes de publicar; push da `master` e da tag; `gh release create` com o zip, o
+  instalador e o `SHA256SUMS`.
+- Pacote: Windows 11 amd64; Debian, macOS e arm64 retidos (temporario).
+- O resultado entra numa secao "Resultado do release 0.9.108" acrescentada depois; se ela nao
+  existir, o release nao foi concluido.
+
 ## PR 15: revisao final, varredura das listas antigas e merge - 2026-12-04 23h55
 
 - Revisao final do PR inteiro (Fable, so leitura, 22h22-22h35, HEAD `e4309b5e`, 26 commits, foco
