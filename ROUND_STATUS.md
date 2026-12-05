@@ -1,5 +1,15 @@
 # Status Da Rodada
 
+## PR 15: inventario do pedido e o que fica para depois - 2026-12-04 22h15
+
+- Inventario so leitura (subagente Opus) de A01-A35, B01-B08 e dos 25 pontos do dono, com cinco
+  afirmacoes conferidas por mim no codigo. Atividade A: 31 feitos, 3 feitos com ressalva (A01 e A25
+  sem os mockups 2 e 3; A31 sem a medicao da dica), 1 parcial (A17), A35 intocado. Atividade B: so a
+  parte semi-automatica (catalogo, botao "Relatorios do SAM", os 5 principais em negrito).
+- Dono 2026-12-04 22h: P149 sai para um release futuro; P147 (a), a atividade B e as cinco lacunas
+  do inventario ficam para depois do PR 15 (`RECOVERY_BACKLOG.md` P150, que tambem corrige por
+  acrescimo a linha P141 do ponto 14). Nada de codigo nesta entrada.
+
 ## Onda 3, lote 3: entrega - 2026-12-04 20h30 (branch `interface-relatorios`)
 
 - Publicado nos dois remotes: `dfe3e15` (lote 3) e `0ef9a9ec` (correcoes da revisao, abaixo). PR 15
