@@ -4,6 +4,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+## 0.9.108 - 2026-12-05 (tag `v0.9.108`; notas em `docs/release-notes-v0.9.108.md`)
+
 ### Alterado
 
 - Exportacoes (pedido do dono de 2026-12-04: nada de arquivo na thread da tela): PNG e SVG dos
