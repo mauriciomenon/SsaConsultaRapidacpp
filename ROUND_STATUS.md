@@ -1,5 +1,24 @@
 # Status Da Rodada
 
+## PR 15: revisao final, varredura das listas antigas e merge - 2026-12-04 23h55
+
+- Revisao final do PR inteiro (Fable, so leitura, 22h22-22h35, HEAD `e4309b5e`, 26 commits, foco
+  nos commits com menos revisao): veredito "pode mesclar", 0 alta e 0 media confirmadas. Registrado
+  em `RECOVERY_BACKLOG.md` P150: (m) macOS nao confirmado, o pacote pode sair sem o plugin de SVG
+  (o app nao liga `Qt6::Svg`) e os icones ficariam vazios no .app; (n) fechar Preferencias descarta o
+  rascunho de colunas da pesquisa ao vivo e nao o da aba da frente (`PreferencesDialog.qml:61`
+  contra `:145`); (o) quatro baixos. Conferi (m) e (n) no codigo.
+- Varredura das listas antigas (Fable, so leitura, 22h31-22h45: lista de controle de 11-04, plano
+  do PR 10, alinhamento SAM, handoffs antigos, repo Python, clone antigo): 159 itens abertos, 91 ja
+  registrados, 9 feitos sem registro, 59 abertos sem registro, agora no P151 (44 linhas, fonte e
+  quem decide). Conferi cinco no codigo: (2), (9), (10), (14) e (21).
+- Dono, antes das 23h52: "anota isso nos docs agora em tudo deixa tudo ok faz merge e prepara para fechar".
+  Merge `interface-relatorios` -> `master` sem squash, autor e committer humanos, como o do PR 13.
+  Antes do merge: CI do ultimo commit de codigo (`0ef9a9ec`) 8 de 8 verde; depois dele so commits
+  de documentos; suite completa 550 de 550 no `0ef9a9ec`; pacote portatil aberto num banco real.
+- Depois do merge, na ordem: P147 (a), P150 (n) (uma linha mais um teste), o resto do P150, a
+  triagem do P151 com o dono. P149 fica para um release futuro.
+
 ## PR 15: inventario do pedido e o que fica para depois - 2026-12-04 22h15
 
 - Inventario so leitura (subagente Opus) de A01-A35, B01-B08 e dos 25 pontos do dono, com cinco
