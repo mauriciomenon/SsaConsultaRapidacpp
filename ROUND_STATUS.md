@@ -1,5 +1,43 @@
 # Status Da Rodada
 
+## Branch `pos-pr15` - 2026-12-05 00h56 (versao 0.9.109)
+
+- Aprovacao dedicada do dono (00h, pergunta so sobre a branch): "sim, pode, mas antes crie o
+  release e tag imediatamente. dai ao criar o branch ja trate como uma versao ... x.x.+1".
+- Criada da `master` em `a83884c1` (tag `v0.9.108`), no clone principal, sem worktree. O primeiro
+  commit sobe o `CMakeLists.txt` para 0.9.109; o `CHANGELOG.md` segue com "Nao publicado" vazio.
+- Escopo, na ordem: P147 (a) apagar `openSelectedSsa`; P150 (n) `PreferencesDialog.qml:61`
+  (`root.columnFlow`) mais teste; resto do P150; triagem do P151 com o dono.
+
+## Resultado do release 0.9.108 - 2026-12-05 00h55 (tag na `master`, so Windows 11 amd64, PUBLICADO)
+
+- Commit `a83884c1` (`release: 0.9.108`) publicado na `master` do GitLab e do GitHub as 00h16,
+  com a permissao do dono para o push. Tag anotada `v0.9.108` (objeto `9c5e3d09`), tagger humano
+  com e-mail noreply, mensagem sem atribuicao de ferramenta.
+- Pacote `scripts\package-windows.ps1 -Release -Version 0.9.108` no HEAD da tag (00h08 a 00h20):
+  saida 0, build limpo, suite Release 550 de 550 em 232.75 s (4 pulados por falta de dado real,
+  como antes), `tagged_release: True`, pasta
+  `dist\windows\amd64\msvc\releases\0.9.108-a83884c16343-windows-amd64-msvc`.
+- Portatil aberto com janela real numa copia do banco real (backup do SQLite, `quick_check` ok),
+  perfil isolado (`--project-root`, `--db`, `--config-dir`), sem app do dono aberto: saida 0 em
+  25 s, 1283 de 104411 SSAs, semana 202649, tabela, detalhes, filtros e indicadores carregados.
+  Unico aviso no log: "QML MenuBar: cannot insert menu: menu is null", ja registrado no P150 (i).
+- CI do GitHub no commit da tag: os 8 workflows com sucesso; `ci.yml` run 47471068476 com os 5
+  jobs verdes. O merge `4e28df95` tambem ficou com os 8 verdes.
+- Checagem de publicacao: os 31 commits de `v0.9.107..v0.9.108` tem autor e committer humanos com
+  e-mail noreply, 0 trailers; gitleaks no intervalo: 0 achados; zip, instalador e portatil
+  extraidos com 7-Zip (5168 arquivos, 1,27 GB) e lidos em ASCII e UTF-16LE atras de caminho com
+  nome de usuario, nome da maquina e e-mail: 0 ocorrencias (a mesma varredura acha um caso
+  plantado).
+- `gh release create v0.9.108 --verify-tag`, titulo "SSA Consulta Rapida 0.9.108": zip (171854547
+  bytes), instalador (122193647 bytes) e `SHA256SUMS`; digests do GitHub iguais ao `SHA256SUMS`
+  local. SHA-256 do zip: `1c1350d5d077220ad13dccbe5c9740062b46672acb8c9e995febad378ccd8f75`; do
+  instalador: `a7ac6522020b4fc823dbdf209e0de6194c2485966e17aa032d9007ada20ca80f`; do portatil
+  (nao vai ao GitHub): `e180cd20ddcd8797a976d921bed1cda7d974804ada1ea7e95661a4869b45e347`.
+- Texto do release: `docs/release-notes-v0.9.108.md` da tag mais um paragrafo "Atualizacao na
+  publicacao (2026-12-05)" com a suite Release, o CI e a abertura do portatil.
+- Portatil copiado para a pasta de binarios recentes do dono (fora do Git).
+
 ## Release 0.9.108 - 2026-12-05 (so Windows 11 amd64)
 
 - Ordem do dono (2026-12-05 00h, na pergunta da branch nova do pos-PR): "antes crie o release e
