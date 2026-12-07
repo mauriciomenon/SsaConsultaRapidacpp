@@ -1080,6 +1080,56 @@ TEST_CASE("json preferences store round-trips the hidden advanced filter cards a
             std::vector<std::string>{"situacao", "derivation"});
 }
 
+// Owner 2026-12-06: "Campos..." also on the per-column filters; the hidden lines are an optional
+// key of schema 14, kept in the advanced_filters section.
+TEST_CASE("json preferences store round-trips the hidden column filter lines") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+
+    // A file without the key shows every line and keeps the rest.
+    writeObject(path, QJsonObject{{"schema_version", 14}, {"theme", "gruvbox"}});
+    const auto older = store.load();
+    REQUIRE(older.columnFilterHiddenColumns.empty());
+    REQUIRE(older.theme == "gruvbox");
+    REQUIRE(older.ignoredKeys.empty());
+
+    // Saved in line order (situacao first), unknown and repeated keys dropped.
+    const auto& order = ssa::domain::ColumnCatalog::orderedFilterColumnKeys();
+    REQUIRE(order.front() == "situacao");
+    ssa::ports::UserPreferencesSnapshot snapshot;
+    snapshot.columnFilterHiddenColumns = {"setor_executor", "removed_column", "situacao",
+                                          "setor_executor", "id"};
+    store.save(snapshot);
+    const std::vector<std::string> hidden{"situacao", "setor_executor"};
+    REQUIRE(store.load().columnFilterHiddenColumns == hidden);
+    const auto saved = QJsonDocument::fromJson(readBytes(path)).object();
+    REQUIRE(saved.value("column_filter_hidden_columns").toArray() ==
+            QJsonArray{"situacao", "setor_executor"});
+    REQUIRE(saved.value("schema_version").toInt() == 14);
+    REQUIRE(saved.value("factory_defaults").toObject().value("advanced_filters").toObject() ==
+            QJsonObject{{"advanced_filter_hidden_cards", QJsonArray{}},
+                        {"column_filter_hidden_columns", QJsonArray{}}});
+
+    // A value that is not a list of keys reads as empty and names the key.
+    writeObject(path, QJsonObject{{"schema_version", 14}, {"column_filter_hidden_columns", 7}});
+    const auto wrong = store.load();
+    REQUIRE(wrong.columnFilterHiddenColumns.empty());
+    REQUIRE(wrong.ignoredKeys == std::vector<std::string>{"column_filter_hidden_columns"});
+
+    // "Meu padrao" of the section carries the hidden lines with the hidden cards.
+    ssa::ports::UserPreferencesSnapshot from;
+    from.advancedFilterHiddenCards = {"macro"};
+    from.columnFilterHiddenColumns = {"situacao"};
+    ssa::ports::UserPreferencesSnapshot to;
+    const auto* section = ssa::ports::findPreferenceSection("advanced_filters");
+    REQUIRE(section != nullptr);
+    ssa::ports::copyPreferenceSection(*section, from, to);
+    REQUIRE(to.advancedFilterHiddenCards == std::vector<std::string>{"macro"});
+    REQUIRE(to.columnFilterHiddenColumns == std::vector<std::string>{"situacao"});
+}
+
 TEST_CASE("json preferences store migrates legacy derived count visibility") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());

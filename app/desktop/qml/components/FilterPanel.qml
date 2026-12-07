@@ -1,5 +1,6 @@
 // Filter pane of the main window: per-column and advanced tabs, the status exclusion check box
-// and the button that chooses which advanced cards are shown.
+// and the button that chooses which advanced cards are shown (on the per-column tab, which
+// column lines).
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -90,7 +91,7 @@ Rectangle {
                 // Room of the panel (not of the header, which a layout can push past it).
                 readonly property real freeWithText: root.width - 16 - filterTabs.Layout.preferredWidth - textWidth - 2 * filterHeader.spacing
                 readonly property bool iconOnly: freeWithText < Theme.controlHeight
-                visible: root.selectedTabIndex === 1
+                // Owner 2026-12-06: on both tabs; each one chooses its own fields.
                 secondary: true
                 text: iconOnly ? String.fromCharCode(0x2630) : "Campos..." // trigram for heaven (menu)
                 padding: iconOnly ? 0 : Theme.gap
@@ -99,7 +100,7 @@ Rectangle {
                 Layout.preferredHeight: Theme.statusShortcutHeight
                 Layout.alignment: Qt.AlignVCenter
                 ToolTip.visible: hovered
-                ToolTip.text: "Campos: escolher os filtros avancados exibidos"
+                ToolTip.text: root.selectedTabIndex === 0 ? "Campos: escolher os filtros por coluna exibidos" : "Campos: escolher os filtros avancados exibidos"
                 ToolTip.delay: 0
                 Accessible.name: "Campos..."
                 onClicked: cardSelectorPopup.open()
@@ -118,8 +119,10 @@ Rectangle {
             currentIndex: root.selectedTabIndex
 
             ColumnFilterPanel {
+                id: columnPanel
                 filterViewModel: root.filterViewModel
                 columnViewModel: root.filterViewModel.columns
+                hiddenColumns: root.ui.columnFilterHiddenColumns
             }
 
             AdvancedFilterPanel {
@@ -136,8 +139,9 @@ Rectangle {
         id: cardSelectorPopup
         ui: root.ui
         trigger: cardSelectorButton
-        cards: advancedPanel.cardChoices
-        shownKeys: advancedPanel.shownKeys
+        columnFilters: root.selectedTabIndex === 0
+        cards: cardSelectorPopup.columnFilters ? columnPanel.columnChoices : advancedPanel.cardChoices
+        shownKeys: cardSelectorPopup.columnFilters ? columnPanel.shownKeys : advancedPanel.shownKeys
     }
 
     onFocusColumnRequestChanged: {

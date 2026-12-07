@@ -68,6 +68,9 @@ namespace ssa::domain {
         // and the result follows the card order.
         [[nodiscard]] static std::vector<std::string>
         normalizedHiddenAdvancedFilterCards(const std::vector<std::string>& keys);
+        // The same for the lines of the per-column filters, in orderedFilterColumnKeys() order.
+        [[nodiscard]] static std::vector<std::string>
+        normalizedHiddenColumnFilters(const std::vector<std::string>& keys);
         [[nodiscard]] static std::string defaultFilterColumnKey();
         [[nodiscard]] static std::string_view statusColumnKey();
         [[nodiscard]] static std::string_view executorColumnKey();

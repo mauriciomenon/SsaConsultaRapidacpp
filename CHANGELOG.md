@@ -4,6 +4,14 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+### Adicionado
+
+- Filtros, aba "Por coluna": o botao "Campos..." dos filtros avancados agora tambem aparece
+  nela, com a mesma lista de caixas de marcar, para escolher quais colunas tem linha de filtro.
+  A escolha vale para todas as abas de pesquisa e e salva nas opcoes; uma coluna desmarcada
+  continua aparecendo enquanto tiver filtro ativo ("(filtro ativo)" na lista) ou quando o
+  cabecalho da tabela pede para filtrar por ela.
+
 ### Corrigido
 
 - Preferencias, aba Tabela: com uma aba de pesquisa congelada na frente, fechar a janela pelo X

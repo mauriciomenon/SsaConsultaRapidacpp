@@ -73,6 +73,9 @@ namespace ssa::presentation {
         // Advanced filter cards the user chose not to show, for every search tab.
         Q_PROPERTY(QStringList advancedFilterHiddenCards READ advancedFilterHiddenCards NOTIFY
                        advancedFilterHiddenCardsChanged)
+        // Owner 2026-12-06: the same for the lines of the per-column filters.
+        Q_PROPERTY(QStringList columnFilterHiddenColumns READ columnFilterHiddenColumns NOTIFY
+                       columnFilterHiddenColumnsChanged)
 
       public:
         explicit UiSettingsViewModel(QObject* parent = nullptr);
@@ -154,6 +157,10 @@ namespace ssa::presentation {
         // Unknown card keys are ignored; every change is saved with the preferences.
         Q_INVOKABLE void setAdvancedFilterCardShown(const QString& key, bool shown);
         Q_INVOKABLE void showAllAdvancedFilterCards();
+        [[nodiscard]] QStringList columnFilterHiddenColumns() const;
+        // Unknown column keys are ignored; every change is saved with the preferences.
+        Q_INVOKABLE void setColumnFilterShown(const QString& key, bool shown);
+        Q_INVOKABLE void showAllColumnFilters();
 
         void applyPreferences(const ports::UserPreferencesSnapshot& snapshot);
         void writePreferences(ports::UserPreferencesSnapshot& snapshot) const;
@@ -170,6 +177,7 @@ namespace ssa::presentation {
         void detailsPanelWidthPercentChanged();
         void bottomPaneOptionsChanged();
         void advancedFilterHiddenCardsChanged();
+        void columnFilterHiddenColumnsChanged();
         void settingsChanged();
         void detailsWidthLayoutChanged();
         void preferencesSaveRequested();
@@ -188,12 +196,26 @@ namespace ssa::presentation {
         void updateDetailsOption(bool& option, bool value);
         void bottomPaneOptionEdited();
         void detailsFieldOrderEdited(bool changed);
-        bool applyAdvancedFilterHiddenCards(const std::vector<std::string>& keys);
-        void saveAdvancedFilterHiddenCards(const std::vector<std::string>& keys);
+        // A list of hidden filter keys (advanced cards, column lines): the field, the catalog
+        // normalization and the change signal.
+        struct HiddenKeyList {
+            std::vector<std::string>& field;
+            std::vector<std::string> (*normalize)(const std::vector<std::string>&);
+            void (UiSettingsViewModel::*changed)();
+        };
+        [[nodiscard]] HiddenKeyList advancedHiddenList();
+        [[nodiscard]] HiddenKeyList columnHiddenList();
+        [[nodiscard]] static QStringList toStringList(const std::vector<std::string>& keys);
+        [[nodiscard]] static std::vector<std::string> withKeyShown(std::vector<std::string> hidden,
+                                                                   const QString& key, bool shown);
+        // True when the normalized keys differ from the field (which then takes them).
+        bool applyHiddenKeys(HiddenKeyList list, const std::vector<std::string>& keys);
+        void saveHiddenKeys(HiddenKeyList list, const std::vector<std::string>& keys);
 
         DetailsFieldOrderModel detailsFieldOrder_;
         DetailsFieldOrderModel detailsCompactFieldOrder_;
         std::vector<std::string> advancedFilterHiddenCards_;
+        std::vector<std::string> columnFilterHiddenColumns_;
         QString theme_ = "ssa-dark";
         QString systemTheme_ = "light";
         QString density_ = "compact";

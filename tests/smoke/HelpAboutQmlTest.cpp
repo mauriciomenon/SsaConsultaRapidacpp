@@ -1381,9 +1381,82 @@ namespace {
             QTest::keyClick(window, Qt::Key_Escape);
             QTRY_VERIFY_WITH_TIMEOUT(!popup->property("visible").toBool(), 1000);
 
-            // The button belongs to the advanced tab only.
+            // Owner 2026-12-06: the button also stays on the per-column tab (was: advanced only);
+            // its list there is checked in column_filter_selector_hides_a_line_and_saves_it.
             QVERIFY(QMetaObject::invokeMethod(popup->parent(), "showColumnFilters"));
-            QTRY_VERIFY_WITH_TIMEOUT(!button->isVisible(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(button->isVisible() && button->width() > 0, 1000);
+        }
+
+        // Owner 2026-12-06: "Campos..." on the per-column tab too, with the same list.
+        void column_filter_selector_hides_a_line_and_saves_it() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* window = harness.show({1180, 760});
+            QVERIFY(window != nullptr);
+            auto* button =
+                window->findChild<QQuickItem*>(QStringLiteral("advancedCardSelectorButton"));
+            auto* popup = window->findChild<QObject*>(QStringLiteral("advancedCardSelectorPopup"));
+            QVERIFY(button != nullptr && popup != nullptr);
+            QVERIFY(QMetaObject::invokeMethod(popup->parent(), "showColumnFilters"));
+            QTRY_VERIFY_WITH_TIMEOUT(button->isVisible() && button->width() > 0, 1000);
+            const auto click = [window](const QQuickItem& item) {
+                QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                                  item.mapToScene(item.boundingRect().center()).toPoint());
+            };
+
+            // One check box per column line, all checked; the list stays inside the window.
+            click(*button);
+            QTRY_VERIFY_WITH_TIMEOUT(popup->property("opened").toBool(), 1000);
+            QVERIFY(popup->property("columnFilters").toBool());
+            auto* content = popup->property("contentItem").value<QQuickItem*>();
+            QVERIFY(content != nullptr);
+            for (const auto& key : ssa::domain::ColumnCatalog::orderedFilterColumnKeys()) {
+                const auto name =
+                    QStringLiteral("columnFilterChoice-") + QString::fromStdString(key);
+                auto* choice = findVisualChild(*content, name);
+                QVERIFY2(choice != nullptr, qPrintable(name));
+                QVERIFY2(choice->property("checked").toBool(), qPrintable(name));
+            }
+            QVERIFY(findVisualChild(*content, QStringLiteral("advancedCardChoice-anomalia")) ==
+                    nullptr);
+            // For the visual check of the list against its button (build folder, not versioned).
+            QVERIFY(window->grabWindow().save(QDir(QCoreApplication::applicationDirPath())
+                                                  .filePath("column_filter_selector.png")));
+            const auto margin = 8.0;
+            QVERIFY(popup->property("y").toReal() >= margin);
+            QVERIFY(popup->property("y").toReal() + popup->property("height").toReal() <=
+                    window->height() - margin);
+
+            // Unchecking "Situacao" hides its line at once and saves it; the cards stay.
+            auto* situacaoChoice =
+                findVisualChild(*content, QStringLiteral("columnFilterChoice-situacao"));
+            auto* lines = window->findChild<QObject*>(QStringLiteral("columnFilterLines"));
+            QVERIFY(situacaoChoice != nullptr && lines != nullptr);
+            QQuickItem* situacaoLine = nullptr;
+            QVERIFY(QMetaObject::invokeMethod(
+                lines, "itemAt", Q_RETURN_ARG(QQuickItem*, situacaoLine), Q_ARG(int, 0)));
+            QVERIFY(situacaoLine != nullptr && situacaoLine->isVisible());
+            click(*situacaoChoice);
+            const QStringList hidden{QStringLiteral("situacao")};
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.ui()->columnFilterHiddenColumns(), hidden, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(!situacaoLine->isVisible(), 1000);
+            QVERIFY(viewModel.ui()->advancedFilterHiddenCards().isEmpty());
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().columnFilterHiddenColumns,
+                                      std::vector<std::string>{"situacao"}, 2000);
+
+            // "Mostrar todos" brings the line back.
+            auto* showAll = findVisualChild(*content, QStringLiteral("columnFilterShowAllButton"));
+            QVERIFY(showAll != nullptr);
+            click(*showAll);
+            QTRY_VERIFY_WITH_TIMEOUT(viewModel.ui()->columnFilterHiddenColumns().isEmpty(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(situacaoLine->isVisible(), 1000);
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY_WITH_TIMEOUT(!popup->property("visible").toBool(), 1000);
         }
 
         void preferences_tabs_include_the_advanced_filter_cards() {

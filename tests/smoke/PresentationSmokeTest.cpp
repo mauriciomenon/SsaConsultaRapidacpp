@@ -1419,6 +1419,51 @@ namespace {
                                      1000);
         }
 
+        // Owner 2026-12-06: "Campos..." also chooses the lines of the per-column filters.
+        void hidden_column_filter_lines_are_saved_and_restored_apart_from_the_cards() {
+            auto repository = std::make_shared<FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<FakeCommands>();
+            auto preferences = std::make_shared<FakePreferences>();
+            const QStringList hidden{"situacao", "setor_executor"};
+            const std::vector<std::string> savedHidden{"situacao", "setor_executor"};
+            {
+                ssa::presentation::MainViewModel model(service, commands, preferences);
+                auto* ui = model.ui();
+                QSignalSpy changed(
+                    ui, &ssa::presentation::UiSettingsViewModel::columnFilterHiddenColumnsChanged);
+                QSignalSpy cardsChanged(
+                    ui, &ssa::presentation::UiSettingsViewModel::advancedFilterHiddenCardsChanged);
+                QVERIFY(ui->columnFilterHiddenColumns().isEmpty());
+
+                // Unknown columns and changes that change nothing save nothing.
+                ui->setColumnFilterShown("removed_column", false);
+                ui->setColumnFilterShown("situacao", true);
+                ui->showAllColumnFilters();
+                QCOMPARE(changed.count(), 0);
+                QTest::qWait(400);
+                QCOMPARE(preferences->saveCount(), 0);
+
+                // Line order (situacao first), not click order; the cards do not change.
+                ui->setColumnFilterShown("setor_executor", false);
+                ui->setColumnFilterShown("situacao", false);
+                QCOMPARE(ui->columnFilterHiddenColumns(), hidden);
+                QCOMPARE(changed.count(), 2);
+                QCOMPARE(cardsChanged.count(), 0);
+                QVERIFY(ui->advancedFilterHiddenCards().isEmpty());
+                QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().columnFilterHiddenColumns,
+                                          savedHidden, 1000);
+                QVERIFY(preferences->snapshot().advancedFilterHiddenCards.empty());
+            }
+
+            ssa::presentation::MainViewModel restored(service, commands, preferences);
+            QCOMPARE(restored.ui()->property("columnFilterHiddenColumns").toStringList(), hidden);
+            restored.ui()->showAllColumnFilters();
+            QVERIFY(restored.ui()->columnFilterHiddenColumns().isEmpty());
+            QTRY_VERIFY_WITH_TIMEOUT(preferences->snapshot().columnFilterHiddenColumns.empty(),
+                                     1000);
+        }
+
         void saved_filter_apply_matches_name_case_insensitively() {
             auto repository = std::make_shared<FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);

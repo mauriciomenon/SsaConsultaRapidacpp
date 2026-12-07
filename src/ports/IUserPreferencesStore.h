@@ -92,6 +92,8 @@ namespace ssa::ports {
         std::vector<std::string> detailsCompactFieldOrder;
         // Advanced filter cards the user chose not to show; empty shows every card.
         std::vector<std::string> advancedFilterHiddenCards;
+        // Owner 2026-12-06: the same for the lines of the per-column filters (optional key).
+        std::vector<std::string> columnFilterHiddenColumns;
         std::string theme{"ssa-dark"};
         std::string density{"compact"};
         // Owner 2026-12-03 (A25): one of kFontSizeValues.
@@ -143,8 +145,8 @@ namespace ssa::ports {
         "details_field_order",     "details_compact_field_order"};
     inline constexpr std::array<std::string_view, 4> kTableSectionKeys{
         "page_size", "visible_columns", "sort_column_key", "sort_ascending"};
-    inline constexpr std::array<std::string_view, 1> kAdvancedFiltersSectionKeys{
-        "advanced_filter_hidden_cards"};
+    inline constexpr std::array<std::string_view, 2> kAdvancedFiltersSectionKeys{
+        "advanced_filter_hidden_cards", "column_filter_hidden_columns"};
     inline constexpr std::array<std::string_view, 1> kImportSectionKeys{"import_execution"};
     inline constexpr std::array<PreferenceSection, 5> kPreferenceSections{{
         {"appearance", kAppearanceSectionKeys},
@@ -194,6 +196,7 @@ namespace ssa::ports {
             to.sortAscending = from.sortAscending;
         } else if (section.name == "advanced_filters") {
             to.advancedFilterHiddenCards = from.advancedFilterHiddenCards;
+            to.columnFilterHiddenColumns = from.columnFilterHiddenColumns;
         } else if (section.name == "import") {
             to.importExecution = from.importExecution;
         }
