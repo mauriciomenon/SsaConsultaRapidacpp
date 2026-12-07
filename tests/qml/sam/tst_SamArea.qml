@@ -1,7 +1,8 @@
 // Offscreen tests of the SAM tabs (P126) on local pages: a new-window link and window.open become
 // tabs, window.close and the close mark close them, an outside link is refused and handed to the
 // browser, "Consulta" shows the search, a saved page reaches the saved files list and the
-// downloads list, the zoom keys and the failure notices. Each test runs alone too: init() opens
+// downloads list, the zoom keys and the failure notices; owner 2026-12-07 (P153): the dark pages
+// follow the theme and one switch, and a globe opens a new tab. Each test runs alone too: init() opens
 // the home tab when none is open, and the runner removes the saved pages at the end.
 import QtCore
 import QtQuick
@@ -167,6 +168,7 @@ Item {
             area.downloads = [];
             area.notice = "";
             area.setZoom(1);
+            area.darkInverted = false;
             samViewModel.saved = [];
             samViewModel.lastError = "";
             samViewModel.failRecord = false;
@@ -467,6 +469,55 @@ Item {
             home.load(samViewModel.homeUrl);
             compare(home.pageNotice, "");
             compare(home.notice, "");
+        }
+
+        // Owner 2026-12-07 (P153): every tab is dark under a dark theme and light under a light
+        // one; the switch of any tab turns all of them over, and a theme change still flips them.
+        function test_9h_the_tabs_follow_the_theme_and_one_switch_turns_them_all_over() {
+            const theme = Theme.themeName;
+            area.openTab(samViewModel.homeUrl, null);
+            const home = loadedPage(0, "Inicio teste");
+            const second = loadedPage(1, "Inicio teste");
+            Theme.themeName = "ssa-dark";
+            verify(Theme.dark, "ssa-dark is a dark theme");
+            verify(home.dark && second.dark, "dark theme, dark pages");
+            verify(home.view.settings.forceDarkMode && second.view.settings.forceDarkMode, "native dark mode");
+
+            findChild(second, "samPageDarkButton").click();
+            verify(!home.dark && !second.dark, "the switch turns every tab");
+            verify(!home.view.settings.forceDarkMode, "native dark mode off");
+
+            Theme.themeName = "classico";
+            verify(!Theme.dark, "classico is a light theme");
+            verify(home.dark && second.dark, "light theme with the switch turned: dark pages");
+            findChild(home, "samPageDarkButton").click();
+            verify(!home.dark && !second.dark, "light theme, light pages");
+            Theme.themeName = theme;
+        }
+
+        // Owner 2026-12-07 (P153): a globe after the last SAM tab opens the SAM home in a new tab
+        // in front; a "+" there would read as the new search tab.
+        function test_9i_the_globe_after_the_last_tab_opens_the_home_in_a_new_tab() {
+            loadedPage(0, "Inicio teste");
+            const globe = findChild(bar, "newSamTabButton");
+            verify(globe !== null, "globe button");
+            compare(globe.symbol, "globe");
+            const lastTabEnd = name => {
+                const tab = findChild(bar, name);
+                return tab === null ? -1 : tab.mapToItem(bar, 0, 0).x + tab.width;
+            };
+            tryVerify(() => globe.mapToItem(bar, 0, 0).x >= lastTabEnd("samTabButton_0"), 20000, "globe after tab 0");
+            const tab = findChild(bar, "samTabButton_0");
+            const globeMiddle = globe.mapToItem(bar, 0, globe.height / 2).y;
+            const tabMiddle = tab.mapToItem(bar, 0, tab.height / 2).y;
+            verify(Math.abs(globeMiddle - tabMiddle) <= 1, "globe in the middle of the tab row: " + globeMiddle + " vs " + tabMiddle);
+
+            mouseClick(globe);
+            compare(area.count, 2);
+            compare(area.currentIndex, 1);
+            loadedPage(1, "Inicio teste");
+            tryVerify(() => globe.mapToItem(bar, 0, 0).x >= lastTabEnd("samTabButton_1"), 20000, "globe after tab 1");
+            tryCompare(bar, "currentIndex", 2, 20000);
         }
     }
 }

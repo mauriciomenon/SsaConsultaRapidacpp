@@ -30,6 +30,11 @@ Item {
     property var profile: null
     // Zoom of every SAM tab, 25% to 500% (the WebEngineView range); not kept after the session.
     property real zoomFactor: 1.0
+    // Owner 2026-12-07 (P153): the pages are dark under a dark theme and light under a light one
+    // (the theme's own isDark); the bar switch turns that over for every tab, until the program
+    // closes, and a theme change still flips them.
+    property bool darkInverted: false
+    readonly property bool pageDark: Theme.dark !== root.darkInverted
     // This session's downloads and saved PDFs, oldest first, as {id, download, name, folder,
     // path, done, ok, stateText, openable}. The list only offers to open them; nothing opens by
     // itself.
@@ -238,6 +243,7 @@ Item {
                 profile: root.profile
                 areaNotice: root.notice
                 zoomFactor: root.zoomFactor
+                dark: root.pageDark
                 downloadCount: root.downloads.length
                 reportsEnabled: root.reportsViewModel !== null
                 // A closing tab changes its title too; only a live row is renamed.
@@ -253,6 +259,7 @@ Item {
                 onZoomRequested: function (factor) {
                     root.setZoom(factor);
                 }
+                onDarkToggleRequested: root.darkInverted = !root.darkInverted
                 onDownloadsRequested: function (trigger) {
                     downloadsPopup.openFor(trigger);
                 }

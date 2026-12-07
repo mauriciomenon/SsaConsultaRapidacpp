@@ -1,5 +1,24 @@
 # Status Da Rodada
 
+## Branch `pos-pr15` - 2026-12-07 01h15 (P153, navegador do SAM)
+
+- Dono: "sim" para os nomes do menu SAM e "compile quando tiver certa hestabilidade obtida". Uma
+  compilacao depois da edicao inteira (00h45, saida 0) e qmllint (saida 0); depois de corrigir o
+  globo, so o alvo do teste de ajuda e o qmllint de novo (saida 0).
+- Primeira rodada focada (5 programas com `-j 5`, 00h48): sam_tabs falhou no `test_9i` (o globo
+  num `Item` ficou fora do TabBar, que so dispoe `TabButton`; a captura mostrou a barra sem o
+  globo), help_about falhou na lista esperada do menu SAM (erro meu no teste: as trocas por
+  posicao apagavam o separador) e frozen_search estourou o TIMEOUT de 180 s com a maquina
+  carregada (sozinho: 69 s). Corrigidos os dois erros; sozinhos: sam_tabs 37/37, help_about
+  42/42 (215 s), frozen_search 15/15.
+- Suite completa `ctest -j 4 --output-on-failure --no-tests=error`: 551 de 551 em 362 s (01h09 a
+  01h15). clang-format, qmlformat, qmllint, semgrep (2 testes C++), detect-secrets e gitleaks
+  (15 arquivos) sem achado.
+- Captura offscreen (teste avulso fora do repositorio, imagens em
+  `Downloads\Temp\pos_pr15_2026-12-06\sam_p153_*.png`): pagina escura com o tema `ssa-dark`,
+  clara depois do botao de contraste; globo logo depois da ultima aba, no meio da linha das abas.
+- Nao verificado: o SAM real escurecido (precisa do login do dono).
+
 ## Branch `pos-pr15` - 2026-12-07 00h30 (andamento, nada publicado)
 
 - A branch so existe no clone Windows: nem `origin/pos-pr15` (GitLab) nem `github/pos-pr15`.
