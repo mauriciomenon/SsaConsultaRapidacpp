@@ -88,13 +88,25 @@ Item {
         }
     }
 
+    // Column flow of the tab in front, the one the Tabela tab edits.
     QtObject {
         id: columnFlowStub
+        property int discardCount: 0
         function applyColumnSettings() {
         }
         function discardColumnSettings() {
+            discardCount += 1;
         }
         function resetColumnSettings() {
+        }
+    }
+
+    // Column flow of the live search: differs from the one in front when a frozen tab is shown.
+    QtObject {
+        id: liveColumnFlowStub
+        property int discardCount: 0
+        function discardColumnSettings() {
+            discardCount += 1;
         }
     }
 
@@ -127,7 +139,7 @@ Item {
         property var ui: uiStub
         property var preferenceFlow: flowStub
         property var columns: columnsStub
-        property var columnFlow: columnFlowStub
+        property var columnFlow: liveColumnFlowStub
         property var actions: ({
                 "workflows": workflowsStub
             })
@@ -322,6 +334,17 @@ Item {
             combo.activated(2);
             compare(uiStub.fontSize, "large");
             compare(combo.displayText, "Grande");
+        }
+
+        // P150 (n): closing dropped the draft of the live search, while the Tabela tab edits the
+        // tab in front; with a frozen tab in front its draft stayed pending.
+        function test_closing_discards_the_columns_of_the_tab_in_front() {
+            const front = columnFlowStub.discardCount;
+            const live = liveColumnFlowStub.discardCount;
+            dialog.close();
+            tryVerify(() => !dialog.visible);
+            compare(columnFlowStub.discardCount, front + 1);
+            compare(liveColumnFlowStub.discardCount, live);
         }
 
         function test_every_opening_centers_on_the_main_window_screen() {

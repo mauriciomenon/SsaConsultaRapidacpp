@@ -58,7 +58,7 @@ Window {
     onVisibleChanged: {
         if (!visible) {
             preferencesTableTab.columnList.dropPendingFilter();
-            root.viewModel.columnFlow.discardColumnSettings();
+            root.columnFlow.discardColumnSettings();
         } else {
             preferencesTableTab.columnList.applyOwnFilter();
         }
