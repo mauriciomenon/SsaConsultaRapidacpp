@@ -1,5 +1,19 @@
 # Status Da Rodada
 
+## Branch `pos-pr15` - 2026-12-07 09h55 (portatil 0.9.109, P150 e triagem do P151)
+
+- Dono (o caminho da pasta de binarios recentes seguido de "?????"): o portatil faltava. Pacote
+  `scripts\package-windows.ps1 -SkipTests` no `41ddd7f3` (a suite completa de 01h15 testou o mesmo
+  codigo; depois so mudou este arquivo): saida 0 em 965 s. Portatil
+  `ssa_consulta_rapida_cpp-0.9.109-41ddd7f3f0b4-windows-amd64-msvc.exe`, 122235776 bytes, SHA-256
+  `75621563E9BEDEF69E7620E2BFD8B006A7DD7FC7AD80C2B39C931CAF247955B9`. Aberto com janela numa copia
+  do banco (quick_check ok, 104411 linhas) e perfil limpo: saida 0 em 58 s (primeira extracao),
+  tabela carregada, log so com o aviso do MenuBar (P150 (i)). Copiado para a pasta de binarios
+  recentes do dono; perfil apagado com manifesto `manifesto_limpeza_perfil_pacote.txt`.
+- P150 e P151: resultado nas linhas do backlog (ATUALIZACAO 2026-12-07 09h55). Questionario de
+  aparencia com 6 escolhas (letras, botoes do grafico, aba Aparencia, tema em dois lugares,
+  janela de detalhes, texto de uma opcao) aberto no navegador do dono, fora do Git.
+
 ## Branch `pos-pr15` - 2026-12-07 09h10 (P153: compilacao completa e verificacao visual)
 
 - Dono: "compile e verifique visualmente". `9404e231` ja publicado pelo dono (GitLab e GitHub).
