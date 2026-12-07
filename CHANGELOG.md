@@ -4,6 +4,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+### Corrigido
+
+- Preferencias, aba Tabela: com uma aba de pesquisa congelada na frente, fechar a janela pelo X
+  sem aplicar descarta as colunas marcadas nela; antes elas ficavam pendentes para a proxima vez.
+
 ## 0.9.108 - 2026-12-05 (tag `v0.9.108`; notas em `docs/release-notes-v0.9.108.md`)
 
 ### Alterado
