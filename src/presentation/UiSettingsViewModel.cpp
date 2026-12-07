@@ -232,38 +232,72 @@ namespace ssa::presentation {
     }
 
     QStringList UiSettingsViewModel::advancedFilterHiddenCards() const {
-        QStringList keys;
-        for (const auto& key : advancedFilterHiddenCards_) {
-            keys.push_back(QString::fromStdString(key));
-        }
-        return keys;
+        return toStringList(advancedFilterHiddenCards_);
     }
 
     void UiSettingsViewModel::setAdvancedFilterCardShown(const QString& key, const bool shown) {
-        auto keys = advancedFilterHiddenCards_;
-        std::erase(keys, key.toStdString());
-        if (!shown) {
-            keys.push_back(key.toStdString());
-        }
-        saveAdvancedFilterHiddenCards(keys);
+        saveHiddenKeys(advancedHiddenList(), withKeyShown(advancedFilterHiddenCards_, key, shown));
     }
 
     void UiSettingsViewModel::showAllAdvancedFilterCards() {
-        saveAdvancedFilterHiddenCards({});
+        saveHiddenKeys(advancedHiddenList(), {});
     }
 
-    bool UiSettingsViewModel::applyAdvancedFilterHiddenCards(const std::vector<std::string>& keys) {
-        auto normalized = domain::ColumnCatalog::normalizedHiddenAdvancedFilterCards(keys);
-        if (normalized == advancedFilterHiddenCards_) {
+    QStringList UiSettingsViewModel::columnFilterHiddenColumns() const {
+        return toStringList(columnFilterHiddenColumns_);
+    }
+
+    void UiSettingsViewModel::setColumnFilterShown(const QString& key, const bool shown) {
+        saveHiddenKeys(columnHiddenList(), withKeyShown(columnFilterHiddenColumns_, key, shown));
+    }
+
+    void UiSettingsViewModel::showAllColumnFilters() {
+        saveHiddenKeys(columnHiddenList(), {});
+    }
+
+    QStringList UiSettingsViewModel::toStringList(const std::vector<std::string>& keys) {
+        QStringList list;
+        for (const auto& key : keys) {
+            list.push_back(QString::fromStdString(key));
+        }
+        return list;
+    }
+
+    std::vector<std::string> UiSettingsViewModel::withKeyShown(std::vector<std::string> hidden,
+                                                               const QString& key,
+                                                               const bool shown) {
+        std::erase(hidden, key.toStdString());
+        if (!shown) {
+            hidden.push_back(key.toStdString());
+        }
+        return hidden;
+    }
+
+    UiSettingsViewModel::HiddenKeyList UiSettingsViewModel::advancedHiddenList() {
+        return {advancedFilterHiddenCards_,
+                &domain::ColumnCatalog::normalizedHiddenAdvancedFilterCards,
+                &UiSettingsViewModel::advancedFilterHiddenCardsChanged};
+    }
+
+    UiSettingsViewModel::HiddenKeyList UiSettingsViewModel::columnHiddenList() {
+        return {columnFilterHiddenColumns_, &domain::ColumnCatalog::normalizedHiddenColumnFilters,
+                &UiSettingsViewModel::columnFilterHiddenColumnsChanged};
+    }
+
+    bool UiSettingsViewModel::applyHiddenKeys(const HiddenKeyList list,
+                                              const std::vector<std::string>& keys) {
+        auto normalized = list.normalize(keys);
+        if (normalized == list.field) {
             return false;
         }
-        advancedFilterHiddenCards_ = std::move(normalized);
-        emit advancedFilterHiddenCardsChanged();
+        list.field = std::move(normalized);
+        emit(this->*list.changed)();
         return true;
     }
 
-    void UiSettingsViewModel::saveAdvancedFilterHiddenCards(const std::vector<std::string>& keys) {
-        if (!applyAdvancedFilterHiddenCards(keys)) {
+    void UiSettingsViewModel::saveHiddenKeys(const HiddenKeyList list,
+                                             const std::vector<std::string>& keys) {
+        if (!applyHiddenKeys(list, keys)) {
             return;
         }
         schedulePreferencesSave();
@@ -273,7 +307,8 @@ namespace ssa::presentation {
     void UiSettingsViewModel::applyPreferences(const ports::UserPreferencesSnapshot& snapshot) {
         detailsFieldOrder_.setOrder(snapshot.detailsFieldOrder);
         detailsCompactFieldOrder_.setOrder(snapshot.detailsCompactFieldOrder);
-        applyAdvancedFilterHiddenCards(snapshot.advancedFilterHiddenCards);
+        applyHiddenKeys(advancedHiddenList(), snapshot.advancedFilterHiddenCards);
+        applyHiddenKeys(columnHiddenList(), snapshot.columnFilterHiddenColumns);
         const QString theme = QString::fromStdString(snapshot.theme);
         const bool themeWasUpdated = applyThemeValue(theme);
         const QString density = QString::fromStdString(snapshot.density);
@@ -330,6 +365,7 @@ namespace ssa::presentation {
         snapshot.detailsFieldOrder = detailsFieldOrder_.order();
         snapshot.detailsCompactFieldOrder = detailsCompactFieldOrder_.order();
         snapshot.advancedFilterHiddenCards = advancedFilterHiddenCards_;
+        snapshot.columnFilterHiddenColumns = columnFilterHiddenColumns_;
     }
 
     details_layout::DetailsPanelGeometry UiSettingsViewModel::detailsLayoutGeometry() const {

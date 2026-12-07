@@ -4,8 +4,8 @@ import QtQuick
 import QtQuick.Controls
 import SsaConsultaRapida
 
-// Chooses which advanced filter cards are shown. One preference for every search tab; each
-// change is applied and saved at once.
+// Chooses which advanced filter cards are shown, or with columnFilters which per-column filter
+// lines. One preference for every search tab; each change is applied and saved at once.
 Popup {
     id: root
     objectName: "advancedCardSelectorPopup"
@@ -14,6 +14,7 @@ Popup {
     // [{key, label}] in grid order, and the keys of the cards the grid shows now.
     required property var cards
     required property var shownKeys
+    property bool columnFilters: false
 
     parent: Overlay.overlay
     x: 0
@@ -125,5 +126,6 @@ Popup {
         ui: root.ui
         cards: root.cards
         shownKeys: root.shownKeys
+        columnFilters: root.columnFilters
     }
 }

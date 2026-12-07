@@ -565,6 +565,9 @@ namespace ssa::infra::preferences {
                 "advanced_filter_hidden_cards",
                 visibleColumnsToJson(domain::ColumnCatalog::normalizedHiddenAdvancedFilterCards(
                     snapshot.advancedFilterHiddenCards)));
+            root.insert("column_filter_hidden_columns",
+                        visibleColumnsToJson(domain::ColumnCatalog::normalizedHiddenColumnFilters(
+                            snapshot.columnFilterHiddenColumns)));
         }
 
         void writeColumnPreferences(QJsonObject& root,
@@ -710,6 +713,8 @@ namespace ssa::infra::preferences {
         snapshot.advancedFilterHiddenCards =
             domain::ColumnCatalog::normalizedHiddenAdvancedFilterCards(
                 readKeyList(root, QLatin1StringView{"advanced_filter_hidden_cards"}));
+        snapshot.columnFilterHiddenColumns = domain::ColumnCatalog::normalizedHiddenColumnFilters(
+            readKeyList(root, QLatin1StringView{"column_filter_hidden_columns"}));
         snapshot.savedFilters = readSavedFilters(root);
         snapshot.samRefresh = readSamRefreshPreferences(root);
         snapshot.importExecution = readImportExecutionPreferences(root);

@@ -99,6 +99,42 @@ Item {
             tryVerify(() => lineAt(1) !== null && (lineAt(1).x > 0 || lineAt(1).y > 0));
         }
 
+        function cleanup() {
+            panel.hiddenColumns = [];
+            panel.revealedKey = "";
+        }
+
+        // Owner 2026-12-06 ("Campos..." as in the advanced filters): a hidden line goes away,
+        // unless its filter is active; the list offers every line with its name.
+        function test_a_hidden_line_goes_away_unless_its_filter_is_active() {
+            compare(panel.columnChoices.map(choice => choice.key + "=" + choice.label), ["situacao=Situacao", "responsavel_execucao=Responsavel execucao", "setor_executor=Setor executor"]);
+            panel.hiddenColumns = ["responsavel_execucao", "setor_executor"];
+            verify(lineAt(0).visible);
+            verify(lineAt(1).visible, "kept by its filter APV");
+            verify(!lineAt(2).visible);
+            compare(panel.shownKeys, ["situacao", "responsavel_execucao"]);
+
+            const rows = columnStandIn.rows.slice();
+            rows[2] = Object.assign({}, rows[2], {
+                "value": "IEE3"
+            });
+            columnStandIn.rows = rows;
+            verify(lineAt(2).visible);
+            compare(panel.shownKeys, ["situacao", "responsavel_execucao", "setor_executor"]);
+
+            panel.hiddenColumns = [];
+            verify(lineAt(0).visible && lineAt(1).visible && lineAt(2).visible);
+        }
+
+        // "Filtrar por esta coluna" from the table header reaches a hidden line too.
+        function test_a_focus_request_shows_and_focuses_a_hidden_line() {
+            panel.hiddenColumns = ["setor_executor"];
+            verify(!lineAt(2).visible);
+            filterStandIn.columnKey = "setor_executor";
+            filterStandIn.focusColumnRequest += 1;
+            tryVerify(() => lineAt(2).visible && partOf(2, "columnFilterLineInput").activeFocus);
+        }
+
         function test_the_box_holds_the_field_and_the_two_icons_with_their_hints() {
             const box = partOf(0, "columnFilterLineBox");
             const field = partOf(0, "columnFilterLineInput");

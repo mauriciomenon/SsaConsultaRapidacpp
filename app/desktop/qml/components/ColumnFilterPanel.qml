@@ -11,7 +11,23 @@ Rectangle {
     id: root
     required property var filterViewModel
     required property var columnViewModel
+    // Owner 2026-12-06 ("Campos..." as in the advanced filters): column keys whose line the user
+    // chose not to show (UiSettingsViewModel.columnFilterHiddenColumns).
+    property var hiddenColumns: []
+    // The column of the last focus request (column header): its line shows even when hidden.
+    property string revealedKey: ""
+    // For the "Campos..." list: [{key, label}] in line order, and the keys of the lines shown.
+    readonly property var columnChoices: root.columnViewModel.rows.map(row => ({
+                "key": row.key,
+                "label": row.label
+            }))
+    readonly property var shownKeys: root.columnViewModel.rows.filter(row => root.lineShown(row)).map(row => row.key)
     property int focusRequest: filterViewModel.focusColumnRequest
+
+    // A hidden line still shows while its filter is active, like a hidden advanced card.
+    function lineShown(row) {
+        return root.hiddenColumns.indexOf(row.key) < 0 || (row.value ?? "").length > 0 || row.key === root.revealedKey;
+    }
     readonly property string filterPlaceholder: "Filtro"
     // Owner 2026-11-25: "~" compares the whole value, "." standing for any one letter
     // (TextFilterSqlCompiler safe pattern); the hint said "contem".
@@ -93,8 +109,10 @@ Rectangle {
                     model: root.columnViewModel.rows.length
 
                     ColumnFilterRow {
+                        id: filterLine
                         required property int index
 
+                        visible: root.lineShown(filterLine.row)
                         Layout.fillWidth: true
                         labelWidth: filterGrid.labelWidth
                         row: root.columnViewModel.rows[index]
@@ -141,6 +159,7 @@ Rectangle {
     }
     onFocusRequestChanged: {
         if (root.filterViewModel.columnKey.length > 0) {
+            root.revealedKey = root.filterViewModel.columnKey;
             columnFilterList.focusRowForKey(root.filterViewModel.columnKey);
         }
     }

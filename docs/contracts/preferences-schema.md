@@ -86,6 +86,11 @@ Current fields:
   to show (added 2026-11-12, no schema version change). One list for every search tab; it is a
   display preference and is not part of the filter state or of saved filters. Empty or missing
   shows every card.
+- `column_filter_hidden_columns`: optional list of column keys whose per-column filter line the
+  user chose not to show (added 2026-12-06, owner: "Campos..." on the per-column tab as on the
+  advanced one; no schema version change). Same rules as `advanced_filter_hidden_cards`, and it
+  belongs to the `advanced_filters` section with it (so that section now has two keys: the
+  section list above, written before this key, names only the first).
 - `sort_column_key`: column key used by the current table sort.
 - `sort_ascending`: boolean direction for the current table sort.
 - `visible_columns`: ordered list of column keys.
@@ -182,6 +187,10 @@ Current fields:
   means no hidden card and never invalidates the file. Older builds ignore the key. A card with
   an active filter is shown even when listed, so a hidden card never filters unseen; the list
   itself is kept.
+- `column_filter_hidden_columns` is reconciled the same way against
+  `ColumnCatalog::orderedFilterColumnKeys` (the per-column filter lines: every catalog column but
+  `id` and the derived count, `situacao` first) and written in that order. A line with an active
+  filter, or the line a column header asked to filter, is shown even when listed.
 - `reprogramming_equals` is accepted only while reading legacy schema 12 documents. When
   `reprogramming_values` is empty, its value is migrated to that field. Values take priority over
   the legacy field and `only_reprogrammed`; new documents never write `reprogramming_equals`.
