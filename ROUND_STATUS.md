@@ -1,5 +1,26 @@
 # Status Da Rodada
 
+## Branch `pos-pr15` - 2026-12-07 09h10 (P153: compilacao completa e verificacao visual)
+
+- Dono: "compile e verifique visualmente". `9404e231` ja publicado pelo dono (GitLab e GitHub).
+- Compilacao completa `build-windows.ps1 -Toolchain msvc`: saida 0 em 54 s, sem erro nem aviso;
+  `ssa_consulta_rapida.exe` das 09h07.
+- Programa real offscreen (sem janela; o dono estava na maquina) numa copia do banco e num perfil
+  temporario: abriu em 13 s, saida 0, 104411 SSAs, tema `ssa-dark`. Unico aviso no log: "QML
+  MenuBar: cannot insert menu: menu is null", o mesmo de antes do P153 (P150 (i)). O modo de captura
+  do programa nao abre aba do SAM: a aba foi vista pelos componentes reais no teste avulso.
+- Captura avulsa (componentes reais `SamTabBar` e `SamArea`, Qt WebEngine, pagina local), pixel da
+  pagina medido: `ssa-dark` escura (0,07) e, depois do botao, clara (1,00); `classico` clara (1,00)
+  e, depois do botao, escura (0,07); dica do botao "Pagina clara"/"Pagina escura" conforme o caso.
+  Globo 6 px depois da ultima aba, centrado na linha; contraste 10 px depois do zoom.
+- Pagina local com tabela, celulas coloridas e SVG: no escuro a tabela fica legivel, as cores de
+  situacao continuam distintas (verde, amarelo, vermelho escurecidos) e o Chromium clareia as
+  cores do SVG (verde e azul mais claros). Imagens do SAM podem mudar de tom no escuro; o botao de
+  contraste volta a pagina para clara.
+- Imagens: `Downloads\Temp\pos_pr15_2026-12-06\sam_p153_A..F_*.png`, `zoom_*.png` e
+  `app_p153_padrao.png`; perfil de teste apagado com manifesto `manifesto_limpeza_app_p153.txt`.
+- Nao verificado: o SAM real escuro (rede interna e login do dono).
+
 ## Branch `pos-pr15` - 2026-12-07 01h15 (P153, navegador do SAM)
 
 - Dono: "sim" para os nomes do menu SAM e "compile quando tiver certa hestabilidade obtida". Uma
