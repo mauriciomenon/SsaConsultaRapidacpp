@@ -32,11 +32,5 @@ Rectangle {
             cards: root.cards
             shownKeys: root.shownKeys
         }
-
-        PreferencesSectionDefaults {
-            Layout.fillWidth: true
-            preferenceFlow: root.viewModel.preferenceFlow
-            section: "advanced_filters"
-        }
     }
 }

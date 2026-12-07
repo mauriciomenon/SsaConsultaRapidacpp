@@ -154,5 +154,16 @@ Item {
             mouseMove(scene, 5, 80);
             tryCompare(normalButton, "hovered", false);
         }
+
+        // Owner 2026-12-07 (questionnaire 2): the chart export and table commands are drawings.
+        function test_chart_command_drawings_load_in_the_icon_square() {
+            for (const name of ["export-csv", "export-png", "export-svg", "table"]) {
+                const image = createTemporaryQmlObject("import QtQuick; Image {}", scene);
+                image.source = Qt.resolvedUrl("../icons/" + name + ".svg");
+                tryCompare(image, "status", Image.Ready);
+                compare(image.implicitWidth, 16, name);
+                compare(image.implicitHeight, 16, name);
+            }
+        }
     }
 }

@@ -38,6 +38,7 @@ Item {
     property bool isoCalendarVisible: false
     property bool active: false
     property bool hideZeroCategories: false
+    property bool hideZeroSeries: false
     property bool listZeroValues: false
     property bool includeEmptyPeople: false
     property var selectedDivisions: []
@@ -1400,7 +1401,7 @@ Item {
                                 // Only the reserve and the free space give way to a short row.
                                 Layout.minimumWidth: implicitWidth
                                 flow: GridLayout.TopToBottom
-                                rows: 3
+                                rows: 4
                                 columnSpacing: Theme.cardGap * 2
                                 rowSpacing: Theme.spacingSm
 
@@ -1411,6 +1412,14 @@ Item {
                                     text: qsTr("Ocultar categorias sem ocorrencias")
                                     checked: root.hideZeroCategories
                                     onToggled: root.hideZeroCategories = hideZeroCheck.checked
+                                }
+                                AppCheckBox {
+                                    id: hideZeroSeriesCheck
+
+                                    objectName: "analyticsHideZeroSeries"
+                                    text: qsTr("Ocultar series sem ocorrencias")
+                                    checked: root.hideZeroSeries
+                                    onToggled: root.hideZeroSeries = hideZeroSeriesCheck.checked
                                 }
                                 AppCheckBox {
                                     id: includeEmptyPeopleCheck
@@ -1760,6 +1769,7 @@ Item {
                 chartType: root.metricIndex === 8 ? "stackedBar" : "bar"
                 chartModel: root.analyticsViewModel.customSeries
                 hideZeroCategories: root.hideZeroCategories
+                hideZeroSeries: root.hideZeroSeries
                 showExportActions: customChart.hasData
                 // The CSV answer comes back by onExportFileWritten below.
                 fileWriter: (path, content, done) => {

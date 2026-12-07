@@ -1,7 +1,8 @@
 // Qt Quick Test of the Preferences window (owner 2026-12-03, lot P1, items A22-A34): the seven
 // tabs, the default buttons of each section, the global restore behind a confirmation, the field
 // order of the standard and the compact fields in the Detalhes tab, the font size choice, and
-// every opening centered on the work area of the main window's screen.
+// every opening centered on the work area of the main window's screen. Owner 2026-12-07: one
+// footer (user default, Aplicar, Descartar) replaced the buttons of each section.
 import QtQuick
 import QtTest
 import "../components" as Components
@@ -27,6 +28,8 @@ Item {
         property string theme: "ssa-dark"
         property string density: "normal"
         property string fontSize: "normal"
+        property string mainLayout: "a"
+        property bool filtersVisible: true
         property bool detailsVisible: true
         property bool detailsRelationsShown: true
         property bool detailsRelationsBelow: false
@@ -69,6 +72,25 @@ Item {
         function hasUserDefault(section) {
             return savedSections[section] === true;
         }
+        // Owner 2026-12-07: the footer calls, recorded as "<kind>".
+        function hasAnyUserDefault() {
+            return Object.keys(savedSections).length > 0;
+        }
+        function saveAllAsUserDefault() {
+            calls = calls.concat(["saveAll"]);
+        }
+        function restoreAllUserDefaults() {
+            calls = calls.concat(["loadAll"]);
+        }
+        function beginOptionsEdit() {
+            calls = calls.concat(["begin"]);
+        }
+        function applyOptionsEdit() {
+            calls = calls.concat(["apply"]);
+        }
+        function discardOptionsEdit() {
+            calls = calls.concat(["discard"]);
+        }
         function restoreEverything() {
             restoreCount += 1;
         }
@@ -92,7 +114,9 @@ Item {
     QtObject {
         id: columnFlowStub
         property int discardCount: 0
+        property int applyCount: 0
         function applyColumnSettings() {
+            applyCount += 1;
         }
         function discardColumnSettings() {
             discardCount += 1;
@@ -237,28 +261,78 @@ Item {
             verify(!descendants(list).some(item => item.visible && item.text === "Mostrar todos"));
         }
 
-        function test_each_section_row_calls_its_own_section() {
-            let expected = [];
-            for (const section of sections) {
-                for (const kind of ["Save", "User", "Factory"])
-                    named(section + "Defaults" + kind).clicked();
-                expected = expected.concat(["save:" + section, "user:" + section, "factory:" + section]);
-            }
-            compare(flowStub.calls, expected);
+        // Owner 2026-12-07 (questionnaire 4): one footer for every tab replaced the three buttons
+        // of each section (test_each_section_row_calls_its_own_section before).
+        function test_footer_saves_and_loads_the_user_default_of_every_section() {
+            for (const name of sections)
+                verify(findChild(dialog, name + "DefaultsSave") === null, name);
+            named("preferencesSaveUserDefault").clicked();
+            named("preferencesLoadUserDefault").clicked();
+            compare(flowStub.calls, ["begin", "saveAll", "loadAll"]);
+            verify(!descendants(dialog.contentItem).some(item => item.visible && item.text === "Fechar"));
         }
 
-        function test_user_default_button_follows_the_saved_default() {
-            for (const section of sections)
-                verify(!named(section + "DefaultsUser").enabled, section);
+        // The load button follows the saved default (per section before:
+        // test_user_default_button_follows_the_saved_default).
+        function test_load_button_follows_the_saved_default() {
+            const load = named("preferencesLoadUserDefault");
+            verify(!load.enabled);
             flowStub.savedSections = {
                 "details": true
             };
             flowStub.userDefaultsChanged();
-            for (const section of sections)
-                compare(named(section + "DefaultsUser").enabled, section === "details", section);
+            verify(load.enabled);
             flowStub.savedSections = ({});
             flowStub.userDefaultsChanged();
-            verify(!named("detailsDefaultsUser").enabled);
+            verify(!load.enabled);
+        }
+
+        // Owner 2026-12-07: "Aplicar" keeps the draft and the column list; "Descartar" and the
+        // window close put the options back.
+        function test_apply_keeps_and_discard_puts_back() {
+            const applied = columnFlowStub.applyCount;
+            named("preferencesApply").clicked();
+            tryVerify(() => !dialog.visible);
+            compare(flowStub.calls, ["begin", "apply", "discard"]);
+            compare(columnFlowStub.applyCount, applied + 1);
+
+            flowStub.calls = [];
+            dialog.open();
+            tryVerify(() => dialog.visible);
+            named("preferencesDiscard").clicked();
+            tryVerify(() => !dialog.visible);
+            compare(flowStub.calls, ["begin", "discard"]);
+            compare(columnFlowStub.applyCount, applied + 1);
+        }
+
+        // Owner 2026-12-07 (questionnaire 3): the tabs reach the end of the bar, whole titles.
+        function test_tabs_fill_the_bar() {
+            const tabs = named("preferencesTabs");
+            tryVerify(() => tabs.width > 0);
+            const last = tabs.itemAt(tabs.count - 1);
+            tryCompare(last, "x", tabs.availableWidth - last.width);
+            verify(tabs.itemAt(0).width > tabs.itemAt(0).implicitWidth);
+            for (let index = 0; index < tabs.count; ++index)
+                verify(tabs.itemAt(index).width >= tabs.itemAt(index).implicitWidth, index);
+        }
+
+        // Owner 2026-12-07 (questionnaires 3 and 4): the split and the filters are in Aparencia;
+        // the theme is chosen in its box only.
+        function test_appearance_has_the_split_and_the_filters_and_one_theme_choice() {
+            const split = named("preferencesMainLayout");
+            compare(split.count, 4);
+            compare(split.currentIndex, 1);
+            split.activated(2);
+            compare(uiStub.mainLayout, "b");
+            const filters = named("preferencesFiltersVisible");
+            verify(filters.checked);
+            filters.toggle();
+            filters.toggled();
+            verify(!uiStub.filtersVisible);
+            uiStub.mainLayout = "a";
+            uiStub.filtersVisible = true;
+            // "classico" is a theme of the list, never a label of this tab.
+            verify(!descendants(dialog.contentItem).some(item => item.visible && item.text === "classico"));
         }
 
         function test_defaults_message_shows_under_the_buttons() {

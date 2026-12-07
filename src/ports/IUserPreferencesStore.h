@@ -54,6 +54,8 @@ namespace ssa::ports {
     struct SavedFilterSnapshot {
         std::string name;
         FilterPreferencesSnapshot filters;
+
+        bool operator==(const SavedFilterSnapshot&) const = default;
     };
 
     struct SamRefreshPreferencesSnapshot {
@@ -128,6 +130,9 @@ namespace ssa::ports {
         // P114 (owner 2026-11-25): keys of the loaded file whose value had another type than the
         // one this version writes; their default was used. Never saved.
         std::vector<std::string> ignoredKeys;
+
+        // The user defaults compare by pointer: a new save is a change.
+        bool operator==(const UserPreferencesSnapshot&) const = default;
     };
 
     // Owner 2026-12-03 (A27, A30, A33): the sections of Preferencias that save "meu padrao" and

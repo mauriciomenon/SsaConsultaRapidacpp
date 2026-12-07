@@ -10,6 +10,7 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
+#include <QQuickWindow>
 #include <QTimer>
 #include <QtGlobal>
 
@@ -55,6 +56,10 @@ int main(int argc, char* argv[]) {
     uiFont.setFamilies({"Arial", "Helvetica Neue", "Helvetica"});
 #elif defined(Q_OS_WIN)
     uiFont.setFamilies({"Segoe UI", "Arial"});
+    // Owner 2026-12-07 (questionnaire 1): the native text keeps full contrast on Windows (40% of
+    // the glyph pixels at full contrast against 25% with the Qt rendering on the dark theme);
+    // on Linux both measured alike (36%), so Linux and macOS keep the Qt default.
+    QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
 #else
     uiFont.setFamilies({"DejaVu Sans", "Noto Sans", "Liberation Sans", "Arial"});
 #endif

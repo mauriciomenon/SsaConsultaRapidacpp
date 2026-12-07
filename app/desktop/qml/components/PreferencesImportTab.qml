@@ -102,11 +102,5 @@ Rectangle {
         Item {
             Layout.fillHeight: true
         }
-
-        PreferencesSectionDefaults {
-            Layout.fillWidth: true
-            preferenceFlow: root.viewModel.preferenceFlow
-            section: "import"
-        }
     }
 }

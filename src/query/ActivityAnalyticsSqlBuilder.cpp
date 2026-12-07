@@ -512,6 +512,18 @@ namespace ssa::query {
             return {sql.str(), std::move(bindings)};
         }
 
+        // The rows the dimension values and the person areas are read from.
+        DimensionBase dimensionBase(const domain::AnalyticsRequest& request,
+                                    const std::string& sourceTable, const std::string& dataset) {
+            if (!domain::isValidPeriod(request.period)) {
+                throw std::invalid_argument("analytics period is invalid");
+            }
+            static_cast<void>(metricKey(request.metric));
+            return isEventMetric(request.metric)
+                       ? buildEventDimensionBase(request, quoteTableIdentifier(sourceTable))
+                       : buildStockDimensionBase(request, dataset);
+        }
+
         std::string eventAvailabilitySql(const std::string_view metric, const std::string& week,
                                          const std::string_view sourceTable,
                                          const std::string& membership = {}) {
@@ -630,19 +642,23 @@ namespace ssa::query {
 
     ActivityAnalyticsDimensionQueries ActivityAnalyticsSqlBuilder::buildDimensionValues(
         const domain::AnalyticsRequest& request) const {
-        if (!domain::isValidPeriod(request.period)) {
-            throw std::invalid_argument("analytics period is invalid");
-        }
-        static_cast<void>(metricKey(request.metric));
-        const auto sourceTable = quoteTableIdentifier(sourceTable_);
-        const auto metric = isEventMetric(request.metric)
-                                ? buildEventDimensionBase(request, sourceTable)
-                                : buildStockDimensionBase(request, dataset_);
+        const auto metric = dimensionBase(request, sourceTable_, dataset_);
         return {
             dimensionQuery(metric, "division", request, false, false),
             dimensionQuery(metric, "sector", request, true, false),
             dimensionQuery(metric, "person", request, true, true),
         };
+    }
+
+    SqlQuery
+    ActivityAnalyticsSqlBuilder::buildPersonAreas(const domain::AnalyticsRequest& request) const {
+        if (!usesPerson(request.breakdown)) {
+            return {};
+        }
+        auto metric = dimensionBase(request, sourceTable_, dataset_);
+        auto sql = metric.sql + "SELECT DISTINCT \"division\", \"sector\", \"person\" FROM " +
+                   "dimension_rows" + selectionWhere(request, metric.bindings, true, true, true);
+        return {std::move(sql), std::move(metric.bindings)};
     }
 
     SqlQuery ActivityAnalyticsSqlBuilder::buildEventAvailability() const {

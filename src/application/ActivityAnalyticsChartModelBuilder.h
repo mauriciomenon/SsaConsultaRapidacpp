@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -43,6 +44,9 @@ namespace ssa::application {
         std::string subtitle;
         std::string qualityNote;
         bool percentage{false};
+        // Owner 2026-12-07 (P151 6): a gap is a person outside the sector, not a missing capture,
+        // so a category of zeros and gaps has no occurrence ("Ocultar categorias" hides it).
+        bool gapsAreNoOccurrence{false};
 
         bool operator==(const AnalyticsChartModel&) const = default;
     };
@@ -67,11 +71,14 @@ namespace ssa::application {
     class ActivityAnalyticsChartModelBuilder final {
       public:
         // keepEmptySelections only matters for person breakdowns: when false, a person is charted
-        // only in the divisions and sectors where the result has rows for them.
+        // only in the divisions and sectors where the result has rows for them; when true, also
+        // as a zero in each of their personAreas (division, sector and person of the rows the
+        // person list comes from; owner 2026-12-07), never in an area they are not in.
         [[nodiscard]] static AnalyticsChartModel
         build(const domain::AnalyticsRequest& request, const domain::AnalyticsSeriesResult& result,
               AnalyticsChartMode mode, AnalyticsChartScale scale = AnalyticsChartScale::Quantity,
-              bool keepEmptySelections = true);
+              bool keepEmptySelections = true,
+              std::span<const domain::AnalyticsPoint> personAreas = {});
 
         [[nodiscard]] static ActivityAnalyticsDashboardCharts
         buildDashboard(const domain::AnalyticsPeriod& reportPeriod,

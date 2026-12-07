@@ -183,6 +183,11 @@ namespace {
             return {};
         }
 
+        std::vector<ssa::domain::AnalyticsPoint> personAreas(const ssa::domain::AnalyticsRequest&,
+                                                             std::stop_token) const override {
+            return {};
+        }
+
         std::vector<ssa::domain::AnalyticsMetricAvailability>
         availability(std::stop_token) const override {
             return {};
@@ -1443,9 +1448,6 @@ namespace {
             }
             QVERIFY(findVisualChild(*content, QStringLiteral("advancedCardChoice-anomalia")) ==
                     nullptr);
-            // For the visual check of the list against its button (build folder, not versioned).
-            QVERIFY(window->grabWindow().save(QDir(QCoreApplication::applicationDirPath())
-                                                  .filePath("column_filter_selector.png")));
             const auto margin = 8.0;
             QVERIFY(popup->property("y").toReal() >= margin);
             QVERIFY(popup->property("y").toReal() + popup->property("height").toReal() <=

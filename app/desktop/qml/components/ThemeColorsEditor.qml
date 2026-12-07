@@ -11,11 +11,14 @@ RowLayout {
     id: root
     // The theme the list marks.
     required property string selectedTheme
+    // Owner 2026-12-07 (questionnaire 4): Preferencias picks the theme in its "Tema" box only.
+    property bool listVisible: true
     signal themePicked(string theme)
 
     spacing: Theme.cardGap
 
     Rectangle {
+        visible: root.listVisible
         Layout.preferredWidth: 180
         Layout.fillHeight: true
         color: Theme.surface

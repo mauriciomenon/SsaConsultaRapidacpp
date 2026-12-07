@@ -193,6 +193,40 @@ Added on 2026-12-03; the Preferences lines above stay as they were written.
   nothing to copy, applies the program defaults and says "Nenhuma preferencia salva; padrao do
   programa aplicado."
 
+Added on 2026-12-07 (owner questionnaire, items 3 and 4); the lines above stay as written.
+
+- The tabs reach the end of the bar: each one is its title plus an equal share of the free width
+  (the last takes the rounding rest). The bar takes the width it is given; the window does not
+  widen.
+- Aparencia: the theme is chosen in the "Tema" box only (the theme list is gone from this tab; the
+  theme window keeps it). "Divisao da tela" (the four names of the Exibir menu) and "Filtros" with
+  an "Exibir" box are rows of the grid, on `vm.ui.mainLayout` and `vm.ui.filtersVisible`.
+- The per-tab default bar is gone, and so are "Aplicar colunas", "Reverter colunas" and "Fechar".
+  One footer: "Salvar como padrao" (every section as the user's default, the Tabela list as it
+  shows), "Carregar padrao" (enabled with a saved default; every saved section, the Tabela one on
+  the search tab on screen), the last message, "Descartar" and "Aplicar".
+- Each change shows at once as a draft. "Aplicar" applies the column list and closes; "Descartar"
+  and the window close put back every section and the "Filtros" switch as they were at the
+  opening (the table only when it changed, since it loads the first page again). A restore or an
+  import of Padroes globais had its own confirmation and stays.
+- The program default is only "Restaurar tudo..." of Padroes globais, behind its confirmation; the
+  result message shows in the footer.
+
+Added later on 2026-12-07 (external review of the round); the lines above stay as written.
+
+- "Descartar" also puts back the options of the SAM tab. A close with nothing changed applies and
+  saves nothing. "Carregar padrao" puts every saved section on screen in one pass.
+- The "Filtros" switch is in no section (preferences-schema.md: a restore or an import never
+  changes `filters_visible`): "Descartar" puts it back; "Salvar como padrao", "Carregar padrao" and
+  "Restaurar tudo" leave it.
+- The footer message is one line, so the footer keeps the height of its buttons; a cut message
+  shows whole under the mouse.
+- Status bar (owner general rule): the busy indicator and the loading message show only after about
+  1 s of loading; a quicker load keeps the last message. Another search tab in front shows its own
+  message, and a load already running there, or when the bar is created, counts its 1 s anew.
+- Windows only: native text rendering (owner questionnaire item 1); Linux and macOS keep the Qt
+  default.
+
 ### Split of the work area and stage indicators (owner 2026-12-03, tests/smoke/LayoutLab.qml)
 
 - Exibir > "Divisao da tela" (after the filters entry) chooses `vm.ui.mainLayout` ("today", "a"

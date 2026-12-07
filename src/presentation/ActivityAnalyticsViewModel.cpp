@@ -142,6 +142,7 @@ namespace ssa::presentation {
             model.insert(QStringLiteral("subtitle"), QString::fromStdString(chart.subtitle));
             model.insert(QStringLiteral("qualityText"), QString::fromStdString(chart.qualityNote));
             model.insert(QStringLiteral("percentage"), chart.percentage);
+            model.insert(QStringLiteral("gapsAreNoOccurrence"), chart.gapsAreNoOccurrence);
             return model;
         }
 
@@ -684,9 +685,19 @@ namespace ssa::presentation {
                   const auto mode = request.metric == domain::AnalyticsMetric::PendingDeadline
                                         ? application::AnalyticsChartMode::DeadlineStacked
                                         : application::AnalyticsChartMode::Custom;
+                  // Owner 2026-12-07 (P151 6): a person without occurrences is a zero only in
+                  // the areas where the person list found them (people are sent only for person
+                  // breakdowns). Not for an unavailable result, nor for a deadline chart over
+                  // time: neither seeds people.
+                  const bool seedsPeople = mode == application::AnalyticsChartMode::Custom ||
+                                           request.grain == domain::TimeGrain::WholePeriod;
+                  const auto areas = includeEmptySelections && !request.people.empty() &&
+                                             result.available() && seedsPeople
+                                         ? service->personAreas(request, stopToken)
+                                         : std::vector<domain::AnalyticsPoint>{};
                   auto chart = application::ActivityAnalyticsChartModelBuilder::build(
                       request, result, mode, application::AnalyticsChartScale::Quantity,
-                      includeEmptySelections);
+                      includeEmptySelections, areas);
                   sortChartModelCategories(chart, breakdown, categorySort);
                   return CustomSeriesPayload{
                       .model = chartReadySeriesMap(result, request.metric, chart),

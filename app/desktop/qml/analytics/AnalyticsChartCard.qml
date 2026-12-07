@@ -8,6 +8,8 @@ AnalyticsChart {
 
     property var chartModel: ({})
     property bool hideZeroCategories: false
+    // Owner 2026-12-07 (P151 6): hiding series is its own option, apart from the categories.
+    property bool hideZeroSeries: false
 
     readonly property var categoryIndexes: visibleCategoryIndexes()
     readonly property var seriesIndexes: visibleSeriesIndexes()
@@ -57,6 +59,9 @@ AnalyticsChart {
     function visibleCategoryIndexes() {
         const categories = root.sourceCategories();
         const series = root.sourceSeries();
+        // Owner 2026-12-07 (P151 6): a gap of a person outside the sector counts as no occurrence;
+        // a gap of a missing capture still keeps the category.
+        const gapIsZero = root.chartModel && root.chartModel.gapsAreNoOccurrence === true;
         const indexes = [];
         for (let categoryIndex = 0; categoryIndex < categories.length; ++categoryIndex) {
             let allZero = root.hideZeroCategories && series.length > 0;
@@ -64,7 +69,7 @@ AnalyticsChart {
                 const entry = series[seriesIndex];
                 const values = entry && entry.values ? entry.values : [];
                 const value = values[categoryIndex];
-                allZero = typeof value === "number" && Number.isFinite(value) && value === 0;
+                allZero = typeof value === "number" ? Number.isFinite(value) && value === 0 : gapIsZero && (value === undefined || value === null);
             }
             if (!allZero)
                 indexes.push(categoryIndex);
@@ -72,14 +77,14 @@ AnalyticsChart {
         return indexes;
     }
 
-    // Hiding zeros also drops a series that has no value left to show, unless it is the only one.
+    // Hiding zero series drops a series that has no value left to show, unless it is the only one.
     function visibleSeriesIndexes() {
         const series = root.sourceSeries();
         const indexes = [];
         for (let seriesIndex = 0; seriesIndex < series.length; ++seriesIndex) {
             const entry = series[seriesIndex];
             const values = root.filteredValues(entry && entry.values ? entry.values : []);
-            if (!root.hideZeroCategories || series.length < 2 || values.some(value => typeof value === "number" && Number.isFinite(value) && value !== 0))
+            if (!root.hideZeroSeries || series.length < 2 || values.some(value => typeof value === "number" && Number.isFinite(value) && value !== 0))
                 indexes.push(seriesIndex);
         }
         return indexes;

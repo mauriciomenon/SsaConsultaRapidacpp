@@ -61,13 +61,15 @@ namespace {
         {"AnalyticsCustomAnalysis.qml", "AnalyticsCustomAnalysis"},
     }};
 
-    constexpr std::array<QmlTypeRegistration, 6> kControlTypes{{
+    constexpr std::array<QmlTypeRegistration, 7> kControlTypes{{
         {"ActionButton.qml", "ActionButton"},
         {"AppCheckBox.qml", "AppCheckBox"},
         {"AppComboBox.qml", "AppComboBox"},
         {"AppSpinBox.qml", "AppSpinBox"},
         {"AppTextField.qml", "AppTextField"},
         {"ExportBackgroundMenu.qml", "ExportBackgroundMenu"},
+        // Owner 2026-12-07: the chart commands are icon buttons.
+        {"IconButton.qml", "IconButton"},
     }};
 
     constexpr std::array<const char*, 14> kDashboardKeys{{
@@ -1220,7 +1222,8 @@ namespace {
             QCOMPARE(names("series"), everyone);
             QCOMPARE(names("legendEntries"), everyone);
 
-            custom->setProperty("hideZeroCategories", true);
+            // Owner 2026-12-07 (P151 6): series have their own option (was hideZeroCategories).
+            custom->setProperty("hideZeroSeries", true);
 
             QTRY_COMPARE_WITH_TIMEOUT(names("series"), withValues, 1000);
             QCOMPARE(names("legendEntries"), withValues);
@@ -1238,8 +1241,104 @@ namespace {
             QCOMPARE(rows.at(0).toMap().value(QStringLiteral("values")).toStringList(),
                      (QStringList{QStringLiteral("3"), QStringLiteral("Sem dado")}));
 
-            custom->setProperty("hideZeroCategories", false);
+            custom->setProperty("hideZeroSeries", false);
             QTRY_COMPARE_WITH_TIMEOUT(names("legendEntries"), everyone, 1000);
+        }
+
+        // Owner 2026-12-07 (P151 6): "Ocultar categorias" no longer hides series and "Ocultar
+        // series" no longer hides categories.
+        void custom_chart_hides_zero_categories_and_zero_series_apart() {
+            QQmlEngine engine;
+            FakeAnalyticsViewModel viewModel;
+            QString error;
+            auto object = loadWindow(engine, viewModel, error);
+            QVERIFY2(object != nullptr, qPrintable(error));
+            QVERIFY(invoke(*object, "selectTab", 1));
+            viewModel.publishCustomSeries({
+                {QStringLiteral("categories"),
+                 QStringList{QStringLiteral("IEE1"), QStringLiteral("IEE3")}},
+                {QStringLiteral("series"),
+                 QVariantList{
+                     QVariantMap{{QStringLiteral("name"), QStringLiteral("Ana")},
+                                 {QStringLiteral("values"), QVariantList{0.0, 4.0}}},
+                     QVariantMap{{QStringLiteral("name"), QStringLiteral("Bia")},
+                                 {QStringLiteral("values"), QVariantList{0.0, QVariant{}}}},
+                 }},
+                {QStringLiteral("trendValues"), QVariantList{QVariantList{}, QVariantList{}}},
+                {QStringLiteral("subtitle"), QString{}},
+                {QStringLiteral("qualityText"), QString{}},
+                {QStringLiteral("available"), true},
+            });
+            auto* custom = object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
+            auto* chart = object->findChild<QObject*>(QStringLiteral("customAnalysisChart"));
+            auto* seriesCheck =
+                object->findChild<QObject*>(QStringLiteral("analyticsHideZeroSeries"));
+            QVERIFY(custom != nullptr && chart != nullptr && seriesCheck != nullptr);
+            const auto names = [chart] {
+                QStringList result;
+                for (const auto& entry : chart->property("series").toList()) {
+                    result.push_back(entry.toMap().value(QStringLiteral("name")).toString());
+                }
+                return result;
+            };
+            const QStringList everyone{QStringLiteral("Ana"), QStringLiteral("Bia")};
+
+            custom->setProperty("hideZeroCategories", true);
+            QTRY_COMPARE_WITH_TIMEOUT(chart->property("categories").toList().size(), 1, 1000);
+            QCOMPARE(names(), everyone);
+
+            custom->setProperty("hideZeroCategories", false);
+            QVERIFY(QMetaObject::invokeMethod(seriesCheck, "toggle"));
+            QVERIFY(QMetaObject::invokeMethod(seriesCheck, "toggled"));
+            QTRY_COMPARE_WITH_TIMEOUT(names(), QStringList{QStringLiteral("Ana")}, 1000);
+            QVERIFY(custom->property("hideZeroSeries").toBool());
+            QCOMPARE(chart->property("categories").toList().size(), 2);
+        }
+
+        // Owner 2026-12-07 (external review): with the people only in their sectors, a sector of
+        // zeros and gaps of people outside it is still a sector without occurrences.
+        void custom_chart_hides_a_sector_of_zeros_and_people_outside_it() {
+            QQmlEngine engine;
+            FakeAnalyticsViewModel viewModel;
+            QString error;
+            auto object = loadWindow(engine, viewModel, error);
+            QVERIFY2(object != nullptr, qPrintable(error));
+            QVERIFY(invoke(*object, "selectTab", 1));
+            const auto publish = [&viewModel](const bool gapsAreNoOccurrence) {
+                viewModel.publishCustomSeries({
+                    {QStringLiteral("categories"),
+                     QStringList{QStringLiteral("IEE1"), QStringLiteral("IEE2"),
+                                 QStringLiteral("IEE3")}},
+                    {QStringLiteral("series"),
+                     QVariantList{
+                         QVariantMap{
+                             {QStringLiteral("name"), QStringLiteral("Ana")},
+                             {QStringLiteral("values"), QVariantList{QVariant{}, QVariant{}, 4.0}}},
+                         QVariantMap{
+                             {QStringLiteral("name"), QStringLiteral("Bia")},
+                             {QStringLiteral("values"), QVariantList{0.0, QVariant{}, QVariant{}}}},
+                     }},
+                    {QStringLiteral("trendValues"), QVariantList{QVariantList{}, QVariantList{}}},
+                    {QStringLiteral("subtitle"), QString{}},
+                    {QStringLiteral("qualityText"), QString{}},
+                    {QStringLiteral("available"), true},
+                    {QStringLiteral("gapsAreNoOccurrence"), gapsAreNoOccurrence},
+                });
+            };
+            auto* custom = object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
+            auto* chart = object->findChild<QObject*>(QStringLiteral("customAnalysisChart"));
+            QVERIFY(custom != nullptr && chart != nullptr);
+            custom->setProperty("hideZeroCategories", true);
+
+            publish(true);
+            QTRY_COMPARE_WITH_TIMEOUT(chart->property("categories").toList().size(), 1, 1000);
+            QCOMPARE(chart->property("categories").toList().at(0).toString(),
+                     QStringLiteral("IEE3"));
+            QCOMPARE(chart->property("hiddenZeroCategoryCount").toInt(), 2);
+
+            // A gap of a missing capture keeps its category, as before.
+            publish(false);
+            QTRY_COMPARE_WITH_TIMEOUT(chart->property("categories").toList().size(), 3, 1000);
         }
 
         void custom_chart_legend_with_many_people_fits_inside_the_card() {

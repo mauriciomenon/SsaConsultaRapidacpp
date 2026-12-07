@@ -36,6 +36,9 @@ namespace ssa::query {
                                            const SqlWhereClause& sourceFilter) const;
         [[nodiscard]] ActivityAnalyticsDimensionQueries
         buildDimensionValues(const domain::AnalyticsRequest& request) const;
+        // Columns division, sector and person of the rows the people come from, for the chosen
+        // divisions, sectors and people; empty sql when the breakdown has no person.
+        [[nodiscard]] SqlQuery buildPersonAreas(const domain::AnalyticsRequest& request) const;
         [[nodiscard]] SqlQuery buildEventAvailability() const;
         [[nodiscard]] SqlQuery buildStockAvailability() const;
         [[nodiscard]] SqlQuery buildAvailability() const;

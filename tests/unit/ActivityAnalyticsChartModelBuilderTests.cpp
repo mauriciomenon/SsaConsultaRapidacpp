@@ -215,7 +215,8 @@ TEST_CASE("custom whole-period sector-person breakdown groups people as series")
     CHECK(model.series[0].values == std::vector<std::optional<double>>{3.0, 4.0});
     CHECK(model.series[0].total == std::optional<double>{7.0});
     CHECK(model.series[1].name == "Bia");
-    CHECK(model.series[1].values == std::vector<std::optional<double>>{0.0, 5.0});
+    // Owner 2026-12-07 (P151 6): Bia has no SSA in IEE2, so a gap there, not a zero (was 0.0).
+    CHECK(model.series[1].values == std::vector<std::optional<double>>{std::nullopt, 5.0});
     CHECK(model.series[1].total == std::optional<double>{5.0});
     CHECK(model.total == std::optional<double>{12.0});
 }
@@ -270,17 +271,24 @@ TEST_CASE("custom charts preserve explicitly selected zero-value combinations") 
     const AnalyticsSeriesResult result{
         .points = {point("202601", "SMI", "", "Ana", 3)},
         .observations = {{.bucketKey = "202601", .observedIsoYearWeek = 202601}}};
+    // Owner 2026-12-07 (P151 6): both are in SMI by the person list; before, every selected
+    // person was seeded in every selected division.
+    const std::vector<AnalyticsPoint> areas{point("", "SMI", "", "Ana", 0),
+                                            point("", "SMI", "", "Bia", 0)};
+    const auto build = [&areas](const AnalyticsRequest& chartRequest,
+                                const AnalyticsSeriesResult& data) {
+        return ActivityAnalyticsChartModelBuilder::build(
+            chartRequest, data, AnalyticsChartMode::Custom, AnalyticsChartScale::Quantity, true,
+            areas);
+    };
 
-    const auto events =
-        ActivityAnalyticsChartModelBuilder::build(eventRequest, result, AnalyticsChartMode::Custom);
+    const auto events = build(eventRequest, result);
     auto stockRequest = eventRequest;
     stockRequest.metric = AnalyticsMetric::Pending;
-    const auto stocks =
-        ActivityAnalyticsChartModelBuilder::build(stockRequest, result, AnalyticsChartMode::Custom);
+    const auto stocks = build(stockRequest, result);
     auto wholeRequest = eventRequest;
     wholeRequest.grain = TimeGrain::WholePeriod;
-    const auto whole = ActivityAnalyticsChartModelBuilder::build(
-        wholeRequest, AnalyticsSeriesResult{}, AnalyticsChartMode::Custom);
+    const auto whole = build(wholeRequest, AnalyticsSeriesResult{});
 
     REQUIRE(events.series.size() == 2);
     CHECK(events.series[0].name == "SMI / Ana");
@@ -297,9 +305,12 @@ TEST_CASE("selected unassigned sector keeps the full sentinel division") {
                                     Breakdown::DivisionSectorPerson);
     analyticsRequest.sectors = {"Nao atribuido"};
     analyticsRequest.people = {"Nao atribuido"};
+    // Owner 2026-12-07 (P151 6): the person is seeded only in the area the person list found.
+    const std::vector<AnalyticsPoint> areas{point("", "", "", "", 0)};
 
     const auto model = ActivityAnalyticsChartModelBuilder::build(
-        analyticsRequest, AnalyticsSeriesResult{}, AnalyticsChartMode::Custom);
+        analyticsRequest, AnalyticsSeriesResult{}, AnalyticsChartMode::Custom,
+        AnalyticsChartScale::Quantity, true, areas);
 
     CHECK(model.categories == std::vector<std::string>{"Nao atribuido"});
     CHECK(model.series.front().name == "Nao atribuido");
@@ -326,6 +337,65 @@ TEST_CASE("custom sector-person chart leaves a person out of the sectors where t
     CHECK(model.series[1].values == std::vector<std::optional<double>>{std::nullopt, 5.0});
     CHECK(model.series[1].total == std::optional<double>{5.0});
     CHECK(model.total == std::optional<double>{12.0});
+}
+
+// Owner 2026-12-07 (P151 6): with "Incluir pessoas sem ocorrencias", people of the division showed
+// as zeros in sectors where they never worked.
+TEST_CASE("people without occurrences are zeros only in the sectors where they work") {
+    auto wholeRequest =
+        request(AnalyticsMetric::Executed, TimeGrain::WholePeriod, Breakdown::DivisionSectorPerson);
+    wholeRequest.sectors = {"IEE1", "IEE2", "IEE3", "IEE4"};
+    wholeRequest.people = {"Ana", "Bia"};
+    // Ana works in IEE3 and Bia in IEE1; a state filter left only rows of Ana.
+    const std::vector<AnalyticsPoint> areas{point("", "IEE", "IEE3", "Ana", 0),
+                                            point("", "IEE", "IEE1", "Bia", 0)};
+    const AnalyticsSeriesResult wholeResult{.points = {point("", "IEE", "IEE3", "Ana", 4)}};
+    const auto build = [&areas](const AnalyticsRequest& chartRequest,
+                                const AnalyticsSeriesResult& data) {
+        return ActivityAnalyticsChartModelBuilder::build(
+            chartRequest, data, AnalyticsChartMode::Custom, AnalyticsChartScale::Quantity, true,
+            areas);
+    };
+
+    const auto whole = build(wholeRequest, wholeResult);
+    auto monthlyRequest = wholeRequest;
+    monthlyRequest.grain = TimeGrain::IsoReferenceMonth;
+    const auto monthly =
+        build(monthlyRequest, {.points = {point("2026-02", "IEE", "IEE3", "Ana", 4)}});
+
+    CHECK(whole.categories == std::vector<std::string>{"IEE1", "IEE2", "IEE3", "IEE4"});
+    CHECK(valuesOf(whole, "Ana") ==
+          std::vector<std::optional<double>>{std::nullopt, std::nullopt, 4.0, std::nullopt});
+    CHECK(valuesOf(whole, "Bia") ==
+          std::vector<std::optional<double>>{0.0, std::nullopt, std::nullopt, std::nullopt});
+    // An event total is known: these gaps are people outside the sector, for "Ocultar categorias".
+    CHECK(whole.gapsAreNoOccurrence);
+    CHECK_FALSE(monthly.gapsAreNoOccurrence);
+    std::vector<std::string> names;
+    for (const auto& series : monthly.series) {
+        names.push_back(series.name);
+    }
+    CHECK(names == std::vector<std::string>{"IEE1 / Bia", "IEE3 / Ana"});
+    CHECK(valuesOf(monthly, "IEE1 / Bia") == std::vector<std::optional<double>>{0.0, 0.0, 0.0});
+}
+
+// Owner 2026-12-07 (external review): with no sector chosen, the sector of a person without
+// occurrences is a category of its own; before, that person had only gaps and left the chart.
+TEST_CASE("a person without occurrences brings the sector of their area with no sector chosen") {
+    auto wholeRequest =
+        request(AnalyticsMetric::Executed, TimeGrain::WholePeriod, Breakdown::DivisionSectorPerson);
+    wholeRequest.people = {"Ana", "Bia"};
+    const std::vector<AnalyticsPoint> areas{point("", "IEE", "IEE3", "Ana", 0),
+                                            point("", "IEE", "IEE4", "Bia", 0)};
+    const AnalyticsSeriesResult wholeResult{.points = {point("", "IEE", "IEE3", "Ana", 4)}};
+
+    const auto whole = ActivityAnalyticsChartModelBuilder::build(
+        wholeRequest, wholeResult, AnalyticsChartMode::Custom, AnalyticsChartScale::Quantity, true,
+        areas);
+
+    CHECK(whole.categories == std::vector<std::string>{"IEE3", "IEE4"});
+    CHECK(valuesOf(whole, "Ana") == std::vector<std::optional<double>>{4.0, std::nullopt});
+    CHECK(valuesOf(whole, "Bia") == std::vector<std::optional<double>>{std::nullopt, 0.0});
 }
 
 TEST_CASE("custom person charts omit selected people and combinations without occurrences") {

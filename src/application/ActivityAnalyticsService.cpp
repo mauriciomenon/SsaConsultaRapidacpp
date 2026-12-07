@@ -101,6 +101,16 @@ namespace ssa::application {
         return result;
     }
 
+    std::vector<domain::AnalyticsPoint>
+    ActivityAnalyticsService::personAreas(const domain::AnalyticsRequest& request,
+                                          const std::stop_token& stopToken) const {
+        validatePeriodAndWarning(request.period, request.warningWindowDays);
+        throwIfCanceled(stopToken);
+        auto result = port_->personAreas(request, stopToken);
+        throwIfCanceled(stopToken);
+        return result;
+    }
+
     std::vector<domain::AnalyticsMetricAvailability>
     ActivityAnalyticsService::availability(const std::stop_token& stopToken) const {
         throwIfCanceled(stopToken);
