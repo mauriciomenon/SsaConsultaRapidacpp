@@ -55,7 +55,7 @@ namespace ssa::presentation {
                   preferencesFlow->saveAppliedColumnPreferences(std::move(visibleColumns),
                                                                 std::move(columnWidths));
               }),
-          selectionFlow_(browse_, *actions_.commands()), requestFlow_(browse_),
+          selectionFlow_(*actions_.commands()), requestFlow_(browse_),
           tabs_(browse_, columns_, columnsFlow_, std::move(frozenSearchPort), this),
           stageIndicators_(
               std::move(stageIndicatorPort), [this] { return browse_.displayedRequest(); }, this),
