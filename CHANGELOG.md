@@ -16,8 +16,24 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   todas as abas ate fechar o programa.
 - Abas do SAM: um globo no fim da barra de abas abre o SAM numa aba nova, e Ctrl+Shift+S abre o
   SAM no programa mesmo sem nenhuma aba aberta.
+- Analise personalizada: "Ocultar series sem ocorrencias" ao lado de "Ocultar categorias sem
+  ocorrencias"; antes uma so caixa fazia as duas coisas.
+- Preferencias, aba Aparencia: "Divisao da tela" e "Filtros: Exibir", as mesmas escolhas do menu
+  Exibir.
 
 ### Alterado
+
+- Graficos: exportar CSV, PNG e SVG e mostrar a tabela viraram icones com o nome do formato, no
+  lugar dos botoes de texto.
+- Preferencias: as abas ocupam a barra inteira sem alargar a janela. A lista de temas saiu da aba
+  Aparencia (o tema e escolhido na caixa "Tema"). Os tres botoes de padrao de cada aba deram lugar
+  a um rodape unico: "Salvar como padrao" e "Carregar padrao" valem para todas as abas, "Aplicar"
+  mantem as mudancas e "Descartar" (ou fechar a janela) volta todas as opcoes como estavam ao abrir.
+  O padrao do programa continua na aba "Padroes globais", com confirmacao.
+- Barra de status: o indicador e a mensagem de carregamento so aparecem quando a consulta passa de
+  cerca de 1 s; numa troca rapida de pagina fica a ultima mensagem, sem piscar.
+- Windows: o texto usa a renderizacao nativa do sistema (mais nitida); Linux e macOS seguem com a
+  do Qt.
 
 - Menu SAM, nas versoes com as abas do SAM: o primeiro item e "Abrir SAM no programa", e os itens
   que vao ao navegador do sistema passam a se chamar "Abrir SAM no navegador externo" e "Abrir SSA
@@ -27,6 +43,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 - Preferencias, aba Tabela: com uma aba de pesquisa congelada na frente, fechar a janela pelo X
   sem aplicar descarta as colunas marcadas nela; antes elas ficavam pendentes para a proxima vez.
+- Analise personalizada com "Incluir pessoas sem ocorrencias": cada pessoa escolhida aparecia com
+  zero em todos os setores (ou divisoes) escolhidos, ate onde nunca trabalhou. Agora o zero so
+  aparece nas areas onde a pessoa tem SSAs no periodo; nos outros setores fica vazio.
+- Analise personalizada, grafico de setor e pessoa no periodo inteiro: "Ocultar categorias sem
+  ocorrencias" tambem esconde o setor em que as pessoas escolhidas so tem zero ou nao trabalham.
 
 ## 0.9.108 - 2026-12-05 (tag `v0.9.108`; notas em `docs/release-notes-v0.9.108.md`)
 

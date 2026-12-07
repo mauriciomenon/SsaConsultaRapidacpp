@@ -1,5 +1,6 @@
 // Preferences window with tabs for appearance, details, table columns, advanced filter cards,
 // spreadsheet import, SAM refresh and the global defaults; each option tab is a file of its own.
+// The footer saves or reads the user's default and applies or discards the changes.
 // Behavior contract: docs/contracts/gui-behavior.md.
 pragma ComponentBehavior: Bound
 
@@ -54,12 +55,15 @@ Window {
         root.requestActivate();
     }
 
-    // gui-behavior.md: closing without applying discards the pending column edits.
+    // gui-behavior.md: closing without applying discards the pending column edits. Owner
+    // 2026-12-07 (questionnaire 4): and every option changed since the opening ("Descartar").
     onVisibleChanged: {
         if (!visible) {
             preferencesTableTab.columnList.dropPendingFilter();
             root.columnFlow.discardColumnSettings();
+            root.viewModel.preferenceFlow.discardOptionsEdit();
         } else {
+            root.viewModel.preferenceFlow.beginOptionsEdit();
             preferencesTableTab.columnList.applyOwnFilter();
         }
     }
@@ -69,7 +73,6 @@ Window {
     component PreferencesTab: FilterTabButton {
         id: preferencesTab
         horizontalPadding: Theme.cardGap
-        width: implicitWidth
 
         contentItem: Text {
             text: preferencesTab.text
@@ -90,37 +93,45 @@ Window {
         radius: Theme.radius
 
         ColumnLayout {
+            id: preferencesContent
             anchors.fill: parent
             anchors.margins: Theme.cardPadding
             spacing: Theme.cardGap
 
+            // Owner 2026-12-07 (questionnaire 3): the tabs reach the end of the area. Each one is its
+            // title plus an equal share of the free width, the last one takes the rounding rest;
+            // the bar takes the width it is given and never widens the window.
             TabBar {
                 id: preferencesTabs
                 objectName: "preferencesTabs"
+                // Not "Importacao" nor "SAM": the menu bar already has those titles.
+                readonly property var titles: ["Aparencia", "Detalhes", "Tabela", "Filtros avancados", "Importar planilhas", "Atualizacao SAM", "Padroes globais"]
+                readonly property real titlesWidth: {
+                    let sum = 0;
+                    for (let index = 0; index < count; ++index)
+                        sum += itemAt(index).implicitWidth;
+                    return sum;
+                }
+                // From the column and not from the bar: until the layout sets it, the width of the
+                // bar is its implicit width, the sum of the tabs (a binding loop). The style may
+                // overlap the tab frames (a negative spacing).
+                readonly property real freeWidth: Math.max(0, preferencesContent.width - leftPadding - rightPadding - titlesWidth - spacing * (count - 1))
+
+                Layout.fillWidth: true
+                Layout.preferredWidth: 0
                 Layout.preferredHeight: Theme.controlHeight
 
-                PreferencesTab {
-                    text: "Aparencia"
-                }
-                PreferencesTab {
-                    text: "Detalhes"
-                }
-                PreferencesTab {
-                    text: "Tabela"
-                }
-                PreferencesTab {
-                    text: "Filtros avancados"
-                }
-                // Not "Importacao": the menu bar already has that title.
-                PreferencesTab {
-                    text: "Importar planilhas"
-                }
-                // Not "SAM": the menu bar already has that title.
-                PreferencesTab {
-                    text: "Atualizacao SAM"
-                }
-                PreferencesTab {
-                    text: "Padroes globais"
+                Repeater {
+                    model: preferencesTabs.titles
+
+                    PreferencesTab {
+                        required property string modelData
+                        required property int index
+                        readonly property real share: Math.floor(preferencesTabs.freeWidth / preferencesTabs.titles.length)
+
+                        text: modelData
+                        width: implicitWidth + (index === preferencesTabs.titles.length - 1 ? preferencesTabs.freeWidth - share * index : share)
+                    }
                 }
             }
 
@@ -185,17 +196,70 @@ Window {
                 }
             }
 
+            // Owner 2026-12-07 (questionnaire 4): the user's default for every tab at once, then
+            // apply or discard what the tabs show; the program default lives apart, in Padroes
+            // globais, behind its confirmation.
             RowLayout {
-                Layout.fillWidth: true
+                id: preferencesFooter
+                // A call, not a property: read again each time a user default is saved or read.
+                property bool userDefaultSaved: root.viewModel.preferenceFlow.hasAnyUserDefault()
 
-                Item {
-                    Layout.fillWidth: true
+                Layout.fillWidth: true
+                spacing: Theme.gap
+
+                Connections {
+                    function onUserDefaultsChanged() {
+                        preferencesFooter.userDefaultSaved = root.viewModel.preferenceFlow.hasAnyUserDefault();
+                    }
+
+                    target: root.viewModel.preferenceFlow
                 }
 
                 ActionButton {
-                    text: "Fechar"
-                    implicitWidth: 104
+                    objectName: "preferencesSaveUserDefault"
+                    text: "Salvar como padrao"
+                    secondary: true
+                    onClicked: root.viewModel.preferenceFlow.saveAllAsUserDefault()
+                }
+                ActionButton {
+                    objectName: "preferencesLoadUserDefault"
+                    text: "Carregar padrao"
+                    secondary: true
+                    enabled: preferencesFooter.userDefaultSaved
+                    onClicked: root.viewModel.preferenceFlow.restoreAllUserDefaults()
+                }
+                Label {
+                    objectName: "preferencesDefaultsMessage"
+                    Layout.fillWidth: true
+                    text: root.viewModel.preferenceFlow.defaultsMessage
+                    color: Theme.mutedText
+                    font.pixelSize: Theme.fontSizeBody
+                    horizontalAlignment: Text.AlignHCenter
+                    // One line, so the footer keeps its height; a message cut here (a file path)
+                    // shows whole under the mouse.
+                    elide: Text.ElideRight
+                    ToolTip.visible: truncated && messageHover.hovered
+                    ToolTip.text: text
+
+                    HoverHandler {
+                        id: messageHover
+                    }
+                }
+                ActionButton {
+                    objectName: "preferencesDiscard"
+                    text: "Descartar"
+                    secondary: true
+                    // Closing discards (onVisibleChanged).
                     onClicked: root.close()
+                }
+                ActionButton {
+                    objectName: "preferencesApply"
+                    text: "Aplicar"
+                    onClicked: {
+                        root.columnFlow.applyColumnSettings();
+                        root.viewModel.preferenceFlow.applyOptionsEdit();
+                        root.close();
+                    }
                 }
             }
         }

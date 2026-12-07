@@ -40,6 +40,11 @@ namespace {
             return {.divisions = {"SMI"}, .sectors = {"SMIN-A"}, .people = {"Exec A"}};
         }
 
+        [[nodiscard]] std::vector<ssa::domain::AnalyticsPoint>
+        personAreas(const AnalyticsRequest&, std::stop_token) const override {
+            return {};
+        }
+
         [[nodiscard]] std::vector<AnalyticsMetricAvailability>
         availability(std::stop_token stopToken) const override {
             static_cast<void>(stopToken);

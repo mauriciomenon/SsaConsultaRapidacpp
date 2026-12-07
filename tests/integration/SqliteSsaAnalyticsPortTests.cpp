@@ -433,6 +433,34 @@ TEST_CASE("analytics sqlite port cascades dimension values") {
     CHECK(values.people == std::vector<std::string>{"Exec A"});
 }
 
+// Owner 2026-12-07 (P151 6): a person without occurrences is charted as zero only where they work.
+TEST_CASE("analytics sqlite port reads the areas of each chosen person") {
+    AnalyticsFixture fixture;
+    fixture.executeSql(
+        "INSERT INTO ssa_table VALUES"
+        "('030','STE','EEE-OPS','IEE3',202601,202601,202601,'Req Z','Plan Z','Exec Z',NULL,"
+        "'Nao Se Aplica'),"
+        "('031','STE','EEE-OPS','IEE1',202601,202601,202601,'Req Y','Plan Y','Exec Y',NULL,"
+        "'Nao Se Aplica')");
+    const ssa::infra::sqlite::SqliteSsaAnalyticsPort port(fixture.dbPath());
+    auto request = requestFor(AnalyticsMetric::Executed);
+    request.period = {{2026, 1}, {2026, 1}};
+    request.breakdown = Breakdown::DivisionSectorPerson;
+    request.personRole = PersonRole::Executor;
+    request.sectors = {"IEE1", "IEE3"};
+    request.people = {"Exec Y", "Exec Z"};
+
+    std::vector<std::string> areas;
+    for (const auto& area : port.personAreas(request)) {
+        areas.push_back(area.division + "|" + area.sector + "|" + area.person);
+    }
+    std::ranges::sort(areas);
+    request.breakdown = Breakdown::DivisionSector;
+
+    CHECK(areas == std::vector<std::string>{"SMIN|IEE1|Exec Y", "SMIN|IEE3|Exec Z"});
+    CHECK(port.personAreas(request).empty());
+}
+
 TEST_CASE("analytics sqlite port reports live and projected availability") {
     AnalyticsFixture fixture;
     fixture.captureHistory();

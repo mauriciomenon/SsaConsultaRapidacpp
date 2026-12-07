@@ -106,12 +106,17 @@ namespace {
             std::function<AnalyticsDimensionValues(const AnalyticsRequest&, std::stop_token)>;
         using AvailabilityFunction =
             std::function<std::vector<AnalyticsMetricAvailability>(std::stop_token)>;
+        using AreasFunction =
+            std::function<std::vector<AnalyticsPoint>(const AnalyticsRequest&, std::stop_token)>;
 
         SeriesFunction seriesFunction = [](const AnalyticsRequest&, const std::stop_token&) {
             return seriesResult(1);
         };
         DimensionFunction dimensionFunction = [](const AnalyticsRequest&, const std::stop_token&) {
             return AnalyticsDimensionValues{};
+        };
+        AreasFunction areasFunction = [](const AnalyticsRequest&, const std::stop_token&) {
+            return std::vector<AnalyticsPoint>{};
         };
         AvailabilityFunction availabilityFunction = [](const std::stop_token&) {
             return std::vector<AnalyticsMetricAvailability>{};
@@ -125,6 +130,11 @@ namespace {
         AnalyticsDimensionValues dimensionValues(const AnalyticsRequest& request,
                                                  std::stop_token stopToken) const override {
             return dimensionFunction(request, stopToken);
+        }
+
+        std::vector<AnalyticsPoint> personAreas(const AnalyticsRequest& request,
+                                                std::stop_token stopToken) const override {
+            return areasFunction(request, stopToken);
         }
 
         std::vector<AnalyticsMetricAvailability>
@@ -540,6 +550,17 @@ namespace {
                                                                        .count = 5}},
                                              .sourceRevision = "revision-1"};
             };
+            // Owner 2026-12-07 (P151 6): a person is a zero only in the areas the port finds for
+            // them; here the three people work in the three sectors, so the zeros stay as before.
+            port->areasFunction = [](const AnalyticsRequest&, const std::stop_token&) {
+                std::vector<AnalyticsPoint> areas;
+                for (const char* person : {"Ana", "Bia", "Caio"}) {
+                    for (const char* sector : {"IEE2", "IEE3", "IEE4"}) {
+                        areas.push_back({.division = "IEE", .sector = sector, .person = person});
+                    }
+                }
+                return areas;
+            };
             ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
             QVariantMap selection{
                 {QStringLiteral("metric"), 1},
@@ -583,6 +604,84 @@ namespace {
                                   QStringLiteral("IEE4")}));
             QCOMPARE(seriesValues(0), (QVariantList{3.0, 0.0, 0.0}));
             QCOMPARE(seriesValues(2), (QVariantList{0.0, 0.0, 0.0}));
+        }
+
+        // Owner 2026-12-07 (external review): an unavailable stock result stays an unavailable
+        // chart with "Incluir pessoas sem ocorrencias"; the areas are not read (the port refuses
+        // them without the projection, and that error replaced the chart).
+        void unavailableCustomSeriesWithEmptyPeopleReadsNoAreas() {
+            auto port = std::make_shared<FunctionalAnalyticsPort>();
+            port->seriesFunction = [](const AnalyticsRequest&, const std::stop_token&) {
+                return AnalyticsSeriesResult{.complete = false,
+                                             .unavailableReason = "projection is not ready"};
+            };
+            auto areaReads = std::make_shared<int>(0);
+            port->areasFunction =
+                [areaReads](const AnalyticsRequest&,
+                            const std::stop_token&) -> std::vector<AnalyticsPoint> {
+                ++*areaReads;
+                throw std::runtime_error("projection is not ready");
+            };
+            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
+            const QVariantMap selection{
+                {QStringLiteral("metric"), 1},
+                {QStringLiteral("firstYear"), 2026},
+                {QStringLiteral("firstWeek"), 1},
+                {QStringLiteral("lastYear"), 2026},
+                {QStringLiteral("lastWeek"), 13},
+                {QStringLiteral("grain"), 0},
+                {QStringLiteral("breakdown"), 3},
+                {QStringLiteral("personRole"), 2},
+                {QStringLiteral("sectors"), QStringList{QStringLiteral("IEE2")}},
+                {QStringLiteral("people"), QStringList{QStringLiteral("Ana")}},
+                {QStringLiteral("includeEmptySelections"), true},
+            };
+
+            QVERIFY(model.requestCustomSeries(selection));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading() && !model.customSeries().isEmpty(), 1000);
+            QCOMPARE(model.customSeries().value(QStringLiteral("available")).toBool(), false);
+            QVERIFY2(model.errorMessage().isEmpty(), qPrintable(model.errorMessage()));
+            QCOMPARE(*areaReads, 0);
+        }
+
+        // Owner 2026-12-07 (external review): a deadline chart over time does not seed people, so
+        // it reads no person areas; over the whole period it does.
+        void deadlineChartOverTimeReadsNoPersonAreas() {
+            auto port = std::make_shared<FunctionalAnalyticsPort>();
+            port->seriesFunction = [](const AnalyticsRequest&, const std::stop_token&) {
+                return AnalyticsSeriesResult{};
+            };
+            auto areaReads = std::make_shared<std::atomic_int>(0);
+            port->areasFunction = [areaReads](const AnalyticsRequest&, const std::stop_token&) {
+                ++*areaReads;
+                return std::vector<AnalyticsPoint>{};
+            };
+            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
+            QVariantMap selection{
+                {QStringLiteral("metric"), 8},
+                {QStringLiteral("firstYear"), 2026},
+                {QStringLiteral("firstWeek"), 1},
+                {QStringLiteral("lastYear"), 2026},
+                {QStringLiteral("lastWeek"), 13},
+                {QStringLiteral("grain"), 1},
+                {QStringLiteral("breakdown"), 3},
+                {QStringLiteral("personRole"), 2},
+                {QStringLiteral("sectors"), QStringList{QStringLiteral("IEE2")}},
+                {QStringLiteral("people"), QStringList{QStringLiteral("Ana")}},
+                {QStringLiteral("includeEmptySelections"), true},
+                {QStringLiteral("warningWindowDays"), 30},
+            };
+
+            QVERIFY(model.requestCustomSeries(selection));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading() && !model.customSeries().isEmpty(), 1000);
+            QVERIFY2(model.errorMessage().isEmpty(), qPrintable(model.errorMessage()));
+            QCOMPARE(areaReads->load(), 0);
+
+            selection.insert(QStringLiteral("grain"), 0);
+            QVERIFY(model.requestCustomSeries(selection));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 1000);
+            QVERIFY2(model.errorMessage().isEmpty(), qPrintable(model.errorMessage()));
+            QCOMPARE(areaReads->load(), 1);
         }
 
         // Control list item 8: SSAs per division in a state.

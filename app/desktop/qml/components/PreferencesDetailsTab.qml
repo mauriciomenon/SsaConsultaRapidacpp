@@ -169,11 +169,5 @@ Rectangle {
             ui: root.viewModel.ui
             compact: fieldOrderKind.currentIndex === 1
         }
-
-        PreferencesSectionDefaults {
-            Layout.fillWidth: true
-            preferenceFlow: root.viewModel.preferenceFlow
-            section: "details"
-        }
     }
 }

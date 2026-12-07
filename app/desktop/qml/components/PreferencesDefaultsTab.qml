@@ -48,15 +48,7 @@ Rectangle {
                 onClicked: importFromDialog.open()
             }
         }
-
-        Label {
-            Layout.fillWidth: true
-            visible: text.length > 0
-            text: root.viewModel.preferenceFlow.defaultsMessage
-            color: Theme.mutedText
-            font.pixelSize: Theme.fontSizeBody
-            wrapMode: Text.WordWrap
-        }
+        // The result shows in the footer of the window (owner 2026-12-07).
     }
 
     // Opens under "Restaurar tudo...", kept inside the window.

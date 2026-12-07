@@ -1,6 +1,6 @@
-// Aparencia tab of Preferencias: theme, density, font size and, in the tab itself, the list of
-// themes beside the colors of the theme on screen (owner 2026-12-03, A25). Each choice is applied
-// and saved at once.
+// Aparencia tab of Preferencias: theme, density, font size, screen split and filters, and the
+// colors of the theme on screen (owner 2026-12-03, A25; 2026-12-07, the theme in the "Tema" box
+// only). Each choice shows at once; the window footer applies or discards them.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -101,21 +101,46 @@ Rectangle {
                     root.viewModel.ui.fontSize = fontSizeOptions[index];
                 }
             }
+
+            // Owner 2026-12-07 (questionnaire 3): the two choices of the Exibir menu, here too.
+            SettingsLabel {
+                text: "Divisao da tela"
+            }
+            AppComboBox {
+                id: mainLayoutCombo
+                objectName: "preferencesMainLayout"
+                readonly property var layoutOptions: ["today", "a", "b", "b2"]
+                // The names of the Exibir menu, in the same order.
+                readonly property var layoutLabels: ["Detalhes e filtros embaixo", "Faixa de baixo menor (padrao)", "Detalhes na lateral direita", "Detalhes e filtros na lateral direita"]
+                readonly property int layoutIndex: layoutOptions.indexOf(root.viewModel.ui.mainLayout)
+
+                Layout.preferredWidth: root.choiceComboWidth(mainLayoutCombo, layoutLabels)
+                model: layoutLabels
+                currentIndex: layoutIndex >= 0 ? layoutIndex : layoutOptions.indexOf("a")
+                onActivated: function (index) {
+                    root.viewModel.ui.mainLayout = layoutOptions[index];
+                }
+            }
+
+            SettingsLabel {
+                text: "Filtros"
+            }
+            AppCheckBox {
+                objectName: "preferencesFiltersVisible"
+                text: "Exibir"
+                checked: root.viewModel.ui.filtersVisible
+                onToggled: root.viewModel.ui.filtersVisible = checked
+            }
         }
 
         ThemeColorsEditor {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            listVisible: false
             selectedTheme: root.viewModel.ui.theme
             onThemePicked: function (theme) {
                 root.viewModel.ui.theme = theme;
             }
-        }
-
-        PreferencesSectionDefaults {
-            Layout.fillWidth: true
-            preferenceFlow: root.viewModel.preferenceFlow
-            section: "appearance"
         }
     }
 }

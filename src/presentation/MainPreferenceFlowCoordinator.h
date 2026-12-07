@@ -111,6 +111,19 @@ namespace ssa::presentation {
         // file this version does not read whole (unreadable, newer, wrong-typed key) changes
         // nothing. The file is read, and the options copied, on a worker (P148 o7).
         Q_INVOKABLE void importFrom(const QUrl& fileUrl);
+        // Owner 2026-12-07 (questionnaire 4): Preferencias shows each change at once as a draft;
+        // "Aplicar" keeps it, and "Descartar" or closing the window puts back every section and
+        // the "Filtros" switch as they were at the opening. A restore or an import of the
+        // Padroes globais tab is kept: it had its own confirmation.
+        Q_INVOKABLE void beginOptionsEdit();
+        Q_INVOKABLE void applyOptionsEdit();
+        Q_INVOKABLE void discardOptionsEdit();
+        // The same as the section calls above, for every section at once.
+        Q_INVOKABLE void saveAllAsUserDefault();
+        Q_INVOKABLE void restoreAllUserDefaults();
+        Q_INVOKABLE bool hasAnyUserDefault() const {
+            return !userDefaults_.empty();
+        }
 
       signals:
         void shutdownStarted();
@@ -165,6 +178,12 @@ namespace ssa::presentation {
         // Every section changes only after the copy; on failure nothing changes.
         void finishBackup(const QString& copyName, const QString& error);
         void setDefaultsMessage(const QString& message);
+        // Every option with the applied table of the tab on screen.
+        [[nodiscard]] ports::UserPreferencesSnapshot optionsOnScreen() const;
+        // Every section to `values` in one pass; `now` is optionsOnScreen() before it.
+        void applyAllSectionsOnScreen(const ports::UserPreferencesSnapshot& values,
+                                      const ports::UserPreferencesSnapshot& now);
+        void storeUserDefault(const ports::PreferenceSection& section);
 
         BrowseViewModel& browse_;
         UiSettingsViewModel& ui_;
@@ -178,6 +197,8 @@ namespace ssa::presentation {
         std::map<std::string, std::shared_ptr<const ports::UserPreferencesSnapshot>> userDefaults_;
         std::optional<std::filesystem::path> importing_;
         std::optional<Replacement> replacement_;
+        // The options at the opening of Preferencias, until it applies or discards them.
+        std::optional<ports::UserPreferencesSnapshot> editStart_;
         QString defaultsMessage_;
         QFutureWatcher<void> exportPresetWatcher_;
         QFutureWatcher<void> importPresetWatcher_;

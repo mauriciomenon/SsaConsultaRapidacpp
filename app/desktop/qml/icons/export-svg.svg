@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#000" stroke-width="1" stroke-linecap="square" stroke-linejoin="miter">
+  <path transform="translate(1 0)" d="M3.5 5 H0.5 V8 H3.5 V11 H0.5"/>
+  <path transform="translate(6 0)" stroke-linejoin="round" d="M0.5 5 L2 11 L3.5 5"/>
+  <path transform="translate(11 0)" d="M3.5 5 H0.5 V11 H3.5 V8 H2"/>
+</svg>

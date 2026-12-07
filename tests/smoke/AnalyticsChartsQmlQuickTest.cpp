@@ -4,6 +4,7 @@
 #include <QFileInfo>
 #include <QList>
 #include <QQmlEngine>
+#include <QtEnvironmentVariables>
 #include <QtQml/qqml.h>
 #include <QtQuickTest/quicktest.h>
 
@@ -33,6 +34,18 @@ namespace {
 
     class Setup final : public QObject {
         Q_OBJECT
+
+      public:
+        // Built before the application: a run outside ctest (one file with -input) measures text
+        // with the same fonts as ctest; the offscreen platform finds no font on Windows by itself
+        // (owner 2026-12-07: a fallback font made the Preferences tab titles 1284 px for 684).
+        Setup() {
+#ifdef Q_OS_WIN
+            if (qEnvironmentVariableIsEmpty("QT_QPA_FONTDIR")) {
+                qputenv("QT_QPA_FONTDIR", qgetenv("WINDIR") + "/Fonts");
+            }
+#endif
+        }
 
       public slots:
         void qmlEngineAvailable(QQmlEngine* engine) {

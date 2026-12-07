@@ -153,6 +153,10 @@ namespace {
             QVERIFY(qmlRegisterType(QUrl::fromLocalFile(root.filePath(QStringLiteral(
                                         "app/desktop/qml/components/ExportBackgroundMenu.qml"))),
                                     "SsaConsultaRapida", 1, 0, "ExportBackgroundMenu") >= 0);
+            // Owner 2026-12-07: the chart commands are icon buttons.
+            QVERIFY(qmlRegisterType(QUrl::fromLocalFile(root.filePath(QStringLiteral(
+                                        "app/desktop/qml/components/IconButton.qml"))),
+                                    "SsaConsultaRapida", 1, 0, "IconButton") >= 0);
             QAccessible::setActive(true);
         }
 

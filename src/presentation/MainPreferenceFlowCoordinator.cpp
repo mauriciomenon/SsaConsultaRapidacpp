@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <iterator>
 #include <memory>
 #include <span>
 #include <stdexcept>
@@ -495,13 +496,100 @@ namespace ssa::presentation {
         if (section == nullptr) {
             return;
         }
-        auto values = std::make_shared<ports::UserPreferencesSnapshot>();
-        ports::copyPreferenceSection(*section, shownValues(*section), *values);
-        userDefaults_[std::string{section->name}] = std::move(values);
+        storeUserDefault(*section);
         emit userDefaultsChanged();
         saveNowOrSchedule();
         // Owner 2026-12-04 (P148 o8): "Meu padrao salvo" before.
         setDefaultsMessage(QStringLiteral("Padrao do usuario salvo"));
+    }
+
+    void MainPreferenceFlowCoordinator::storeUserDefault(const ports::PreferenceSection& section) {
+        auto values = std::make_shared<ports::UserPreferencesSnapshot>();
+        ports::copyPreferenceSection(section, shownValues(section), *values);
+        userDefaults_[std::string{section.name}] = std::move(values);
+    }
+
+    void MainPreferenceFlowCoordinator::saveAllAsUserDefault() {
+        if (shuttingDown_) {
+            return;
+        }
+        for (const auto& section : ports::kPreferenceSections) {
+            storeUserDefault(section);
+        }
+        emit userDefaultsChanged();
+        saveNowOrSchedule();
+        setDefaultsMessage(QStringLiteral("Padrao do usuario salvo"));
+    }
+
+    void MainPreferenceFlowCoordinator::restoreAllUserDefaults() {
+        if (shuttingDown_) {
+            return;
+        }
+        if (userDefaults_.empty()) {
+            setDefaultsMessage(QStringLiteral("Nenhum padrao do usuario salvo"));
+            return;
+        }
+        const auto now = optionsOnScreen();
+        auto values = now;
+        for (const auto& section : ports::kPreferenceSections) {
+            if (const auto saved = userDefaults_.find(std::string{section.name});
+                saved != userDefaults_.end()) {
+                ports::copyPreferenceSection(section, *saved->second, values);
+            }
+        }
+        applyAllSectionsOnScreen(values, now);
+        setDefaultsMessage(QStringLiteral("Padrao do usuario carregado"));
+    }
+
+    void MainPreferenceFlowCoordinator::applyAllSectionsOnScreen(
+        const ports::UserPreferencesSnapshot& values, const ports::UserPreferencesSnapshot& now) {
+        const auto& table = *ports::findPreferenceSection("table");
+        std::vector<ports::PreferenceSection> others;
+        std::ranges::copy_if(ports::kPreferenceSections, std::back_inserter(others),
+                             [&table](const auto& section) { return section.name != table.name; });
+        applySections(values, others);
+        // The table only when it changed: applying it loads the first page again.
+        ports::UserPreferencesSnapshot wanted;
+        ports::UserPreferencesSnapshot shown;
+        ports::copyPreferenceSection(table, values, wanted);
+        ports::copyPreferenceSection(table, now, shown);
+        if (wanted != shown) {
+            applySectionOnScreen(values, table);
+        }
+    }
+
+    ports::UserPreferencesSnapshot MainPreferenceFlowCoordinator::optionsOnScreen() const {
+        auto snapshot = buildPreferencesSnapshot();
+        tableOnScreen_().browse.writePreferences(snapshot);
+        return snapshot;
+    }
+
+    void MainPreferenceFlowCoordinator::beginOptionsEdit() {
+        editStart_ = optionsOnScreen();
+    }
+
+    void MainPreferenceFlowCoordinator::applyOptionsEdit() {
+        editStart_.reset();
+    }
+
+    void MainPreferenceFlowCoordinator::discardOptionsEdit() {
+        if (shuttingDown_ || !editStart_) {
+            return;
+        }
+        const auto start = std::move(*editStart_);
+        editStart_.reset();
+        const auto now = optionsOnScreen();
+        // Nothing changed since the opening: no signal to the screen and no save.
+        if (now == start) {
+            return;
+        }
+        // Not in a section: a restore or an import never changes it (preferences-schema.md).
+        ui_.setFiltersVisible(start.filtersVisible);
+        // The SAM tab writes its options at once; its timer restarts only when they changed.
+        if (now.samRefresh != start.samRefresh) {
+            workflows_.applyPreferences(start);
+        }
+        applyAllSectionsOnScreen(start, now);
     }
 
     ports::UserPreferencesSnapshot
@@ -662,6 +750,10 @@ namespace ssa::presentation {
             emit userDefaultsChanged();
         }
         applySections(replacement.values, ports::kPreferenceSections);
+        // Owner 2026-12-07: confirmed on its own, so closing Preferencias does not undo it.
+        if (editStart_) {
+            editStart_ = optionsOnScreen();
+        }
         // Owner 2026-12-04 (P148 o1): with no options file there was nothing to copy.
         const auto copied =
             copyName.isEmpty() ? QString{} : QStringLiteral(" Copia em %1.").arg(copyName);

@@ -1,5 +1,40 @@
 # Status Da Rodada
 
+## Branch `pos-pr15` - 2026-12-07 18h50 (questionario do dono, P154, com revisoes externas)
+
+- Pedido: as 6 respostas do questionario de aparencia (linha P154 do backlog) e as regras gerais
+  (sem salto de tamanho; carga so depois de ~1 s). Dono: "cuidado com retrocessos chame modelos
+  externos para revisar" e revisao de tudo desde ontem por agy, omp e pi.
+- Revisoes so leitura, por brief de relato e plano (saidas em `.clawness/work/review_2026-12-07/`,
+  fora do Git): rodada 2 agy, omp e opencode (codex sem cota ate 10/12); rodada 3 de conformidade
+  agy, omp e pi. Triagem na linha P154: corrigidos, rejeitados com o motivo e pontos (a)-(e).
+- Testes antigos alterados, todos forcados pelo pedido e comentados: construtor de graficos
+  (`custom whole-period sector-person breakdown groups people as series`: Bia 0.0 vira lacuna;
+  `custom charts preserve explicitly selected zero-value combinations` e `selected unassigned
+  sector keeps the full sentinel division`: so ganham a lista de areas, resultado igual); slot
+  `customSeriesOmitsEmptyPersonCombinationsUnlessAsked` (areas no falso); slot da janela que usa
+  `hideZeroSeries` no lugar de `hideZeroCategories`; `tst_PreferencesWindow.qml`
+  (`test_each_section_row_calls_its_own_section` e `test_user_default_button_follows_the_saved_default`
+  viraram os testes do rodape); registro do IconButton em `ActivityAnalyticsQmlTest.cpp`; falsos
+  de porta com `personAreas`; linha que gravava `column_filter_selector.png` no build
+  (`HelpAboutQmlTest.cpp`, do `5376d269`) removida.
+- Validacao (Windows, `build\w\amd64\msvc\msvc22\dev`): compilacao saida 0; suite completa
+  554/554 em 619 s (4 pulados de ambiente, os mesmos 4 da suite de 16h43); depois dela so mudou a forma de montar
+  a chave da pessoa no grafico e de ler as areas (aviso do clang-tidy), com recompilacao e os 64
+  testes de analises verdes. clang-format, qmlformat (15 QML), qmllint 0 aviso, clang-tidy sem
+  aviso novo (11 antigos), cppcheck, Semgrep, gitleaks, detect-secrets e trufflehog limpos.
+- Tempo: `ssa_qml_help_about_tests` 284 s na suite e 256 s sozinho (limite 540 s; historico
+  151-178 s). Entre as suites de 16h43 e 18h31 todos os QML ficaram 25-35% mais lentos
+  (frozen_search 71 -> 96 s), entao a causa nao foi isolada; o A/B contra o HEAD pede outra
+  compilacao. Abertura do programa real offscreen na copia do banco: 15 s (P153: 13 s).
+- Capturas offscreen com `QT_QPA_FONTDIR` (as de antes sairam com caixinhas):
+  `Downloads\Temp\pos_pr15_2026-12-06\capturas_2026-12-07\preferencias_fontes_*.png` (3 temas) e
+  `grafico_icones_*.png`. Pixels medidos no rodape: "Carregar padrao" desligado sem padrao salvo;
+  "Aplicar" ligado (no `ssa-dark` texto #A8C5DF sobre #3D4857).
+- Falhas admitidas: horarios estimados nas notas (2x), backup de 0 byte do `CMakeLists.txt`
+  deixado fora do Git, correcoes de revisor aplicadas sem aprovacao dedicada, e `filters_visible`
+  posto na secao Aparencia e desfeito por contrariar `docs/contracts/preferences-schema.md`.
+
 ## Branch `pos-pr15` - 2026-12-07 09h55 (portatil 0.9.109, P150 e triagem do P151)
 
 - Dono (o caminho da pasta de binarios recentes seguido de "?????"): o portatil faltava. Pacote

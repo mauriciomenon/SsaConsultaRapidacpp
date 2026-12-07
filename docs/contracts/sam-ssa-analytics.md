@@ -1111,6 +1111,22 @@ Evidence:
 - [ActivityAnalyticsViewModel.cpp](../../src/presentation/ActivityAnalyticsViewModel.cpp)
 - [ActivityAnalyticsWindowQmlTest.cpp](../../tests/smoke/ActivityAnalyticsWindowQmlTest.cpp)
 
+Added on 2026-12-07 (owner questionnaire item 6, P151 6); the text above stays as written.
+
+- The hide option is split in two: "Ocultar categorias sem ocorrencias" (`hideZeroCategories`)
+  and "Ocultar series sem ocorrencias" (`hideZeroSeries`), each on its own.
+- "Incluir pessoas sem ocorrencias" seeds a chosen person only in the sectors where that person
+  has a row in the same period, metric and role (`personAreas`, the pairs of the same base the
+  person list reads). No zero is drawn in a sector where the person never worked. The pairs are
+  read only with the option on, people chosen and an available result, and not for a deadline
+  chart over time, which seeds no people. A chosen person with no row in the period has no area
+  and gets no zero.
+- In a whole-period sector-person chart with a known total, a gap is a person outside that sector
+  (`gapsAreNoOccurrence`), so "Ocultar categorias" hides a sector whose values are only zeros and
+  gaps. Anywhere else a gap stays `Sem dado` and keeps its category, as above.
+- The chart commands are icon buttons with the format name (CSV, PNG, SVG) and a tooltip; the SVG
+  tooltip says the image is embedded, not vector, and is also the accessible description.
+
 ### 10.5 Screenshot evidence
 
 The offscreen tests generated:

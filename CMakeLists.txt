@@ -548,7 +548,6 @@ qt_add_qml_module(
   app/desktop/qml/components/PreferencesAdvancedFiltersTab.qml
   app/desktop/qml/components/PreferencesImportTab.qml
   app/desktop/qml/components/PreferencesDefaultsTab.qml
-  app/desktop/qml/components/PreferencesSectionDefaults.qml
   app/desktop/qml/components/SamReportsPanel.qml
   app/desktop/qml/components/SavedFilterControls.qml
   app/desktop/qml/components/SamRefreshDialog.qml
@@ -579,6 +578,9 @@ qt_add_qml_module(
   app/desktop/qml/icons/copy.svg
   app/desktop/qml/icons/download.svg
   app/desktop/qml/icons/enter.svg
+  app/desktop/qml/icons/export-csv.svg
+  app/desktop/qml/icons/export-png.svg
+  app/desktop/qml/icons/export-svg.svg
   app/desktop/qml/icons/external.svg
   app/desktop/qml/icons/globe.svg
   app/desktop/qml/icons/graph.svg
@@ -588,6 +590,7 @@ qt_add_qml_module(
   app/desktop/qml/icons/plus.svg
   app/desktop/qml/icons/reload.svg
   app/desktop/qml/icons/settings.svg
+  app/desktop/qml/icons/table.svg
   app/desktop/qml/icons/undo.svg
   SOURCES
   app/desktop/ChartImageExport.cpp)

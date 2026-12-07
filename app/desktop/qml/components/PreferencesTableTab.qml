@@ -1,5 +1,6 @@
 // Tabela tab of Preferencias: the rows per page of the search tab on screen, and the visible
-// columns with their widths, kept as a draft until "Aplicar colunas".
+// columns with their widths, kept as a draft until "Aplicar" of the window (owner 2026-12-07;
+// "Aplicar colunas" and "Reverter colunas" before).
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -83,27 +84,6 @@ Rectangle {
                 implicitWidth: 140
                 onClicked: root.columnFlow.resetColumnSettings()
             }
-
-            Item {
-                Layout.fillWidth: true
-            }
-
-            ActionButton {
-                text: "Aplicar colunas"
-                implicitWidth: 140
-                onClicked: root.columnFlow.applyColumnSettings()
-            }
-            ActionButton {
-                text: "Reverter colunas"
-                implicitWidth: 148
-                onClicked: root.columnFlow.discardColumnSettings()
-            }
-        }
-
-        PreferencesSectionDefaults {
-            Layout.fillWidth: true
-            preferenceFlow: root.viewModel.preferenceFlow
-            section: "table"
         }
     }
 }

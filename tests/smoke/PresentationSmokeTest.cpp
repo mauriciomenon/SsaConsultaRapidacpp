@@ -1836,6 +1836,94 @@ namespace {
             QCOMPARE(flow->defaultsMessage(), QString("Secao de opcoes desconhecida: nada"));
         }
 
+        // Owner 2026-12-07 (questionnaire 4): Preferencias is a draft. "Descartar" puts every
+        // section and the filters switch back, "Aplicar" keeps them, and the user default is
+        // saved and read for every section at once.
+        void options_edit_discards_or_applies_and_the_user_default_covers_every_section() {
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            auto preferences = std::make_shared<OptionsFilePreferences>();
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
+                                                   preferences);
+            auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                model.preferenceFlow());
+            QVERIFY(flow != nullptr);
+            auto* ui = model.ui();
+            const auto theme = ui->theme();
+            const int pageSize = model.browse()->pageSize();
+
+            flow->beginOptionsEdit();
+            ui->setTheme("nord");
+            ui->setFiltersVisible(false);
+            ui->setDetailsVisible(false);
+            model.browse()->setPageSize(pageSize + 5);
+            flow->discardOptionsEdit();
+            QCOMPARE(ui->theme(), theme);
+            QVERIFY(ui->filtersVisible());
+            QVERIFY(ui->detailsVisible());
+            QCOMPARE(model.browse()->pageSize(), pageSize);
+            QTRY_COMPARE_WITH_TIMEOUT(QString::fromStdString(preferences->snapshot().theme), theme,
+                                      1000);
+
+            // "Aplicar" then the close of the window: the change stays.
+            flow->beginOptionsEdit();
+            ui->setTheme("nord");
+            flow->applyOptionsEdit();
+            flow->discardOptionsEdit();
+            QCOMPARE(ui->theme(), QString("nord"));
+
+            QVERIFY(!flow->hasAnyUserDefault());
+            flow->restoreAllUserDefaults();
+            QCOMPARE(flow->defaultsMessage(), QString("Nenhum padrao do usuario salvo"));
+            ui->setDensity("comfortable");
+            QSignalSpy userDefaultsChanged(
+                flow, &ssa::presentation::MainPreferenceFlowCoordinator::userDefaultsChanged);
+            flow->saveAllAsUserDefault();
+            QCOMPARE(userDefaultsChanged.count(), 1);
+            for (const auto& section : ssa::ports::kPreferenceSections) {
+                QVERIFY(flow->hasUserDefault(
+                    QString::fromUtf8(section.name.data(), qsizetype(section.name.size()))));
+            }
+            QCOMPARE(flow->defaultsMessage(), QString("Padrao do usuario salvo"));
+            ui->setTheme("gruvbox");
+            ui->setDensity("compact");
+            ui->setDetailsVisible(false);
+            // External review 2026-12-07: one pass over the screen, not one per section.
+            QSignalSpy settingsChanged(ui,
+                                       &ssa::presentation::UiSettingsViewModel::settingsChanged);
+            flow->restoreAllUserDefaults();
+            QCOMPARE(settingsChanged.count(), 1);
+            QCOMPARE(ui->theme(), QString("nord"));
+            QCOMPARE(ui->density(), QString("comfortable"));
+            QVERIFY(ui->detailsVisible());
+            QCOMPARE(flow->defaultsMessage(), QString("Padrao do usuario carregado"));
+        }
+
+        // Owner 2026-12-07 (external review): "Descartar" puts the SAM tab back too, and closing
+        // without a change touches nothing (before, every close applied the options again).
+        void options_edit_discard_puts_back_the_sam_tab_and_a_close_without_change_does_nothing() {
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
+                                                   std::make_shared<OptionsFilePreferences>());
+            auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                model.preferenceFlow());
+            QVERIFY(flow != nullptr);
+            auto* workflows = model.actions()->workflows();
+            const int interval = workflows->samIntervalMinutes();
+
+            flow->beginOptionsEdit();
+            workflows->setSamIntervalMinutes(interval == 60 ? 90 : 60);
+            flow->discardOptionsEdit();
+            QCOMPARE(workflows->samIntervalMinutes(), interval);
+
+            QSignalSpy detailsOptions(
+                model.ui(), &ssa::presentation::UiSettingsViewModel::detailsOptionsChanged);
+            flow->beginOptionsEdit();
+            flow->discardOptionsEdit();
+            QCOMPARE(detailsOptions.count(), 0);
+        }
+
         // Owner 2026-12-03 (A27, A30): the program default of one section leaves the other
         // sections, the saved filters, the column widths and the SAM settings as they were.
         void options_program_default_of_one_section_keeps_the_rest() {

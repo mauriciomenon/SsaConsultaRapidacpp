@@ -24,6 +24,10 @@ namespace ssa::infra::sqlite {
         dimensionValues(const domain::AnalyticsRequest& request,
                         std::stop_token stopToken = {}) const override;
 
+        [[nodiscard]] std::vector<domain::AnalyticsPoint>
+        personAreas(const domain::AnalyticsRequest& request,
+                    std::stop_token stopToken = {}) const override;
+
         [[nodiscard]] std::vector<domain::AnalyticsMetricAvailability>
         availability(std::stop_token stopToken = {}) const override;
 
