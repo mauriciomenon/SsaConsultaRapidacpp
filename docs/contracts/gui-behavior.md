@@ -244,6 +244,13 @@ Added on 2026-12-03; the Preferences lines above stay as they were written.
   and the "Limpar" and "Aplicar" icons; two columns of lines when two fit; the box border takes
   the accent color while it has a value; the field keeps the focus after apply or clear. Enter
   still applies.
+- Owner 2026-12-06, column filters (added; the line above stays as written): "Campos..." also
+  shows on the "Por coluna" tab, at the same place, and opens the same list as on "Avancados"
+  (`AdvancedCardSelectorPopup` with `columnFilters`): one entry per filter column, in
+  `orderedFilterColumnKeys` order, and "Mostrar todos". A hidden line still shows while its
+  filter has a value, and a header request to filter a hidden column shows and focuses its line.
+  The choice is saved in `advanced_filters.column_filter_hidden_columns`
+  (`preferences-schema.md`), apart from the hidden advanced cards.
 - Advanced filters: one line per card, the label (one width for all cards: the widest label plus
   `Theme.gap`, at most 180) and the card's controls in their old order; the applied value shows
   in the value box and whole in its tooltip (week cards: at the end of the line); the clear icon

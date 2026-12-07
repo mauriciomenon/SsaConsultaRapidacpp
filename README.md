@@ -46,7 +46,9 @@ instalacao dentro do programa).
   dentro do valor use `\,`.
 - Filtros avancados: semanas de emissao e de execucao, derivacao, reprogramadas, textos por
   campo e macros ("Baixar", relatorios de SSAs executadas por setor e por divisao). O botao
-  Campos escolhe quais filtros avancados aparecem.
+  Campos escolhe quais filtros avancados aparecem. Na aba "Por coluna" o mesmo Campos escolhe
+  quais linhas de filtro aparecem; uma linha escondida volta enquanto tiver filtro ativo ou
+  quando o cabecalho da coluna pede o filtro dela.
 - Macros de executadas: contam o mesmo recorte da grade, na faixa "Semana execucao" do painel ou,
   sem ela, no mes atual (da primeira semana ISO do mes ate a semana atual). "Grafico SSA
   Executadas" abre o grafico; nele, Semana, Mes e Ano refazem o relatorio sem mudar os filtros.
