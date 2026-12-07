@@ -1,5 +1,28 @@
 # Status Da Rodada
 
+## Branch `pos-pr15` - 2026-12-07 00h30 (andamento, nada publicado)
+
+- A branch so existe no clone Windows: nem `origin/pos-pr15` (GitLab) nem `github/pos-pr15`.
+  Commits locais sobre `a83884c1` (tag `v0.9.108`): `710ea5bc` (inicio da 0.9.109), `83fd5883`
+  (P147 a), `3a1b19b4` (P150 n) e `5376d269` (P152, "Campos..." na aba "Por coluna"), mais o
+  commit destes registros. Push pedido pelo dono 2026-12-07 00h30 ("faz ja asap commit push").
+- Validacao do P152 (Windows MSVC dev, `build\w\amd64\msvc\msvc22\dev`): suite completa
+  `ctest -j 6 --output-on-failure --no-tests=error` 551 de 551 em 640 s (23h58 a 00h09); antes,
+  area 47/47 e preferencias 34/34. clang-format, qmlformat, qmllint, cppcheck, semgrep, clang-tidy
+  (`ColumnCatalog.cpp`, `UiSettingsViewModel.cpp`, `UserPreferencesJsonCodec.cpp`),
+  detect-secrets, gitleaks e trufflehog sem achado.
+- Depois da suite entrou uma linha de captura no slot `column_filter_selector_hides_a_line_and_saves_it`
+  (grava `column_filter_selector.png` na pasta do build, fora do Git): rebuild do alvo e os dois
+  slots dos seletores rodados de novo, 4 de 4 (com `initTestCase` e `cleanupTestCase`). Captura
+  offscreen conferida: "Campos..." no canto da faixa com margem, lista logo acima do botao, dentro
+  da janela, "Mostrar todos" no fim.
+- Teste existente alterado (forcado pelo pedido do dono): `tests/smoke/HelpAboutQmlTest.cpp`, fim do
+  slot `advanced_card_selector_opens_under_its_button_and_hides_a_card`, exigia o botao escondido na
+  aba "Por coluna"; agora exige o botao visivel.
+- Erros na tela do dono 2026-12-06 23h25: 4 caixas "System Error" das DLLs do Qt, do meu teste rodado
+  fora do ctest sem o Qt no PATH; fecharam ao parar o processo (PID meu); nenhuma ficou.
+- Navegador do SAM (P153): decisao do dono registrada no backlog; nada no codigo nesta janela.
+
 ## Branch `pos-pr15` - 2026-12-05 00h56 (versao 0.9.109)
 
 - Aprovacao dedicada do dono (00h, pergunta so sobre a branch): "sim, pode, mas antes crie o
