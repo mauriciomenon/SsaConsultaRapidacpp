@@ -395,6 +395,15 @@ Added on 2026-12-03; the Preferences lines above stay as they were written.
 - Only builds with Qt WebView (Windows MSVC, WebView2) show the SAM menu items
   "Abrir SAM no programa" and "Abrir SSA selecionada no programa"; other builds
   remove them and keep only the browser items, which are unchanged.
+- Owner 2026-12-07 (P153, added; the lines around stay as written for their date): with the SAM
+  tabs, the SAM menu reads "Abrir SAM no programa", "Abrir SAM no navegador externo", "Abrir SSA
+  selecionada no programa", "Abrir SSA selecionada no navegador externo"; without them it keeps
+  "Abrir SAM" and "Abrir SSA selecionada". "Abrir SAM no programa" stays in Exibir as well.
+  Ctrl+Shift+S opens the SAM home in a tab (builds with the tabs). A globe after the last SAM tab
+  (`newSamTabButton`) opens the home in a new tab in front. Each SAM page is drawn dark through
+  `WebEngineSettings.forceDarkMode` when the theme is dark (`Theme.dark`); the contrast button of
+  the bar (`samPageDarkButton`, hint "Pagina escura" or "Pagina clara") turns every tab to the
+  other look until the program closes, and a theme change still flips them. Nothing is saved.
 - Both items load the page into one SAM window for the whole session: the SAM
   home (`--sam-url`) or the same `SSAPublicView.aspx` URL the browser item opens.
   The window does not follow the table selection (owner Q4 c).

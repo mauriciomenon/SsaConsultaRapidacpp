@@ -1,5 +1,5 @@
 // One SAM tab (P126): the SAM site in a WebEngineView under a browser-style bar (back, forward,
-// reload, address, zoom, the downloads list, hand-off to the system browser). A page outside the
+// reload, address, zoom, dark or light page, the downloads list, hand-off to the system browser). A page outside the
 // SAM site is refused before it loads and offered to the browser; printing saves a PDF to the
 // downloads folder.
 pragma ComponentBehavior: Bound
@@ -27,6 +27,9 @@ Item {
     property int downloadCount: 0
     // The SAM area has the SAM reports list (activity B): the bar shows its button.
     property bool reportsEnabled: false
+    // Owner 2026-12-07 (P153): the page drawn dark by the native dark mode of Qt WebEngine; the
+    // SAM area chooses it for all its tabs.
+    property bool dark: false
     property url requestedUrl
     property url lastSamUrl
     property url printedUrl
@@ -49,6 +52,7 @@ Item {
     signal zoomRequested(real factor)
     signal downloadsRequested(Item trigger)
     signal reportsRequested(Item trigger)
+    signal darkToggleRequested
     signal pdfSaved(string filePath)
 
     function load(url) {
@@ -183,6 +187,14 @@ Item {
                 hint: "Aumentar zoom"
                 onClicked: root.zoomRequested(root.zoomFactor + 0.1)
             }
+            // The hint names what a click does: the page in the other look.
+            IconButton {
+                objectName: "samPageDarkButton"
+                Layout.leftMargin: Theme.gap
+                symbol: "contrast"
+                hint: root.dark ? "Pagina clara" : "Pagina escura"
+                onClicked: root.darkToggleRequested()
+            }
             IconButton {
                 id: reportsButton
                 objectName: "samReportsButton"
@@ -236,6 +248,7 @@ Item {
                 zoomFactor: root.zoomFactor
                 // Attachments go to the downloads folder; a PDF does not open in a viewer here.
                 settings.pdfViewerEnabled: false
+                settings.forceDarkMode: root.dark
 
                 // 2026-11-30 (owner, item 9b): iframes are not checked; only the main frame.
                 onNavigationRequested: function (request) {

@@ -11,6 +11,17 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   A escolha vale para todas as abas de pesquisa e e salva nas opcoes; uma coluna desmarcada
   continua aparecendo enquanto tiver filtro ativo ("(filtro ativo)" na lista) ou quando o
   cabecalho da tabela pede para filtrar por ela.
+- Abas do SAM: a pagina do SAM fica escura nos temas escuros e clara nos claros, pelo modo escuro
+  do proprio Qt WebEngine. Um botao de contraste na barra de cada aba troca para o outro jeito em
+  todas as abas ate fechar o programa.
+- Abas do SAM: um globo no fim da barra de abas abre o SAM numa aba nova, e Ctrl+Shift+S abre o
+  SAM no programa mesmo sem nenhuma aba aberta.
+
+### Alterado
+
+- Menu SAM, nas versoes com as abas do SAM: o primeiro item e "Abrir SAM no programa", e os itens
+  que vao ao navegador do sistema passam a se chamar "Abrir SAM no navegador externo" e "Abrir SSA
+  selecionada no navegador externo". Sem as abas do SAM os itens continuam como antes.
 
 ### Corrigido
 

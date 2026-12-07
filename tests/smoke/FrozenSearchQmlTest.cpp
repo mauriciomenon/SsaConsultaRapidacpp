@@ -636,19 +636,24 @@ namespace {
             const auto named = [window](const char* name) {
                 return window->findChild<QObject*>(name);
             };
+            // Owner 2026-12-07 (P153): with the SAM tabs the browser entries name the browser.
+            const bool samTabs = viewModel.actions()->samPage()->available();
+            const QString openSamText = samTabs ? QStringLiteral("Abrir SAM no navegador externo")
+                                                : QStringLiteral("Abrir SAM");
+            const QString openSsaText =
+                samTabs ? QStringLiteral("Abrir SSA selecionada no navegador externo")
+                        : QStringLiteral("Abrir SSA selecionada");
 
             QVERIFY(samMenu->property("enabled").toBool());
-            for (auto* action :
-                 {named("mainPreferencesButton"), named("mainThemeButton"),
-                  named("openPreferencesMenuItem"), named("toggleDetailsMenuItem"),
-                  named("toggleFiltersMenuItem"),
-                  entryOf(fileMenu, QStringLiteral("Abrir pasta de entrada")),
-                  entryOf(fileMenu, QStringLiteral("Abrir pasta de processados")),
-                  entryOf(fileMenu, QStringLiteral("Abrir pasta de redundantes")),
-                  named("installationGuideMenuItem"), entryOf(samMenu, QStringLiteral("Abrir SAM")),
-                  entryOf(samMenu, QStringLiteral("Abrir SSA selecionada")),
-                  named("exportResultsMenuItem"),
-                  entryOf(filtersMenu, QStringLiteral("Exportar lista"))}) {
+            for (auto* action : {named("mainPreferencesButton"), named("mainThemeButton"),
+                                 named("openPreferencesMenuItem"), named("toggleDetailsMenuItem"),
+                                 named("toggleFiltersMenuItem"),
+                                 entryOf(fileMenu, QStringLiteral("Abrir pasta de entrada")),
+                                 entryOf(fileMenu, QStringLiteral("Abrir pasta de processados")),
+                                 entryOf(fileMenu, QStringLiteral("Abrir pasta de redundantes")),
+                                 named("installationGuideMenuItem"), entryOf(samMenu, openSamText),
+                                 entryOf(samMenu, openSsaText), named("exportResultsMenuItem"),
+                                 entryOf(filtersMenu, QStringLiteral("Exportar lista"))}) {
                 QVERIFY(action != nullptr);
                 QVERIFY2(action->property("enabled").toBool(),
                          qPrintable(action->objectName() + action->property("text").toString()));
@@ -673,8 +678,7 @@ namespace {
             // "Abrir SSA selecionada" of the SAM menu and "Abrir SAM" of the cell menu open the
             // SSA selected in the tab (in the browser: this build has no SAM tabs).
             const auto opened = commands->commands().size();
-            QVERIFY(QMetaObject::invokeMethod(
-                entryOf(samMenu, QStringLiteral("Abrir SSA selecionada")), "triggered"));
+            QVERIFY(QMetaObject::invokeMethod(entryOf(samMenu, openSsaText), "triggered"));
             QTRY_COMPARE_WITH_TIMEOUT(commands->commands().size(), opened + 1, 5000);
             QCOMPARE(commands->commands().back().kind, ssa::ports::ExternalCommandKind::OpenSsa);
             QCOMPARE(commands->commands().back().parameters.at("ssa_number"),

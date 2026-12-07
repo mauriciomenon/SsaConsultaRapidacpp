@@ -575,10 +575,12 @@ qt_add_qml_module(
   app/desktop/qml/icons/chevron-right.svg
   app/desktop/qml/icons/chevron-up.svg
   app/desktop/qml/icons/close.svg
+  app/desktop/qml/icons/contrast.svg
   app/desktop/qml/icons/copy.svg
   app/desktop/qml/icons/download.svg
   app/desktop/qml/icons/enter.svg
   app/desktop/qml/icons/external.svg
+  app/desktop/qml/icons/globe.svg
   app/desktop/qml/icons/graph.svg
   app/desktop/qml/icons/list.svg
   app/desktop/qml/icons/minus.svg

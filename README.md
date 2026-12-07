@@ -35,6 +35,10 @@ instalacao dentro do programa).
   navegador". Download, anexo e imprimir (PDF) vao para a pasta Downloads, e cada arquivo entra na
   lista `sam_saved_files.jsonl` da pasta de configuracao. O login fica guardado como cookie; o
   programa nao guarda senha.
+  Desde 2026-12-07 o menu SAM comeca por "Abrir SAM no programa" e chama os itens do navegador do
+  sistema de "... no navegador externo"; Ctrl+Shift+S abre o SAM no programa e o globo no fim da
+  barra de abas abre mais uma aba. A pagina fica escura nos temas escuros (modo escuro do Qt
+  WebEngine) e o botao de contraste da barra troca para o outro jeito, ate fechar o programa.
 
 ## Busca e filtros
 

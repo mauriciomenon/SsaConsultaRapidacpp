@@ -80,6 +80,25 @@ namespace {
         return nullptr;
     }
 
+    // Stands in for SamArea.qml, which needs Qt WebEngine: it records the tabs asked for and
+    // stays behind "Consulta" (no tab in front), so the layout does not change.
+    constexpr const char* kRecordingSamAreaQml = R"QML(
+                import QtQuick
+                import QtQml.Models
+                Item {
+                    property int count: 0
+                    property int currentIndex: -1
+                    property var tabModel: ListModel {}
+                    property int openCount: 0
+                    property string lastOpened: ""
+                    function openTab(url, request) {
+                        lastOpened = url.toString();
+                        openCount += 1;
+                    }
+                    function closeTab(index) {}
+                }
+            )QML";
+
     QWindow* waitForVisibleWindow(const QString& title) {
         QElapsedTimer timer;
         timer.start();
@@ -2029,25 +2048,8 @@ namespace {
             QVERIFY(window != nullptr);
             QTRY_COMPARE_WITH_TIMEOUT(viewModel.browse()->totalRows(), 1, 1000);
 
-            // Stands in for SamArea.qml, which needs Qt WebEngine: it records the tabs asked for
-            // and stays behind "Consulta" (no tab in front), so the layout does not change.
             QQmlComponent recordingSamArea(&harness.engine);
-            recordingSamArea.setData(R"QML(
-                import QtQuick
-                import QtQml.Models
-                Item {
-                    property int count: 0
-                    property int currentIndex: -1
-                    property var tabModel: ListModel {}
-                    property int openCount: 0
-                    property string lastOpened: ""
-                    function openTab(url, request) {
-                        lastOpened = url.toString();
-                        openCount += 1;
-                    }
-                    function closeTab(index) {}
-                }
-            )QML",
+            recordingSamArea.setData(kRecordingSamAreaQml,
                                      QUrl(QStringLiteral("inmemory:/RecordingSamArea.qml")));
             QTRY_VERIFY_WITH_TIMEOUT(recordingSamArea.status() != QQmlComponent::Loading, 1000);
             QVERIFY2(recordingSamArea.isReady(), qPrintable(recordingSamArea.errorString()));
@@ -2108,6 +2110,57 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(samArea->property("openCount").toInt(), 2, 1000);
             QCOMPARE(samArea->property("lastOpened").toString(), ssaPage);
             QCOMPARE(commands->commands().size(), commandCount + 1);
+
+            samAreaLoader->setProperty("sourceComponent", QVariant{});
+            window->hide();
+        }
+
+        // Owner 2026-12-07 (P153): the first SAM menu entry and Ctrl+Shift+S open the SAM home in
+        // a tab of the program; neither goes to the system browser.
+        void sam_menu_first_entry_and_shortcut_open_the_sam_home_in_a_tab() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences, nullptr,
+                                                       nullptr, nullptr, nullptr, nullptr, nullptr,
+                                                       nullptr, nullptr, {}, true, nullptr, nullptr,
+                                                       std::make_shared<const EverySsaSamSite>(),
+                                                       std::make_shared<DiscardingSamSavedFiles>());
+            QVERIFY(viewModel.actions()->samPage()->available());
+            MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* window = harness.show({1180, 760});
+            QVERIFY(window != nullptr);
+
+            QQmlComponent recordingSamArea(&harness.engine);
+            recordingSamArea.setData(kRecordingSamAreaQml,
+                                     QUrl(QStringLiteral("inmemory:/RecordingSamArea.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(recordingSamArea.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(recordingSamArea.isReady(), qPrintable(recordingSamArea.errorString()));
+            auto* samAreaLoader = window->findChild<QObject*>(QStringLiteral("samAreaLoader"));
+            QVERIFY(samAreaLoader != nullptr);
+            samAreaLoader->setProperty("sourceComponent", QVariant::fromValue(&recordingSamArea));
+            QTRY_VERIFY_WITH_TIMEOUT(
+                qvariant_cast<QObject*>(window->property("samArea")) != nullptr, 1000);
+            QPointer<QObject> samArea = qvariant_cast<QObject*>(window->property("samArea"));
+            const QString home = viewModel.actions()->samPage()->homeUrl().toString();
+            QVERIFY(!home.isEmpty());
+            const auto commandCount = commands->commands().size();
+
+            auto* firstEntry =
+                window->findChild<QQuickItem*>(QStringLiteral("openSamProgramMenuItem"));
+            QVERIFY(firstEntry != nullptr);
+            QCOMPARE(firstEntry->property("text").toString(),
+                     QStringLiteral("Abrir SAM no programa"));
+            QVERIFY(QMetaObject::invokeMethod(firstEntry, "triggered"));
+            QTRY_COMPARE_WITH_TIMEOUT(samArea->property("openCount").toInt(), 1, 1000);
+            QCOMPARE(samArea->property("lastOpened").toString(), home);
+
+            QTest::keyClick(window, Qt::Key_S, Qt::ControlModifier | Qt::ShiftModifier);
+            QTRY_COMPARE_WITH_TIMEOUT(samArea->property("openCount").toInt(), 2, 1000);
+            QCOMPARE(samArea->property("lastOpened").toString(), home);
+            QCOMPARE(commands->commands().size(), commandCount);
 
             samAreaLoader->setProperty("sourceComponent", QVariant{});
             window->hide();
@@ -2937,7 +2990,15 @@ namespace {
                                         QStringLiteral("Atualizacao automatica"),
                                         QStringLiteral("Configurar atualizacao")};
                 if (samTabs) {
-                    expectedSam.insert(2, QStringLiteral("Abrir SSA selecionada no programa"));
+                    // Owner 2026-12-07 (P153): the program first, the system browser named.
+                    expectedSam = {QStringLiteral("Abrir SAM no programa"),
+                                   QStringLiteral("Abrir SAM no navegador externo"),
+                                   QStringLiteral("Abrir SSA selecionada no programa"),
+                                   QStringLiteral("Abrir SSA selecionada no navegador externo"),
+                                   QString(),
+                                   QStringLiteral("Atualizar agora"),
+                                   QStringLiteral("Atualizacao automatica"),
+                                   QStringLiteral("Configurar atualizacao")};
                 }
                 QCOMPARE(texts(*samMenu), expectedSam);
                 QVERIFY(!texts(*fileMenu).contains(QStringLiteral("Abrir pesquisa em nova aba")));

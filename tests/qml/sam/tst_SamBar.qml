@@ -1,7 +1,8 @@
 // Offscreen tests of the bar of a SAM tab (owner 2026-12-03, AreasLab section 7) on the local
 // pages: each control is an icon button with its drawing and hint, the zoom percent is a label that
 // still resets the zoom, the downloads count shows only above zero, and each click still does what
-// it did before (back, forward, reload and the browser on a real page).
+// it did before (back, forward, reload and the browser on a real page). Owner 2026-12-07 (P153):
+// the dark page button and the native dark mode on a loaded page.
 import QtQuick
 import QtTest
 import QtWebEngine
@@ -79,6 +80,12 @@ Item {
         signalName: "navigationStarted"
     }
 
+    SignalSpy {
+        id: darkSpy
+        target: page
+        signalName: "darkToggleRequested"
+    }
+
     TestCase {
         name: "SamBar"
         when: windowShown
@@ -90,10 +97,50 @@ Item {
         function init() {
             page.zoomFactor = 1.0;
             page.downloadCount = 0;
+            page.dark = false;
             samCommands.running = false;
             samCommands.opened = [];
             zoomSpy.clear();
             downloadsSpy.clear();
+            darkSpy.clear();
+        }
+
+        // Brightness (0..1) of one pixel of the page, well below the bar and the test page text.
+        function pagePixelBrightness() {
+            const image = grabImage(page);
+            const color = image.pixel(page.width - 20, page.height - 20);
+            return (color.r + color.g + color.b) / 3;
+        }
+
+        // Owner 2026-12-07 (P153): one drawing for the dark or light page; the hint names what a
+        // click gives, and a click only asks the SAM area, which owns the choice for every tab.
+        function test_dark_button_names_the_other_look_and_asks_the_area() {
+            const button = findChild(page, "samPageDarkButton");
+            verify(button !== null, "dark button");
+            compare(button.symbol, "contrast");
+            compare(button.width, Theme.iconBox);
+            compare(button.height, Theme.iconBox);
+            compare(button.hint, "Pagina escura");
+            mouseClick(button);
+            compare(darkSpy.count, 1);
+            verify(!page.dark, "the page waits for the area");
+            page.dark = true;
+            compare(button.hint, "Pagina clara");
+        }
+
+        // The native dark mode of Qt WebEngine reaches a page already loaded, without a new load.
+        function test_dark_flag_redraws_the_loaded_page_without_a_new_load() {
+            page.load(samViewModel.homeUrl);
+            loadedTitle("Inicio teste");
+            verify(!page.view.settings.forceDarkMode, "light page");
+            tryVerify(() => pagePixelBrightness() > 0.9, 20000, "white page before");
+            const started = navigationSpy.count;
+            page.dark = true;
+            verify(page.view.settings.forceDarkMode, "dark page");
+            tryVerify(() => pagePixelBrightness() < 0.3, 20000, "dark page after");
+            compare(navigationSpy.count, started);
+            page.dark = false;
+            tryVerify(() => pagePixelBrightness() > 0.9, 20000, "white page again");
         }
 
         function test_icon_button_data() {

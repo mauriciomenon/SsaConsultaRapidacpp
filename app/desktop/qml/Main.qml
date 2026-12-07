@@ -264,25 +264,34 @@ ApplicationWindow {
             Component.onCompleted: {
                 if (root.vm.actions.samPage.available)
                     return;
+                samMenu.removeItem(openSamProgramMenuItem);
                 samMenu.removeItem(openSsaSamPageMenuItem);
             }
 
+            // Owner 2026-12-07 (P153): with the SAM tabs the program comes first and the system
+            // browser is named; without them the browser entries keep their old names.
             MenuItem {
-                text: "Abrir SAM"
+                id: openSamProgramMenuItem
+                objectName: "openSamProgramMenuItem"
+                text: "Abrir SAM no programa"
+                onTriggered: root.openSamPage(root.vm.actions.samPage.homeUrl)
+            }
+            MenuItem {
+                text: root.vm.actions.samPage.available ? "Abrir SAM no navegador externo" : "Abrir SAM"
                 onTriggered: root.vm.actions.commands.openSamHome()
             }
             // The SSA selected in the tab in front, a search tab included.
-            MenuItem {
-                text: "Abrir SSA selecionada"
-                enabled: root.activeBrowse.details.selectedSsaNumber.length > 0
-                onTriggered: root.vm.selectionFlow.openSsa(root.activeBrowse.details.selectedSsaNumber)
-            }
             MenuItem {
                 id: openSsaSamPageMenuItem
                 objectName: "openSsaSamPageMenuItem"
                 text: "Abrir SSA selecionada no programa"
                 enabled: root.activeBrowse.details.selectedSsaNumber.length > 0
                 onTriggered: root.openSamPage(root.vm.actions.samPage.ssaUrl(root.activeBrowse.details.selectedSsaNumber))
+            }
+            MenuItem {
+                text: root.vm.actions.samPage.available ? "Abrir SSA selecionada no navegador externo" : "Abrir SSA selecionada"
+                enabled: root.activeBrowse.details.selectedSsaNumber.length > 0
+                onTriggered: root.vm.selectionFlow.openSsa(root.activeBrowse.details.selectedSsaNumber)
             }
             MenuSeparator {}
             MenuItem {
@@ -543,6 +552,14 @@ ApplicationWindow {
         target: Theme
         property: "themeName"
         value: root.vm.ui.resolvedTheme
+    }
+
+    // Owner 2026-12-07 (P153): the SAM in the program from the keyboard, with or without a SAM
+    // tab open; the globe of the SAM tab bar names it.
+    Shortcut {
+        sequence: "Ctrl+Shift+S"
+        enabled: root.vm.actions.samPage.available
+        onActivated: root.openSamPage(root.vm.actions.samPage.homeUrl)
     }
 
     // Owner 2026-12-03: one option moves the whole family of font sizes.
@@ -1161,7 +1178,7 @@ ApplicationWindow {
             });
         if (root.samArea === null) {
             console.error("SAM tabs did not load:", samAreaLoader.status === Loader.Error ? "QML error, see the lines above" : "unknown");
-            samNoticeDialog.text = "As abas do SAM nao carregaram (detalhes no log). Use SAM > Abrir SAM, que abre no navegador.";
+            samNoticeDialog.text = "As abas do SAM nao carregaram (detalhes no log). Use SAM > Abrir SAM no navegador externo.";
             samNoticeDialog.open();
             return;
         }
