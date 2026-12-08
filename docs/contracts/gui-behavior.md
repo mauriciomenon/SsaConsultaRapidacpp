@@ -226,6 +226,9 @@ Added later on 2026-12-07 (external review of the round); the lines above stay a
   message, and a load already running there, or when the bar is created, counts its 1 s anew.
 - Windows only: native text rendering (owner questionnaire item 1); Linux and macOS keep the Qt
   default.
+  Correction 2026-12-07 23h: "owner questionnaire item 1" above is wrong. The owner made no choice
+  (answer: check Linux and macOS before deciding); the native text was the developer's choice, it
+  cuts "Campos..." (P155), and the decision stays open (RECOVERY_BACKLOG P154 item 1, P155).
 
 ### Split of the work area and stage indicators (owner 2026-12-03, tests/smoke/LayoutLab.qml)
 

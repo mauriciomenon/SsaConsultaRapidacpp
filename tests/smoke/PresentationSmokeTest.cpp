@@ -1924,7 +1924,7 @@ namespace {
             QCOMPARE(flow->defaultsMessage(), QString("Padrao do usuario carregado"));
         }
 
-        // Owner 2026-12-07 (external review): "Descartar" puts the SAM tab back too, and closing
+        // External review 2026-12-07: "Descartar" puts the SAM tab back too, and closing
         // without a change touches nothing (before, every close applied the options again).
         void options_edit_discard_puts_back_the_sam_tab_and_a_close_without_change_does_nothing() {
             auto service =

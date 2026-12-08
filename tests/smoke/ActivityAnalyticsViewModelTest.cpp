@@ -606,7 +606,7 @@ namespace {
             QCOMPARE(seriesValues(2), (QVariantList{0.0, 0.0, 0.0}));
         }
 
-        // Owner 2026-12-07 (external review): an unavailable stock result stays an unavailable
+        // External review 2026-12-07: an unavailable stock result stays an unavailable
         // chart with "Incluir pessoas sem ocorrencias"; the areas are not read (the port refuses
         // them without the projection, and that error replaced the chart).
         void unavailableCustomSeriesWithEmptyPeopleReadsNoAreas() {
@@ -644,7 +644,7 @@ namespace {
             QCOMPARE(*areaReads, 0);
         }
 
-        // Owner 2026-12-07 (external review): a deadline chart over time does not seed people, so
+        // External review 2026-12-07: a deadline chart over time does not seed people, so
         // it reads no person areas; over the whole period it does.
         void deadlineChartOverTimeReadsNoPersonAreas() {
             auto port = std::make_shared<FunctionalAnalyticsPort>();

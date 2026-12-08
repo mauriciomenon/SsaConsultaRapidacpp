@@ -750,7 +750,8 @@ namespace ssa::presentation {
             emit userDefaultsChanged();
         }
         applySections(replacement.values, ports::kPreferenceSections);
-        // Owner 2026-12-07: confirmed on its own, so closing Preferencias does not undo it.
+        // Developer choice 2026-12-07, open with the owner (P154 (a)): confirmed on its own, so
+        // closing Preferencias does not undo it.
         if (editStart_) {
             editStart_ = optionsOnScreen();
         }
