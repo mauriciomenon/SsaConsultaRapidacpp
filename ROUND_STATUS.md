@@ -1,5 +1,22 @@
 # Status Da Rodada
 
+## Branch `pos-pr15` - 2026-12-07 22h42 (fechamento da sessao)
+
+- Texto nativo: a resposta do dono ao item 1 do questionario foi "(sem resposta) | obs:
+  qtrendering e native rendering tem resultados similares e ambos sao opcoes validas. verifique
+  como ficaria a situacao no linux e mac antes de tomar a decisao". O texto nativo so no Windows
+  do `adf72d9e` foi decisao minha, escrita como do dono (linha P154, `gui-behavior.md:227`,
+  comentario de `main.cpp:59`); causou o P155. Correcao registrada na linha P154 do backlog.
+- P155: tentativa de correcao no working tree (Text oculto no lugar da TextMetrics em
+  `FilterPanel.qml` e `FilterNameBox.qml`, `renderType` no `AppSpinBox.qml`, teste novo visto
+  falhando com a medida antiga). Suite completa 554/554 (21h47 a 21h54, 438,6 s). Sem commit:
+  espera o dono ("reverter" o nativo; Opcao A ou B).
+- Revisao externa rodada 4 (so leitura, `.clawness/work/review_2026-12-07/*4_texto.*`): omp e
+  opencode recomendam reverter o nativo; agy sem analise. Auditoria externa do dono (agy, sessao
+  separada) com achados no P154, em conferencia por subagente.
+- Pendencias e commits desde 2026-12-06: topo do `RECOVERY_BACKLOG.md` e do `.clawness/handoff.md`.
+- Push: 4 commits locais sem push (o modo automatico negou o `git push` as 21h19).
+
 ## Branch `pos-pr15` - 2026-12-07 21h18 (lote de codigo do P151, tempo do help_about, CI da PR 17)
 
 - Dono: "porque espera meu sim?" (lote P151 14, 10, 6 e 25), "f. sim" (A/B do tempo do
