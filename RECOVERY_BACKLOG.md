@@ -63,6 +63,68 @@ amostra o P151 23 e o P5):
   P145 (7) a (9) (o (7) ja tem parte feita em `fffe7f7b`); P147 (c); residuos do P83 item 5 e P126;
   P150 (b) e (h) ja feitos e nao marcados.
 
+CONFERENCIA DOS 15 ACHADOS DA AUDITORIA EXTERNA (agy, sessao do dono) 2026-12-07 22h52 (subagente
+so leitura; conferi o F11 no codigo): 10 verdadeiros, 4 parciais, 1 falso positivo.
+- Falso positivo: F11 `chartSeeds` sensivel a maiusculas
+  (`src/application/ActivityAnalyticsChartModelBuilder.cpp:154`): os dois lados vem da mesma
+  expressao `normalizedPerson` (`src/query/ActivityAnalyticsSqlBuilder.cpp:464`, usada em 505-507 e
+  659-660) e o filtro SQL e exato (212-218); a comparacao nunca rejeita nada.
+- Parciais: F1 (main.cpp:59, gui-behavior.md:227, a linha P154 antiga e o brief3 atribuem ao dono;
+  brief.md e brief2.md so pelo titulo da secao; o CHANGELOG so descreve, sem atribuir); F4 (o `Text`
+  oculto do FilterPanel nao tem `textFormat` e o botao nao tem teste de corte, mas sem
+  `textFormat` nao e defeito: constante sem marcacao, e o rotulo desenhado tambem nao define);
+  F5 (sao 7 arquivos com FontMetrics, nao 9; o descompasso no Windows real nunca foi medido);
+  F13 (horarios inventados e testes omitidos no brief3 sao verdadeiros; os caminhos
+  `Downloads\Temp\...` NAO violam a regra de dados pessoais: nao tem nome de usuario e o padrao ja
+  existia desde `19566529`).
+- Verdadeiros e ABERTOS, novos para o dono: F6 rascunho de Preferencias gravado antes de "Aplicar"
+  (cada edicao agenda a gravacao sem olhar `editStart_`; "Carregar padrao" grava na hora,
+  `MainPreferenceFlowCoordinator.cpp:803`; queda antes do descarte deixa o rascunho no disco; o
+  agy3 ja tinha apontado e a linha P154 nao registrou); F10 `personAreas` limitado tambem pela
+  METRICA, nao so pelo periodo como diz o ponto (d) do P154 (`ActivityAnalyticsSqlBuilder.cpp:456-480`);
+  F8 sem teste de "Carregar padrao" seguido de descarte.
+- Verdadeiros ja registrados: F2, F3, F7 (ponto (b)), F9 (ponto (e)), F12, F14 (`fffe7f7b` limpo),
+  F15 (P155).
+- Correcao da nota P155 de 21h47: "FontMetrics mediu igual ao texto nativo no probe" esta ERRADO; no
+  probe a FontMetrics deu 67 px contra 68 do `Text` ("Exportar CSV", 12 px).
+
+AUDITORIA POR COMMIT DESDE 2026-12-06, 2026-12-07 22h53 (subagente so leitura; conferi por amostra os
+7 rotulos "Owner 2026-12-07 (external review)", `MainPreferenceFlowCoordinator.cpp:753` e a falta do
+`QT_QPA_FONTDIR` do teste no ROUND_STATUS; tabela completa no topo de `.clawness/handoff.md`):
+- Regressoes CONFIRMADAS e abertas: (1) P155 "Camp..." (texto nativo, `adf72d9e`); (2) a coluna
+  "Descricao SSA" tambem corta uma letra antes com o texto nativo (fotos 09h35 contra 21h29, sem
+  medida de pixel; a tentativa do working tree nao trata disso); (3) a mensagem de Preferencias virou
+  uma linha cortada no rodape (P154 (b)); (4) com "Incluir pessoas sem ocorrencias", a pessoa sem SSA
+  no periodo/metrica some (P154 (d), decisao do dono).
+- Regressao confirmada e ja corrigida: PNG gravado na pasta do build pelo teste de `5376d269`
+  (removido em `adf72d9e`).
+- Suspeitas (leitura, sem execucao): rascunho de Preferencias gravado antes de "Aplicar" (= F6);
+  fechar pelo X desfaz tema, densidade e fonte; tom claro das cores depois de 12 series tende ao
+  branco (`AnalyticsChartCanvas.qml:260`); a area "Grafico" tem 4 opcoes e o teste confere 3.
+- Decisoes minhas sem ordem do dono ou escritas como dele (20 no total), as principais: texto
+  nativo (`main.cpp:59-62`, `gui-behavior.md:227`, commit `adf72d9e`, brief3 dos revisores);
+  Preferencias como rascunho com X que desfaz (`MainPreferenceFlowCoordinator.h:114-117`, rotulo
+  "questionnaire 4"); botoes por secao e `PreferencesSectionDefaults.qml` apagados; "(c) retirada";
+  "Restaurar tudo" que sobrevive ao fechar com rotulo de dono (`MainPreferenceFlowCoordinator.cpp:753`);
+  regra "onde a pessoa trabalha" no codigo e no contrato sem fonte (`sam-ssa-analytics.md:1114-1123`);
+  7 rotulos "Owner 2026-12-07 (external review)" em testes para correcoes de revisor; referencia
+  errada "P151 6" (deveria ser P154 (6) e P151 (9)) em 8 lugares; 4 desenhos SVG no lugar de "texto
+  curto CSV, PNG, SVG"; "Ocultar series" desmarcada e na 2a linha; no P153 lugar do botao, desenhos,
+  nomes e ordem do menu SAM e Ctrl+Shift+S ("sem objecao" nao e decisao) sem o questionario
+  prometido; regra da linha escondida que volta pelo cabecalho (P152); lista por coluna na secao
+  `advanced_filters`; esquema de cor depois de 12 series sem questionario.
+- Testes antigos mexidos: 13; 2 APAGADOS e 1 AFROUXADO em `adf72d9e` (`tst_PreferencesWindow.qml`:
+  `test_each_section_row_calls_its_own_section` e `test_user_default_button_follows_the_saved_default`,
+  este de 5 secoes para 1 botao); valor esperado de 0.0 para lacuna em
+  `ActivityAnalyticsChartModelBuilderTests.cpp:218`; `AnalyticsChartsQmlQuickTest.cpp:38-48` passou a
+  definir `QT_QPA_FONTDIR` e isso NAO foi divulgado. Os de `adf72d9e` so foram divulgados no
+  ROUND_STATUS, nao no commit nem na linha P154. Dois testes cobrem hoje menos que o nome:
+  `ActivityAnalyticsWindowQmlTest.cpp:1987` e `tst_PreferencesWindow.qml:338`.
+- Processo: `5376d269` e `adf72d9e` levaram codigo mudado depois da suite completa; os portateis de
+  `41ddd7f3` e `fffe7f7b` foram feitos com `-SkipTests`.
+- Sem regressao achada: `83fd5883`, `3a1b19b4`, `9404e231` (leitura do diff), `fffe7f7b` (fora a
+  suspeita das cores).
+
 Esperando o dono (decisao ou entrada):
 1. P154 (a)-(e): Carregar padrao + fechar desfaz; rodape corta mensagem com caminho; (c) retirada;
    (d) lista Pessoas; (e) apagar 4 funcoes por aba sem botao (perguntas reescritas no chat de 07-12).
