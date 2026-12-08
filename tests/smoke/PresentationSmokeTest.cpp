@@ -2025,6 +2025,35 @@ namespace {
             QCOMPARE(QString::fromStdString(preferences->snapshot().theme), QString("nord"));
         }
 
+        // A delayed save already scheduled before Preferencias opens must write the opening state,
+        // never the unapplied draft edited while the 500 ms timer is still counting down.
+        void delayed_save_started_before_options_edit_does_not_leak_draft() {
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            auto preferences = std::make_shared<OptionsFilePreferences>();
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
+                                                   preferences);
+            auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                model.preferenceFlow());
+            QVERIFY(flow != nullptr);
+            auto* ui = model.ui();
+
+            ui->setTheme("nord");
+            // Past UiSettingsViewModel (250 ms) so scheduleSavePreferences() ran, still inside
+            // UserPreferencesCoordinator (500 ms) so the disk write has not happened yet.
+            QTest::qWait(350);
+            QCOMPARE(preferences->saveCount(), 0);
+
+            flow->beginOptionsEdit();
+            ui->setTheme("gruvbox");
+            QTRY_VERIFY_WITH_TIMEOUT(preferences->saveCount() >= 1, 1500);
+            QCOMPARE(QString::fromStdString(preferences->snapshot().theme), QString("nord"));
+
+            flow->discardOptionsEdit();
+            QCOMPARE(ui->theme(), QString("nord"));
+            QCOMPARE(QString::fromStdString(preferences->snapshot().theme), QString("nord"));
+        }
+
         // Owner 2026-12-03 (A27, A30): the program default of one section leaves the other
         // sections, the saved filters, the column widths and the SAM settings as they were.
         void options_program_default_of_one_section_keeps_the_rest() {

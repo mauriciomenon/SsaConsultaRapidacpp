@@ -50,8 +50,9 @@ Current fields:
 - Optional keys added 2026-12-03 (owner, A25, A26, A32-A34; no schema version change):
   - `font_size`: "small" | "normal" | "large" | "larger". Default "normal". An unknown value
     reads as "normal"; a wrong type is named in ignoredKeys.
-  - `main_layout`: "today" | "a" | "b" | "b2" (the split of the work area; "b2" added 2026-12-04).
-    Default "a". An unknown value reads as "a"; a wrong type is named in ignoredKeys.
+  - `main_layout`: "today" | "a" | "b" (the split of the work area). Default "a". An unknown value
+    reads as "a"; a wrong type is named in ignoredKeys.
+    Correction 2026-12-08: `"b2"` was added on 2026-12-04 as a fourth valid value.
   - `details_compact_field_order`: list of field keys for the compact grid of the details panel.
     It is independent of `details_field_order` and reconciled the same way: unknown keys,
     duplicates, "id" and "valores_originais" are dropped, and the missing default fields are

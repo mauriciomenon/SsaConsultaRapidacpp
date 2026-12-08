@@ -905,8 +905,8 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(firstKey(panelFields), QStringLiteral("situacao"), 1000);
             QTRY_COMPARE_WITH_TIMEOUT(firstKey(windowFields), QStringLiteral("situacao"), 1000);
 
-            // "Restaurar padrao" brings back the order the views always had; Lote 2a (owner
-            // 2026-12-08): Preferencias persists only when "Aplicar" is clicked (not while open).
+            // "Restaurar padrao" brings back the order the views always had; Preferencias persists
+            // the change only when "Aplicar" is clicked (not while open).
             auto* resetButton =
                 findVisualChild(*orderPane, QStringLiteral("detailsFieldOrderResetButton"));
             QVERIFY(resetButton != nullptr);
@@ -1529,8 +1529,8 @@ namespace {
                                   item.mapToScene(item.boundingRect().center()).toPoint());
             };
 
-            // Unchecking a card here hides it in the filter panel; Lote 2a (owner 2026-12-08):
-            // Preferencias persists the change when "Aplicar" is clicked (not while open).
+            // Unchecking a card here hides it in the filter panel; Preferencias persists the change
+            // only when "Aplicar" is clicked (not while open).
             auto* anomaliaChoice =
                 findVisualChild(*list, QStringLiteral("advancedCardChoice-anomalia"));
             auto* anomaliaCard = findVisualChild(*window->contentItem(),
