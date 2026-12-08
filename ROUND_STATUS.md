@@ -34,6 +34,11 @@
   trufflehog e gitleaks limpos.
 - Falha admitida: horarios inventados de novo nas notas do chat (escrevi ate [22:11] com o
   relogio em 21:10) e "22h" no backlog, corrigido para 21h10.
+- 21h26: commit local `fffe7f7b` (autor e committer noreply, gitleaks no intervalo limpo). O push
+  foi negado pelo classificador do modo automatico as 21h19: nada publicado ainda. Os 3 testes
+  novos sao slots e funcoes dentro de executaveis que ja existiam, por isso a suite continua com
+  554 entradas. Lista integrada das pendencias abertas no topo do `RECOVERY_BACKLOG.md` (pedido do
+  dono, 21h). Pacote portatil em compilacao.
 
 ## Branch `pos-pr15` - 2026-12-07 18h50 (questionario do dono, P154, com revisoes externas)
 

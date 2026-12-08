@@ -1,5 +1,66 @@
 # Recovery Backlog
 
+## Lista integrada das pendencias abertas - 2026-12-07 21h20 (indice da "Fila aberta")
+
+Dono 2026-12-07 21h: "cade a lista integrada? voce misturou tudo em varios arquivos". Uma linha
+por linha ABERTA, PARCIAL, EM ANDAMENTO ou BLOQUEADA da "Fila aberta" abaixo (o detalhe, os
+arquivos e o historico continuam na linha de origem; ROUND_STATUS e handoff so registram rodadas).
+Montado pela coluna de status de cada linha em 2026-12-07; os textos nao foram reconferidos no
+codigo um a um. Linhas FEITO, FECHADO, CORRIGIDO e MANTIDO ficam fora.
+
+Esperando o dono (decisao ou entrada):
+1. P154 (a)-(e): Carregar padrao + fechar desfaz; rodape corta mensagem com caminho; (c) retirada;
+   (d) lista Pessoas; (e) apagar 4 funcoes por aba sem botao (perguntas reescritas no chat de 07-12).
+2. P153: ver o SAM real com a pagina escura (precisa do login do dono).
+3. P151 itens do dono: 1, 2, 3, 4, 5, 7, 8, 11, 12, 13, 17, 18, 24, 26 (preferencias), 28, 29, 30,
+   32, 34, 35, 38, 39, 40, 41.
+4. P150: (c) busca automatica dos relatorios do SAM (8 URLs, pontos 19 e 20), (g) lote de
+   consistencia, (j) divisoes mistas F a J na galeria, (k) B-R3b e B-R4, (l) indicadores na aba
+   congelada, (o) quatro pontos baixos.
+5. P149 / P115: atualizacao automatica, politica de aplicacao (release futuro).
+6. P147 (b) item Preferencias no macOS, (e) exportacao de aba congelada fora do historico de logs.
+7. P146 (c)-(q): achados da revisao do PR 13 sem correcao (lancador, Debian, release.yml, READMEs).
+8. P145 (2) opcoes de Preferencias a mais, (6) unidade do intervalo SAM (30.000 minutos).
+9. P141 (b): pessoa padrao dos relatorios rapidos e o que entra na coluna reservada "Grafico".
+10. P130: correcoes por grupo da auditoria de camadas.
+11. P118, P82, P78, P70, P62, P57, P52, P51, P50: decisoes herdadas (paridade com o Python,
+    D-gates do plano SAM, macro de STE/SES, regressoes de analises de 03/11, etiqueta por login).
+12. P92 notas de versao ausentes; P58 copia parcial durante importacao longa (sem spec); P79
+    pedidos do dono para o proximo branch (lista de controle, secao D).
+
+Codigo (sem decisao pendente):
+13. P151 codigo restante: 20, 22 (S5), 25 MinGW/vcpkg/NSIS/install-new-database/backup, 27b;
+    P151 23 (`#ifndef _WIN32` vazio em `SpreadsheetImportWorkflowPort.cpp:410-411`).
+14. P150 (m) Svg no pacote macOS; P136 prova no CI macOS.
+15. P132 partes abertas; P143, P142, P140 itens PARCIAL das auditorias de 12-01.
+16. P145 (1) classe da tela refeita escondida que sobrou, (3) padding duplo no `AppComboBox`,
+    (4) `CheckBox` cru em `ColumnConfigList.qml`, (5) "Atualizar agora" sobrepoe abaixo de 400 px.
+17. P114, P96 (EM ANDAMENTO): escaneamento profundo e erros na entrada do banco.
+18. P74 (a confirmar um a um), P81 testes que faltam, P36 catches repetidos, P71, P72, P75, P89.
+19. P48 colunas de arvore de derivadas; P28 CLI sem FTS5; P21 controle antigo do writer; P19
+    aviso de SSA reaberta; P20 desempate de linhas equivalentes; P39 teste do indice FTS.
+20. P105 heuristica do sync; P111 eventos repetidos (futuro); P103 valores de origem (plano).
+21. P125, P124: derivadas e exportacoes em ingles fora de `ssa_event_records`; P116 valor nao
+    inteiro gravado pelo Python; P131 automatizar os reports do SAM; P112 paginacao SAM (BLOQUEADO).
+
+Medir antes de mexer:
+22. P59, P84, P87, P9: tempo da importacao e do rescan; P100 memoria do import de 250 mil linhas;
+    P151 31, 43, 37 e 42 (dobra Unicode, copia staged, import Release, relatorio de importacao).
+23. P44, P32, P98, P22: testes QML lentos ou instaveis no Windows (o help_about foi medido em
+    07-12: 176 s local, 211-379 s no CI; ver ROUND_STATUS 21h18).
+24. P29 tamanho do indice de busca; P25 profiling do prefetch; P33 SAM com CPU ocupada; P18 WAL.
+25. P49 processo vivo depois de fechar (suspeita de regressao de 2026-11-17).
+
+Outro host, CI ou ambiente:
+26. P30 pacotes Debian e macOS com FTS5; P37 janela de importacao em outros hosts; P27 DPI real;
+    P23 share UNC; P26 pipeline GitLab; P11 pacote Arch (Mac do dono); P12 paridade no CI; P5
+    release macOS Intel; P113 contraste AA em tela; P38 scanners no Windows; P61 hook .sh; P80
+    `gh` e sincronizacao; P151 19 (LNK1235 no `ssa_domain.lib`) e 33 (clang-tidy do macOS).
+
+Documentacao:
+27. P77, P90, P91, P93, P94: contratos e documentos defasados; P13 L6/L7/UX-TABLE; P24 relatorio
+    "SSAs Legadas"; P53 calendario SOM (contrato C-07); P119 P1 segunda etapa (EM ANDAMENTO).
+
 ## Plano ativo (fonte unica de status) - atualizado 2026-11-07 (reverificacao das listas antigas), versao 0.9.98
 
 Ultima atualizacao: 2026-11-09 (P56/P83/P63/P64/P65/P85 FEITO; P102/P103/P104 novos; triagem do PR 10).
