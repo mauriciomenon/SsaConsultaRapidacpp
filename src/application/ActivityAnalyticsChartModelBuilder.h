@@ -44,8 +44,9 @@ namespace ssa::application {
         std::string subtitle;
         std::string qualityNote;
         bool percentage{false};
-        // Owner 2026-12-07 (P154 6): a gap is a person outside the sector, not a missing capture,
-        // so a category of zeros and gaps has no occurrence ("Ocultar categorias" hides it).
+        // P154 6 (symptom from owner 2026-12-07; scope open in P154 (d)): a gap is a person
+        // outside the sector, not a missing capture, so a category of zeros and gaps has no
+        // occurrence ("Ocultar categorias" hides it).
         bool gapsAreNoOccurrence{false};
 
         bool operator==(const AnalyticsChartModel&) const = default;
@@ -72,8 +73,8 @@ namespace ssa::application {
       public:
         // keepEmptySelections only matters for person breakdowns: when false, a person is charted
         // only in the divisions and sectors where the result has rows for them; when true, also
-        // as a zero in each of their personAreas (division, sector and person of the rows the
-        // person list comes from; owner 2026-12-07), never in an area they are not in.
+        // as a zero in each of their personAreas (P154 6: symptom from owner 2026-12-07;
+        // same-period/metric/role scope is developer choice, open in P154 (d)).
         [[nodiscard]] static AnalyticsChartModel
         build(const domain::AnalyticsRequest& request, const domain::AnalyticsSeriesResult& result,
               AnalyticsChartMode mode, AnalyticsChartScale scale = AnalyticsChartScale::Quantity,

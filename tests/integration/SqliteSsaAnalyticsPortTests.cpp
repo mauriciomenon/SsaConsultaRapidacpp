@@ -433,7 +433,8 @@ TEST_CASE("analytics sqlite port cascades dimension values") {
     CHECK(values.people == std::vector<std::string>{"Exec A"});
 }
 
-// Owner 2026-12-07 (P154 6): a person without occurrences is charted as zero only where they work.
+// P154 6 (symptom from owner 2026-12-07; same-period/metric/role scope is developer choice, open
+// in P154 (d)): reads the areas of each chosen person for person breakdowns.
 TEST_CASE("analytics sqlite port reads the areas of each chosen person") {
     AnalyticsFixture fixture;
     fixture.executeSql(

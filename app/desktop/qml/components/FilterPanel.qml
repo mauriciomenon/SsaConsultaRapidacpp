@@ -87,7 +87,7 @@ Rectangle {
             ActionButton {
                 id: cardSelectorButton
                 objectName: "advancedCardSelectorButton"
-                readonly property real textWidth: Math.ceil(cardSelectorText.advanceWidth + 2 * Theme.gap)
+                readonly property real textWidth: Math.ceil(cardSelectorText.implicitWidth + 2 * Theme.gap)
                 // Room of the panel (not of the header, which a layout can push past it).
                 readonly property real freeWithText: root.width - 16 - filterTabs.Layout.preferredWidth - textWidth - 2 * filterHeader.spacing
                 readonly property bool iconOnly: freeWithText < Theme.controlHeight
@@ -105,8 +105,12 @@ Rectangle {
                 Accessible.name: "Campos..."
                 onClicked: cardSelectorPopup.open()
 
-                TextMetrics {
+                // P155: a hidden Text lays the label out as the button draws it (same font and
+                // render type); TextMetrics can measure a pixel short of the drawn Text and elide.
+                Text {
                     id: cardSelectorText
+                    visible: false
+                    textFormat: Text.PlainText
                     font: cardSelectorButton.font
                     text: "Campos..."
                 }

@@ -550,7 +550,8 @@ namespace {
                                                                        .count = 5}},
                                              .sourceRevision = "revision-1"};
             };
-            // Owner 2026-12-07 (P154 6): a person is a zero only in the areas the port finds for
+            // P154 6 (symptom from owner 2026-12-07; same-period/metric/role scope is developer
+            // choice, open in P154 (d)): a person is a zero only in the areas the port finds for
             // them; here the three people work in the three sectors, so the zeros stay as before.
             port->areasFunction = [](const AnalyticsRequest&, const std::stop_token&) {
                 std::vector<AnalyticsPoint> areas;
