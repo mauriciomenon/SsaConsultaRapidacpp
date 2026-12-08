@@ -646,6 +646,31 @@ namespace {
             QVERIFY(model.timeline()->entries().isEmpty());
         }
 
+        void cancel_all_also_stops_the_timeline_of_a_details_window() {
+            // P151 (14): a details window loads its own timeline; Cancel All stops it too.
+            auto port = std::make_shared<HeldTimelinePort>();
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::presentation::MainViewModel model(
+                service, std::make_shared<FakeCommands>(), nullptr, nullptr, nullptr, nullptr,
+                nullptr, nullptr, nullptr, nullptr, nullptr, {}, true, nullptr, port);
+            const auto releaseOnExit = qScopeGuard([&port] {
+                port->released.store(true);
+                QThreadPool::globalInstance()->waitForDone(3000);
+            });
+            QObject window;
+            auto* windowTimeline = model.timeline()->createForWindow(&window);
+            QVERIFY(windowTimeline != nullptr);
+
+            windowTimeline->load(QStringLiteral("202505410"));
+            QTRY_VERIFY_WITH_TIMEOUT(port->started.load(), 2000);
+            model.requestCancelAll();
+
+            QVERIFY(port->stopRequested());
+            QVERIFY(!windowTimeline->loading());
+            QCOMPARE(windowTimeline->error(), QStringLiteral("Linha do tempo cancelada"));
+        }
+
         void shutdown_says_it_waits_for_a_sam_download_or_pdf() {
             // Owner 2026-11-30 (external audit): closing waits for a SAM download or PDF still
             // writing, so its file is not cut, and the status says that is what it waits for.

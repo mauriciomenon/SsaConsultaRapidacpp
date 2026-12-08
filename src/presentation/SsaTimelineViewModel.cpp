@@ -210,6 +210,11 @@ namespace ssa::presentation {
     }
 
     void SsaTimelineViewModel::cancel() {
+        for (const auto& window : windows_) {
+            if (window) {
+                window->cancel();
+            }
+        }
         stopSource_.request_stop();
         if (!loading_) {
             return;
@@ -279,8 +284,9 @@ namespace ssa::presentation {
         }));
     }
 
-    SsaTimelineViewModel* SsaTimelineViewModel::createForWindow(QObject* window) const {
-        return new SsaTimelineViewModel(port_, window);
+    SsaTimelineViewModel* SsaTimelineViewModel::createForWindow(QObject* window) {
+        std::erase_if(windows_, [](const auto& open) { return open.isNull(); });
+        return windows_.emplace_back(new SsaTimelineViewModel(port_, window)).data();
     }
 
     QVariantList

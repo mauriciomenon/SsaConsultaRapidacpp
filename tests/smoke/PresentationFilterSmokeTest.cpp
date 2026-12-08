@@ -1317,6 +1317,34 @@ namespace {
             QCOMPARE(applied.size(), 2);
         }
 
+        void filter_applied_during_the_typing_pause_is_not_applied_again() {
+            // P151 (6): a filter applied during the typing pause already takes the typed text.
+            // The pending typed apply must not apply it again 2 s later: the page cache answers
+            // without the database, but the table is published again and the row the user
+            // selected in the meantime is lost.
+            auto repository = std::make_shared<FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            ssa::presentation::BrowseViewModel browse(service);
+            auto* columns = qobject_cast<ssa::presentation::ColumnFilterViewModel*>(
+                browse.filters()->columns());
+            QVERIFY(columns != nullptr);
+            QSignalSpy saves(&browse,
+                             &ssa::presentation::BrowseViewModel::preferencesSaveRequested);
+
+            browse.search()->edit(QStringLiteral("bomba"));
+            QVERIFY(columns->filterByCellValue("situacao", "APV", false));
+            QTRY_COMPARE_WITH_TIMEOUT(repository->requests().size(), std::size_t{1}, 1000);
+            QCOMPARE(repository->requests().back().searchText, std::string{"bomba"});
+            QTRY_VERIFY_WITH_TIMEOUT(browse.tableModel()->recordAt(0) != nullptr, 1000);
+            browse.selectRow(0);
+            QCOMPARE(browse.currentRow(), 0);
+
+            QTest::qWait(ssa::presentation::SearchViewModel::kTypingApplyDelayMs + 500);
+            QCOMPARE(browse.currentRow(), 0);
+            QCOMPARE(saves.size(), 1);
+            QCOMPARE(repository->startedRequests().size(), std::size_t{1});
+        }
+
         // Control list item 17 (owner decisions Q2=A, Q3=A, Q4=A).
         void cell_filter_equals_replaces_the_column_filter_and_applies_once() {
             auto service =

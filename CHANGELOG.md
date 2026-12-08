@@ -41,6 +41,13 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- "Cancelar tudo" agora para tambem a linha do tempo que esta carregando numa janela de detalhes
+  solta; antes so a do painel da janela principal parava.
+- Graficos com mais de 12 series: a partir da 13a cada serie usa um tom mais escuro ou mais claro
+  da paleta, sem repetir a cor de outra serie.
+- Busca: aplicar um filtro (por exemplo "Filtrar igual" numa celula) logo depois de digitar na
+  busca nao reaplica a mesma consulta 2 s depois; antes a tabela era publicada de novo e a linha
+  selecionada nesse meio tempo se perdia.
 - Preferencias, aba Tabela: com uma aba de pesquisa congelada na frente, fechar a janela pelo X
   sem aplicar descarta as colunas marcadas nela; antes elas ficavam pendentes para a proxima vez.
 - Analise personalizada com "Incluir pessoas sem ocorrencias": cada pessoa escolhida aparecia com

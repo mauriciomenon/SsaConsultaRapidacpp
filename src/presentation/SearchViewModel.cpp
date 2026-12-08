@@ -58,6 +58,10 @@ namespace ssa::presentation {
         typingApply_.start();
     }
 
+    void SearchViewModel::stopTypingApply() {
+        typingApply_.stop();
+    }
+
     // Same reading as the query (SearchParser::parseTerms keeps the parts with a term).
     QStringList SearchViewModel::termLabels() const {
         const auto raw = text_.toStdString();

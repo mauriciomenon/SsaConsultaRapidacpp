@@ -1,4 +1,5 @@
 // Qt Quick Test of the chart badge metrics: badge width and label fit follow canvas metrics.
+// Also the series colors past the palette (P151, item 10).
 import QtQuick
 import QtTest
 import SsaConsultaRapida
@@ -29,6 +30,39 @@ TestCase {
         width: 1
         height: 1
         contextType: "2d"
+    }
+
+    Component {
+        id: manySeriesChart
+
+        AnalyticsChartCanvas {
+            width: 320
+            height: 200
+            chartType: "bar"
+            categories: ["A"]
+            series: []
+        }
+    }
+
+    function test_series_past_the_palette_get_a_color_of_their_own() {
+        const count = Theme.chartSeriesColors.length * 3 + 2;
+        const entries = [];
+        for (let index = 0; index < count; ++index)
+            entries.push({
+                "name": "S" + index,
+                "values": [1]
+            });
+        const canvas = createTemporaryObject(manySeriesChart, testCase, {
+            "series": entries
+        });
+        verify(canvas !== null);
+        compare(String(canvas.seriesColor(0)).toLowerCase(), Theme.chartSeriesColors[0]);
+        const seen = {};
+        for (let index = 0; index < count; ++index) {
+            const color = String(canvas.seriesColor(index)).toLowerCase();
+            verify(seen[color] === undefined, "series " + index + " repeats the color " + color + " of series " + seen[color]);
+            seen[color] = index;
+        }
     }
 
     function test_canvas_metric_and_fit_boundary_data() {
