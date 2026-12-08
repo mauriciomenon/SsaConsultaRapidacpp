@@ -224,6 +224,8 @@ namespace ssa::presentation {
     }
 
     void BrowseOrchestrator::apply() {
+        // P151 (6): this apply takes the typed text, so the typing pause must not apply it again.
+        search_.stopTypingApply();
         bool historyChanged = false;
         const auto filters = currentFilters();
         if (appliedFilters_ && filters != *appliedFilters_) {

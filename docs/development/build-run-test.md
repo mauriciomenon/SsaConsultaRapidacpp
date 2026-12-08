@@ -39,6 +39,16 @@ export SSA_CPP_PRESET=dev
 ctest --preset dev --output-on-failure
 ```
 
+Correcao 2026-12-07 (P151, item 25; por leitura, sem Mac): os scripts do macOS configuram com
+`-B build/<preset>` (`tools/configure-dev.sh:27` e `:543`), entao `build/dev` acima esta certo, e
+testam com `ctest --test-dir build/dev --output-on-failure` (`scripts/smoke-macos-core.sh:110`,
+`scripts/package-macos.sh:166`). O `ctest --preset dev` do bloco acima e da linha 13 procura na
+pasta do preset (`build/Darwin/native/dev`, `CMakePresets.json:8`) e nao acha os testes; use:
+
+```bash
+ctest --test-dir build/dev --output-on-failure
+```
+
 Para reconstruir release, testar e gerar ZIP/DMG:
 
 ```bash

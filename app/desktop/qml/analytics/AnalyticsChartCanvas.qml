@@ -251,7 +251,13 @@ Item {
         const entry = seriesAt(seriesIndex);
         if (entry && entry.color !== undefined && String(entry.color).length > 0)
             return entry.color;
-        return root.defaultColors[seriesIndex % root.defaultColors.length];
+        const palette = root.defaultColors;
+        const base = palette[seriesIndex % palette.length];
+        const round = Math.floor(seriesIndex / palette.length);
+        if (round === 0)
+            return base;
+        // P151 (10): past the palette each round takes a darker, then a lighter, shade of it.
+        return String(round % 2 === 1 ? Qt.darker(base, 1 + 0.4 * Math.ceil(round / 2)) : Qt.lighter(base, 1 + 0.15 * round));
     }
 
     function seriesTag(seriesIndex) {

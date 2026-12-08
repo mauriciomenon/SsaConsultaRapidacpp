@@ -1,5 +1,40 @@
 # Status Da Rodada
 
+## Branch `pos-pr15` - 2026-12-07 21h18 (lote de codigo do P151, tempo do help_about, CI da PR 17)
+
+- Dono: "porque espera meu sim?" (lote P151 14, 10, 6 e 25), "f. sim" (A/B do tempo do
+  `ssa_qml_help_about_tests`) e "veja logo a mesa do ci da pr".
+- P151: cada teste novo visto falhando antes da correcao (detalhe na linha P151 do backlog):
+  `cancel_all_also_stops_the_timeline_of_a_details_window` (antes `stopRequested` falso),
+  `test_series_past_the_palette_get_a_color_of_their_own` (antes a serie 12 repetia a cor da 0),
+  `filter_applied_during_the_typing_pause_is_not_applied_again` (antes `currentRow` -1). O item 6
+  da triagem dizia "a mesma consulta roda duas vezes": errado, o cache de paginas responde; o
+  defeito real era a tabela republicada e a selecao perdida. Item 25: nota de correcao em
+  `docs/development/build-run-test.md` (por leitura, sem Mac). Nenhum teste antigo alterado.
+- Tempo do help_about: o binario do `adf72d9e` rodou sozinho em 176,6 s as 20h5x; as 18h o mesmo
+  binario levou 256 s, entao a diferenca era a carga da maquina naquela hora (as 20h51 o
+  `FileSearch.Gui`, programa do dono aberto as 16h19, gastava um nucleo inteiro; as 21h12 estava
+  parado). A/B no mesmo clone (`git checkout df86726a`, so o alvo do teste, depois volta ao
+  `pos-pr15`): antes do P154 180,4 s, com o P154 176,3 s, nenhum slot mais de 0,23 s mais lento.
+  No CI Windows o teste foi de 151 s (`6cd10022`, 28 slots) para 235 s (`915292c4`, 36 slots,
+  2026-12-04) e depois oscila de 211 a 379 s com o codigo quase igual; Linux e macOS 23-34 s.
+  O "historico 151-178 s" do registro das 18h50 era so local; o CI ja estava acima disso desde
+  2026-12-04.
+- CI da PR 17 (run 47927159954, `adf72d9e`): 21 verdes; `windows` falhou so no
+  `ssa_qml_advanced_popup_tests` (sem saida, codigo 1, rerun direto 33/33), o mesmo sintoma do
+  P22 (acrescentado la). O run anterior (`df86726a`) teve o `macos-sam-tabs` cancelado; o
+  relatorio das 18h50 nao leu nenhum dos dois.
+- Backups do `CMakeLists.txt` conferidos pelo hash do Git contra a versao de antes de cada mudanca:
+  P154 (`20261207_154710`), P153 (`CMakeLists.txt.20261207-004117.bak`), `bf49f6a6`, `915292c4`,
+  `4a2aa6f1`, `e461895e`, `feb9b7f8` batem; sem backup: as duas trocas de versao (`a83884c1`,
+  `710ea5bc`).
+- Validacao: compilacao completa saida 0; suite completa 554/554 em 415 s (21h10 a 21h17).
+  clang-format, qmlformat, clang-tidy (2 avisos em linhas antigas: `SearchViewModel.cpp:14` de
+  `6882dd05`, `SsaTimelineViewModel.cpp:27` de `5768382e`), cppcheck, Semgrep, detect-secrets,
+  trufflehog e gitleaks limpos.
+- Falha admitida: horarios inventados de novo nas notas do chat (escrevi ate [22:11] com o
+  relogio em 21:10) e "22h" no backlog, corrigido para 21h10.
+
 ## Branch `pos-pr15` - 2026-12-07 18h50 (questionario do dono, P154, com revisoes externas)
 
 - Pedido: as 6 respostas do questionario de aparencia (linha P154 do backlog) e as regras gerais

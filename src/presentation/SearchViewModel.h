@@ -26,6 +26,8 @@ namespace ssa::presentation {
         void setText(const QString& value);
         // User typing: sets the text and applies it after kTypingApplyDelayMs without typing.
         Q_INVOKABLE void edit(const QString& value);
+        // Another apply (a filter) already took the typed text: nothing is left to apply.
+        void stopTypingApply();
         [[nodiscard]] QStringList termLabels() const;
         // Drops the term at index (same order as termLabels) and applies the rest.
         Q_INVOKABLE void removeTerm(int index);
