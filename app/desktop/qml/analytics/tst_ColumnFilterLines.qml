@@ -135,6 +135,16 @@ Item {
             tryVerify(() => lineAt(2).visible && partOf(2, "columnFilterLineInput").activeFocus);
         }
 
+        // Unchecking a header-revealed column in "Campos..." hides its line again.
+        function test_hiding_a_revealed_column_clears_revealed_key() {
+            filterStandIn.columnKey = "setor_executor";
+            filterStandIn.focusColumnRequest += 1;
+            tryVerify(() => panel.revealedKey === "setor_executor" && lineAt(2).visible);
+            panel.hiddenColumns = ["setor_executor"];
+            compare(panel.revealedKey, "");
+            verify(!lineAt(2).visible);
+        }
+
         function test_the_box_holds_the_field_and_the_two_icons_with_their_hints() {
             const box = partOf(0, "columnFilterLineBox");
             const field = partOf(0, "columnFilterLineInput");

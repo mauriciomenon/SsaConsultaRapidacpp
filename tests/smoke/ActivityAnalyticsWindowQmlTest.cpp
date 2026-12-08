@@ -2011,6 +2011,7 @@ namespace {
                     2000));
                 const QRectF area = box("analyticsCustomChartArea");
                 const QRectF hide = box("analyticsHideZeroCategories");
+                const QRectF hideSeries = box("analyticsHideZeroSeries");
                 const QRectF include = box("analyticsIncludeEmptyPeople");
                 const QRectF list = box("analyticsListZeroValues");
                 const QRectF generate = box("analyticsGenerateChart");
@@ -2036,7 +2037,7 @@ namespace {
                         .arg(commands->implicitWidth())
                         .arg(commands->x())
                         .arg(commands->width());
-                for (const QRectF& inside : {hide, include, list, generate, cancel}) {
+                for (const QRectF& inside : {hide, hideSeries, include, list, generate, cancel}) {
                     QVERIFY2(inside.isValid() && area.contains(inside),
                              qPrintable(QStringLiteral("window %1: (%2,%3 %4x%5) is not inside "
                                                        "the area (%6,%7 %8x%9)")
@@ -2051,12 +2052,15 @@ namespace {
                                             .arg(area.height()) +
                                         rowText));
                 }
+                QCOMPARE(hideSeries.left(), hide.left());
                 QCOMPARE(include.left(), hide.left());
                 QCOMPARE(list.left(), hide.left());
-                QVERIFY(hide.bottom() <= include.top());
+                QVERIFY(hide.bottom() <= hideSeries.top());
+                QVERIFY(hideSeries.bottom() <= include.top());
                 QVERIFY(include.bottom() <= list.top());
                 QVERIFY(cancel.left() > generate.right());
                 QVERIFY(generate.left() > hide.right());
+                QVERIFY(generate.left() > hideSeries.right());
                 // Breathing room: the corner commands do not touch the border of the area.
                 QVERIFY(area.right() - cancel.right() >= 8);
                 QVERIFY(area.bottom() - cancel.bottom() >= 8);

@@ -190,6 +190,20 @@ namespace ssa::presentation {
         return snapshot;
     }
 
+    ports::UserPreferencesSnapshot
+    MainPreferenceFlowCoordinator::buildFinalPreferencesSnapshot() const {
+        auto snapshot = buildPreferencesSnapshot();
+        if (!editStart_) {
+            return snapshot;
+        }
+        for (const auto& section : ports::kPreferenceSections) {
+            ports::copyPreferenceSection(section, *editStart_, snapshot);
+        }
+        snapshot.filtersVisible = editStart_->filtersVisible;
+        snapshot.samRefresh = editStart_->samRefresh;
+        return snapshot;
+    }
+
     QVariantList MainPreferenceFlowCoordinator::savedFilters() const {
         QVariantList filters;
         filters.reserve(static_cast<qsizetype>(savedFilters_.size()));
@@ -517,7 +531,7 @@ namespace ssa::presentation {
             storeUserDefault(section);
         }
         emit userDefaultsChanged();
-        saveNowOrSchedule();
+        preferences_.saveNowOrSchedule(buildFinalPreferencesSnapshot());
         setDefaultsMessage(QStringLiteral("Padrao do usuario salvo"));
     }
 
@@ -569,20 +583,28 @@ namespace ssa::presentation {
     }
 
     void MainPreferenceFlowCoordinator::applyOptionsEdit() {
+        if (!editStart_) {
+            return;
+        }
+        const auto start = std::move(*editStart_);
         editStart_.reset();
+        if (optionsOnScreen() != start) {
+            saveNowOrSchedule();
+        }
     }
 
     void MainPreferenceFlowCoordinator::discardOptionsEdit() {
         if (shuttingDown_ || !editStart_) {
             return;
         }
-        const auto start = std::move(*editStart_);
-        editStart_.reset();
+        const auto start = *editStart_;
         const auto now = optionsOnScreen();
         // Nothing changed since the opening: no signal to the screen and no save.
         if (now == start) {
+            editStart_.reset();
             return;
         }
+        // Keep editStart_ set while restoring the screen so no signal writes the draft to disk.
         // Not in a section: a restore or an import never changes it (preferences-schema.md).
         ui_.setFiltersVisible(start.filtersVisible);
         // The SAM tab writes its options at once; its timer restarts only when they changed.
@@ -590,6 +612,7 @@ namespace ssa::presentation {
             workflows_.applyPreferences(start);
         }
         applyAllSectionsOnScreen(start, now);
+        editStart_.reset();
     }
 
     ports::UserPreferencesSnapshot
@@ -751,9 +774,10 @@ namespace ssa::presentation {
         }
         applySections(replacement.values, ports::kPreferenceSections);
         // Developer choice 2026-12-07, open with the owner (P154 (a)): confirmed on its own, so
-        // closing Preferencias does not undo it.
+        // closing Preferencias does not undo it, and it persists immediately.
         if (editStart_) {
             editStart_ = optionsOnScreen();
+            saveNowOrSchedule();
         }
         // Owner 2026-12-04 (P148 o1): with no options file there was nothing to copy.
         const auto copied =
@@ -801,7 +825,9 @@ namespace ssa::presentation {
             columns_.applyPreferences(snapshot);
             browse_.apply();
         }
-        saveNowOrSchedule();
+        if (!editStart_) {
+            saveNowOrSchedule();
+        }
     }
 
     void MainPreferenceFlowCoordinator::setDefaultsMessage(const QString& message) {
@@ -813,7 +839,7 @@ namespace ssa::presentation {
     }
 
     void MainPreferenceFlowCoordinator::requestSaveFromSignal() {
-        if (shuttingDown_) {
+        if (shuttingDown_ || editStart_) {
             return;
         }
         scheduleSavePreferences();

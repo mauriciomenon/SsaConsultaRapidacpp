@@ -50,8 +50,10 @@ Rectangle {
     }
     Connections {
         function onChanged() {
-            if (!root.status.loading)
+            if (!root.status.loading) {
+                slowTimer.elapsed = false;
                 root.settledMessage = root.status.message;
+            }
         }
 
         target: root.status

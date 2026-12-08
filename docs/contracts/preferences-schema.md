@@ -50,8 +50,8 @@ Current fields:
 - Optional keys added 2026-12-03 (owner, A25, A26, A32-A34; no schema version change):
   - `font_size`: "small" | "normal" | "large" | "larger". Default "normal". An unknown value
     reads as "normal"; a wrong type is named in ignoredKeys.
-  - `main_layout`: "today" | "a" | "b" (the split of the work area). Default "a". An unknown value
-    reads as "a"; a wrong type is named in ignoredKeys.
+  - `main_layout`: "today" | "a" | "b" | "b2" (the split of the work area; "b2" added 2026-12-04).
+    Default "a". An unknown value reads as "a"; a wrong type is named in ignoredKeys.
   - `details_compact_field_order`: list of field keys for the compact grid of the details panel.
     It is independent of `details_field_order` and reconciled the same way: unknown keys,
     duplicates, "id" and "valores_originais" are dropped, and the missing default fields are
@@ -75,6 +75,9 @@ Current fields:
     under the same lock file as a save; a copy that already exists is never overwritten. If the
     copy fails, or there is no file, nothing changes. Then the five sections take the code
     defaults and `user_defaults` is kept.
+    Correction 2026-12-08 (P148 o1, 2026-12-04): when there is no saved preferences file yet,
+    there is nothing to copy, so "Restaurar tudo" applies the program defaults and reports
+    "Nenhuma preferencia salva; padrao do programa aplicado." (gui-behavior.md:192-194).
   - "Recuperar de arquivo" reads the file with this version's codec. It refuses a file that is
     unreadable, of a newer schema, or has any wrong-typed key, and then nothing changes.
     Otherwise it applies the five sections, and also the file's `user_defaults` when it has any.

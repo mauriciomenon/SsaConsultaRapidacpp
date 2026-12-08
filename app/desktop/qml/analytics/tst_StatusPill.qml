@@ -65,6 +65,16 @@ Item {
         name: "StatusPill"
         when: windowShown
 
+        function cleanup() {
+            otherStatusStub.loading = false;
+            otherStatusStub.message = "Exibindo 1-50 de 80";
+            otherStatusStub.error = "";
+            otherStatusStub.changed();
+            statusStub.error = "";
+            statusStub.set(false, "Exibindo 1-100 de 500");
+            pill.status = statusStub;
+        }
+
         function messageText() {
             return findChild(pill, "statusMessageText").text;
         }
@@ -133,6 +143,24 @@ Item {
             compare(text.text, "");
             tryVerify(() => created.slowLoading, 3000);
             compare(text.text, "Consultando dados...");
+        }
+
+        // After a slow load finishes, a quick load keeps the settled message without flashing.
+        function test_quick_load_after_a_slow_load_keeps_the_settled_message() {
+            statusStub.set(true, "Consultando dados...");
+            tryVerify(() => pill.slowLoading, 3000);
+            statusStub.set(false, "Exibindo 1-100 de 500");
+            verify(!pill.slowLoading);
+            compare(messageText(), "Exibindo 1-100 de 500");
+
+            statusStub.set(true, "Consultando dados...");
+            verify(!pill.slowLoading);
+            compare(messageText(), "Exibindo 1-100 de 500");
+            wait(250);
+            verify(!pill.slowLoading);
+            compare(messageText(), "Exibindo 1-100 de 500");
+            statusStub.set(false, "Exibindo 101-200 de 500");
+            compare(messageText(), "Exibindo 101-200 de 500");
         }
     }
 }

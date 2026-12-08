@@ -49,6 +49,9 @@ Added on 2026-12-03; the lines above stay as they were written.
   navegador externo" (system browser). In builds without the SAM tabs (no Qt WebEngine: macOS,
   MinGW) the menu keeps the single entry "Abrir SAM", the double click opens the system browser
   and nothing else changes.
+  Correction 2026-12-08 (P136): CMake enables Qt WebEngine on macOS too (`MSVC OR UNIX`, green
+  arm64 CI with WebEngine and `tst_SamArea`; opening a SAM tab inside `.app` on a real Mac is
+  still pending). Builds without Qt WebEngine (such as MinGW) keep the single browser entry.
 - Correction 2026-12-03 (owner items A18-A20): the two entries are now "Abrir no SAM" and "Abrir
   no SAM (navegador)". The cell menu opens with "Abrir no SAM", "Abrir no SAM (navegador)" and
   "Abrir tela de detalhes", then "Filtrar igual" and "Filtrar diferente" (the text no longer
@@ -229,6 +232,8 @@ Added later on 2026-12-07 (external review of the round); the lines above stay a
   Correction 2026-12-07 23h: "owner questionnaire item 1" above is wrong. The owner made no choice
   (answer: check Linux and macOS before deciding); the native text was the developer's choice, it
   cuts "Campos..." (P155), and the decision stays open (RECOVERY_BACKLOG P154 item 1, P155).
+  Correction 2026-12-08 (owner "reverter"): Windows native text rendering was reverted in
+  `app/desktop/main.cpp`; Windows, Linux and macOS all use the Qt default text rendering.
 
 ### Split of the work area and stage indicators (owner 2026-12-03, tests/smoke/LayoutLab.qml)
 

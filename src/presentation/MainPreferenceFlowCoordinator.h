@@ -63,6 +63,9 @@ namespace ssa::presentation {
         ~MainPreferenceFlowCoordinator() override;
 
         [[nodiscard]] ports::UserPreferencesSnapshot buildPreferencesSnapshot() const;
+        // Snapshot persisted on shutdown or user-default save: while Preferencias has an open
+        // draft, keeps the pre-edit options so unapplied edits are never written to disk.
+        [[nodiscard]] ports::UserPreferencesSnapshot buildFinalPreferencesSnapshot() const;
         [[nodiscard]] QVariantList savedFilters() const;
         [[nodiscard]] bool running() const;
         [[nodiscard]] bool canceling() const;
@@ -111,10 +114,10 @@ namespace ssa::presentation {
         // file this version does not read whole (unreadable, newer, wrong-typed key) changes
         // nothing. The file is read, and the options copied, on a worker (P148 o7).
         Q_INVOKABLE void importFrom(const QUrl& fileUrl);
-        // Owner 2026-12-07 (questionnaire 4): Preferencias shows each change at once as a draft;
-        // "Aplicar" keeps it, and "Descartar" or closing the window puts back every section and
-        // the "Filtros" switch as they were at the opening. A restore or an import of the
-        // Padroes globais tab is kept: it had its own confirmation.
+        // P154 (questionnaire 4): "Aplicar" or "Descartar" was requested by the owner; showing
+        // each change immediately as an in-memory draft is developer choice (P154 (a) open).
+        // "Aplicar" persists the draft; "Descartar" or closing puts every section, "Filtros" and
+        // SAM back as they were at the opening. A restore or import of Padroes globais stays.
         Q_INVOKABLE void beginOptionsEdit();
         Q_INVOKABLE void applyOptionsEdit();
         Q_INVOKABLE void discardOptionsEdit();
