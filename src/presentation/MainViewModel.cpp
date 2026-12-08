@@ -388,7 +388,7 @@ namespace ssa::presentation {
         emit shutdownStateChanged();
         std::optional<ports::UserPreferencesSnapshot> finalSnapshot;
         try {
-            finalSnapshot.emplace(preferencesFlow_.buildPreferencesSnapshot());
+            finalSnapshot.emplace(preferencesFlow_.buildFinalPreferencesSnapshot());
         } catch (const std::exception& exception) {
             qWarning() << "Failed to build final preferences snapshot:" << exception.what();
         } catch (...) {

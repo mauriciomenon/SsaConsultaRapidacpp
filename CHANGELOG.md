@@ -32,15 +32,22 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   O padrao do programa continua na aba "Padroes globais", com confirmacao.
 - Barra de status: o indicador e a mensagem de carregamento so aparecem quando a consulta passa de
   cerca de 1 s; numa troca rapida de pagina fica a ultima mensagem, sem piscar.
-- Windows: o texto usa a renderizacao nativa do sistema (mais nitida); Linux e macOS seguem com a
-  do Qt.
-
 - Menu SAM, nas versoes com as abas do SAM: o primeiro item e "Abrir SAM no programa", e os itens
   que vao ao navegador do sistema passam a se chamar "Abrir SAM no navegador externo" e "Abrir SSA
   selecionada no navegador externo". Sem as abas do SAM os itens continuam como antes.
 
 ### Corrigido
 
+- Filtros: o botao "Campos..." e os nomes das caixas de filtros avancados passaram a medir a
+  largura pelo texto desenhado (`Text` oculto), evitando cortes de 1 pixel que `TextMetrics`
+  deixava passar; revertida a renderizacao nativa exclusiva do Windows (`main.cpp`), voltando
+  Windows, Linux e macOS ao padrao igual do Qt.
+- Preferencias: mudancas feitas enquanto a janela esta aberta nao sao mais gravadas em disco antes
+  de clicar em "Aplicar" (nem salvas por engano no encerramento do programa).
+- Filtros por coluna: desmarcar em "Campos..." uma coluna revelada pelo cabecalho volta a
+  esconder a linha.
+- Linha do tempo: `SsaTimelineViewModel::running()` e o encerramento agora consideram tambem as
+  janelas de detalhes soltas em carregamento.
 - "Cancelar tudo" agora para tambem a linha do tempo que esta carregando numa janela de detalhes
   solta; antes so a do painel da janela principal parava.
 - Graficos com mais de 12 series: a partir da 13a cada serie usa um tom mais escuro ou mais claro

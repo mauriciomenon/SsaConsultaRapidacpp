@@ -675,8 +675,8 @@ namespace {
                          qPrintable(action->objectName() + action->property("text").toString()));
             }
 
-            // "Abrir SSA selecionada" of the SAM menu and "Abrir SAM" of the cell menu open the
-            // SSA selected in the tab (in the browser: this build has no SAM tabs).
+            // The browser entry of the SAM menu and the browser cell entry open the SSA selected
+            // in the frozen tab in the system browser.
             const auto opened = commands->commands().size();
             QVERIFY(QMetaObject::invokeMethod(entryOf(samMenu, openSsaText), "triggered"));
             QTRY_COMPARE_WITH_TIMEOUT(commands->commands().size(), opened + 1, 5000);

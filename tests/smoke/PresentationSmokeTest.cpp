@@ -671,6 +671,36 @@ namespace {
             QCOMPARE(windowTimeline->error(), QStringLiteral("Linha do tempo cancelada"));
         }
 
+        void shutdown_waits_for_the_timeline_of_a_details_window_and_discards_its_late_result() {
+            // Detached details window timeline counts as running work and forwards runningChanged
+            // so shutdown drains it and discards any late result.
+            auto port = std::make_shared<HeldTimelinePort>();
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::presentation::MainViewModel model(
+                service, std::make_shared<FakeCommands>(), nullptr, nullptr, nullptr, nullptr,
+                nullptr, nullptr, nullptr, nullptr, nullptr, {}, true, nullptr, port);
+            const auto releaseOnExit = qScopeGuard([&port] {
+                port->released.store(true);
+                QThreadPool::globalInstance()->waitForDone(3000);
+            });
+            QObject window;
+            auto* windowTimeline = model.timeline()->createForWindow(&window);
+            QVERIFY(windowTimeline != nullptr);
+
+            windowTimeline->load(QStringLiteral("202505410"));
+            QTRY_VERIFY_WITH_TIMEOUT(port->started.load(), 2000);
+            QVERIFY(model.timeline()->running());
+
+            model.requestShutdown();
+            QTest::qWait(200);
+            QVERIFY(!model.shutdownReady());
+            port->released.store(true);
+            QTRY_VERIFY_WITH_TIMEOUT(model.shutdownReady(), 3000);
+            QVERIFY(!model.timeline()->running());
+            QVERIFY(windowTimeline->entries().isEmpty());
+        }
+
         void shutdown_says_it_waits_for_a_sam_download_or_pdf() {
             // Owner 2026-11-30 (external audit): closing waits for a SAM download or PDF still
             // writing, so its file is not cut, and the status says that is what it waits for.
@@ -1861,9 +1891,9 @@ namespace {
             QCOMPARE(flow->defaultsMessage(), QString("Secao de opcoes desconhecida: nada"));
         }
 
-        // Owner 2026-12-07 (questionnaire 4): Preferencias is a draft. "Descartar" puts every
-        // section and the filters switch back, "Aplicar" keeps them, and the user default is
-        // saved and read for every section at once.
+        // P154 (questionnaire 4): "Aplicar"/"Descartar" was requested by the owner; immediate
+        // in-memory draft is developer choice. "Descartar" puts every section and the filters
+        // switch back, "Aplicar" keeps them, and the user default covers every section at once.
         void options_edit_discards_or_applies_and_the_user_default_covers_every_section() {
             auto service =
                 std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
@@ -1947,6 +1977,52 @@ namespace {
             flow->beginOptionsEdit();
             flow->discardOptionsEdit();
             QCOMPARE(detailsOptions.count(), 0);
+        }
+
+        // Unapplied Preferencias edits must not flush to disk before "Aplicar", and shutting down
+        // with an open draft must persist the opening values rather than the draft.
+        void options_edit_draft_waits_for_apply_and_shutdown_keeps_opening_state() {
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            auto preferences = std::make_shared<OptionsFilePreferences>();
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
+                                                   preferences);
+            auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                model.preferenceFlow());
+            QVERIFY(flow != nullptr);
+            auto* ui = model.ui();
+            const auto initialTheme = ui->theme();
+
+            flow->beginOptionsEdit();
+            ui->setTheme("nord");
+            ui->setFiltersVisible(false);
+            // Wait past both UiSettingsViewModel (250 ms) and UserPreferencesCoordinator (500 ms).
+            QTest::qWait(900);
+            QCOMPARE(preferences->saveCount(), 0);
+            QCOMPARE(QString::fromStdString(preferences->snapshot().theme), initialTheme);
+
+            flow->discardOptionsEdit();
+            QTest::qWait(600);
+            QCOMPARE(preferences->saveCount(), 0);
+            QCOMPARE(ui->theme(), initialTheme);
+
+            // Applying flushes the edited option to disk.
+            flow->beginOptionsEdit();
+            ui->setTheme("nord");
+            flow->applyOptionsEdit();
+            QTRY_COMPARE_WITH_TIMEOUT(QString::fromStdString(preferences->snapshot().theme),
+                                      QString("nord"), 1500);
+            const int savesAfterApply = preferences->saveCount();
+            QVERIFY(savesAfterApply >= 1);
+
+            // Shutdown while another draft is open keeps the last applied state ("nord").
+            flow->beginOptionsEdit();
+            ui->setTheme("gruvbox");
+            QTest::qWait(350);
+            QCOMPARE(preferences->saveCount(), savesAfterApply);
+            model.requestShutdown();
+            QTRY_VERIFY_WITH_TIMEOUT(model.shutdownReady(), 3000);
+            QCOMPARE(QString::fromStdString(preferences->snapshot().theme), QString("nord"));
         }
 
         // Owner 2026-12-03 (A27, A30): the program default of one section leaves the other

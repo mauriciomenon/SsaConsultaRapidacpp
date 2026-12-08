@@ -24,12 +24,15 @@ instalacao dentro do programa).
   As esperas (AAT, AMP, AIM...) usam tambem o inicio do desvio, parcial ou espera ainda aberto.
 - Exportar (PNG, SVG, CSV, filtros) sugere em Documentos um nome com data e hora, para nao
   sobrescrever uma exportacao anterior.
-- Clique no numero da SSA abre a SSA no SAM; clique em "derivada de" vai para a SSA de origem;
-  clique na quantidade de derivadas abre a janela de detalhes.
+- Clique simples no numero da SSA copia o numero; duplo clique no numero abre a SSA no SAM;
+  clique em "derivada de" vai para a SSA de origem; clique na quantidade de derivadas abre a
+  janela de detalhes.
 - Parar o mouse sobre a situacao mostra a descricao do codigo.
 - Botao direito numa celula da tabela: filtrar igual a ou diferente desse valor.
 - Varias pesquisas podem ficar abertas em abas (Arquivo > abrir a pesquisa atual em nova aba).
-- SAM dentro do programa (Windows e Linux/Debian): menu SAM > "Abrir SAM no programa" ou "Abrir SSA selecionada
+- SAM dentro do programa (Windows MSVC, Linux/Debian e macOS com Qt WebEngine; no macOS o build
+  e os testes offscreen passam no CI arm64 e falta provar a abertura de aba no `.app` em Mac
+  real): menu SAM > "Abrir SAM no programa" ou "Abrir SSA selecionada
   no programa" abre o SAM numa aba da janela principal, ao lado da aba "Consulta". Link que abriria
   nova janela vira aba nova. Dentro do programa so abre o endereco do SAM; o resto vai por "Abrir no
   navegador". Download, anexo e imprimir (PDF) vao para a pasta Downloads, e cada arquivo entra na
@@ -56,7 +59,7 @@ instalacao dentro do programa).
 - Macros de executadas: contam o mesmo recorte da grade, na faixa "Semana execucao" do painel ou,
   sem ela, no mes atual (da primeira semana ISO do mes ate a semana atual). "Grafico SSA
   Executadas" abre o grafico; nele, Semana, Mes e Ano refazem o relatorio sem mudar os filtros.
-- Atalhos de situacao, setor rapido e "Excluir SCA, SES, STE".
+- Atalhos de situacao e setor rapido.
 - Desfazer volta os filtros anteriores; filtros podem ser salvos, exportados e importados.
 
 ## Importar planilhas
@@ -89,8 +92,9 @@ Por padrao na pasta `.ssaconsultarapida` dentro da pasta do usuario:
 Arquivo > Configurar dados... escolhe outra pasta; Arquivo > Carregar outro banco abre outro
 banco.
 
-Exibir > Preferencias: abas Aparencia, Detalhes (campos, largura e ordem), Tabela (colunas,
-larguras e linhas por pagina), Filtros avancados, Importar planilhas e Atualizacao SAM.
+Preferencias (item proprio da barra de menus): abas Aparencia, Detalhes (campos, largura e ordem),
+Tabela (colunas, larguras e linhas por pagina), Filtros avancados, Importar planilhas, Atualizacao
+SAM e Padroes globais.
 
 ## Ajuda dentro do programa
 

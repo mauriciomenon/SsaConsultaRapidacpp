@@ -157,6 +157,10 @@ Rectangle {
             }
         }
     }
+    onHiddenColumnsChanged: {
+        if (root.revealedKey.length > 0 && root.hiddenColumns.indexOf(root.revealedKey) >= 0)
+            root.revealedKey = "";
+    }
     onFocusRequestChanged: {
         if (root.filterViewModel.columnKey.length > 0) {
             root.revealedKey = root.filterViewModel.columnKey;

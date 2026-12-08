@@ -905,7 +905,8 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(firstKey(panelFields), QStringLiteral("situacao"), 1000);
             QTRY_COMPARE_WITH_TIMEOUT(firstKey(windowFields), QStringLiteral("situacao"), 1000);
 
-            // "Restaurar padrao" brings back the order the views always had, and saves it.
+            // "Restaurar padrao" brings back the order the views always had; Lote 2a (owner
+            // 2026-12-08): Preferencias persists only when "Aplicar" is clicked (not while open).
             auto* resetButton =
                 findVisualChild(*orderPane, QStringLiteral("detailsFieldOrderResetButton"));
             QVERIFY(resetButton != nullptr);
@@ -914,8 +915,12 @@ namespace {
             QCOMPARE(order->order(), defaults);
             QTRY_COMPARE_WITH_TIMEOUT(firstKey(panelFields), QStringLiteral("numero_ssa"), 1000);
             QTRY_COMPARE_WITH_TIMEOUT(firstKey(windowFields), QStringLiteral("numero_ssa"), 1000);
+            auto* applyButton =
+                findVisualChild(*orderDialog->contentItem(), QStringLiteral("preferencesApply"));
+            QVERIFY(applyButton != nullptr);
+            QVERIFY(QMetaObject::invokeMethod(applyButton, "clicked"));
+            QTRY_VERIFY_WITH_TIMEOUT(!orderDialog->isVisible(), 1000);
             QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().detailsFieldOrder, defaults, 2000);
-            QVERIFY(QMetaObject::invokeMethod(orderDialog, "close"));
             detailsWindow->close();
         }
 
@@ -1255,6 +1260,11 @@ namespace {
                 QCOMPARE(iconOnly, button->property("freeWithText").toReal() < tabs->height());
                 QCOMPARE(button->property("text").toString(),
                          iconOnly ? QStringLiteral("☰") : QStringLiteral("Campos..."));
+                if (!iconOnly) {
+                    const auto* label = button->property("contentItem").value<QQuickItem*>();
+                    QVERIFY(label != nullptr);
+                    QVERIFY(!label->property("truncated").toBool());
+                }
                 qreal previousRight = 0;
                 for (const auto* control : header->childItems()) {
                     if (control->isVisible() && control->width() > 0) {
@@ -1519,7 +1529,8 @@ namespace {
                                   item.mapToScene(item.boundingRect().center()).toPoint());
             };
 
-            // Unchecking a card here hides it in the filter panel and saves it, as the popup does.
+            // Unchecking a card here hides it in the filter panel; Lote 2a (owner 2026-12-08):
+            // Preferencias persists the change when "Aplicar" is clicked (not while open).
             auto* anomaliaChoice =
                 findVisualChild(*list, QStringLiteral("advancedCardChoice-anomalia"));
             auto* anomaliaCard = findVisualChild(*window->contentItem(),
@@ -1530,17 +1541,29 @@ namespace {
             const QStringList hidden{QStringLiteral("anomalia")};
             QTRY_COMPARE_WITH_TIMEOUT(viewModel.ui()->advancedFilterHiddenCards(), hidden, 1000);
             QTRY_VERIFY_WITH_TIMEOUT(!anomaliaCard->isVisible(), 1000);
+            auto* applyButton =
+                findVisualChild(*dialog->contentItem(), QStringLiteral("preferencesApply"));
+            QVERIFY(applyButton != nullptr);
+            QVERIFY(QMetaObject::invokeMethod(applyButton, "clicked"));
+            QTRY_VERIFY_WITH_TIMEOUT(!dialog->isVisible(), 1000);
             QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().advancedFilterHiddenCards,
                                       std::vector<std::string>{"anomalia"}, 2000);
 
             // 2026-12-03 (owner A29): in Preferences a "Todos" box replaces "Mostrar todos".
+            QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(list->isVisible() && list->height() > 0, 1000);
             auto* showAll = findVisualChild(*list, QStringLiteral("advancedCardChoiceAll"));
             QVERIFY(showAll != nullptr);
             click(*showAll);
-            QTRY_VERIFY_WITH_TIMEOUT(viewModel.ui()->advancedFilterHiddenCards().isEmpty(), 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.ui()->advancedFilterHiddenCards().isEmpty(), true,
+                                      1000);
             QTRY_VERIFY_WITH_TIMEOUT(anomaliaCard->isVisible(), 1000);
             QVERIFY(anomaliaChoice->property("checked").toBool());
-            QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+            QVERIFY(QMetaObject::invokeMethod(applyButton, "clicked"));
+            QTRY_VERIFY_WITH_TIMEOUT(!dialog->isVisible(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(preferences->snapshot().advancedFilterHiddenCards.empty(),
+                                     2000);
         }
 
         void preferences_hold_the_rows_per_page_and_the_sam_refresh_options() {
@@ -2117,8 +2140,9 @@ namespace {
             window->hide();
         }
 
-        // Owner 2026-12-07 (P153): the first SAM menu entry and Ctrl+Shift+S open the SAM home in
-        // a tab of the program; neither goes to the system browser.
+        // P153: the first SAM menu entry (owner 2026-12-07) and Ctrl+Shift+S (developer choice,
+        // owner did not answer it) open the SAM home in a tab of the program; neither goes to the
+        // system browser.
         void sam_menu_first_entry_and_shortcut_open_the_sam_home_in_a_tab() {
             auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);

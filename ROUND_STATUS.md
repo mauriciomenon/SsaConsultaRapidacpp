@@ -1,5 +1,50 @@
 # Status Da Rodada
 
+## Branch `pos-pr15` - 2026-12-08 18h10 (Lote 1 + Lote 2: reversao do texto nativo, Opcao A P155, rascunho de Preferencias e linha do tempo)
+
+- Dono confirmou explicitamente `reverter` o texto nativo exclusivo do Windows em
+  `app/desktop/main.cpp` e executar Lote 1 + Lote 2 com Opcao A no P155.
+- Lote 1:
+  - Revertido `QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering)` e o
+    `#include <QQuickWindow>` em `app/desktop/main.cpp` (Windows, Linux e macOS iguais no default
+    do Qt).
+  - Opcao A P155: mantida a medida por `Text` oculto em `FilterNameBox.qml` e `FilterPanel.qml`
+    (com `textFormat: Text.PlainText`), revertido o binding inerte de `AppSpinBox.qml`, reforcado
+    `tst_AdvancedFilterLines.qml` (exige nome inteiro sem corte na largura do `Text` desenhado) e
+    adicionada checagem de `!truncated` em `"Campos..."` no `HelpAboutQmlTest.cpp`.
+  - Reescritos os 13 rotulos `"Owner 2026-12-07"` parciais/errados em codigo e testes (separando o
+    pedido do dono da escolha de implementacao) e atualizados `gui-behavior.md`, `CHANGELOG.md` e
+    `RECOVERY_BACKLOG.md` (P154/P155).
+- Lote 2:
+  - Preferencias: suprimida a gravacao em disco enquanto `editStart_` estiver aberto
+    (`requestSaveFromSignal`, `applySections`); `applyOptionsEdit()` persiste quando ha mudanca;
+    `buildFinalPreferencesSnapshot()` protege o encerramento (`MainViewModel::requestShutdown`) e
+    `saveAllAsUserDefault()` contra gravar rascunho nao aplicado. Dois slots antigos de
+    `HelpAboutQmlTest.cpp` (`L917`, `L1538-1539`, de 2026-12-03, que esperavam gravacao imediata
+    antes de "Aplicar") atualizados para clicar em `preferencesApply` antes de conferir o snapshot
+    gravado (sem afrouxar assercoes); novo slot
+    `options_edit_draft_waits_for_apply_and_shutdown_keeps_opening_state`.
+  - `SsaTimelineViewModel::running()` agora inclui `windows_` e `createForWindow()` repassa
+    `runningChanged` (inclusive na destruicao da janela solta); novo slot
+    `shutdown_waits_for_the_timeline_of_a_details_window_and_discards_its_late_result`.
+  - `ColumnFilterPanel.qml` zera `revealedKey` quando a coluna volta a `hiddenColumns` (teste novo
+    em `tst_ColumnFilterLines.qml`).
+  - `StatusPill.qml` zera `slowTimer.elapsed` ao encerrar a carga (teste lenta -> rapida e
+    `cleanup()` em `tst_StatusPill.qml`).
+  - `ActivityAnalyticsWindowQmlTest.cpp:1987` passou a verificar tambem a 4a caixa
+    (`analyticsHideZeroSeries`).
+  - Docs atualizados: `README.md`, `docs/contracts/preferences-schema.md`,
+    `docs/contracts/gui-behavior.md:49` (SAM no macOS conforme `CMakeLists.txt` e P136),
+    `RECOVERY_BACKLOG.md` (item 1, colunas da tabela P148, P154 "sem salto de tamanho" corrigido
+    para PARCIAL) e comentario obsoleto em `FrozenSearchQmlTest.cpp:679`. Os 8 PNGs antigos de
+    testes foram mantidos intactos.
+- Validacao dev: build incremental 131/131, `all_qmllint` exit 0, `clang-format` exit 0,
+  `qmlformat` 0 diffs, `semgrep` 0 achados, `detect-secrets` exit 0, `gitleaks` 0 vazamentos,
+  `trufflehog` 0 segredos; suite completa dev 554/554 (553/554 na 1a passada + `ssa_qml_help_about_tests`
+  1/1 em 166,01 s apos atualizar os 2 slots antigos de Preferencias; os 4 testes pulados habituais).
+- Proximo: pacote portatil Release (com testes) aberto na copia do banco para conferir "Campos..."
+  e "Descricao SSA", copia para `binarios_recentes` e espera de autorizacao de push.
+
 ## Branch `pos-pr15` - 2026-12-07 23h07 (correcoes de rotulo e fechamento)
 
 - Publicado pelo dono as 22h55: `672b1f50` no GitLab e no GitHub (conferido com `git ls-remote`).

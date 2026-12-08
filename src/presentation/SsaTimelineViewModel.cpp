@@ -225,7 +225,9 @@ namespace ssa::presentation {
     }
 
     bool SsaTimelineViewModel::running() const {
-        return watcher_.isRunning();
+        return watcher_.isRunning() || std::ranges::any_of(windows_, [](const auto& open) {
+                   return open && open->running();
+               });
     }
 
     QVariantList SsaTimelineViewModel::entries() const {
@@ -286,7 +288,16 @@ namespace ssa::presentation {
 
     SsaTimelineViewModel* SsaTimelineViewModel::createForWindow(QObject* window) {
         std::erase_if(windows_, [](const auto& open) { return open.isNull(); });
-        return windows_.emplace_back(new SsaTimelineViewModel(port_, window)).data();
+        auto* child = new SsaTimelineViewModel(port_, window);
+        connect(child, &SsaTimelineViewModel::runningChanged, this,
+                &SsaTimelineViewModel::runningChanged);
+        connect(child, &QObject::destroyed, this, [this](QObject* dead) {
+            std::erase_if(windows_, [dead](const auto& open) {
+                return open.isNull() || open.data() == dead;
+            });
+            emit runningChanged();
+        });
+        return windows_.emplace_back(child).data();
     }
 
     QVariantList
