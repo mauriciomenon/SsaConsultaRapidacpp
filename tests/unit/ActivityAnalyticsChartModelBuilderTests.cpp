@@ -379,7 +379,7 @@ TEST_CASE("people without occurrences are zeros only in the sectors where they w
     CHECK(valuesOf(monthly, "IEE1 / Bia") == std::vector<std::optional<double>>{0.0, 0.0, 0.0});
 }
 
-// Owner 2026-12-07 (external review): with no sector chosen, the sector of a person without
+// External review 2026-12-07: with no sector chosen, the sector of a person without
 // occurrences is a category of its own; before, that person had only gaps and left the chart.
 TEST_CASE("a person without occurrences brings the sector of their area with no sector chosen") {
     auto wholeRequest =

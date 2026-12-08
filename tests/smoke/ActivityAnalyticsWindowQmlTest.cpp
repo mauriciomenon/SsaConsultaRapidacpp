@@ -1295,7 +1295,7 @@ namespace {
             QCOMPARE(chart->property("categories").toList().size(), 2);
         }
 
-        // Owner 2026-12-07 (external review): with the people only in their sectors, a sector of
+        // External review 2026-12-07: with the people only in their sectors, a sector of
         // zeros and gaps of people outside it is still a sector without occurrences.
         void custom_chart_hides_a_sector_of_zeros_and_people_outside_it() {
             QQmlEngine engine;
