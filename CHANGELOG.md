@@ -39,15 +39,14 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 ### Corrigido
 
 - Filtros: o botao "Campos..." e os nomes das caixas de filtros avancados passaram a medir a
-  largura pelo texto desenhado (`Text` oculto), evitando cortes de 1 pixel que `TextMetrics`
-  deixava passar; revertida a renderizacao nativa exclusiva do Windows (`main.cpp`), voltando
-  Windows, Linux e macOS ao padrao igual do Qt.
+  largura real do texto na tela, evitando cortes no final do rotulo; o desenho de texto no Windows
+  voltou ao padrao igual ao do Linux e do macOS.
 - Preferencias: mudancas feitas enquanto a janela esta aberta nao sao mais gravadas em disco antes
   de clicar em "Aplicar" (nem salvas por engano no encerramento do programa).
 - Filtros por coluna: desmarcar em "Campos..." uma coluna revelada pelo cabecalho volta a
   esconder a linha.
-- Linha do tempo: `SsaTimelineViewModel::running()` e o encerramento agora consideram tambem as
-  janelas de detalhes soltas em carregamento.
+- Linha do tempo: o encerramento do programa agora espera tambem pelas janelas de detalhes soltas
+  que ainda estiverem carregando a linha do tempo.
 - "Cancelar tudo" agora para tambem a linha do tempo que esta carregando numa janela de detalhes
   solta; antes so a do painel da janela principal parava.
 - Graficos com mais de 12 series: a partir da 13a cada serie usa um tom mais escuro ou mais claro

@@ -59,7 +59,7 @@ AnalyticsChart {
     function visibleCategoryIndexes() {
         const categories = root.sourceCategories();
         const series = root.sourceSeries();
-        // Owner 2026-12-07 (P154 6): a gap of a person outside the sector counts as no occurrence;
+        // P154 6 (2026-12-07): a gap of a person outside the sector counts as no occurrence;
         // a gap of a missing capture still keeps the category.
         const gapIsZero = root.chartModel && root.chartModel.gapsAreNoOccurrence === true;
         const indexes = [];

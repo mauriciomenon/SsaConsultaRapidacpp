@@ -232,7 +232,7 @@ namespace ssa::presentation {
         if (shuttingDown_) {
             return;
         }
-        preferences_.scheduleSave([this] { return buildPreferencesSnapshot(); });
+        preferences_.scheduleSave([this] { return buildFinalPreferencesSnapshot(); });
     }
 
     void MainPreferenceFlowCoordinator::saveAppliedColumnPreferences(
@@ -250,7 +250,7 @@ namespace ssa::presentation {
         if (shuttingDown_) {
             return;
         }
-        preferences_.saveNowOrSchedule(buildPreferencesSnapshot());
+        preferences_.saveNowOrSchedule(buildFinalPreferencesSnapshot());
     }
 
     void MainPreferenceFlowCoordinator::savePreferences() {
