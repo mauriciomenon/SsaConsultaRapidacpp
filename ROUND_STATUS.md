@@ -39,6 +39,11 @@
   novos sao slots e funcoes dentro de executaveis que ja existiam, por isso a suite continua com
   554 entradas. Lista integrada das pendencias abertas no topo do `RECOVERY_BACKLOG.md` (pedido do
   dono, 21h). Pacote portatil em compilacao.
+- 21h32: pacote `fffe7f7b` com saida 0 (576 s). Portatil aberto na copia do banco (janela real,
+  saida 0 em 23 s): tabela com 1283/104411 SSAs; log so com o aviso antigo do MenuBar (P150 (i));
+  JSON de opcoes gravado abre e tem `schema_version` 14. Copiado para `binarios_recentes`,
+  SHA-256 5B5C180F...5E83EE. A foto mostrou REGRESSAO do P154 (texto nativo): "Campos..." cortado
+  em "Camp..."; registrada como P155, sem correcao ainda.
 
 ## Branch `pos-pr15` - 2026-12-07 18h50 (questionario do dono, P154, com revisoes externas)
 
