@@ -125,6 +125,33 @@ AUDITORIA POR COMMIT DESDE 2026-12-06, 2026-12-07 22h53 (subagente so leitura; c
 - Sem regressao achada: `83fd5883`, `3a1b19b4`, `9404e231` (leitura do diff), `fffe7f7b` (fora a
   suspeita das cores).
 
+CORRECOES 2026-12-07 23h07 (pedido do dono: "desfaz o que nao deve"; so comentarios e docs, nenhum
+comportamento mudou, sem build; clang-format e qmlformat limpos):
+- `9505ae4a`: tirado o "Owner" de decisoes minhas e dos revisores: `app/desktop/main.cpp:59` (texto
+  nativo, item 1 continua aberto), `src/presentation/MainPreferenceFlowCoordinator.cpp:753`
+  (P154 (a) aberto), 7 comentarios "Owner 2026-12-07 (external review)" de testes viraram "External
+  review 2026-12-07"; linha de correcao em `docs/contracts/gui-behavior.md` ao lado da linha 227.
+- `5f2df60c`: `Main.qml:557` Ctrl+Shift+S (P153 (b), o dono nao respondeu); `SamArea.qml:33-36`
+  ("ate fechar o programa" e escolha minha); referencia errada "P151 6" trocada por "P154 6" em 14
+  comentarios (P151 6 e a pausa de digitacao); linhas de correcao em `gui-behavior.md` (bloco do
+  P153) e `sam-ssa-analytics.md:1114` (a regra "onde a pessoa trabalha" e minha, P154 (d) aberto).
+- Conferido na transcricao (respostas literais do dono): ficam como do dono os comentarios do
+  questionario 2 (icones SVG com o nome do formato: "icones svg com o nome do formato ficaria
+  clean ... nao usaremos botoes"), 3 (abas e "Divisao da tela"/"Filtros" em Aparencia), 4 (so a
+  caixa do Tema; aplicar ou descartar; salvar e carregar o padrao do usuario), 6 (duas opcoes;
+  pessoa zerada em setor onde nunca trabalhou) e do P153 (nomes "Abrir SAM ...", escuro amarrado ao
+  tema com chave limpa, globo), a regra geral de 1 s da barra de status (15h48) e a fonte reserva do
+  teste (16h19 "ja ajuste a fonte reserva tambem").
+- Erros da auditoria por commit (subagente A), pela transcricao: a "decisao 9" (desenhos SVG) foi
+  pedido do dono no item 2; a "decisao 10" (duas caixas) foi pedido do item 6, so o valor inicial
+  e a posicao sao meus; o rotulo de `AnalyticsChartsQmlQuickTest.cpp:41` e do dono (16h19).
+- Abertos, nao mexidos (precisam do dono): reverter o texto nativo (so com a palavra "reverter");
+  "Restaurar padrao" sem aviso em Tabela e Detalhes contra o item 4 ("restaurar defaults deveria
+  ser uma acao separada com o devido aviso"); os 2 testes apagados e o 1 afrouxado de `adf72d9e`.
+- Transcricao do dialogo desde 2026-12-06 23h06 (sem saida de comando nem diff), fora do Git:
+  `.clawness/work/sessao-2026-12-07/transcricao_2026-12-06_a_07.md`; temporarios movidos com
+  manifesto para `.clawness/work/sessao-2026-12-07/`.
+
 Esperando o dono (decisao ou entrada):
 1. P154 (a)-(e): Carregar padrao + fechar desfaz; rodape corta mensagem com caminho; (c) retirada;
    (d) lista Pessoas; (e) apagar 4 funcoes por aba sem botao (perguntas reescritas no chat de 07-12).
