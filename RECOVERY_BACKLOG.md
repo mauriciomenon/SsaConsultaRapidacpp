@@ -41,6 +41,28 @@ Abertos desta rodada, antes da lista:
 - Push dos commits locais (`! git push` pelo dono).
 - Conferencia desta lista item a item contra o codigo (subagente Fable, em andamento 22h40).
 
+CONFERENCIA DA LISTA CONTRA O CODIGO 2026-12-07 22h42 (subagente Fable, so leitura, HEAD
+`746e4c29`; tabela completa por ID no topo de `.clawness/handoff.md`, fora do Git; conferi por
+amostra o P151 23 e o P5):
+- Contagem (151 linhas): depende do dono 50, aberto confirmado 39, nao verificavel aqui 29,
+  parcial 18, ja feito 6, texto defasado 5, nao verificado 4.
+- Ja feitos, a lista dizia aberto: P151 17 (nenhuma pasta `ssa-frozen-*` orfa), P96 (os 6 itens
+  estao no codigo; faltam so testes de IOERR e journal_mode), P5 (macOS Intel corrigido, tag
+  `v0.9.100`), P38 (scanners limpos nas rodadas de 2026-12-07, nao reexecutados), P91 e P93 (notas
+  em `6df57ca0`).
+- Texto defasado (linhas citadas nao batem mais): P146 (j), P146 (k), P20, P87, P32 (o limite agora
+  e 540 s, nao 60 s); mais 14 linhas com numero de linha antigo.
+- A lista descreve mal: P151 23 esta em `tests/integration/SpreadsheetImportWorkflowPortTests.cpp:410-411`,
+  nao em `src`; "(c) retirada" do P154 nao esta na linha P154, que mantem (c) aberto; o bloco
+  "Codigo (sem decisao pendente)" tem itens que dependem do dono ou de terceiro (P75, P89 (b), P48,
+  P103 passo 2, P111, P105, P125, P124, P112); P155 cita 12 arquivos, sao 11 com TextMetrics ou
+  FontMetrics (Theme.qml nao tem); P136 ja tem run de CI verde, falta abrir o SAM no .app e o
+  x86_64; P79, P82, P62, P51 e P80 estao em parte resolvidos.
+- Fora da lista: P148 inteira (a linha nao tem coluna de status; abertos (o5), (o6), (u), (a),
+  (i) e outros); o modo de desenho do texto (P154 item 1, decisao do dono); P150 (e), (f), (i);
+  P145 (7) a (9) (o (7) ja tem parte feita em `fffe7f7b`); P147 (c); residuos do P83 item 5 e P126;
+  P150 (b) e (h) ja feitos e nao marcados.
+
 Esperando o dono (decisao ou entrada):
 1. P154 (a)-(e): Carregar padrao + fechar desfaz; rodape corta mensagem com caminho; (c) retirada;
    (d) lista Pessoas; (e) apagar 4 funcoes por aba sem botao (perguntas reescritas no chat de 07-12).
