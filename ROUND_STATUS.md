@@ -1,5 +1,16 @@
 # Status Da Rodada
 
+## Branch `pos-pr15` - 2026-12-07 23h07 (correcoes de rotulo e fechamento)
+
+- Publicado pelo dono as 22h55: `672b1f50` no GitLab e no GitHub (conferido com `git ls-remote`).
+- Depois do push, so comentarios e docs: `9505ae4a` e `5f2df60c` tiram o "Owner" de decisoes
+  minhas e dos revisores e trocam a referencia errada "P151 6" por "P154 6" (detalhe no topo do
+  `RECOVERY_BACKLOG.md`, bloco "CORRECOES 2026-12-07 23h07"). clang-format e qmlformat limpos,
+  gitleaks limpo nos arquivos; sem build (comentarios).
+- Temporarios da sessao movidos para `.clawness/work/sessao-2026-12-07/` com manifesto; transcricao
+  do dialogo (pedido do dono) no mesmo lugar, fora do Git.
+- Working tree: so a tentativa do P155 (4 QML e uma linha do CHANGELOG), esperando o dono.
+
 ## Branch `pos-pr15` - 2026-12-07 22h40 (fechamento da sessao; hora corrigida de 22h42, escrita sem ler o relogio)
 
 - Texto nativo: a resposta do dono ao item 1 do questionario foi "(sem resposta) | obs:
