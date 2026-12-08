@@ -1222,7 +1222,7 @@ namespace {
             QCOMPARE(names("series"), everyone);
             QCOMPARE(names("legendEntries"), everyone);
 
-            // Owner 2026-12-07 (P151 6): series have their own option (was hideZeroCategories).
+            // Owner 2026-12-07 (P154 6): series have their own option (was hideZeroCategories).
             custom->setProperty("hideZeroSeries", true);
 
             QTRY_COMPARE_WITH_TIMEOUT(names("series"), withValues, 1000);
@@ -1245,7 +1245,7 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(names("legendEntries"), everyone, 1000);
         }
 
-        // Owner 2026-12-07 (P151 6): "Ocultar categorias" no longer hides series and "Ocultar
+        // Owner 2026-12-07 (P154 6): "Ocultar categorias" no longer hides series and "Ocultar
         // series" no longer hides categories.
         void custom_chart_hides_zero_categories_and_zero_series_apart() {
             QQmlEngine engine;

@@ -554,8 +554,9 @@ ApplicationWindow {
         value: root.vm.ui.resolvedTheme
     }
 
-    // Owner 2026-12-07 (P153): the SAM in the program from the keyboard, with or without a SAM
-    // tab open; the globe of the SAM tab bar names it.
+    // Developer choice 2026-12-07 (P153 (b), recommended; the owner did not answer it): the SAM
+    // in the program from the keyboard, with or without a SAM tab open; the globe of the SAM tab
+    // bar names it.
     Shortcut {
         sequence: "Ctrl+Shift+S"
         enabled: root.vm.actions.samPage.available

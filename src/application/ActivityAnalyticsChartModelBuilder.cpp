@@ -126,7 +126,7 @@ namespace ssa::application {
         }
 
         // What a chart shows without rows: the chosen divisions or sectors, and a chosen person
-        // only in the division or sector where the person has SSAs (owner 2026-12-07, P151 6: a
+        // only in the division or sector where the person has SSAs (owner 2026-12-07, P154 6: a
         // person shown as zero in sectors of the division where they never worked).
         struct Seeds final {
             bool selections{false};

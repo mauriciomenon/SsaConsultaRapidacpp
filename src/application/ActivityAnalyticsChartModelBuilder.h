@@ -44,7 +44,7 @@ namespace ssa::application {
         std::string subtitle;
         std::string qualityNote;
         bool percentage{false};
-        // Owner 2026-12-07 (P151 6): a gap is a person outside the sector, not a missing capture,
+        // Owner 2026-12-07 (P154 6): a gap is a person outside the sector, not a missing capture,
         // so a category of zeros and gaps has no occurrence ("Ocultar categorias" hides it).
         bool gapsAreNoOccurrence{false};
 

@@ -8,7 +8,7 @@ AnalyticsChart {
 
     property var chartModel: ({})
     property bool hideZeroCategories: false
-    // Owner 2026-12-07 (P151 6): hiding series is its own option, apart from the categories.
+    // Owner 2026-12-07 (P154 6): hiding series is its own option, apart from the categories.
     property bool hideZeroSeries: false
 
     readonly property var categoryIndexes: visibleCategoryIndexes()
@@ -59,7 +59,7 @@ AnalyticsChart {
     function visibleCategoryIndexes() {
         const categories = root.sourceCategories();
         const series = root.sourceSeries();
-        // Owner 2026-12-07 (P151 6): a gap of a person outside the sector counts as no occurrence;
+        // Owner 2026-12-07 (P154 6): a gap of a person outside the sector counts as no occurrence;
         // a gap of a missing capture still keeps the category.
         const gapIsZero = root.chartModel && root.chartModel.gapsAreNoOccurrence === true;
         const indexes = [];
