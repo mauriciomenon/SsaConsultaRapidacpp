@@ -441,6 +441,11 @@ Added later on 2026-12-07 (external review of the round); the lines above stay a
   `WebEngineSettings.forceDarkMode` when the theme is dark (`Theme.dark`); the contrast button of
   the bar (`samPageDarkButton`, hint "Pagina escura" or "Pagina clara") turns every tab to the
   other look until the program closes, and a theme change still flips them. Nothing is saved.
+  Correction 2026-12-07 23h: not all of the item above is the owner's. The owner chose the two
+  "Abrir SAM" names, the dark page tied to the theme with a clean switch (Qt's own dark mode) and
+  the globe (2026-12-07 00h27 and 00h37). The two "Abrir SSA selecionada ..." names and their
+  order, Ctrl+Shift+S, the contrast drawing and "until the program closes, nothing is saved" were
+  the developer's choices (P153).
 - Both items load the page into one SAM window for the whole session: the SAM
   home (`--sam-url`) or the same `SSAPublicView.aspx` URL the browser item opens.
   The window does not follow the table selection (owner Q4 c).

@@ -685,7 +685,7 @@ namespace ssa::presentation {
                   const auto mode = request.metric == domain::AnalyticsMetric::PendingDeadline
                                         ? application::AnalyticsChartMode::DeadlineStacked
                                         : application::AnalyticsChartMode::Custom;
-                  // Owner 2026-12-07 (P151 6): a person without occurrences is a zero only in
+                  // Owner 2026-12-07 (P154 6): a person without occurrences is a zero only in
                   // the areas where the person list found them (people are sent only for person
                   // breakdowns). Not for an unavailable result, nor for a deadline chart over
                   // time: neither seeds people.

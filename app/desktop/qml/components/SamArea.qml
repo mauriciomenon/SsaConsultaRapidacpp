@@ -31,8 +31,9 @@ Item {
     // Zoom of every SAM tab, 25% to 500% (the WebEngineView range); not kept after the session.
     property real zoomFactor: 1.0
     // Owner 2026-12-07 (P153): the pages are dark under a dark theme and light under a light one
-    // (the theme's own isDark); the bar switch turns that over for every tab, until the program
-    // closes, and a theme change still flips them.
+    // (the theme's own isDark); the bar switch turns that over for every tab. Developer choice,
+    // not the owner's: the switch lasts until the program closes, and a theme change still flips
+    // them.
     property bool darkInverted: false
     readonly property bool pageDark: Theme.dark !== root.darkInverted
     // This session's downloads and saved PDFs, oldest first, as {id, download, name, folder,

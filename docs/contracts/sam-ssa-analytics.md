@@ -1112,6 +1112,11 @@ Evidence:
 - [ActivityAnalyticsWindowQmlTest.cpp](../../tests/smoke/ActivityAnalyticsWindowQmlTest.cpp)
 
 Added on 2026-12-07 (owner questionnaire item 6, P151 6); the text above stays as written.
+Correction 2026-12-07 23h: "P151 6" above is a wrong reference; the questionnaire is the backlog row
+P154, so read P154 6 (P151 6 is the typing pause). The owner asked to split the option and to stop
+charting a person as zero in sectors where the person never worked; the rule below (the sectors
+with the person's SSAs in the same period, metric and role) is the developer's and stays open
+with the owner (P154 (d)).
 
 - The hide option is split in two: "Ocultar categorias sem ocorrencias" (`hideZeroCategories`)
   and "Ocultar series sem ocorrencias" (`hideZeroSeries`), each on its own.

@@ -215,7 +215,7 @@ TEST_CASE("custom whole-period sector-person breakdown groups people as series")
     CHECK(model.series[0].values == std::vector<std::optional<double>>{3.0, 4.0});
     CHECK(model.series[0].total == std::optional<double>{7.0});
     CHECK(model.series[1].name == "Bia");
-    // Owner 2026-12-07 (P151 6): Bia has no SSA in IEE2, so a gap there, not a zero (was 0.0).
+    // Owner 2026-12-07 (P154 6): Bia has no SSA in IEE2, so a gap there, not a zero (was 0.0).
     CHECK(model.series[1].values == std::vector<std::optional<double>>{std::nullopt, 5.0});
     CHECK(model.series[1].total == std::optional<double>{5.0});
     CHECK(model.total == std::optional<double>{12.0});
@@ -271,7 +271,7 @@ TEST_CASE("custom charts preserve explicitly selected zero-value combinations") 
     const AnalyticsSeriesResult result{
         .points = {point("202601", "SMI", "", "Ana", 3)},
         .observations = {{.bucketKey = "202601", .observedIsoYearWeek = 202601}}};
-    // Owner 2026-12-07 (P151 6): both are in SMI by the person list; before, every selected
+    // Owner 2026-12-07 (P154 6): both are in SMI by the person list; before, every selected
     // person was seeded in every selected division.
     const std::vector<AnalyticsPoint> areas{point("", "SMI", "", "Ana", 0),
                                             point("", "SMI", "", "Bia", 0)};
@@ -305,7 +305,7 @@ TEST_CASE("selected unassigned sector keeps the full sentinel division") {
                                     Breakdown::DivisionSectorPerson);
     analyticsRequest.sectors = {"Nao atribuido"};
     analyticsRequest.people = {"Nao atribuido"};
-    // Owner 2026-12-07 (P151 6): the person is seeded only in the area the person list found.
+    // Owner 2026-12-07 (P154 6): the person is seeded only in the area the person list found.
     const std::vector<AnalyticsPoint> areas{point("", "", "", "", 0)};
 
     const auto model = ActivityAnalyticsChartModelBuilder::build(
@@ -339,7 +339,7 @@ TEST_CASE("custom sector-person chart leaves a person out of the sectors where t
     CHECK(model.total == std::optional<double>{12.0});
 }
 
-// Owner 2026-12-07 (P151 6): with "Incluir pessoas sem ocorrencias", people of the division showed
+// Owner 2026-12-07 (P154 6): with "Incluir pessoas sem ocorrencias", people of the division showed
 // as zeros in sectors where they never worked.
 TEST_CASE("people without occurrences are zeros only in the sectors where they work") {
     auto wholeRequest =
