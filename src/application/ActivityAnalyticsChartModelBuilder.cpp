@@ -126,8 +126,8 @@ namespace ssa::application {
         }
 
         // What a chart shows without rows: the chosen divisions or sectors, and a chosen person
-        // only in the division or sector where the person has SSAs (owner 2026-12-07, P154 6: a
-        // person shown as zero in sectors of the division where they never worked).
+        // only in the division or sector where the person has SSAs (P154 6: symptom from owner
+        // 2026-12-07; same-period/metric/role scope is developer choice, open in P154 (d)).
         struct Seeds final {
             bool selections{false};
             // dimensionKey of each chosen person in each of their real areas.

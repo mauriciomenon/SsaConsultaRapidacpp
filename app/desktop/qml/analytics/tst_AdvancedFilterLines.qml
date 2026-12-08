@@ -199,6 +199,33 @@ Item {
         cardHeight: Theme.filterRowHeight + 2 * longCard.padding
     }
 
+    // P155: a name box sized at the edge of the old measure (TextMetrics), and that measure. Below
+    // the scene, so it never covers a card another test clicks.
+    Components.FilterNameBox {
+        id: edgeBox
+        x: 10
+        y: scene.height + 10
+        height: Theme.filterRowHeight
+        fieldName: "Situacao"
+        fieldShortName: "X"
+        applied: false
+        model: []
+    }
+
+    TextMetrics {
+        id: oldNameMetrics
+        font: edgeBox.font
+        text: edgeBox.fieldName
+    }
+
+    Text {
+        id: drawnNameMeasure
+        visible: false
+        textFormat: Text.PlainText
+        font: edgeBox.font
+        text: edgeBox.fieldName
+    }
+
     TestCase {
         name: "AdvancedFilterLines"
         when: windowShown
@@ -494,6 +521,22 @@ Item {
 
             grid.width = 2000;
             tryCompare(grid, "columns", Theme.filterCardMaxColumns);
+        }
+
+        // P155 (2026-12-07): the whole name is shown only when it fits as drawn. TextMetrics can
+        // measure a pixel or more short of the drawn Text, so a box sized at that measure showed
+        // the whole name cut ("Exportar CSV" at 12 px Segoe UI: drawn 68 px, TextMetrics 67 px).
+        function test_whole_name_is_never_cut_at_the_edge_of_the_measure() {
+            for (const name of ["Exportar CSV", "Responsavel execucao", "Responsavel programacao", "Situacao parcial", "Setor executor", "Localizacao", "Status prazo", "Situacao espera"]) {
+                edgeBox.fieldName = name;
+                const pad = 2 * (edgeBox.leftPadding + edgeBox.rightPadding);
+                // At the old TextMetrics width, the whole name must never appear cut.
+                edgeBox.width = Math.ceil(oldNameMetrics.advanceWidth) + pad;
+                tryVerify(() => edgeBox.displayText === "X" || (edgeBox.displayText === name && !edgeBox.contentItem.truncated), 5000, name + ": shown " + edgeBox.displayText + ", cut " + edgeBox.contentItem.truncated);
+                // At the drawn Text width, the whole name must be shown and never cut.
+                edgeBox.width = Math.ceil(drawnNameMeasure.implicitWidth) + pad;
+                tryVerify(() => edgeBox.displayText === name && !edgeBox.contentItem.truncated, 5000, name + ": expected whole unelided, got " + edgeBox.displayText + ", cut " + edgeBox.contentItem.truncated);
+            }
         }
     }
 }

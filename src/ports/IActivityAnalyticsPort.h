@@ -19,9 +19,9 @@ namespace ssa::ports {
         dimensionValues(const domain::AnalyticsRequest& request,
                         std::stop_token stopToken = {}) const = 0;
 
-        // Owner 2026-12-07 (P154 6): division, sector and person (count 0) of the rows each
-        // chosen person comes from, for person breakdowns; a person without occurrences is
-        // charted as zero only there. Empty for the other breakdowns.
+        // P154 6 (symptom from owner 2026-12-07; same-period/metric/role scope is developer choice,
+        // open in P154 (d)): division, sector and person (count 0) of the rows each chosen person
+        // comes from, for person breakdowns. Empty for the other breakdowns.
         [[nodiscard]] virtual std::vector<domain::AnalyticsPoint>
         personAreas(const domain::AnalyticsRequest& request,
                     std::stop_token stopToken = {}) const = 0;

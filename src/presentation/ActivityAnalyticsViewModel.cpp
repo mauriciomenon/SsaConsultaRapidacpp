@@ -685,10 +685,11 @@ namespace ssa::presentation {
                   const auto mode = request.metric == domain::AnalyticsMetric::PendingDeadline
                                         ? application::AnalyticsChartMode::DeadlineStacked
                                         : application::AnalyticsChartMode::Custom;
-                  // Owner 2026-12-07 (P154 6): a person without occurrences is a zero only in
-                  // the areas where the person list found them (people are sent only for person
-                  // breakdowns). Not for an unavailable result, nor for a deadline chart over
-                  // time: neither seeds people.
+                  // P154 6 (symptom from owner 2026-12-07; same-period/metric/role scope is
+                  // developer choice, open in P154 (d)): a person without occurrences is a zero
+                  // only in the areas where the person list found them (people are sent only for
+                  // person breakdowns). Not for an unavailable result, nor for a deadline chart
+                  // over time: neither seeds people.
                   const bool seedsPeople = mode == application::AnalyticsChartMode::Custom ||
                                            request.grain == domain::TimeGrain::WholePeriod;
                   const auto areas = includeEmptySelections && !request.people.empty() &&
