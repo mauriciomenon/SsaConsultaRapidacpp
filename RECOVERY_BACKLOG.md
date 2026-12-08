@@ -8,7 +8,7 @@ arquivos e o historico continuam na linha de origem; ROUND_STATUS e handoff so r
 Montado pela coluna de status de cada linha em 2026-12-07; os textos nao foram reconferidos no
 codigo um a um. Linhas FEITO, FECHADO, CORRIGIDO e MANTIDO ficam fora.
 
-ATUALIZACAO 2026-12-07 22h42 (dono: "atualize tudo deixe tudo pronto para fechar"):
+ATUALIZACAO 2026-12-07 22h40 (dono: "atualize tudo deixe tudo pronto para fechar"; hora corrigida, eu tinha escrito 22h42 sem ler o relogio):
 
 Feito por commit desde 2026-12-06 (branch `pos-pr15`; publicado ate `adf72d9e`; sem push
 `fffe7f7b`, `0b9e320e`, `746e4c29` e o commit desta nota):
@@ -39,7 +39,7 @@ Abertos desta rodada, antes da lista:
   (`ActivityAnalyticsSqlBuilder.cpp:456-480`), `chartSeeds` sensivel a maiusculas
   (`ActivityAnalyticsChartModelBuilder.cpp:154`).
 - Push dos commits locais (`! git push` pelo dono).
-- Conferencia desta lista item a item contra o codigo (subagente Fable, em andamento 22h42).
+- Conferencia desta lista item a item contra o codigo (subagente Fable, em andamento 22h40).
 
 Esperando o dono (decisao ou entrada):
 1. P154 (a)-(e): Carregar padrao + fechar desfaz; rodape corta mensagem com caminho; (c) retirada;
