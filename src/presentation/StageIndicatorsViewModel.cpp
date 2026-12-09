@@ -124,7 +124,7 @@ namespace ssa::presentation {
         countedFilters_ = filtersOf(request);
         if (!port_) {
             indicators_.clear();
-            error_ = QStringLiteral("Indicadores indisponiveis");
+            error_ = QStringLiteral("Indicadores indispon\u00EDveis");
             loading_ = false;
             emit changed();
             return;

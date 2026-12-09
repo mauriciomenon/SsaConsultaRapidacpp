@@ -6,12 +6,14 @@ namespace ssa::presentation {
     namespace {
 
         const QString kCommandRunningMessage{"Executando comando..."};
-        const QString kCommandSuccessMessage{"Comando concluido"};
+        const QString kCommandSuccessMessage{"Comando conclu\xC3\xAD"
+                                             "do"};
         const QString kCommandFailedMessage{"Falha ao executar comando"};
         const QString kExportRunningMessage{"Exportando dados..."};
-        const QString kExportSuccessMessage{"Exportacao concluida"};
+        const QString kExportSuccessMessage{"Exporta\xC3\xA7\xC3\xA3o conclu\xC3\xAD"
+                                            "da"};
         const QString kExportFailedMessage{"Falha ao exportar dados"};
-        const QString kPreferencesFailedMessage{"Falha ao salvar preferencias"};
+        const QString kPreferencesFailedMessage{"Falha ao salvar prefer\xC3\xAAncias"};
 
         struct ActionStatusMessages {
             QString success;

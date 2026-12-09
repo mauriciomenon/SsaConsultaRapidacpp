@@ -314,14 +314,14 @@ namespace ssa::presentation {
             return savedFilterNameEquals(item, filterName);
         });
         if (nameExists) {
-            emit this->statusMessageRequested("Filtro salvo com este nome ja existe");
+            emit this->statusMessageRequested("Filtro salvo com este nome j\xC3\xA1 existe");
             return;
         }
         const auto stateExists = std::ranges::any_of(savedFilters_, [&snapshot](const auto& item) {
             return item.filters == snapshot.filters;
         });
         if (stateExists) {
-            emit this->statusMessageRequested("Este filtro ja esta salvo");
+            emit this->statusMessageRequested("Este filtro j\xC3\xA1 est\xC3\xA1 salvo");
             return;
         }
         savedFilters_.push_back(
@@ -342,7 +342,7 @@ namespace ssa::presentation {
             return savedFilterNameEquals(item, filterName);
         });
         if (filter == savedFilters_.end()) {
-            emit this->statusErrorRequested("Filtro salvo nao encontrado");
+            emit this->statusErrorRequested("Filtro salvo n\xC3\xA3o encontrado");
             return;
         }
         ports::UserPreferencesSnapshot snapshot;
@@ -364,7 +364,7 @@ namespace ssa::presentation {
             return savedFilterNameEquals(item, filterName);
         });
         if (savedFilters_.size() == previousSize) {
-            emit this->statusErrorRequested("Filtro salvo nao encontrado");
+            emit this->statusErrorRequested("Filtro salvo n\xC3\xA3o encontrado");
             return;
         }
         emit savedFiltersChanged();
@@ -378,7 +378,8 @@ namespace ssa::presentation {
             return;
         }
         if (!presetStore_) {
-            emit this->statusErrorRequested("Exportacao de filtros nao configurada");
+            emit this->statusErrorRequested(
+                "Exporta\xC3\xA7\xC3\xA3o de filtros n\xC3\xA3o configurada");
             return;
         }
         if (!outputUrl.isLocalFile()) {
@@ -386,7 +387,7 @@ namespace ssa::presentation {
             return;
         }
         if (exportPresetWatcher_.isRunning() || importPresetWatcher_.isRunning()) {
-            emit this->statusErrorRequested("Operacao de filtros em andamento");
+            emit this->statusErrorRequested("Opera\xC3\xA7\xC3\xA3o de filtros em andamento");
             return;
         }
 
@@ -414,7 +415,8 @@ namespace ssa::presentation {
             return;
         }
         if (!presetStore_) {
-            emit this->statusErrorRequested("Importacao de filtros nao configurada");
+            emit this->statusErrorRequested(
+                "Importa\xC3\xA7\xC3\xA3o de filtros n\xC3\xA3o configurada");
             return;
         }
         if (!inputUrl.isLocalFile()) {
@@ -422,7 +424,7 @@ namespace ssa::presentation {
             return;
         }
         if (exportPresetWatcher_.isRunning() || importPresetWatcher_.isRunning()) {
-            emit this->statusErrorRequested("Operacao de filtros em andamento");
+            emit this->statusErrorRequested("Opera\xC3\xA7\xC3\xA3o de filtros em andamento");
             return;
         }
 
@@ -518,7 +520,7 @@ namespace ssa::presentation {
         emit userDefaultsChanged();
         preferences_.saveNowOrSchedule(buildFinalPreferencesSnapshot());
         // Owner 2026-12-04 (P148 o8): "Meu padrao salvo" before.
-        setDefaultsMessage(QStringLiteral("Padrao do usuario salvo"));
+        setDefaultsMessage(QStringLiteral("Padr\u00E3o do usu\u00E1rio salvo"));
     }
 
     void MainPreferenceFlowCoordinator::restoreAllUserDefaults() {
@@ -526,7 +528,7 @@ namespace ssa::presentation {
             return;
         }
         if (userDefaults_.empty()) {
-            setDefaultsMessage(QStringLiteral("Nenhum padrao do usuario salvo"));
+            setDefaultsMessage(QStringLiteral("Nenhum padr\u00E3o do usu\u00E1rio salvo"));
             return;
         }
         const auto now = optionsOnScreen();
@@ -538,7 +540,7 @@ namespace ssa::presentation {
             }
         }
         applyAllSectionsOnScreen(values, now);
-        setDefaultsMessage(QStringLiteral("Padrao do usuario carregado"));
+        setDefaultsMessage(QStringLiteral("Padr\u00E3o do usu\u00E1rio carregado"));
     }
 
     void MainPreferenceFlowCoordinator::applyAllSectionsOnScreen(
@@ -655,7 +657,8 @@ namespace ssa::presentation {
         if (!replacement_ && !importing_) {
             return false;
         }
-        setDefaultsMessage(QStringLiteral("Aguarde: a operacao anterior ainda esta em andamento"));
+        setDefaultsMessage(
+            QStringLiteral("Aguarde: a opera\u00E7\u00E3o anterior ainda est\u00E1 em andamento"));
         return true;
     }
 
@@ -664,7 +667,8 @@ namespace ssa::presentation {
             return;
         }
         if (!fileUrl.isLocalFile()) {
-            setDefaultsMessage(QStringLiteral("Arquivo recusado: nao e um arquivo local"));
+            setDefaultsMessage(
+                QStringLiteral("Arquivo recusado: n\u00E3o \u00E9 um arquivo local"));
             return;
         }
         if (replacementBusy()) {
@@ -712,10 +716,11 @@ namespace ssa::presentation {
         const bool imported = !replacement.source.isEmpty();
         if (!error.isEmpty()) {
             qWarning() << "MainPreferenceFlowCoordinator backup before replacing" << error;
-            setDefaultsMessage(QStringLiteral("%1: copia nao criada (%2)")
-                                   .arg(imported ? QStringLiteral("Opcoes nao recuperadas")
-                                                 : QStringLiteral("Opcoes nao restauradas"),
-                                        error));
+            setDefaultsMessage(
+                QStringLiteral("%1: c\u00F3pia n\u00E3o criada (%2)")
+                    .arg(imported ? QStringLiteral("Op\u00E7\u00F5es n\u00E3o recuperadas")
+                                  : QStringLiteral("Op\u00E7\u00F5es n\u00E3o restauradas"),
+                         error));
             return;
         }
         // A file without "meu padrao" keeps the current one.
@@ -733,15 +738,15 @@ namespace ssa::presentation {
         }
         // Owner 2026-12-04 (P148 o1): with no options file there was nothing to copy.
         const auto copied =
-            copyName.isEmpty() ? QString{} : QStringLiteral(" Copia em %1.").arg(copyName);
+            copyName.isEmpty() ? QString{} : QStringLiteral(" C\u00F3pia em %1.").arg(copyName);
         if (imported) {
-            setDefaultsMessage(
-                QStringLiteral("Opcoes recuperadas de %1.%2").arg(replacement.source, copied));
+            setDefaultsMessage(QStringLiteral("Op\u00E7\u00F5es recuperadas de %1.%2")
+                                   .arg(replacement.source, copied));
         } else if (copyName.isEmpty()) {
-            setDefaultsMessage(
-                QStringLiteral("Nenhuma preferencia salva; padrao do programa aplicado."));
+            setDefaultsMessage(QStringLiteral(
+                "Nenhuma prefer\u00EAncia salva; padr\u00E3o do programa aplicado."));
         } else {
-            setDefaultsMessage(QStringLiteral("Opcoes restauradas.%1").arg(copied));
+            setDefaultsMessage(QStringLiteral("Op\u00E7\u00F5es restauradas.%1").arg(copied));
         }
     }
 

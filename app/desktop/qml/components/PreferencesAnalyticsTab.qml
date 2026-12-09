@@ -76,9 +76,9 @@ Rectangle {
                     objectName: "preferencesAnalyticsTab"
                     ui: root.viewModel.ui
                     key: "tab"
-                    model: ["Painel do relatorio", "Analise customizada"]
+                    model: ["Painel do relatório", "Análise customizada"]
                     ToolTip.visible: hovered
-                    ToolTip.text: "A ultima aba usada na janela de Analises."
+                    ToolTip.text: "A última aba usada na janela de Análises."
                     ToolTip.delay: 500
                 }
 
@@ -87,17 +87,17 @@ Rectangle {
                     Layout.columnSpan: 2
                     Layout.topMargin: Theme.gap
                     lineGap: Theme.gap
-                    text: "Painel do relatorio"
+                    text: "Painel do relatório"
                 }
 
                 SettingsLabel {
-                    text: "Periodo ao abrir"
+                    text: "Período ao abrir"
                 }
                 Choice {
                     objectName: "preferencesAnalyticsDashboardPeriod"
                     ui: root.viewModel.ui
                     key: "dashboard_period"
-                    model: ["Ultimo mes civil completo", "Ano ate agora", "Ultimo mes ISO completo"]
+                    model: ["Último mês civil completo", "Ano até agora", "Último mês ISO completo"]
                 }
 
                 SettingsPartTitle {
@@ -105,51 +105,55 @@ Rectangle {
                     Layout.columnSpan: 2
                     Layout.topMargin: Theme.gap
                     lineGap: Theme.gap
-                    text: "Analise customizada"
+                    text: "Análise customizada"
                 }
 
                 SettingsLabel {
-                    text: "Periodo ao abrir"
+                    text: "Período ao abrir"
                 }
                 Choice {
                     objectName: "preferencesAnalyticsCustomPeriod"
                     ui: root.viewModel.ui
                     key: "custom_period"
-                    model: ["Ultimo mes", "Mes atual ate agora", "Ultimos 12 meses", "Ano ate agora"]
+                    model: ["Último mês", "Mês atual até agora", "Últimos 12 meses", "Ano até agora"]
                 }
 
+                // Owner 2026-12-09: the calendar is always shown; the kept choice
+                // "calendar_visible" is now "Selecionar via calendario".
                 SettingsLabel {
-                    text: "Calendario"
+                    text: "Calendário"
                 }
                 Check {
                     objectName: "preferencesAnalyticsCalendar"
                     ui: root.viewModel.ui
                     key: "calendar_visible"
-                    text: "Mostrar"
+                    text: "Selecionar via calendário"
                 }
 
                 SettingsLabel {
-                    text: "Metrica"
+                    text: "Métrica"
                 }
                 Choice {
                     objectName: "preferencesAnalyticsMetric"
                     ui: root.viewModel.ui
                     key: "metric"
-                    model: ["Cadastradas", "Executadas", "Atencao parcial", "SPG", "APG", "APL", "Pendentes", "Emitidas", "Prazo das pendentes"]
+                    model: ["Cadastradas", "Executadas", "Atenção parcial", "SPG", "APG", "APL", "Pendentes", "Emitidas", "Prazo das pendentes"]
                 }
 
+                // Owner 2026-12-09: the names of the Analises form ("Granularidade no tempo",
+                // "Granularidade do grafico" for the former "Quebra").
                 SettingsLabel {
-                    text: "Granularidade"
+                    text: "Granularidade no tempo"
                 }
                 Choice {
                     objectName: "preferencesAnalyticsGrain"
                     ui: root.viewModel.ui
                     key: "grain"
-                    model: ["Acumulado no periodo", "Separado por semana ISO", "Separado por mes ISO"]
+                    model: ["Acumulado no período", "Separado por semana ISO", "Separado por mês ISO"]
                 }
 
                 SettingsLabel {
-                    text: "Quebra"
+                    text: "Granularidade do gráfico"
                 }
                 RowLayout {
                     spacing: Theme.cardGap
@@ -158,7 +162,7 @@ Rectangle {
                         objectName: "preferencesAnalyticsBreakdownDivision"
                         ui: root.viewModel.ui
                         key: "breakdown_division"
-                        text: "Divisao"
+                        text: "Divisão"
                     }
                     Check {
                         objectName: "preferencesAnalyticsBreakdownSector"
@@ -181,17 +185,17 @@ Rectangle {
                     objectName: "preferencesAnalyticsPersonRole"
                     ui: root.viewModel.ui
                     key: "person_role"
-                    model: ["Solicitante", "Planejamento/programacao", "Execucao"]
+                    model: ["Solicitante", "Planejamento/programação", "Execução"]
                 }
 
                 SettingsLabel {
-                    text: "Ordenacao"
+                    text: "Ordenação"
                 }
                 Choice {
                     objectName: "preferencesAnalyticsCategorySort"
                     ui: root.viewModel.ui
                     key: "category_sort"
-                    model: ["Ordem padrao", "Setor alfabetico"]
+                    model: ["Ordem padrão", "Setor alfabético"]
                 }
 
                 SettingsLabel {
@@ -201,22 +205,22 @@ Rectangle {
                     objectName: "preferencesAnalyticsLegend"
                     ui: root.viewModel.ui
                     key: "legend"
-                    model: ["No grafico", "Separada por setor", "Separada por divisao", "Separada geral (A-Z)"]
+                    model: ["No gráfico", "Separada por setor", "Separada por divisão", "Separada geral (A-Z)"]
                 }
 
                 SettingsLabel {
-                    text: "Relatorios rapidos"
+                    text: "Relatórios rápidos"
                 }
                 Choice {
                     objectName: "preferencesAnalyticsQuickReports"
                     ui: root.viewModel.ui
                     key: "quick_reports"
-                    model: ["Juntos", "Por periodo"]
+                    model: ["Juntos", "Por período"]
                 }
 
                 SettingsLabel {
                     Layout.alignment: Qt.AlignTop
-                    text: "Grafico"
+                    text: "Gráfico"
                 }
                 ColumnLayout {
                     spacing: Theme.spacingSm
@@ -225,19 +229,19 @@ Rectangle {
                         objectName: "preferencesAnalyticsHideZeroCategories"
                         ui: root.viewModel.ui
                         key: "hide_zero_categories"
-                        text: "Ocultar categorias sem ocorrencias"
+                        text: "Ocultar categorias sem ocorrências"
                     }
                     Check {
                         objectName: "preferencesAnalyticsHideZeroSeries"
                         ui: root.viewModel.ui
                         key: "hide_zero_series"
-                        text: "Ocultar series sem ocorrencias"
+                        text: "Ocultar séries sem ocorrências"
                     }
                     Check {
                         objectName: "preferencesAnalyticsIncludeEmptyPeople"
                         ui: root.viewModel.ui
                         key: "include_empty_people"
-                        text: "Incluir pessoas sem ocorrencias"
+                        text: "Incluir pessoas sem ocorrências"
                     }
                     Check {
                         objectName: "preferencesAnalyticsListZeroValues"

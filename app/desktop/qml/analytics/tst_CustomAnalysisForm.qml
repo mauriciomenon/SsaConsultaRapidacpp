@@ -366,7 +366,8 @@ Item {
             verify(!outline.visible);
             verify(!t.form.canAnalyze);
             const card = findChild(t.form, "customAnalysisChart");
-            compare(card.emptyMessage, "Sem dados disponiveis para o periodo selecionado");
+            // With its accents since 2026-12-09 (owner: accents in every text on screen).
+            compare(card.emptyMessage, "Sem dados disponíveis para o período selecionado");
         }
 
         // Items 1 and 2: an unknown state and a missing warning window outline their fields.
@@ -435,6 +436,8 @@ Item {
         // Owner item 4 and 2026-12-03 ("Ano ate agora" stops clearing): a period shortcut whose
         // new lists lack the chosen division keeps the division and the sector checked; only a
         // quick report falls back to the default scope (review R2-02, 2026-12-09).
+        // [2026-12-09 evening: no quick report falls back any more; the owner named the default
+        // scope a defect. See test_quick_report_with_nothing_chosen_picks_no_division.]
         function test_period_shortcut_keeps_a_division_its_lists_lack() {
             const t = makeForm();
             t.model.publish(scene.lists);
@@ -452,6 +455,21 @@ Item {
             compare(t.form.selectedDivisions, ["SMME"]);
             compare(t.form.selectedSectors, ["MEL1"]);
             compare(t.model.dimensionRequests, requests);
+        }
+
+        // Owner 2026-12-09: a quick report never picks a division or a sector by itself ("de que
+        // caralho de lugar o defeito virou algo a se manter", about "SMMU e MMU1"): with nothing
+        // chosen it covers every division; a report by sector checks the sectors of its lists.
+        function test_quick_report_with_nothing_chosen_picks_no_division() {
+            const t = makeForm();
+            t.model.publish(scene.lists);
+            compare(t.form.selectedDivisions, []);
+            findChild(t.form, "analyticsOverdueByArea").click();
+            t.model.publish(scene.lists);
+            compare(t.form.selectedDivisions, []);
+            verify(findChild(t.form, "analyticsDivisionAll").checked);
+            compare(t.form.selectedSectors, scene.lists.sectors);
+            compare(t.model.dimensionRequests, 2);
         }
 
         // Item 4: "Selecionar todas" checks what the search shows and keeps the hidden picks.
@@ -517,12 +535,14 @@ Item {
             const t = makeForm();
             t.model.publish(scene.lists);
             verify(t.form.canAnalyze);
-            const year = findChild(t.form, "analyticsCustomPeriodYear");
+            // 2026-12-09: the year of the month line is gone (owner: Mes inicial / Mes final);
+            // the first year steps the same way.
+            const year = findChild(t.form, "analyticsCustomFirstYear");
             year.value = 2025;
             year.valueModified();
             year.value = 2024;
             year.valueModified();
-            compare(t.form.periodYear, 2024);
+            compare(t.form.firstYear, 2024);
             compare(t.model.dimensionRequests, 1);
             verify(!t.form.canAnalyze);
             tryCompare(t.model, "dimensionRequests", 2, Theme.typedPeriodListsDelayMs * 8);
@@ -541,17 +561,107 @@ Item {
             t.model.publishSeries(scene.chartModel);
             compare(card.title, t.form.chartTitle);
 
-            const combo = findChild(t.form, "analyticsCustomMonthCombo");
+            // Owner 2026-12-09: "Mes inicial" and "Mes final" show the months of the range, from
+            // its weeks (was: one month combo, "-" for a range of more months); the ISO text is
+            // always there and names the weeks.
+            const monthStart = findChild(t.form, "analyticsCustomMonthStart");
+            const monthEnd = findChild(t.form, "analyticsCustomMonthEnd");
             const summary = findChild(t.form, "analyticsCustomIsoRangeSummary");
             t.form.applyLastTwelveMonths();
             compare(t.form.periodMonth, 0);
-            compare(combo.displayText, "-");
-            compare(summary.opacity, 0);
+            compare(monthStart.displayText, "Dez");
+            compare(monthEnd.displayText, "Nov");
+            verify(summary.visible && summary.text.indexOf("202549") >= 0 && summary.text.indexOf("202648") >= 0, summary.text);
+            verify(summary.text.indexOf("quinta-feira dela") >= 0, summary.text);
             compare(card.title, "");
             t.form.applyLastMonth();
             compare(t.form.periodMonth, 11);
-            compare(combo.displayText, "Novembro");
-            compare(summary.opacity, 1);
+            compare(monthStart.displayText, "Nov");
+            compare(monthEnd.displayText, "Nov");
+        }
+
+        // Owner 2026-12-09 (Mes inicial / Mes final): a month picked starts or ends the range at
+        // its first or last ISO week; a start after the end moves the end with it, an end before
+        // the start moves the start; a month after the running one ends at the running week.
+        function test_month_boxes_set_the_first_and_the_last_week() {
+            const t = makeForm();
+            t.model.publish(scene.lists);
+            const monthStart = findChild(t.form, "analyticsCustomMonthStart");
+            const monthEnd = findChild(t.form, "analyticsCustomMonthEnd");
+            compare(monthStart.width, t.form.periodFieldWidth);
+            compare(monthEnd.width, t.form.periodFieldWidth);
+            t.form.firstYear = 2026;
+            t.form.lastYear = 2026;
+            monthStart.value = 3;
+            monthStart.valueModified();
+            const march = t.model.isoMonthSelection(2026, 3);
+            compare([t.form.firstYear, t.form.firstWeek], [march.firstYear, march.firstWeek]);
+            compare(t.form.firstMonth, 3);
+            monthEnd.value = 5;
+            monthEnd.valueModified();
+            const may = t.model.isoMonthSelection(2026, 5);
+            compare([t.form.lastYear, t.form.lastWeek], [may.lastYear, may.lastWeek]);
+            compare([t.form.firstMonth, t.form.lastMonth], [3, 5]);
+            compare(t.form.periodScope, 0);
+            // A start after the end: the end follows.
+            monthStart.value = 7;
+            monthStart.valueModified();
+            compare([t.form.firstMonth, t.form.lastMonth], [7, 7]);
+            compare(t.form.periodScope, 2);
+            // An end before the start: the start follows.
+            monthEnd.value = 2;
+            monthEnd.valueModified();
+            compare([t.form.firstMonth, t.form.lastMonth], [2, 2]);
+            // December of the running year (the fake runs in week 50 of 2026): the running week.
+            monthEnd.value = 12;
+            monthEnd.valueModified();
+            compare([t.form.lastYear, t.form.lastWeek], [2026, 50]);
+            // Typed: the short name or the number.
+            compare(monthStart.valueFromText("abr", Qt.locale()), 4);
+            compare(monthStart.valueFromText("9", Qt.locale()), 9);
+            compare(monthStart.textFromValue(3, Qt.locale()), "Mar");
+        }
+
+        // Owner 2026-12-09: "Selecionar via calendario" is an option, a check box, not a command;
+        // on, Data inicial / Data final open a calendar of the month; a day picked sets the week
+        // of that day, Esc closes without picking.
+        function test_calendar_selection_picks_the_weeks_by_day() {
+            const t = makeForm();
+            t.model.publish(scene.lists);
+            const option = findChild(t.form, "analyticsCustomCalendarSelection");
+            const firstDate = findChild(t.form, "analyticsCustomFirstDate");
+            const lastDate = findChild(t.form, "analyticsCustomLastDate");
+            verify(option.checkable && !option.checked);
+            verify(option.secondary === undefined, "a check box, not an action button");
+            verify(!firstDate.enabled && !lastDate.enabled);
+            // The dates show the range: the Monday of the first week, the Sunday of the last.
+            const monday = t.model.isoWeekDays(t.form.firstYear, t.form.firstWeek).monday;
+            compare(firstDate.text, Qt.formatDate(monday, "dd/MM/yyyy"));
+            mouseClick(option);
+            verify(t.form.calendarSelection && firstDate.enabled && lastDate.enabled);
+            compare(firstDate.x, findChild(t.form, "analyticsCustomFirstYear").x);
+            compare(lastDate.x, findChild(t.form, "analyticsCustomLastYear").x);
+
+            // Esc closes the calendar and changes nothing.
+            const before = [t.form.firstYear, t.form.firstWeek, t.form.lastYear, t.form.lastWeek];
+            firstDate.openCalendar();
+            const picker = findChild(firstDate, "analyticsDatePicker");
+            tryVerify(() => picker.opened);
+            keyClick(Qt.Key_Escape);
+            tryVerify(() => !picker.visible);
+            compare([t.form.firstYear, t.form.firstWeek, t.form.lastYear, t.form.lastWeek], before);
+
+            // A day picked: its ISO week starts the range; the end stays.
+            t.form.applyDateRange(new Date(2026, 8, 16), null);
+            compare([t.form.firstYear, t.form.firstWeek], [2026, 38]);
+            compare([t.form.lastYear, t.form.lastWeek], [before[2], before[3]]);
+            // A start after the end moves the end with it.
+            t.form.applyDateRange(new Date(2026, 11, 2), null);
+            compare([t.form.firstYear, t.form.firstWeek], [2026, 49]);
+            verify(t.form.lastYear * 100 + t.form.lastWeek >= 202649);
+            compare(t.form.periodScope, 0);
+            mouseClick(option);
+            verify(!t.form.calendarSelection && !firstDate.enabled);
         }
 
         // Spec B 3.5: the reports by area check the sector box alone, the reports by person the
@@ -598,49 +708,105 @@ Item {
             compare(t.model.dimensionRequests, requests + 1);
         }
 
-        // Item 6 (owner 2026-12-08): the shortcuts are a bubble of their own, in one column.
-        // Claude reading (owner questionnaire 2, block E3): the period bubble is as wide as its
-        // fields, the shortcuts take one width, and they stand beside it when the row holds both.
-        function test_period_is_two_bubbles_that_do_not_fill_the_row() {
+        // Owner 2026-12-09 (replaces item 6 of 2026-12-08, "two bubbles"): the period is one box,
+        // its fields and its four shortcuts inside it with no box of their own; the SOM/ISO
+        // calendar beside it, as high, or under it in a narrow row; every year, month and week
+        // field exactly as wide as a year, in two aligned columns.
+        function test_period_is_one_box_with_the_calendar_beside() {
             for (const width of [1180, 760]) {
                 const t = makeForm(width);
                 waitForRendering(t.form);
-                const row = box(t.form, "analyticsCustomPeriodRow");
                 const area = box(t.form, "analyticsCustomPeriodArea");
                 const shortcuts = box(t.form, "analyticsCustomPeriodShortcutsArea");
+                const calendar = box(t.form, "analyticsIsoMonthCalendar");
                 compare(area.width, t.form.periodAreaWidth);
+                verify(shortcuts.x >= area.x && shortcuts.x + shortcuts.width <= area.x + area.width, "shortcuts inside the period box");
+                verify(shortcuts.y >= area.y && shortcuts.y + shortcuts.height <= area.y + area.height, "shortcuts inside the period box");
+                verify(findChild(t.form, "analyticsCustomPeriodShortcutsArea").color === undefined, "no box of their own");
                 if (width === 1180) {
                     verify(t.form.periodShortcutsBeside);
-                    verify(shortcuts.x > area.x + area.width);
-                    verify(shortcuts.x + shortcuts.width < row.x + row.width);
-                } else if (!t.form.periodShortcutsBeside) {
-                    verify(shortcuts.y >= area.y + area.height);
+                    verify(t.form.periodCalendarBeside);
                 }
+                if (t.form.periodCalendarBeside) {
+                    verify(calendar.x >= area.x + area.width);
+                    compare(calendar.y, area.y);
+                    compare(calendar.height, area.height);
+                } else {
+                    verify(calendar.y >= area.y + area.height);
+                }
+                verify(findChild(t.form, "analyticsIsoMonthCalendarFlick") !== null);
                 const names = ["analyticsCustomYearToDate", "analyticsCustomLastTwelveMonths", "analyticsCustomLastMonth", "analyticsCustomCurrentMonthToDate"];
                 for (const name of names) {
                     const shortcut = box(t.form, name);
                     compare(shortcut.width, t.form.periodShortcutWidth, name);
                     compare(shortcut.x, box(t.form, names[0]).x, name);
-                    verify(shortcut.x >= shortcuts.x && shortcut.x + shortcut.width <= shortcuts.x + shortcuts.width, name);
                 }
-                const fields = ["analyticsCustomFirstYear", "analyticsCustomLastYear", "analyticsCustomPeriodYear", "analyticsCustomFirstWeek", "analyticsCustomLastWeek"];
-                for (const name of fields) {
+                const firstColumn = ["analyticsCustomFirstYear", "analyticsCustomMonthStart", "analyticsCustomFirstWeek"];
+                const lastColumn = ["analyticsCustomLastYear", "analyticsCustomMonthEnd", "analyticsCustomLastWeek"];
+                for (const name of firstColumn.concat(lastColumn)) {
                     compare(box(t.form, name).width, t.form.periodFieldWidth, name);
                     verify(box(t.form, name).x + box(t.form, name).width <= area.x + area.width, name);
                 }
-                compare(box(t.form, "analyticsCustomLastYear").x, box(t.form, "analyticsCustomPeriodYear").x);
-                compare(box(t.form, "analyticsCustomLastWeek").x, box(t.form, "analyticsCustomPeriodYear").x);
-                compare(box(t.form, "analyticsCustomPreviousMonth").x, box(t.form, "analyticsCustomFirstYear").x);
-                const calendar = box(t.form, "analyticsCustomCalendarToggle");
-                verify(calendar.x + calendar.width <= area.x + area.width);
-                const previous = findChild(t.form, "analyticsCustomPreviousMonth");
-                compare(previous.symbol, "chevron-left");
-                compare(findChild(t.form, "analyticsCustomNextMonth").symbol, "chevron-right");
+                for (const name of firstColumn.concat(["analyticsCustomFirstDate"]))
+                    compare(box(t.form, name).x, box(t.form, firstColumn[0]).x, name);
+                for (const name of lastColumn.concat(["analyticsCustomLastDate"]))
+                    compare(box(t.form, name).x, box(t.form, lastColumn[0]).x, name);
+                // Nothing of the old month line or the calendar command is left.
+                for (const name of ["analyticsCustomMonthCombo", "analyticsCustomPreviousMonth", "analyticsCustomNextMonth", "analyticsCustomPeriodYear", "analyticsCustomCalendarToggle"])
+                    compare(findChild(t.form, name), null, name);
                 compare(findChild(t.form, "analyticsStateChooserButton").symbol, "more");
-                // The metrics fields keep one width; a row of controls does not fill its cell.
+                // The fields of Metricas and Grafico keep one width; a row of controls does not
+                // fill its cell.
                 for (const name of ["analyticsBreakdownBoxes", "analyticsStateFilterRow", "analyticsCustomWarningField"])
                     compare(box(t.form, name).width, t.form.metricsFieldWidth, name);
             }
+        }
+
+        // Owner 2026-12-09: "Metricas" holds the data, "Grafico" the options of the chart (the
+        // former "Quebra" first, then Legenda, Ordenacao and Granularidade), each with a help at
+        // its right; the pairs of a row far apart; "Grafico" before "Relatorios rapidos", the last
+        // box before the lists; Pessoas has a search; the list commands are icons.
+        function test_metrics_and_chart_options_with_their_help() {
+            const t = makeForm();
+            t.model.publish(scene.lists);
+            waitForRendering(t.form);
+            const metrics = findChild(t.form, "analyticsCustomMetricsArea");
+            const chart = findChild(t.form, "analyticsCustomChartArea");
+            for (const name of ["analyticsMetric", "analyticsPersonRole", "analyticsStateFilterRow", "analyticsCustomWarningField"])
+                verify(box(t.form, name).y < box(t.form, "analyticsCustomMetricsArea").y + metrics.height, name);
+            for (const name of ["analyticsBreakdownBoxes", "analyticsLegendMode", "analyticsCategorySort", "analyticsGrain"])
+                verify(findChild(chart, name) !== null, name);
+            const choices = ["analyticsBreakdownBoxes", "analyticsLegendMode", "analyticsCategorySort", "analyticsGrain"].map(name => box(t.form, name));
+            const middle = rect => rect.y + rect.height / 2;
+            verify(Math.abs(middle(choices[0]) - middle(choices[1])) <= 1 && choices[0].x < choices[1].x, "the former Quebra first, then Legenda: " + JSON.stringify(choices.slice(0, 2)) + " pairs " + t.form.metricsPairsPerRow);
+            verify(choices[2].y > choices[0].y && choices[2].x === choices[0].x, "Ordenacao on the next line");
+            // The two pairs of a row far apart.
+            verify(box(t.form, "analyticsPersonRole").x - (box(t.form, "analyticsMetric").x + t.form.metricsFieldWidth) >= Theme.spacingLg * 3);
+            for (const help of ["analyticsCustomMetricsHelp", "analyticsCustomChartHelp"]) {
+                const helpBox = box(t.form, help);
+                verify(helpBox.width >= t.form.helpMinWidth, help);
+                verify(findChild(t.form, help).text.length > 100, help);
+            }
+            verify(findChild(t.form, "analyticsCustomMetricsHelp").text.indexOf("Situação atual") >= 0);
+            verify(box(t.form, "analyticsCustomChartArea").y < box(t.form, "analyticsCustomQuickReportsArea").y);
+            verify(box(t.form, "analyticsCustomQuickReportsArea").y < box(t.form, "analyticsDivisionBox").y);
+            // The warning window shows only with "Prazo das pendentes".
+            compare(findChild(t.form, "analyticsCustomWarningField").opacity, 0);
+            t.form.setMetricIndex(8);
+            compare(findChild(t.form, "analyticsCustomWarningField").opacity, 1);
+            // The metric asks the lists again.
+            t.model.publish(scene.lists);
+            // Pessoas: a search, and icons for "select all" and "clear".
+            const search = findChild(t.form, "analyticsPeopleSearch");
+            verify(search !== null);
+            t.form.peopleSearchText = "br";
+            compare(t.form.listedValues("people", t.form.selectedPeople, t.form.peopleSearchText), ["Bruno"]);
+            findChild(t.form, "analyticsSelectAllPeople").click();
+            compare(t.form.selectedPeople, ["Bruno"]);
+            for (const name of ["analyticsSelectAllDivisions", "analyticsSelectAllSectors", "analyticsSelectAllPeople"])
+                compare(findChild(t.form, name).symbol, "select-all", name);
+            for (const name of ["analyticsClearDivisions", "analyticsClearSectors", "analyticsClearPeople"])
+                compare(findChild(t.form, name).symbol, "close", name);
         }
 
         // Owner 2026-12-08 (items 18, 19): the choices kept in Preferencias open the form, at
@@ -680,7 +846,9 @@ Item {
             compare(form.categorySortIndex, 1);
             compare(form.legendModeIndex, 2);
             verify(!form.breakdownDivision && form.breakdownSector && !form.breakdownPerson);
-            verify(form.isoCalendarVisible && form.hideZeroCategories && !form.hideZeroSeries && form.listZeroValues);
+            // "calendar_visible" keeps "Selecionar via calendario" since 2026-12-09 (the calendar
+            // itself is always shown).
+            verify(form.calendarSelection && form.hideZeroCategories && !form.hideZeroSeries && form.listZeroValues);
             compare(findChild(form, "analyticsQuickReportsMode").currentIndex, 1);
             verify(findChild(form, "customAnalysisChart").tableVisible);
             // "Ultimos 12 meses", and no list asked for a form not yet opened.

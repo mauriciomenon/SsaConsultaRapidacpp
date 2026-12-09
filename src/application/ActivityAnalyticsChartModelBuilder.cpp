@@ -409,7 +409,7 @@ namespace ssa::application {
                 if (!subtitle.empty()) {
                     subtitle += " | ";
                 }
-                subtitle += "Revisao: " + result.sourceRevision;
+                subtitle += "Revis\xC3\xA3o: " + result.sourceRevision;
             }
             return subtitle;
         }

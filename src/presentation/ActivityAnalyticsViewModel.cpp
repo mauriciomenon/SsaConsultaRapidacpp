@@ -398,9 +398,10 @@ namespace ssa::presentation {
                 std::rethrow_exception(error);
             } catch (const std::exception& exception) {
                 const auto message = QString::fromUtf8(exception.what()).trimmed();
-                return message.isEmpty() ? QStringLiteral("Falha ao carregar analises") : message;
+                return message.isEmpty() ? QStringLiteral("Falha ao carregar an\u00E1lises")
+                                         : message;
             } catch (...) {
-                return QStringLiteral("Falha interna ao carregar analises");
+                return QStringLiteral("Falha interna ao carregar an\u00E1lises");
             }
         }
 
@@ -415,7 +416,7 @@ namespace ssa::presentation {
             case domain::AnalyticsMetric::Executed:
                 return QStringLiteral("SSAs executadas");
             case domain::AnalyticsMetric::PartialAttention:
-                return QStringLiteral("SSAs com atencao parcial");
+                return QStringLiteral("SSAs com aten\u00E7\u00E3o parcial");
             case domain::AnalyticsMetric::Spg:
                 return QStringLiteral("SSAs SPG");
             case domain::AnalyticsMetric::Apg:
@@ -447,7 +448,7 @@ namespace ssa::presentation {
                 QStringLiteral("%1 %2").arg(metricTitleLabel(request.metric), periodText);
             return request.states.empty()
                        ? title
-                       : title + QStringLiteral(" - situacao atual: ") +
+                       : title + QStringLiteral(" - situa\u00E7\u00E3o atual: ") +
                              stringList(request.states).join(QStringLiteral(", "));
         }
 
@@ -963,7 +964,7 @@ namespace ssa::presentation {
         try {
             return customChartTitleFromSelection(selection);
         } catch (const std::exception&) {
-            return QStringLiteral("Resultado da analise customizada");
+            return QStringLiteral("Resultado da an\u00E1lise customizada");
         }
     }
 
@@ -1042,7 +1043,7 @@ namespace ssa::presentation {
     }
 
     void ActivityAnalyticsViewModel::reportExportFailure() {
-        setErrorMessage(QStringLiteral("Falha ao exportar: o arquivo nao foi gravado."));
+        setErrorMessage(QStringLiteral("Falha ao exportar: o arquivo n\u00E3o foi gravado."));
     }
 
     bool ActivityAnalyticsViewModel::requestDashboard(const QVariantMap& selection) {
@@ -1227,7 +1228,8 @@ namespace ssa::presentation {
                     warningWindowLoadSucceeded = false;
                 }
             } else if (!result) {
-                const auto message = QStringLiteral("A consulta analitica nao retornou resultado");
+                const auto message =
+                    QStringLiteral("A consulta anal\u00EDtica n\u00E3o retornou resultado");
                 qWarning().noquote() << message;
                 setErrorMessage(message, operation.kind);
                 setRequestStatus(operation.kind, RequestStatus::Failed);
@@ -1394,9 +1396,10 @@ namespace ssa::presentation {
     void ActivityAnalyticsViewModel::rejectSelection(const std::exception& error,
                                                      const std::optional<RequestKind> kind) {
         const auto detail = QString::fromUtf8(error.what()).trimmed();
-        const auto message = detail.isEmpty()
-                                 ? QStringLiteral("Selecao de analise invalida")
-                                 : QStringLiteral("Selecao de analise invalida: %1").arg(detail);
+        const auto message =
+            detail.isEmpty()
+                ? QStringLiteral("Sele\u00E7\u00E3o de an\u00E1lise inv\u00E1lida")
+                : QStringLiteral("Sele\u00E7\u00E3o de an\u00E1lise inv\u00E1lida: %1").arg(detail);
         setErrorMessage(message, kind);
         if (kind.has_value()) {
             setRequestStatus(*kind, RequestStatus::Failed);

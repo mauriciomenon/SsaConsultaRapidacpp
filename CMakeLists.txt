@@ -593,6 +593,7 @@ qt_add_qml_module(
   app/desktop/qml/icons/more.svg
   app/desktop/qml/icons/plus.svg
   app/desktop/qml/icons/reload.svg
+  app/desktop/qml/icons/select-all.svg
   app/desktop/qml/icons/settings.svg
   app/desktop/qml/icons/table.svg
   app/desktop/qml/icons/undo.svg

@@ -458,7 +458,7 @@ namespace {
 
             ssa::presentation::SsaTimelineViewModel unavailable(nullptr);
             unavailable.load(QStringLiteral("202505410"));
-            QCOMPARE(unavailable.error(), QStringLiteral("Linha do tempo indisponivel"));
+            QCOMPARE(unavailable.error(), QStringLiteral("Linha do tempo indispon\u00EDvel"));
         }
 
         void timeline_transitions_pair_situation_changes_with_the_time_between() {
@@ -524,13 +524,15 @@ namespace {
                      QStringLiteral("ate 27/07/2026 09:00"));
             QCOMPARE(transition.value("fromSource").toString(), QString());
             QCOMPARE(transition.value("toWhen").toString(), QStringLiteral("29/07/2026 08:03"));
-            QCOMPARE(transition.value("toSource").toString(), QStringLiteral("hora do relatorio"));
+            QCOMPARE(transition.value("toSource").toString(),
+                     QStringLiteral("hora do relat\u00F3rio"));
             QCOMPARE(transition.value("elapsed").toString(), QStringLiteral("~1 d 23 h"));
             const auto newest = model.entries().at(0).toMap();
             QCOMPARE(newest.value("when").toString(), QStringLiteral("29/07/2026 08:03"));
-            QCOMPARE(newest.value("whenSource").toString(), QStringLiteral("hora do relatorio"));
+            QCOMPARE(newest.value("whenSource").toString(),
+                     QStringLiteral("hora do relat\u00F3rio"));
             const auto svg = model.transitionsSvg();
-            QVERIFY(svg.contains(QStringLiteral("29/07/2026 08:03 - hora do relatorio")));
+            QVERIFY(svg.contains(QStringLiteral("29/07/2026 08:03 - hora do relat\u00F3rio")));
             QVERIFY(svg.contains(QStringLiteral(">ate 27/07/2026 09:00</text>")));
         }
 
@@ -1552,7 +1554,9 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(importPort->requests().size(), std::size_t{1}, 1000);
             QCOMPARE(importPort->requests().back().mode, ssa::ports::RescanMode::Incremental);
             QTRY_COMPARE_WITH_TIMEOUT(model.browse()->status()->message(),
-                                      QString("Reescaneamento concluido"), 1000);
+                                      QString("Reescaneamento conclu\xC3\xAD"
+                                              "do"),
+                                      1000);
         }
 
         void import_success_with_warning_reloads_and_preserves_warning_detail() {
@@ -1574,7 +1578,8 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(pageSpy.size() >= 1, 1000);
             QCOMPARE(model.actions()->workflows()->lastSucceeded(), true);
             QTRY_COMPARE_WITH_TIMEOUT(model.browse()->status()->message(),
-                                      QString("Importacao concluida com avisos: consolidacao "
+                                      QString("Importa\xC3\xA7\xC3\xA3o conclu\xC3\xAD"
+                                              "da com avisos: consolida\xC3\xA7\xC3\xA3o "
                                               "cancelada"),
                                       1000);
             QTRY_COMPARE_WITH_TIMEOUT(model.browse()->status()->error(), QString{}, 1000);
@@ -1618,7 +1623,8 @@ namespace {
                                       QString("Falha ao importar arquivos"), 1000);
             QTRY_COMPARE_WITH_TIMEOUT(
                 model.browse()->status()->error(),
-                QString("Falha ao importar arquivos: apenas arquivos locais sao suportados"), 1000);
+                QString("Falha ao importar arquivos: apenas arquivos locais s\xC3\xA3o suportados"),
+                1000);
         }
 
         void derivadas_import_dispatches_local_files_and_updates_status() {

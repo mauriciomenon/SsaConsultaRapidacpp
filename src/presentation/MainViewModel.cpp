@@ -439,7 +439,7 @@ namespace ssa::presentation {
     void MainViewModel::handleActivityStateChanged() {
         if (!hasActiveOperations() && !cancelingActivity() &&
             browse_.status()->message() == QStringLiteral("Cancelando...")) {
-            browse_.status()->setMessage(QStringLiteral("Operacao cancelada"));
+            browse_.status()->setMessage(QStringLiteral("Opera\u00E7\u00E3o cancelada"));
             if (!browse_.status()->error().isEmpty()) {
                 browse_.status()->setError({});
             }
