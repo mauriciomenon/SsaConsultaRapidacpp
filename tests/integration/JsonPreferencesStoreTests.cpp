@@ -1108,8 +1108,7 @@ TEST_CASE("json preferences keep the analytics window choices in range") {
     store.save(chosen);
     const auto saved = QJsonDocument::fromJson(readBytes(path)).object();
     const auto written = saved.value("analytics_options").toObject();
-    REQUIRE(written.size() ==
-            static_cast<qsizetype>(ssa::ports::kAnalyticsOptions.size()));
+    REQUIRE(written.size() == static_cast<qsizetype>(ssa::ports::kAnalyticsOptions.size()));
     REQUIRE(written.value("metric").toInt() == 8);
     REQUIRE(written.value("custom_period").toInt() == 3);
     REQUIRE(written.value("chart_table").toInt() == 1);
@@ -1124,11 +1123,11 @@ TEST_CASE("json preferences keep the analytics window choices in range") {
     REQUIRE(store.load().analyticsOptions == chosen.analyticsOptions);
 
     // Out of range reads as the default; another type keeps the default and is named.
-    writeObject(path, QJsonObject{{"schema_version", 14},
-                                  {"analytics_options", QJsonObject{{"metric", 9},
-                                                                    {"legend", -1},
-                                                                    {"grain", 2},
-                                                                    {"tab", "custom"}}}});
+    writeObject(
+        path,
+        QJsonObject{{"schema_version", 14},
+                    {"analytics_options",
+                     QJsonObject{{"metric", 9}, {"legend", -1}, {"grain", 2}, {"tab", "custom"}}}});
     const auto bounded = store.load();
     REQUIRE(bounded.analyticsOptions.at("metric") == 1);
     REQUIRE(bounded.analyticsOptions.at("legend") == 0);

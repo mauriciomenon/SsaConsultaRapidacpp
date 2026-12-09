@@ -374,11 +374,14 @@ Item {
                         compare(width, dialog.tabWidth, size + " on tab " + page);
                 }
             }
-            // Wider by hand, inside the 800 px of the offscreen screen.
+            // Wider by hand. Since the seventh tab (2026-12-09, item 18) the window already takes
+            // the 800 px of the offscreen screen and its tabs are narrower than the widest title:
+            // wider, they widen from where they were.
             const startWidth = dialog.width;
+            const startTab = tabs.itemAt(0).width;
             dialog.width = startWidth + 31;
             // The resize reaches the window content as an event, after the width reads the new value.
-            tryVerify(() => tabs.itemAt(0).width > dialog.tabWidth && !isPolishScheduled(tabs), 5000, "tab " + tabs.itemAt(0).width + " of " + dialog.tabWidth + " in " + dialog.width);
+            tryVerify(() => tabs.itemAt(0).width > startTab && !isPolishScheduled(tabs), 5000, "tab " + tabs.itemAt(0).width + " of " + startTab + " in " + dialog.width);
             verifyOneTabWidth(tabs, "wider");
             dialog.width = Qt.binding(() => dialog.minimumWidth);
             tryCompare(dialog, "width", startWidth);
@@ -579,14 +582,23 @@ Item {
         }
 
         // Owner 2026-12-07 (questionnaire 3): the tabs reach the end of the bar, whole titles.
+        // Since the seventh tab (2026-12-09, item 18) the bar needs more than the 800 px of the
+        // offscreen screen: whole titles where the screen holds the bar, and a title cut with
+        // "..." inside its own tab where it does not.
         function test_tabs_fill_the_bar() {
             const tabs = named("preferencesTabs");
             tryVerify(() => tabs.width > 0);
             const last = tabs.itemAt(tabs.count - 1);
             tryCompare(last, "x", tabs.availableWidth - last.width);
             verify(tabs.itemAt(0).width > tabs.itemAt(0).implicitWidth);
-            for (let index = 0; index < tabs.count; ++index)
-                verify(tabs.itemAt(index).width >= tabs.itemAt(index).implicitWidth, index);
+            const fits = dialog.tabBarWidth + tabs.leftPadding + tabs.rightPadding + 2 * (Theme.cardGap + Theme.cardPadding) <= dialog.availableScreenWidth;
+            for (let index = 0; index < tabs.count; ++index) {
+                const tab = tabs.itemAt(index);
+                if (fits)
+                    verify(tab.width >= tab.implicitWidth, index);
+                else
+                    verify(tab.contentItem.elide === Text.ElideRight && tab.contentItem.width <= tab.width, index);
+            }
         }
 
         // Owner 2026-12-07 (questionnaires 3 and 4): the split and the filters are in Aparencia;
