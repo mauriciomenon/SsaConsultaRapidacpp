@@ -1074,6 +1074,7 @@ ApplicationWindow {
         active: false
         sourceComponent: AnalyticsWindow {
             analyticsViewModel: root.vm.analytics
+            ui: root.vm.ui
         }
         onLoaded: {
             const window = item as AnalyticsWindow;

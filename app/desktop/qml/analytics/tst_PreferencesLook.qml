@@ -60,6 +60,29 @@ Item {
         readonly property int samMaximumZoomPercent: 500
         readonly property int samMinimumColumnWidth: 480
         readonly property int samMaximumColumnWidth: 3840
+        // The Analises choices (owner 2026-12-08, item 18); not under test here.
+        property var analyticsOptions: ({
+                "tab": 0,
+                "dashboard_period": 0,
+                "custom_period": 0,
+                "calendar_visible": 0,
+                "metric": 1,
+                "grain": 0,
+                "breakdown_division": 1,
+                "breakdown_sector": 0,
+                "breakdown_person": 0,
+                "person_role": 2,
+                "category_sort": 0,
+                "legend": 0,
+                "quick_reports": 0,
+                "hide_zero_categories": 0,
+                "hide_zero_series": 0,
+                "include_empty_people": 0,
+                "list_zero_values": 0,
+                "chart_table": 0
+            })
+        function setAnalyticsOption(key, value) {
+        }
         function setAdvancedFilterCardShown(key, shown) {
         }
         function showAllAdvancedFilterCards() {
@@ -422,7 +445,9 @@ Item {
         // the letter of the check box texts; nothing in the tabs is bold but the "..." of the
         // drag handle of the column rows.
         function test_option_names_are_plain_text_in_the_check_box_letter() {
-            const pages = [[0, ["Tema", "Densidade", "Tamanho da fonte", "Divisao da tela", "Filtros"]], [1, ["Largura detalhes", "Proporcao detalhes"]], [2, ["Linhas por pagina"]], [4, ["Pagina", "Zoom (%)", "Largura da coluna (px)", "Projeto scrap_report", "Intervalo (minutos)"]], [5, ["Linhas por lote", "Espera SQLite (ms)"]]];
+            // "Outros" 6 since 2026-12-09 noon, after "Analises" (owner item 18), whose names are
+            // checked too.
+            const pages = [[0, ["Tema", "Densidade", "Tamanho da fonte", "Divisao da tela", "Filtros"]], [1, ["Largura detalhes", "Proporcao detalhes"]], [2, ["Linhas por pagina"]], [4, ["Pagina", "Zoom (%)", "Largura da coluna (px)", "Projeto scrap_report", "Intervalo (minutos)"]], [5, ["Aba ao abrir", "Periodo ao abrir", "Metrica", "Granularidade", "Quebra", "Papel da pessoa", "Legenda", "Grafico"]], [6, ["Linhas por lote", "Espera SQLite (ms)"]]];
             for (const [page, names] of pages) {
                 showTab(page);
                 wait(50);
@@ -489,7 +514,8 @@ Item {
 
             showTab(4);
             verify(named("samRefreshEnabledCheck").ToolTip.text.indexOf("nao armazena senha, token ou segredo") >= 0);
-            showTab(5);
+            // 6 since 2026-12-09 noon: "Analises" (owner item 18) came in before "Outros".
+            showTab(6);
             verify(named("preferencesRestoreEverything").ToolTip.text.indexOf("padrao do programa") >= 0);
             showTab(0);
         }
@@ -497,8 +523,9 @@ Item {
         // N11: the box showed "1.000" and the text beside it "Padrao: 1000"; the default is now
         // written as its box writes the value, also in the hint.
         function test_import_defaults_use_the_format_of_their_boxes() {
-            // 5 since 2026-12-09: the import options are the top part of "Outros".
-            showTab(5);
+            // 5 since 2026-12-09: the import options are the top part of "Outros"; 6 since noon,
+            // after "Analises" (owner item 18).
+            showTab(6);
             const pairs = [["preferencesImportRowsPerChunk", "preferencesImportRowsPerChunkDefault", 1000], ["preferencesImportBusyWait", "preferencesImportBusyWaitDefault", 3000]];
             for (const [boxName, labelName, value] of pairs) {
                 const input = named(boxName);

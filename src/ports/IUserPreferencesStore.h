@@ -84,6 +84,15 @@ namespace ssa::ports {
         bool operator==(const ImportExecutionPreferencesSnapshot&) const = default;
     };
 
+    // Every choice of kAnalyticsOptions at its default.
+    [[nodiscard]] inline std::map<std::string, int> defaultAnalyticsOptions() {
+        std::map<std::string, int> options;
+        for (const auto& option : kAnalyticsOptions) {
+            options.emplace(option.key, option.defaultValue);
+        }
+        return options;
+    }
+
     struct UserPreferencesSnapshot {
         std::vector<std::string> visibleColumns;
         std::map<std::string, int> columnWidths;
@@ -129,6 +138,9 @@ namespace ssa::ports {
         // recommendation, no owner answer on it).
         int samZoomPercent{ports::kDefaultSamZoomPercent};
         int samColumnWidth{0};
+        // Owner 2026-12-08 (items 18, 19): the Analises window choices, one value per key of
+        // kAnalyticsOptions, always all of them (optional key "analytics_options").
+        std::map<std::string, int> analyticsOptions{defaultAnalyticsOptions()};
         bool detailsVisible{true};
         // Owner 2026-12-03: "Mostrar filtros" in the Exibir menu (optional key).
         bool filtersVisible{true};
@@ -173,13 +185,16 @@ namespace ssa::ports {
     // Claude choice (X6 recommendation 5), not asked to the owner.
     inline constexpr std::array<std::string_view, 3> kSamBrowserSectionKeys{
         "sam_page_mode", "sam_zoom_percent", "sam_column_width"};
-    inline constexpr std::array<PreferenceSection, 6> kPreferenceSections{{
+    // Owner 2026-12-08 (item 18): the Analises tab; one section for it, as for the SAM browser.
+    inline constexpr std::array<std::string_view, 1> kAnalyticsSectionKeys{"analytics_options"};
+    inline constexpr std::array<PreferenceSection, 7> kPreferenceSections{{
         {"appearance", kAppearanceSectionKeys},
         {"details", kDetailsSectionKeys},
         {"table", kTableSectionKeys},
         {"advanced_filters", kAdvancedFiltersSectionKeys},
         {"import", kImportSectionKeys},
         {"sam_browser", kSamBrowserSectionKeys},
+        {"analytics", kAnalyticsSectionKeys},
     }};
 
     // Null for a name that is not a section.
@@ -232,6 +247,8 @@ namespace ssa::ports {
             to.samPageMode = from.samPageMode;
             to.samZoomPercent = from.samZoomPercent;
             to.samColumnWidth = from.samColumnWidth;
+        } else if (section.name == "analytics") {
+            to.analyticsOptions = from.analyticsOptions;
         }
     }
 

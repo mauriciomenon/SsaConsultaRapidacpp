@@ -1,0 +1,259 @@
+// Analises tab of Preferencias (owner 2026-12-08, item 18; item 19: what changes on the Analises
+// window is kept and shown here). The window and this tab change the same choices
+// (UiSettingsViewModel.analyticsOptions); the two periods at opening are set here only. A draft
+// like the other tabs: "Aplicar" saves it.
+// The lists repeat the ones of the window (AnalyticsDashboard.qml, AnalyticsCustomAnalysis.qml);
+// tst_CustomAnalysisForm.qml compares the ones of the custom analysis.
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import SsaConsultaRapida
+
+Rectangle {
+    id: root
+    required property var viewModel
+
+    color: Theme.surface
+    border.color: Theme.border
+    radius: Theme.radius
+
+    // The name of a part of the tab, as in PreferencesSamTab.qml.
+    component PartName: SettingsLabel {
+        color: Theme.mutedText
+    }
+
+    // One choice of a list (key of ports::kAnalyticsOptions): as wide as its longest text, so the
+    // box keeps its size. An inline component sees no id of this file: ui comes in.
+    component Choice: AppComboBox {
+        id: choice
+        required property var ui
+        required property string key
+
+        Layout.preferredWidth: {
+            void choiceMetrics.font; // advanceWidth() alone is no binding dependency
+            const texts = choice.model.map(text => choiceMetrics.advanceWidth(text));
+            return Math.ceil(Math.max(...texts)) + 2 + 2 * (choice.leftPadding + choice.rightPadding);
+        }
+        currentIndex: choice.ui.analyticsOptions[choice.key]
+        onActivated: index => choice.ui.setAnalyticsOption(choice.key, index)
+
+        FontMetrics {
+            id: choiceMetrics
+            font: choice.font
+        }
+    }
+
+    // One yes or no choice.
+    component Check: AppCheckBox {
+        id: check
+        required property var ui
+        required property string key
+
+        checked: check.ui.analyticsOptions[check.key] === 1
+        onToggled: check.ui.setAnalyticsOption(check.key, check.checked ? 1 : 0)
+    }
+
+    Flickable {
+        id: analyticsScroll
+        anchors.fill: parent
+        anchors.margins: Theme.cardPadding
+        contentHeight: analyticsColumn.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar {}
+
+        ColumnLayout {
+            id: analyticsColumn
+            width: analyticsScroll.width
+            spacing: Theme.cardGap
+
+            GridLayout {
+                columns: 2
+                columnSpacing: Theme.gap
+                rowSpacing: Theme.gap
+
+                SettingsLabel {
+                    text: "Aba ao abrir"
+                }
+                Choice {
+                    objectName: "preferencesAnalyticsTab"
+                    ui: root.viewModel.ui
+                    key: "tab"
+                    model: ["Painel do relatorio", "Analise customizada"]
+                    ToolTip.visible: hovered
+                    ToolTip.text: "A ultima aba usada na janela de Analises."
+                    ToolTip.delay: 500
+                }
+
+                PartName {
+                    Layout.columnSpan: 2
+                    Layout.topMargin: Theme.gap
+                    text: "Painel do relatorio"
+                }
+
+                SettingsLabel {
+                    text: "Periodo ao abrir"
+                }
+                Choice {
+                    objectName: "preferencesAnalyticsDashboardPeriod"
+                    ui: root.viewModel.ui
+                    key: "dashboard_period"
+                    model: ["Ultimo mes civil completo", "Ano ate agora", "Ultimo mes ISO completo"]
+                }
+
+                PartName {
+                    Layout.columnSpan: 2
+                    Layout.topMargin: Theme.gap
+                    text: "Analise customizada"
+                }
+
+                SettingsLabel {
+                    text: "Periodo ao abrir"
+                }
+                Choice {
+                    objectName: "preferencesAnalyticsCustomPeriod"
+                    ui: root.viewModel.ui
+                    key: "custom_period"
+                    model: ["Ultimo mes", "Mes atual ate agora", "Ultimos 12 meses", "Ano ate agora"]
+                }
+
+                SettingsLabel {
+                    text: "Calendario"
+                }
+                Check {
+                    objectName: "preferencesAnalyticsCalendar"
+                    ui: root.viewModel.ui
+                    key: "calendar_visible"
+                    text: "Mostrar"
+                }
+
+                SettingsLabel {
+                    text: "Metrica"
+                }
+                Choice {
+                    objectName: "preferencesAnalyticsMetric"
+                    ui: root.viewModel.ui
+                    key: "metric"
+                    model: ["Cadastradas", "Executadas", "Atencao parcial", "SPG", "APG", "APL", "Pendentes", "Emitidas", "Prazo das pendentes"]
+                }
+
+                SettingsLabel {
+                    text: "Granularidade"
+                }
+                Choice {
+                    objectName: "preferencesAnalyticsGrain"
+                    ui: root.viewModel.ui
+                    key: "grain"
+                    model: ["Acumulado no periodo", "Separado por semana ISO", "Separado por mes ISO"]
+                }
+
+                SettingsLabel {
+                    text: "Quebra"
+                }
+                RowLayout {
+                    spacing: Theme.cardGap
+
+                    Check {
+                        objectName: "preferencesAnalyticsBreakdownDivision"
+                        ui: root.viewModel.ui
+                        key: "breakdown_division"
+                        text: "Divisao"
+                    }
+                    Check {
+                        objectName: "preferencesAnalyticsBreakdownSector"
+                        ui: root.viewModel.ui
+                        key: "breakdown_sector"
+                        text: "Setor"
+                    }
+                    Check {
+                        objectName: "preferencesAnalyticsBreakdownPerson"
+                        ui: root.viewModel.ui
+                        key: "breakdown_person"
+                        text: "Pessoa"
+                    }
+                }
+
+                SettingsLabel {
+                    text: "Papel da pessoa"
+                }
+                Choice {
+                    objectName: "preferencesAnalyticsPersonRole"
+                    ui: root.viewModel.ui
+                    key: "person_role"
+                    model: ["Solicitante", "Planejamento/programacao", "Execucao"]
+                }
+
+                SettingsLabel {
+                    text: "Ordenacao"
+                }
+                Choice {
+                    objectName: "preferencesAnalyticsCategorySort"
+                    ui: root.viewModel.ui
+                    key: "category_sort"
+                    model: ["Ordem padrao", "Setor alfabetico"]
+                }
+
+                SettingsLabel {
+                    text: "Legenda"
+                }
+                Choice {
+                    objectName: "preferencesAnalyticsLegend"
+                    ui: root.viewModel.ui
+                    key: "legend"
+                    model: ["No grafico", "Separada por setor", "Separada por divisao", "Separada geral (A-Z)"]
+                }
+
+                SettingsLabel {
+                    text: "Relatorios rapidos"
+                }
+                Choice {
+                    objectName: "preferencesAnalyticsQuickReports"
+                    ui: root.viewModel.ui
+                    key: "quick_reports"
+                    model: ["Juntos", "Por periodo"]
+                }
+
+                SettingsLabel {
+                    Layout.alignment: Qt.AlignTop
+                    text: "Grafico"
+                }
+                ColumnLayout {
+                    spacing: Theme.spacingSm
+
+                    Check {
+                        objectName: "preferencesAnalyticsHideZeroCategories"
+                        ui: root.viewModel.ui
+                        key: "hide_zero_categories"
+                        text: "Ocultar categorias sem ocorrencias"
+                    }
+                    Check {
+                        objectName: "preferencesAnalyticsHideZeroSeries"
+                        ui: root.viewModel.ui
+                        key: "hide_zero_series"
+                        text: "Ocultar series sem ocorrencias"
+                    }
+                    Check {
+                        objectName: "preferencesAnalyticsIncludeEmptyPeople"
+                        ui: root.viewModel.ui
+                        key: "include_empty_people"
+                        text: "Incluir pessoas sem ocorrencias"
+                    }
+                    Check {
+                        objectName: "preferencesAnalyticsListZeroValues"
+                        ui: root.viewModel.ui
+                        key: "list_zero_values"
+                        text: "Listar valores zero"
+                    }
+                    Check {
+                        objectName: "preferencesAnalyticsChartTable"
+                        ui: root.viewModel.ui
+                        key: "chart_table"
+                        text: "Mostrar tabela"
+                    }
+                }
+            }
+        }
+    }
+}

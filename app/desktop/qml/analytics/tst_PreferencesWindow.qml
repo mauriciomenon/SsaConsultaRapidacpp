@@ -7,7 +7,7 @@
 // (items 16, 17 and 21): an eighth tab, "Navegador do SAM", the two sub-tabs of "Filtros
 // avancados" and the question before "Restaurar padrao" of the Tabela tab. Owner 2026-12-09: six
 // tabs of one width ("SAM" holds the browser and the refresh, "Outros" the import and the global
-// defaults) and the window as wide as their bar.
+// defaults) and the window as wide as their bar; then seven, with "Analises" (item 18).
 import QtQuick
 import QtTest
 import SsaConsultaRapida
@@ -74,6 +74,34 @@ Item {
         readonly property int samMaximumZoomPercent: 500
         readonly property int samMinimumColumnWidth: 480
         readonly property int samMaximumColumnWidth: 3840
+        // The Analises choices (owner 2026-12-08, item 18), each change recorded as "<key>:<value>".
+        property var analyticsOptions: ({
+                "tab": 0,
+                "dashboard_period": 0,
+                "custom_period": 0,
+                "calendar_visible": 0,
+                "metric": 1,
+                "grain": 0,
+                "breakdown_division": 1,
+                "breakdown_sector": 0,
+                "breakdown_person": 0,
+                "person_role": 2,
+                "category_sort": 0,
+                "legend": 0,
+                "quick_reports": 0,
+                "hide_zero_categories": 0,
+                "hide_zero_series": 0,
+                "include_empty_people": 0,
+                "list_zero_values": 0,
+                "chart_table": 0
+            })
+        property var analyticsCalls: []
+        function setAnalyticsOption(key, value) {
+            analyticsCalls = analyticsCalls.concat([key + ":" + value]);
+            const next = Object.assign({}, analyticsOptions);
+            next[key] = value;
+            analyticsOptions = next;
+        }
     }
 
     // Records each call of the footer buttons as "<kind>". Owner 2026-12-08 (item 25): the calls
@@ -264,13 +292,49 @@ Item {
         }
 
         // Owner 2026-12-08 (item 17): eight then, with "Navegador do SAM". Owner 2026-12-09: six,
-        // "SAM" and "Outros" in place of the four last ones; the function keeps its name.
+        // "SAM" and "Outros" in place of the four last ones; the function keeps its name. Seven
+        // again since 2026-12-09 noon: "Analises" (owner item 18) before "Outros" (Claude choice).
         function test_seven_tabs_in_order() {
             const tabs = named("preferencesTabs");
             let titles = [];
             for (let index = 0; index < tabs.count; ++index)
                 titles.push(tabs.itemAt(index).text);
-            compare(titles, ["Aparencia", "Detalhes", "Tabela", "Filtros avancados", "SAM", "Outros"]);
+            compare(titles, ["Aparencia", "Detalhes", "Tabela", "Filtros avancados", "SAM", "Analises", "Outros"]);
+        }
+
+        // Owner 2026-12-08 (items 18, 19): the Analises tab shows the kept choices and changes
+        // them; the window reads the same ones (tst_CustomAnalysisForm.qml).
+        function test_analytics_tab_shows_and_changes_the_kept_choices() {
+            showTab(5);
+            const metric = named("preferencesAnalyticsMetric");
+            const role = named("preferencesAnalyticsPersonRole");
+            const division = named("preferencesAnalyticsBreakdownDivision");
+            const table = named("preferencesAnalyticsChartTable");
+            tryVerify(() => metric.visible && metric.width > 0);
+            compare(metric.displayText, "Executadas");
+            compare(role.displayText, "Execucao");
+            compare(named("preferencesAnalyticsCustomPeriod").displayText, "Ultimo mes");
+            compare(named("preferencesAnalyticsDashboardPeriod").displayText, "Ultimo mes civil completo");
+            verify(division.checked);
+            verify(!table.checked);
+            uiStub.analyticsCalls = [];
+            metric.activated(8);
+            division.toggle();
+            division.toggled();
+            table.toggle();
+            table.toggled();
+            compare(uiStub.analyticsCalls, ["metric:8", "breakdown_division:0", "chart_table:1"]);
+            compare(metric.displayText, "Prazo das pendentes");
+            // A change made in the window shows here.
+            uiStub.setAnalyticsOption("person_role", 0);
+            compare(role.displayText, "Solicitante");
+            uiStub.setAnalyticsOption("metric", 1);
+            uiStub.setAnalyticsOption("person_role", 2);
+            uiStub.setAnalyticsOption("breakdown_division", 1);
+            uiStub.setAnalyticsOption("chart_table", 0);
+            verify(division.checked);
+            verify(!table.checked);
+            showTab(0);
         }
 
         // The tabs of the bar have one width (the last one takes the rounding rest) and the bar
@@ -324,7 +388,8 @@ Item {
         // Owner 2026-12-09: "Navegador do SAM" above "Atualizacao do SAM" in "SAM"; "Importar
         // planilhas" above "Padroes globais" in "Outros"; their boxes line up across the parts.
         function test_sam_and_other_tabs_hold_both_parts() {
-            const parts = [[4, ["preferencesSamPageMode", "preferencesSamZoom", "preferencesSamRefreshSettings", "preferencesSamRefreshNowButton"]], [5, ["preferencesImportRowsPerChunk", "preferencesImportBusyWait", "preferencesRestoreEverything", "preferencesImportFrom"]]];
+            // "Outros" 6 since 2026-12-09 noon, after "Analises" (owner item 18).
+            const parts = [[4, ["preferencesSamPageMode", "preferencesSamZoom", "preferencesSamRefreshSettings", "preferencesSamRefreshNowButton"]], [6, ["preferencesImportRowsPerChunk", "preferencesImportBusyWait", "preferencesRestoreEverything", "preferencesImportFrom"]]];
             for (const [page, names] of parts) {
                 showTab(page);
                 for (const name of names) {
@@ -554,8 +619,9 @@ Item {
 
         function test_restore_everything_asks_first() {
             // 7 since 2026-12-08: "Navegador do SAM" came in before "Padroes globais". 5 since
-            // 2026-12-09: the global defaults are the bottom part of "Outros".
-            showTab(5);
+            // 2026-12-09: the global defaults are the bottom part of "Outros". 6 since 2026-12-09
+            // noon: "Analises" (owner item 18) came in before "Outros".
+            showTab(6);
             const button = named("preferencesRestoreEverything");
             const confirm = named("preferencesRestoreConfirm");
             tryVerify(() => button.visible && button.width > 0);

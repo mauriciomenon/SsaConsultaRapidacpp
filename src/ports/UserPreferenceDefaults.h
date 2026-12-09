@@ -1,5 +1,6 @@
 // Limits and accepted values of user preferences: details panel and column widths, theme,
-// density, font size and main layout names, with their validators and clamps.
+// density, font size and main layout names, the Analises window choices, with their validators
+// and clamps.
 // Schema: docs/contracts/preferences-schema.md.
 #pragma once
 
@@ -128,6 +129,55 @@ namespace ssa::ports {
     // the panel width choose.
     [[nodiscard]] inline int normalizedDetailsCompactColumns(const int value) {
         return value == 2 || value == 3 ? value : 0;
+    }
+
+    // Owner 2026-12-08 (item 18, "Nova aba Analises"; item 19, what changes on screen is kept and
+    // Preferencias shows it) and 2026-12-09 ("opcoes faltantes"): the choices of the Analises
+    // window, kept between sessions. Each is a whole number from 0 to `max`; its default is the
+    // window's own of 2026-12-09. Claude choices, not asked to the owner: one table instead of a
+    // field per choice; the data of the query (divisions, sectors, people, states, typed weeks)
+    // is not kept; the two periods at opening are set in Preferencias only.
+    struct AnalyticsOption {
+        std::string_view key;
+        int max;
+        int defaultValue;
+    };
+    inline constexpr std::array<AnalyticsOption, 18> kAnalyticsOptions{{
+        // 0 Painel do relatorio, 1 Analise customizada.
+        {"tab", 1, 0},
+        // Painel at opening: 0 last complete civil month, 1 year to date, 2 last ISO month.
+        {"dashboard_period", 2, 0},
+        // Analise customizada at opening: 0 last ISO month, 1 current month to date, 2 last 12
+        // months, 3 year to date.
+        {"custom_period", 3, 0},
+        {"calendar_visible", 1, 0},
+        // The rows of the Metrica, Granularidade, Papel, Ordenacao and Legenda boxes.
+        {"metric", 8, 1},
+        {"grain", 2, 0},
+        {"breakdown_division", 1, 1},
+        {"breakdown_sector", 1, 0},
+        {"breakdown_person", 1, 0},
+        {"person_role", 2, 2},
+        {"category_sort", 1, 0},
+        {"legend", 3, 0},
+        // 0 Juntos, 1 Por periodo.
+        {"quick_reports", 1, 0},
+        {"hide_zero_categories", 1, 0},
+        {"hide_zero_series", 1, 0},
+        {"include_empty_people", 1, 0},
+        {"list_zero_values", 1, 0},
+        {"chart_table", 1, 0},
+    }};
+
+    // Null for a key that is not an Analises option.
+    [[nodiscard]] inline const AnalyticsOption* findAnalyticsOption(const std::string_view key) {
+        const auto option = std::ranges::find(kAnalyticsOptions, key, &AnalyticsOption::key);
+        return option == kAnalyticsOptions.end() ? nullptr : &*option;
+    }
+
+    // The value kept for an option: in range as given, else its default.
+    [[nodiscard]] inline int analyticsOptionValue(const AnalyticsOption& option, const int value) {
+        return value >= 0 && value <= option.max ? value : option.defaultValue;
     }
 
 } // namespace ssa::ports

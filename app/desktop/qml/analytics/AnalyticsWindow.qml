@@ -1,5 +1,5 @@
 // Analytics window: tabs for the report panel and the custom analysis, with the loading
-// indicator, cancel button and error message.
+// indicator, cancel button and error message. Its choices are kept in Preferencias.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -13,7 +13,21 @@ ApplicationWindow {
     objectName: "analyticsWindow"
 
     required property var analyticsViewModel
+    // Owner 2026-12-08 (items 18, 19): the choices kept in Preferencias (UiSettingsViewModel). The
+    // tests of the window alone give none, and the window keeps its own defaults.
+    property var ui: null
+    readonly property var options: root.ui === null ? ({}) : root.ui.analyticsOptions
     readonly property int currentTabIndex: analyticsTabs.currentIndex
+
+    function editOption(key, value) {
+        if (root.ui !== null)
+            root.ui.setAnalyticsOption(key, value);
+    }
+
+    Component.onCompleted: {
+        if (root.options.tab !== undefined)
+            analyticsTabs.currentIndex = root.options.tab;
+    }
 
     title: qsTr("Analises de SSA")
     width: Math.min(1180, Screen.desktopAvailableWidth)
@@ -84,6 +98,7 @@ ApplicationWindow {
                 Layout.preferredHeight: Theme.controlHeight
                 titles: [qsTr("Painel do relatorio"), qsTr("Analise customizada")]
                 tabObjectNames: ["analyticsDashboardTab", "analyticsCustomTab"]
+                onCurrentIndexChanged: root.editOption("tab", currentIndex)
             }
 
             BusyIndicator {
@@ -123,13 +138,16 @@ ApplicationWindow {
                 id: dashboard
 
                 analyticsViewModel: root.analyticsViewModel
+                options: root.options
             }
 
             AnalyticsCustomAnalysis {
                 id: custom
 
                 analyticsViewModel: root.analyticsViewModel
+                options: root.options
                 active: analyticsTabs.currentIndex === 1
+                onOptionEdited: (key, value) => root.editOption(key, value)
             }
         }
     }

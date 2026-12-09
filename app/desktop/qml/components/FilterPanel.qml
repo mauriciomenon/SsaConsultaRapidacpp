@@ -57,24 +57,19 @@ Rectangle {
             spacing: Theme.gap
 
             // Up to 330 px; shrinks to its natural width before the header overflows the panel.
-            TabBar {
+            // Owner 2026-12-09 ("voltou a ser botao em vez de aba"; rule of 2026-11-29, real tabs,
+            // not buttons): the browser-style tabs of the search, as the same two sub-tabs of
+            // Preferencias > Filtros avancados.
+            BrowserTabBar {
                 id: filterTabs
                 Layout.fillWidth: true
                 Layout.preferredWidth: 330
                 Layout.maximumWidth: 330
                 Layout.minimumWidth: implicitWidth
                 Layout.preferredHeight: Theme.controlHeight
+                titles: [root.columnTabText, root.advancedTabText]
                 currentIndex: root.selectedTabIndex
                 onCurrentIndexChanged: root.selectedTabIndex = currentIndex
-
-                FilterTabButton {
-                    id: columnTab
-                    text: root.columnTabText
-                }
-                FilterTabButton {
-                    id: advancedTab
-                    text: root.advancedTabText
-                }
             }
 
             // Owner 2026-12-04: no "Excluir SCA, SES, STE" box here any more; the exclusion stays

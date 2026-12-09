@@ -1,6 +1,6 @@
 // Preferences window with tabs for appearance, details, table columns, advanced filter cards,
-// SAM (browser and refresh) and the other options (spreadsheet import and the global defaults);
-// each option tab is a file of its own.
+// SAM (browser and refresh), the Analises window and the other options (spreadsheet import and the
+// global defaults); each option tab is a file of its own.
 // The footer saves or reads the user's default and applies or discards the changes.
 // Behavior contract: docs/contracts/gui-behavior.md.
 pragma ComponentBehavior: Bound
@@ -40,7 +40,8 @@ Window {
     // widest title with the gap on both sides, and the window as wide as that bar (a screen too
     // narrow for it gives each tab an equal share of what it has); that the bar sets the width (it
     // is the widest content) is a Claude choice, measured 2026-12-09.
-    readonly property var tabTitles: ["Aparencia", "Detalhes", "Tabela", "Filtros avancados", "SAM", "Outros"]
+    // Owner 2026-12-08 (item 18): "Analises"; before "Outros", which stays last, is a Claude choice.
+    readonly property var tabTitles: ["Aparencia", "Detalhes", "Tabela", "Filtros avancados", "SAM", "Analises", "Outros"]
     readonly property int tabWidth: {
         void tabTitleMetrics.font; // advanceWidth() alone is no binding dependency
         return Math.ceil(Math.max(...tabTitles.map(title => tabTitleMetrics.advanceWidth(title)))) + 2 * Theme.gap;
@@ -212,6 +213,10 @@ Window {
                 }
 
                 PreferencesSamTab {
+                    viewModel: root.viewModel
+                }
+
+                PreferencesAnalyticsTab {
                     viewModel: root.viewModel
                 }
 

@@ -152,6 +152,30 @@ namespace ssa::presentation {
         samBrowserOptionEdited();
     }
 
+    QVariantMap UiSettingsViewModel::analyticsOptions() const {
+        QVariantMap options;
+        for (const auto& [key, value] : analyticsOptions_) {
+            options.insert(QString::fromStdString(key), value);
+        }
+        return options;
+    }
+
+    void UiSettingsViewModel::setAnalyticsOption(const QString& key, const int value) {
+        const auto* option = ports::findAnalyticsOption(key.toStdString());
+        if (option == nullptr) {
+            return;
+        }
+        auto& stored = analyticsOptions_[std::string{option->key}];
+        const int kept = ports::analyticsOptionValue(*option, value);
+        if (stored == kept) {
+            return;
+        }
+        stored = kept;
+        emit analyticsOptionsChanged();
+        schedulePreferencesSave();
+        emit settingsChanged();
+    }
+
     void UiSettingsViewModel::setSamColumnWidth(const int value) {
         // A step down from the narrowest column is 0, half of the window; a step up from 0 is
         // the narrowest column (the box of Preferencias walks both ways). A small width typed
@@ -426,6 +450,13 @@ namespace ssa::presentation {
                          ports::isSamPageModeValid(snapshot.samPageMode));
         samZoomPercent_ = ports::clampSamZoomPercent(snapshot.samZoomPercent);
         samColumnWidth_ = ports::clampSamColumnWidth(snapshot.samColumnWidth);
+        for (const auto& option : ports::kAnalyticsOptions) {
+            const auto value = snapshot.analyticsOptions.find(std::string{option.key});
+            analyticsOptions_[std::string{option.key}] =
+                value == snapshot.analyticsOptions.end()
+                    ? option.defaultValue
+                    : ports::analyticsOptionValue(option, value->second);
+        }
         emitDetailsWidthLayoutChanged();
         if (themeWasUpdated) {
             emit themeChanged();
@@ -446,6 +477,7 @@ namespace ssa::presentation {
         emit detailsPanelWidthPercentChanged();
         emit bottomPaneOptionsChanged();
         emit samBrowserOptionsChanged();
+        emit analyticsOptionsChanged();
         emit settingsChanged();
     }
 
@@ -466,6 +498,7 @@ namespace ssa::presentation {
         snapshot.samPageMode = samPageMode_.toStdString();
         snapshot.samZoomPercent = samZoomPercent_;
         snapshot.samColumnWidth = samColumnWidth_;
+        snapshot.analyticsOptions = analyticsOptions_;
         snapshot.detailsFieldOrder = detailsFieldOrder_.order();
         snapshot.detailsCompactFieldOrder = detailsCompactFieldOrder_.order();
         snapshot.advancedFilterHiddenCards = advancedFilterHiddenCards_;

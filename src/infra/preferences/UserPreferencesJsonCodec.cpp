@@ -542,6 +542,10 @@ namespace ssa::infra::preferences {
             return {{"rows_per_chunk", rowsPerChunk}, {"sqlite_busy_wait_ms", busyWait}};
         }
 
+        QString jsonKey(const std::string_view key) {
+            return QString::fromLatin1(key.data(), static_cast<qsizetype>(key.size()));
+        }
+
         void writeWindowPreferences(QJsonObject& root,
                                     const ports::UserPreferencesSnapshot& snapshot) {
             root.insert("schema_version", ports::kCurrentUserPreferencesSchemaVersion);
@@ -566,6 +570,15 @@ namespace ssa::infra::preferences {
             root.insert("sam_page_mode", QString::fromStdString(snapshot.samPageMode));
             root.insert("sam_zoom_percent", ports::clampSamZoomPercent(snapshot.samZoomPercent));
             root.insert("sam_column_width", ports::clampSamColumnWidth(snapshot.samColumnWidth));
+            QJsonObject analytics;
+            for (const auto& option : ports::kAnalyticsOptions) {
+                const auto value = snapshot.analyticsOptions.find(std::string{option.key});
+                analytics.insert(jsonKey(option.key),
+                                 value == snapshot.analyticsOptions.end()
+                                     ? option.defaultValue
+                                     : ports::analyticsOptionValue(option, value->second));
+            }
+            root.insert("analytics_options", analytics);
             root.insert(
                 "advanced_filter_hidden_cards",
                 visibleColumnsToJson(domain::ColumnCatalog::normalizedHiddenAdvancedFilterCards(
@@ -606,10 +619,6 @@ namespace ssa::infra::preferences {
                         importExecutionPreferencesToJson(snapshot.importExecution));
             FilterPreferencesJsonCodec{}.writeFilters(root, snapshot.filters);
             return root;
-        }
-
-        QString jsonKey(const std::string_view key) {
-            return QString::fromLatin1(key.data(), static_cast<qsizetype>(key.size()));
         }
 
         // The keys of one section found in a document; a key the document lacks stays out.
@@ -722,6 +731,13 @@ namespace ssa::infra::preferences {
             root.value("sam_zoom_percent").toInt(snapshot.samZoomPercent));
         snapshot.samColumnWidth = ports::clampSamColumnWidth(
             root.value("sam_column_width").toInt(snapshot.samColumnWidth));
+        // A missing, wrong-typed or out-of-range Analises choice reads as its default; the type
+        // check below names a wrong-typed one.
+        const auto analytics = root.value("analytics_options").toObject();
+        for (const auto& option : ports::kAnalyticsOptions) {
+            snapshot.analyticsOptions[std::string{option.key}] = ports::analyticsOptionValue(
+                option, analytics.value(jsonKey(option.key)).toInt(option.defaultValue));
+        }
         populateSortPreferences(root, snapshot);
         snapshot.filters = FilterPreferencesJsonCodec{}.filtersFromObject(root, snapshot.filters);
         snapshot.visibleColumns = readVisibleColumns(

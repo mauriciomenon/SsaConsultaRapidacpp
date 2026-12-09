@@ -2486,6 +2486,51 @@ namespace {
             QCOMPARE(ui->samColumnWidth(), 900);
         }
 
+        // Owner 2026-12-08 (items 18, 19): the choices of the Analises window are saved, read
+        // back in their ranges and given back by "Descartar" of Preferencias.
+        void analytics_options_are_saved_restored_and_discarded() {
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            auto commands = std::make_shared<FakeCommands>();
+            auto preferences = std::make_shared<FakePreferences>();
+            {
+                ssa::presentation::MainViewModel model(service, commands, preferences);
+                auto* ui = model.ui();
+                QCOMPARE(ui->analyticsOptions().value("metric").toInt(), 1);
+                QCOMPARE(ui->analyticsOptions().size(),
+                         qsizetype(ssa::ports::kAnalyticsOptions.size()));
+                QSignalSpy changed(ui,
+                                   &ssa::presentation::UiSettingsViewModel::analyticsOptionsChanged);
+                // An unknown key and the value already kept are not a change.
+                ui->setAnalyticsOption("colour", 1);
+                ui->setAnalyticsOption("metric", 1);
+                QCOMPARE(changed.count(), 0);
+                // Out of range is the default.
+                ui->setAnalyticsOption("person_role", 0);
+                ui->setAnalyticsOption("person_role", 7);
+                QCOMPARE(ui->analyticsOptions().value("person_role").toInt(), 2);
+                ui->setAnalyticsOption("metric", 8);
+                ui->setAnalyticsOption("chart_table", 1);
+                QCOMPARE(changed.count(), 4);
+                QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().analyticsOptions.at("metric"), 8,
+                                          1000);
+                QCOMPARE(preferences->snapshot().analyticsOptions.at("chart_table"), 1);
+            }
+
+            ssa::presentation::MainViewModel restored(service, commands, preferences);
+            auto* ui = restored.ui();
+            QCOMPARE(ui->analyticsOptions().value("metric").toInt(), 8);
+            QCOMPARE(ui->analyticsOptions().value("chart_table").toInt(), 1);
+
+            auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                restored.preferenceFlow());
+            QVERIFY(flow != nullptr);
+            flow->beginOptionsEdit();
+            ui->setAnalyticsOption("metric", 3);
+            flow->discardOptionsEdit();
+            QCOMPARE(ui->analyticsOptions().value("metric").toInt(), 8);
+        }
+
         // Owner 2026-12-08 (questionnaire 15): a check box per field shows or hides it. Claude
         // reading: a hidden field leaves the rows and "copiar tudo" and comes back at its place;
         // the order of the fields is never touched.

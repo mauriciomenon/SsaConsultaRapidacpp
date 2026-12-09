@@ -16,6 +16,35 @@ Item {
     // done(ok) of the chart CSV being written on a worker; each CSV starts from a modal file
     // dialog, so one is written at a time.
     property var csvExportDone: null
+    // Owner 2026-12-08 (items 18, 19): the choices kept in Preferencias (AnalyticsWindow.qml).
+    // A choice changed here, by hand or by a quick report, is sent back by optionEdited; one
+    // changed in Preferencias comes in by options. None is sent before they were read.
+    property var options: ({})
+    property bool optionsApplied: false
+    signal optionEdited(string key, int value)
+
+    function editOption(key, value) {
+        if (root.optionsApplied)
+            root.optionEdited(key, value);
+    }
+
+    onOptionsChanged: {
+        if (root.optionsApplied)
+            root.applyOptions(false);
+    }
+    onMetricIndexChanged: root.editOption("metric", root.metricIndex)
+    onGrainIndexChanged: root.editOption("grain", root.grainIndex)
+    onPersonRoleIndexChanged: root.editOption("person_role", root.personRoleIndex)
+    onCategorySortIndexChanged: root.editOption("category_sort", root.categorySortIndex)
+    onLegendModeIndexChanged: root.editOption("legend", root.legendModeIndex)
+    onBreakdownDivisionChanged: root.editOption("breakdown_division", root.breakdownDivision ? 1 : 0)
+    onBreakdownSectorChanged: root.editOption("breakdown_sector", root.breakdownSector ? 1 : 0)
+    onBreakdownPersonChanged: root.editOption("breakdown_person", root.breakdownPerson ? 1 : 0)
+    onIsoCalendarVisibleChanged: root.editOption("calendar_visible", root.isoCalendarVisible ? 1 : 0)
+    onHideZeroCategoriesChanged: root.editOption("hide_zero_categories", root.hideZeroCategories ? 1 : 0)
+    onHideZeroSeriesChanged: root.editOption("hide_zero_series", root.hideZeroSeries ? 1 : 0)
+    onIncludeEmptyPeopleChanged: root.editOption("include_empty_people", root.includeEmptyPeople ? 1 : 0)
+    onListZeroValuesChanged: root.editOption("list_zero_values", root.listZeroValues ? 1 : 0)
 
     Connections {
         target: root.analyticsViewModel
@@ -961,6 +990,40 @@ Item {
         }
     }
 
+    // The choices kept in Preferencias (ports::kAnalyticsOptions); none in the tests of this tab
+    // alone. At opening also the period (the shortcuts above, "Ultimo mes" first). Later, a
+    // change made in Preferencias with the window open drops the old chart (requestKey) and, for
+    // the metric, the grain or the role, asks the lists again, as the same change made here does.
+    function applyOptions(atOpening) {
+        const options = root.options;
+        if (options.metric === undefined)
+            return;
+        const listsChange = options.metric !== root.metricIndex || options.grain !== root.grainIndex || options.person_role !== root.personRoleIndex;
+        if (atOpening && options.custom_period === 1)
+            root.applyPeriod(root.currentMonthToDate(), 2);
+        else if (atOpening && options.custom_period === 2)
+            root.applyPeriod(root.analyticsViewModel.lastTwelveIsoMonthsSelection(), 3);
+        else if (atOpening && options.custom_period === 3)
+            root.applyPeriod(root.analyticsViewModel.yearToDateSelection(), 1);
+        metricCombo.currentIndex = options.metric;
+        grainCombo.currentIndex = options.grain;
+        roleCombo.currentIndex = options.person_role;
+        sortCombo.currentIndex = options.category_sort;
+        legendCombo.currentIndex = options.legend;
+        quickReportsMode.currentIndex = options.quick_reports;
+        root.breakdownDivision = options.breakdown_division === 1;
+        root.breakdownSector = options.breakdown_sector === 1;
+        root.breakdownPerson = options.breakdown_person === 1;
+        root.isoCalendarVisible = options.calendar_visible === 1;
+        root.hideZeroCategories = options.hide_zero_categories === 1;
+        root.hideZeroSeries = options.hide_zero_series === 1;
+        root.includeEmptyPeople = options.include_empty_people === 1;
+        root.listZeroValues = options.list_zero_values === 1;
+        customChart.tableVisible = options.chart_table === 1;
+        if (!atOpening && listsChange)
+            root.invalidateCustomAnalysisIfActive();
+    }
+
     Component.onCompleted: {
         const value = root.analyticsViewModel.warningWindowDays;
         customWarningField.text = value === undefined || value === null ? "" : String(value);
@@ -968,6 +1031,8 @@ Item {
             root.metricInitialized = true;
             metricCombo.currentIndex = 1;
         }
+        root.applyOptions(true);
+        root.optionsApplied = true;
     }
 
     Flickable {
@@ -1417,6 +1482,7 @@ Item {
                         AppComboBox {
                             id: metricCombo
 
+                            objectName: "analyticsMetric"
                             Layout.preferredWidth: root.metricsFieldWidth
                             model: [qsTr("Cadastradas"), qsTr("Executadas"), qsTr("Atencao parcial"), "SPG", "APG", "APL", qsTr("Pendentes"), qsTr("Emitidas"), qsTr("Prazo das pendentes")]
                             onActivated: root.changeMetric(currentIndex)
@@ -1431,6 +1497,7 @@ Item {
                         AppComboBox {
                             id: grainCombo
 
+                            objectName: "analyticsGrain"
                             Layout.preferredWidth: root.metricsFieldWidth
                             model: [qsTr("Acumulado no periodo"), qsTr("Separado por semana ISO"), qsTr("Separado por mes ISO")]
                             onActivated: root.invalidateCustomAnalysis()
@@ -1485,6 +1552,7 @@ Item {
                         AppComboBox {
                             id: roleCombo
 
+                            objectName: "analyticsPersonRole"
                             Layout.preferredWidth: root.metricsFieldWidth
                             model: [qsTr("Solicitante"), qsTr("Planejamento/programacao"), qsTr("Execucao")]
                             currentIndex: 2
@@ -1624,6 +1692,7 @@ Item {
                             Layout.preferredHeight: Theme.controlHeight
                             titles: [qsTr("Juntos"), qsTr("Por periodo")]
                             tabObjectNames: ["analyticsQuickReportsTogether", "analyticsQuickReportsByPeriod"]
+                            onCurrentIndexChanged: root.editOption("quick_reports", currentIndex)
                         }
 
                         Flow {
@@ -2060,6 +2129,7 @@ Item {
                 Layout.bottomMargin: Theme.gap
                 Layout.preferredHeight: customChart.implicitHeight
                 objectName: "customAnalysisChart"
+                onTableVisibleChanged: root.editOption("chart_table", customChart.tableVisible ? 1 : 0)
                 // Owner 2026-12-08 (questionnaire item 4): screen and filtered data agree. Claude
                 // reading (owner questionnaire 2, block E1 (d)): a title and a "no data" text only
                 // with a result; with nobody to choose for a person box, the form has no data
