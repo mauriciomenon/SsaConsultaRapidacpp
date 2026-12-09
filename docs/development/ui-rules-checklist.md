@@ -421,6 +421,20 @@ Where rules 1 to 15 were recorded:
     "Relatorios rapidos" the last box before Divisoes, Setores and Pessoas; Pessoas with a search
     like the others (owner 2026-12-09).
 
+89. Help is never a block of text on the screen: a small "?" beside the title of the box opens it
+    in a popup anchored under the "?" (Esc closes). "tire a ajuda voce deixou simplesmente
+    horrivel somente deixe uma opcao pequena de ajuda ao lado do titulo como grafico metricas
+    etc." (owner 2026-12-09). Replaces the help boxes of rule 88.
+90. An option never hides behind a check box that turns it on: "porque caralho selecionar via
+    calendario precisa ser selecionado ... coloca a merda de um botao com um simbolo de enter ... e
+    deveria estar como primeira opcao" (owner 2026-12-09). In the period: Data inicial / Data final
+    first, always open, an Enter icon applies the picks. Replaces the check box of rule 86.
+91. A group the owner asked to keep in its own inner box stays a box inside the outer one (the
+    period shortcuts, "Atalhos"): "apagou a caixa interna dos atalhos de periodo" (owner 2026-12-09).
+92. A status line or report never mixes two facts into one claim: say what was verified and how,
+    and keep a guess apart ("voce mistura tudo e joga na interface", owner 2026-12-09, after
+    "SMMU/MMU1 removido", which joined the default scope SMIN/IEE3 to the lists of week 202650).
+
 ## 3. The check before delivering a screen change
 
 1. List the rules of section 2 that the change touches.
