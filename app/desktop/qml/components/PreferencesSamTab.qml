@@ -20,9 +20,9 @@ Rectangle {
     border.color: Theme.border
     radius: Theme.radius
 
-    component DefaultLabel: Label {
+    // Owner 2026-12-09: keep the same font family and body size as the option labels.
+    component DefaultLabel: SettingsLabel {
         color: Theme.mutedText
-        font.pixelSize: Theme.fontSizeBody
     }
 
     // Scrolls when the window is too short for both parts; "Atualizar agora" stays in the corner.
@@ -161,9 +161,9 @@ Rectangle {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: Theme.cardPadding
+        // Owner 2026-12-09: no loose pixel width; use the button's own implicitWidth.
         text: "Atualizar agora"
         enabled: root.workflows.samRefreshEnabled && !root.workflows.running
-        implicitWidth: 140
         onClicked: root.workflows.refreshSamNow()
     }
 }

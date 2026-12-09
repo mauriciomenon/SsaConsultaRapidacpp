@@ -22,6 +22,9 @@ Rectangle {
     required property var columnFlow
     // The window gives the list its own filter when it opens and drops a pending one when it closes.
     property alias columnList: preferencesColumnList
+    // Owner 2026-12-09: the buttons of the row share one width, the widest implicitWidth of the
+    // group, with no loose pixel widths.
+    readonly property int actionButtonWidth: Math.ceil(Math.max(selectAllButton.implicitWidth, restoreDefaultButton.implicitWidth))
 
     color: Theme.surface
     border.color: Theme.border
@@ -64,14 +67,18 @@ Rectangle {
             spacing: Theme.gap
 
             ActionButton {
+                id: selectAllButton
+                Layout.preferredWidth: root.actionButtonWidth
+                Layout.minimumWidth: root.actionButtonWidth
                 text: "Selecionar tudo"
-                implicitWidth: 132
                 onClicked: root.columns.selectAll()
             }
             ActionButton {
+                id: restoreDefaultButton
                 objectName: "preferencesColumnsRestoreDefault"
+                Layout.preferredWidth: root.actionButtonWidth
+                Layout.minimumWidth: root.actionButtonWidth
                 text: "Restaurar padrão"
-                implicitWidth: 140
                 onClicked: columnsRestoreConfirm.open()
             }
         }

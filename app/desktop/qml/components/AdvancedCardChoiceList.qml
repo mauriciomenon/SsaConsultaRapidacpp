@@ -37,7 +37,8 @@ ColumnLayout {
             root.ui.showAllAdvancedFilterCards();
     }
 
-    spacing: 8
+    // Owner 2026-12-09: spacing from Theme tokens; keep the two columns of check boxes far apart.
+    spacing: Theme.gap
 
     ScrollView {
         Layout.fillWidth: true
@@ -45,12 +46,12 @@ ColumnLayout {
         clip: true
 
         Column {
-            spacing: 2
+            spacing: Theme.spacingSm
 
             AppCheckBox {
                 objectName: root.namePrefix + "ChoiceAll"
                 visible: root.allAsCheckBox
-                height: 22
+                height: Theme.chipHeightCompact
                 text: "Todos"
                 // Checked and locked while every card is shown; checking it shows them all.
                 checked: root.hiddenKeys.length === 0
@@ -65,8 +66,9 @@ ColumnLayout {
                 objectName: root.namePrefix + "ChoiceGrid"
                 columns: root.columnCount
                 flow: Grid.TopToBottom
-                columnSpacing: 2 * Theme.cardPadding
-                rowSpacing: 2
+                // Owner 2026-12-09: keep the two columns far apart (at least Theme.spacingLg * 3).
+                columnSpacing: Theme.spacingLg * 4
+                rowSpacing: Theme.spacingSm
 
                 Repeater {
                     model: root.cards
@@ -77,7 +79,7 @@ ColumnLayout {
                         // Marked hidden but still on screen: its filter is active.
                         readonly property bool keptByFilter: !checked && root.shownKeys.indexOf(modelData.key) >= 0
                         objectName: root.namePrefix + "Choice-" + modelData.key
-                        height: 22
+                        height: Theme.chipHeightCompact
                         text: modelData.label + (keptByFilter ? " (filtro ativo)" : "")
                         checked: root.hiddenKeys.indexOf(modelData.key) < 0
                         onToggled: {

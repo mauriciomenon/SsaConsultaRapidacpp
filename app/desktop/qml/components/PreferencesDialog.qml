@@ -22,8 +22,8 @@ Window {
     required property var columns
     required property var columnFlow
     // Cards of the advanced filter panel ([{key, label}]) and the keys it shows now.
-    // Agy review 2026-12-09 (owner rule 81): the four commands of the footer share one width,
-    // the widest of them.
+    // Owner 2026-12-09: the four commands of the footer share one width, the widest implicitWidth
+    // of the group.
     readonly property int footerButtonWidth: Math.ceil(Math.max(saveDefaultButton.implicitWidth, loadDefaultButton.implicitWidth, discardButton.implicitWidth, applyButton.implicitWidth))
     property var advancedCardChoices: []
     property var advancedShownKeys: []
@@ -162,7 +162,10 @@ Window {
 
                 Layout.fillWidth: true
                 Layout.preferredWidth: 0
+                // Owner 2026-12-09: lock the main tab bar to Theme.tabHeight.
                 Layout.preferredHeight: Theme.tabHeight
+                Layout.minimumHeight: Theme.tabHeight
+                Layout.maximumHeight: Theme.tabHeight
                 spacing: Theme.tabSpacing
 
                 // The line under the tabs of BrowserTabBar.qml; the Fusion one followed the system
@@ -258,6 +261,7 @@ Window {
 
                     objectName: "preferencesSaveUserDefault"
                     Layout.preferredWidth: root.footerButtonWidth
+                    Layout.minimumWidth: root.footerButtonWidth
                     text: "Salvar como padrão"
                     secondary: true
                     onClicked: root.viewModel.preferenceFlow.saveAllAsUserDefault()
@@ -267,6 +271,7 @@ Window {
 
                     objectName: "preferencesLoadUserDefault"
                     Layout.preferredWidth: root.footerButtonWidth
+                    Layout.minimumWidth: root.footerButtonWidth
                     text: "Carregar padrão"
                     secondary: true
                     enabled: preferencesFooter.userDefaultSaved
@@ -275,8 +280,10 @@ Window {
                 Label {
                     objectName: "preferencesDefaultsMessage"
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     text: root.viewModel.preferenceFlow.defaultsMessage
                     color: Theme.mutedText
+                    font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontSizeBody
                     horizontalAlignment: Text.AlignHCenter
                     // One line, so the footer keeps its height; a message cut here (a file path)
@@ -294,6 +301,7 @@ Window {
 
                     objectName: "preferencesDiscard"
                     Layout.preferredWidth: root.footerButtonWidth
+                    Layout.minimumWidth: root.footerButtonWidth
                     text: "Descartar"
                     secondary: true
                     // Closing discards (onVisibleChanged).
@@ -304,6 +312,7 @@ Window {
 
                     objectName: "preferencesApply"
                     Layout.preferredWidth: root.footerButtonWidth
+                    Layout.minimumWidth: root.footerButtonWidth
                     text: "Aplicar"
                     onClicked: {
                         root.columnFlow.applyColumnSettings();
