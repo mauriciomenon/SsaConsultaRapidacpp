@@ -25,17 +25,13 @@ Rectangle {
     border.color: Theme.border
     radius: Theme.radius
 
-    // The name of a part of the tab, as in the SAM tab (PreferencesSamTab.qml).
-    component PartName: SettingsLabel {
-        color: Theme.mutedText
-    }
-
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: Theme.cardPadding
         spacing: Theme.cardGap
 
-        PartName {
+        SettingsPartTitle {
+            objectName: "preferencesImportTitle"
             text: "Importar planilhas"
         }
 
@@ -119,7 +115,8 @@ Rectangle {
             color: Theme.borderSoft
         }
 
-        PartName {
+        SettingsPartTitle {
+            objectName: "preferencesGlobalDefaultsTitle"
             text: "Padroes globais"
         }
 

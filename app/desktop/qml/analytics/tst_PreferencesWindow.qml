@@ -581,6 +581,35 @@ Item {
             compare(columnFlowStub.applyCount, applied + 1);
         }
 
+        // Owner 2026-12-09: "porque filtros avancados e por coluna estao em uma coluna infinita e
+        // nao ocupa pelo menos uma segunda coluna na mesma area?". Both lists in two columns,
+        // filled top to bottom in the order of the filter panel.
+        function test_filter_lists_take_two_columns() {
+            const before = dialog.advancedCardChoices;
+            const cards = [];
+            for (let index = 0; index < 6; ++index)
+                cards.push({
+                    "key": "card" + index,
+                    "label": "Cartao " + index
+                });
+            dialog.advancedCardChoices = cards;
+            showTab(3);
+            named("preferencesFilterKind").currentIndex = 1;
+            // The check boxes are in the scroll view: children of its content, not of the window.
+            const inList = (list, name) => descendants(named(list)).find(item => item.objectName === name);
+            tryVerify(() => inList("preferencesAdvancedCardChoices", "advancedCardChoice-card3") !== undefined, 5000);
+            const first = inList("preferencesAdvancedCardChoices", "advancedCardChoice-card0");
+            const fourth = inList("preferencesAdvancedCardChoices", "advancedCardChoice-card3");
+            tryVerify(() => first.visible && fourth.visible && fourth.x > 0, 5000);
+            compare(fourth.y, first.y);
+            verify(fourth.x >= first.x + first.width);
+            verify(inList("preferencesAdvancedCardChoices", "advancedCardChoice-card1").y > first.y);
+            compare(inList("preferencesAdvancedCardChoices", "advancedCardChoiceGrid").columns, 2);
+            compare(inList("preferencesColumnFilterChoices", "columnFilterChoiceGrid").columns, 2);
+            dialog.advancedCardChoices = before;
+            showTab(0);
+        }
+
         // Owner 2026-12-07 (questionnaire 3): the tabs reach the end of the bar, whole titles.
         // Since the seventh tab (2026-12-09, item 18) the bar needs more than the 800 px of the
         // offscreen screen: whole titles where the screen holds the bar, and a title cut with

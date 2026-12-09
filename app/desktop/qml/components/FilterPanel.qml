@@ -90,7 +90,8 @@ Rectangle {
                 readonly property bool iconOnly: freeWithText < Theme.controlHeight
                 // Owner 2026-12-06: on both tabs; each one chooses its own fields.
                 secondary: true
-                text: iconOnly ? String.fromCharCode(0x2630) : "Campos..." // trigram for heaven (menu)
+                // Owner 2026-12-09: "Campos", without the "..." ("nao precisa da merda dos ...").
+                text: iconOnly ? String.fromCharCode(0x2630) : "Campos" // trigram for heaven (menu)
                 padding: iconOnly ? 0 : Theme.gap
                 font.pixelSize: Theme.fontSizeMicro
                 implicitWidth: iconOnly ? Theme.statusShortcutHeight : textWidth
@@ -99,7 +100,7 @@ Rectangle {
                 ToolTip.visible: hovered
                 ToolTip.text: root.selectedTabIndex === 0 ? "Campos: escolher os filtros por coluna exibidos" : "Campos: escolher os filtros avancados exibidos"
                 ToolTip.delay: 0
-                Accessible.name: "Campos..."
+                Accessible.name: "Campos"
                 onClicked: cardSelectorPopup.open()
 
                 // P155: a hidden Text lays the label out as the button draws it (same font and
@@ -109,7 +110,7 @@ Rectangle {
                     visible: false
                     textFormat: Text.PlainText
                     font: cardSelectorButton.font
-                    text: "Campos..."
+                    text: "Campos"
                 }
             }
         }

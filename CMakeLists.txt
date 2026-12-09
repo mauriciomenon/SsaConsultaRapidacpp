@@ -550,6 +550,7 @@ qt_add_qml_module(
   app/desktop/qml/components/PreferencesAnalyticsTab.qml
   app/desktop/qml/components/PreferencesOtherTab.qml
   app/desktop/qml/components/SettingsLabel.qml
+  app/desktop/qml/components/SettingsPartTitle.qml
   app/desktop/qml/components/RestoreListConfirm.qml
   app/desktop/qml/components/SamReportsPanel.qml
   app/desktop/qml/components/SavedFilterControls.qml
