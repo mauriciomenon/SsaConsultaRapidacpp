@@ -22,6 +22,9 @@ Window {
     required property var columns
     required property var columnFlow
     // Cards of the advanced filter panel ([{key, label}]) and the keys it shows now.
+    // Agy review 2026-12-09 (owner rule 81): the four commands of the footer share one width,
+    // the widest of them.
+    readonly property int footerButtonWidth: Math.ceil(Math.max(saveDefaultButton.implicitWidth, loadDefaultButton.implicitWidth, discardButton.implicitWidth, applyButton.implicitWidth))
     property var advancedCardChoices: []
     property var advancedShownKeys: []
     // The same for the lines of the per-column filters.
@@ -251,13 +254,19 @@ Window {
                 }
 
                 ActionButton {
+                    id: saveDefaultButton
+
                     objectName: "preferencesSaveUserDefault"
+                    Layout.preferredWidth: root.footerButtonWidth
                     text: "Salvar como padrão"
                     secondary: true
                     onClicked: root.viewModel.preferenceFlow.saveAllAsUserDefault()
                 }
                 ActionButton {
+                    id: loadDefaultButton
+
                     objectName: "preferencesLoadUserDefault"
+                    Layout.preferredWidth: root.footerButtonWidth
                     text: "Carregar padrão"
                     secondary: true
                     enabled: preferencesFooter.userDefaultSaved
@@ -281,14 +290,20 @@ Window {
                     }
                 }
                 ActionButton {
+                    id: discardButton
+
                     objectName: "preferencesDiscard"
+                    Layout.preferredWidth: root.footerButtonWidth
                     text: "Descartar"
                     secondary: true
                     // Closing discards (onVisibleChanged).
                     onClicked: root.close()
                 }
                 ActionButton {
+                    id: applyButton
+
                     objectName: "preferencesApply"
+                    Layout.preferredWidth: root.footerButtonWidth
                     text: "Aplicar"
                     onClicked: {
                         root.columnFlow.applyColumnSettings();
