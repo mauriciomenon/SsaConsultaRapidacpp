@@ -249,7 +249,7 @@ Where rules 1 to 15 were recorded:
     aparece nas Preferencias" (owner 2026-11-13; docs/plans/2026-11-04-control-list.md:624-626);
     "todas as opcoes espalhadas pela interface devem obrigatoriamente ter o seu equivalente em
     settings" (owner 2026-12-08, message); "Grava, e as Preferencias mostram o valor novo" (owner
-    questionnaire 2026-12-08 item 19; docs/contracts/preferences-schema.md:188-190).
+    questionnaire 2026-12-08 item 19; docs/contracts/preferences-schema.md:201-203).
 49. One option, one control: the theme only in the "Tema" box; the view options of the Exibir menu
     are also in Aparencia and stay in the menu. "so a caixa do Tema" (RECOVERY_BACKLOG.md:140-141),
     "Tambem na aba Aparencia" (owner questionnaire 2026-12-07 items 4 and 3; RECOVERY_BACKLOG.md:346).
@@ -338,7 +338,7 @@ Where rules 1 to 15 were recorded:
 67. The dark SAM page uses only Qt's own dark mode, tied to the theme, with a clean icon switch on
     screen; the page look, the zoom and the column width are saved options of Preferencias. "somente
     usar a solucao nativa do proprio qt com escuro" (owner 2026-12-07; RECOVERY_BACKLOG.md:344); owner
-    questionnaire 2026-12-08 items 17 and 19 (docs/contracts/preferences-schema.md:187-190).
+    questionnaire 2026-12-08 items 17 and 19 (docs/contracts/preferences-schema.md:200-203).
 68. Downloads and attachments of the SAM open only when the user asks (owner 2026-11-30, P133;
     RECOVERY_BACKLOG.md:351; docs/contracts/gui-behavior.md:671-672).
 69. The timeline of an SSA follows the layout of the SAM "Historico de Alteracoes" (owner 2026-11-09;
