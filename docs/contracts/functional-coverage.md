@@ -97,6 +97,8 @@ A feature is only marked `Present` when it has:
   `processadas/nosurvivor/`, sem sobrescrever destinos existentes.
 - A atualizacao SAM REST usa o projeto `scrap_report` local, fica desabilitada
   por padrao e nao armazena senha, token ou segredo.
+  [2026-12-09] A regra nao mudou; a frase que dizia isso na tela virou a dica de
+  "Habilitar atualizacao SAM" (Preferencias, aba SAM; pedido do dono: ajuda em dica).
 
 ## Notas da GUI 0.9.7
 
