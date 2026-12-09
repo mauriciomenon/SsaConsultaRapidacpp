@@ -41,6 +41,16 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Alterado
 
+- Analises, Analise customizada: o Periodo comeca por "Data inicial" e "Data final" (calendario do
+  mes ao clicar; o botao Enter aplica os dias escolhidos), depois Ano, Mes (abreviado) e Semana,
+  todos com a mesma largura; os quatro atalhos ficam na caixa "Atalhos" dentro do Periodo; o
+  calendario SOM/ISO fica sempre a direita, com rolagem. "Metricas" (Metrica, Papel da pessoa,
+  Situacao atual, Janela de alerta so com "Prazo das pendentes") e "Grafico" ("Granularidade do
+  grafico", Legenda, Ordenacao, "Granularidade no tempo" e as quatro caixas de marcar, alinhadas)
+  tem a ajuda num "?" ao lado do titulo. "Relatorios rapidos" vem depois de "Grafico". Pessoas
+  ganhou pesquisa; "Selecionar todas" e "Limpar" viraram icones. Um relatorio rapido sem nada
+  escolhido nao escolhe mais divisao e setor sozinho (antes SMIN / IEE3).
+- Preferencias > Analises: saiu a linha "Calendario" (o calendario aparece sempre).
 - Abas fixas (detalhes, painel de filtros, Analises, Preferencias): todas as abas de uma barra
   com a mesma largura, a do titulo maior, e o titulo centralizado.
 - Painel de filtros: na aba "Por coluna", "Limpar todos" virou o icone de limpar dos filtros
