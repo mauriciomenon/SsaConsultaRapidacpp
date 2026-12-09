@@ -1428,7 +1428,7 @@ Item {
                                         id: lastDateLabel
 
                                         Layout.leftMargin: Theme.spacingLg - Theme.gap
-                                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                        Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
                                         text: qsTr("Data final")
                                         color: Theme.text
                                     }
@@ -1478,7 +1478,7 @@ Item {
                                         id: lastYearLabel
 
                                         Layout.leftMargin: Theme.spacingLg - Theme.gap
-                                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                        Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
                                         text: qsTr("Ano final")
                                         color: Theme.text
                                     }
@@ -1525,7 +1525,7 @@ Item {
                                         id: lastMonthLabel
 
                                         Layout.leftMargin: Theme.spacingLg - Theme.gap
-                                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                        Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
                                         text: qsTr("Mês final")
                                         color: Theme.text
                                     }
@@ -1566,7 +1566,7 @@ Item {
                                         id: lastWeekLabel
 
                                         Layout.leftMargin: Theme.spacingLg - Theme.gap
-                                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                        Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
                                         text: qsTr("Semana final")
                                         color: Theme.text
                                     }
@@ -1661,6 +1661,8 @@ Item {
                         Layout.minimumWidth: root.isoCalendarMinWidth
                         Layout.alignment: Qt.AlignTop
                         title: qsTr("Calendário SOM/ISO %1").arg(root.lastYear)
+                        // Owner 2026-12-09 (rule 89, agy review): the note behind the "?".
+                        help: qsTr("Semanas SOM: segunda a domingo; o mês ISO é definido pela quinta-feira. Feriados e dias-ponte SOM não carregados.")
 
                         Flickable {
                             id: isoCalendarFlick
@@ -1684,11 +1686,13 @@ Item {
                                 width: isoCalendarFlick.width - Theme.spacingLg
                                 spacing: Theme.gap
 
-                                // The table keeps its columns together at the left (they spread
-                                // over the whole box before).
+                                // Agy review 2026-12-09: the three columns share the width of the
+                                // box, so the table does not crowd its left side.
                                 GridLayout {
+                                    Layout.fillWidth: true
                                     columns: 3
                                     columnSpacing: Theme.spacingLg * 2
+                                    uniformCellWidths: true
 
                                     Label {
                                         Layout.row: 0
@@ -1753,12 +1757,6 @@ Item {
                                             color: Theme.text
                                         }
                                     }
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: qsTr("Semanas SOM: segunda a domingo; o mês ISO é definido pela quinta-feira. Feriados e dias-ponte SOM não carregados.")
-                                    color: Theme.mutedText
-                                    wrapMode: Text.Wrap
                                 }
                             }
                         }
@@ -1848,20 +1846,28 @@ Item {
                                 onTextEdited: root.setStateFilterText(text)
                                 onEditingFinished: root.commitStateFilter()
 
+                                // Owner 2026-12-09 (agy review, sizes consistent): the "..." sits
+                                // inside the field, so the field is as wide as the combos above.
+                                rightPadding: stateChooserButton.width + Theme.spacingSm * 2
+
+                                IconButton {
+                                    id: stateChooserButton
+
+                                    objectName: "analyticsStateChooserButton"
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: Theme.spacingSm
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    hint: qsTr("Escolher situações da lista")
+                                    symbol: "more"
+                                    small: true
+                                    enabled: root.supportsStateFilter
+                                    onClicked: stateChooser.open()
+                                }
                                 RequiredOutline {
                                     objectName: "analyticsStateFilterRequired"
                                     missing: root.unknownStateCodes.length > 0
                                     hint: qsTr("Situação desconhecida: %1. Use um código da lista (botão ...).").arg(root.unknownStateCodes.join(", "))
                                 }
-                            }
-                            IconButton {
-                                id: stateChooserButton
-
-                                objectName: "analyticsStateChooserButton"
-                                hint: qsTr("Escolher situacoes da lista")
-                                symbol: "more"
-                                enabled: root.supportsStateFilter
-                                onClicked: stateChooser.open()
                             }
                         }
                         // Owner 2026-12-09 ("Janela de alerta em dias ... nao deve interferir em 90%
@@ -2247,18 +2253,18 @@ Item {
                     retryObjectName: "analyticsRetryDivisions"
                     onRetryRequested: root.refreshDimensions()
 
-                    AppTextField {
-                        objectName: "analyticsDivisionSearch"
-                        Layout.fillWidth: true
-                        placeholderText: qsTr("Pesquisar código, nome ou departamento")
-                        text: root.divisionSearchText
-                        onTextEdited: root.divisionSearchText = text
-                    }
-                    // Owner 2026-12-09: icons where an icon fits, not text buttons.
+                    // Owner 2026-12-09 (agy review): the search and its two icons on one line.
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: Theme.gap
 
+                        AppTextField {
+                            objectName: "analyticsDivisionSearch"
+                            Layout.fillWidth: true
+                            placeholderText: qsTr("Pesquisar código, nome ou departamento")
+                            text: root.divisionSearchText
+                            onTextEdited: root.divisionSearchText = text
+                        }
                         IconButton {
                             objectName: "analyticsSelectAllDivisions"
                             symbol: "select-all"
@@ -2271,9 +2277,6 @@ Item {
                             symbol: "close"
                             hint: qsTr("Limpar a seleção")
                             onClicked: root.clearDivisions()
-                        }
-                        Item {
-                            Layout.fillWidth: true
                         }
                     }
                     // Claude recommendation, pending owner questionnaire A-Q2: nothing checked is
@@ -2317,17 +2320,18 @@ Item {
                     retryObjectName: "analyticsRetrySectors"
                     onRetryRequested: root.refreshDimensions()
 
-                    AppTextField {
-                        objectName: "analyticsSectorSearch"
-                        Layout.fillWidth: true
-                        placeholderText: qsTr("Pesquisar código, nome ou departamento")
-                        text: root.sectorSearchText
-                        onTextEdited: root.sectorSearchText = text
-                    }
+                    // Owner 2026-12-09 (agy review): the search and its two icons on one line.
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: Theme.gap
 
+                        AppTextField {
+                            objectName: "analyticsSectorSearch"
+                            Layout.fillWidth: true
+                            placeholderText: qsTr("Pesquisar código, nome ou departamento")
+                            text: root.sectorSearchText
+                            onTextEdited: root.sectorSearchText = text
+                        }
                         IconButton {
                             objectName: "analyticsSelectAllSectors"
                             symbol: "select-all"
@@ -2340,9 +2344,6 @@ Item {
                             symbol: "close"
                             hint: qsTr("Limpar a seleção")
                             onClicked: root.clearSectors()
-                        }
-                        Item {
-                            Layout.fillWidth: true
                         }
                     }
                     // Claude recommendation, pending owner questionnaire A-Q2.
@@ -2389,17 +2390,18 @@ Item {
                     onRetryRequested: root.refreshDimensions()
 
                     // Owner 2026-12-09: a search as in Divisoes and Setores.
-                    AppTextField {
-                        objectName: "analyticsPeopleSearch"
-                        Layout.fillWidth: true
-                        placeholderText: qsTr("Pesquisar nome")
-                        text: root.peopleSearchText
-                        onTextEdited: root.peopleSearchText = text
-                    }
+                    // Owner 2026-12-09 (agy review): the search and its two icons on one line.
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: Theme.gap
 
+                        AppTextField {
+                            objectName: "analyticsPeopleSearch"
+                            Layout.fillWidth: true
+                            placeholderText: qsTr("Pesquisar nome")
+                            text: root.peopleSearchText
+                            onTextEdited: root.peopleSearchText = text
+                        }
                         IconButton {
                             objectName: "analyticsSelectAllPeople"
                             symbol: "select-all"
@@ -2412,9 +2414,6 @@ Item {
                             symbol: "close"
                             hint: qsTr("Limpar a seleção")
                             onClicked: root.clearPeople()
-                        }
-                        Item {
-                            Layout.fillWidth: true
                         }
                     }
                     ListView {
