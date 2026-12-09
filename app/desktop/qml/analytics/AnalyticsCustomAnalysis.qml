@@ -40,9 +40,6 @@ Item {
     onBreakdownDivisionChanged: root.editOption("breakdown_division", root.breakdownDivision ? 1 : 0)
     onBreakdownSectorChanged: root.editOption("breakdown_sector", root.breakdownSector ? 1 : 0)
     onBreakdownPersonChanged: root.editOption("breakdown_person", root.breakdownPerson ? 1 : 0)
-    // Owner 2026-12-09: the kept choice "calendar_visible" is now "Selecionar via calendario" (the
-    // calendar itself is always shown).
-    onCalendarSelectionChanged: root.editOption("calendar_visible", root.calendarSelection ? 1 : 0)
     onHideZeroCategoriesChanged: root.editOption("hide_zero_categories", root.hideZeroCategories ? 1 : 0)
     onHideZeroSeriesChanged: root.editOption("hide_zero_series", root.hideZeroSeries ? 1 : 0)
     onIncludeEmptyPeopleChanged: root.editOption("include_empty_people", root.includeEmptyPeople ? 1 : 0)
@@ -152,37 +149,43 @@ Item {
     // Thursday, so a typed week moves the month with it.
     readonly property int firstMonth: root.weekMonth(root.firstYear, root.firstWeek)
     readonly property int lastMonth: root.weekMonth(root.lastYear, root.lastWeek)
-    // Owner 2026-12-09: "Selecionar via calendario", an option (kept as calendar_visible): on, the
-    // two dates choose the first and the last week. The dates always show the range: the Monday
-    // of its first week and the Sunday of its last.
-    property bool calendarSelection: false
+    // The dates show the range, the Monday of its first week and the Sunday of its last, or the
+    // day picked and not yet applied (owner 2026-12-09: the Enter button applies the picks).
     readonly property date firstDate: root.weekDay(root.firstYear, root.firstWeek, "monday")
     readonly property date lastDate: root.weekDay(root.lastYear, root.lastWeek, "sunday")
+    property var firstDayDraft: null
+    property var lastDayDraft: null
 
-    // Owner 2026-12-09: the period is one box, its fields and its four shortcuts side by side
-    // ("os dois fazem parte do mesmo box de maior nivel"); the SOM/ISO calendar always beside it,
-    // as high, with a scroll bar ("no espaco que sobrou a direita da caixa de periodo"). Every
-    // line has a label, a field, a second label and a second field in the same columns.
-    // The widths come from the texts, so a larger font (Preferences) widens them instead of
-    // cutting them. The year, month and week fields share the width of a year ("exatamente do
+    // Owner 2026-12-09: the period is one box: its fields and, inside it, the box of the four
+    // shortcuts ("os dois fazem parte do mesmo box de maior nivel"); the SOM/ISO calendar always
+    // beside it, as high, with a scroll bar ("no espaco que sobrou a direita da caixa de
+    // periodo"). Every line has a label, a field, a second label and a second field in the same
+    // columns. The widths come from the texts, so a larger font (Preferences) widens them instead
+    // of cutting them. The year, month and week fields share the width of a year ("exatamente do
     // mesmo tamanho de ano"); the dates take the width of a date; the shortcuts the width of the
     // widest of them. The shortcuts go under the fields, and the calendar under the period, when
     // the row does not hold them (a narrow window, a larger font).
     readonly property int periodFieldWidth: Math.ceil(firstYearField.implicitWidth)
     readonly property int periodDateWidth: widestTextWidth(["00/00/0000"]) + firstDateField.leftPadding + firstDateField.rightPadding
     readonly property int periodColumnWidth: Math.max(periodFieldWidth, periodDateWidth)
+    // The last column also holds the Enter button of the dates.
+    readonly property int periodLastColumnWidth: periodColumnWidth + Theme.gap + Math.ceil(applyDatesButton.implicitWidth)
     readonly property int periodShortcutWidth: Math.ceil(Math.max(yearToDateButton.implicitWidth, lastTwelveMonthsButton.implicitWidth, lastMonthButton.implicitWidth, currentMonthToDateButton.implicitWidth))
+    readonly property int periodShortcutsBoxWidth: periodShortcutWidth + Theme.cardGap * 2
     readonly property int periodFirstLabelWidth: Math.ceil(Math.max(firstYearLabel.implicitWidth, firstMonthLabel.implicitWidth, firstWeekLabel.implicitWidth, firstDateLabel.implicitWidth))
     readonly property int periodLastLabelWidth: Math.ceil(Math.max(lastYearLabel.implicitWidth, lastMonthLabel.implicitWidth, lastWeekLabel.implicitWidth, lastDateLabel.implicitWidth))
-    readonly property int periodFieldsWidth: Math.max(Math.ceil(calendarSelectionCheck.implicitWidth), periodFirstLabelWidth + Theme.gap + periodColumnWidth + Theme.spacingLg + periodLastLabelWidth + Theme.gap + periodColumnWidth)
-    readonly property bool periodShortcutsBeside: periodRow.width >= periodFieldsWidth + Theme.spacingLg * 2 + periodShortcutWidth + Theme.cardGap * 2
-    readonly property int periodAreaWidth: periodFieldsWidth + (periodShortcutsBeside ? Theme.spacingLg * 2 + periodShortcutWidth : 0) + Theme.cardGap * 2
+    readonly property int periodFieldsWidth: periodFirstLabelWidth + Theme.gap + periodColumnWidth + Theme.spacingLg + periodLastLabelWidth + Theme.gap + periodLastColumnWidth
+    readonly property bool periodShortcutsBeside: periodRow.width >= periodFieldsWidth + Theme.spacingLg * 2 + periodShortcutsBoxWidth + Theme.cardGap * 2
+    readonly property int periodAreaWidth: (periodShortcutsBeside ? periodFieldsWidth + Theme.spacingLg * 2 + periodShortcutsBoxWidth : Math.max(periodFieldsWidth, periodShortcutsBoxWidth)) + Theme.cardGap * 2
+    // What each shortcut selects (ActivityAnalyticsViewModel: yearToDateSelection,
+    // lastTwelveIsoMonthsSelection, currentIsoMonthSelection; currentMonthToDate below).
+    readonly property string shortcutsHelp: qsTr("<b>Ano até agora</b>: da primeira semana ISO do ano até a semana atual.<br><b>Últimos 12 meses</b>: os 12 meses ISO completos até o último mês ISO completo.<br><b>Último mês</b>: o último mês ISO completo.<br><b>Mês atual até agora</b>: o mês ISO da semana atual, da primeira semana dele até a semana atual.<br>Um mês ISO são as semanas (segunda a domingo) cuja quinta-feira cai nele.")
     // The calendar: a month name with its year and two week labels, its scroll bar and margins.
     readonly property int isoCalendarMinWidth: widestTextWidth([qsTr("Setembro/0000")]) + widestTextWidth([qsTr("Primeira semana")]) + widestTextWidth([qsTr("Última semana")]) + Theme.cardGap * 4 + Theme.spacingLg
     readonly property bool periodCalendarBeside: periodRow.width >= periodAreaWidth + periodRow.columnSpacing + isoCalendarMinWidth
     // Owner 2026-12-09: "Metricas" (the data) and "Grafico" (the options of the chart), each with
     // two pairs of label and field per row, far apart ("ta tudo encavalado"), or one pair when
-    // the row does not hold two beside the help. Both boxes share one label width and one field
+    // the row does not hold two. Both boxes share one label width and one field
     // width, the widest option of all, so their columns line up and no column changes with the
     // option chosen.
     readonly property int breakdownBoxesWidth: Math.ceil(divisionBreakdownBox.implicitWidth + sectorBreakdownBox.implicitWidth + personBreakdownBox.implicitWidth) + Theme.gap * 2
@@ -193,30 +196,18 @@ Item {
     // Owner 2026-12-09 ("botoes e textos de tamanhos consistentes"): the quick reports share the
     // width of the widest of them (were 160, 180 and 190 px, each its own).
     readonly property int quickReportWidth: Math.max(Math.ceil(overdueByAreaButton.implicitWidth), widestTextWidth([qsTr("Prazo das pendentes por área"), qsTr("Executadas por pessoa"), qsTr("Executadas/setor semana"), qsTr("Executadas/setor mês ISO"), qsTr("Executadas setor/pessoa")]) + overdueByAreaButton.leftPadding + overdueByAreaButton.rightPadding)
-    // The room between two pairs of a row, and between a box and its help.
+    // The room between two pairs of a row; two pairs when the box holds them, else one.
     readonly property int pairGap: Theme.spacingLg * 3
-    readonly property int areaHelpGap: Theme.spacingLg * 2
-    readonly property int helpMinWidth: metricsFieldWidth
     readonly property int pairWidth: metricsLabelWidth + Theme.gap + metricsFieldWidth
     readonly property real areaInnerWidth: metricsArea.width - Theme.cardGap * 2
-    readonly property int metricsPairsPerRow: areaInnerWidth >= pairWidth * 2 + pairGap + areaHelpGap + helpMinWidth ? 2 : 1
-    // The help beside the fields when the box holds both, else under them, three lines high with
-    // its scroll bar (a narrow window or a larger font).
-    // The four check boxes of "Grafico" in two columns when the box holds them (read from each
-    // box, not from their grid, whose width follows this choice).
-    readonly property bool chartOptionsTwoColumns: areaInnerWidth >= Math.max(hideZeroCheck.implicitWidth, hideZeroSeriesCheck.implicitWidth) + Theme.cardGap * 2 + Math.max(includeEmptyPeopleCheck.implicitWidth, listZeroCheck.implicitWidth)
-    // The left part of "Grafico" is as wide as its pairs or its check boxes, whichever is wider
-    // (measured 2026-12-09 with the large font at 760 px: the boxes, 496 px, pushed the
-    // commands past the border when only the pairs, 347 px, were counted).
-    readonly property bool helpBeside: areaInnerWidth >= Math.max(pairWidth * metricsPairsPerRow + (metricsPairsPerRow - 1) * pairGap, chartOptions.implicitWidth) + areaHelpGap + helpMinWidth
-    readonly property int helpBelowHeight: Theme.controlHeight * 3
+    readonly property int metricsPairsPerRow: areaInnerWidth >= pairWidth * 2 + pairGap ? 2 : 1
 
     // The room before the label of a pair that is not the first of its row.
     function metricsPairMargin(pair) {
         return pair % root.metricsPairsPerRow === 0 ? 0 : root.pairGap - Theme.gap;
     }
 
-    // Owner 2026-12-09: the help at the right of "Metricas" and "Grafico" ("sem explicar
+    // Owner 2026-12-09: the help of the "?" beside "Metricas" and "Grafico" ("sem explicar
     // absolutamente nada"). Only what the program does: docs/contracts/sam-ssa-analytics.md
     // sections 9.6, 9.7, 10.1 and 10.2, and the options of this form.
     readonly property string metricsHelp: qsTr("<b>Métrica</b>: o que o gráfico conta. Cadastradas: SSAs cadastradas no período (semana de cadastro), pelo setor executor. Emitidas: as mesmas, pelo setor emissor. Executadas: SSAs em STE ou SES, pela semana de execução. Atenção parcial, SPG, APG, APL, Pendentes e Prazo das pendentes: o estoque de hoje, guardado semana a semana; Pendentes são as SSAs fora de SCA, SES e STE.<br><b>Papel da pessoa</b>: com Pessoa marcada no gráfico, qual pessoa da SSA conta: solicitante, planejamento/programação ou execução.<br><b>Situação atual</b>: %1<br><b>Janela de alerta em dias</b>: só em Prazo das pendentes; a pendente cuja data limite vence em até esse número de dias conta como em alerta; com a data limite já passada, conta como atrasada.").arg(root.stateFilterHelp)
@@ -335,8 +326,13 @@ Item {
     // One titled area of the form (owner 2026-12-01), like the division, sector and person boxes.
     // An area with no title has no title line.
     component AreaBox: Rectangle {
+        id: areaBox
+
         default property alias content: areaColumn.data
         property alias title: areaTitle.text
+        // Owner 2026-12-09: "somente deixe uma opcao pequena de ajuda ao lado do titulo": a "?"
+        // beside the title opens this text; no box of help in the area.
+        property string help: ""
 
         Layout.fillWidth: true
         Layout.preferredHeight: areaColumn.implicitHeight + Theme.cardGap * 2
@@ -351,50 +347,88 @@ Item {
             anchors.margins: Theme.cardGap
             spacing: Theme.gap
 
-            Label {
-                id: areaTitle
+            RowLayout {
+                visible: areaTitle.text.length > 0
+                spacing: Theme.spacingSm
 
-                visible: text.length > 0
-                color: Theme.text
-                font.bold: true
+                Label {
+                    id: areaTitle
+
+                    color: Theme.text
+                    font.bold: true
+                }
+                IconButton {
+                    id: areaHelpButton
+
+                    objectName: areaBox.objectName + "Help"
+                    visible: areaBox.help.length > 0
+                    symbol: "help"
+                    hint: qsTr("Ajuda")
+                    small: true
+                    onClicked: areaHelpPopup.openFor(areaHelpButton, areaBox.title, areaBox.help)
+                }
             }
         }
     }
 
-    // Owner 2026-12-09: a help in the free room at the right of a box, as high as the box, with a
-    // scroll bar when its text does not fit.
-    component HelpBox: Rectangle {
-        id: helpBox
+    // The help of an area (its "?" beside the title): anchored under the "?", clamped to the
+    // window, as high as its text or the window (then it scrolls); Esc or a click outside closes.
+    Popup {
+        id: areaHelpPopup
 
-        required property string text
+        property string title: ""
+        property string text: ""
 
-        color: Theme.panelRaised
-        border.color: Theme.border
-        radius: Theme.radiusSoft
+        function openFor(button, title, text) {
+            areaHelpPopup.title = title;
+            areaHelpPopup.text = text;
+            areaHelpPopup.height = Theme.clampedPopupHeight(Overlay.overlay.height, helpColumn.implicitHeight + areaHelpPopup.topPadding + areaHelpPopup.bottomPadding, 0);
+            Theme.openPopupAt(areaHelpPopup, Overlay.overlay, button, 0, button.height);
+        }
 
-        Flickable {
+        objectName: "analyticsAreaHelpPopup"
+        parent: Overlay.overlay
+        // With the focus, so Esc closes it (owner 2026-12-09: Esc leaves any box).
+        focus: true
+        // About two fields of the form wide: a paragraph that reads in a few lines.
+        width: Math.min(root.metricsFieldWidth * 2 + Theme.cardGap * 2, Overlay.overlay ? Overlay.overlay.width - Theme.popupMargin * 2 : 0)
+        padding: Theme.cardPadding
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+        background: Rectangle {
+            color: Theme.panelRaised
+            border.color: Theme.border
+            radius: Theme.radius
+        }
+
+        contentItem: Flickable {
             id: helpFlick
 
-            anchors.fill: parent
-            anchors.margins: Theme.cardGap
             contentWidth: width
-            contentHeight: helpText.implicitHeight
+            contentHeight: helpColumn.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
             clip: true
-            // Shown whenever the text does not fit.
-            ScrollBar.vertical: ScrollBar {
-                policy: helpFlick.contentHeight > helpFlick.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
-            }
+            ScrollBar.vertical: ScrollBar {}
 
-            Label {
-                id: helpText
+            ColumnLayout {
+                id: helpColumn
 
-                // The room of the scroll bar stays free at the right.
-                width: helpFlick.width - Theme.spacingLg
-                text: helpBox.text
-                textFormat: Text.StyledText
-                color: Theme.text
-                wrapMode: Text.Wrap
+                width: helpFlick.width
+                spacing: Theme.gap
+
+                Label {
+                    text: areaHelpPopup.title
+                    color: Theme.text
+                    font.bold: true
+                }
+                Label {
+                    objectName: "analyticsAreaHelpText"
+                    Layout.fillWidth: true
+                    text: areaHelpPopup.text
+                    textFormat: Text.StyledText
+                    color: Theme.text
+                    wrapMode: Text.Wrap
+                }
             }
         }
     }
@@ -930,6 +964,8 @@ Item {
     // Returns whether it asked for the dimensions. A stepped field (the year of the month) asks
     // for them when the steps stop.
     function applyPeriod(period, scope, stepped) {
+        root.firstDayDraft = null;
+        root.lastDayDraft = null;
         root.periodScope = scope === undefined ? 0 : scope;
         root.periodYear = period.year;
         // Owner 2026-12-08 (item 4): screen and filtered data agree. Claude reading: a month is
@@ -957,6 +993,9 @@ Item {
     // Owner 2026-12-01, no contradictory choices: a year or week typed by hand is no longer the
     // month the combo showed, so the combo shows none and its year follows the final year.
     function onRangeTyped() {
+        // A day picked and not applied gives way to the range typed (or applied) now.
+        root.firstDayDraft = null;
+        root.lastDayDraft = null;
         root.periodScope = 0;
         root.periodMonth = 0;
         root.periodYear = root.lastYear;
@@ -1282,7 +1321,6 @@ Item {
         root.breakdownDivision = options.breakdown_division === 1;
         root.breakdownSector = options.breakdown_sector === 1;
         root.breakdownPerson = options.breakdown_person === 1;
-        root.calendarSelection = options.calendar_visible === 1;
         root.hideZeroCategories = options.hide_zero_categories === 1;
         root.hideZeroSeries = options.hide_zero_series === 1;
         root.includeEmptyPeople = options.include_empty_people === 1;
@@ -1348,235 +1386,227 @@ Item {
                         Layout.alignment: Qt.AlignTop
                         title: qsTr("Período")
 
-                        // Each line: a label, a field, a second label and a second field, in the
-                        // same columns; Theme.gap from a label to its field, Theme.spacingLg
-                        // between the two pairs.
+                        // Owner 2026-12-09: the fields and, beside them, the shortcuts in a box of
+                        // their own inside the period box (under the fields in a narrow window).
                         GridLayout {
-                            objectName: "analyticsCustomPeriodGrid"
-                            columns: 5
-                            columnSpacing: Theme.gap
+                            objectName: "analyticsCustomPeriodContent"
+                            columns: root.periodShortcutsBeside ? 2 : 1
+                            columnSpacing: Theme.spacingLg * 2
                             rowSpacing: Theme.gap
 
-                            Label {
-                                id: firstYearLabel
-
-                                Layout.row: 0
-                                Layout.column: 0
-                                text: qsTr("Ano inicial")
-                                color: Theme.text
-                            }
-                            AppSpinBox {
-                                id: firstYearField
-
-                                objectName: "analyticsCustomFirstYear"
-                                Layout.row: 0
-                                Layout.column: 1
-                                Layout.preferredWidth: root.periodFieldWidth
-                                from: 2000
-                                to: 2200
-                                locale: Qt.locale("C")
-                                modelValue: root.firstYear
-                                editable: true
-                                onValueModified: {
-                                    root.firstYear = value;
-                                    root.onRangeTyped();
-                                }
-                            }
-                            Label {
-                                id: lastYearLabel
-
-                                Layout.row: 0
-                                Layout.column: 2
-                                Layout.leftMargin: Theme.spacingLg - Theme.gap
-                                Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                                text: qsTr("Ano final")
-                                color: Theme.text
-                            }
-                            AppSpinBox {
-                                objectName: "analyticsCustomLastYear"
-                                Layout.row: 0
-                                Layout.column: 3
-                                Layout.preferredWidth: root.periodFieldWidth
-                                from: 2000
-                                to: 2200
-                                locale: Qt.locale("C")
-                                modelValue: root.lastYear
-                                editable: true
-                                onValueModified: {
-                                    root.lastYear = value;
-                                    root.onRangeTyped();
-                                }
-                            }
-
-                            // Owner 2026-12-09: "Mes inicial" and "Mes final" in place of the month
-                            // with side arrows, in boxes exactly as wide as a year with the same
-                            // up and down arrows, showing the short month name; each starts or ends
-                            // the range in the year beside it (Ano inicial, Ano final).
-                            Label {
-                                id: firstMonthLabel
-
-                                Layout.row: 1
-                                Layout.column: 0
-                                text: qsTr("Mês inicial")
-                                color: Theme.text
-                            }
-                            AppSpinBox {
-                                objectName: "analyticsCustomMonthStart"
-                                Layout.row: 1
-                                Layout.column: 1
-                                Layout.preferredWidth: root.periodFieldWidth
-                                from: 1
-                                to: 12
-                                modelValue: root.firstMonth
-                                editable: true
-                                textFromValue: (value, locale) => root.monthAbbreviations[value - 1] ?? ""
-                                valueFromText: (text, locale) => root.monthFromText(text, root.firstMonth)
-                                validator: RegularExpressionValidator {
-                                    regularExpression: /[A-Za-z]{0,3}|[0-9]{1,2}/
-                                }
-                                // Stepped by the arrows or the wheel: the lists wait for the steps
-                                // to stop (spec D 10a).
-                                onValueModified: root.applyMonthRange(root.firstYear, value, root.lastYear, root.lastMonth, true)
-                            }
-                            Label {
-                                id: lastMonthLabel
-
-                                Layout.row: 1
-                                Layout.column: 2
-                                Layout.leftMargin: Theme.spacingLg - Theme.gap
-                                Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                                text: qsTr("Mês final")
-                                color: Theme.text
-                            }
-                            AppSpinBox {
-                                objectName: "analyticsCustomMonthEnd"
-                                Layout.row: 1
-                                Layout.column: 3
-                                Layout.preferredWidth: root.periodFieldWidth
-                                from: 1
-                                to: 12
-                                modelValue: root.lastMonth
-                                editable: true
-                                textFromValue: (value, locale) => root.monthAbbreviations[value - 1] ?? ""
-                                valueFromText: (text, locale) => root.monthFromText(text, root.lastMonth)
-                                validator: RegularExpressionValidator {
-                                    regularExpression: /[A-Za-z]{0,3}|[0-9]{1,2}/
-                                }
-                                onValueModified: root.applyMonthRange(root.firstYear, root.firstMonth, root.lastYear, value, false)
-                            }
-
-                            Label {
-                                id: firstWeekLabel
-
-                                Layout.row: 2
-                                Layout.column: 0
-                                text: qsTr("Semana inicial")
-                                color: Theme.text
-                            }
-                            AppSpinBox {
-                                objectName: "analyticsCustomFirstWeek"
-                                Layout.row: 2
-                                Layout.column: 1
-                                Layout.preferredWidth: root.periodFieldWidth
-                                from: 1
-                                to: 53
-                                modelValue: root.firstWeek
-                                editable: true
-                                onValueModified: {
-                                    root.firstWeek = value;
-                                    root.onRangeTyped();
-                                }
-                            }
-                            Label {
-                                id: lastWeekLabel
-
-                                Layout.row: 2
-                                Layout.column: 2
-                                Layout.leftMargin: Theme.spacingLg - Theme.gap
-                                Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                                text: qsTr("Semana final")
-                                color: Theme.text
-                            }
-                            AppSpinBox {
-                                objectName: "analyticsCustomLastWeek"
-                                Layout.row: 2
-                                Layout.column: 3
-                                Layout.preferredWidth: root.periodFieldWidth
-                                from: 1
-                                to: 53
-                                modelValue: root.lastWeek
-                                editable: true
-                                onValueModified: {
-                                    root.lastWeek = value;
-                                    root.onRangeTyped();
-                                }
-                            }
-                            // Owner 2026-12-09: "Selecionar via calendario" is an option, a check box,
-                            // not a command. On, the two dates pick the first and the last week (the
-                            // ISO week of each day); off, they show the range, dimmed.
-                            AppCheckBox {
-                                id: calendarSelectionCheck
-
-                                objectName: "analyticsCustomCalendarSelection"
-                                Layout.row: 3
-                                Layout.column: 0
-                                Layout.columnSpan: 4
-                                text: qsTr("Selecionar via calendário")
-                                checked: root.calendarSelection
-                                onToggled: root.calendarSelection = checked
-                            }
-                            Label {
-                                id: firstDateLabel
-
-                                Layout.row: 4
-                                Layout.column: 0
-                                text: qsTr("Data inicial")
-                                color: root.calendarSelection ? Theme.text : Theme.mutedText
-                            }
-                            DateField {
-                                id: firstDateField
-
-                                objectName: "analyticsCustomFirstDate"
-                                Layout.row: 4
-                                Layout.column: 1
-                                Layout.preferredWidth: root.periodDateWidth
-                                day: root.firstDate
-                                monthNames: root.monthNames
-                                enabled: root.calendarSelection
-                                onPicked: chosen => root.applyDateRange(chosen, null)
-                            }
-                            Label {
-                                id: lastDateLabel
-
-                                Layout.row: 4
-                                Layout.column: 2
-                                Layout.leftMargin: Theme.spacingLg - Theme.gap
-                                Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                                text: qsTr("Data final")
-                                color: root.calendarSelection ? Theme.text : Theme.mutedText
-                            }
-                            DateField {
-                                objectName: "analyticsCustomLastDate"
-                                Layout.row: 4
-                                Layout.column: 3
-                                Layout.preferredWidth: root.periodDateWidth
-                                day: root.lastDate
-                                monthNames: root.monthNames
-                                enabled: root.calendarSelection
-                                onPicked: chosen => root.applyDateRange(null, chosen)
-                            }
-
-                            // The four shortcuts in one column, the width of the widest, beside the
-                            // fields with no box of their own, or under them in a narrow box.
                             ColumnLayout {
-                                objectName: "analyticsCustomPeriodShortcutsArea"
-                                Layout.row: root.periodShortcutsBeside ? 0 : 5
-                                Layout.column: root.periodShortcutsBeside ? 4 : 0
-                                Layout.rowSpan: root.periodShortcutsBeside ? 5 : 1
-                                Layout.columnSpan: root.periodShortcutsBeside ? 1 : 4
-                                Layout.leftMargin: root.periodShortcutsBeside ? Theme.spacingLg * 2 - Theme.gap : 0
                                 Layout.alignment: Qt.AlignTop
                                 spacing: Theme.gap
+
+                                // Each line: a label, a field, a second label and a second field,
+                                // in the same columns; Theme.gap from a label to its field,
+                                // Theme.spacingLg between the two pairs. Owner 2026-12-09: the dates
+                                // are the first line ("deveria estar como primeira opcao"), always
+                                // open to a pick; the Enter button applies the days picked.
+                                GridLayout {
+                                    objectName: "analyticsCustomPeriodGrid"
+                                    columns: 4
+                                    columnSpacing: Theme.gap
+                                    rowSpacing: Theme.gap
+
+                                    Label {
+                                        id: firstDateLabel
+
+                                        text: qsTr("Data inicial")
+                                        color: Theme.text
+                                    }
+                                    DateField {
+                                        id: firstDateField
+
+                                        objectName: "analyticsCustomFirstDate"
+                                        Layout.preferredWidth: root.periodColumnWidth
+                                        day: root.firstDayDraft ?? root.firstDate
+                                        monthNames: root.monthNames
+                                        onPicked: chosen => root.firstDayDraft = chosen
+                                    }
+                                    Label {
+                                        id: lastDateLabel
+
+                                        Layout.leftMargin: Theme.spacingLg - Theme.gap
+                                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                        text: qsTr("Data final")
+                                        color: Theme.text
+                                    }
+                                    RowLayout {
+                                        spacing: Theme.gap
+
+                                        DateField {
+                                            objectName: "analyticsCustomLastDate"
+                                            Layout.preferredWidth: root.periodColumnWidth
+                                            day: root.lastDayDraft ?? root.lastDate
+                                            monthNames: root.monthNames
+                                            onPicked: chosen => root.lastDayDraft = chosen
+                                        }
+                                        IconButton {
+                                            id: applyDatesButton
+
+                                            objectName: "analyticsCustomApplyDates"
+                                            symbol: "enter"
+                                            hint: qsTr("Aplicar as datas")
+                                            enabled: root.firstDayDraft !== null || root.lastDayDraft !== null
+                                            onClicked: root.applyDateRange(root.firstDayDraft, root.lastDayDraft)
+                                        }
+                                    }
+
+                                    Label {
+                                        id: firstYearLabel
+
+                                        text: qsTr("Ano inicial")
+                                        color: Theme.text
+                                    }
+                                    AppSpinBox {
+                                        id: firstYearField
+
+                                        objectName: "analyticsCustomFirstYear"
+                                        Layout.preferredWidth: root.periodColumnWidth
+                                        from: 2000
+                                        to: 2200
+                                        locale: Qt.locale("C")
+                                        modelValue: root.firstYear
+                                        editable: true
+                                        onValueModified: {
+                                            root.firstYear = value;
+                                            root.onRangeTyped();
+                                        }
+                                    }
+                                    Label {
+                                        id: lastYearLabel
+
+                                        Layout.leftMargin: Theme.spacingLg - Theme.gap
+                                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                        text: qsTr("Ano final")
+                                        color: Theme.text
+                                    }
+                                    AppSpinBox {
+                                        objectName: "analyticsCustomLastYear"
+                                        Layout.preferredWidth: root.periodColumnWidth
+                                        from: 2000
+                                        to: 2200
+                                        locale: Qt.locale("C")
+                                        modelValue: root.lastYear
+                                        editable: true
+                                        onValueModified: {
+                                            root.lastYear = value;
+                                            root.onRangeTyped();
+                                        }
+                                    }
+
+                                    // Owner 2026-12-09: "Mes inicial" and "Mes final" in place of
+                                    // the month with side arrows, exactly as wide as a year with the
+                                    // same up and down arrows, showing the short month name.
+                                    Label {
+                                        id: firstMonthLabel
+
+                                        text: qsTr("Mês inicial")
+                                        color: Theme.text
+                                    }
+                                    AppSpinBox {
+                                        objectName: "analyticsCustomMonthStart"
+                                        Layout.preferredWidth: root.periodColumnWidth
+                                        from: 1
+                                        to: 12
+                                        modelValue: root.firstMonth
+                                        editable: true
+                                        textFromValue: (value, locale) => root.monthAbbreviations[value - 1] ?? ""
+                                        valueFromText: (text, locale) => root.monthFromText(text, root.firstMonth)
+                                        validator: RegularExpressionValidator {
+                                            regularExpression: /[A-Za-z]{0,3}|[0-9]{1,2}/
+                                        }
+                                        // Stepped by the arrows or the wheel: the lists wait for the
+                                        // steps to stop (spec D 10a).
+                                        onValueModified: root.applyMonthRange(root.firstYear, value, root.lastYear, root.lastMonth, true)
+                                    }
+                                    Label {
+                                        id: lastMonthLabel
+
+                                        Layout.leftMargin: Theme.spacingLg - Theme.gap
+                                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                        text: qsTr("Mês final")
+                                        color: Theme.text
+                                    }
+                                    AppSpinBox {
+                                        objectName: "analyticsCustomMonthEnd"
+                                        Layout.preferredWidth: root.periodColumnWidth
+                                        from: 1
+                                        to: 12
+                                        modelValue: root.lastMonth
+                                        editable: true
+                                        textFromValue: (value, locale) => root.monthAbbreviations[value - 1] ?? ""
+                                        valueFromText: (text, locale) => root.monthFromText(text, root.lastMonth)
+                                        validator: RegularExpressionValidator {
+                                            regularExpression: /[A-Za-z]{0,3}|[0-9]{1,2}/
+                                        }
+                                        onValueModified: root.applyMonthRange(root.firstYear, root.firstMonth, root.lastYear, value, false)
+                                    }
+
+                                    Label {
+                                        id: firstWeekLabel
+
+                                        text: qsTr("Semana inicial")
+                                        color: Theme.text
+                                    }
+                                    AppSpinBox {
+                                        objectName: "analyticsCustomFirstWeek"
+                                        Layout.preferredWidth: root.periodColumnWidth
+                                        from: 1
+                                        to: 53
+                                        modelValue: root.firstWeek
+                                        editable: true
+                                        onValueModified: {
+                                            root.firstWeek = value;
+                                            root.onRangeTyped();
+                                        }
+                                    }
+                                    Label {
+                                        id: lastWeekLabel
+
+                                        Layout.leftMargin: Theme.spacingLg - Theme.gap
+                                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                        text: qsTr("Semana final")
+                                        color: Theme.text
+                                    }
+                                    AppSpinBox {
+                                        objectName: "analyticsCustomLastWeek"
+                                        Layout.preferredWidth: root.periodColumnWidth
+                                        from: 1
+                                        to: 53
+                                        modelValue: root.lastWeek
+                                        editable: true
+                                        onValueModified: {
+                                            root.lastWeek = value;
+                                            root.onRangeTyped();
+                                        }
+                                    }
+                                }
+
+                                // Owner 2026-12-09: the ISO text stays, said right ("de sua quinta
+                                // feira??? de qual delas?"): a week counts in the month of its own
+                                // Thursday.
+                                Label {
+                                    objectName: "analyticsCustomIsoRangeSummary"
+                                    Layout.preferredWidth: root.periodFieldsWidth
+                                    text: qsTr("Semanas ISO de %1 a %2. Cada semana (segunda a domingo) conta no mês em que cai a quinta-feira dela.").arg(root.isoWeekLabel(root.firstYear, root.firstWeek)).arg(root.isoWeekLabel(root.lastYear, root.lastWeek))
+                                    color: Theme.mutedText
+                                    wrapMode: Text.Wrap
+                                }
+                            }
+
+                            // Owner 2026-12-09 ("apagou a caixa interna dos atalhos de periodo"):
+                            // the four shortcuts in a box of their own inside the period box, one
+                            // width, with what each one selects behind the "?".
+                            AreaBox {
+                                objectName: "analyticsCustomPeriodShortcutsArea"
+                                Layout.fillWidth: false
+                                Layout.preferredWidth: root.periodShortcutsBoxWidth
+                                Layout.alignment: Qt.AlignTop
+                                color: Theme.panelRaised
+                                title: qsTr("Atalhos")
+                                help: root.shortcutsHelp
 
                                 ActionButton {
                                     id: yearToDateButton
@@ -1615,16 +1645,6 @@ Item {
                                     onClicked: root.applyCurrentMonthToDate()
                                 }
                             }
-                        }
-
-                        // Owner 2026-12-09: the ISO text stays, said right ("de sua quinta feira???
-                        // de qual delas?"): the week counts in the month of its own Thursday.
-                        Label {
-                            objectName: "analyticsCustomIsoRangeSummary"
-                            Layout.fillWidth: true
-                            text: qsTr("Semanas ISO de %1 a %2. Cada semana (segunda a domingo) conta no mês em que cai a quinta-feira dela.").arg(root.isoWeekLabel(root.firstYear, root.firstWeek)).arg(root.isoWeekLabel(root.lastYear, root.lastWeek))
-                            color: Theme.mutedText
-                            wrapMode: Text.Wrap
                         }
                     }
 
@@ -1751,156 +1771,140 @@ Item {
                 // when the row does not hold four; every field one width.
                 // Owner 2026-12-09: "Metricas" holds the data of the chart (Metrica, Papel da
                 // pessoa, Situacao atual, Janela de alerta); its columns far apart ("ta tudo
-                // encavalado"); a help with a scroll bar in the free room at its right.
+                // encavalado"); its help behind the "?" beside the title.
                 AreaBox {
                     id: metricsArea
 
                     objectName: "analyticsCustomMetricsArea"
                     title: qsTr("Métricas")
+                    help: root.metricsHelp
 
-                    // The help beside the fields, or under them when the box does not hold both.
                     GridLayout {
-                        Layout.fillWidth: true
-                        columns: root.helpBeside ? 2 : 1
-                        columnSpacing: root.areaHelpGap
+                        id: customOptionsGrid
+
+                        columns: root.metricsPairsPerRow * 2
+                        columnSpacing: Theme.gap
                         rowSpacing: Theme.gap
 
-                        GridLayout {
-                            id: customOptionsGrid
+                        Label {
+                            id: metricLabel
 
-                            Layout.alignment: Qt.AlignTop
-                            columns: root.metricsPairsPerRow * 2
-                            columnSpacing: Theme.gap
-                            rowSpacing: Theme.gap
+                            Layout.preferredWidth: root.metricsLabelWidth
+                            text: qsTr("Métrica")
+                            color: Theme.text
+                        }
+                        AppComboBox {
+                            id: metricCombo
 
-                            Label {
-                                id: metricLabel
+                            objectName: "analyticsMetric"
+                            Layout.preferredWidth: root.metricsFieldWidth
+                            model: [qsTr("Cadastradas"), qsTr("Executadas"), qsTr("Atenção parcial"), "SPG", "APG", "APL", qsTr("Pendentes"), qsTr("Emitidas"), qsTr("Prazo das pendentes")]
+                            onActivated: root.changeMetric(currentIndex)
+                        }
+                        Label {
+                            id: roleLabel
 
-                                Layout.preferredWidth: root.metricsLabelWidth
-                                text: qsTr("Métrica")
-                                color: Theme.text
-                            }
-                            AppComboBox {
-                                id: metricCombo
+                            Layout.preferredWidth: root.metricsLabelWidth
+                            Layout.leftMargin: root.metricsPairMargin(1)
+                            text: qsTr("Papel da pessoa")
+                            color: Theme.text
+                        }
+                        AppComboBox {
+                            id: roleCombo
 
-                                objectName: "analyticsMetric"
-                                Layout.preferredWidth: root.metricsFieldWidth
-                                model: [qsTr("Cadastradas"), qsTr("Executadas"), qsTr("Atenção parcial"), "SPG", "APG", "APL", qsTr("Pendentes"), qsTr("Emitidas"), qsTr("Prazo das pendentes")]
-                                onActivated: root.changeMetric(currentIndex)
-                            }
-                            Label {
-                                id: roleLabel
+                            objectName: "analyticsPersonRole"
+                            Layout.preferredWidth: root.metricsFieldWidth
+                            model: [qsTr("Solicitante"), qsTr("Planejamento/programação"), qsTr("Execução")]
+                            currentIndex: 2
+                            onActivated: root.changePersonRole(currentIndex)
+                        }
+                        Label {
+                            id: stateLabel
 
-                                Layout.preferredWidth: root.metricsLabelWidth
-                                Layout.leftMargin: root.metricsPairMargin(1)
-                                text: qsTr("Papel da pessoa")
-                                color: Theme.text
-                            }
-                            AppComboBox {
-                                id: roleCombo
+                            Layout.preferredWidth: root.metricsLabelWidth
+                            Layout.leftMargin: root.metricsPairMargin(2)
+                            text: qsTr("Situação atual")
+                            color: Theme.text
+                        }
+                        RowLayout {
+                            objectName: "analyticsStateFilterRow"
+                            Layout.fillWidth: false
+                            Layout.preferredWidth: root.metricsFieldWidth
+                            spacing: Theme.spacingSm
 
-                                objectName: "analyticsPersonRole"
-                                Layout.preferredWidth: root.metricsFieldWidth
-                                model: [qsTr("Solicitante"), qsTr("Planejamento/programação"), qsTr("Execução")]
-                                currentIndex: 2
-                                onActivated: root.changePersonRole(currentIndex)
-                            }
-                            Label {
-                                id: stateLabel
-
-                                Layout.preferredWidth: root.metricsLabelWidth
-                                Layout.leftMargin: root.metricsPairMargin(2)
-                                text: qsTr("Situação atual")
-                                color: Theme.text
-                            }
-                            RowLayout {
-                                objectName: "analyticsStateFilterRow"
-                                Layout.fillWidth: false
-                                Layout.preferredWidth: root.metricsFieldWidth
-                                spacing: Theme.spacingSm
-
-                                AppTextField {
-                                    id: stateFilterField
-
-                                    objectName: "analyticsStateFilter"
-                                    Layout.fillWidth: true
-                                    enabled: root.supportsStateFilter
-                                    placeholderText: root.supportsStateFilter ? qsTr("Todas (ex.: ADM, AAD)") : qsTr("Indisponível nesta métrica")
-                                    text: root.stateFilterText
-                                    Accessible.name: qsTr("Situação atual das SSAs da análise customizada, códigos separados por vírgula")
-                                    // While a code is unknown the outline says so instead.
-                                    ToolTip.visible: hovered && root.supportsStateFilter && root.unknownStateCodes.length === 0
-                                    ToolTip.text: root.stateFilterHelp
-                                    ToolTip.delay: 500
-                                    onTextEdited: root.setStateFilterText(text)
-                                    onEditingFinished: root.commitStateFilter()
-
-                                    RequiredOutline {
-                                        objectName: "analyticsStateFilterRequired"
-                                        missing: root.unknownStateCodes.length > 0
-                                        hint: qsTr("Situação desconhecida: %1. Use um código da lista (botão ...).").arg(root.unknownStateCodes.join(", "))
-                                    }
-                                }
-                                IconButton {
-                                    id: stateChooserButton
-
-                                    objectName: "analyticsStateChooserButton"
-                                    hint: qsTr("Escolher situacoes da lista")
-                                    symbol: "more"
-                                    enabled: root.supportsStateFilter
-                                    onClicked: stateChooser.open()
-                                }
-                            }
-                            // Owner 2026-12-09 ("Janela de alerta em dias ... nao deve interferir em 90%
-                            // dos graficos"): only "Prazo das pendentes" reads it, so it shows only with
-                            // that metric; its place stays, so nothing moves (Claude choice, shown to the
-                            // owner in the plan of 2026-12-09).
-                            Label {
-                                id: warningLabel
-
-                                Layout.preferredWidth: root.metricsLabelWidth
-                                Layout.leftMargin: root.metricsPairMargin(3)
-                                opacity: root.requiresWarning ? 1 : 0
-                                text: qsTr("Janela de alerta em dias")
-                                color: Theme.text
-                            }
                             AppTextField {
-                                id: customWarningField
+                                id: stateFilterField
 
-                                objectName: "analyticsCustomWarningField"
-                                Layout.preferredWidth: root.metricsFieldWidth
-                                opacity: root.requiresWarning ? 1 : 0
-                                Accessible.ignored: !root.requiresWarning
-                                placeholderText: qsTr("Sem valor")
-                                validator: IntValidator {
-                                    bottom: 0
-                                    top: root.analyticsViewModel.maxWarningWindowDays
-                                }
-                                inputMethodHints: Qt.ImhDigitsOnly
-                                Accessible.name: qsTr("Janela de alerta em dias da análise customizada")
-                                // Lot F: it changes this analysis only; the saved one is set in the Painel.
-                                ToolTip.visible: hovered && !root.warningMissing
+                                objectName: "analyticsStateFilter"
+                                Layout.fillWidth: true
+                                enabled: root.supportsStateFilter
+                                placeholderText: root.supportsStateFilter ? qsTr("Todas (ex.: ADM, AAD)") : qsTr("Indisponível nesta métrica")
+                                text: root.stateFilterText
+                                Accessible.name: qsTr("Situação atual das SSAs da análise customizada, códigos separados por vírgula")
+                                // While a code is unknown the outline says so instead.
+                                ToolTip.visible: hovered && root.supportsStateFilter && root.unknownStateCodes.length === 0
+                                ToolTip.text: root.stateFilterHelp
                                 ToolTip.delay: 500
-                                ToolTip.text: qsTr("Vale só para esta análise; a janela salva é definida no Painel")
-                                // Only "Prazo das pendentes" reads it; a new value drops the chart
-                                // drawn with the old one (audit 2026-12-01 night, A5).
-                                enabled: root.requiresWarning
-                                onTextEdited: root.invalidateCustomChart()
+                                onTextEdited: root.setStateFilterText(text)
+                                onEditingFinished: root.commitStateFilter()
 
                                 RequiredOutline {
-                                    objectName: "analyticsCustomWarningRequired"
-                                    missing: root.warningMissing
-                                    hint: qsTr("Informe a janela de alerta para analisar prazos.")
+                                    objectName: "analyticsStateFilterRequired"
+                                    missing: root.unknownStateCodes.length > 0
+                                    hint: qsTr("Situação desconhecida: %1. Use um código da lista (botão ...).").arg(root.unknownStateCodes.join(", "))
                                 }
                             }
+                            IconButton {
+                                id: stateChooserButton
+
+                                objectName: "analyticsStateChooserButton"
+                                hint: qsTr("Escolher situacoes da lista")
+                                symbol: "more"
+                                enabled: root.supportsStateFilter
+                                onClicked: stateChooser.open()
+                            }
                         }
-                        HelpBox {
-                            objectName: "analyticsCustomMetricsHelp"
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            Layout.minimumWidth: root.helpBeside ? root.helpMinWidth : 0
-                            Layout.preferredHeight: root.helpBeside ? 0 : root.helpBelowHeight
-                            text: root.metricsHelp
+                        // Owner 2026-12-09 ("Janela de alerta em dias ... nao deve interferir em 90%
+                        // dos graficos"): only "Prazo das pendentes" reads it, so it shows only with
+                        // that metric; its place stays, so nothing moves (Claude choice, shown to the
+                        // owner in the plan of 2026-12-09).
+                        Label {
+                            id: warningLabel
+
+                            Layout.preferredWidth: root.metricsLabelWidth
+                            Layout.leftMargin: root.metricsPairMargin(3)
+                            opacity: root.requiresWarning ? 1 : 0
+                            text: qsTr("Janela de alerta em dias")
+                            color: Theme.text
+                        }
+                        AppTextField {
+                            id: customWarningField
+
+                            objectName: "analyticsCustomWarningField"
+                            Layout.preferredWidth: root.metricsFieldWidth
+                            opacity: root.requiresWarning ? 1 : 0
+                            Accessible.ignored: !root.requiresWarning
+                            placeholderText: qsTr("Sem valor")
+                            validator: IntValidator {
+                                bottom: 0
+                                top: root.analyticsViewModel.maxWarningWindowDays
+                            }
+                            inputMethodHints: Qt.ImhDigitsOnly
+                            Accessible.name: qsTr("Janela de alerta em dias da análise customizada")
+                            // Lot F: it changes this analysis only; the saved one is set in the Painel.
+                            ToolTip.visible: hovered && !root.warningMissing
+                            ToolTip.delay: 500
+                            ToolTip.text: qsTr("Vale só para esta análise; a janela salva é definida no Painel")
+                            // Only "Prazo das pendentes" reads it; a new value drops the chart
+                            // drawn with the old one (audit 2026-12-01 night, A5).
+                            enabled: root.requiresWarning
+                            onTextEdited: root.invalidateCustomChart()
+
+                            RequiredOutline {
+                                objectName: "analyticsCustomWarningRequired"
+                                missing: root.warningMissing
+                                hint: qsTr("Informe a janela de alerta para analisar prazos.")
+                            }
                         }
                     }
                 }
@@ -2039,189 +2043,162 @@ Item {
 
                     // Owner 2026-12-09: "Grafico" holds the options of the chart, "a antiga quebra,
                     // legenda, ordenacao e granularidade" in that order, and its check boxes in
-                    // columns ("utilizar os dois na mesma area"), with a help at its right; its two
-                    // commands stay in its corner.
+                    // the columns of the pairs ("utilizar os dois na mesma area"); its help behind
+                    // the "?" beside the title; its two commands stay in its corner.
                     AreaBox {
                         id: chartArea
 
                         objectName: "analyticsCustomChartArea"
                         Layout.row: 0
                         title: qsTr("Gráfico")
+                        help: root.chartHelp
 
+                        // The pairs and the check boxes in one grid: every check box
+                        // starts in the column of a label above it.
                         GridLayout {
-                            Layout.fillWidth: true
-                            columns: root.helpBeside ? 2 : 1
-                            columnSpacing: root.areaHelpGap
+                            id: chartChoicesGrid
+
+                            objectName: "analyticsChartChoices"
+                            columns: root.metricsPairsPerRow * 2
+                            columnSpacing: Theme.gap
                             rowSpacing: Theme.gap
 
-                            ColumnLayout {
-                                id: chartColumn
+                            // Owner 2026-12-09: the former "Quebra" ("que termo e esse quebra? ...
+                            // colocando como Granularidade do grafico"); three independent boxes
+                            // (owner 2026-12-08, questionnaire item 5).
+                            Label {
+                                id: breakdownLabel
 
-                                Layout.alignment: Qt.AlignTop
+                                Layout.preferredWidth: root.metricsLabelWidth
+                                text: qsTr("Granularidade do gráfico")
+                                color: Theme.text
+                            }
+                            RowLayout {
+                                objectName: "analyticsBreakdownBoxes"
+                                // A layout fills its cell by default; the fields keep one width.
+                                Layout.fillWidth: false
+                                Layout.preferredWidth: root.chartFieldWidth
                                 spacing: Theme.gap
 
-                                GridLayout {
-                                    id: chartChoicesGrid
+                                AppCheckBox {
+                                    id: divisionBreakdownBox
 
-                                    objectName: "analyticsChartChoices"
-                                    columns: root.metricsPairsPerRow * 2
-                                    columnSpacing: Theme.gap
-                                    rowSpacing: Theme.gap
-
-                                    // Owner 2026-12-09: the former "Quebra" ("que termo e esse quebra? ...
-                                    // colocando como Granularidade do grafico"); three independent boxes
-                                    // (owner 2026-12-08, questionnaire item 5).
-                                    Label {
-                                        id: breakdownLabel
-
-                                        Layout.preferredWidth: root.metricsLabelWidth
-                                        text: qsTr("Granularidade do gráfico")
-                                        color: Theme.text
-                                    }
-                                    RowLayout {
-                                        objectName: "analyticsBreakdownBoxes"
-                                        // A layout fills its cell by default; the fields keep one width.
-                                        Layout.fillWidth: false
-                                        Layout.preferredWidth: root.chartFieldWidth
-                                        spacing: Theme.gap
-
-                                        AppCheckBox {
-                                            id: divisionBreakdownBox
-
-                                            objectName: "analyticsBreakdownDivision"
-                                            text: qsTr("Divisão")
-                                            checked: root.breakdownDivision
-                                            onToggled: root.setBreakdown(checked, root.breakdownSector, root.breakdownPerson)
-                                        }
-                                        AppCheckBox {
-                                            id: sectorBreakdownBox
-
-                                            objectName: "analyticsBreakdownSector"
-                                            text: qsTr("Setor")
-                                            checked: root.breakdownSector
-                                            onToggled: root.setBreakdown(root.breakdownDivision, checked, root.breakdownPerson)
-                                        }
-                                        AppCheckBox {
-                                            id: personBreakdownBox
-
-                                            objectName: "analyticsBreakdownPerson"
-                                            text: qsTr("Pessoa")
-                                            checked: root.breakdownPerson
-                                            onToggled: root.setBreakdown(root.breakdownDivision, root.breakdownSector, checked)
-                                        }
-                                    }
-                                    Label {
-                                        id: legendLabel
-
-                                        Layout.preferredWidth: root.metricsLabelWidth
-                                        Layout.leftMargin: root.metricsPairMargin(1)
-                                        text: qsTr("Legenda")
-                                        color: Theme.text
-                                    }
-                                    AppComboBox {
-                                        id: legendCombo
-
-                                        objectName: "analyticsLegendMode"
-                                        Layout.preferredWidth: root.chartFieldWidth
-                                        model: [qsTr("No gráfico"), qsTr("Separada por setor"), qsTr("Separada por divisão"), qsTr("Separada geral (A-Z)")]
-                                        Accessible.name: qsTr("Legenda no gráfico ou separada, em ordem alfabética")
-                                    }
-                                    Label {
-                                        id: sortLabel
-
-                                        Layout.preferredWidth: root.metricsLabelWidth
-                                        Layout.leftMargin: root.metricsPairMargin(2)
-                                        text: qsTr("Ordenação")
-                                        color: Theme.text
-                                    }
-                                    AppComboBox {
-                                        id: sortCombo
-
-                                        objectName: "analyticsCategorySort"
-                                        Layout.preferredWidth: root.chartFieldWidth
-                                        model: [qsTr("Ordem padrão"), qsTr("Setor alfabético")]
-                                        onActivated: root.invalidateCustomChart()
-                                    }
-                                    Label {
-                                        id: grainLabel
-
-                                        Layout.preferredWidth: root.metricsLabelWidth
-                                        Layout.leftMargin: root.metricsPairMargin(3)
-                                        text: qsTr("Granularidade no tempo")
-                                        color: Theme.text
-                                    }
-                                    AppComboBox {
-                                        id: grainCombo
-
-                                        objectName: "analyticsGrain"
-                                        Layout.preferredWidth: root.chartFieldWidth
-                                        model: [qsTr("Acumulado no período"), qsTr("Separado por semana ISO"), qsTr("Separado por mês ISO")]
-                                        onActivated: root.invalidateCustomAnalysis()
-                                    }
+                                    objectName: "analyticsBreakdownDivision"
+                                    text: qsTr("Divisão")
+                                    checked: root.breakdownDivision
+                                    onToggled: root.setBreakdown(checked, root.breakdownSector, root.breakdownPerson)
                                 }
+                                AppCheckBox {
+                                    id: sectorBreakdownBox
 
-                                GridLayout {
-                                    id: chartOptions
+                                    objectName: "analyticsBreakdownSector"
+                                    text: qsTr("Setor")
+                                    checked: root.breakdownSector
+                                    onToggled: root.setBreakdown(root.breakdownDivision, checked, root.breakdownPerson)
+                                }
+                                AppCheckBox {
+                                    id: personBreakdownBox
 
-                                    objectName: "analyticsCustomChartOptions"
-                                    Layout.minimumWidth: implicitWidth
-                                    flow: GridLayout.TopToBottom
-                                    // Two columns, or one when the box does not hold two (a larger
-                                    // font in a narrow window).
-                                    rows: root.chartOptionsTwoColumns ? 2 : 4
-                                    columnSpacing: Theme.cardGap * 2
-                                    rowSpacing: Theme.spacingSm
-
-                                    AppCheckBox {
-                                        id: hideZeroCheck
-
-                                        objectName: "analyticsHideZeroCategories"
-                                        text: qsTr("Ocultar categorias sem ocorrências")
-                                        checked: root.hideZeroCategories
-                                        onToggled: root.hideZeroCategories = hideZeroCheck.checked
-                                    }
-                                    AppCheckBox {
-                                        id: hideZeroSeriesCheck
-
-                                        objectName: "analyticsHideZeroSeries"
-                                        text: qsTr("Ocultar séries sem ocorrências")
-                                        checked: root.hideZeroSeries
-                                        onToggled: root.hideZeroSeries = hideZeroSeriesCheck.checked
-                                    }
-                                    AppCheckBox {
-                                        id: includeEmptyPeopleCheck
-
-                                        objectName: "analyticsIncludeEmptyPeople"
-                                        text: qsTr("Incluir pessoas sem ocorrências")
-                                        enabled: root.breakdownPerson
-                                        checked: root.includeEmptyPeople
-                                        onToggled: {
-                                            root.includeEmptyPeople = includeEmptyPeopleCheck.checked;
-                                            root.invalidateCustomChart();
-                                        }
-                                    }
-                                    AppCheckBox {
-                                        id: listZeroCheck
-
-                                        objectName: "analyticsListZeroValues"
-                                        text: qsTr("Listar valores zero")
-                                        checked: root.listZeroValues
-                                        onToggled: root.listZeroValues = listZeroCheck.checked
-                                    }
+                                    objectName: "analyticsBreakdownPerson"
+                                    text: qsTr("Pessoa")
+                                    checked: root.breakdownPerson
+                                    onToggled: root.setBreakdown(root.breakdownDivision, root.breakdownSector, checked)
                                 }
                             }
-                            HelpBox {
-                                objectName: "analyticsCustomChartHelp"
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                Layout.minimumWidth: root.helpBeside ? root.helpMinWidth : 0
-                                Layout.preferredHeight: root.helpBeside ? 0 : root.helpBelowHeight
-                                text: root.chartHelp
+                            Label {
+                                id: legendLabel
+
+                                Layout.preferredWidth: root.metricsLabelWidth
+                                Layout.leftMargin: root.metricsPairMargin(1)
+                                text: qsTr("Legenda")
+                                color: Theme.text
+                            }
+                            AppComboBox {
+                                id: legendCombo
+
+                                objectName: "analyticsLegendMode"
+                                Layout.preferredWidth: root.chartFieldWidth
+                                model: [qsTr("No gráfico"), qsTr("Separada por setor"), qsTr("Separada por divisão"), qsTr("Separada geral (A-Z)")]
+                                Accessible.name: qsTr("Legenda no gráfico ou separada, em ordem alfabética")
+                            }
+                            Label {
+                                id: sortLabel
+
+                                Layout.preferredWidth: root.metricsLabelWidth
+                                Layout.leftMargin: root.metricsPairMargin(2)
+                                text: qsTr("Ordenação")
+                                color: Theme.text
+                            }
+                            AppComboBox {
+                                id: sortCombo
+
+                                objectName: "analyticsCategorySort"
+                                Layout.preferredWidth: root.chartFieldWidth
+                                model: [qsTr("Ordem padrão"), qsTr("Setor alfabético")]
+                                onActivated: root.invalidateCustomChart()
+                            }
+                            Label {
+                                id: grainLabel
+
+                                Layout.preferredWidth: root.metricsLabelWidth
+                                Layout.leftMargin: root.metricsPairMargin(3)
+                                text: qsTr("Granularidade no tempo")
+                                color: Theme.text
+                            }
+                            AppComboBox {
+                                id: grainCombo
+
+                                objectName: "analyticsGrain"
+                                Layout.preferredWidth: root.chartFieldWidth
+                                model: [qsTr("Acumulado no período"), qsTr("Separado por semana ISO"), qsTr("Separado por mês ISO")]
+                                onActivated: root.invalidateCustomAnalysis()
+                            }
+
+                            AppCheckBox {
+                                id: hideZeroCheck
+
+                                objectName: "analyticsHideZeroCategories"
+                                Layout.columnSpan: 2
+                                text: qsTr("Ocultar categorias sem ocorrências")
+                                checked: root.hideZeroCategories
+                                onToggled: root.hideZeroCategories = hideZeroCheck.checked
+                            }
+                            AppCheckBox {
+                                id: includeEmptyPeopleCheck
+
+                                objectName: "analyticsIncludeEmptyPeople"
+                                Layout.columnSpan: 2
+                                Layout.leftMargin: root.metricsPairMargin(1)
+                                text: qsTr("Incluir pessoas sem ocorrências")
+                                enabled: root.breakdownPerson
+                                checked: root.includeEmptyPeople
+                                onToggled: {
+                                    root.includeEmptyPeople = includeEmptyPeopleCheck.checked;
+                                    root.invalidateCustomChart();
+                                }
+                            }
+                            AppCheckBox {
+                                id: hideZeroSeriesCheck
+
+                                objectName: "analyticsHideZeroSeries"
+                                Layout.columnSpan: 2
+                                text: qsTr("Ocultar séries sem ocorrências")
+                                checked: root.hideZeroSeries
+                                onToggled: root.hideZeroSeries = hideZeroSeriesCheck.checked
+                            }
+                            AppCheckBox {
+                                id: listZeroCheck
+
+                                objectName: "analyticsListZeroValues"
+                                Layout.columnSpan: 2
+                                Layout.leftMargin: root.metricsPairMargin(3)
+                                text: qsTr("Listar valores zero")
+                                checked: root.listZeroValues
+                                onToggled: root.listZeroValues = listZeroCheck.checked
                             }
                         }
 
-                        // The two commands in the bottom right corner of the box, under the help
-                        // (2026-12-09: inside the box at any width; they went past its border).
+                        // The two commands in the bottom right corner of the box.
                         RowLayout {
                             id: chartCommands
 

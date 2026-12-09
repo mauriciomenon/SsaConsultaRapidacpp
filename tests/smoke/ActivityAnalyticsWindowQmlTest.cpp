@@ -1896,8 +1896,7 @@ namespace {
             QCOMPARE(custom->property("periodScope").toInt(), 0);
             QCOMPARE(custom->property("periodMonth").toInt(), 0);
             QCOMPARE(custom->property("periodYear").toInt(), lastYear);
-            QCOMPARE(monthStart->property("value").toInt(),
-                     custom->property("firstMonth").toInt());
+            QCOMPARE(monthStart->property("value").toInt(), custom->property("firstMonth").toInt());
 
             // Picking January in both month boxes makes it a one-month range again.
             QVERIFY(QMetaObject::invokeMethod(custom, "applySelectedMonth", Qt::DirectConnection,
@@ -2098,6 +2097,8 @@ namespace {
             QVERIFY(invoke(*object, "selectTab", 1));
             window->show();
             const auto box = [window](const char* name) { return itemBox(*window, name); };
+            auto* custom = object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
+            QVERIFY(custom != nullptr);
             for (const int width : {1180, 760}) {
                 window->setGeometry(0, 0, width, 900);
                 QVERIFY(waitForRenderedFrames(*window));
@@ -2121,12 +2122,8 @@ namespace {
                 const QRectF cancel = box("analyticsCancelCustomAnalysis");
                 // 2026-12-04: the Linux CI alone puts a command 10 px past the area at 760; the
                 // message carries the sizes so the next run shows why.
-                auto* optionsItem = findVisualChild(*window->contentItem(),
-                                                    QStringLiteral("analyticsCustomChartOptions"));
-                QVERIFY(optionsItem != nullptr);
-                const auto rowText = QStringLiteral("; options implicit %1 at %2")
-                                         .arg(optionsItem->implicitWidth())
-                                         .arg(optionsItem->x());
+                const auto rowText = QStringLiteral("; pairs per row %1")
+                                         .arg(custom->property("metricsPairsPerRow").toInt());
                 for (const QRectF& inside : {hide, hideSeries, include, list, generate, cancel}) {
                     QVERIFY2(inside.isValid() && area.contains(inside),
                              qPrintable(QStringLiteral("window %1: (%2,%3 %4x%5) is not inside "
@@ -2142,14 +2139,23 @@ namespace {
                                             .arg(area.height()) +
                                         rowText));
                 }
-                // Owner 2026-12-09 ("dividir em colunas"): the four check boxes in two columns of
-                // two (was one column of four with a free column beside it).
+                // Owner 2026-12-09 ("dividir em colunas", "deixar alinhado"): the four check boxes
+                // in the grid of the pairs, each starting in the column of a label: two columns
+                // when the box holds two pairs, one otherwise (was one column of four with a free
+                // column beside it).
                 QCOMPARE(hideSeries.left(), hide.left());
                 QCOMPARE(list.left(), include.left());
-                QVERIFY(include.left() > hide.right());
                 QVERIFY(hide.bottom() <= hideSeries.top());
                 QVERIFY(include.bottom() <= list.top());
-                QCOMPARE(include.top(), hide.top());
+                if (custom->property("metricsPairsPerRow").toInt() == 2) {
+                    QVERIFY(include.left() > hide.right());
+                    QCOMPARE(include.top(), hide.top());
+                    QCOMPARE(include.left(), box("analyticsLegendMode").left() -
+                                                 custom->property("metricsLabelWidth").toReal() -
+                                                 8);
+                } else {
+                    QCOMPARE(include.left(), hide.left());
+                }
                 QVERIFY(cancel.left() > generate.right());
                 // The commands in the lower right corner, under the options.
                 QVERIFY(generate.top() >= list.bottom());
@@ -2507,15 +2513,14 @@ namespace {
                 "analyticsCustomYearToDate", "analyticsCustomLastTwelveMonths",
                 "analyticsCustomLastMonth", "analyticsCustomCurrentMonthToDate"};
             // [2026-12-09] Owner 2026-12-09: "Mes inicial" / "Mes final" in place of the month
-            // line and its year, "Selecionar via calendario" (a check box) with the two dates in
-            // place of the calendar button; the shortcuts inside the period box. UTF-8 escapes:
-            // MSVC reads the source without /utf-8.
-            const QList<const char*> fields{
-                "analyticsCustomFirstYear",  "analyticsCustomLastYear",
-                "analyticsCustomMonthStart", "analyticsCustomMonthEnd",
-                "analyticsCustomFirstWeek",  "analyticsCustomLastWeek",
-                "analyticsCustomFirstDate",  "analyticsCustomLastDate",
-                "analyticsCustomCalendarSelection"};
+            // line and its year; the two dates as the first line with the Enter button that
+            // applies them, in place of the calendar button; the shortcuts in a box inside the
+            // period box. UTF-8 escapes: MSVC reads the source without /utf-8.
+            const QList<const char*> fields{"analyticsCustomFirstYear",  "analyticsCustomLastYear",
+                                            "analyticsCustomMonthStart", "analyticsCustomMonthEnd",
+                                            "analyticsCustomFirstWeek",  "analyticsCustomLastWeek",
+                                            "analyticsCustomFirstDate",  "analyticsCustomLastDate",
+                                            "analyticsCustomApplyDates"};
             const QList<const char*> fieldLabels{
                 "Ano inicial",    "Ano final",    "M\xC3\xAAs inicial", "M\xC3\xAAs final",
                 "Semana inicial", "Semana final", "Data inicial",       "Data final"};
