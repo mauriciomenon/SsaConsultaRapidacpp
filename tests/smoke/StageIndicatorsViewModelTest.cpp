@@ -268,7 +268,7 @@ namespace {
             QCOMPARE(changed.count(), 1);
             QVERIFY(!model.loading());
             QVERIFY(!model.running());
-            QCOMPARE(model.error(), QString("Indicadores indisponiveis"));
+            QCOMPARE(model.error(), QString("Indicadores indispon\xC3\xADveis"));
             QVERIFY(model.indicators().isEmpty());
         }
 

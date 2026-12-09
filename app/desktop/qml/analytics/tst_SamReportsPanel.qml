@@ -89,7 +89,7 @@ Item {
         }
 
         function test_rows_sit_under_their_family() {
-            compare(found("samReportsHeader").text, "Relatorios do SAM");
+            compare(found("samReportsHeader").text, "Relatórios do SAM");
             compare(found("samReportFamily_Emissao").text, "Emissao");
             compare(found("samReportFamily_Execucao").text, "Execucao");
             verify(topOf("samReportsHeader") < topOf("samReportFamily_Emissao"));
@@ -107,7 +107,7 @@ Item {
         function test_open_is_off_for_a_report_without_a_page() {
             const off = found("samReportOpenButton_execucao_parcial");
             verify(!off.enabled);
-            compare(off.hint, "Sem endereco");
+            compare(off.hint, "Sem endereço");
             compare(off.symbol, "external");
             const on = found("samReportOpenButton_executadas");
             verify(on.enabled);
@@ -123,7 +123,7 @@ Item {
             verify(!header.ToolTip.visible);
             mouseMove(header, 5, 5);
             tryVerify(() => header.ToolTip.visible);
-            verify(header.ToolTip.text.startsWith("Um relatorio por vez"));
+            verify(header.ToolTip.text.startsWith("Um relatório por vez"));
             const noted = found("samReportTitle_executadas");
             mouseMove(noted, 5, 5);
             tryVerify(() => noted.ToolTip.visible);

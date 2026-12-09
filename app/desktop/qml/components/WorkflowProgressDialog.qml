@@ -52,7 +52,7 @@ ApplicationWindow {
             text: "SSAs com os mesmos dados do banco; foi registrada apenas a planilha mais recente como origem."
         },
         {
-            term: "Sem alteração / SSAs sem alteração",
+            term: "Sem alteracao / SSAs sem alteracao",
             text: "SSAs com os mesmos dados do banco; nada foi gravado."
         },
         {
@@ -88,11 +88,11 @@ ApplicationWindow {
             text: "Linhas de dados lidas nas planilhas, incluindo as descartadas."
         },
         {
-            term: "Linhas descartadas sem número válido",
+            term: "Linhas descartadas sem numero valido",
             text: "Linhas com número de SSA inválido. Não foram gravadas."
         },
         {
-            term: "SSAs sem descrição / SSAs sem data de cadastro",
+            term: "SSAs sem descricao / SSAs sem data de cadastro",
             text: "SSAs gravadas normalmente, mas com esse campo vazio na planilha."
         },
         {
@@ -141,7 +141,7 @@ ApplicationWindow {
     property int maxLogLines: 4000
     property int logTrimBatch: 500
     // Tempo, size and modification time stay in the exported report only.
-    readonly property var columnTitles: ["Status", "Arquivo", "Novas", "Atualizadas", "Verificadas", "Sem alteração"]
+    readonly property var columnTitles: ["Status", "Arquivo", "Novas", "Atualizadas", "Verificadas", "Sem alteracao"]
     readonly property var columnKeys: ["status", "fileName", "inserted", "updated", "verified", "unchanged"]
     readonly property var columnSizes: columnTitles.map((title, index) => index === 1 ? 0 : Math.ceil(reportMetrics.advanceWidth(title)) + Theme.gap * 3)
     readonly property real fixedColumnsWidth: columnSizes.reduce((total, value) => total + value, 0)

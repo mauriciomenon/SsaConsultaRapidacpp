@@ -440,10 +440,11 @@ namespace {
             QCOMPARE(rows.size(), 3);
             // Owner request 2026-11-12 (item 10) changed these assertions: newest first, no
             // "#" in the label, no seconds, no "situacao:" tag and no "visto em" line.
-            QCOMPARE(rows[2].toMap().value("title").toString(), QStringLiteral("Situacao SEE"));
+            QCOMPARE(rows[2].toMap().value("title").toString(),
+                     QStringLiteral("Situa\u00E7\u00E3o SEE"));
             // Owner 2026-11-25: a snapshot time says what is known ("ate" for the first state).
             QCOMPARE(rows[2].toMap().value("when").toString(),
-                     QStringLiteral("ate 01/07/2026 08:00"));
+                     QStringLiteral("at\u00E9 01/07/2026 08:00"));
             const auto open = rows[1].toMap();
             // Owner 2026-11-12 (second review): "1 de 2" without "estado"; the partial's own
             // situation goes after the date (state), not in the detail.
@@ -451,7 +452,7 @@ namespace {
             QCOMPARE(open.value("version").toString(), QStringLiteral("1 de 2"));
             QCOMPARE(open.value("state").toString(), QStringLiteral("APP"));
             QCOMPARE(open.value("detail").toString(),
-                     QStringLiteral("de 09/07/2026 11:07 ate 09/07/2029 11:07"));
+                     QStringLiteral("de 09/07/2026 11:07 at\u00E9 09/07/2029 11:07"));
             QVERIFY(!open.contains(QStringLiteral("seen")));
             QCOMPARE(rows[0].toMap().value("version").toString(), QStringLiteral("2 de 2"));
             QCOMPARE(rows[2].toMap().value("state").toString(), QString());
@@ -485,7 +486,8 @@ namespace {
             QCOMPARE(first.value("fromCode").toString(), QStringLiteral("SPG"));
             QCOMPARE(first.value("fromName").toString(), QStringLiteral("Servico Programado"));
             // Owner 2026-11-25: snapshot times as the known span, elapsed time marked with "~".
-            QCOMPARE(first.value("fromWhen").toString(), QStringLiteral("ate 27/07/2026 09:00"));
+            QCOMPARE(first.value("fromWhen").toString(),
+                     QStringLiteral("at\u00E9 27/07/2026 09:00"));
             QCOMPARE(first.value("toCode").toString(), QStringLiteral("SEE"));
             QCOMPARE(first.value("toWhen").toString(),
                      QStringLiteral("entre 28/07/2026 09:00 e 29/07/2026 09:40"));
@@ -521,7 +523,7 @@ namespace {
             const auto transition = model.transitions().at(0).toMap();
             // Owner 2026-11-25: "primeira planilha" gave way to the known span and "~".
             QCOMPARE(transition.value("fromWhen").toString(),
-                     QStringLiteral("ate 27/07/2026 09:00"));
+                     QStringLiteral("at\u00E9 27/07/2026 09:00"));
             QCOMPARE(transition.value("fromSource").toString(), QString());
             QCOMPARE(transition.value("toWhen").toString(), QStringLiteral("29/07/2026 08:03"));
             QCOMPARE(transition.value("toSource").toString(),
@@ -557,10 +559,10 @@ namespace {
             const auto rows = model.entries();
             QCOMPARE(rows.size(), 2);
             QCOMPARE(rows[0].toMap().value("detail").toString(),
-                     QStringLiteral(
-                         "Tempo nesta situacao: 6 d 1 h ate a ultima planilha (04/08/2026 10:00)"));
+                     QStringLiteral("Tempo nesta situa\u00E7\u00E3o: 6 d 1 h at\u00E9 a "
+                                    "\u00FAltima planilha (04/08/2026 10:00)"));
             QCOMPARE(rows[1].toMap().value("detail").toString(),
-                     QStringLiteral("Tempo nesta situacao: ~1 d 23 h"));
+                     QStringLiteral("Tempo nesta situa\u00E7\u00E3o: ~1 d 23 h"));
             QCOMPARE(rows[1].toMap().value("whenSource").toString(), QString());
         }
 
@@ -590,14 +592,15 @@ namespace {
 
             QVariantMap wait;
             for (const auto& row : model.entries()) {
-                if (row.toMap().value("title").toString() == QStringLiteral("Situacao AMP")) {
+                if (row.toMap().value("title").toString() ==
+                    QStringLiteral("Situa\u00E7\u00E3o AMP")) {
                     wait = row.toMap();
                 }
             }
             QCOMPARE(wait.value("when").toString(), QStringLiteral("09/11/2026 07:50"));
             QCOMPARE(wait.value("whenSource").toString(), QStringLiteral("pelo registro"));
             QCOMPARE(wait.value("detail").toString(),
-                     QStringLiteral("Tempo nesta situacao: 1 d 1 h"));
+                     QStringLiteral("Tempo nesta situa\u00E7\u00E3o: 1 d 1 h"));
             const auto transitions = model.transitions();
             QCOMPARE(transitions.size(), 2);
             QCOMPARE(transitions[0].toMap().value("toSource").toString(),
@@ -1660,7 +1663,9 @@ namespace {
             QCOMPARE(requests.front().execution.rowsPerChunk, std::size_t{321});
             QCOMPARE(requests.front().execution.sqliteBusyWait, std::chrono::milliseconds{125});
             QTRY_COMPARE_WITH_TIMEOUT(model.browse()->status()->message(),
-                                      QString("Importacao de derivadas concluida"), 1000);
+                                      QString("Importa\xC3\xA7\xC3\xA3o de derivadas conclu\xC3\xAD"
+                                              "da"),
+                                      1000);
             QCOMPARE(model.actions()->workflows()->lastSucceeded(), true);
         }
 
@@ -1884,7 +1889,8 @@ namespace {
 
             QVERIFY(!flow->hasAnyUserDefault());
             flow->restoreAllUserDefaults();
-            QCOMPARE(flow->defaultsMessage(), QString("Nenhum padrao do usuario salvo"));
+            QCOMPARE(flow->defaultsMessage(),
+                     QString("Nenhum padr\xC3\xA3o do usu\xC3\xA1rio salvo"));
             ui->setDensity("comfortable");
             QSignalSpy userDefaultsChanged(
                 flow, &ssa::presentation::MainPreferenceFlowCoordinator::userDefaultsChanged);
@@ -1897,7 +1903,7 @@ namespace {
             for (const auto& section : ssa::ports::kPreferenceSections) {
                 QVERIFY(preferences->snapshot().userDefaults.contains(std::string{section.name}));
             }
-            QCOMPARE(flow->defaultsMessage(), QString("Padrao do usuario salvo"));
+            QCOMPARE(flow->defaultsMessage(), QString("Padr\xC3\xA3o do usu\xC3\xA1rio salvo"));
             ui->setTheme("gruvbox");
             ui->setDensity("compact");
             ui->setDetailsVisible(false);
@@ -1910,7 +1916,7 @@ namespace {
             QCOMPARE(ui->theme(), QString("nord"));
             QCOMPARE(ui->density(), QString("comfortable"));
             QVERIFY(ui->detailsVisible());
-            QCOMPARE(flow->defaultsMessage(), QString("Padrao do usuario carregado"));
+            QCOMPARE(flow->defaultsMessage(), QString("Padr\xC3\xA3o do usu\xC3\xA1rio carregado"));
         }
 
         // AI review 2026-12-07 (agy, omp, opencode, pi); fix applied by Claude, not asked to the
@@ -2057,7 +2063,8 @@ namespace {
             // values, so the contract is the copied content and the restore saved after it.
             QCOMPARE(copied->theme, std::string("gruvbox"));
             QCOMPARE(flow->defaultsMessage(),
-                     QString("Opcoes restauradas. Copia em "
+                     QString("Op\xC3\xA7\xC3\xB5"
+                             "es restauradas. C\xC3\xB3pia em "
                              "ssa_cpp_preferences.backup-20261203-120000.json."));
             QCOMPARE(ui->fontSize(), QString("normal"));
             QCOMPARE(ui->mainLayout(), QString("a"));
@@ -2129,7 +2136,9 @@ namespace {
             // P148 o7: the answer of the copy comes back from its worker.
             QTRY_COMPARE_WITH_TIMEOUT(
                 flow->defaultsMessage(),
-                QString("Opcoes nao restauradas: copia nao criada (disco cheio)"), 1000);
+                QString("Op\xC3\xA7\xC3\xB5"
+                        "es n\xC3\xA3o restauradas: c\xC3\xB3pia n\xC3\xA3o criada (disco cheio)"),
+                1000);
             QCOMPARE(model.ui()->theme(), QString("gruvbox"));
             QTest::qWait(400);
             // Before P148 o2 this read `saveCount() == 0`; a save still waiting may now be
@@ -2154,8 +2163,9 @@ namespace {
 
             flow->restoreEverything();
             QTRY_COMPARE_WITH_TIMEOUT(model.ui()->theme(), QString("ssa-dark"), 1000);
-            QCOMPARE(flow->defaultsMessage(),
-                     QString("Nenhuma preferencia salva; padrao do programa aplicado."));
+            QCOMPARE(
+                flow->defaultsMessage(),
+                QString("Nenhuma prefer\xC3\xAAncia salva; padr\xC3\xA3o do programa aplicado."));
             QTRY_COMPARE_WITH_TIMEOUT(QString::fromStdString(preferences->snapshot().theme),
                                       QString("ssa-dark"), 1000);
             QCOMPARE(preferences->snapshot().savedFilters.size(), std::size_t{1});
@@ -2179,8 +2189,10 @@ namespace {
             flow->restoreEverything();
             // A second request while the first is copying changes nothing and says why.
             flow->restoreEverything();
-            QCOMPARE(flow->defaultsMessage(),
-                     QString("Aguarde: a operacao anterior ainda esta em andamento"));
+            QCOMPARE(
+                flow->defaultsMessage(),
+                QString(
+                    "Aguarde: a opera\xC3\xA7\xC3\xA3o anterior ainda est\xC3\xA1 em andamento"));
             QTRY_COMPARE_WITH_TIMEOUT(model.ui()->theme(), QString("ssa-dark"), 1000);
             const auto copied = preferences->backupContent();
             QVERIFY(copied.has_value());
@@ -2235,7 +2247,8 @@ namespace {
             // only user default here, and the saved file is read below.
             QVERIFY(flow->hasAnyUserDefault());
             QCOMPARE(flow->defaultsMessage(),
-                     QString("Opcoes recuperadas de outro.json. Copia em "
+                     QString("Op\xC3\xA7\xC3\xB5"
+                             "es recuperadas de outro.json. C\xC3\xB3pia em "
                              "ssa_cpp_preferences.backup-20261203-120000.json."));
             QTRY_COMPARE_WITH_TIMEOUT(QString::fromStdString(preferences->snapshot().theme),
                                       QString("gruvbox"), 1000);
@@ -2268,7 +2281,8 @@ namespace {
             QCOMPARE(ui->theme(), QString("gruvbox"));
 
             flow->importFrom(QUrl(QStringLiteral("https://exemplo.test/opcoes.json")));
-            QCOMPARE(flow->defaultsMessage(), QString("Arquivo recusado: nao e um arquivo local"));
+            QCOMPARE(flow->defaultsMessage(),
+                     QString("Arquivo recusado: n\xC3\xA3o \xC3\xA9 um arquivo local"));
 
             // Review 2026-12-04: without the copy a file read whole changes nothing either.
             preferences->failFile({});
@@ -2278,7 +2292,9 @@ namespace {
             flow->importFrom(url);
             QTRY_COMPARE_WITH_TIMEOUT(
                 flow->defaultsMessage(),
-                QString("Opcoes nao recuperadas: copia nao criada (disco cheio)"), 1000);
+                QString("Op\xC3\xA7\xC3\xB5"
+                        "es n\xC3\xA3o recuperadas: c\xC3\xB3pia n\xC3\xA3o criada (disco cheio)"),
+                1000);
             QCOMPARE(ui->theme(), QString("nord"));
         }
 

@@ -99,7 +99,7 @@ Item {
 
         function test_root_is_a_dialog_window_with_the_title() {
             verify(selector instanceof Window);
-            compare(selector.title, "Alterar colunas visiveis");
+            compare(selector.title, "Alterar colunas visíveis");
             compare(selector.flags & Qt.Dialog, Qt.Dialog);
             verify((selector.flags & Qt.WindowCloseButtonHint) !== 0);
             // The popup it replaces was not modal either.
@@ -115,7 +115,7 @@ Item {
             // a button is what has the clicked signal and the checkable property.
             const buttons = items.filter(item => item.clicked !== undefined && item.checkable !== undefined);
             const iconButtons = buttons.filter(button => button.symbol !== undefined);
-            compare(iconButtons.map(button => button.hint), ["Restaurar padrao", "Reverter"]);
+            compare(iconButtons.map(button => button.hint), ["Restaurar padrão", "Reverter"]);
             compare(iconButtons.map(button => button.symbol), ["reload", "undo"]);
             verify(iconButtons.every(button => button.text === ""));
             // "Selecionar tudo" keeps its text: no drawing in icons/ reads as "select all".
@@ -185,7 +185,7 @@ Item {
             button.clicked();
             tryVerify(() => confirm.opened);
             compare(flowStub.restored, restored);
-            verify(descendants(confirm.contentItem).some(item => item.text === "Restaurar o padrao desta lista?"));
+            verify(descendants(confirm.contentItem).some(item => item.text === "Restaurar o padrão desta lista?"));
             // Inside the window.
             verify(confirm.x >= 0 && confirm.x + confirm.width <= selector.width, "x " + confirm.x);
             verify(confirm.y >= 0 && confirm.y + confirm.height <= selector.height, "y " + confirm.y);

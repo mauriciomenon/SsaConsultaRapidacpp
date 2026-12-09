@@ -294,7 +294,7 @@ Item {
 
         function test_reprogramming_card_close_clears_the_values() {
             const clear = iconButton(reprogrammingCard, "reprogrammingClearButton", "close", "Limpar filtro", Theme.iconBoxSmall);
-            compare(clear.Accessible.name, "Limpar filtro de reprogramacao");
+            compare(clear.Accessible.name, "Limpar filtro de reprogramação");
             mouseClick(clear);
             compare(derivationModel.onlyReprogrammed, false);
             compare(derivationModel.reprogrammingValues.length, 0);
@@ -302,24 +302,24 @@ Item {
         }
 
         function test_derivation_card_close_shows_all() {
-            const clear = iconButton(derivationCard, "derivationClearButton", "close", "Limpar Derivacao", Theme.iconBoxSmall);
-            compare(clear.Accessible.name, "Limpar filtro de derivacao");
+            const clear = iconButton(derivationCard, "derivationClearButton", "close", "Limpar Derivação", Theme.iconBoxSmall);
+            compare(clear.Accessible.name, "Limpar filtro de derivação");
             mouseClick(clear);
             compare(derivationModel.derivationMode, "all");
             compare(derivationApplySpy.count, 1);
         }
 
         function test_week_cards_close_clears_only_their_range() {
-            const emissionClear = iconButton(emissionCard, "issueWeekClearButton", "close", "Limpar Emissao", Theme.iconBoxSmall);
-            compare(emissionClear.Accessible.name, "Limpar filtro de semana de emissao");
+            const emissionClear = iconButton(emissionCard, "issueWeekClearButton", "close", "Limpar Emissão", Theme.iconBoxSmall);
+            compare(emissionClear.Accessible.name, "Limpar filtro de semana de emissão");
             mouseClick(emissionClear);
             compare(weekModel.issueWeekStartFilter, "");
             compare(weekModel.issueWeekEndFilter, "");
             compare(weekModel.executionWeekStartFilter, "202603");
             compare(emissionApplySpy.count, 1);
 
-            const executionClear = iconButton(executionCard, "executionWeekClearButton", "close", "Limpar Execucao", Theme.iconBoxSmall);
-            compare(executionClear.Accessible.name, "Limpar filtro de semana de execucao");
+            const executionClear = iconButton(executionCard, "executionWeekClearButton", "close", "Limpar Execução", Theme.iconBoxSmall);
+            compare(executionClear.Accessible.name, "Limpar filtro de semana de execução");
             mouseClick(executionClear);
             compare(weekModel.executionWeekStartFilter, "");
             compare(weekModel.executionWeekEndFilter, "");
@@ -327,9 +327,9 @@ Item {
         }
 
         function test_pager_chevrons_turn_the_page_and_reload_retries_the_sectors() {
-            mouseClick(iconButton(pager, "pagerPreviousButton", "chevron-left", "Pagina anterior", Theme.iconBox));
+            mouseClick(iconButton(pager, "pagerPreviousButton", "chevron-left", "Página anterior", Theme.iconBox));
             compare(browseModel.previousCount, 1);
-            mouseClick(iconButton(pager, "pagerNextButton", "chevron-right", "Proxima pagina", Theme.iconBox));
+            mouseClick(iconButton(pager, "pagerNextButton", "chevron-right", "Próxima página", Theme.iconBox));
             compare(browseModel.nextCount, 1);
 
             const retry = iconButton(pager, "quickSectorRetryButton", "reload", "Recarregar", Theme.iconBox);
