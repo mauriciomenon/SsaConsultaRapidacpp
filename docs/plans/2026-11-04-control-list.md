@@ -223,6 +223,9 @@ externa). Nao lido: estado do PR #10 e dos comentarios (token do `gh` invalido).
   "selection above 64 files is imported oldest file first". LIMITES: L1 (empate total de precedencia entre
   arquivos distintos com conteudo diferente em lotes diferentes); o Python conta `campos_rank` no desempate
   (D14); fatia 5 (macro) e 6 (auditoria completa) nao feitas; banco operacional so muda com rescan completo.
+  [correcao 2026-12-09: em "Decisoes do dono" acima, D8 e D9 sao do dono; D14 e a revisao da D13 foram
+  escolha do agente (Claude), nao do dono; D10, D12 e D13 foram decididas pelo agente a pedido do dono;
+  fonte: .clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:910 (D100)]
 - FATIA 2A (2026-11-06, COMMITADA 3bffb9a junto com a fatia 1):
   `ssa_source_values.column_key` ganha `justificativa_sem_apr` e `tempo_{disponivel,excedido,total}
   _{desde,ate}` (`SsaSpreadsheetHeaderCatalog::sourceColumnKey`, chamada em `captureSourceRow`);

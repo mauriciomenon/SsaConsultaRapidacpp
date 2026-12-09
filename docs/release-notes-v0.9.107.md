@@ -4,6 +4,9 @@ Tag `v0.9.107`, 2026-12-03. Release corretivo da 0.9.106: os pedidos do dono de 
 da tabela, Preferencias, caixa de marcacao dos menus), as travadinhas de tela refeita sem ninguem
 ver e as correcoes das auditorias externas de 2026-12-01 e 2026-12-02 que ja estavam na `dev`. A
 lista completa esta no `CHANGELOG.md`, secao 0.9.107.
+[correcao 2026-12-09: o pedido de gestos da tabela e do dono (2026-12-02); quais cliques fazem o
+que foi escolha do agente (Claude), nao do dono, tomada sem perguntar; fonte:
+.clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:696 (D71)]
 
 Pacotes publicados: so Windows 11 amd64 (instalador e zip), feitos e abertos localmente antes de
 publicar. Debian, macOS e arm64 ficam para depois, por decisao temporaria do dono (as plataformas

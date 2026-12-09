@@ -15,6 +15,9 @@
   - Reescritos os 13 rotulos `"Owner 2026-12-07"` parciais/errados em codigo e testes (separando o
     pedido do dono da escolha de implementacao) e atualizados `gui-behavior.md`, `CHANGELOG.md` e
     `RECOVERY_BACKLOG.md` (P154/P155).
+    [correcao 2026-12-09: "escolha de implementacao" acima = escolha do agente (Claude), nao do
+    dono, sem resposta dele; fonte:
+    .clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:203 (R04)]
 - Lote 2:
   - Preferencias: suprimida a gravacao em disco enquanto `editStart_` estiver aberto
     (`requestSaveFromSignal`, `applySections`); `applyOptionsEdit()` persiste quando ha mudanca;

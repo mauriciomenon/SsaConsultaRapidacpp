@@ -37,6 +37,11 @@ Current fields:
   a grid: every field takes one cell of the same width, a long text or a value with a line break
   takes the whole row, and every label has one width so the values of a column start at the same
   x.
+  [2026-12-09] Since 2026-12-08 only the four long texts (Descricao SSA, Descricao Execucao,
+  Justificativa, Parciais) take a whole row, in their place, and the cell before them stretches to
+  the end of its row; a value with a line break keeps its cell (owner 2026-12-08 (item 14)). The
+  label width is the widest label, never wrapped and with no 40% cap (owner 2026-12-08 (item 13)).
+  The columns are the choice of `details_compact_columns` below. The standard mode did not change.
 - `bottom_pane_height`: optional integer (added 2026-12-03, no schema version change). Height of
   the bottom pane of the main window (details and filters) left by dragging the handle under the
   table. 0, a negative value or a missing key keeps the pane following the window. A positive
@@ -57,6 +62,22 @@ Current fields:
     It is independent of `details_field_order` and reconciled the same way: unknown keys,
     duplicates, "id" and "valores_originais" are dropped, and the missing default fields are
     appended.
+  - [2026-12-09] Optional keys added 2026-12-08, no schema version change (still 14):
+    - `details_compact_columns`: integer, columns of the compact grid of the details panel. 2 or 3
+      are kept; any other value, and a missing key, read as 0 = automatic (the panel width
+      chooses, 1 to 3 columns) (`ports::normalizedDetailsCompactColumns`). Default 0. Owner
+      2026-12-08 (item 11): "Automatico, 2 ou 3", only for the compact fields.
+    - `details_hidden_fields` and `details_compact_hidden_fields`: lists of the field keys left
+      unchecked in "Campos padrao" and "Campos compactos" (Preferencias > Detalhes). Every catalog
+      column but `id` is valid; unknown and repeated keys and non-string entries are dropped and
+      the list is written in catalog order (`ColumnCatalog::normalizedHiddenDetailsFields`).
+      Empty or missing shows every field. They are kept apart from the two order lists, so hiding
+      a field never moves it; the details window follows `details_hidden_fields`. The box per
+      field is the coordinator's reading of the owner's item 15 note and of his message of
+      2026-12-08, not an option he picked; keeping the hidden list apart from the order and the
+      details window following the standard list are Claude choice, not asked to the owner.
+    - A wrong type in any of the three is named in ignoredKeys (P114 rule below). The three belong
+      to the `details` section, also inside `user_defaults` and `factory_defaults`.
   - `user_defaults` ("meu padrao"): an object keyed by section. Each value is an object with the
     keys of that section, read like the same keys at the top of the file. A section that is not
     an object, and each wrong-typed key inside one, is named in ignoredKeys (for example
@@ -72,6 +93,13 @@ Current fields:
     sort_ascending; advanced_filters = advanced_filter_hidden_cards; import = import_execution.
     A restore or an import never changes saved_filters, column_widths, sam_refresh, the filter
     state keys, bottom_pane_height or filters_visible.
+    [2026-12-09] Since 2026-12-08 there are six sections: details has eleven keys (also
+    details_compact_columns, details_hidden_fields, details_compact_hidden_fields);
+    advanced_filters has two (see `column_filter_hidden_columns` below); the sixth, sam_browser =
+    sam_page_mode, sam_zoom_percent, sam_column_width (`ports::kPreferenceSections` in
+    `src/ports/IUserPreferencesStore.h`). The "Navegador do SAM" tab is owner 2026-12-08 (item
+    17); a section of its own for its three options is Claude choice, not asked to the owner (X6
+    recommendation 5).
   - "Restaurar tudo" first copies the file beside itself as `<name>.backup-<yyyyMMdd-HHmmss>.json`,
     under the same lock file as a save; a copy that already exists is never overwritten. If the
     copy fails, or there is no file, nothing changes. Then the five sections take the code
@@ -79,9 +107,14 @@ Current fields:
     Correction 2026-12-08 (P148 o1, 2026-12-04): when there is no saved preferences file yet,
     there is nothing to copy, so "Restaurar tudo" applies the program defaults and reports
     "Nenhuma preferencia salva; padrao do programa aplicado." (gui-behavior.md:192-194).
+    [2026-12-09] "the five sections" above are six since 2026-12-08: "Restaurar tudo" also puts
+    the page, the zoom and the column width of the SAM browser back to their defaults (Claude
+    choice, not asked to the owner: a consequence of the sam_browser section, X6 recommendation
+    5).
   - "Recuperar de arquivo" reads the file with this version's codec. It refuses a file that is
     unreadable, of a newer schema, or has any wrong-typed key, and then nothing changes.
     Otherwise it applies the five sections, and also the file's `user_defaults` when it has any.
+    [2026-12-09] Six sections since 2026-12-08 (sam_browser included).
 - `details_field_order`: optional ordered list of column keys (added 2026-11-11, no schema
   version change). Order of the SSA fields in the details panel and in the details window; one
   list for both views, because both show the same field set. A field outside the list is shown
@@ -95,6 +128,9 @@ Current fields:
   advanced one; no schema version change). Same rules as `advanced_filter_hidden_cards`, and it
   belongs to the `advanced_filters` section with it (so that section now has two keys: the
   section list above, written before this key, names only the first).
+  [correcao 2026-12-09: do dono e so o "Campos..." nos filtros por coluna como nos avancados; a
+  secao `advanced_filters` onde a chave mora foi escolha do agente (Claude), nao do dono; fonte:
+  .clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:145 (D08)]
 - `sort_column_key`: column key used by the current table sort.
 - `sort_ascending`: boolean direction for the current table sort.
 - `visible_columns`: ordered list of column keys.
@@ -135,6 +171,26 @@ Current fields:
 - `import_execution`: object added by schema 14 (see Migrations, 2026-11-30 audit item F5):
   - `rows_per_chunk`: integer from 1 to 1000, default 1000.
   - `sqlite_busy_wait_ms`: integer from 0 to 3000 in steps of 5, default 3000.
+- [2026-12-09] Optional keys of the SAM browser, added 2026-12-08, no schema version change
+  (still 14); section `sam_browser`:
+  - `sam_page_mode`: "theme" | "light" | "dark", default "theme" (the page follows the theme of
+    the program). A missing or unknown value reads as "theme"; a wrong type is named in
+    ignoredKeys (`ports::isSamPageModeValid`).
+  - `sam_zoom_percent`: integer, zoom of the SAM pages, 25 to 500 (`ports::clampSamZoomPercent`),
+    default 100.
+  - `sam_column_width`: integer, width of the SAM column of the main window. 0 (default), a
+    negative value or a missing key is half of the window; a positive value is read between 480
+    and 3840 (`ports::clampSamColumnWidth`).
+  - Owner 2026-12-08 (item 17): a "Navegador do SAM" tab with the page (follow the theme, always
+    light, always dark), the zoom and the column width, saved. Owner 2026-12-08 (item 19): a
+    change on screen is saved and the Preferences show it: the contrast button and the zoom of the
+    SAM bar and the drag of the SAM column write these keys. Claude choice, not asked to the
+    owner: 0 = half of the window, the limits 25-500 and 480-3840, the contrast button writing the
+    look opposite to the one on screen ("light" or "dark") (X6 recommendations 4 and 8).
+  - In Preferencias > Navegador do SAM a step down from 480 gives 0 and a step up from 0 gives 480;
+    a small width typed over a wider one becomes 480, the narrowest column; only a step down from
+    480 goes to 0 (`UiSettingsViewModel::setSamColumnWidth`, changed 2026-12-09; Claude choice,
+    not asked to the owner, X6 recommendation 8).
 
 ## Rules
 

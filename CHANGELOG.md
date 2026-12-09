@@ -16,6 +16,13 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   todas as abas ate fechar o programa.
 - Abas do SAM: um globo no fim da barra de abas abre o SAM numa aba nova, e Ctrl+Shift+S abre o
   SAM no programa mesmo sem nenhuma aba aberta.
+  [2026-12-09: o atalho Ctrl+Shift+S saiu a pedido do dono; o globo continua. Ver "Removido".]
+- Analise personalizada: tres caixas independentes, Divisao, Setor e Pessoa, no lugar da lista de
+  quebras; qualquer combinacao vale, e as series mostram so as partes marcadas.
+- Preferencias: aba nova "Navegador do SAM" com a pagina inicial, o zoom e a largura da coluna,
+  gravados; mudar o zoom ou a largura na propria aba do SAM tambem grava.
+- Detalhes compactos: escolha do numero de colunas (Automatico, 2 ou 3) na aba Detalhes das
+  Preferencias; o modo normal nao muda.
 - Analise personalizada: "Ocultar series sem ocorrencias" ao lado de "Ocultar categorias sem
   ocorrencias"; antes uma so caixa fazia as duas coisas.
 - Preferencias, aba Aparencia: "Divisao da tela" e "Filtros: Exibir", as mesmas escolhas do menu
@@ -35,6 +42,37 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Menu SAM, nas versoes com as abas do SAM: o primeiro item e "Abrir SAM no programa", e os itens
   que vao ao navegador do sistema passam a se chamar "Abrir SAM no navegador externo" e "Abrir SSA
   selecionada no navegador externo". Sem as abas do SAM os itens continuam como antes.
+- Analises: as barras "Painel do relatorio / Analise customizada" e "Juntos / Por periodo" usam as
+  mesmas abas da pesquisa e dos detalhes. A janela de Analises nao trava mais a janela principal.
+- Analise personalizada: campo obrigatorio que falta ganha contorno duplo na cor de destaque, e a
+  dica do que falta aparece ao passar o mouse nele; sairam os avisos em texto vermelho. O botao
+  "Gerar grafico" continua.
+- Analise personalizada: depois de Cancelar ou de uma falha, a caixa da lista mostra "Tentar de
+  novo"; o botao "Atualizar opcoes" saiu. A selecao feita continua depois de recarregar as listas.
+- Analise personalizada: as listas de divisao, setor e pessoa seguem as mesmas situacoes do
+  grafico.
+- Analise personalizada, Periodo: os atalhos ficam numa coluna propria; o mes aparece inteiro.
+- Painel do relatorio: os pares ano/semana ficam juntos na mesma linha; as setas do mes viraram
+  desenhos.
+- Caixas de lista: o texto nao conta mais a margem duas vezes; nomes como "Dezembro" cabem inteiros
+  sem a caixa mudar de tamanho. Nos filtros avancados o nome do campo aparece inteiro com menos
+  largura.
+- Setas de subir/descer e dos campos numericos: desenhos do tema no lugar de letras. A seta do
+  diagrama de relacoes continua "->" como antes: o desenho mudava os detalhes no modo normal.
+- Detalhes compactos: linhas verticais e horizontais na borda suave do tema; todos os rotulos com
+  a largura do maior, sem quebrar; texto longo (emissao, execucao) fica no lugar da ordem escolhida
+  e ocupa a linha inteira. O modo normal nao muda.
+- Preferencias: aba "Filtros avancados" com duas sub-abas, "Avancados" e "Por coluna", com uma
+  caixa de marcar por linha; lista de campos dos detalhes com caixa por campo e "Todos".
+- Preferencias: "Restaurar padrao" das listas pergunta antes ("Restaurar o padrao desta lista?").
+- Preferencias: abas e sub-abas com a mesma face das abas da pesquisa; listas com borda simples e
+  sem a ultima linha cortada; "Padrao: 1.000" no mesmo formato da caixa.
+- Graficos: depois da 12a serie cada volta gira um pouco o tom, sempre em luminancia media; o
+  numero de cada coluna aparece sempre, acima dela quando nao cabe dentro, sem ficar sobre outro.
+
+### Removido
+
+- Abas do SAM: o atalho Ctrl+Shift+S; o globo da barra de abas continua abrindo o SAM.
 
 ### Corrigido
 
@@ -61,6 +99,15 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   aparece nas areas onde a pessoa tem SSAs no periodo; nos outros setores fica vazio.
 - Analise personalizada, grafico de setor e pessoa no periodo inteiro: "Ocultar categorias sem
   ocorrencias" tambem esconde o setor em que as pessoas escolhidas so tem zero ou nao trabalham.
+- Analise personalizada: os atalhos de periodo ("Ano ate agora", "Ultimos 12 meses", "Ultimo
+  mes", "Mes atual ate agora") nao trocam mais a divisao e o setor escolhidos pelos padroes
+  quando as listas do novo periodo nao tem a divisao; ela continua marcada, sem dados.
+- Detalhes: a coluna dos rotulos mede com a letra que o rotulo usa e mede de novo quando a
+  densidade muda; antes ficava com a largura antiga e o rotulo mais longo podia passar da coluna.
+- Preferencias e janela de colunas: fechar a janela pelo X com a pergunta "Restaurar o padrao
+  desta lista?" aberta vale como "Cancelar"; antes a pergunta reaparecia ao abrir de novo.
+- Preferencias, Navegador do SAM: uma largura pequena digitada sobre uma maior vira a coluna mais
+  estreita (480), nao a metade da janela.
 
 ## 0.9.108 - 2026-12-05 (tag `v0.9.108`; notas em `docs/release-notes-v0.9.108.md`)
 
@@ -118,6 +165,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Indicadores por etapa (pedido do dono de 2026-12-04): a faixa do cartao segue a parcela atrasada
   ou em desvio: verde sem nenhuma, amarela ate 5%, laranja ate 15%, vermelha acima disso (no
   limite exato vale a cor mais branda).
+  [correcao 2026-12-09: sem fonte escrita do dono para os limites 5% e 15% (so registros do
+  agente); ate o dono confirmar, os numeros sao escolha do agente (Claude), nao do dono; fonte:
+  .clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:150 (D13)]
 
 - Tabela de SSAs, menu do botao direito na celula (pedido do dono de 2026-12-03): os itens de abrir
   vem primeiro ("Abrir no SAM", "Abrir no SAM (navegador)", "Abrir tela de detalhes"), depois
@@ -320,6 +370,10 @@ release 0.9.107".
   SSA no navegador externo". Abrir no programa passa a ser o padrao, tambem no clique em
   "derivada de". Nas versoes sem as abas do SAM (macOS, MinGW) tudo continua indo para o
   navegador, com o item unico "Abrir SAM". O menu SAM nao mudou.
+  [correcao 2026-12-09: o pedido de gestos da tabela e do dono (2026-12-02); quais cliques fazem o
+  que (duplo clique so no numero, clique em "derivada de" na aba do programa, menu SAM) foi escolha
+  do agente (Claude), nao do dono, tomada sem perguntar; fonte:
+  .clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:696 (D71)]
 - Preferencias, aba Aparencia: a lista de densidade mostra "Compacta", "Normal" e "Confortavel"
   (antes os valores internos compact/normal/comfortable). O valor gravado nao mudou.
 - Preferencias: o botao de minimizar da janela fica desativado (minimizada, ela deixava a janela

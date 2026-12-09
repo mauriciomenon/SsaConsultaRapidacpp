@@ -40,7 +40,8 @@ instalacao dentro do programa).
   programa nao guarda senha.
   Desde 2026-12-07 o menu SAM comeca por "Abrir SAM no programa" e chama os itens do navegador do
   sistema de "... no navegador externo"; Ctrl+Shift+S abre o SAM no programa e o globo no fim da
-  barra de abas abre mais uma aba. A pagina fica escura nos temas escuros (modo escuro do Qt
+  barra de abas abre mais uma aba. [2026-12-09: o atalho Ctrl+Shift+S saiu a pedido do dono; o
+  globo continua.] A pagina fica escura nos temas escuros (modo escuro do Qt
   WebEngine) e o botao de contraste da barra troca para o outro jeito, ate fechar o programa.
 
 ## Busca e filtros

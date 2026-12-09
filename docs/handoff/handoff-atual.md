@@ -128,6 +128,10 @@
   cartao da aba Tabela, Tema/Densidade, largura de coluna) e a classe do P144 em mais quatro
   lugares. Lista completa, prova A/B e itens abertos: `RECOVERY_BACKLOG.md` P145 e
   `ROUND_STATUS.md`, secao "Lote corretivo da 0.9.107".
+  [correcao 2026-12-09: o pedido de gestos da tabela e do dono; quais cliques fazem o que foi
+  escolha do agente (Claude), nao do dono, tomada sem perguntar (ROUND_STATUS.md, "Decisoes tomadas
+  sem perguntar"); fonte:
+  .clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:915 (D105)]
 - Validado so no Windows 11 amd64 (Qt 6.12.1 MSVC, Debug): suite completa 521/521. Linux e macOS
   sem build nem suite deste codigo.
 - Um teste antigo mudou: `tests/smoke/HelpAboutQmlTest.cpp`, slot
@@ -497,6 +501,9 @@
 Regras do dono e procedimentos: `.clawness/handoffs/done/2026-11-11-merge-pr10-rev.md` secao "Regras do dono"
 (build so por PowerShell, sem `>`; temp em .clawness/work; docs so acrescentar; nunca editar teste existente sem ok).
 Regra 2026-11-11: escolhas de UI reversiveis -> opcao recomendada + teste + alternativa como TODO.
+[correcao 2026-12-09: sem fonte escrita do dono; a secao "Regras do dono" apontada nao tem esta
+regra; regra do agente (Claude), nao do dono, nao usar ate o dono confirmar; fonte:
+.clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:152 (D15)]
 
 Estado: remoto `dev` em `422721b`. Commits LOCAIS sem push (working tree limpo): itens 17, 12, 20, 14, 15, 8,
 avaliacao 18/19, conferencia cruzada Python e teste de contrato de valores_originais; ultimo `6f3e362`.
