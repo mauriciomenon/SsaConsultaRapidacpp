@@ -27,6 +27,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   ocorrencias"; antes uma so caixa fazia as duas coisas.
 - Preferencias, aba Aparencia: "Divisao da tela" e "Filtros: Exibir", as mesmas escolhas do menu
   Exibir.
+- Relatorios do SAM: todos os relatorios da lista do dono abrem a sua pagina no SAM (antes 7 de 16;
+  so a Consulta SSA continua sem endereco). Ao passar o mouse no nome aparece como rodar os mais
+  pesados (dividir "SSAs com Desvio na Programacao" em dois periodos, datas e visualizacao
+  expandida das Derivadas e Relacionadas, datas das Executadas); no titulo do painel, o aviso de
+  rodar um relatorio por vez.
 
 ### Alterado
 
@@ -54,6 +59,14 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Analise personalizada, Periodo: os atalhos ficam numa coluna propria; o mes aparece inteiro.
 - Painel do relatorio: os pares ano/semana ficam juntos na mesma linha; as setas do mes viraram
   desenhos.
+  [2026-12-09: os pares juntos foram desfeitos em 2026-12-09 00:36, antes do commit `4c23ecb7`,
+  porque mudavam o layout sem pedido; o painel segue com a grade de antes ate a decisao do dono
+  (questionario, P4). As setas desenhadas ficaram.]
+- Preferencias: seis abas. "SAM" junta "Navegador do SAM" (em cima) e "Atualizacao do SAM";
+  "Outros" junta "Importar planilhas" e "Padroes globais". Todas as abas tem sempre a mesma
+  largura, e a janela tem a largura da barra de abas. Os nomes das opcoes ficam na mesma letra das
+  caixas de marcar, sem negrito; as frases de ajuda viraram dicas ao passar o mouse; na aba
+  Detalhes as linhas de largura e proporcao alinham com "Campos compactos".
 - Caixas de lista: o texto nao conta mais a margem duas vezes; nomes como "Dezembro" cabem inteiros
   sem a caixa mudar de tamanho. Nos filtros avancados o nome do campo aparece inteiro com menos
   largura.
@@ -76,6 +89,12 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Analise de SSAs: o menu podia ficar desabilitado ao abrir o programa numa semana nova. A
+  contagem dos indicadores de etapa segurava o banco das analises por segundos, e a captura da
+  semana desistia depois de 3 s de espera; agora a contagem le esse banco so depois, numa leitura
+  propria.
+- Janela principal: o aviso "MenuBar: cannot insert menu: menu is null" (Main.qml) nao aparece
+  mais no log; o item "Preferencias" da barra de menus continua no mesmo lugar.
 - Filtros: o botao "Campos..." e os nomes das caixas de filtros avancados passaram a medir a
   largura real do texto na tela, evitando cortes no final do rotulo; o desenho de texto no Windows
   voltou ao padrao igual ao do Linux e do macOS.

@@ -717,6 +717,40 @@ The July 2026 SMIN PDF contains 45 registered, 43 STE executed, 335 partial atte
 18 APG, 1 APL, 391 pending at month end, and 111 issued. These totals explain the current
 dashboard vocabulary. They do not prove the twelve requested report formulas.
 
+### 7.14 SAM report pages and how to run them (owner, 2026-12-09)
+
+The owner listed the report pages of the SAM reports site, under `/SAM_SMA_Reports/` on the SAM
+host, and how to run the slow ones. `src/domain/SamReportCatalog.h` holds each page and note; the
+SAM reports panel opens the page in a SAM tab and shows the note as a tip on the report name.
+
+| Key | Page | Owner note |
+| --- | --- | --- |
+| aprovacao_emissao | SSAsPendingOfApprovalOnEmission.aspx | |
+| pendentes_planejamento | PendingForPlanning.aspx | |
+| nao_planejadas_espera | NoPlannedInAwaiting.aspx | |
+| pendentes_programacao | PendingForProgramming.aspx | |
+| em_desvio_programacao | InDeviationInProgramming.aspx | |
+| com_desvio_programacao | WithDeviationInProgramming.aspx | Often times out: run it as two reports, weeks 201001 to 202301 and 202301 to the current week. One took 2 to 3 minutes. |
+| reprogramacoes | SSAsRescheduled.aspx | Slow. |
+| pendentes_execucao | PendingToExecution.aspx | |
+| em_execucao | SSAInExecution.aspx | |
+| execucao_parcial | SSAsPendingWithPartialExecution.aspx | |
+| aprovacao_execucao | SSAsPendingOfApprovalOnExecution.aspx | |
+| executadas | SSAsExecuted.aspx | Date fields: the current week and the last one in execution. |
+| aprovacao_cancelamento | SSAsPendingOfApprovalForCancel.aspx | |
+| pendentes | PendingGeneralSSAs.aspx | |
+| derivadas_relacionadas | SSAsDerivatedAndRelated.aspx | Emission date fields: the last complete week and the current, incomplete one. Tick the expanded view, not the simplified one. It can still fail with a connection error because of the number of SSAs. |
+
+- One report at a time: several started in parallel can time out in one of them and lose all
+  (the panel header carries this as a tip).
+- The site index also lists SSAsWithSpecialActivity, SearchATsBySSA, SSAsByDocument and
+  SSAsWithoutAPR. The owner's list left them out, so the catalog does not have them.
+- The app opens the page only. It does not fill the date fields or tick the view: the field
+  names of each report form are not known yet. The page source of each report form, without
+  personal data, is needed before that.
+- The REST refresh of section 8.7 is another path: it runs one executor sector after the other
+  (`ScrapReportSamRefreshPort::fetch`), never in parallel.
+
 ## 8. Current repository architecture
 
 ### 8.1 Layer ownership

@@ -100,6 +100,9 @@ Current fields:
     `src/ports/IUserPreferencesStore.h`). The "Navegador do SAM" tab is owner 2026-12-08 (item
     17); a section of its own for its three options is Claude choice, not asked to the owner (X6
     recommendation 5).
+    [2026-12-09] The window changed, the file did not: "Navegador do SAM" is now the top part of
+    the "SAM" tab, above "Atualizacao do SAM", and "Restaurar tudo" sits in the "Outros" tab with
+    "Importar planilhas" (owner 2026-12-09). The six sections and their keys are the same.
   - "Restaurar tudo" first copies the file beside itself as `<name>.backup-<yyyyMMdd-HHmmss>.json`,
     under the same lock file as a save; a copy that already exists is never overwritten. If the
     copy fails, or there is no file, nothing changes. Then the five sections take the code

@@ -308,6 +308,36 @@ item a item, foi escolha do agente (Claude), nao do dono; fonte:
   Correction 2026-12-08 (owner "reverter"): Windows native text rendering was reverted in
   `app/desktop/main.cpp`; Windows, Linux and macOS all use the Qt default text rendering.
 
+Added on 2026-12-09 (owner message of 2026-12-09); the lines above stay as written, and where they
+differ this list says what changed.
+
+- Six tabs: Aparencia, Detalhes, Tabela, Filtros avancados, SAM, Outros. "SAM" holds "Navegador
+  do SAM" above "Atualizacao do SAM" (with "Atualizar agora" at the bottom right of the card);
+  "Outros" holds "Importar planilhas" above "Padroes globais" (owner). The two parts of a tab are
+  plain muted names with a soft line between them, and the boxes of both parts start at one x
+  (Claude choice, not asked to the owner). The red sentence of Padroes globais became the tip of
+  "Restaurar tudo..." (owner: help text in tips).
+- Every tab always has the same width, on every tab and at every font size (owner, repeated).
+  The width is the widest title plus `Theme.gap` on each side; the window opens as wide as that bar
+  (not wider than the screen), so the boxes no longer stretch to a far right edge (owner: "porque
+  a janela tao larga?"). The size of that window and the `Theme.gap` padding are Claude choices,
+  not asked to the owner. Widened by hand, the tabs share the width equally; the window follows a
+  font size change while open (Claude choice). This replaces "each one is its title plus an equal
+  share of the free width" of 2026-12-07.
+- Option names inside the tabs are plain text in the letter of the check box texts
+  (`SettingsLabel`: `fontSizeBody`, not bold); this replaces "Titles and labels in
+  `fontSizeLabel`" of 2026-12-03 for the names of options (owner: no bold names).
+- Help sentences are tips: "Colunas visiveis e largura da tabela" became the tips of the column
+  check box and width box; "Campos em cinza ficam no fim, na ordem do registro." became the tip of
+  a gray field name; the two lines of Atualizacao do SAM became the tip of "Habilitar atualizacao
+  SAM" (owner; where each tip sits is a Claude choice).
+- Detalhes: three columns. "Campos compactos" with its column box and "colunas" after it; "Largura
+  detalhes" and "Proporcao detalhes" start where the check box texts start, in the same letter,
+  with their boxes under the column box; "% da largura da janela" and "Acompanhar a janela" after
+  the percent box (owner: same letter, rows lined up; the three columns are a Claude choice).
+- Number boxes of Tabela, Outros and Atualizacao do SAM have `Theme.settingsNumberWidth`
+  (the SAM interval was 140 px: Claude choice to line them up).
+
 ### Split of the work area and stage indicators (owner 2026-12-03, tests/smoke/LayoutLab.qml)
 
 - Exibir > "Divisao da tela" (after the filters entry) chooses `vm.ui.mainLayout` ("today", "a"
