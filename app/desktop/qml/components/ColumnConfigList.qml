@@ -112,6 +112,11 @@ Item {
                                 opacity: enabled ? 1.0 : 0.5
                                 checked: columnDelegate.columnVisible
                                 enabled: columnDelegate.columnVisibilityChangeEnabled
+                                // Owner 2026-12-09: the line "Colunas visiveis e largura da
+                                // tabela" of Preferencias became these two tips.
+                                ToolTip.visible: hovered
+                                ToolTip.text: "Coluna visivel na tabela"
+                                ToolTip.delay: 500
                                 Accessible.name: "Alternar visibilidade da coluna " + columnDelegate.columnLabel
                                 onToggled: root.viewModel.setColumnVisibleByKey(columnDelegate.columnKey, checked)
                             }
@@ -177,6 +182,9 @@ Item {
                                 to: root.viewModel.maxColumnWidth
                                 stepSize: 5
                                 modelValue: columnDelegate.columnWidth
+                                ToolTip.visible: hovered
+                                ToolTip.text: "Largura da coluna na tabela (px)"
+                                ToolTip.delay: 500
                                 onValueModified: root.viewModel.setColumnWidth(columnDelegate.columnKey, value)
                             }
                             IconButton {

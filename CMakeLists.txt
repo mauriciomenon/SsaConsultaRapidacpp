@@ -546,9 +546,9 @@ qt_add_qml_module(
   app/desktop/qml/components/PreferencesDetailsTab.qml
   app/desktop/qml/components/PreferencesTableTab.qml
   app/desktop/qml/components/PreferencesAdvancedFiltersTab.qml
-  app/desktop/qml/components/PreferencesImportTab.qml
-  app/desktop/qml/components/PreferencesSamBrowserTab.qml
-  app/desktop/qml/components/PreferencesDefaultsTab.qml
+  app/desktop/qml/components/PreferencesSamTab.qml
+  app/desktop/qml/components/PreferencesOtherTab.qml
+  app/desktop/qml/components/SettingsLabel.qml
   app/desktop/qml/components/RestoreListConfirm.qml
   app/desktop/qml/components/SamReportsPanel.qml
   app/desktop/qml/components/SavedFilterControls.qml

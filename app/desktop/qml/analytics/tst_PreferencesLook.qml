@@ -405,10 +405,100 @@ Item {
             showTab(0);
         }
 
+        function descendants(item) {
+            let found = [];
+            for (const child of item.children)
+                found = found.concat([child], descendants(child));
+            return found;
+        }
+
+        function visibleTexts() {
+            return descendants(dialog.contentItem).filter(item => item.visible && typeof item.text === "string" && item.text.length > 0 && item.font !== undefined);
+        }
+
+        // Owner 2026-12-09: "Esses textos de destaque em negrito dentro das abas qual a necessidade
+        // disso para tema densidade etc?" and, in Detalhes, "muda a formatacao de largura de
+        // detalhes e proporcao de detalhes para uma fonte maior". The name of each option is in
+        // the letter of the check box texts; nothing in the tabs is bold but the "..." of the
+        // drag handle of the column rows.
+        function test_option_names_are_plain_text_in_the_check_box_letter() {
+            const pages = [[0, ["Tema", "Densidade", "Tamanho da fonte", "Divisao da tela", "Filtros"]], [1, ["Largura detalhes", "Proporcao detalhes"]], [2, ["Linhas por pagina"]], [4, ["Pagina", "Zoom (%)", "Largura da coluna (px)", "Projeto scrap_report", "Intervalo (minutos)"]], [5, ["Linhas por lote", "Espera SQLite (ms)"]]];
+            for (const [page, names] of pages) {
+                showTab(page);
+                wait(50);
+                const texts = visibleTexts();
+                for (const name of names) {
+                    const label = texts.find(item => item.text === name);
+                    verify(label !== undefined, name);
+                    verify(!label.font.bold, name);
+                    compare(label.font.pixelSize, Theme.fontSizeBody, name);
+                }
+                const bold = texts.filter(item => item.font.bold && item.text !== "...").map(item => item.text);
+                compare(bold, [], "page " + page);
+            }
+            showTab(0);
+        }
+
+        // Owner 2026-12-09: "deixar tudo desalinhado entre as linhas com as caixas de selecao ao
+        // lado de campos compactos, de largura e proporcao". The boxes of the three lines begin
+        // at one x, and a name without a check box begins where the check box texts begin.
+        function test_details_value_lines_line_up() {
+            showTab(1);
+            const check = named("detailsCompactFieldsCheck");
+            const boxes = ["detailsCompactColumnsCombo", "detailsWidthInput", "detailsWidthPercentInput"].map(name => named(name));
+            tryVerify(() => boxes.every(box => box.visible && box.width > 0) && !isPolishScheduled(boxes[0].parent), 5000);
+            const boxX = boxes[0].mapToItem(null, 0, 0).x;
+            for (const box of boxes)
+                compare(box.mapToItem(null, 0, 0).x, boxX, box.objectName);
+            const textX = check.mapToItem(null, check.contentItem.x + check.contentItem.leftPadding, 0).x;
+            for (const name of ["detailsWidthLabel", "detailsWidthShareLabel"]) {
+                const label = named(name);
+                compare(label.mapToItem(null, label.leftPadding, 0).x, textX, name);
+                compare(label.font.pixelSize, check.font.pixelSize, name);
+            }
+            showTab(0);
+        }
+
+        // Owner 2026-12-09: "texto que deveriam estar em tooltip", with two of them named. The
+        // sentences that stood in the tabs are tips of the boxes they explain.
+        function test_help_sentences_are_tips() {
+            const gone = ["Campos em cinza ficam no fim", "Colunas visiveis e largura da tabela", "Consulta REST por setor", "nao armazena senha", "Restaurar tudo volta"];
+            for (let page = 0; page < named("preferencesTabs").count; ++page) {
+                showTab(page);
+                wait(50);
+                for (const item of visibleTexts())
+                    for (const sentence of gone)
+                        verify(item.text.indexOf(sentence) < 0, sentence + " on tab " + page);
+            }
+
+            showTab(1);
+            const fieldView = named("detailsFieldOrderList");
+            tryVerify(() => fieldView.visible && fieldView.count === 20);
+            fieldView.positionViewAtEnd();
+            const grayRow = rowsOnScreen(fieldView).find(row => !row.fieldOrdered);
+            verify(grayRow !== undefined);
+            verify(findChild(grayRow, "detailsFieldName").ToolTip.text.indexOf("na ordem do registro") >= 0);
+            fieldView.positionViewAtBeginning();
+
+            showTab(2);
+            const columnView = named("columnConfigRows");
+            tryVerify(() => columnView.visible && columnView.count === 20);
+            const columnRow = rowsOnScreen(columnView)[0];
+            compare(findChild(columnRow, "columnVisibleBox").ToolTip.text, "Coluna visivel na tabela");
+            compare(findChild(columnRow, "columnWidthSpin").ToolTip.text, "Largura da coluna na tabela (px)");
+
+            showTab(4);
+            verify(named("samRefreshEnabledCheck").ToolTip.text.indexOf("nao armazena senha, token ou segredo") >= 0);
+            showTab(5);
+            verify(named("preferencesRestoreEverything").ToolTip.text.indexOf("padrao do programa") >= 0);
+            showTab(0);
+        }
+
         // N11: the box showed "1.000" and the text beside it "Padrao: 1000"; the default is now
         // written as its box writes the value, also in the hint.
         function test_import_defaults_use_the_format_of_their_boxes() {
-            showTab(4);
+            // 5 since 2026-12-09: the import options are the top part of "Outros".
+            showTab(5);
             const pairs = [["preferencesImportRowsPerChunk", "preferencesImportRowsPerChunkDefault", 1000], ["preferencesImportBusyWait", "preferencesImportBusyWaitDefault", 3000]];
             for (const [boxName, labelName, value] of pairs) {
                 const input = named(boxName);

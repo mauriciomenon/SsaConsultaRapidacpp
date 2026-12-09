@@ -56,12 +56,8 @@ ColumnLayout {
 
     spacing: Theme.cardGap
 
-    Label {
-        Layout.fillWidth: true
-        text: "Campos em cinza ficam no fim, na ordem do registro."
-        color: Theme.mutedText
-        wrapMode: Text.Wrap
-    }
+    // Owner 2026-12-09: "Campos em cinza ficam no fim, na ordem do registro.", the line that stood
+    // here, is the tip of the gray names now ("texto que deveriam estar em tooltip").
 
     // In line with the boxes of the rows. Checked and locked while every field is shown;
     // checking it shows them all.
@@ -150,10 +146,18 @@ ColumnLayout {
                             }
                         }
                         Label {
+                            objectName: "detailsFieldName"
                             Layout.preferredWidth: Theme.detailsLabelWidth
                             text: fieldDelegate.fieldLabel
                             color: fieldDelegate.fieldOrdered ? Theme.text : Theme.mutedText
                             elide: Text.ElideRight
+                            ToolTip.visible: !fieldDelegate.fieldOrdered && fieldNameHover.hovered
+                            ToolTip.text: "Campo em cinza: fica no fim, na ordem do registro."
+                            ToolTip.delay: 500
+
+                            HoverHandler {
+                                id: fieldNameHover
+                            }
                         }
                         Label {
                             Layout.fillWidth: true
