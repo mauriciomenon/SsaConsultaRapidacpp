@@ -264,6 +264,10 @@ Atualizacao 2026-11-12 (dono): os nomes ficaram curtos,
 `mingw_64` -> `mingw`, `release` -> `rel`), porque o objeto qmlcache mais longo passava de
 CMAKE_OBJECT_PATH_MAX (250). Exemplos: `build\w\amd64\msvc\msvc22\dev`,
 `build\w\amd64\llvm\msvc22\rel`, `build\w\amd64\mingw\mingw\dev`.
+[correcao 2026-12-09: "(dono)" acima nao tem fonte escrita (o commit 55de778c nao cita o dono e a
+lista de decisoes do dono de 2026-11-12 nao traz a pasta de build); o encurtamento foi correcao
+tecnica do agente (Claude), nao decisao registrada do dono; fonte:
+.clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:710 (D80)]
 
 Os kits `wasm_singlethread` e `wasm_multithread` geram WebAssembly para
 navegadores. Eles sao listados no diagnostico, mas nunca sao fallback para o

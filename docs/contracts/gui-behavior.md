@@ -36,6 +36,11 @@
 
 ### Table gestures, checkable menu entries and Preferences window (owner 2026-12-02, 0.9.107)
 
+[correcao 2026-12-09: o pedido de gestos da tabela e do dono (2026-12-02); quais cliques fazem o que
+(duplo clique so na celula do numero, clique em "derivada de" na aba do programa, menu SAM) foi
+escolha do agente (Claude), nao do dono, tomada sem perguntar (ROUND_STATUS.md:1033-1038); fonte:
+.clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:665 (D45)]
+
 Added on 2026-12-03; the lines above stay as they were written.
 
 - SSA number cell of the table: a left click copies the number and opens nothing (until 0.9.106
@@ -93,6 +98,11 @@ Added on 2026-12-03; the lines above stay as they were written.
 
 ### Interface wave of 2026-12-03 (owner items A01-A35, approved mockups)
 
+[correcao 2026-12-09: "approved mockups" vale so para o MOCKUP 1 e o das areas; o MOCKUP 2
+(Preferencias) e o MOCKUP 3 (campos compactos e caixa de relacoes) nunca foram feitos e A01 e A25
+entraram direto no codigo, escolha do agente (Claude), nao do dono; fonte:
+.clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:146 (D09)]
+
 Added on 2026-12-03; the lines above stay as they were written and this list says what changed.
 
 - Menus (A05-A07): "Preferencias" is an entry of its own in the menu bar, right of "Ajuda", with
@@ -117,13 +127,40 @@ Added on 2026-12-03; the lines above stay as they were written and this list say
   main window on every opening, non modal, Esc closes it, and closing without "Aplicar" discards
   the staged columns as the popup did. "Restaurar padrao" and "Reverter" are icon buttons; no
   "Colunas" heading (the title bar names the window). Opening Preferences closes it first.
+  [2026-12-09] Since 2026-12-08 "Restaurar padrao" of this window, of Preferencias > Tabela and of
+  the two field lists of Preferencias > Detalhes asks first: "Restaurar o padrao desta lista?"
+  with "Cancelar" and "Restaurar"; only "Restaurar" resets the list (owner 2026-12-08 (item 21);
+  `RestoreListConfirm.qml`). "Cancelar" first and "Restaurar" at the corner, without the danger
+  color, and the Detalhes lists showing every field again on a reset: Claude choice, not asked
+  to the owner (X6 recommendation 7, X5).
 - Icon buttons (A15-A17): the one-character buttons of the advanced filters, the pager, the
   sector retry and the saved filter, and the copy/PNG buttons of the transitions diagram and of
   the details window graph are `IconButton`s with a short hint; the accessible name keeps the
   filter name. A drawing alone is shown even when a text is given with it.
+  [2026-12-09] The arrows of a number box, the up and down buttons of the column list and the
+  arrow between two relations are chevron drawings of the icon set, never letters; in the column
+  list they are small icon buttons with the hints Subir and Descer and the accessible names Mover
+  coluna para cima / para baixo. (Owner 2026-12-08 (item 15, note): up/down buttons and side
+  arrows in the SVG standard and its size; the number box and the relation arrow under the same
+  rule: Claude choice, not asked to the owner.)
+  [note 2026-12-09 07:14] The relation arrow went back to the text "->" of 9f66ac28: the drawing
+  moved 3524 pixels of the normal details, and the owner's rule is that the normal mode does not
+  change (questionnaire of 2026-12-08, Q11). Claude choice, to the owner in questionnaire 2.
 - Details (A01-A04): no "Relacoes (n)" header; the graph button, the relation pager and a
   show/hide button sit inside the relations box at its top right corner; collapsed, the box keeps
   only that row. Compact fields form a grid with one label width.
+  [2026-12-09] Compact fields since 2026-12-08 (the standard mode did not change): the columns are
+  the choice of Preferencias > Detalhes, box "Colunas" (Automatico, 2, 3; automatic = as many
+  smallest cells as fit, 1 to 3) (owner 2026-12-08 (item 11)); every label has the width of the
+  widest label and never wraps (owner 2026-12-08 (item 13)); vertical and horizontal lines in the
+  soft border color, the horizontal one continuous from edge to edge (owner 2026-12-08 (item
+  12)); a long text takes a whole row in its place and the cell before it stretches to the end of
+  its row (owner 2026-12-08 (item 14)); a hidden field does not change the order. Claude
+  recommendation, pending owner questionnaire F2-Q1 to F2-Q4: the labels measured are those of
+  every field a record can show, the floor of the value width, one column in a narrow panel, and
+  the last cell stretching too. The label column is measured with the font the label really
+  draws and measures again when the label size changes (2026-12-09; Claude choice, not asked to
+  the owner).
 - SAM bar (gallery section 7): back, forward, reload, zoom out, zoom in, downloads and open in
   the browser are icon buttons with hints; the zoom percent is a label that still returns to
   100% on a click; the downloads count sits beside its button in muted micro text and hides at
@@ -158,6 +195,9 @@ Added on 2026-12-03; the lines above stay as they were written and this list say
   button, and its tooltip shows the whole name and, under it, the applied value. The grid keeps in
   every card the room of the widest short name. The week cards keep the short name ("Emissao",
   "Execucao") before their "De"/"Ate" fields, which take the same applied look one by one.
+  [2026-12-09] The filter name box shows the whole name when it fits between its paddings, else
+  the short form, and asks for the width of its short form (the paddings are no longer counted
+  twice: owner 2026-12-08 (item 7), "vale para todas").
 
 ### Preferences window in seven tabs (owner 2026-12-03, A22-A34)
 
@@ -168,6 +208,14 @@ Added on 2026-12-03; the Preferences lines above stay as they were written.
 - Seven tabs: Aparencia, Detalhes, Tabela, Filtros avancados, Importar planilhas, Atualizacao SAM,
   Padroes globais; the first six keep their index. Titles and labels in `fontSizeLabel`, controls
   in `fontSizeBody`; the label/control grid sits at the left and the lists fill the card.
+  [2026-12-09] Eight tabs since 2026-12-08: "Navegador do SAM" is the seventh, between "Atualizacao
+  SAM" and "Padroes globais" (the tab: owner 2026-12-08 (item 17); its place, and the side
+  padding of the tab titles cut from `Theme.cardGap` to `Theme.spacingSm` so the eight titles fit
+  the smallest window: Claude choice, not asked to the owner, X6 recommendations 2 and 3). A check
+  box shows its text in `fontSizeBody` and its box on a whole pixel (Claude choice, not asked to
+  the owner, to follow "controls in `fontSizeBody`" above). The text of a combo box has no padding
+  of its own: it is centered between the left padding and the arrow, and the box keeps its width
+  (owner 2026-12-08 (item 7)).
 - Aparencia: Tema, Densidade, Tamanho da fonte (Pequena/Normal/Grande/Maior = small/normal/large/
   larger) and the theme list beside its colors. "Personalizar tema..." is gone; the theme button
   of the main window still opens the theme window with OK/Cancelar.
@@ -182,6 +230,9 @@ Added on 2026-12-03; the Preferences lines above stay as they were written.
   Owner 2026-12-04 (P148 o8): the labels are now "Salvar como padrao do usuario", "Aplicar padrao
   do usuario" and "Aplicar padrao do programa", and the messages say "padrao do usuario" ("Padrao
   do usuario salvo", "Padrao do usuario aplicado", "Nenhum padrao do usuario salvo nesta secao").
+  [2026-12-09] "Padrao do usuario aplicado" and "Nenhum padrao do usuario salvo nesta secao" no
+  longer exist: the four per-section default functions left without a caller were removed (owner
+  2026-12-08 (item 25)); "Carregar padrao" says "Padrao do usuario carregado".
 - Owner 2026-12-04 (P148 o10): the Tabela tab acts on the search tab on screen. Saving keeps the
   column list as the tab shows it (applied or not) with the page size and sort of that search
   tab; applying a default on a search tab changes that tab only, and the current search and the
@@ -189,6 +240,9 @@ Added on 2026-12-03; the Preferences lines above stay as they were written.
 - Padroes globais: a warning in the danger color; "Restaurar tudo..." asks first in a confirmation
   inside the window, copies the options file and restores the five sections; "Recuperar de
   arquivo..." reads a JSON options file (schema: preferences-schema.md).
+  [2026-12-09] Six sections since 2026-12-08: "Restaurar tudo" also puts the page, the zoom and the
+  column width of the SAM browser back to their defaults (Claude choice, not asked to the owner,
+  X6 recommendation 5; preferences-schema.md, section sam_browser).
 - Owner 2026-12-04 (P148 o1, o2, o7): the copy and the reading of a file run on a worker, never on
   the GUI thread; the sections change when they are done, and a second request meanwhile only
   says "Aguarde: a operacao anterior ainda esta em andamento". The options on screen are saved
@@ -197,6 +251,13 @@ Added on 2026-12-03; the Preferences lines above stay as they were written.
   programa aplicado."
 
 Added on 2026-12-07 (owner questionnaire, items 3 and 4); the lines above stay as written.
+
+[correcao 2026-12-09: dos itens 3 e 4 sao do dono as abas ate o fim, "Divisao da tela" e "Filtros"
+em Aparencia, so a caixa do Tema, aplicar ou descartar, salvar e carregar o padrao do usuario e
+restaurar o padrao a parte com aviso; o rascunho mostrado na hora, o rodape unico, a retirada da
+barra de padrao por aba e "Restaurar tudo" que sobrevive ao fechar foram escolha do agente (Claude),
+nao do dono; fonte: .clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:142
+(D05)]
 
 - The tabs reach the end of the bar: each one is its title plus an equal share of the free width
   (the last takes the rounding rest). The bar takes the width it is given; the window does not
@@ -217,6 +278,12 @@ Added on 2026-12-07 (owner questionnaire, items 3 and 4); the lines above stay a
 
 Added later on 2026-12-07 (external review of the round); the lines above stay as written.
 
+[correcao 2026-12-09: "external review" = revisores de IA (agy, omp e opencode na rodada 2; agy, omp
+e pi na rodada 3); as correcoes abaixo foram aplicadas pelo agente (Claude) sem aprovacao do dono
+item a item, foi escolha do agente (Claude), nao do dono; fonte:
+.clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:143 (D06) e
+.clawness/work/review_2026-12-08/fable_G1_auditoria_decisoes_codigo_2026-12-08.md:62]
+
 - "Descartar" also puts back the options of the SAM tab. A close with nothing changed applies and
   saves nothing. "Carregar padrao" puts every saved section on screen in one pass.
 - The "Filtros" switch is in no section (preferences-schema.md: a restore or an import never
@@ -229,9 +296,15 @@ Added later on 2026-12-07 (external review of the round); the lines above stay a
   message, and a load already running there, or when the bar is created, counts its 1 s anew.
 - Windows only: native text rendering (owner questionnaire item 1); Linux and macOS keep the Qt
   default.
+  [correcao 2026-12-09: o texto nativo so no Windows foi escolha do agente (Claude), nao do dono
+  (ver a correcao logo abaixo); fonte:
+  .clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:138 (D01)]
   Correction 2026-12-07 23h: "owner questionnaire item 1" above is wrong. The owner made no choice
   (answer: check Linux and macOS before deciding); the native text was the developer's choice, it
   cuts "Campos..." (P155), and the decision stays open (RECOVERY_BACKLOG P154 item 1, P155).
+  [correcao 2026-12-09: "developer" acima = o agente de IA (Claude); foi escolha do agente
+  (Claude), nao do dono; fonte:
+  .clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:139 (D02)]
   Correction 2026-12-08 (owner "reverter"): Windows native text rendering was reverted in
   `app/desktop/main.cpp`; Windows, Linux and macOS all use the Qt default text rendering.
 
@@ -293,6 +366,10 @@ Added later on 2026-12-07 (external review of the round); the lines above stay a
   filter has a value, and a header request to filter a hidden column shows and focuses its line.
   The choice is saved in `advanced_filters.column_filter_hidden_columns`
   (`preferences-schema.md`), apart from the hidden advanced cards.
+  [correcao 2026-12-09: do dono e o mesmo botao "Campos..." com a mesma lista nos filtros por
+  coluna; a linha escondida que volta com filtro ativo ou pedido do cabecalho, a chave guardada na
+  secao `advanced_filters` e "so o popup" foram escolha do agente (Claude), nao do dono; fonte:
+  .clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:144 (D07)]
 - Advanced filters: one line per card, the label (one width for all cards: the widest label plus
   `Theme.gap`, at most 180) and the card's controls in their old order; the applied value shows
   in the value box and whole in its tooltip (week cards: at the end of the line); the clear icon
@@ -307,6 +384,19 @@ Added later on 2026-12-07 (external review of the round); the lines above stay a
 - Custom analysis widths come from the texts (period fields and shortcuts, chart options), so a
   larger font widens them; the shortcuts stand beside their line whenever the whole line fits, and
   the chart commands go under the options when the row does not hold both.
+  [2026-12-09] Since 2026-12-08 the Period is a bubble as wide as its fields, the month by its
+  whole name (owner 2026-12-08 (items 6 and 8)), with icon arrows (owner 2026-12-08 (item 15,
+  note)); the four period shortcuts are in a bubble of their own, one under the other, and only
+  "Mostrar calendario" stays with the fields (owner 2026-12-08 (item 6, note and menospior.png)).
+  The shortcuts bubble under the Period in a narrow window and the calendar under the weeks when
+  it does not fit beside them: Claude choice, not asked to the owner (X1b). The tabs "Painel do
+  relatorio / Analise customizada" and "Juntos / Por periodo" are the tabs of the search and of the details (`BrowserTabBar`; owner 2026-12-08 (item
+  10)). The period shortcuts never trade the chosen divisions and sectors for the default scope
+  (owner 2026-12-08 (item 4) and owner 2026-12-03, "Ano ate agora" stops clearing); only a quick
+  report none of whose kept divisions is in the new lists falls back to the default scope, open
+  with the owner (decision 6 in .clawness/work/review_2026-12-08/transferencia_agy_2026-12-09.md).
+  The other three shortcuts keeping the selection like "Ano ate agora": Claude recommendation,
+  pending owner questionnaire A (3.2 point 5).
 - SAM reports (activity B, B-R3a): a list button in the SAM bar (shown when the SAM area has the
   reports view model) opens a popup with the SAM reports by family, the five main ones in bold.
   "Abrir" opens the report page in a new SAM tab; a report without a known page has the button
@@ -446,11 +536,26 @@ Added later on 2026-12-07 (external review of the round); the lines above stay a
   `WebEngineSettings.forceDarkMode` when the theme is dark (`Theme.dark`); the contrast button of
   the bar (`samPageDarkButton`, hint "Pagina escura" or "Pagina clara") turns every tab to the
   other look until the program closes, and a theme change still flips them. Nothing is saved.
+  [correcao 2026-12-09: o rotulo "Owner 2026-12-07" deste item cobre tambem escolhas do agente
+  (Claude), nao do dono (ver a correcao logo abaixo); fonte:
+  .clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:140 (D03)]
   Correction 2026-12-07 23h: not all of the item above is the owner's. The owner chose the two
   "Abrir SAM" names, the dark page tied to the theme with a clean switch (Qt's own dark mode) and
   the globe (2026-12-07 00h27 and 00h37). The two "Abrir SSA selecionada ..." names and their
   order, Ctrl+Shift+S, the contrast drawing and "until the program closes, nothing is saved" were
   the developer's choices (P153).
+  [correcao 2026-12-09: "developer" acima = o agente de IA (Claude); foi escolha do agente
+  (Claude), nao do dono; o dono respondeu em 2026-12-08: tirar o Ctrl+Shift+S e deixar o botao
+  (item 26) e opcoes da pagina gravadas nas Preferencias (item 17); fonte:
+  .clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:141 (D04)]
+  [2026-12-09] Ctrl+Shift+S was removed on the owner's order (owner 2026-12-08 (item 26): "Tirar o
+  atalho", "deixar botao"); the globe (`newSamTabButton`, hint "Nova aba do SAM") and the menu
+  entries stay. The page look and the zoom are no longer for the session only: they are saved
+  options of Preferencias > Navegador do SAM (owner 2026-12-08 (items 17 and 19);
+  preferences-schema.md, section sam_browser). The contrast button writes "light" or "dark", the
+  look opposite to the one on screen, so a theme change no longer flips a page set by the button
+  and "Seguir o tema" comes back only from the Preferences (Claude choice, not asked to the owner,
+  X6 recommendation 4).
 - Both items load the page into one SAM window for the whole session: the SAM
   home (`--sam-url`) or the same `SSAPublicView.aspx` URL the browser item opens.
   The window does not follow the table selection (owner Q4 c).
@@ -530,6 +635,9 @@ slice and no longer apply.
   - Zoom: "-", the percent (a click returns to 100%) and "+" in the bar, steps of 10% from 25%
     to 500%; Ctrl++ or Ctrl+=, Ctrl+- and Ctrl+0 act only while a SAM tab is in front. One zoom
     for all SAM tabs, not kept after the session.
+    [2026-12-09] Since 2026-12-08 the zoom is kept: it is `sam_zoom_percent` (25 to 500, default
+    100), changed by the bar or by Preferencias > Navegador do SAM, which shows the same value
+    (owner 2026-12-08 (items 17 and 19)).
   - "Downloads (n)" in the bar opens a popup with this session's downloads and saved PDFs: name,
     progress or state, "Abrir" and "Abrir pasta". Nothing opens by itself. Both go through the
     `OpenPath` external command (`CommandViewModel.openPath`). "Abrir" is off for a program,
@@ -561,6 +669,10 @@ slice and no longer apply.
   panel steps aside meanwhile and the details take the bottom width. "Consulta" puts back the usual
   layout, with the SAM tabs on top to return. (Supersedes "With a SAM tab in front the search,
   pager and table are hidden" above.)
+  [2026-12-09] Since 2026-12-08 a drag of the divider saves the width of the SAM column
+  (`sam_column_width`), also shown in Preferencias > Navegador do SAM (owner 2026-12-08 (items 17
+  and 19)); 0, the default, is half of the window and 480 is the narrowest column (Claude choice,
+  not asked to the owner, X6 recommendation 8; preferences-schema.md).
 
 ## Importacao de derivadas
 
