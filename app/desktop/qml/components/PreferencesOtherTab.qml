@@ -20,6 +20,9 @@ Rectangle {
     readonly property string busyWaitDefault: busyWaitInput.textFromValue(3000, busyWaitInput.locale)
     readonly property string rowsPerChunkHelp: "Linhas da planilha lidas de cada vez. Mais linhas: menos pausas e mais memória. Menos linhas: menos memória. Padrão: " + root.rowsPerChunkDefault + "."
     readonly property string busyWaitHelp: "Quanto a importação espera quando o banco está ocupado por outro programa. Padrão: " + root.busyWaitDefault + " ms."
+    // Owner 2026-12-09: buttons of the global defaults row share one width, the widest
+    // implicitWidth of the group.
+    readonly property int globalButtonWidth: Math.ceil(Math.max(restoreEverythingButton.implicitWidth, importFromButton.implicitWidth))
 
     color: Theme.surface
     border.color: Theme.border
@@ -66,11 +69,11 @@ Rectangle {
                     ToolTip.delay: 500
                     onValueModified: root.viewModel.actions.workflows.importRowsPerChunk = value
                 }
-                Label {
+                // Owner 2026-12-09: keep the same font family and body size as the option labels.
+                SettingsLabel {
                     objectName: "preferencesImportRowsPerChunkDefault"
                     text: "Padrão: " + root.rowsPerChunkDefault
                     color: Theme.mutedText
-                    font.pixelSize: Theme.fontSizeBody
                 }
             }
 
@@ -100,11 +103,11 @@ Rectangle {
                     ToolTip.delay: 500
                     onValueModified: root.viewModel.actions.workflows.importSqliteBusyWaitMs = value
                 }
-                Label {
+                // Owner 2026-12-09: keep the same font family and body size as the option labels.
+                SettingsLabel {
                     objectName: "preferencesImportBusyWaitDefault"
                     text: "Padrão: " + root.busyWaitDefault
                     color: Theme.mutedText
-                    font.pixelSize: Theme.fontSizeBody
                 }
             }
         }
@@ -128,6 +131,8 @@ Rectangle {
             ActionButton {
                 id: restoreEverythingButton
                 objectName: "preferencesRestoreEverything"
+                Layout.preferredWidth: root.globalButtonWidth
+                Layout.minimumWidth: root.globalButtonWidth
                 text: "Restaurar tudo..."
                 danger: true
                 ToolTip.visible: hovered
@@ -136,7 +141,10 @@ Rectangle {
                 onClicked: Theme.openPopupAt(restoreConfirm, Overlay.overlay, restoreEverythingButton, 0, restoreEverythingButton.height)
             }
             ActionButton {
+                id: importFromButton
                 objectName: "preferencesImportFrom"
+                Layout.preferredWidth: root.globalButtonWidth
+                Layout.minimumWidth: root.globalButtonWidth
                 text: "Recuperar de arquivo..."
                 onClicked: importFromDialog.open()
             }
@@ -169,19 +177,30 @@ Rectangle {
             Label {
                 text: "Restaurar tudo?"
                 color: Theme.text
+                font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontSizeLabel
             }
 
             RowLayout {
+                id: restoreConfirmButtons
+                // Owner 2026-12-09: buttons of the confirmation row share one width.
+                readonly property int buttonWidth: Math.ceil(Math.max(restoreCancelButton.implicitWidth, restoreAcceptButton.implicitWidth))
+
                 spacing: Theme.gap
 
                 ActionButton {
+                    id: restoreCancelButton
                     objectName: "preferencesRestoreCancel"
+                    Layout.preferredWidth: restoreConfirmButtons.buttonWidth
+                    Layout.minimumWidth: restoreConfirmButtons.buttonWidth
                     text: "Cancelar"
                     onClicked: restoreConfirm.close()
                 }
                 ActionButton {
+                    id: restoreAcceptButton
                     objectName: "preferencesRestoreAccept"
+                    Layout.preferredWidth: restoreConfirmButtons.buttonWidth
+                    Layout.minimumWidth: restoreConfirmButtons.buttonWidth
                     text: "Restaurar"
                     danger: true
                     onClicked: {

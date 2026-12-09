@@ -763,5 +763,121 @@ Item {
             }
             showTab(0);
         }
+
+        // Owner 2026-12-09: every button of a group (footer, colors bar, table actions, global
+        // defaults) shares one width, the widest implicitWidth of the group.
+        function test_button_groups_share_one_width() {
+            const footer = ["preferencesSaveUserDefault", "preferencesLoadUserDefault", "preferencesDiscard", "preferencesApply"].map(name => named(name));
+            for (const message of ["", "C:/caminho/muito/longo/para/o/arquivo/de/preferencias/salvo/backup-2026-12-09.json"]) {
+                flowStub.defaultsMessage = message;
+                tryVerify(() => footer.every(button => button.width > 0) && !isPolishScheduled(footer[0].parent), 5000);
+                const expectedFooter = Math.ceil(Math.max(...footer.map(button => button.implicitWidth)));
+                for (const button of footer)
+                    compare(button.width, expectedFooter, button.objectName + " " + message);
+            }
+            flowStub.defaultsMessage = "";
+
+            showTab(0);
+            const colors = ["themeColorsTest", "themeColorsUndo", "themeColorsSave"].map(name => named(name));
+            tryVerify(() => colors.every(button => button.visible && button.width > 0) && !isPolishScheduled(colors[0].parent), 5000);
+            const expectedColors = Math.ceil(Math.max(...colors.map(button => button.implicitWidth)));
+            for (const button of colors)
+                compare(button.width, expectedColors, button.objectName);
+
+            showTab(2);
+            const restore = named("preferencesColumnsRestoreDefault");
+            tryVerify(() => restore.visible && restore.width > 0 && !isPolishScheduled(restore.parent), 5000);
+            const tableButtons = restore.parent.children.filter(item => item.visible && typeof item.text === "string");
+            compare(tableButtons.length, 2);
+            const expectedTable = Math.ceil(Math.max(...tableButtons.map(button => button.implicitWidth)));
+            for (const button of tableButtons)
+                compare(button.width, expectedTable, button.text);
+
+            showTab(6);
+            const globals = ["preferencesRestoreEverything", "preferencesImportFrom"].map(name => named(name));
+            tryVerify(() => globals.every(button => button.visible && button.width > 0) && !isPolishScheduled(globals[0].parent), 5000);
+            const expectedGlobals = Math.ceil(Math.max(...globals.map(button => button.implicitWidth)));
+            for (const button of globals)
+                compare(button.width, expectedGlobals, button.objectName);
+            showTab(0);
+        }
+
+        // Owner 2026-12-09: theme colors always stay in 2 columns, never 3, even when widened.
+        function test_theme_colors_grid_always_keeps_two_columns() {
+            showTab(0);
+            const grid = named("themeColorsGrid");
+            const startWidth = dialog.width;
+            tryVerify(() => grid.visible && grid.width > 0 && !isPolishScheduled(grid), 5000);
+            compare(grid.columns, 2);
+            dialog.width = 1200;
+            tryCompare(dialog, "width", 1200);
+            tryVerify(() => !isPolishScheduled(grid), 5000);
+            compare(grid.columns, 2);
+            dialog.width = Qt.binding(() => dialog.minimumWidth);
+            tryCompare(dialog, "width", startWidth);
+        }
+
+        // Owner 2026-12-09: Analises has no check boxes; every option is a selection box of one
+        // shared width, yes/no options use ["Nao", "Sim"] (accented on screen), and the three
+        // breakdown options sit on three lines.
+        function test_analytics_tab_uses_selection_boxes_of_one_width() {
+            showTab(5);
+            const allNames = ["preferencesAnalyticsTab", "preferencesAnalyticsDashboardPeriod", "preferencesAnalyticsCustomPeriod", "preferencesAnalyticsMetric", "preferencesAnalyticsGrain", "preferencesAnalyticsBreakdownDivision", "preferencesAnalyticsBreakdownSector", "preferencesAnalyticsBreakdownPerson", "preferencesAnalyticsPersonRole", "preferencesAnalyticsCategorySort", "preferencesAnalyticsLegend", "preferencesAnalyticsQuickReports", "preferencesAnalyticsHideZeroCategories", "preferencesAnalyticsHideZeroSeries", "preferencesAnalyticsIncludeEmptyPeople", "preferencesAnalyticsListZeroValues", "preferencesAnalyticsChartTable"];
+            const yesNoNames = ["preferencesAnalyticsBreakdownDivision", "preferencesAnalyticsBreakdownSector", "preferencesAnalyticsBreakdownPerson", "preferencesAnalyticsHideZeroCategories", "preferencesAnalyticsHideZeroSeries", "preferencesAnalyticsIncludeEmptyPeople", "preferencesAnalyticsListZeroValues", "preferencesAnalyticsChartTable"];
+            const combos = allNames.map(name => named(name));
+            tryVerify(() => combos.every(combo => combo.visible && combo.width > 0) && !isPolishScheduled(combos[0].parent), 5000);
+            const x = item => item.mapToItem(null, 0, 0).x;
+            const y = item => item.mapToItem(null, 0, 0).y;
+            for (const combo of combos) {
+                verify(typeof combo.textAt === "function", combo.objectName);
+                compare(combo.width, combos[0].width, combo.objectName);
+                compare(x(combo), x(combos[0]), combo.objectName);
+            }
+            for (const name of yesNoNames)
+                compare(named(name).model, ["Não", "Sim"], name);
+            verify(y(named("preferencesAnalyticsBreakdownDivision")) < y(named("preferencesAnalyticsBreakdownSector")));
+            verify(y(named("preferencesAnalyticsBreakdownSector")) < y(named("preferencesAnalyticsBreakdownPerson")));
+            compare(descendants(combos[0].parent.parent).filter(item => typeof item.checked === "boolean"), []);
+            showTab(0);
+        }
+
+        // Owner 2026-12-09: the two check box columns of Por coluna and Avancados stay far apart
+        // (at least Theme.spacingLg * 3), and the sub-tab bar matches the main tab bar height.
+        function test_filter_lists_columns_are_far_apart_and_sub_tabs_match_main_tab_height() {
+            const beforeCards = dialog.advancedCardChoices;
+            const beforeColumns = dialog.columnFilterChoices;
+            const items = [];
+            for (let index = 0; index < 6; ++index)
+                items.push({
+                    "key": "item" + index,
+                    "label": "Campo " + index
+                });
+            dialog.advancedCardChoices = items;
+            dialog.columnFilterChoices = items;
+            showTab(3);
+            const mainTabs = named("preferencesTabs");
+            const subTabs = named("preferencesFilterKind");
+            tryVerify(() => subTabs.visible && subTabs.width > 0 && !isPolishScheduled(subTabs), 5000);
+            compare(subTabs.height, mainTabs.height);
+            for (let index = 0; index < subTabs.count; ++index)
+                compare(subTabs.itemAt(index).height, mainTabs.itemAt(0).height, subTabs.itemAt(index).text);
+            for (const [tabIndex, listName, prefix] of [[0, "preferencesColumnFilterChoices", "columnFilter"], [1, "preferencesAdvancedCardChoices", "advancedCard"]]) {
+                subTabs.currentIndex = tabIndex;
+                const list = named(listName);
+                const inList = name => descendants(list).find(item => item.objectName === name);
+                tryVerify(() => list.visible && inList(prefix + "Choice-item3") !== undefined, 5000, listName);
+                const first = inList(prefix + "Choice-item0");
+                const fourth = inList(prefix + "Choice-item3");
+                const grid = inList(prefix + "ChoiceGrid");
+                tryVerify(() => first.visible && fourth.visible && fourth.x > 0, 5000, listName);
+                compare(fourth.y, first.y, listName);
+                verify(grid.columnSpacing >= Theme.spacingLg * 3, listName + " spacing " + grid.columnSpacing);
+                verify(fourth.x - (first.x + first.width) >= Theme.spacingLg * 3, listName + " gap " + (fourth.x - (first.x + first.width)));
+            }
+            dialog.advancedCardChoices = beforeCards;
+            dialog.columnFilterChoices = beforeColumns;
+            subTabs.currentIndex = 1;
+            showTab(0);
+        }
     }
 }

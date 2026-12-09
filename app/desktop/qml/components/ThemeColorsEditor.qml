@@ -38,6 +38,9 @@ RowLayout {
         return Math.ceil(widest) + 2;
     }
     readonly property real hexFieldWidth: Math.ceil(hexProbe.contentWidth) + hexProbe.leftPadding + hexProbe.rightPadding + 2
+    // Owner 2026-12-09: the action buttons of the colors bar share one width, the widest
+    // implicitWidth of the group.
+    readonly property int actionButtonWidth: Math.ceil(Math.max(testButton.implicitWidth, undoButton.implicitWidth, saveButton.implicitWidth))
     signal themePicked(string theme)
 
     // The hex shown for a color: the draft, else the color on screen.
@@ -173,6 +176,7 @@ RowLayout {
                 SettingsLabel {
                     objectName: "themeColorsMessage"
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     elide: Text.ElideRight
                     color: Theme.mutedText
                     text: root.message.length > 0 ? root.message : root.hasDraft ? "Cores alteradas e não salvas" : ""
@@ -193,14 +197,20 @@ RowLayout {
                         root.saveDraft()
                 }
                 ActionButton {
+                    id: testButton
                     objectName: "themeColorsTest"
+                    Layout.preferredWidth: root.actionButtonWidth
+                    Layout.minimumWidth: root.actionButtonWidth
                     text: "Testar"
                     secondary: true
                     enabled: root.hasDraft
                     onClicked: root.testDraft()
                 }
                 ActionButton {
+                    id: undoButton
                     objectName: "themeColorsUndo"
+                    Layout.preferredWidth: root.actionButtonWidth
+                    Layout.minimumWidth: root.actionButtonWidth
                     text: "Desfazer"
                     secondary: true
                     enabled: root.hasDraft || root.testing
@@ -209,6 +219,8 @@ RowLayout {
                 ActionButton {
                     id: saveButton
                     objectName: "themeColorsSave"
+                    Layout.preferredWidth: root.actionButtonWidth
+                    Layout.minimumWidth: root.actionButtonWidth
                     text: "Salvar"
                     enabled: root.hasDraft && nameField.text.trim().length > 0
                     onClicked: root.saveDraft()
@@ -218,10 +230,8 @@ RowLayout {
             GridLayout {
                 id: colorGrid
                 objectName: "themeColorsGrid"
-                // As many columns of colors as fit in the box: a color is its square, its hex and
-                // its name. The grid keeps its own width (its cells do not stretch).
-                readonly property real cellWidth: hexProbe.implicitHeight + root.hexFieldWidth + root.colorLabelWidth + 2 * Theme.gap
-                columns: Math.max(1, Math.floor((colorsColumn.width + columnSpacing) / (cellWidth + columnSpacing)))
+                // Owner 2026-12-09: always two columns of theme colors, never three.
+                columns: 2
                 columnSpacing: 2 * Theme.cardPadding
                 rowSpacing: Math.round(Theme.gap / 2)
 

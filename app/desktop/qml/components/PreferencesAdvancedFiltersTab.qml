@@ -33,7 +33,10 @@ Rectangle {
             id: filterKind
             objectName: "preferencesFilterKind"
             Layout.fillWidth: true
-            Layout.preferredHeight: Theme.controlHeight
+            // Owner 2026-12-09: keep the sub-tab bar the exact same height as the main tab bar.
+            Layout.preferredHeight: Theme.tabHeight
+            Layout.minimumHeight: Theme.tabHeight
+            Layout.maximumHeight: Theme.tabHeight
             // "Avancados" is the one on screen at the opening, as in the filter panel.
             currentIndex: 1
             titles: ["Por coluna", "Avançados"]

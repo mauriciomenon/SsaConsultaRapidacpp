@@ -316,16 +316,20 @@ Item {
             compare(role.displayText, "Execução");
             compare(named("preferencesAnalyticsCustomPeriod").displayText, "Último mês");
             compare(named("preferencesAnalyticsDashboardPeriod").displayText, "Último mês civil completo");
-            verify(division.checked);
-            verify(!table.checked);
+            // Owner 2026-12-09: every choice of Analises is a selection box; yes/no uses Nao/Sim
+            // so the index matches the stored 0/1 value.
+            compare(division.currentIndex, 1);
+            compare(division.displayText, "Sim");
+            compare(table.currentIndex, 0);
+            compare(table.displayText, "Não");
             uiStub.analyticsCalls = [];
             metric.activated(8);
-            division.toggle();
-            division.toggled();
-            table.toggle();
-            table.toggled();
+            division.activated(0);
+            table.activated(1);
             compare(uiStub.analyticsCalls, ["metric:8", "breakdown_division:0", "chart_table:1"]);
             compare(metric.displayText, "Prazo das pendentes");
+            compare(division.displayText, "Não");
+            compare(table.displayText, "Sim");
             // A change made in the window shows here.
             uiStub.setAnalyticsOption("person_role", 0);
             compare(role.displayText, "Solicitante");
@@ -333,8 +337,10 @@ Item {
             uiStub.setAnalyticsOption("person_role", 2);
             uiStub.setAnalyticsOption("breakdown_division", 1);
             uiStub.setAnalyticsOption("chart_table", 0);
-            verify(division.checked);
-            verify(!table.checked);
+            compare(division.currentIndex, 1);
+            compare(division.displayText, "Sim");
+            compare(table.currentIndex, 0);
+            compare(table.displayText, "Não");
             showTab(0);
         }
 

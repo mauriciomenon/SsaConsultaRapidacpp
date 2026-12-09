@@ -19,8 +19,10 @@ Rectangle {
     border.color: Theme.border
     radius: Theme.radius
 
-    // Owner rule 81 (agy review 2026-12-09: "7 larguras distintas"): every choice of the tab has
-    // the width of the widest text of all of them, so the boxes keep one size.
+    // Owner 2026-12-09: every yes/no option is a selection box whose index matches 0/1.
+    readonly property var yesNoLabels: ["Não", "Sim"]
+    // Owner 2026-12-09: every choice of the tab is a selection box of one shared width, the widest
+    // of all lists in the tab.
     readonly property int choiceWidth: {
         let widest = 0;
         for (const item of choicesGrid.children) {
@@ -39,12 +41,14 @@ Rectangle {
         required property int sharedWidth
         // As wide as its longest text.
         readonly property int ownWidth: {
-            void choiceMetrics.font; // advanceWidth() alone is no binding dependency
+            if (choiceMetrics.font.family !== choice.font.family || choiceMetrics.font.pixelSize !== choice.font.pixelSize)
+                return choice.implicitWidth;
             const texts = choice.model.map(text => choiceMetrics.advanceWidth(text));
             return Math.ceil(Math.max(...texts)) + 2 + 2 * (choice.leftPadding + choice.rightPadding);
         }
 
         Layout.preferredWidth: Math.max(choice.ownWidth, choice.sharedWidth)
+        Layout.minimumWidth: Math.max(choice.ownWidth, choice.sharedWidth)
         currentIndex: choice.ui.analyticsOptions[choice.key]
         onActivated: index => choice.ui.setAnalyticsOption(choice.key, index)
 
@@ -54,16 +58,6 @@ Rectangle {
         }
     }
 
-    // One yes or no choice.
-    component Check: AppCheckBox {
-        id: check
-        required property var ui
-        required property string key
-
-        checked: check.ui.analyticsOptions[check.key] === 1
-        onToggled: check.ui.setAnalyticsOption(check.key, check.checked ? 1 : 0)
-    }
-
     Flickable {
         id: analyticsScroll
         anchors.fill: parent
@@ -71,7 +65,9 @@ Rectangle {
         contentHeight: analyticsColumn.implicitHeight
         clip: true
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.vertical: ScrollBar {
+            policy: analyticsScroll.contentHeight > analyticsScroll.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+        }
 
         ColumnLayout {
             id: analyticsColumn
@@ -164,30 +160,45 @@ Rectangle {
                     model: ["Acumulado no período", "Separado por semana ISO", "Separado por mês ISO"]
                 }
 
+                // Owner 2026-12-09: no mixing of check boxes and selection boxes; the three
+                // breakdown choices are three selection boxes on three lines.
                 SettingsLabel {
+                    Layout.columnSpan: 2
+                    Layout.topMargin: Theme.spacingSm
                     text: "Granularidade do gráfico"
                 }
-                RowLayout {
-                    spacing: Theme.cardGap
 
-                    Check {
-                        objectName: "preferencesAnalyticsBreakdownDivision"
-                        ui: root.viewModel.ui
-                        key: "breakdown_division"
-                        text: "Divisão"
-                    }
-                    Check {
-                        objectName: "preferencesAnalyticsBreakdownSector"
-                        ui: root.viewModel.ui
-                        key: "breakdown_sector"
-                        text: "Setor"
-                    }
-                    Check {
-                        objectName: "preferencesAnalyticsBreakdownPerson"
-                        ui: root.viewModel.ui
-                        key: "breakdown_person"
-                        text: "Pessoa"
-                    }
+                SettingsLabel {
+                    text: "Divisão"
+                }
+                Choice {
+                    objectName: "preferencesAnalyticsBreakdownDivision"
+                    sharedWidth: root.choiceWidth
+                    ui: root.viewModel.ui
+                    key: "breakdown_division"
+                    model: root.yesNoLabels
+                }
+
+                SettingsLabel {
+                    text: "Setor"
+                }
+                Choice {
+                    objectName: "preferencesAnalyticsBreakdownSector"
+                    sharedWidth: root.choiceWidth
+                    ui: root.viewModel.ui
+                    key: "breakdown_sector"
+                    model: root.yesNoLabels
+                }
+
+                SettingsLabel {
+                    text: "Pessoa"
+                }
+                Choice {
+                    objectName: "preferencesAnalyticsBreakdownPerson"
+                    sharedWidth: root.choiceWidth
+                    ui: root.viewModel.ui
+                    key: "breakdown_person"
+                    model: root.yesNoLabels
                 }
 
                 SettingsLabel {
@@ -234,43 +245,67 @@ Rectangle {
                     model: ["Juntos", "Por período"]
                 }
 
+                // Owner 2026-12-09: no mixing of check boxes and selection boxes; every chart
+                // option is a selection box of the same shared width.
                 SettingsLabel {
-                    Layout.alignment: Qt.AlignTop
+                    Layout.columnSpan: 2
+                    Layout.topMargin: Theme.spacingSm
                     text: "Gráfico"
                 }
-                ColumnLayout {
-                    spacing: Theme.spacingSm
 
-                    Check {
-                        objectName: "preferencesAnalyticsHideZeroCategories"
-                        ui: root.viewModel.ui
-                        key: "hide_zero_categories"
-                        text: "Ocultar categorias sem ocorrências"
-                    }
-                    Check {
-                        objectName: "preferencesAnalyticsHideZeroSeries"
-                        ui: root.viewModel.ui
-                        key: "hide_zero_series"
-                        text: "Ocultar séries sem ocorrências"
-                    }
-                    Check {
-                        objectName: "preferencesAnalyticsIncludeEmptyPeople"
-                        ui: root.viewModel.ui
-                        key: "include_empty_people"
-                        text: "Incluir pessoas sem ocorrências"
-                    }
-                    Check {
-                        objectName: "preferencesAnalyticsListZeroValues"
-                        ui: root.viewModel.ui
-                        key: "list_zero_values"
-                        text: "Listar valores zero"
-                    }
-                    Check {
-                        objectName: "preferencesAnalyticsChartTable"
-                        ui: root.viewModel.ui
-                        key: "chart_table"
-                        text: "Mostrar tabela"
-                    }
+                SettingsLabel {
+                    text: "Ocultar categorias sem ocorrências"
+                }
+                Choice {
+                    objectName: "preferencesAnalyticsHideZeroCategories"
+                    sharedWidth: root.choiceWidth
+                    ui: root.viewModel.ui
+                    key: "hide_zero_categories"
+                    model: root.yesNoLabels
+                }
+
+                SettingsLabel {
+                    text: "Ocultar séries sem ocorrências"
+                }
+                Choice {
+                    objectName: "preferencesAnalyticsHideZeroSeries"
+                    sharedWidth: root.choiceWidth
+                    ui: root.viewModel.ui
+                    key: "hide_zero_series"
+                    model: root.yesNoLabels
+                }
+
+                SettingsLabel {
+                    text: "Incluir pessoas sem ocorrências"
+                }
+                Choice {
+                    objectName: "preferencesAnalyticsIncludeEmptyPeople"
+                    sharedWidth: root.choiceWidth
+                    ui: root.viewModel.ui
+                    key: "include_empty_people"
+                    model: root.yesNoLabels
+                }
+
+                SettingsLabel {
+                    text: "Listar valores zero"
+                }
+                Choice {
+                    objectName: "preferencesAnalyticsListZeroValues"
+                    sharedWidth: root.choiceWidth
+                    ui: root.viewModel.ui
+                    key: "list_zero_values"
+                    model: root.yesNoLabels
+                }
+
+                SettingsLabel {
+                    text: "Mostrar tabela"
+                }
+                Choice {
+                    objectName: "preferencesAnalyticsChartTable"
+                    sharedWidth: root.choiceWidth
+                    ui: root.viewModel.ui
+                    key: "chart_table"
+                    model: root.yesNoLabels
                 }
             }
         }
