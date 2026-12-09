@@ -12,6 +12,8 @@ Item {
     objectName: "analyticsDashboard"
 
     required property var analyticsViewModel
+    // The choices kept in Preferencias (AnalyticsWindow.qml); this tab reads the period at opening.
+    property var options: ({})
 
     readonly property var initialPeriod: analyticsViewModel.currentMonthSelection()
     property int reportFirstYear: initialPeriod.firstYear
@@ -152,7 +154,7 @@ Item {
         return root.analyticsViewModel.requestDashboard(root.dashboardSelection());
     }
 
-    function applyPeriod(period, scope) {
+    function setPeriod(period, scope) {
         root.periodScope = scope === undefined ? 0 : scope;
         root.periodYear = period.year;
         root.periodMonth = period.month;
@@ -160,7 +162,20 @@ Item {
         root.reportFirstWeek = period.firstWeek;
         root.reportLastYear = period.lastYear;
         root.reportLastWeek = period.lastWeek;
+    }
+
+    function applyPeriod(period, scope) {
+        root.setPeriod(period, scope);
         root.queueDashboardRefresh();
+    }
+
+    // Owner 2026-12-08 (item 18): the period at opening is the shortcut chosen in Preferencias
+    // (0, the last complete civil month, is the one above).
+    function setOpeningPeriod() {
+        if (root.options.dashboard_period === 1)
+            root.setPeriod(root.analyticsViewModel.yearToDateSelection(), 1);
+        else if (root.options.dashboard_period === 2)
+            root.setPeriod(root.analyticsViewModel.currentIsoMonthSelection(), 2);
     }
 
     function applyCalendarMonth(year, month) {
@@ -238,7 +253,10 @@ Item {
         }
     }
 
-    Component.onCompleted: root.reload()
+    Component.onCompleted: {
+        root.setOpeningPeriod();
+        root.reload();
+    }
 
     Connections {
         target: root.analyticsViewModel

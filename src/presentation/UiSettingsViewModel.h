@@ -1,7 +1,8 @@
 // UiSettingsViewModel: interface settings for QML (theme, density, font size, main layout,
 // details panel visibility and width, order and hidden fields of the details in the standard and
 // compact views, columns of the compact one, hidden advanced filter cards, page, zoom and column
-// width of the SAM browser), read from and written to the preferences snapshot.
+// width of the SAM browser, choices of the Analises window), read from and written to the
+// preferences snapshot.
 #pragma once
 
 #include "ports/IUserPreferencesStore.h"
@@ -13,7 +14,9 @@
 #include <QString>
 #include <QStringList>
 #include <QTimer>
+#include <QVariantMap>
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -104,6 +107,9 @@ namespace ssa::presentation {
                        detailsHiddenFieldsChanged)
         Q_PROPERTY(QStringList detailsCompactHiddenFields READ detailsCompactHiddenFields NOTIFY
                        detailsCompactHiddenFieldsChanged)
+        // Owner 2026-12-08 (items 18, 19): the choices of the Analises window by key of
+        // ports::kAnalyticsOptions; changed in the window or in Preferencias, and saved.
+        Q_PROPERTY(QVariantMap analyticsOptions READ analyticsOptions NOTIFY analyticsOptionsChanged)
 
       public:
         explicit UiSettingsViewModel(QObject* parent = nullptr);
@@ -225,6 +231,10 @@ namespace ssa::presentation {
         // Unknown column keys are ignored; every change is saved with the preferences.
         Q_INVOKABLE void setColumnFilterShown(const QString& key, bool shown);
         Q_INVOKABLE void showAllColumnFilters();
+        [[nodiscard]] QVariantMap analyticsOptions() const;
+        // An unknown key changes nothing; a value out of the option's range sets its default.
+        // Every change is saved with the preferences.
+        Q_INVOKABLE void setAnalyticsOption(const QString& key, int value);
 
         void applyPreferences(const ports::UserPreferencesSnapshot& snapshot);
         void writePreferences(ports::UserPreferencesSnapshot& snapshot) const;
@@ -245,6 +255,7 @@ namespace ssa::presentation {
         void columnFilterHiddenColumnsChanged();
         void detailsHiddenFieldsChanged();
         void detailsCompactHiddenFieldsChanged();
+        void analyticsOptionsChanged();
         void settingsChanged();
         void detailsWidthLayoutChanged();
         void preferencesSaveRequested();
@@ -308,6 +319,7 @@ namespace ssa::presentation {
         QString samPageMode_ = "theme";
         int samZoomPercent_ = ports::kDefaultSamZoomPercent;
         int samColumnWidth_ = 0;
+        std::map<std::string, int> analyticsOptions_{ports::defaultAnalyticsOptions()};
         int detailsViewportWidth_ = 1280;
         QTimer preferencesSaveDebounce_;
     };

@@ -1597,10 +1597,11 @@ namespace {
             // Every option sits in one of eight tabs (2026-12-03, owner A33: "Padroes globais"
             // joined the six; owner 2026-12-08, item 17: "Navegador do SAM" is the eighth); the
             // advanced cards have their own. Owner 2026-12-09: six tabs, "SAM" (browser and
-            // refresh) and "Outros" (import and global defaults) in place of the last four.
+            // refresh) and "Outros" (import and global defaults) in place of the last four; seven
+            // since noon, with "Analises" (owner item 18).
             auto* tabs = findVisualChild(*dialog->contentItem(), QStringLiteral("preferencesTabs"));
             QVERIFY(tabs != nullptr);
-            QCOMPARE(tabs->property("count").toInt(), 6);
+            QCOMPARE(tabs->property("count").toInt(), 7);
             QVERIFY(tabs->setProperty("currentIndex", 3));
             auto* list = findVisualChild(*dialog->contentItem(),
                                          QStringLiteral("preferencesAdvancedCardChoices"));

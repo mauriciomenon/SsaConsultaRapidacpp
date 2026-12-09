@@ -4,6 +4,7 @@
 import QtQuick
 import QtTest
 import SsaConsultaRapida
+import "../components" as Components
 
 Item {
     id: scene
@@ -204,6 +205,41 @@ Item {
 
         AnalyticsCustomAnalysis {
             height: 900
+        }
+    }
+
+    // The Analises tab of Preferencias, whose lists repeat the ones of this form.
+    Component {
+        id: preferencesTabComponent
+
+        Components.PreferencesAnalyticsTab {
+            width: 700
+            height: 900
+            viewModel: ({
+                    "ui": {
+                        "analyticsOptions": {
+                            "tab": 0,
+                            "dashboard_period": 0,
+                            "custom_period": 0,
+                            "calendar_visible": 0,
+                            "metric": 1,
+                            "grain": 0,
+                            "breakdown_division": 1,
+                            "breakdown_sector": 0,
+                            "breakdown_person": 0,
+                            "person_role": 2,
+                            "category_sort": 0,
+                            "legend": 0,
+                            "quick_reports": 0,
+                            "hide_zero_categories": 0,
+                            "hide_zero_series": 0,
+                            "include_empty_people": 0,
+                            "list_zero_values": 0,
+                            "chart_table": 0
+                        },
+                        "setAnalyticsOption": function (key, value) {}
+                    }
+                })
         }
     }
 
@@ -578,6 +614,104 @@ Item {
                 for (const name of ["analyticsBreakdownBoxes", "analyticsStateFilterRow", "analyticsCustomWarningField"])
                     compare(box(t.form, name).width, t.form.metricsFieldWidth, name);
             }
+        }
+
+        // Owner 2026-12-08 (items 18, 19): the choices kept in Preferencias open the form, at
+        // the period chosen for the opening; a change made here goes back, and one made in
+        // Preferencias shows here.
+        function test_kept_choices_open_the_form_and_follow_preferencias() {
+            const model = createTemporaryObject(viewModelComponent, testCase);
+            const kept = {
+                "tab": 1,
+                "dashboard_period": 0,
+                "custom_period": 2,
+                "calendar_visible": 1,
+                "metric": 7,
+                "grain": 2,
+                "breakdown_division": 0,
+                "breakdown_sector": 1,
+                "breakdown_person": 0,
+                "person_role": 0,
+                "category_sort": 1,
+                "legend": 2,
+                "quick_reports": 1,
+                "hide_zero_categories": 1,
+                "hide_zero_series": 0,
+                "include_empty_people": 0,
+                "list_zero_values": 1,
+                "chart_table": 1
+            };
+            const form = createTemporaryObject(formComponent, scene, {
+                "analyticsViewModel": model,
+                "width": scene.width,
+                "options": kept
+            });
+            verify(form !== null);
+            compare(form.metricIndex, 7);
+            compare(form.grainIndex, 2);
+            compare(form.personRoleIndex, 0);
+            compare(form.categorySortIndex, 1);
+            compare(form.legendModeIndex, 2);
+            verify(!form.breakdownDivision && form.breakdownSector && !form.breakdownPerson);
+            verify(form.isoCalendarVisible && form.hideZeroCategories && !form.hideZeroSeries && form.listZeroValues);
+            compare(findChild(form, "analyticsQuickReportsMode").currentIndex, 1);
+            verify(findChild(form, "customAnalysisChart").tableVisible);
+            // "Ultimos 12 meses", and no list asked for a form not yet opened.
+            compare(form.periodScope, 3);
+            compare(form.firstYear, 2025);
+            compare(form.firstWeek, 49);
+            compare(form.lastWeek, 48);
+            compare(model.dimensionRequests, 0);
+
+            const edited = [];
+            form.optionEdited.connect((key, value) => edited.push(key + ":" + value));
+            form.changeMetric(1);
+            form.setBreakdown(true, true, false);
+            findChild(form, "customAnalysisChart").tableVisible = false;
+            compare(edited, ["metric:1", "breakdown_division:1", "chart_table:0"]);
+
+            const next = Object.assign({}, kept);
+            next.metric = 0;
+            next.legend = 0;
+            next.breakdown_division = 1;
+            next.chart_table = 0;
+            form.options = next;
+            compare(form.metricIndex, 0);
+            compare(form.legendModeIndex, 0);
+            verify(!findChild(form, "customAnalysisChart").tableVisible);
+            // The period is the opening one only: a later change of it moves nothing.
+            next.custom_period = 3;
+            form.options = Object.assign({}, next);
+            compare(form.periodScope, 3);
+            compare(form.firstYear, 2025);
+        }
+
+        // The lists of Preferencias > Analises are the ones of this form, in the same order: the
+        // kept value is an index into them.
+        function test_preferencias_lists_are_the_form_lists() {
+            const t = makeForm();
+            const tab = createTemporaryObject(preferencesTabComponent, scene);
+            verify(tab !== null);
+            const pairs = [["preferencesAnalyticsMetric", "analyticsMetric"], ["preferencesAnalyticsGrain", "analyticsGrain"], ["preferencesAnalyticsPersonRole", "analyticsPersonRole"], ["preferencesAnalyticsCategorySort", "analyticsCategorySort"], ["preferencesAnalyticsLegend", "analyticsLegendMode"]];
+            for (const [preferencesName, formName] of pairs)
+                compare(findChild(tab, preferencesName).model, findChild(t.form, formName).model, formName);
+            compare(findChild(tab, "preferencesAnalyticsQuickReports").model, findChild(t.form, "analyticsQuickReportsMode").titles);
+            const shortcuts = ["analyticsCustomLastMonth", "analyticsCustomCurrentMonthToDate", "analyticsCustomLastTwelveMonths", "analyticsCustomYearToDate"];
+            compare(findChild(tab, "preferencesAnalyticsCustomPeriod").model, shortcuts.map(name => findChild(t.form, name).text));
+        }
+
+        // Without kept choices (the tests of the form alone) the form keeps its own defaults; a
+        // change is still announced, and a window without Preferencias drops it.
+        function test_no_kept_choices_keeps_the_defaults() {
+            const t = makeForm();
+            const edited = [];
+            t.form.optionEdited.connect((key, value) => edited.push(key + ":" + value));
+            compare(t.form.metricIndex, 1);
+            compare(t.form.personRoleIndex, 2);
+            compare(t.form.periodScope, 2);
+            verify(t.form.breakdownDivision && !t.form.breakdownSector);
+            t.form.changeMetric(3);
+            compare(edited, ["metric:3"]);
         }
     }
 }

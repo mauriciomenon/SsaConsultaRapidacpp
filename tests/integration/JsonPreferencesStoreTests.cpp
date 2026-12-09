@@ -1085,6 +1085,67 @@ TEST_CASE("json preferences keep the sam browser options optional and inside the
     REQUIRE(target.theme == "nord");
 }
 
+// Owner 2026-12-08 (items 18, 19): the choices of the Analises window are kept, each one in its
+// range; a file without them, or with a value out of range, opens on the window defaults.
+TEST_CASE("json preferences keep the analytics window choices in range") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+
+    writeObject(path, QJsonObject{{"schema_version", 14}, {"theme", "gruvbox"}});
+    const auto older = store.load();
+    REQUIRE(older.analyticsOptions == ssa::ports::defaultAnalyticsOptions());
+    REQUIRE(older.analyticsOptions.at("metric") == 1);
+    REQUIRE(older.analyticsOptions.at("person_role") == 2);
+    REQUIRE(older.analyticsOptions.at("breakdown_division") == 1);
+    REQUIRE(older.ignoredKeys.empty());
+
+    ssa::ports::UserPreferencesSnapshot chosen;
+    chosen.analyticsOptions["metric"] = 8;
+    chosen.analyticsOptions["custom_period"] = 3;
+    chosen.analyticsOptions["chart_table"] = 1;
+    store.save(chosen);
+    const auto saved = QJsonDocument::fromJson(readBytes(path)).object();
+    const auto written = saved.value("analytics_options").toObject();
+    REQUIRE(written.size() ==
+            static_cast<qsizetype>(ssa::ports::kAnalyticsOptions.size()));
+    REQUIRE(written.value("metric").toInt() == 8);
+    REQUIRE(written.value("custom_period").toInt() == 3);
+    REQUIRE(written.value("chart_table").toInt() == 1);
+    REQUIRE(saved.value("factory_defaults")
+                .toObject()
+                .value("analytics")
+                .toObject()
+                .value("analytics_options")
+                .toObject()
+                .value("metric")
+                .toInt() == 1);
+    REQUIRE(store.load().analyticsOptions == chosen.analyticsOptions);
+
+    // Out of range reads as the default; another type keeps the default and is named.
+    writeObject(path, QJsonObject{{"schema_version", 14},
+                                  {"analytics_options", QJsonObject{{"metric", 9},
+                                                                    {"legend", -1},
+                                                                    {"grain", 2},
+                                                                    {"tab", "custom"}}}});
+    const auto bounded = store.load();
+    REQUIRE(bounded.analyticsOptions.at("metric") == 1);
+    REQUIRE(bounded.analyticsOptions.at("legend") == 0);
+    REQUIRE(bounded.analyticsOptions.at("grain") == 2);
+    REQUIRE(bounded.analyticsOptions.at("tab") == 0);
+    REQUIRE(bounded.ignoredKeys == std::vector<std::string>{"analytics_options.tab"});
+
+    // The section copies the choices and nothing else.
+    ssa::ports::UserPreferencesSnapshot target;
+    target.theme = "nord";
+    const auto* section = ssa::ports::findPreferenceSection("analytics");
+    REQUIRE(section != nullptr);
+    ssa::ports::copyPreferenceSection(*section, chosen, target);
+    REQUIRE(target.analyticsOptions == chosen.analyticsOptions);
+    REQUIRE(target.theme == "nord");
+}
+
 TEST_CASE("json preferences without hidden advanced filter cards show every card") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
@@ -1389,8 +1450,9 @@ TEST_CASE("A32 preferences without the new keys load as before and the first sav
     const auto factory = saved.value("factory_defaults").toObject();
     // "sam_browser" since 2026-12-08: the owner asked for the Navegador do SAM tab (item 17); its
     // own section of options is Claude choice (X6 recommendation 5), not asked to the owner.
-    REQUIRE(factory.keys() == QStringList{"advanced_filters", "appearance", "details", "import",
-                                          "sam_browser", "table"});
+    // "analytics" since 2026-12-09: the Analises tab (owner item 18), a section as the SAM one.
+    REQUIRE(factory.keys() == QStringList{"advanced_filters", "analytics", "appearance", "details",
+                                          "import", "sam_browser", "table"});
     REQUIRE(factory.value("appearance").toObject() == QJsonObject{{"theme", "ssa-dark"},
                                                                   {"density", "compact"},
                                                                   {"font_size", "normal"},
