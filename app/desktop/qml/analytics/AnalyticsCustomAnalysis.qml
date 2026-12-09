@@ -189,7 +189,9 @@ Item {
     // width, the widest option of all, so their columns line up and no column changes with the
     // option chosen.
     readonly property int breakdownBoxesWidth: Math.ceil(divisionBreakdownBox.implicitWidth + sectorBreakdownBox.implicitWidth + personBreakdownBox.implicitWidth) + Theme.gap * 2
-    readonly property int stateFilterWidth: widestTextWidth([qsTr("Todas (ex.: ADM, AAD)"), qsTr("Indisponível nesta métrica")]) + stateFilterField.leftPadding + stateFilterField.rightPadding + Theme.spacingSm + stateChooserButton.implicitWidth
+    // The "..." sits inside the field: its room is the right padding of the field, counted here
+    // from the button (reading the padding of the field made a binding loop).
+    readonly property int stateFilterWidth: widestTextWidth([qsTr("Todas (ex.: ADM, AAD)"), qsTr("Indisponível nesta métrica")]) + stateFilterField.leftPadding + Math.ceil(stateChooserButton.implicitWidth) + Theme.spacingSm * 2
     readonly property int metricsFieldWidth: Math.max(comboWidth(metricCombo, metricCombo.model), comboWidth(grainCombo, grainCombo.model), comboWidth(roleCombo, roleCombo.model), comboWidth(sortCombo, sortCombo.model), comboWidth(legendCombo, legendCombo.model), breakdownBoxesWidth, stateFilterWidth)
     readonly property int chartFieldWidth: metricsFieldWidth
     readonly property int metricsLabelWidth: Math.ceil(Math.max(metricLabel.implicitWidth, grainLabel.implicitWidth, breakdownLabel.implicitWidth, roleLabel.implicitWidth, sortLabel.implicitWidth, stateLabel.implicitWidth, legendLabel.implicitWidth, warningLabel.implicitWidth))
@@ -1848,7 +1850,7 @@ Item {
 
                                 // Owner 2026-12-09 (agy review, sizes consistent): the "..." sits
                                 // inside the field, so the field is as wide as the combos above.
-                                rightPadding: stateChooserButton.width + Theme.spacingSm * 2
+                                rightPadding: Math.ceil(stateChooserButton.implicitWidth) + Theme.spacingSm * 2
 
                                 IconButton {
                                     id: stateChooserButton
