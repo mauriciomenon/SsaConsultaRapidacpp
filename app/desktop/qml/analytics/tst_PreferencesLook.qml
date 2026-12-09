@@ -458,7 +458,9 @@ Item {
                     verify(!label.font.bold, name);
                     compare(label.font.pixelSize, Theme.fontSizeBody, name);
                 }
-                const bold = texts.filter(item => item.font.bold && item.text !== "...").map(item => item.text);
+                // Owner 2026-12-09, later: the titles of the parts of a tab are bold.
+                const titles = ["Navegador do SAM", "Atualizacao do SAM", "Importar planilhas", "Padroes globais", "Painel do relatorio", "Analise customizada"];
+                const bold = texts.filter(item => item.font.bold && item.text !== "..." && titles.indexOf(item.text) < 0).map(item => item.text);
                 compare(bold, [], "page " + page);
             }
             showTab(0);
@@ -489,6 +491,29 @@ Item {
                 const label = named(name);
                 compare(label.mapToItem(null, 0, 0).x, labelX, name);
                 compare(label.font.pixelSize, check.font.pixelSize, name);
+            }
+            showTab(0);
+        }
+
+        // Owner 2026-12-09: "quando dividir uma mesma aba coloque a porra do negrito no titulo ...
+        // e deixe um espaco 50% maior para a proxima linha". Each part title is bold, in the
+        // size of the option names, and the line under it is 1.5 times the gap of its part.
+        function test_part_titles_are_bold_with_a_wider_gap_below() {
+            const parts = [[4, "preferencesSamBrowserTitle", Theme.cardGap], [4, "preferencesSamRefreshTitle", Theme.cardGap], [5, "preferencesAnalyticsDashboardTitle", Theme.gap], [5, "preferencesAnalyticsCustomTitle", Theme.gap], [6, "preferencesImportTitle", Theme.cardGap], [6, "preferencesGlobalDefaultsTitle", Theme.cardGap]];
+            for (const [page, name, lineGap] of parts) {
+                showTab(page);
+                const title = named(name);
+                tryVerify(() => title.visible && title.height > 0 && !isPolishScheduled(title.parent), 5000, name);
+                verify(title.font.bold, name);
+                compare(title.font.pixelSize, Theme.fontSizeBody, name);
+                // The first item laid out below the title.
+                const top = title.mapToItem(null, 0, title.height).y;
+                let next = null;
+                for (const item of title.parent.children)
+                    if (item.visible && item.height > 0 && item.mapToItem(null, 0, 0).y >= top && (next === null || item.mapToItem(null, 0, 0).y < next.mapToItem(null, 0, 0).y))
+                        next = item;
+                verify(next !== null, name);
+                compare(next.mapToItem(null, 0, 0).y - top, lineGap + Math.round(lineGap / 2), name);
             }
             showTab(0);
         }

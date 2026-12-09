@@ -1345,8 +1345,9 @@ namespace {
                 qInfo() << "card selector" << size << "free with text"
                         << button->property("freeWithText").toReal() << "icon" << iconOnly;
                 QCOMPARE(iconOnly, button->property("freeWithText").toReal() < tabs->height());
+                // Owner 2026-12-09: "Campos" without the "...".
                 QCOMPARE(button->property("text").toString(),
-                         iconOnly ? QStringLiteral("☰") : QStringLiteral("Campos..."));
+                         iconOnly ? QStringLiteral("☰") : QStringLiteral("Campos"));
                 if (!iconOnly) {
                     const auto* label = button->property("contentItem").value<QQuickItem*>();
                     QVERIFY(label != nullptr);

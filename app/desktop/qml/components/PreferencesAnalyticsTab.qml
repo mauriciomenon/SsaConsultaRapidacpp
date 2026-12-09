@@ -19,11 +19,6 @@ Rectangle {
     border.color: Theme.border
     radius: Theme.radius
 
-    // The name of a part of the tab, as in PreferencesSamTab.qml.
-    component PartName: SettingsLabel {
-        color: Theme.mutedText
-    }
-
     // One choice of a list (key of ports::kAnalyticsOptions): as wide as its longest text, so the
     // box keeps its size. An inline component sees no id of this file: ui comes in.
     component Choice: AppComboBox {
@@ -87,9 +82,11 @@ Rectangle {
                     ToolTip.delay: 500
                 }
 
-                PartName {
+                SettingsPartTitle {
+                    objectName: "preferencesAnalyticsDashboardTitle"
                     Layout.columnSpan: 2
                     Layout.topMargin: Theme.gap
+                    lineGap: Theme.gap
                     text: "Painel do relatorio"
                 }
 
@@ -103,9 +100,11 @@ Rectangle {
                     model: ["Ultimo mes civil completo", "Ano ate agora", "Ultimo mes ISO completo"]
                 }
 
-                PartName {
+                SettingsPartTitle {
+                    objectName: "preferencesAnalyticsCustomTitle"
                     Layout.columnSpan: 2
                     Layout.topMargin: Theme.gap
+                    lineGap: Theme.gap
                     text: "Analise customizada"
                 }
 

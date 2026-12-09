@@ -17,6 +17,9 @@ ColumnLayout {
     // "Todos" as the first check box of the list, in place of the "Mostrar todos" button.
     property bool allAsCheckBox: false
     property bool columnFilters: false
+    // Columns of check boxes, filled top to bottom. Owner 2026-12-09: in Preferencias the lists
+    // take a second column of the area instead of one endless column.
+    property int columnCount: 1
     readonly property var hiddenKeys: columnFilters ? ui.columnFilterHiddenColumns : ui.advancedFilterHiddenCards
     readonly property string namePrefix: columnFilters ? "columnFilter" : "advancedCard"
 
@@ -58,21 +61,29 @@ ColumnLayout {
                 }
             }
 
-            Repeater {
-                model: root.cards
+            Grid {
+                objectName: root.namePrefix + "ChoiceGrid"
+                columns: root.columnCount
+                flow: Grid.TopToBottom
+                columnSpacing: 2 * Theme.cardPadding
+                rowSpacing: 2
 
-                AppCheckBox {
-                    id: cardChoice
-                    required property var modelData
-                    // Marked hidden but still on screen: its filter is active.
-                    readonly property bool keptByFilter: !checked && root.shownKeys.indexOf(modelData.key) >= 0
-                    objectName: root.namePrefix + "Choice-" + modelData.key
-                    height: 22
-                    text: modelData.label + (keptByFilter ? " (filtro ativo)" : "")
-                    checked: root.hiddenKeys.indexOf(modelData.key) < 0
-                    onToggled: {
-                        root.setShown(modelData.key, checked);
-                        checked = Qt.binding(() => root.hiddenKeys.indexOf(cardChoice.modelData.key) < 0);
+                Repeater {
+                    model: root.cards
+
+                    AppCheckBox {
+                        id: cardChoice
+                        required property var modelData
+                        // Marked hidden but still on screen: its filter is active.
+                        readonly property bool keptByFilter: !checked && root.shownKeys.indexOf(modelData.key) >= 0
+                        objectName: root.namePrefix + "Choice-" + modelData.key
+                        height: 22
+                        text: modelData.label + (keptByFilter ? " (filtro ativo)" : "")
+                        checked: root.hiddenKeys.indexOf(modelData.key) < 0
+                        onToggled: {
+                            root.setShown(modelData.key, checked);
+                            checked = Qt.binding(() => root.hiddenKeys.indexOf(cardChoice.modelData.key) < 0);
+                        }
                     }
                 }
             }

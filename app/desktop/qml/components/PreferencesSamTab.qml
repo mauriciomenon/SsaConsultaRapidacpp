@@ -25,12 +25,6 @@ Rectangle {
         font.pixelSize: Theme.fontSizeBody
     }
 
-    // The name of a part of the tab, plain and muted: no bold heading (owner 2026-12-09). Claude
-    // choice 2026-12-09, not asked to the owner: the names and the soft line between the parts.
-    component PartName: SettingsLabel {
-        color: Theme.mutedText
-    }
-
     // Scrolls when the window is too short for both parts; "Atualizar agora" stays in the corner.
     Flickable {
         id: samScroll
@@ -47,7 +41,9 @@ Rectangle {
             width: samScroll.width
             spacing: Theme.cardGap
 
-            PartName {
+            // Claude choice 2026-12-09, not asked to the owner: the soft line between the parts.
+            SettingsPartTitle {
+                objectName: "preferencesSamBrowserTitle"
                 text: "Navegador do SAM"
             }
 
@@ -144,7 +140,8 @@ Rectangle {
                 color: Theme.borderSoft
             }
 
-            PartName {
+            SettingsPartTitle {
+                objectName: "preferencesSamRefreshTitle"
                 text: "Atualizacao do SAM"
             }
 

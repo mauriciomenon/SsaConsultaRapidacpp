@@ -47,6 +47,7 @@ Rectangle {
             AdvancedCardChoiceList {
                 objectName: "preferencesColumnFilterChoices"
                 allAsCheckBox: true
+                columnCount: 2
                 columnFilters: true
                 ui: root.viewModel.ui
                 cards: root.columnChoices
@@ -57,6 +58,7 @@ Rectangle {
                 objectName: "preferencesAdvancedCardChoices"
                 // Owner 2026-12-03 (A29): a "Todos" box at the top marks every card, no button below.
                 allAsCheckBox: true
+                columnCount: 2
                 ui: root.viewModel.ui
                 cards: root.cards
                 shownKeys: root.shownKeys
