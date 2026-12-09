@@ -43,6 +43,7 @@ namespace ssa::presentation {
                             {QStringLiteral("main"), report.main},
                             {QStringLiteral("ready"), domain::isReady(report)},
                             {QStringLiteral("importable"), domain::hasImportProfile(report)},
+                            {QStringLiteral("note"), utf8Text(report.note)},
                             {QStringLiteral("lastDownload"), lastDownloads_.value(key)}});
             // The catalog keeps the reports of one family together.
             if (index + 1 == catalog.size() || catalog[index + 1].family != report.family) {
