@@ -2499,8 +2499,8 @@ namespace {
                 QCOMPARE(ui->analyticsOptions().value("metric").toInt(), 1);
                 QCOMPARE(ui->analyticsOptions().size(),
                          qsizetype(ssa::ports::kAnalyticsOptions.size()));
-                QSignalSpy changed(ui,
-                                   &ssa::presentation::UiSettingsViewModel::analyticsOptionsChanged);
+                QSignalSpy changed(
+                    ui, &ssa::presentation::UiSettingsViewModel::analyticsOptionsChanged);
                 // An unknown key and the value already kept are not a change.
                 ui->setAnalyticsOption("colour", 1);
                 ui->setAnalyticsOption("metric", 1);

@@ -465,23 +465,47 @@ Item {
         }
 
         // Owner 2026-12-09: "deixar tudo desalinhado entre as linhas com as caixas de selecao ao
-        // lado de campos compactos, de largura e proporcao". The boxes of the three lines begin
-        // at one x, and a name without a check box begins where the check box texts begin.
+        // lado de campos compactos, de largura e proporcao"; then, the same day, the width and
+        // the share in a column at the right of the check boxes ("na coluna da direita mantendo
+        // mostrar detalhes diagrama na esquerda"). The check boxes begin at one x; at the right,
+        // the names at one x, the two boxes and the switch at another, both columns at one top.
         function test_details_value_lines_line_up() {
             showTab(1);
             const check = named("detailsCompactFieldsCheck");
-            const boxes = ["detailsCompactColumnsCombo", "detailsWidthInput", "detailsWidthPercentInput"].map(name => named(name));
-            tryVerify(() => boxes.every(box => box.visible && box.width > 0) && !isPolishScheduled(boxes[0].parent), 5000);
+            const column = named("detailsWidthColumn");
+            const boxes = ["detailsWidthInput", "detailsWidthPercentInput", "detailsWidthFollowsWindowCheck"].map(name => named(name));
+            tryVerify(() => boxes.every(box => box.visible && box.width > 0) && !isPolishScheduled(column), 5000);
+            const checkX = check.mapToItem(null, 0, 0).x;
+            for (const name of ["detailsRelationsShownCheck", "detailsRelationsBelowCheck"])
+                compare(named(name).mapToItem(null, 0, 0).x, checkX, name);
+            const comboRight = named("detailsCompactColumnsCombo").mapToItem(null, named("detailsCompactColumnsCombo").width, 0).x;
+            verify(column.mapToItem(null, 0, 0).x > comboRight);
+            compare(column.mapToItem(null, 0, 0).y, named("detailsRelationsShownCheck").parent.mapToItem(null, 0, 0).y);
             const boxX = boxes[0].mapToItem(null, 0, 0).x;
             for (const box of boxes)
                 compare(box.mapToItem(null, 0, 0).x, boxX, box.objectName);
-            const textX = check.mapToItem(null, check.contentItem.x + check.contentItem.leftPadding, 0).x;
+            const labelX = named("detailsWidthLabel").mapToItem(null, 0, 0).x;
             for (const name of ["detailsWidthLabel", "detailsWidthShareLabel"]) {
                 const label = named(name);
-                compare(label.mapToItem(null, label.leftPadding, 0).x, textX, name);
+                compare(label.mapToItem(null, 0, 0).x, labelX, name);
                 compare(label.font.pixelSize, check.font.pixelSize, name);
             }
             showTab(0);
+        }
+
+        // Owner 2026-12-09: "as caixas de catpuccin normal normal e faixa de baixa todas com
+        // tamanhos diferentes sendo que seria aceitavel somente na ultima". Tema, Densidade and
+        // Tamanho da fonte share one width and one x.
+        function test_appearance_choices_share_one_width() {
+            showTab(0);
+            const combos = ["preferencesThemeCombo", "preferencesDensityCombo", "preferencesFontSize"].map(name => named(name));
+            tryVerify(() => combos.every(combo => combo.width > 0) && !isPolishScheduled(combos[0].parent), 5000);
+            for (const combo of combos) {
+                compare(combo.width, combos[0].width, combo.objectName);
+                compare(combo.mapToItem(null, 0, 0).x, combos[0].mapToItem(null, 0, 0).x, combo.objectName);
+                verify(combo.contentItem.implicitWidth <= combo.contentItem.width, combo.objectName);
+            }
+            compare(named("preferencesMainLayout").mapToItem(null, 0, 0).x, combos[0].mapToItem(null, 0, 0).x);
         }
 
         // Owner 2026-12-09: "texto que deveriam estar em tooltip", with two of them named. The

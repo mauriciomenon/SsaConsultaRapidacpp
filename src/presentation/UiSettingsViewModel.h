@@ -109,7 +109,8 @@ namespace ssa::presentation {
                        detailsCompactHiddenFieldsChanged)
         // Owner 2026-12-08 (items 18, 19): the choices of the Analises window by key of
         // ports::kAnalyticsOptions; changed in the window or in Preferencias, and saved.
-        Q_PROPERTY(QVariantMap analyticsOptions READ analyticsOptions NOTIFY analyticsOptionsChanged)
+        Q_PROPERTY(
+            QVariantMap analyticsOptions READ analyticsOptions NOTIFY analyticsOptionsChanged)
 
       public:
         explicit UiSettingsViewModel(QObject* parent = nullptr);

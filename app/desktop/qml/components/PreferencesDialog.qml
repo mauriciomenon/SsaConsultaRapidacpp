@@ -116,6 +116,9 @@ Window {
             font.pixelSize: Theme.fontSizeLabel
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
+            // Only on a screen narrower than the bar of seven tabs (about 880 px): the title
+            // ends in "..." inside its tab instead of over the next one.
+            elide: Text.ElideRight
         }
     }
 

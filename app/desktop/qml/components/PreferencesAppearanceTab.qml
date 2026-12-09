@@ -24,6 +24,9 @@ Rectangle {
             widest = Math.max(widest, choiceMetrics.advanceWidth(choice));
         return Math.ceil(widest) + 2 + 2 * (combo.leftPadding + combo.rightPadding);
     }
+    // Owner 2026-12-09: Tema, Densidade and Tamanho da fonte in one width (the widest of their
+    // lists); only "Divisao da tela", far longer, keeps its own.
+    readonly property int lookComboWidth: Math.max(choiceComboWidth(themeCombo, Theme.themeOptions), choiceComboWidth(densityCombo, densityCombo.densityLabels), choiceComboWidth(fontSizeCombo, fontSizeCombo.fontSizeLabels))
 
     color: Theme.surface
     border.color: Theme.border
@@ -50,7 +53,7 @@ Rectangle {
             AppComboBox {
                 id: themeCombo
                 objectName: "preferencesThemeCombo"
-                Layout.preferredWidth: root.choiceComboWidth(themeCombo, Theme.themeOptions)
+                Layout.preferredWidth: root.lookComboWidth
                 model: Theme.themeOptions
                 currentIndex: Theme.themeOptions.indexOf(root.viewModel.ui.theme) >= 0 ? Theme.themeOptions.indexOf(root.viewModel.ui.theme) : Theme.themeOptions.indexOf("system")
                 onActivated: function (index) {
@@ -69,7 +72,7 @@ Rectangle {
                 readonly property var densityLabels: ["Compacta", "Normal", "Confortavel"]
                 readonly property int densityIndex: densityOptions.indexOf(root.viewModel.ui.density)
 
-                Layout.preferredWidth: root.choiceComboWidth(densityCombo, densityLabels)
+                Layout.preferredWidth: root.lookComboWidth
                 model: densityLabels
                 currentIndex: densityIndex >= 0 ? densityIndex : densityOptions.indexOf("normal")
                 onActivated: function (index) {
@@ -89,7 +92,7 @@ Rectangle {
                 readonly property var fontSizeLabels: ["Pequena", "Normal", "Grande", "Maior"]
                 readonly property int fontSizeIndex: fontSizeOptions.indexOf(root.viewModel.ui.fontSize)
 
-                Layout.preferredWidth: root.choiceComboWidth(fontSizeCombo, fontSizeLabels)
+                Layout.preferredWidth: root.lookComboWidth
                 model: fontSizeLabels
                 currentIndex: fontSizeIndex >= 0 ? fontSizeIndex : fontSizeOptions.indexOf("normal")
                 onActivated: function (index) {
