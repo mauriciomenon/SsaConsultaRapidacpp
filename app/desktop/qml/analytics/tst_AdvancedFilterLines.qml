@@ -234,6 +234,7 @@ Item {
             textCard.textFilter = "";
             textCard.valuesLoading = false;
             shortCard.cardWidth = 400;
+            shortCard.label = "Anomalia";
             longCard.cardWidth = 400;
             derivationModel.derivationMode = "root";
             derivationModel.onlyReprogrammed = true;
@@ -382,8 +383,13 @@ Item {
             const plain = findChild(shortCard, "advancedValueSelector_anomalia");
             verify(plain !== null);
             shortCard.cardWidth = 150;
+            // Item 7 (owner answer 2026-12-08): the text has no padding of its own, so "Anomalia"
+            // fits the narrowest box now; a longer name with no short form still elides only when
+            // nothing else fits.
+            shortCard.label = "Responsavel execucao";
             tryVerify(() => plain.contentItem.truncated, 5000, "a name with no short form elides when nothing else fits");
-            compare(plain.displayText, "Anomalia");
+            compare(plain.displayText, "Responsavel execucao");
+            shortCard.label = "Anomalia";
         }
 
         function test_tooltip_carries_the_whole_name_and_the_applied_value() {
@@ -529,7 +535,8 @@ Item {
         function test_whole_name_is_never_cut_at_the_edge_of_the_measure() {
             for (const name of ["Exportar CSV", "Responsavel execucao", "Responsavel programacao", "Situacao parcial", "Setor executor", "Localizacao", "Status prazo", "Situacao espera"]) {
                 edgeBox.fieldName = name;
-                const pad = 2 * (edgeBox.leftPadding + edgeBox.rightPadding);
+                // Item 7: the paddings count once (the text had its own copy of them).
+                const pad = edgeBox.leftPadding + edgeBox.rightPadding;
                 // At the old TextMetrics width, the whole name must never appear cut.
                 edgeBox.width = Math.ceil(oldNameMetrics.advanceWidth) + pad;
                 tryVerify(() => edgeBox.displayText === "X" || (edgeBox.displayText === name && !edgeBox.contentItem.truncated), 5000, name + ": shown " + edgeBox.displayText + ", cut " + edgeBox.contentItem.truncated);

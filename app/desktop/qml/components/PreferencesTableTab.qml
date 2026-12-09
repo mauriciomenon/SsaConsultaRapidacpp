@@ -1,6 +1,7 @@
 // Tabela tab of Preferencias: the rows per page of the search tab on screen, and the visible
-// columns with their widths, kept as a draft until "Aplicar" of the window (owner 2026-12-07;
-// "Aplicar colunas" and "Reverter colunas" before).
+// columns with their widths, kept as a draft until "Aplicar" of the window ("Aplicar": owner
+// 2026-12-07, questionnaire 4; the draft and one window footer instead of "Aplicar colunas" and
+// "Reverter colunas" are a Claude choice 2026-12-07, not asked to the owner).
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -80,10 +81,17 @@ Rectangle {
                 onClicked: root.columns.selectAll()
             }
             ActionButton {
+                objectName: "preferencesColumnsRestoreDefault"
                 text: "Restaurar padrao"
                 implicitWidth: 140
-                onClicked: root.columnFlow.resetColumnSettings()
+                onClicked: columnsRestoreConfirm.open()
             }
         }
+    }
+
+    RestoreListConfirm {
+        id: columnsRestoreConfirm
+        objectName: "preferencesColumnsRestoreConfirm"
+        onAccepted: root.columnFlow.resetColumnSettings()
     }
 }

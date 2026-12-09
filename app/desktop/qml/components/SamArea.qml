@@ -16,6 +16,9 @@ Item {
 
     required property var viewModel
     required property var commands
+    // UiSettingsViewModel: the saved page mode and zoom of the SAM browser (owner 2026-12-08,
+    // items 17 and 19).
+    required property var ui
     // SamReportsViewModel (activity B); without it the SAM bar has no reports button.
     property var reportsViewModel: null
     // -1 shows the search; 0 or more shows that SAM tab.
@@ -28,14 +31,14 @@ Item {
     // Null while another window of this program holds the SAM profile folder; tried again on the
     // next tab, so closing that window is enough.
     property var profile: null
-    // Zoom of every SAM tab, 25% to 500% (the WebEngineView range); not kept after the session.
-    property real zoomFactor: 1.0
+    // Zoom of every SAM tab, 25% to 500% (the WebEngineView range), saved as a whole percent.
+    readonly property real zoomFactor: root.ui.samZoomPercent / 100
     // Owner 2026-12-07 (P153): the pages are dark under a dark theme and light under a light one
-    // (the theme's own isDark); the bar switch turns that over for every tab. Developer choice,
-    // not the owner's: the switch lasts until the program closes, and a theme change still flips
-    // them.
-    property bool darkInverted: false
-    readonly property bool pageDark: Theme.dark !== root.darkInverted
+    // (the theme's own isDark). Owner 2026-12-08 (items 17 and 19): that is the saved page mode
+    // "theme"; "light" and "dark" keep the pages so under any theme. Claude recommendation, no
+    // owner answer on it: the bar switch saves the opposite of what shows ("light" or "dark"),
+    // and "theme" comes back in Preferencias.
+    readonly property bool pageDark: root.ui.samPageMode === "theme" ? Theme.dark : root.ui.samPageMode === "dark"
     // This session's downloads and saved PDFs, oldest first, as {id, download, name, folder,
     // path, done, ok, stateText, openable}. The list only offers to open them; nothing opens by
     // itself.
@@ -88,9 +91,10 @@ Item {
             root.currentIndex -= 1;
     }
 
-    // Two decimals, so ten steps up and ten down come back to 100%.
+    // A whole percent, so ten steps up and ten down come back to 100%; the view model keeps it
+    // inside the range and saves it.
     function setZoom(factor) {
-        root.zoomFactor = Math.round(Math.min(5, Math.max(0.25, factor)) * 100) / 100;
+        root.ui.samZoomPercent = Math.round(factor * 100);
     }
 
     // A saved file or its folder, through the OpenPath command; a refusal shows in the bar.
@@ -99,8 +103,10 @@ Item {
         root.commands.openPath(path);
     }
 
-    // Owner 2026-11-30 (audit): the list keeps the last 100. Only finished entries leave it: a
-    // running one must be found again when it ends, or its transfer would never stop counting.
+    // External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from the audit, not
+    // asked to the owner (the number 100 too): the list keeps the last 100. Only finished entries
+    // leave it: a running one must be found again when it ends, or its transfer would never stop
+    // counting.
     // Whether a finished file opens here is checked once, when it is listed or ends, not by every
     // row each time the list is built (audit 2026-12-01 night, N5).
     function withOpenable(entry) {
@@ -260,7 +266,7 @@ Item {
                 onZoomRequested: function (factor) {
                     root.setZoom(factor);
                 }
-                onDarkToggleRequested: root.darkInverted = !root.darkInverted
+                onDarkToggleRequested: root.ui.samPageMode = root.pageDark ? "light" : "dark"
                 onDownloadsRequested: function (trigger) {
                     downloadsPopup.openFor(trigger);
                 }
@@ -366,8 +372,10 @@ Item {
         contentItem: ScrollView {
             id: downloadsScroll
             clip: true
-            // Owner 2026-11-30 (audit): the rows take the popup width (the popup is as wide as
-            // its content, clamped to the window), so a long name is cut, never scrolled sideways.
+            // External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from the
+            // audit, not asked to the owner: the rows take the popup width (the popup is as wide
+            // as its content, clamped to the window), so a long name is cut, never scrolled
+            // sideways.
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
             ColumnLayout {

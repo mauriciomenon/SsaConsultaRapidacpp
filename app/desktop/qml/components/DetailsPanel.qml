@@ -15,23 +15,44 @@ Rectangle {
     property string density: "normal"
     // Field keys in display order (user preference); null keeps the model default.
     property var fieldOrder: null
+    // Field keys the user chose not to show (user preference); null keeps the model's list.
+    property var hiddenFields: null
     // Owner 2026-12-01 (lot E): preferences of this panel only, not of the details window.
     property bool relationsShownAtStart: true
     property bool relationsBelow: false
     property bool compactFields: false
+    // Owner 2026-12-08 (questionnaire 11): columns of the compact grid, 2 or 3; 0 lets the panel
+    // width choose.
+    property int compactColumnsChoice: 0
     // Collapsing the relations lasts for the session; each start follows the preference. The main
     // window keeps it, since hiding the details destroys this panel (audit 2026-12-01 night, A2).
     property bool relationsCollapsed: !relationsShownAtStart
     readonly property bool relationsPresent: root.viewModel.relationCount > 0 || root.viewModel.relationLoading || root.viewModel.relationError.length > 0
     readonly property int labelTextSize: Theme.densityValue(root.density, 12, 13, 14)
     readonly property int valueTextSize: Theme.densityValue(root.density, 12, 13, 15)
-    // Compact: one label width for every cell, so the values of a column start at the same x.
-    readonly property int detailsLabelWidth: Theme.detailsLabelColumnWidth(labelMetrics, root.viewModel.fields.labels, root.compactFields ? root.compactCellWidth : root.width)
-    // Compact "Campos": 1 to 4 columns by the panel width (like the advanced filter grid).
-    readonly property int compactMinimumCell: Theme.densityValue(root.density, 215, 235, 260)
-    readonly property int compactColumns: Math.max(1, Math.min(4, Math.floor((compactGrid.width + Theme.gap) / (root.compactMinimumCell + Theme.gap))))
-    // Width of one compact cell, for the shared label width.
-    readonly property int compactCellWidth: Math.floor((compactGrid.width - (root.compactColumns - 1) * Theme.gap) / root.compactColumns)
+    // Compact (owner 2026-12-08, questionnaire 13): one label width for every cell, the widest
+    // label, with no cap and never wrapped. It comes from the text measure alone, never from the
+    // cell width: the smallest cell is built from it (no binding loop). The labels measured are
+    // those of every field a record can show, so the column keeps its width from one record to
+    // the next (Claude recommendation, pending owner questionnaire F2-Q1; the labels on screen
+    // are root.viewModel.fields.labels).
+    readonly property int detailsLabelWidth: {
+        // advanceWidth() inside the Theme call is no binding dependency: read the font so a
+        // font or size change measures again (the compact list of labels never changes).
+        void labelMetrics.font;
+        return root.compactFields ? Theme.detailsLabelFullWidth(labelMetrics, root.viewModel.fields.allLabels) : Theme.detailsLabelColumnWidth(labelMetrics, root.viewModel.fields.labels, root.width);
+    }
+    // Room a compact value keeps beside its label (Claude recommendation, pending owner
+    // questionnaire F2-Q3).
+    readonly property int compactValueFloor: Theme.densityValue(root.density, 124, 136, 151)
+    // The smallest compact cell: margin, label, gap, value floor, margin. It grows with the label.
+    readonly property int compactMinimumCell: root.detailsLabelWidth + root.compactValueFloor + 3 * Theme.gap
+    // Compact "Campos": the columns the user chose or, in automatic, as many smallest cells as
+    // fit, from 1 to 3 (the single column of a narrow panel is a Claude recommendation, pending
+    // owner questionnaire F2-Q2).
+    readonly property int compactColumns: root.compactColumnsChoice > 0 ? root.compactColumnsChoice : Math.max(1, Math.min(3, Math.floor(compactGrid.width / root.compactMinimumCell)))
+    // Span and row end of each compact cell, by row of the model; empty in the list.
+    readonly property var compactCells: root.compactFields ? root.compactCellPlan(root.viewModel.fields.keys, root.compactColumns) : []
     signal graphWindowRequested
     signal copyTextRequested(string text)
     // Emitted when the user clicks a relation node: the main view loads that
@@ -42,6 +63,42 @@ Rectangle {
         return key === "descricao_ssa" || key === "descricao_execucao" || key === "justificativa" || key === "parciais";
     }
 
+    // Owner 2026-12-08 (questionnaire 14): a long text takes a whole row in its place and the
+    // cell before it stretches to the end of its row; so does the last cell (Claude
+    // recommendation, pending owner questionnaire F2-Q4). Planned from the keys in order and the
+    // number of columns alone: reading where a cell landed would loop with the layout.
+    function compactCellPlan(keys, columns) {
+        const cells = [];
+        let used = 0;
+        const closeRow = () => {
+            if (used === 0)
+                return;
+            const last = cells[cells.length - 1];
+            last.span += columns - used;
+            last.endsRow = true;
+            used = 0;
+        };
+        for (const key of keys) {
+            if (root.isLongField(key)) {
+                closeRow();
+                cells.push({
+                    "span": columns,
+                    "endsRow": true
+                });
+                continue;
+            }
+            used += 1;
+            cells.push({
+                "span": 1,
+                "endsRow": used === columns
+            });
+            if (used === columns)
+                used = 0;
+        }
+        closeRow();
+        return cells;
+    }
+
     color: Theme.panel
     border.color: Theme.border
     radius: Theme.radius
@@ -49,8 +106,16 @@ Rectangle {
 
     FontMetrics {
         id: labelMetrics
-        font.family: Theme.fontFamily
+        font: labelFontProbe.font
+    }
+
+    // Takes the font the field labels inherit from their window, so the measure is the drawn
+    // width wherever the panel sits (the same idea as the hidden Text measure of P155).
+    Label {
+        id: labelFontProbe
+        visible: false
         font.pixelSize: root.labelTextSize
+        font.bold: false
     }
 
     // The relations diagram; its own box collapses it for the session.
@@ -79,14 +144,17 @@ Rectangle {
 
         Item {
             id: fieldDelegate
+            required property int index
             required property string key
             required property string label
             required property var value
             property string rowValue: value === undefined || value === null ? "" : String(value)
+            // Compact grid: the planned span and row end of this cell; undefined in the list and
+            // while a new record replaces the cells.
+            readonly property var compactCell: root.compactCells[fieldDelegate.index]
 
-            // Compact grid: one cell, or the whole row for a long text; the cells of a row take
-            // its height, so their bottom lines meet.
-            Layout.columnSpan: root.isLongField(fieldDelegate.key) || fieldDelegate.rowValue.indexOf("\n") >= 0 ? root.compactColumns : 1
+            // The cells of a row take its height, so their bottom lines meet.
+            Layout.columnSpan: fieldDelegate.compactCell !== undefined ? fieldDelegate.compactCell.span : 1
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.alignment: Qt.AlignTop
@@ -100,31 +168,40 @@ Rectangle {
                 when: !root.compactFields
             }
 
+            // Compact: the room between two columns is a margin inside each cell, so the lines of
+            // neighbor cells meet.
             RowLayout {
                 id: fieldRow
-                width: parent.width
-                spacing: 5
+                x: root.compactFields ? Theme.gap : 0
+                width: parent.width - 2 * x
+                spacing: root.compactFields ? Theme.gap : 5
 
                 TapHandler {
                     acceptedButtons: Qt.RightButton
                     onTapped: eventPoint => fieldMenu.openFor(fieldRow, eventPoint.position.x, eventPoint.position.y, valueText, fieldDelegate.label, fieldDelegate.rowValue)
                 }
 
+                // Compact: label and value start at the top of the cell, the one with the smaller
+                // font pushed down so the first line of the value sits on the label baseline.
                 Label {
+                    id: fieldLabel
                     objectName: "detailsFieldLabel"
                     Layout.preferredWidth: root.detailsLabelWidth
                     Layout.alignment: Qt.AlignTop
+                    Layout.topMargin: root.compactFields ? Math.max(0, Math.round(valueText.baselineOffset - fieldLabel.baselineOffset)) : 0
                     font.pixelSize: root.labelTextSize
                     font.bold: false
                     text: fieldDelegate.label + ":"
                     color: root.compactFields ? Theme.mutedText : Theme.text
-                    wrapMode: Text.Wrap
+                    wrapMode: root.compactFields ? Text.NoWrap : Text.Wrap
                 }
 
                 TextEdit {
                     id: valueText
                     objectName: "detailsFieldValue"
                     Layout.fillWidth: true
+                    Layout.alignment: root.compactFields ? Qt.AlignTop : Qt.AlignVCenter
+                    Layout.topMargin: root.compactFields ? Math.max(0, Math.round(fieldLabel.baselineOffset - valueText.baselineOffset)) : 0
                     // Audit 2026-12-01 (E5d): every value grows with its text; names, local and
                     // anomaly were cut at the first line before.
                     Layout.preferredHeight: Math.max(root.valueTextSize + 5, contentHeight)
@@ -149,12 +226,26 @@ Rectangle {
                 }
             }
 
+            // Owner 2026-12-08 (questionnaire 12): in the compact grid the lines take the soft
+            // border; the cells touch, so the bottom lines of a row make one line from end to end.
             Rectangle {
+                objectName: "detailsFieldRowLine"
                 anchors.bottom: parent.bottom
                 width: parent.width
                 height: 1
-                color: Theme.border
-                opacity: 0.8
+                color: root.compactFields ? Theme.borderSoft : Theme.border
+                opacity: root.compactFields ? 1 : 0.8
+            }
+
+            // The line between this cell and the next one of its row. Anchored in the cell and
+            // not in the row layout, so it never changes the implicit size.
+            Rectangle {
+                objectName: "detailsFieldColumnLine"
+                anchors.right: parent.right
+                width: 1
+                height: parent.height
+                visible: fieldDelegate.compactCell !== undefined && !fieldDelegate.compactCell.endsRow
+                color: Theme.borderSoft
             }
         }
     }
@@ -170,6 +261,14 @@ Rectangle {
         property: "fieldOrder"
         value: root.fieldOrder
         when: root.fieldOrder !== null
+        restoreMode: Binding.RestoreNone
+    }
+
+    Binding {
+        target: root.viewModel.fields
+        property: "hiddenFields"
+        value: root.hiddenFields
+        when: root.hiddenFields !== null
         restoreMode: Binding.RestoreNone
     }
 
@@ -254,12 +353,13 @@ Rectangle {
                 id: compactScrollBar
             }
 
-            // A real grid: every cell the same width, so labels and values line up by column.
+            // A real grid: every column the same width, so labels and values line up by column.
+            // No room between the columns: the cells carry their own margin and their lines meet.
             GridLayout {
                 id: compactGrid
                 width: Math.max(0, compactArea.width - compactScrollBar.width - Theme.gap)
                 columns: root.compactColumns
-                columnSpacing: Theme.gap
+                columnSpacing: 0
                 rowSpacing: 0
                 uniformCellWidths: true
 

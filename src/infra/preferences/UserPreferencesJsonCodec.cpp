@@ -558,9 +558,14 @@ namespace ssa::infra::preferences {
                         ports::clampDetailsPanelWidth(snapshot.detailsPanelWidth));
             root.insert("details_panel_width_percent",
                         ports::clampDetailsPanelWidthPercent(snapshot.detailsPanelWidthPercent));
+            root.insert("details_compact_columns",
+                        ports::normalizedDetailsCompactColumns(snapshot.detailsCompactColumns));
             root.insert("bottom_pane_height",
                         ports::clampBottomPaneHeight(snapshot.bottomPaneHeight));
             root.insert("filters_visible", snapshot.filtersVisible);
+            root.insert("sam_page_mode", QString::fromStdString(snapshot.samPageMode));
+            root.insert("sam_zoom_percent", ports::clampSamZoomPercent(snapshot.samZoomPercent));
+            root.insert("sam_column_width", ports::clampSamColumnWidth(snapshot.samColumnWidth));
             root.insert(
                 "advanced_filter_hidden_cards",
                 visibleColumnsToJson(domain::ColumnCatalog::normalizedHiddenAdvancedFilterCards(
@@ -582,6 +587,12 @@ namespace ssa::infra::preferences {
             root.insert("details_compact_field_order",
                         visibleColumnsToJson(domain::ColumnCatalog::normalizedDetailsFieldKeys(
                             snapshot.detailsCompactFieldOrder)));
+            root.insert("details_hidden_fields",
+                        visibleColumnsToJson(domain::ColumnCatalog::normalizedHiddenDetailsFields(
+                            snapshot.detailsHiddenFields)));
+            root.insert("details_compact_hidden_fields",
+                        visibleColumnsToJson(domain::ColumnCatalog::normalizedHiddenDetailsFields(
+                            snapshot.detailsCompactHiddenFields)));
             root.insert("saved_filters", savedFiltersToJson(snapshot.savedFilters));
         }
 
@@ -637,7 +648,8 @@ namespace ssa::infra::preferences {
 
         // P114 (owner 2026-11-25): a value of another type than the one written for the defaults
         // fell back to the default; name it instead of hiding it. Null in the defaults means the
-        // key takes more than one shape and is not checked. Owner 2026-11-30: the entries of an
+        // key takes more than one shape and is not checked. agy audit 2026-11-30, item 15 (AI
+        // reviewer), fixed by Claude under the owner's go-ahead of 2026-11-30: the entries of an
         // object key are checked too ("sam_refresh.interval_minutes"), and a fraction where a
         // number is expected ("page_size": 12.5) also fell back to the default.
         void appendWrongTypeKeys(const QJsonObject& expected, const QJsonObject& actual,
@@ -696,9 +708,20 @@ namespace ssa::infra::preferences {
             root.value("details_panel_width").toInt(snapshot.detailsPanelWidth));
         snapshot.detailsPanelWidthPercent = ports::clampDetailsPanelWidthPercent(
             root.value("details_panel_width_percent").toInt(snapshot.detailsPanelWidthPercent));
+        snapshot.detailsCompactColumns = ports::normalizedDetailsCompactColumns(
+            root.value("details_compact_columns").toInt(snapshot.detailsCompactColumns));
         snapshot.bottomPaneHeight = ports::clampBottomPaneHeight(
             root.value("bottom_pane_height").toInt(snapshot.bottomPaneHeight));
         snapshot.filtersVisible = root.value("filters_visible").toBool(snapshot.filtersVisible);
+        // A missing, unknown or wrong-typed page mode of the SAM browser reads as the default.
+        if (const auto mode = root.value("sam_page_mode").toString().toStdString();
+            ports::isSamPageModeValid(mode)) {
+            snapshot.samPageMode = mode;
+        }
+        snapshot.samZoomPercent = ports::clampSamZoomPercent(
+            root.value("sam_zoom_percent").toInt(snapshot.samZoomPercent));
+        snapshot.samColumnWidth = ports::clampSamColumnWidth(
+            root.value("sam_column_width").toInt(snapshot.samColumnWidth));
         populateSortPreferences(root, snapshot);
         snapshot.filters = FilterPreferencesJsonCodec{}.filtersFromObject(root, snapshot.filters);
         snapshot.visibleColumns = readVisibleColumns(
@@ -709,6 +732,10 @@ namespace ssa::infra::preferences {
         snapshot.detailsFieldOrder = readDetailsFieldOrder(root);
         snapshot.detailsCompactFieldOrder = domain::ColumnCatalog::normalizedDetailsFieldKeys(
             readKeyList(root, QLatin1StringView{"details_compact_field_order"}));
+        snapshot.detailsHiddenFields = domain::ColumnCatalog::normalizedHiddenDetailsFields(
+            readKeyList(root, QLatin1StringView{"details_hidden_fields"}));
+        snapshot.detailsCompactHiddenFields = domain::ColumnCatalog::normalizedHiddenDetailsFields(
+            readKeyList(root, QLatin1StringView{"details_compact_hidden_fields"}));
         snapshot.userDefaults = readUserDefaults(root);
         snapshot.advancedFilterHiddenCards =
             domain::ColumnCatalog::normalizedHiddenAdvancedFilterCards(

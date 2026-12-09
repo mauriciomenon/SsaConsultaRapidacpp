@@ -53,23 +53,45 @@ Item {
     // The waiting quick report had no division and no sector chosen, or lost the ones it kept:
     // it tries the default ones.
     property bool quickPresetDefaultScopePending: false
+    // The lists are awaited for a period shortcut, not a quick report: the shortcut never trades
+    // the chosen divisions and sectors for the default scope (owner item 4, nothing erased without
+    // a warning; owner 2026-12-03, "Ano ate agora" stops clearing).
+    property bool periodShortcutWaiting: false
+    // The states the lists were last asked with (owner item 24: the lists follow the states).
+    // Claude reading: a state edit that ends on the same codes asks nothing.
+    property string listedStateKey: ""
+
+    // Owner 2026-12-08 (item 5): the breakdown is three independent boxes. Owner 2026-12-08
+    // (item 4): screen and filtered data agree. Claude reading (owner questionnaire 2, block
+    // E1 (b), which took in B-Q3): the three lists are always a filter of the chart, whatever
+    // the boxes say.
+    // Claude recommendation, pending owner questionnaire B-Q2 and B-Q3: no box checked is allowed
+    // and is the total; a list outside the breakdown still filters.
+    property bool breakdownDivision: true
+    property bool breakdownSector: false
+    property bool breakdownPerson: false
 
     readonly property int metricIndex: metricCombo.currentIndex
     readonly property int grainIndex: grainCombo.currentIndex
-    readonly property int breakdownIndex: breakdownCombo.currentIndex
     readonly property int personRoleIndex: roleCombo.currentIndex
     readonly property int categorySortIndex: sortCombo.currentIndex
     readonly property string chartTitle: root.analyticsViewModel.customChartTitle(root.requestSelection())
+    // Owner 2026-12-08 (item 4): screen and filtered data agree; (item 3, as the execution
+    // rules record it): nothing runs by itself. Claude reading: the request is the one truth of
+    // the form. Any change of it, by hand or by the program, drops the chart drawn for the old
+    // one.
+    readonly property string requestKey: JSON.stringify(root.requestSelection())
+    onRequestKeyChanged: root.analyticsViewModel.clearCustomSeries()
+    // A cleared chart is an empty map: the card has a title and a "no data" text only with a result.
+    readonly property bool hasChartResult: Object.keys(analyticsViewModel.customSeries).length > 0
     // Export file named after the chart: "ssas-executadas-de-202645-a-202648".
     // At most 80 characters: many states in the title made a name long enough for MAX_PATH (N6).
     readonly property string exportBaseName: chartTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 80).replace(/^-+|-+$/g, "") || "analise"
     // Legend in the chart (0) or apart from it, A-Z by sector (1), division (2) or name (3).
     readonly property int legendModeIndex: legendCombo.currentIndex
     // "Prazo das pendentes" names deadline classes, not people or sectors: they keep their order.
-    readonly property var separateLegendEntries: legendModeIndex <= 0 ? [] : metricIndex === 8 ? customChart.legendEntries : analyticsViewModel.sortedLegendEntries(legendEntriesWithSector(), legendModeIndex - 1, breakdownIndex)
-    readonly property bool requiresExplicitPeople: breakdownIndex === 2 || breakdownIndex === 3
-    readonly property bool usesSectorSelection: breakdownIndex === 1 || breakdownIndex === 3
-    readonly property bool usesPeopleSelection: requiresExplicitPeople
+    readonly property var separateLegendEntries: legendModeIndex <= 0 ? [] : metricIndex === 8 ? customChart.legendEntries : analyticsViewModel.sortedLegendEntries(legendEntriesWithSector(), legendModeIndex - 1, requestSelection())
+    readonly property bool requiresExplicitPeople: breakdownPerson
     readonly property bool requiresWarning: metricIndex === 8
     // Only Cadastradas, Executadas and Emitidas read the SSA rows, where the state is.
     readonly property bool supportsStateFilter: metricIndex === 0 || metricIndex === 1 || metricIndex === 7
@@ -79,7 +101,20 @@ Item {
     readonly property var unknownStateCodes: supportsStateFilter ? typedStateCodes.filter(code => stateCodes.indexOf(code) < 0) : []
     readonly property string stateFilterHelp: qsTr("Conta so as SSAs que estao hoje nestas situacoes (situacao atual, nao a do periodo). Vale para Cadastradas, Executadas e Emitidas. Codigos separados por virgula; vazio conta todas. O botao ... lista as %1 situacoes.").arg(stateCodes.length)
     readonly property bool hasWarning: warningValue() !== undefined
-    readonly property bool canAnalyze: !analyticsViewModel.loading && (!requiresExplicitPeople || selectedPeople.length > 0) && (!requiresWarning || hasWarning) && unknownStateCodes.length === 0
+    // Owner 2026-12-08 (item 9): "Tentar de novo" only after a cancel or a failure. Claude
+    // reading: the lists and the chart have their own state, whatever the Painel is loading.
+    readonly property bool listsReady: analyticsViewModel.dimensionValuesStatus === "ready"
+    readonly property bool listsFailed: analyticsViewModel.dimensionValuesStatus === "failed" || analyticsViewModel.dimensionValuesStatus === "canceled"
+    readonly property bool chartLoading: analyticsViewModel.customSeriesStatus === "loading"
+    readonly property bool formBusy: chartLoading || analyticsViewModel.dimensionValuesStatus === "loading"
+    // Owner 2026-12-08 (items 1 and 2): what the chart still lacks; each one outlines its field.
+    readonly property bool peopleRequiredAndNone: requiresExplicitPeople && selectedPeople.length === 0
+    // Nobody to choose is no missing field: the chart card says there is no data.
+    readonly property bool noPeopleToChoose: peopleRequiredAndNone && listsReady && dimensionList("people").length === 0
+    readonly property bool peopleMissing: peopleRequiredAndNone && !noPeopleToChoose
+    readonly property bool warningMissing: requiresWarning && !hasWarning
+    // "Gerar grafico" also waits for the lists of a year or week still being stepped.
+    readonly property bool canAnalyze: listsReady && !typedPeriodLists.running && !chartLoading && !peopleRequiredAndNone && !warningMissing && unknownStateCodes.length === 0
     readonly property real compactControlScale: root.width < 900 ? 0.92 : 1.0
     readonly property int compactControlSpacing: root.width < 900 ? Math.max(4, Theme.gap - 2) : Theme.gap
     readonly property var monthNames: [qsTr("Janeiro"), qsTr("Fevereiro"), qsTr("Marco"), qsTr("Abril"), qsTr("Maio"), qsTr("Junho"), qsTr("Julho"), qsTr("Agosto"), qsTr("Setembro"), qsTr("Outubro"), qsTr("Novembro"), qsTr("Dezembro")]
@@ -89,19 +124,82 @@ Item {
     readonly property var lastCompletePeriod: root.lastCompleteIsoPeriod
     readonly property bool canNavigateNextMonth: root.periodScope !== 1 && periodYear * 12 + periodMonth < lastCompletePeriod.year * 12 + lastCompletePeriod.month
 
-    // Owner 2026-12-03: the period is one grid. Every line has its label, first field, second
-    // label and last field in the same columns, then its shortcuts in buttons of one width; a
-    // narrow form puts the shortcuts under their line.
+    // Owner 2026-12-08 (item 6): the mockup menospior.png as the base; the period shortcuts are
+    // a bubble of their own, in one column; only "Mostrar calendario" stays on the other side,
+    // with the fields. Claude reading (owner questionnaire 2, block E3): the period is a bubble
+    // as wide as its fields. Every line has a label, a field (the month with its two arrows), a
+    // second label and a second field in the same columns; "Mostrar calendario" stands on the
+    // line of the weeks; the shortcuts stand beside the period or under it when the row does
+    // not hold both.
     // The widths come from the texts, so a larger font (Preferences) widens them instead of
-    // cutting them. The fields hold a year, and between the first and the last one the month line
-    // (two arrows, the month and its year); the shortcuts take the width of the widest of them.
-    readonly property real periodLastLabelWidth: Math.max(lastYearLabel.implicitWidth, lastWeekLabel.implicitWidth)
-    readonly property int periodFieldWidth: Math.ceil(Math.max(firstYearField.implicitWidth, previousMonthButton.Layout.preferredWidth + monthCombo.Layout.preferredWidth + nextMonthButton.Layout.preferredWidth + root.compactControlSpacing - root.periodLastLabelWidth))
-    readonly property int periodShortcutWidth: Math.ceil(Math.max(yearToDateButton.implicitWidth, lastTwelveMonthsButton.implicitWidth, lastMonthButton.implicitWidth, currentMonthToDateButton.implicitWidth, calendarToggleButton.implicitWidth))
-    // A line with its shortcuts beside it: label, field, label, field, margin and two shortcuts.
-    readonly property real periodBesideWidth: Math.max(firstYearLabel.implicitWidth, monthLabel.implicitWidth, firstWeekLabel.implicitWidth) + root.periodLastLabelWidth + root.periodFieldWidth * 2 + root.compactControlSpacing * 4 + Theme.cardGap + root.periodShortcutWidth * 2 + Theme.gap
-    readonly property bool periodShortcutsBeside: periodArea.width - Theme.cardGap * 2 >= root.periodBesideWidth
-    readonly property int periodLineStep: periodShortcutsBeside ? 1 : 2
+    // cutting them. The five number fields share the width of a year; the shortcuts take the
+    // width of the widest of them; the month takes the width of the widest month name.
+    readonly property int periodFieldWidth: Math.ceil(firstYearField.implicitWidth)
+    readonly property int periodShortcutWidth: Math.ceil(Math.max(yearToDateButton.implicitWidth, lastTwelveMonthsButton.implicitWidth, lastMonthButton.implicitWidth, currentMonthToDateButton.implicitWidth))
+    readonly property int monthComboWidth: comboWidth(monthCombo, monthNames.concat([qsTr("Todos"), "-"]))
+    // The arrows are icon buttons: they have an implicit width and no preferred one.
+    readonly property int periodMonthGroupWidth: previousMonthButton.implicitWidth + monthComboWidth + nextMonthButton.implicitWidth + Theme.spacingSm * 2
+    readonly property int periodFirstLabelWidth: Math.ceil(Math.max(firstYearLabel.implicitWidth, monthLabel.implicitWidth, firstWeekLabel.implicitWidth))
+    readonly property int periodLastLabelWidth: Math.ceil(Math.max(lastYearLabel.implicitWidth, periodYearLabel.implicitWidth, lastWeekLabel.implicitWidth))
+    // The first field column holds a year and the month with its arrows.
+    readonly property int periodFieldsWidth: periodFirstLabelWidth + Theme.gap + Math.max(periodMonthGroupWidth, periodFieldWidth) + Theme.spacingLg + periodLastLabelWidth + Theme.gap + periodFieldWidth
+    // One width for "Mostrar calendario" and "Ocultar calendario": the button does not change size.
+    readonly property int periodCalendarWidth: Math.max(calendarToggleButton.implicitWidth, widestTextWidth([qsTr("Mostrar calendario"), qsTr("Ocultar calendario")]) + calendarToggleButton.leftPadding + calendarToggleButton.rightPadding)
+    // The calendar button goes under the weeks, and the shortcuts under the period, when the row
+    // does not hold them (a narrow window, a larger font).
+    readonly property bool periodCalendarBeside: periodRow.width >= periodFieldsWidth + Theme.spacingLg + periodCalendarWidth + Theme.cardGap * 2
+    readonly property int periodAreaWidth: periodFieldsWidth + (periodCalendarBeside ? Theme.spacingLg + periodCalendarWidth : 0) + Theme.cardGap * 2
+    readonly property int periodShortcutsAreaWidth: periodShortcutWidth + Theme.cardGap * 2
+    readonly property bool periodShortcutsBeside: periodRow.width >= periodAreaWidth + periodRow.columnSpacing + periodShortcutsAreaWidth
+    // The metrics: four pairs of label and field in a row, or two when the row does not hold four.
+    // Every field column has one width, the one of its widest option, so no column changes with
+    // the option chosen.
+    readonly property int breakdownBoxesWidth: Math.ceil(divisionBreakdownBox.implicitWidth + sectorBreakdownBox.implicitWidth + personBreakdownBox.implicitWidth) + Theme.gap * 2
+    readonly property int stateFilterWidth: widestTextWidth([qsTr("Todas (ex.: ADM, AAD)"), qsTr("Indisponivel nesta metrica")]) + stateFilterField.leftPadding + stateFilterField.rightPadding + Theme.spacingSm + stateChooserButton.implicitWidth
+    readonly property int metricsFieldWidth: Math.max(comboWidth(metricCombo, metricCombo.model), comboWidth(grainCombo, grainCombo.model), comboWidth(roleCombo, roleCombo.model), comboWidth(sortCombo, sortCombo.model), comboWidth(legendCombo, legendCombo.model), breakdownBoxesWidth, stateFilterWidth)
+    readonly property int metricsLabelWidth: Math.ceil(Math.max(metricLabel.implicitWidth, grainLabel.implicitWidth, breakdownLabel.implicitWidth, roleLabel.implicitWidth, sortLabel.implicitWidth, stateLabel.implicitWidth, legendLabel.implicitWidth, warningLabel.implicitWidth))
+    readonly property bool metricsWide: metricsArea.width - Theme.cardGap * 2 >= (metricsLabelWidth + Theme.gap + metricsFieldWidth) * 4 + Theme.spacingLg * 3
+    readonly property int metricsPairsPerRow: metricsWide ? 4 : 2
+
+    // The room before the label of a pair that is not the first of its row.
+    function metricsPairMargin(pair) {
+        return pair % root.metricsPairsPerRow === 0 ? 0 : Theme.spacingLg - Theme.gap;
+    }
+
+    FontMetrics {
+        id: formTextMetrics
+
+        font: metricCombo.font
+    }
+
+    // Spec D 10a: a year or a week stepped by the arrows or the wheel asks for the lists once,
+    // when the steps stop (the single-shot timer of the typed search, SearchViewModel). The chart
+    // of the old range leaves at once.
+    Timer {
+        id: typedPeriodLists
+
+        interval: Theme.typedPeriodListsDelayMs
+        onTriggered: root.invalidateCustomAnalysisIfActive()
+    }
+
+    // The width the widest of these texts takes in a control of the form (they share one font).
+    // A control sized by it keeps its size whatever it shows (owner rule: nothing grows or shrinks
+    // with its content); the padding of the control is added by the caller, once.
+    function widestTextWidth(texts) {
+        // Read first: a binding that calls this then follows a font change (Preferences).
+        if (formTextMetrics.font.pixelSize <= 0)
+            return 0;
+        let widest = 0;
+        for (const text of texts)
+            widest = Math.max(widest, formTextMetrics.advanceWidth(text));
+        // Rounded up with 2 px to spare: a fractional text width (Linux fonts) cut the widest text.
+        return Math.ceil(widest) + 2;
+    }
+
+    function comboWidth(combo, texts) {
+        return root.widestTextWidth(texts) + combo.leftPadding + combo.rightPadding;
+    }
+
     // Owner 2026-12-03 (point 14): the quick reports by period. Each row takes the period of a
     // report of today: the ISO week of "Executadas/setor semana", the ISO month of "Executadas/setor
     // mes ISO" and the year of "Ano ate agora"; each column the breakdown of an executed report.
@@ -126,33 +224,60 @@ Item {
         }
     ]
     // The two executed breakdowns of today: "Executadas por pessoa" and "Executadas setor/pessoa"
-    // are the same breakdown (3) and differ only in the period, so one column holds both.
+    // are the same breakdown (sector and person) and differ only in the period, so one column
+    // holds both.
     readonly property var quickKinds: [
         {
             "key": "Sector",
             "title": qsTr("Por setor"),
-            "breakdown": 1
+            "person": false
         },
         {
             "key": "SectorPerson",
             "title": qsTr("Setor/pessoa"),
-            "breakdown": 3
+            "person": true
         }
     ]
 
-    // The shortcuts of one line of the period.
-    component PeriodShortcuts: Row {
-        required property int line
-        required property bool beside
+    // Owner 2026-12-08 (items 1 and 2): a field the chart still lacks wears two lines in the
+    // accent color, and says what is missing while the mouse is over it; no red text under the
+    // form. It fills the field it is declared in.
+    component RequiredOutline: Item {
+        id: requiredOutline
 
-        Layout.row: beside ? line : line * 2 + 1
-        Layout.column: beside ? 4 : 0
-        Layout.columnSpan: beside ? 1 : 4
-        Layout.leftMargin: beside ? Theme.cardGap : 0
-        spacing: Theme.gap
+        required property bool missing
+        required property string hint
+        readonly property bool hintShown: missing && requiredHover.hovered
+
+        anchors.fill: parent
+        visible: missing
+        ToolTip.visible: hintShown
+        ToolTip.text: hint
+        Accessible.role: Accessible.AlertMessage
+        Accessible.name: hint
+
+        Rectangle {
+            anchors.fill: parent
+            color: "transparent"
+            border.color: Theme.accent
+            border.width: Theme.requiredOutlineWidth
+            radius: Theme.radius
+        }
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: -(Theme.requiredOutlineGap + Theme.requiredOutlineWidth)
+            color: "transparent"
+            border.color: Theme.accent
+            border.width: Theme.requiredOutlineWidth
+            radius: Theme.radius + Theme.requiredOutlineGap + Theme.requiredOutlineWidth
+        }
+        HoverHandler {
+            id: requiredHover
+        }
     }
 
     // One titled area of the form (owner 2026-12-01), like the division, sector and person boxes.
+    // An area with no title has no title line.
     component AreaBox: Rectangle {
         default property alias content: areaColumn.data
         property alias title: areaTitle.text
@@ -173,9 +298,66 @@ Item {
             Label {
                 id: areaTitle
 
+                visible: text.length > 0
                 color: Theme.text
                 font.bold: true
             }
+        }
+    }
+
+    // One list of the form: divisions, sectors or people. Owner 2026-12-08 (item 9): after a
+    // cancel or a failure of the list request it offers "Tentar de novo"; showing only its title
+    // and that button is spec A R3 (Claude), not asked to the owner.
+    component ListBox: Rectangle {
+        id: listBox
+
+        default property alias content: listBoxContent.data
+        required property string title
+        required property bool failed
+        required property string retryObjectName
+        // The chart needs a choice in this list (items 1 and 2).
+        property bool missing: false
+        property string missingHint: ""
+        signal retryRequested
+
+        Layout.fillWidth: true
+        Layout.preferredHeight: 216
+        color: Theme.panel
+        border.color: Theme.border
+        radius: Theme.radius
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: Theme.gap
+
+            Label {
+                text: listBox.title
+                color: Theme.text
+                font.bold: true
+            }
+            ActionButton {
+                objectName: listBox.retryObjectName
+                visible: listBox.failed
+                text: qsTr("Tentar de novo")
+                onClicked: listBox.retryRequested()
+            }
+            ColumnLayout {
+                id: listBoxContent
+
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                visible: !listBox.failed
+            }
+            // Keeps the title and the command at the top of the box.
+            Item {
+                Layout.fillHeight: true
+                visible: listBox.failed
+            }
+        }
+        RequiredOutline {
+            objectName: listBox.objectName + "Required"
+            missing: listBox.missing
+            hint: listBox.missingHint
         }
     }
 
@@ -186,12 +368,17 @@ Item {
         required property string optionObjectName
         property string displayText: value
         property bool checked: false
+        // Owner 2026-12-08 (item 4): checked, but the lists of this period and metric do not
+        // have it. It stays checked and on screen, and says so.
+        // Claude recommendation, pending owner questionnaire A-Q1: first in the list and dimmed.
+        property bool withoutData: false
         signal toggled(bool selected)
 
         readonly property color optionBackground: checked ? Theme.accentSoft : Theme.panelRaised
         readonly property color optionForeground: Theme.readableText(optionBackground, checked ? Theme.accentStrong : Theme.text)
         readonly property real textContrast: Theme.contrastRatio(optionForeground, optionBackground)
         readonly property bool focusHighlighted: activeFocus
+        readonly property string shownText: withoutData ? qsTr("%1 (sem dados no periodo)").arg(displayText) : displayText
 
         objectName: optionObjectName
         width: ListView.view ? ListView.view.width : implicitWidth
@@ -200,9 +387,10 @@ Item {
         border.color: focusHighlighted ? Theme.accentStrong : checked ? Theme.accent : Theme.border
         border.width: focusHighlighted ? 2 : 1
         radius: Theme.radius
+        opacity: withoutData ? Theme.withoutDataOpacity : 1.0
         activeFocusOnTab: true
         Accessible.role: Accessible.CheckBox
-        Accessible.name: displayText
+        Accessible.name: shownText
         Accessible.checked: checked
 
         Rectangle {
@@ -235,7 +423,7 @@ Item {
             anchors.leftMargin: 8
             anchors.rightMargin: 7
             anchors.verticalCenter: parent.verticalCenter
-            text: selectionOption.displayText
+            text: selectionOption.shownText
             textFormat: Text.PlainText
             color: selectionOption.optionForeground
             font.family: Theme.fontFamily
@@ -285,17 +473,22 @@ Item {
             "lastYear": root.lastYear,
             "lastWeek": root.lastWeek,
             "grain": root.grainIndex,
-            "breakdown": root.breakdownIndex,
+            "breakdownDivision": root.breakdownDivision,
+            "breakdownSector": root.breakdownSector,
+            "breakdownPerson": root.breakdownPerson,
             "personRole": root.personRoleIndex,
+            // The three lists always filter, whatever the breakdown (Claude reading of owner item
+            // 4, owner questionnaire 2, block E1 (b)).
             "divisions": root.selectedDivisions,
-            // Division-only charts must not AND sector/person UI checks into the series.
-            "sectors": root.usesSectorSelection ? root.selectedSectors : [],
-            "people": root.usesPeopleSelection ? root.selectedPeople : [],
+            "sectors": root.selectedSectors,
+            "people": root.selectedPeople,
             "categorySort": root.categorySortIndex,
             "includeEmptySelections": root.includeEmptyPeople
         };
+        // Only the deadline metric reads the window: in any other request a window saved on the
+        // Painel would change the request and clear its chart (review R2-09 2026-12-09).
         const warning = root.warningValue();
-        if (warning !== undefined)
+        if (root.requiresWarning && warning !== undefined)
             selection.warningWindowDays = warning;
         const states = root.supportsStateFilter ? root.typedStateCodes : [];
         if (states.length > 0)
@@ -314,12 +507,28 @@ Item {
         root.setStateFilterText((selected ? others.concat([code]) : others).join(", "));
     }
 
+    function stateKey() {
+        return root.supportsStateFilter ? root.typedStateCodes.join(",") : "";
+    }
+
+    // Owner 2026-12-08 (questionnaire item 24): the lists of an event metric follow its states.
+    // Claude reading: they are asked when the edit ends (the field loses the focus, Enter, the
+    // list closes), not on every key, and not while a typed code is unknown.
+    function commitStateFilter() {
+        if (root.unknownStateCodes.length > 0 || root.stateKey() === root.listedStateKey)
+            return false;
+        return root.invalidateCustomAnalysisIfActive();
+    }
+
     function endQuickPreset() {
         root.quickPresetWaitingForDimensions = false;
         root.quickPresetDefaultScopePending = false;
     }
 
     function requestDimensions() {
+        // This request is the one a stepped year or week waited for.
+        typedPeriodLists.stop();
+        root.listedStateKey = root.stateKey();
         return root.analyticsViewModel.requestDimensionValues(root.requestSelection());
     }
 
@@ -364,28 +573,46 @@ Item {
         return next;
     }
 
-    function selectDivision(value) {
-        root.selectedDivisions = root.toggleValue(root.selectedDivisions, value, true);
-        root.selectedSectors = [];
-        root.selectedPeople = [];
+    // Owner 2026-12-08 (questionnaire item 4, nothing deleted without a warning) and 2026-12-03
+    // ("Ano ate agora" stops clearing). Claude reading (coordinator), pending owner
+    // questionnaire A-Q3: a pick in one list never clears another. A sector or person the new
+    // lists lack stays checked, shown as without data (the look: Claude recommendation, pending
+    // owner questionnaire A-Q1).
+    function setDivision(value, selected) {
+        root.selectedDivisions = root.toggleValue(root.selectedDivisions, value, selected);
         return root.invalidateCustomAnalysis();
     }
 
-    function selectSector(value) {
-        root.selectedSectors = root.toggleValue(root.selectedSectors, value, true);
-        root.selectedPeople = [];
+    function setSector(value, selected) {
+        root.selectedSectors = root.toggleValue(root.selectedSectors, value, selected);
         return root.invalidateCustomAnalysis();
     }
 
-    function selectPerson(value) {
-        root.selectedPeople = root.toggleValue(root.selectedPeople, value, true);
+    function setPerson(value, selected) {
+        root.selectedPeople = root.toggleValue(root.selectedPeople, value, selected);
         root.invalidateCustomChart();
         return true;
     }
 
-    function setBreakdownIndex(index) {
-        breakdownCombo.currentIndex = index;
-        root.invalidateCustomAnalysis();
+    function selectDivision(value) {
+        return root.setDivision(value, true);
+    }
+
+    function selectSector(value) {
+        return root.setSector(value, true);
+    }
+
+    function selectPerson(value) {
+        return root.setPerson(value, true);
+    }
+
+    // The one way to change the breakdown: the three boxes, the quick reports and the tests use
+    // it. It asks for no lists: they do not depend on the breakdown.
+    function setBreakdown(division, sector, person) {
+        root.breakdownDivision = division;
+        root.breakdownSector = sector;
+        root.breakdownPerson = person;
+        root.invalidateCustomChart();
     }
 
     function setGrainIndex(index) {
@@ -393,17 +620,17 @@ Item {
         root.invalidateCustomAnalysis();
     }
 
+    // Owner 2026-12-08 (item 4): nothing deleted without a warning. Claude reading: a new metric
+    // or person role keeps the divisions, sectors and people chosen; the ones its lists do not
+    // have stay checked, shown as without data (the look: Claude recommendation, pending owner
+    // questionnaire A-Q1).
     function changeMetric(index) {
         metricCombo.currentIndex = index;
-        root.selectedDivisions = [];
-        root.selectedSectors = [];
-        root.selectedPeople = [];
         return root.invalidateCustomAnalysis();
     }
 
     function changePersonRole(index) {
         roleCombo.currentIndex = index;
-        root.selectedPeople = [];
         return root.invalidateCustomAnalysis();
     }
 
@@ -415,20 +642,31 @@ Item {
         return root.changePersonRole(index);
     }
 
-    // Returns whether it asked for the dimensions.
-    function applyPeriod(period, scope) {
+    // Returns whether it asked for the dimensions. A stepped field (the year of the month) asks
+    // for them when the steps stop.
+    function applyPeriod(period, scope, stepped) {
         root.periodScope = scope === undefined ? 0 : scope;
         root.periodYear = period.year;
-        root.periodMonth = period.month;
+        // Owner 2026-12-08 (item 4): screen and filtered data agree. Claude reading: a month is
+        // shown only when the range is that month; one week and twelve months show none, as a
+        // typed range does.
+        root.periodMonth = root.periodScope === 2 ? period.month : 0;
         root.firstYear = period.firstYear;
         root.firstWeek = period.firstWeek;
         root.lastYear = period.lastYear;
         root.lastWeek = period.lastWeek;
-        return root.onPeriodEdited();
+        return stepped === true ? root.onPeriodStepped() : root.onPeriodEdited();
     }
 
     function onPeriodEdited() {
         return root.invalidateCustomAnalysisIfActive();
+    }
+
+    // The chart of the old range leaves now; the lists are asked once, by typedPeriodLists.
+    function onPeriodStepped() {
+        root.invalidateCustomChart();
+        typedPeriodLists.restart();
+        return false;
     }
 
     // Owner 2026-12-01, no contradictory choices: a year or week typed by hand is no longer the
@@ -437,7 +675,7 @@ Item {
         root.periodScope = 0;
         root.periodMonth = 0;
         root.periodYear = root.lastYear;
-        root.onPeriodEdited();
+        root.onPeriodStepped();
     }
 
     // The ISO reference month of the current week, from its first ISO week (the week of its first
@@ -457,29 +695,31 @@ Item {
 
     // The running month and any later one show the running month up to the current week; before,
     // they silently became the last complete month while the combo kept the picked month.
-    function applyIsoReferenceMonth(year, month) {
+    function applyIsoReferenceMonth(year, month, stepped) {
         const current = root.currentMonthToDate();
         if (year * 12 + month >= current.year * 12 + current.month) {
-            root.applyPeriod(current, 2);
+            root.applyPeriod(current, 2, stepped);
             return;
         }
-        root.applyPeriod(root.analyticsViewModel.isoMonthSelection(year, month), 2);
+        root.applyPeriod(root.analyticsViewModel.isoMonthSelection(year, month), 2, stepped);
     }
 
     // "Ano ate agora" leaves month 0: a year change then starts at January instead of failing.
+    // Two arguments: tests call it from C++, where the count must match.
     function applySelectedMonth(year, month) {
         root.applyIsoReferenceMonth(year, month >= 1 ? month : 1);
     }
 
-    function applyCurrentMonthToDate() {
-        root.applyPeriod(root.currentMonthToDate(), 2);
-    }
-
-    function previousMonth() {
-        const base = root.periodMonth >= 1 ? {
+    // The month the arrows step from: the one shown, or the running one when none is shown.
+    function shownMonthOrCurrent() {
+        return root.periodMonth >= 1 ? {
             year: root.periodYear,
             month: root.periodMonth
         } : root.currentMonthToDate();
+    }
+
+    function previousMonth() {
+        const base = root.shownMonthOrCurrent();
         const previous = new Date(base.year, base.month - 2, 1);
         root.applySelectedMonth(previous.getFullYear(), previous.getMonth() + 1);
     }
@@ -487,27 +727,40 @@ Item {
     function nextMonth() {
         if (!root.canNavigateNextMonth)
             return;
-        const next = new Date(root.periodYear, root.periodMonth, 1);
+        const base = root.shownMonthOrCurrent();
+        const next = new Date(base.year, base.month, 1);
         root.applySelectedMonth(next.getFullYear(), next.getMonth() + 1);
-    }
-
-    function applyLastMonth() {
-        root.applyPeriod(root.analyticsViewModel.currentIsoMonthSelection(), 2);
-    }
-
-    function applyLastTwelveMonths() {
-        root.applyPeriod(root.analyticsViewModel.lastTwelveIsoMonthsSelection(), 3);
     }
 
     function toggleIsoCalendar() {
         root.isoCalendarVisible = !root.isoCalendarVisible;
     }
 
-    // Owner 2026-12-03: it keeps the divisions, sectors and people chosen. The lists of the year
-    // still fill the sectors and people the breakdown needs when none of them is chosen.
+    // The four period shortcuts follow one rule, the one the owner gave "Ano ate agora" on
+    // 2026-12-03: they keep the divisions, sectors and people chosen, and the lists of the new
+    // period fill the sectors and people the breakdown needs when none of them is chosen.
+    // Claude recommendation, pending owner questionnaire A (section 3.2, point 5): the other
+    // three shortcuts only changed the period before.
+    function applyPeriodShortcut(period, scope) {
+        // Waits only for lists it asked for: a form never opened asks none.
+        root.quickPresetWaitingForDimensions = root.applyPeriod(period, scope) && (root.breakdownSector || root.breakdownPerson);
+        root.periodShortcutWaiting = root.quickPresetWaitingForDimensions;
+    }
+
+    function applyCurrentMonthToDate() {
+        root.applyPeriodShortcut(root.currentMonthToDate(), 2);
+    }
+
+    function applyLastMonth() {
+        root.applyPeriodShortcut(root.analyticsViewModel.currentIsoMonthSelection(), 2);
+    }
+
+    function applyLastTwelveMonths() {
+        root.applyPeriodShortcut(root.analyticsViewModel.lastTwelveIsoMonthsSelection(), 3);
+    }
+
     function applyYearToDate() {
-        root.applyPeriod(root.analyticsViewModel.yearToDateSelection(), 1);
-        root.quickPresetWaitingForDimensions = root.usesSectorSelection || root.usesPeopleSelection;
+        root.applyPeriodShortcut(root.analyticsViewModel.yearToDateSelection(), 1);
     }
 
     function notifyFirstWeekEdited(week) {
@@ -515,34 +768,35 @@ Item {
         root.onPeriodEdited();
     }
 
+    // "Selecionar todas" adds the values the search shows and keeps the checked ones it hides.
+    function withAllShown(chosen, shown) {
+        return chosen.filter(value => shown.indexOf(value) < 0).concat(shown);
+    }
+
+    // Each list clears only itself (Claude reading of owner item 4, pending owner questionnaire
+    // A-Q3).
     function selectAllDivisions() {
-        root.selectedDivisions = root.dimensionList("divisions").slice();
-        root.selectedSectors = [];
-        root.selectedPeople = [];
+        root.selectedDivisions = root.withAllShown(root.selectedDivisions, root.filteredDimensionList("divisions", root.divisionSearchText));
         root.invalidateCustomAnalysis();
     }
 
     function clearDivisions() {
         root.selectedDivisions = [];
-        root.selectedSectors = [];
-        root.selectedPeople = [];
         root.invalidateCustomAnalysis();
     }
 
     function selectAllSectors() {
-        root.selectedSectors = root.dimensionList("sectors").slice();
-        root.selectedPeople = [];
+        root.selectedSectors = root.withAllShown(root.selectedSectors, root.filteredDimensionList("sectors", root.sectorSearchText));
         root.invalidateCustomAnalysis();
     }
 
     function clearSectors() {
         root.selectedSectors = [];
-        root.selectedPeople = [];
         root.invalidateCustomAnalysis();
     }
 
     function selectAllPeople() {
-        root.selectedPeople = root.dimensionList("people").slice();
+        root.selectedPeople = root.withAllShown(root.selectedPeople, root.dimensionList("people"));
         root.invalidateCustomChart();
     }
 
@@ -551,46 +805,24 @@ Item {
         root.invalidateCustomChart();
     }
 
-    // Sectors are listed for the selected divisions and people for both; when a selected
-    // ancestor is gone the dependent lists are stale, so they are asked again before pruning.
-    // Returns false when it started that refresh. A waiting quick report keeps waiting: the scope
-    // it kept from the user can be gone from the lists of its metric.
-    function pruneOrphanSelections() {
-        const divisions = root.dimensionList("divisions");
-        const keptDivisions = root.selectedDivisions.filter(value => divisions.indexOf(value) >= 0);
-        if (keptDivisions.length !== root.selectedDivisions.length) {
-            root.selectedDivisions = keptDivisions;
-            root.requestDimensions();
-            return false;
-        }
-        const sectors = root.dimensionList("sectors");
-        const keptSectors = root.selectedSectors.filter(value => sectors.indexOf(value) >= 0);
-        if (keptSectors.length !== root.selectedSectors.length) {
-            root.selectedSectors = keptSectors;
-            root.requestDimensions();
-            return false;
-        }
-        const people = root.dimensionList("people");
-        root.selectedPeople = root.selectedPeople.filter(value => people.indexOf(value) >= 0);
-        return true;
-    }
-
-    // The quick reports keep the divisions and sectors the user chose (owner 2026-12-01); the
-    // people follow them, so applyQuickPreset clears the people for all of them. Each configure
-    // function returns whether it asked for the dimensions.
+    // The quick reports keep the divisions and sectors the user chose (owner 2026-12-01). Each
+    // configure function returns whether it asked for the dimensions.
+    // Owner 2026-12-08 (questionnaire item 5): three boxes. Spec B 3.5 (Claude reading, not
+    // asked to the owner): the reports by area check only the sector box; the reports by person
+    // check the sector and the person boxes.
     function configureOverdueByArea() {
         metricCombo.currentIndex = 8;
         grainCombo.currentIndex = 0;
-        breakdownCombo.currentIndex = 1;
+        root.setBreakdown(false, true, false);
         return root.invalidateCustomAnalysis();
     }
 
-    // The executed reports: by sector (breakdown 1) or by sector and person (3), as executor. A
-    // period replaces the one shown; without one the period shown stays.
-    function configureExecuted(breakdown, period, scope) {
+    // The executed reports, as executor. A period replaces the one shown; without one the period
+    // shown stays.
+    function configureExecuted(withPerson, period, scope) {
         metricCombo.currentIndex = 1;
         grainCombo.currentIndex = 0;
-        breakdownCombo.currentIndex = breakdown;
+        root.setBreakdown(false, true, withPerson);
         roleCombo.currentIndex = 2;
         return period === undefined ? root.invalidateCustomAnalysis() : root.applyPeriod(period, scope);
     }
@@ -599,13 +831,18 @@ Item {
         return String(year) + String(week).padStart(2, "0");
     }
 
-    // A preset only fills the selection; the user starts the analysis, which can be slow.
+    // A preset only fills the selection; the user starts the analysis, which can be slow. Every
+    // report puts the people aside, as before 2026-12-08: the lists always filter, so people left
+    // from another report would narrow a report by area unseen (review R2-01 2026-12-09; Claude
+    // choice, not asked to the owner, questionnaire 2 block E1). A report by person fills them
+    // again from its lists.
     function applyQuickPreset(configureFn) {
         const nothingChosen = root.selectedDivisions.length === 0 && root.selectedSectors.length === 0;
         root.selectedPeople = [];
         // Only the dimensions the preset asked for complete the selection, in
         // onDimensionValuesChanged; a form that asked nothing does not take a later result.
         root.quickPresetWaitingForDimensions = configureFn();
+        root.periodShortcutWaiting = false;
         root.quickPresetDefaultScopePending = nothingChosen && root.quickPresetWaitingForDimensions;
     }
 
@@ -638,12 +875,26 @@ Item {
         return root.analyticsViewModel.organizationalUnitLabel(String(value));
     }
 
-    function filteredDimensionList(key, query) {
-        const values = root.dimensionList(key);
+    function matchesQuery(value, query) {
         const normalized = query.trim().toLocaleLowerCase();
-        if (normalized.length === 0)
-            return values;
-        return values.filter(value => root.organizationalUnitLabel(value).toLocaleLowerCase().includes(normalized));
+        return normalized.length === 0 || root.organizationalUnitLabel(value).toLocaleLowerCase().includes(normalized);
+    }
+
+    function filteredDimensionList(key, query) {
+        return root.dimensionList(key).filter(value => root.matchesQuery(value, query));
+    }
+
+    // Owner 2026-12-08 (questionnaire item 4): a checked value the lists of this period and
+    // metric lack stays checked and on screen.
+    // Claude recommendation, pending owner questionnaire A-Q1: first in its list.
+    function listedValues(key, selected, query) {
+        const listed = root.dimensionList(key);
+        const missing = selected.filter(value => listed.indexOf(value) < 0 && root.matchesQuery(value, query));
+        return missing.concat(root.filteredDimensionList(key, query));
+    }
+
+    function withoutData(key, value) {
+        return root.listsReady && root.dimensionList(key).indexOf(value) < 0;
     }
 
     function ensureDimensions() {
@@ -675,25 +926,33 @@ Item {
             // Cleared lists (import, database switch) are not a result; their reload is.
             if (Object.keys(root.analyticsViewModel.dimensionValues).length === 0)
                 return;
-            if (!root.pruneOrphanSelections()) {
-                // A waiting quick report whose kept division or sector is gone, with nothing left
-                // chosen, starts on the default scope as a click with nothing chosen does.
-                if (root.quickPresetWaitingForDimensions && root.selectedDivisions.length === 0 && root.selectedSectors.length === 0)
-                    root.quickPresetDefaultScopePending = true;
-                return;
-            }
+            // Owner 2026-12-08 (questionnaire item 4): nothing deleted without a warning, so new
+            // lists never uncheck a value. Claude choice 2026-12-08, not asked to the owner: only
+            // a waiting quick report completes the selection.
             if (!root.quickPresetWaitingForDimensions)
                 return;
+            // A waiting quick report none of whose kept divisions is in the lists of its metric
+            // starts on the default scope, as a click with nothing chosen does (audit 2026-12-03
+            // of P141 b; the test quick_report_that_lost_its_kept_scope_starts_on_the_default_scope).
+            const divisions = root.dimensionList("divisions");
+            if (!root.periodShortcutWaiting && divisions.length > 0 && root.selectedDivisions.length > 0 && !root.selectedDivisions.some(value => divisions.indexOf(value) >= 0)) {
+                root.selectedDivisions = [];
+                root.selectedSectors = [];
+                root.quickPresetDefaultScopePending = true;
+                if (!root.requestDimensions())
+                    root.endQuickPreset();
+                return;
+            }
             // The default scope is tried once; its own lists then complete the selection below.
             const tryDefaultScope = root.quickPresetDefaultScopePending;
             root.quickPresetDefaultScopePending = false;
             if (tryDefaultScope && root.chooseDefaultQuickScope())
                 return;
             root.quickPresetWaitingForDimensions = false;
-            if (root.usesSectorSelection && root.selectedSectors.length === 0)
+            if (root.breakdownSector && root.selectedSectors.length === 0)
                 root.selectedSectors = root.dimensionList("sectors").slice();
-            // A quick report cleared the people before asking; "Ano ate agora" kept the chosen ones.
-            if (root.usesPeopleSelection && root.selectedPeople.length === 0)
+            // A report by person cleared the people before asking; the period shortcuts kept them.
+            if (root.breakdownPerson && root.selectedPeople.length === 0)
                 root.selectedPeople = root.dimensionList("people").slice();
         }
 
@@ -736,131 +995,155 @@ Item {
                 Layout.bottomMargin: 0
                 spacing: Theme.cardGap
 
-                AreaBox {
-                    id: periodArea
+                // Owner 2026-12-08 (questionnaire item 6): the period shortcuts are a bubble of
+                // their own. Claude reading (owner questionnaire 2, block E3): the period is a
+                // bubble as wide as its fields; the shortcuts stand beside it, or under it when
+                // the row does not hold both.
+                // The filler is always there: without an item that can grow, the row would be no
+                // wider than its bubbles and could never find room for them side by side.
+                GridLayout {
+                    id: periodRow
 
-                    objectName: "analyticsCustomPeriodArea"
-                    title: qsTr("Periodo")
+                    objectName: "analyticsCustomPeriodRow"
+                    Layout.fillWidth: true
+                    columns: 3
+                    columnSpacing: Theme.cardGap
+                    rowSpacing: Theme.cardGap
 
-                    GridLayout {
-                        objectName: "analyticsCustomPeriodGrid"
-                        columns: 5
-                        columnSpacing: root.compactControlSpacing
-                        rowSpacing: root.compactControlSpacing
+                    AreaBox {
+                        id: periodArea
 
-                        Label {
-                            id: firstYearLabel
+                        objectName: "analyticsCustomPeriodArea"
+                        Layout.row: 0
+                        Layout.column: 0
+                        Layout.fillWidth: false
+                        Layout.preferredWidth: root.periodAreaWidth
+                        Layout.alignment: Qt.AlignTop
+                        title: qsTr("Periodo")
 
-                            Layout.row: 0
-                            Layout.column: 0
-                            text: qsTr("Ano inicial")
-                            color: Theme.text
-                        }
-                        AppSpinBox {
-                            id: firstYearField
+                        // Each line: a label, a field, a second label and a second field, in the
+                        // same columns; Theme.gap from a label to its field, Theme.spacingLg
+                        // between the two pairs.
+                        GridLayout {
+                            objectName: "analyticsCustomPeriodGrid"
+                            columns: 5
+                            columnSpacing: Theme.gap
+                            rowSpacing: Theme.gap
 
-                            objectName: "analyticsCustomFirstYear"
-                            Layout.row: 0
-                            Layout.column: 1
-                            Layout.preferredWidth: root.periodFieldWidth
-                            from: 2000
-                            to: 2200
-                            locale: Qt.locale("C")
-                            modelValue: root.firstYear
-                            editable: true
-                            onValueModified: {
-                                root.firstYear = value;
-                                root.onRangeTyped();
+                            Label {
+                                id: firstYearLabel
+
+                                Layout.row: 0
+                                Layout.column: 0
+                                text: qsTr("Ano inicial")
+                                color: Theme.text
                             }
-                        }
-                        Label {
-                            id: lastYearLabel
+                            AppSpinBox {
+                                id: firstYearField
 
-                            Layout.row: 0
-                            Layout.column: 2
-                            text: qsTr("Ano final")
-                            color: Theme.text
-                        }
-                        AppSpinBox {
-                            objectName: "analyticsCustomLastYear"
-                            Layout.row: 0
-                            Layout.column: 3
-                            Layout.preferredWidth: root.periodFieldWidth
-                            from: 2000
-                            to: 2200
-                            locale: Qt.locale("C")
-                            modelValue: root.lastYear
-                            editable: true
-                            onValueModified: {
-                                root.lastYear = value;
-                                root.onRangeTyped();
-                            }
-                        }
-                        PeriodShortcuts {
-                            line: 0
-                            beside: root.periodShortcutsBeside
-
-                            ActionButton {
-                                id: yearToDateButton
-
-                                objectName: "analyticsCustomYearToDate"
-                                width: root.periodShortcutWidth
-                                text: qsTr("Ano ate agora")
-                                onClicked: root.applyYearToDate()
-                            }
-                            ActionButton {
-                                id: lastTwelveMonthsButton
-
-                                objectName: "analyticsCustomLastTwelveMonths"
-                                width: root.periodShortcutWidth
-                                text: qsTr("Ultimos 12 meses")
-                                onClicked: root.applyLastTwelveMonths()
-                            }
-                        }
-
-                        Label {
-                            id: monthLabel
-
-                            Layout.row: root.periodLineStep
-                            Layout.column: 0
-                            text: qsTr("Periodo mensal")
-                            color: Theme.text
-                        }
-                        // The month fills the width of the two fields and the label between them.
-                        RowLayout {
-                            Layout.row: root.periodLineStep
-                            Layout.column: 1
-                            Layout.columnSpan: 3
-                            Layout.fillWidth: true
-                            spacing: root.compactControlSpacing
-
-                            ActionButton {
-                                id: previousMonthButton
-
-                                objectName: "analyticsCustomPreviousMonth"
-                                Layout.preferredWidth: Theme.controlHeight * root.compactControlScale
-                                text: "<"
-                                onClicked: root.previousMonth()
-                            }
-                            AppComboBox {
-                                id: monthCombo
-
-                                objectName: "analyticsCustomMonthCombo"
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 100 * root.compactControlScale
-                                model: root.monthModel
-                                currentIndex: root.monthComboIndex
-                                // No month: the range was typed by hand in the years or weeks.
-                                displayText: currentIndex < 0 ? "-" : currentText
-                                enabled: root.periodScope !== 1
-                                onActivated: {
-                                    root.applySelectedMonth(root.periodYear, currentIndex + 1);
-                                    // A pick replaces the binding; show the month actually applied.
-                                    currentIndex = Qt.binding(() => root.monthComboIndex);
+                                objectName: "analyticsCustomFirstYear"
+                                Layout.row: 0
+                                Layout.column: 1
+                                Layout.preferredWidth: root.periodFieldWidth
+                                from: 2000
+                                to: 2200
+                                locale: Qt.locale("C")
+                                modelValue: root.firstYear
+                                editable: true
+                                onValueModified: {
+                                    root.firstYear = value;
+                                    root.onRangeTyped();
                                 }
+                            }
+                            Label {
+                                id: lastYearLabel
+
+                                Layout.row: 0
+                                Layout.column: 2
+                                Layout.leftMargin: Theme.spacingLg - Theme.gap
+                                Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                text: qsTr("Ano final")
+                                color: Theme.text
+                            }
+                            AppSpinBox {
+                                objectName: "analyticsCustomLastYear"
+                                Layout.row: 0
+                                Layout.column: 3
+                                Layout.preferredWidth: root.periodFieldWidth
+                                from: 2000
+                                to: 2200
+                                locale: Qt.locale("C")
+                                modelValue: root.lastYear
+                                editable: true
+                                onValueModified: {
+                                    root.lastYear = value;
+                                    root.onRangeTyped();
+                                }
+                            }
+
+                            Label {
+                                id: monthLabel
+
+                                Layout.row: 1
+                                Layout.column: 0
+                                text: qsTr("Periodo mensal")
+                                color: Theme.text
+                            }
+                            RowLayout {
+                                objectName: "analyticsCustomMonthGroup"
+                                Layout.row: 1
+                                Layout.column: 1
+                                spacing: Theme.spacingSm
+
+                                IconButton {
+                                    id: previousMonthButton
+
+                                    objectName: "analyticsCustomPreviousMonth"
+                                    hint: qsTr("Mes anterior")
+                                    symbol: "chevron-left"
+                                    onClicked: root.previousMonth()
+                                }
+                                AppComboBox {
+                                    id: monthCombo
+
+                                    objectName: "analyticsCustomMonthCombo"
+                                    // The widest month name: the combo keeps its width.
+                                    Layout.preferredWidth: root.monthComboWidth
+                                    model: root.monthModel
+                                    currentIndex: root.monthComboIndex
+                                    // No month: the range was typed by hand in the years or weeks.
+                                    displayText: currentIndex < 0 ? "-" : currentText
+                                    enabled: root.periodScope !== 1
+                                    onActivated: {
+                                        root.applySelectedMonth(root.periodYear, currentIndex + 1);
+                                        // A pick replaces the binding; show the month actually applied.
+                                        currentIndex = Qt.binding(() => root.monthComboIndex);
+                                    }
+                                }
+                                IconButton {
+                                    id: nextMonthButton
+
+                                    objectName: "analyticsCustomNextMonth"
+                                    hint: qsTr("Proximo mes")
+                                    symbol: "chevron-right"
+                                    enabled: root.canNavigateNextMonth
+                                    onClicked: root.nextMonth()
+                                }
+                            }
+                            Label {
+                                id: periodYearLabel
+
+                                Layout.row: 1
+                                Layout.column: 2
+                                Layout.leftMargin: Theme.spacingLg - Theme.gap
+                                Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                text: qsTr("Ano")
+                                color: Theme.text
                             }
                             AppSpinBox {
                                 objectName: "analyticsCustomPeriodYear"
+                                Layout.row: 1
+                                Layout.column: 3
                                 Layout.preferredWidth: root.periodFieldWidth
                                 from: 2000
                                 to: 2200
@@ -868,274 +1151,349 @@ Item {
                                 locale: Qt.locale("C")
                                 modelValue: root.periodYear
                                 editable: true
-                                onValueModified: root.applySelectedMonth(value, root.periodMonth)
+                                // Stepped by the arrows or the wheel: the lists wait for the steps
+                                // to stop (spec D 10a).
+                                onValueModified: root.applyIsoReferenceMonth(value, root.periodMonth >= 1 ? root.periodMonth : 1, true)
                             }
-                            ActionButton {
-                                id: nextMonthButton
 
-                                objectName: "analyticsCustomNextMonth"
-                                Layout.preferredWidth: Theme.controlHeight * root.compactControlScale
-                                text: ">"
-                                enabled: root.canNavigateNextMonth
-                                onClicked: root.nextMonth()
+                            Label {
+                                id: firstWeekLabel
+
+                                Layout.row: 2
+                                Layout.column: 0
+                                text: qsTr("Semana inicial")
+                                color: Theme.text
                             }
-                        }
-                        PeriodShortcuts {
-                            line: 1
-                            beside: root.periodShortcutsBeside
-
-                            ActionButton {
-                                id: lastMonthButton
-
-                                objectName: "analyticsCustomLastMonth"
-                                width: root.periodShortcutWidth
-                                text: qsTr("Ultimo mes")
-                                onClicked: root.applyLastMonth()
+                            AppSpinBox {
+                                objectName: "analyticsCustomFirstWeek"
+                                Layout.row: 2
+                                Layout.column: 1
+                                Layout.preferredWidth: root.periodFieldWidth
+                                from: 1
+                                to: 53
+                                modelValue: root.firstWeek
+                                editable: true
+                                onValueModified: {
+                                    root.firstWeek = value;
+                                    root.onRangeTyped();
+                                }
                             }
-                            ActionButton {
-                                id: currentMonthToDateButton
+                            Label {
+                                id: lastWeekLabel
 
-                                objectName: "analyticsCustomCurrentMonthToDate"
-                                width: root.periodShortcutWidth
-                                text: qsTr("Mes atual ate agora")
-                                onClicked: root.applyCurrentMonthToDate()
+                                Layout.row: 2
+                                Layout.column: 2
+                                Layout.leftMargin: Theme.spacingLg - Theme.gap
+                                Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                text: qsTr("Semana final")
+                                color: Theme.text
                             }
-                        }
-
-                        Label {
-                            id: firstWeekLabel
-
-                            Layout.row: root.periodLineStep * 2
-                            Layout.column: 0
-                            text: qsTr("Semana inicial")
-                            color: Theme.text
-                        }
-                        AppSpinBox {
-                            objectName: "analyticsCustomFirstWeek"
-                            Layout.row: root.periodLineStep * 2
-                            Layout.column: 1
-                            Layout.preferredWidth: root.periodFieldWidth
-                            from: 1
-                            to: 53
-                            modelValue: root.firstWeek
-                            editable: true
-                            onValueModified: {
-                                root.firstWeek = value;
-                                root.onRangeTyped();
+                            AppSpinBox {
+                                objectName: "analyticsCustomLastWeek"
+                                Layout.row: 2
+                                Layout.column: 3
+                                Layout.preferredWidth: root.periodFieldWidth
+                                from: 1
+                                to: 53
+                                modelValue: root.lastWeek
+                                editable: true
+                                onValueModified: {
+                                    root.lastWeek = value;
+                                    root.onRangeTyped();
+                                }
                             }
-                        }
-                        Label {
-                            id: lastWeekLabel
-
-                            Layout.row: root.periodLineStep * 2
-                            Layout.column: 2
-                            text: qsTr("Semana final")
-                            color: Theme.text
-                        }
-                        AppSpinBox {
-                            objectName: "analyticsCustomLastWeek"
-                            Layout.row: root.periodLineStep * 2
-                            Layout.column: 3
-                            Layout.preferredWidth: root.periodFieldWidth
-                            from: 1
-                            to: 53
-                            modelValue: root.lastWeek
-                            editable: true
-                            onValueModified: {
-                                root.lastWeek = value;
-                                root.onRangeTyped();
-                            }
-                        }
-                        // The calendar lists the weeks of each month: it stands with the weeks.
-                        PeriodShortcuts {
-                            line: 2
-                            beside: root.periodShortcutsBeside
-
+                            // The calendar lists the weeks of each month: it stands on their line,
+                            // or under them when the bubble does not hold it beside.
                             ActionButton {
                                 id: calendarToggleButton
 
                                 objectName: "analyticsCustomCalendarToggle"
-                                width: root.periodShortcutWidth
+                                Layout.row: root.periodCalendarBeside ? 2 : 3
+                                Layout.column: root.periodCalendarBeside ? 4 : 1
+                                Layout.columnSpan: root.periodCalendarBeside ? 1 : 3
+                                Layout.leftMargin: root.periodCalendarBeside ? Theme.spacingLg - Theme.gap : 0
+                                Layout.preferredWidth: root.periodCalendarWidth
                                 text: root.isoCalendarVisible ? qsTr("Ocultar calendario") : qsTr("Mostrar calendario")
                                 onClicked: root.toggleIsoCalendar()
                             }
                         }
-                    }
 
-                    Label {
-                        objectName: "analyticsCustomIsoRangeSummary"
-                        Layout.fillWidth: true
-                        visible: root.periodScope === 2 || root.periodScope === 3
-                        text: qsTr("Mes ISO de referencia: inicio %1; fim %2. Cada semana pertence ao mes de sua quinta-feira.").arg(root.isoWeekLabel(root.firstYear, root.firstWeek)).arg(root.isoWeekLabel(root.lastYear, root.lastWeek))
-                        color: Theme.mutedText
-                        wrapMode: Text.Wrap
-                    }
+                        // Owner rule (nothing grows or shrinks with its content): out of the month
+                        // scope the line keeps its room, empty.
+                        Label {
+                            objectName: "analyticsCustomIsoRangeSummary"
+                            Layout.fillWidth: true
+                            opacity: root.periodScope === 2 ? 1 : 0
+                            Accessible.ignored: root.periodScope !== 2
+                            text: qsTr("Mes ISO de referencia: inicio %1; fim %2. Cada semana pertence ao mes de sua quinta-feira.").arg(root.isoWeekLabel(root.firstYear, root.firstWeek)).arg(root.isoWeekLabel(root.lastYear, root.lastWeek))
+                            color: Theme.mutedText
+                            wrapMode: Text.Wrap
+                        }
 
-                    Rectangle {
-                        id: isoMonthCalendar
+                        Rectangle {
+                            id: isoMonthCalendar
 
-                        objectName: "analyticsIsoMonthCalendar"
-                        property var months: root.analyticsViewModel.isoYearCalendar(root.periodYear)
+                            objectName: "analyticsIsoMonthCalendar"
+                            property var months: root.analyticsViewModel.isoYearCalendar(root.periodYear)
 
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: isoCalendarColumn.implicitHeight + Theme.cardGap * 2
-                        visible: root.isoCalendarVisible
-                        color: Theme.panelRaised
-                        border.color: Theme.border
-                        radius: Theme.radiusSoft
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: isoCalendarColumn.implicitHeight + Theme.cardGap * 2
+                            visible: root.isoCalendarVisible
+                            color: Theme.panelRaised
+                            border.color: Theme.border
+                            radius: Theme.radiusSoft
 
-                        ColumnLayout {
-                            id: isoCalendarColumn
+                            ColumnLayout {
+                                id: isoCalendarColumn
 
-                            anchors.fill: parent
-                            anchors.margins: Theme.cardGap
-                            spacing: Theme.gap
-
-                            Label {
-                                Layout.fillWidth: true
-                                text: qsTr("Calendario SOM/ISO %1").arg(root.periodYear)
-                                color: Theme.text
-                                font.bold: true
-                            }
-                            GridLayout {
-                                Layout.fillWidth: true
-                                columns: 3
-                                columnSpacing: Theme.cardGap
+                                anchors.fill: parent
+                                anchors.margins: Theme.cardGap
+                                spacing: Theme.gap
 
                                 Label {
-                                    Layout.row: 0
-                                    Layout.column: 0
                                     Layout.fillWidth: true
-                                    text: qsTr("Mes ISO")
-                                    color: Theme.mutedText
+                                    text: qsTr("Calendario SOM/ISO %1").arg(root.periodYear)
+                                    color: Theme.text
                                     font.bold: true
                                 }
-                                Label {
-                                    Layout.row: 0
-                                    Layout.column: 1
-                                    text: qsTr("Primeira semana")
-                                    color: Theme.mutedText
-                                    font.bold: true
-                                }
-                                Label {
-                                    Layout.row: 0
-                                    Layout.column: 2
-                                    text: qsTr("Ultima semana")
-                                    color: Theme.mutedText
-                                    font.bold: true
-                                }
-                                Repeater {
-                                    model: isoMonthCalendar.months
+                                GridLayout {
+                                    Layout.fillWidth: true
+                                    columns: 3
+                                    columnSpacing: Theme.cardGap
 
-                                    delegate: Label {
-                                        required property int index
-                                        required property var modelData
-
-                                        objectName: "analyticsIsoMonthCalendarRow-" + String(modelData.month)
-                                        Layout.row: index + 1
+                                    Label {
+                                        Layout.row: 0
                                         Layout.column: 0
                                         Layout.fillWidth: true
-                                        text: root.monthNames[modelData.month - 1] + "/" + String(modelData.year)
-                                        color: Theme.text
+                                        text: qsTr("Mes ISO")
+                                        color: Theme.mutedText
+                                        font.bold: true
                                     }
-                                }
-                                Repeater {
-                                    model: isoMonthCalendar.months
-
-                                    delegate: Label {
-                                        required property int index
-                                        required property var modelData
-
-                                        objectName: "analyticsIsoMonthCalendarFirstWeek-" + String(modelData.month)
-                                        Layout.row: index + 1
+                                    Label {
+                                        Layout.row: 0
                                         Layout.column: 1
-                                        text: modelData.firstWeekLabel
-                                        color: Theme.text
+                                        text: qsTr("Primeira semana")
+                                        color: Theme.mutedText
+                                        font.bold: true
                                     }
-                                }
-                                Repeater {
-                                    model: isoMonthCalendar.months
-
-                                    delegate: Label {
-                                        required property int index
-                                        required property var modelData
-
-                                        objectName: "analyticsIsoMonthCalendarLastWeek-" + String(modelData.month)
-                                        Layout.row: index + 1
+                                    Label {
+                                        Layout.row: 0
                                         Layout.column: 2
-                                        text: modelData.lastWeekLabel
-                                        color: Theme.text
+                                        text: qsTr("Ultima semana")
+                                        color: Theme.mutedText
+                                        font.bold: true
+                                    }
+                                    Repeater {
+                                        model: isoMonthCalendar.months
+
+                                        delegate: Label {
+                                            required property int index
+                                            required property var modelData
+
+                                            objectName: "analyticsIsoMonthCalendarRow-" + String(modelData.month)
+                                            Layout.row: index + 1
+                                            Layout.column: 0
+                                            Layout.fillWidth: true
+                                            text: root.monthNames[modelData.month - 1] + "/" + String(modelData.year)
+                                            color: Theme.text
+                                        }
+                                    }
+                                    Repeater {
+                                        model: isoMonthCalendar.months
+
+                                        delegate: Label {
+                                            required property int index
+                                            required property var modelData
+
+                                            objectName: "analyticsIsoMonthCalendarFirstWeek-" + String(modelData.month)
+                                            Layout.row: index + 1
+                                            Layout.column: 1
+                                            text: modelData.firstWeekLabel
+                                            color: Theme.text
+                                        }
+                                    }
+                                    Repeater {
+                                        model: isoMonthCalendar.months
+
+                                        delegate: Label {
+                                            required property int index
+                                            required property var modelData
+
+                                            objectName: "analyticsIsoMonthCalendarLastWeek-" + String(modelData.month)
+                                            Layout.row: index + 1
+                                            Layout.column: 2
+                                            text: modelData.lastWeekLabel
+                                            color: Theme.text
+                                        }
                                     }
                                 }
-                            }
-                            Label {
-                                Layout.fillWidth: true
-                                text: qsTr("Semanas SOM: segunda a domingo; o mes ISO e definido pela quinta-feira. Feriados e dias-ponte SOM nao carregados.")
-                                color: Theme.mutedText
-                                wrapMode: Text.Wrap
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: qsTr("Semanas SOM: segunda a domingo; o mes ISO e definido pela quinta-feira. Feriados e dias-ponte SOM nao carregados.")
+                                    color: Theme.mutedText
+                                    wrapMode: Text.Wrap
+                                }
                             }
                         }
                     }
+
+                    // The four shortcuts in one column, the width of the widest.
+                    AreaBox {
+                        objectName: "analyticsCustomPeriodShortcutsArea"
+                        Layout.row: root.periodShortcutsBeside ? 0 : 1
+                        Layout.column: root.periodShortcutsBeside ? 1 : 0
+                        Layout.fillWidth: false
+                        Layout.preferredWidth: root.periodShortcutsAreaWidth
+                        Layout.alignment: Qt.AlignTop
+
+                        ActionButton {
+                            id: yearToDateButton
+
+                            objectName: "analyticsCustomYearToDate"
+                            Layout.preferredWidth: root.periodShortcutWidth
+                            text: qsTr("Ano ate agora")
+                            secondary: true
+                            onClicked: root.applyYearToDate()
+                        }
+                        ActionButton {
+                            id: lastTwelveMonthsButton
+
+                            objectName: "analyticsCustomLastTwelveMonths"
+                            Layout.preferredWidth: root.periodShortcutWidth
+                            text: qsTr("Ultimos 12 meses")
+                            secondary: true
+                            onClicked: root.applyLastTwelveMonths()
+                        }
+                        ActionButton {
+                            id: lastMonthButton
+
+                            objectName: "analyticsCustomLastMonth"
+                            Layout.preferredWidth: root.periodShortcutWidth
+                            text: qsTr("Ultimo mes")
+                            secondary: true
+                            onClicked: root.applyLastMonth()
+                        }
+                        ActionButton {
+                            id: currentMonthToDateButton
+
+                            objectName: "analyticsCustomCurrentMonthToDate"
+                            Layout.preferredWidth: root.periodShortcutWidth
+                            text: qsTr("Mes atual ate agora")
+                            secondary: true
+                            onClicked: root.applyCurrentMonthToDate()
+                        }
+                    }
+                    // The bubbles do not fill the row to the right (item 6).
+                    Item {
+                        Layout.row: 0
+                        Layout.column: 2
+                        Layout.fillWidth: true
+                    }
                 }
 
+                // Owner 2026-12-08 (questionnaire item 6): comfortable spacing. Claude
+                // recommendation, pending owner questionnaire 2, block E2 (the 4 x 2 grid of the
+                // F1 review): four pairs of label and field in each of two rows, or two pairs
+                // when the row does not hold four; every field one width.
                 AreaBox {
+                    id: metricsArea
+
                     objectName: "analyticsCustomMetricsArea"
                     title: qsTr("Metricas")
 
                     GridLayout {
                         id: customOptionsGrid
 
-                        Layout.fillWidth: true
-                        columns: width >= 1040 ? 8 : 4
+                        columns: root.metricsPairsPerRow * 2
                         columnSpacing: Theme.gap
                         rowSpacing: Theme.gap
 
                         Label {
+                            id: metricLabel
+
                             text: qsTr("Metrica")
                             color: Theme.text
                         }
                         AppComboBox {
                             id: metricCombo
 
-                            Layout.fillWidth: true
+                            Layout.preferredWidth: root.metricsFieldWidth
                             model: [qsTr("Cadastradas"), qsTr("Executadas"), qsTr("Atencao parcial"), "SPG", "APG", "APL", qsTr("Pendentes"), qsTr("Emitidas"), qsTr("Prazo das pendentes")]
                             onActivated: root.changeMetric(currentIndex)
                         }
                         Label {
+                            id: grainLabel
+
+                            Layout.leftMargin: root.metricsPairMargin(1)
                             text: qsTr("Granularidade")
                             color: Theme.text
                         }
                         AppComboBox {
                             id: grainCombo
 
-                            Layout.fillWidth: true
+                            Layout.preferredWidth: root.metricsFieldWidth
                             model: [qsTr("Acumulado no periodo"), qsTr("Separado por semana ISO"), qsTr("Separado por mes ISO")]
                             onActivated: root.invalidateCustomAnalysis()
                         }
                         Label {
+                            id: breakdownLabel
+
+                            Layout.leftMargin: root.metricsPairMargin(2)
                             text: qsTr("Quebra")
                             color: Theme.text
                         }
-                        AppComboBox {
-                            id: breakdownCombo
+                        // Owner 2026-12-08 (questionnaire item 5): three independent boxes.
+                        RowLayout {
+                            objectName: "analyticsBreakdownBoxes"
+                            // A layout fills its cell by default; the fields keep one width.
+                            Layout.fillWidth: false
+                            Layout.preferredWidth: root.metricsFieldWidth
+                            spacing: Theme.gap
 
-                            Layout.fillWidth: true
-                            model: [qsTr("Divisao"), qsTr("Divisao e setor"), qsTr("Divisao e pessoa"), qsTr("Divisao, setor e pessoa")]
-                            onActivated: root.invalidateCustomAnalysis()
+                            AppCheckBox {
+                                id: divisionBreakdownBox
+
+                                objectName: "analyticsBreakdownDivision"
+                                text: qsTr("Divisao")
+                                checked: root.breakdownDivision
+                                onToggled: root.setBreakdown(checked, root.breakdownSector, root.breakdownPerson)
+                            }
+                            AppCheckBox {
+                                id: sectorBreakdownBox
+
+                                objectName: "analyticsBreakdownSector"
+                                text: qsTr("Setor")
+                                checked: root.breakdownSector
+                                onToggled: root.setBreakdown(root.breakdownDivision, checked, root.breakdownPerson)
+                            }
+                            AppCheckBox {
+                                id: personBreakdownBox
+
+                                objectName: "analyticsBreakdownPerson"
+                                text: qsTr("Pessoa")
+                                checked: root.breakdownPerson
+                                onToggled: root.setBreakdown(root.breakdownDivision, root.breakdownSector, checked)
+                            }
                         }
                         Label {
+                            id: roleLabel
+
+                            Layout.leftMargin: root.metricsPairMargin(3)
                             text: qsTr("Papel da pessoa")
                             color: Theme.text
                         }
                         AppComboBox {
                             id: roleCombo
 
-                            Layout.fillWidth: true
+                            Layout.preferredWidth: root.metricsFieldWidth
                             model: [qsTr("Solicitante"), qsTr("Planejamento/programacao"), qsTr("Execucao")]
                             currentIndex: 2
                             onActivated: root.changePersonRole(currentIndex)
                         }
                         Label {
+                            id: sortLabel
+
+                            Layout.leftMargin: root.metricsPairMargin(4)
                             text: qsTr("Ordenacao")
                             color: Theme.text
                         }
@@ -1143,48 +1501,59 @@ Item {
                             id: sortCombo
 
                             objectName: "analyticsCategorySort"
-                            Layout.fillWidth: true
+                            Layout.preferredWidth: root.metricsFieldWidth
                             model: [qsTr("Ordem padrao"), qsTr("Setor alfabetico")]
                             onActivated: root.invalidateCustomChart()
                         }
                         Label {
+                            id: stateLabel
+
+                            Layout.leftMargin: root.metricsPairMargin(5)
                             text: qsTr("Situacao atual")
                             color: Theme.text
                         }
                         RowLayout {
-                            // The wide grid leaves the rest of this row empty: the hint needs it.
-                            Layout.columnSpan: customOptionsGrid.columns === 8 ? 3 : 1
-                            Layout.fillWidth: true
-                            spacing: 4
+                            objectName: "analyticsStateFilterRow"
+                            Layout.fillWidth: false
+                            Layout.preferredWidth: root.metricsFieldWidth
+                            spacing: Theme.spacingSm
 
                             AppTextField {
+                                id: stateFilterField
+
                                 objectName: "analyticsStateFilter"
                                 Layout.fillWidth: true
                                 enabled: root.supportsStateFilter
                                 placeholderText: root.supportsStateFilter ? qsTr("Todas (ex.: ADM, AAD)") : qsTr("Indisponivel nesta metrica")
                                 text: root.stateFilterText
                                 Accessible.name: qsTr("Situacao atual das SSAs da analise customizada, codigos separados por virgula")
-                                ToolTip.visible: hovered && root.supportsStateFilter
+                                // While a code is unknown the outline says so instead.
+                                ToolTip.visible: hovered && root.supportsStateFilter && root.unknownStateCodes.length === 0
                                 ToolTip.text: root.stateFilterHelp
                                 ToolTip.delay: 500
                                 onTextEdited: root.setStateFilterText(text)
+                                onEditingFinished: root.commitStateFilter()
+
+                                RequiredOutline {
+                                    objectName: "analyticsStateFilterRequired"
+                                    missing: root.unknownStateCodes.length > 0
+                                    hint: qsTr("Situacao desconhecida: %1. Use um codigo da lista (botao ...).").arg(root.unknownStateCodes.join(", "))
+                                }
                             }
-                            ActionButton {
+                            IconButton {
                                 id: stateChooserButton
 
                                 objectName: "analyticsStateChooserButton"
-                                implicitWidth: Theme.filterCommandWidth
-                                text: "..."
-                                padding: 0
+                                hint: qsTr("Escolher situacoes da lista")
+                                symbol: "more"
                                 enabled: root.supportsStateFilter
-                                Accessible.name: qsTr("Escolher situacoes da lista")
-                                ToolTip.visible: hovered
-                                ToolTip.text: qsTr("Escolher situacoes da lista de codigos")
-                                ToolTip.delay: 0
                                 onClicked: stateChooser.open()
                             }
                         }
                         Label {
+                            id: legendLabel
+
+                            Layout.leftMargin: root.metricsPairMargin(6)
                             text: qsTr("Legenda")
                             color: Theme.text
                         }
@@ -1192,17 +1561,14 @@ Item {
                             id: legendCombo
 
                             objectName: "analyticsLegendMode"
-                            Layout.fillWidth: true
+                            Layout.preferredWidth: root.metricsFieldWidth
                             model: [qsTr("No grafico"), qsTr("Separada por setor"), qsTr("Separada por divisao"), qsTr("Separada geral (A-Z)")]
                             Accessible.name: qsTr("Legenda no grafico ou separada, em ordem alfabetica")
                         }
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: root.compactControlSpacing
-
                         Label {
+                            id: warningLabel
+
+                            Layout.leftMargin: root.metricsPairMargin(7)
                             text: qsTr("Janela de alerta em dias")
                             color: Theme.text
                         }
@@ -1210,8 +1576,7 @@ Item {
                             id: customWarningField
 
                             objectName: "analyticsCustomWarningField"
-
-                            Layout.preferredWidth: 100 * root.compactControlScale
+                            Layout.preferredWidth: root.metricsFieldWidth
                             placeholderText: qsTr("Sem valor")
                             validator: IntValidator {
                                 bottom: 0
@@ -1220,23 +1585,19 @@ Item {
                             inputMethodHints: Qt.ImhDigitsOnly
                             Accessible.name: qsTr("Janela de alerta em dias da analise customizada")
                             // Lot F: it changes this analysis only; the saved one is set in the Painel.
-                            ToolTip.visible: hovered
+                            ToolTip.visible: hovered && !root.warningMissing
                             ToolTip.delay: 500
                             ToolTip.text: qsTr("Vale so para esta analise; a janela salva e definida no Painel")
                             // Only "Prazo das pendentes" reads it; a new value drops the chart
                             // drawn with the old one (audit 2026-12-01 night, A5).
                             enabled: root.requiresWarning
                             onTextEdited: root.invalidateCustomChart()
-                        }
-                        ActionButton {
-                            objectName: "analyticsRefreshOptions"
-                            Layout.preferredWidth: Math.max(implicitWidth, 160 * root.compactControlScale)
-                            text: qsTr("Atualizar opcoes")
-                            enabled: !root.analyticsViewModel.loading
-                            onClicked: root.refreshDimensions()
-                        }
-                        Item {
-                            Layout.fillWidth: true
+
+                            RequiredOutline {
+                                objectName: "analyticsCustomWarningRequired"
+                                missing: root.warningMissing
+                                hint: qsTr("Informe a janela de alerta para analisar prazos.")
+                            }
                         }
                     }
                 }
@@ -1254,22 +1615,15 @@ Item {
 
                         // Owner 2026-12-03 (point 14): the five reports together, as before and
                         // by default, or the executed ones by period. The choice is not saved.
-                        TabBar {
+                        // The tabs of the search and of the details (owner 2026-12-08).
+                        BrowserTabBar {
                             id: quickReportsMode
 
                             objectName: "analyticsQuickReportsMode"
+                            Layout.fillWidth: true
                             Layout.preferredHeight: Theme.controlHeight
-
-                            TabButton {
-                                width: implicitWidth
-                                text: qsTr("Juntos")
-                                font.family: Theme.fontFamily
-                            }
-                            TabButton {
-                                width: implicitWidth
-                                text: qsTr("Por periodo")
-                                font.family: Theme.fontFamily
-                            }
+                            titles: [qsTr("Juntos"), qsTr("Por periodo")]
+                            tabObjectNames: ["analyticsQuickReportsTogether", "analyticsQuickReportsByPeriod"]
                         }
 
                         Flow {
@@ -1285,7 +1639,7 @@ Item {
                                 width: Math.max(implicitWidth, 160 * root.compactControlScale)
                                 text: qsTr("Prazo das pendentes por area")
                                 secondary: true
-                                enabled: !root.analyticsViewModel.loading
+                                enabled: !root.formBusy
                                 onClicked: root.applyQuickPreset(root.configureOverdueByArea)
                             }
                             ActionButton {
@@ -1293,32 +1647,32 @@ Item {
                                 width: Math.max(implicitWidth, 180 * root.compactControlScale)
                                 text: qsTr("Executadas por pessoa")
                                 secondary: true
-                                enabled: !root.analyticsViewModel.loading
-                                onClicked: root.applyQuickPreset(() => root.configureExecuted(3))
+                                enabled: !root.formBusy
+                                onClicked: root.applyQuickPreset(() => root.configureExecuted(true))
                             }
                             ActionButton {
                                 objectName: "analyticsExecutedBySectorWeek"
                                 width: Math.max(implicitWidth, 190 * root.compactControlScale)
                                 text: qsTr("Executadas/setor semana")
                                 secondary: true
-                                enabled: !root.analyticsViewModel.loading
-                                onClicked: root.applyQuickPreset(() => root.configureExecuted(1, root.analyticsViewModel.currentIsoWeekSelection()))
+                                enabled: !root.formBusy
+                                onClicked: root.applyQuickPreset(() => root.configureExecuted(false, root.analyticsViewModel.currentIsoWeekSelection()))
                             }
                             ActionButton {
                                 objectName: "analyticsExecutedBySectorMonth"
                                 width: Math.max(implicitWidth, 190 * root.compactControlScale)
                                 text: qsTr("Executadas/setor mes ISO")
                                 secondary: true
-                                enabled: !root.analyticsViewModel.loading
-                                onClicked: root.applyQuickPreset(() => root.configureExecuted(1, root.analyticsViewModel.currentIsoMonthSelection(), 2))
+                                enabled: !root.formBusy
+                                onClicked: root.applyQuickPreset(() => root.configureExecuted(false, root.analyticsViewModel.currentIsoMonthSelection(), 2))
                             }
                             ActionButton {
                                 objectName: "analyticsExecutedBySectorPerson"
                                 width: Math.max(implicitWidth, 190 * root.compactControlScale)
                                 text: qsTr("Executadas setor/pessoa")
                                 secondary: true
-                                enabled: !root.analyticsViewModel.loading
-                                onClicked: root.applyQuickPreset(() => root.configureExecuted(3, root.analyticsViewModel.currentIsoWeekSelection()))
+                                enabled: !root.formBusy
+                                onClicked: root.applyQuickPreset(() => root.configureExecuted(true, root.analyticsViewModel.currentIsoWeekSelection()))
                             }
                         }
 
@@ -1328,7 +1682,7 @@ Item {
                             visible: quickReportsMode.currentIndex === 1
                             text: qsTr("Prazo das pendentes por area")
                             secondary: true
-                            enabled: !root.analyticsViewModel.loading
+                            enabled: !root.formBusy
                             onClicked: root.applyQuickPreset(root.configureOverdueByArea)
                         }
                         GridLayout {
@@ -1366,8 +1720,8 @@ Item {
                                     Layout.fillWidth: true
                                     text: kind.title
                                     secondary: true
-                                    enabled: !root.analyticsViewModel.loading
-                                    onClicked: root.applyQuickPreset(() => root.configureExecuted(kind.breakdown, period.selection(), period.scope))
+                                    enabled: !root.formBusy
+                                    onClicked: root.applyQuickPreset(() => root.configureExecuted(kind.person, period.selection(), period.scope))
                                 }
                             }
                         }
@@ -1426,7 +1780,7 @@ Item {
 
                                     objectName: "analyticsIncludeEmptyPeople"
                                     text: qsTr("Incluir pessoas sem ocorrencias")
-                                    enabled: root.usesPeopleSelection
+                                    enabled: root.breakdownPerson
                                     checked: root.includeEmptyPeople
                                     onToggled: {
                                         root.includeEmptyPeople = includeEmptyPeopleCheck.checked;
@@ -1485,7 +1839,8 @@ Item {
                                     ActionButton {
                                         objectName: "analyticsCancelCustomAnalysis"
                                         text: qsTr("Cancelar")
-                                        enabled: root.analyticsViewModel.loading
+                                        // The lists or the chart of this tab (item 9).
+                                        enabled: root.formBusy
                                         danger: true
                                         onClicked: root.analyticsViewModel.cancel()
                                     }
@@ -1493,29 +1848,6 @@ Item {
                             }
                         }
                     }
-                }
-
-                Label {
-                    Layout.fillWidth: true
-                    visible: root.requiresExplicitPeople && root.selectedPeople.length === 0
-                    text: qsTr("Selecione explicitamente pelo menos uma pessoa para esta quebra.")
-                    color: Theme.dangerStrong
-                    wrapMode: Text.Wrap
-                }
-                Label {
-                    Layout.fillWidth: true
-                    visible: root.requiresWarning && !root.hasWarning
-                    text: qsTr("Informe a janela de alerta para analisar prazos.")
-                    color: Theme.dangerStrong
-                    wrapMode: Text.Wrap
-                }
-                Label {
-                    objectName: "analyticsUnknownStateWarning"
-                    Layout.fillWidth: true
-                    visible: root.unknownStateCodes.length > 0
-                    text: qsTr("Situacao desconhecida: %1. Use um codigo da lista (botao ...).").arg(root.unknownStateCodes.join(", "))
-                    color: Theme.dangerStrong
-                    wrapMode: Text.Wrap
                 }
             }
 
@@ -1527,223 +1859,193 @@ Item {
                 columnSpacing: Theme.cardGap
                 rowSpacing: Theme.cardGap
 
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 216
-                    color: Theme.panel
-                    border.color: Theme.border
-                    radius: Theme.radius
+                // Claude reading of owner item 4 (owner questionnaire 2, block E1 (b)): the three
+                // lists always filter the chart. Owner 2026-12-08 (questionnaire item 9): after a
+                // cancel or a failure of their request each shows "Tentar de novo".
+                ListBox {
+                    objectName: "analyticsDivisionBox"
+                    title: qsTr("Divisoes")
+                    failed: root.listsFailed
+                    retryObjectName: "analyticsRetryDivisions"
+                    onRetryRequested: root.refreshDimensions()
 
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: Theme.gap
+                    AppTextField {
+                        objectName: "analyticsDivisionSearch"
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("Pesquisar codigo, nome ou departamento")
+                        text: root.divisionSearchText
+                        onTextEdited: root.divisionSearchText = text
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Theme.gap
 
-                        Label {
-                            text: qsTr("Divisoes")
-                            color: Theme.text
-                            font.bold: true
+                        ActionButton {
+                            objectName: "analyticsSelectAllDivisions"
+                            Layout.preferredWidth: 130
+                            text: qsTr("Selecionar todas")
+                            enabled: root.listsReady
+                            onClicked: root.selectAllDivisions()
                         }
-                        AppTextField {
-                            objectName: "analyticsDivisionSearch"
-                            Layout.fillWidth: true
-                            placeholderText: qsTr("Pesquisar codigo, nome ou departamento")
-                            text: root.divisionSearchText
-                            onTextEdited: root.divisionSearchText = text
+                        ActionButton {
+                            objectName: "analyticsClearDivisions"
+                            Layout.preferredWidth: 80
+                            text: qsTr("Limpar")
+                            onClicked: root.clearDivisions()
                         }
-                        RowLayout {
+                        Item {
                             Layout.fillWidth: true
-                            spacing: Theme.gap
-
-                            ActionButton {
-                                objectName: "analyticsSelectAllDivisions"
-                                Layout.preferredWidth: 130
-                                text: qsTr("Selecionar todas")
-                                onClicked: root.selectAllDivisions()
-                            }
-                            ActionButton {
-                                objectName: "analyticsClearDivisions"
-                                Layout.preferredWidth: 80
-                                text: qsTr("Limpar")
-                                onClicked: root.clearDivisions()
-                            }
-                            Item {
-                                Layout.fillWidth: true
-                            }
                         }
-                        ListView {
-                            objectName: "analyticsDivisionList"
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            clip: true
-                            model: root.filteredDimensionList("divisions", root.divisionSearchText)
-                            ScrollBar.vertical: ScrollBar {}
+                    }
+                    // Claude recommendation, pending owner questionnaire A-Q2: nothing checked is
+                    // every division, and says so.
+                    SelectionOption {
+                        Layout.fillWidth: true
+                        value: ""
+                        displayText: qsTr("Todas")
+                        optionObjectName: "analyticsDivisionAll"
+                        checked: root.selectedDivisions.length === 0
+                        onToggled: selected => {
+                            if (selected)
+                                root.clearDivisions();
+                        }
+                    }
+                    ListView {
+                        objectName: "analyticsDivisionList"
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        enabled: root.listsReady
+                        model: root.listedValues("divisions", root.selectedDivisions, root.divisionSearchText)
+                        ScrollBar.vertical: ScrollBar {}
 
-                            delegate: SelectionOption {
-                                required property var modelData
-                                value: String(modelData)
-                                displayText: root.organizationalUnitLabel(value)
-                                optionObjectName: "analyticsDivisionOption-" + value
-                                checked: root.isSelected(root.selectedDivisions, String(modelData))
-                                onToggled: selected => {
-                                    root.selectedDivisions = root.toggleValue(root.selectedDivisions, String(modelData), selected);
-                                    root.selectedSectors = [];
-                                    root.selectedPeople = [];
-                                    root.invalidateCustomAnalysis();
-                                }
-                            }
+                        delegate: SelectionOption {
+                            required property var modelData
+                            value: String(modelData)
+                            displayText: root.organizationalUnitLabel(value)
+                            optionObjectName: "analyticsDivisionOption-" + value
+                            checked: root.isSelected(root.selectedDivisions, value)
+                            withoutData: root.withoutData("divisions", value)
+                            onToggled: selected => root.setDivision(value, selected)
                         }
                     }
                 }
 
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 216
-                    color: Theme.panel
-                    border.color: Theme.border
-                    radius: Theme.radius
-                    opacity: root.usesSectorSelection ? 1.0 : 0.55
-                    enabled: root.usesSectorSelection
+                ListBox {
+                    objectName: "analyticsSectorBox"
+                    title: qsTr("Setores")
+                    failed: root.listsFailed
+                    retryObjectName: "analyticsRetrySectors"
+                    onRetryRequested: root.refreshDimensions()
 
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: Theme.gap
+                    AppTextField {
+                        objectName: "analyticsSectorSearch"
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("Pesquisar codigo, nome ou departamento")
+                        text: root.sectorSearchText
+                        onTextEdited: root.sectorSearchText = text
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Theme.gap
 
-                        Label {
-                            text: qsTr("Setores")
-                            color: Theme.text
-                            font.bold: true
+                        ActionButton {
+                            objectName: "analyticsSelectAllSectors"
+                            Layout.preferredWidth: 130
+                            text: qsTr("Selecionar todas")
+                            enabled: root.listsReady
+                            onClicked: root.selectAllSectors()
                         }
-                        AppTextField {
-                            objectName: "analyticsSectorSearch"
-                            Layout.fillWidth: true
-                            placeholderText: qsTr("Pesquisar codigo, nome ou departamento")
-                            text: root.sectorSearchText
-                            onTextEdited: root.sectorSearchText = text
+                        ActionButton {
+                            objectName: "analyticsClearSectors"
+                            Layout.preferredWidth: 80
+                            text: qsTr("Limpar")
+                            onClicked: root.clearSectors()
                         }
-                        Label {
+                        Item {
                             Layout.fillWidth: true
-                            visible: !root.usesSectorSelection
-                            text: qsTr("Ignorado nesta quebra (nao filtra a serie).")
-                            color: Theme.mutedText
-                            wrapMode: Text.Wrap
                         }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: Theme.gap
-                            visible: root.usesSectorSelection
+                    }
+                    // Claude recommendation, pending owner questionnaire A-Q2.
+                    SelectionOption {
+                        Layout.fillWidth: true
+                        value: ""
+                        displayText: qsTr("Todos")
+                        optionObjectName: "analyticsSectorAll"
+                        checked: root.selectedSectors.length === 0
+                        onToggled: selected => {
+                            if (selected)
+                                root.clearSectors();
+                        }
+                    }
+                    ListView {
+                        objectName: "analyticsSectorList"
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        enabled: root.listsReady
+                        model: root.listedValues("sectors", root.selectedSectors, root.sectorSearchText)
+                        ScrollBar.vertical: ScrollBar {}
 
-                            ActionButton {
-                                objectName: "analyticsSelectAllSectors"
-                                Layout.preferredWidth: 130
-                                text: qsTr("Selecionar todas")
-                                onClicked: root.selectAllSectors()
-                            }
-                            ActionButton {
-                                objectName: "analyticsClearSectors"
-                                Layout.preferredWidth: 80
-                                text: qsTr("Limpar")
-                                onClicked: root.clearSectors()
-                            }
-                            Item {
-                                Layout.fillWidth: true
-                            }
-                        }
-                        ListView {
-                            objectName: "analyticsSectorList"
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            clip: true
-                            enabled: root.usesSectorSelection
-                            model: root.filteredDimensionList("sectors", root.sectorSearchText)
-                            ScrollBar.vertical: ScrollBar {}
-
-                            delegate: SelectionOption {
-                                required property var modelData
-                                value: String(modelData)
-                                displayText: root.organizationalUnitLabel(value)
-                                optionObjectName: "analyticsSectorOption-" + value
-                                checked: root.isSelected(root.selectedSectors, String(modelData))
-                                onToggled: selected => {
-                                    root.selectedSectors = root.toggleValue(root.selectedSectors, String(modelData), selected);
-                                    root.selectedPeople = [];
-                                    root.invalidateCustomAnalysis();
-                                }
-                            }
+                        delegate: SelectionOption {
+                            required property var modelData
+                            value: String(modelData)
+                            displayText: root.organizationalUnitLabel(value)
+                            optionObjectName: "analyticsSectorOption-" + value
+                            checked: root.isSelected(root.selectedSectors, value)
+                            withoutData: root.withoutData("sectors", value)
+                            onToggled: selected => root.setSector(value, selected)
                         }
                     }
                 }
 
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 216
-                    color: Theme.panel
-                    border.color: Theme.border
-                    radius: Theme.radius
-                    opacity: root.usesPeopleSelection ? 1.0 : 0.55
-                    enabled: root.usesPeopleSelection
+                ListBox {
+                    objectName: "analyticsPeopleBox"
+                    title: qsTr("Pessoas")
+                    failed: root.listsFailed
+                    retryObjectName: "analyticsRetryPeople"
+                    // Items 1 and 2: the person box asks for someone chosen in this list.
+                    missing: root.peopleMissing
+                    missingHint: qsTr("Selecione explicitamente pelo menos uma pessoa para esta quebra.")
+                    onRetryRequested: root.refreshDimensions()
 
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: Theme.gap
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Theme.gap
 
-                        Label {
-                            text: qsTr("Pessoas")
-                            color: Theme.text
-                            font.bold: true
+                        ActionButton {
+                            objectName: "analyticsSelectAllPeople"
+                            Layout.preferredWidth: 130
+                            text: qsTr("Selecionar todas")
+                            enabled: root.listsReady
+                            onClicked: root.selectAllPeople()
                         }
-                        Label {
-                            Layout.fillWidth: true
-                            visible: !root.usesPeopleSelection
-                            text: qsTr("Ignorado nesta quebra (nao filtra a serie).")
-                            color: Theme.mutedText
-                            wrapMode: Text.Wrap
+                        ActionButton {
+                            objectName: "analyticsClearPeople"
+                            Layout.preferredWidth: 80
+                            text: qsTr("Limpar")
+                            onClicked: root.clearPeople()
                         }
-                        RowLayout {
+                        Item {
                             Layout.fillWidth: true
-                            spacing: Theme.gap
-                            visible: root.usesPeopleSelection
+                        }
+                    }
+                    ListView {
+                        objectName: "analyticsPeopleList"
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        enabled: root.listsReady
+                        model: root.listedValues("people", root.selectedPeople, "")
+                        ScrollBar.vertical: ScrollBar {}
 
-                            ActionButton {
-                                objectName: "analyticsSelectAllPeople"
-                                Layout.preferredWidth: 130
-                                text: qsTr("Selecionar todas")
-                                onClicked: root.selectAllPeople()
-                            }
-                            ActionButton {
-                                objectName: "analyticsClearPeople"
-                                Layout.preferredWidth: 80
-                                text: qsTr("Limpar")
-                                onClicked: root.clearPeople()
-                            }
-                            Item {
-                                Layout.fillWidth: true
-                            }
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            visible: root.usesPeopleSelection && root.dimensionList("people").length === 0
-                            text: qsTr("Nenhuma pessoa disponivel para a selecao atual")
-                            color: Theme.mutedText
-                            wrapMode: Text.Wrap
-                        }
-                        ListView {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            clip: true
-                            enabled: root.usesPeopleSelection
-                            model: root.dimensionList("people")
-                            ScrollBar.vertical: ScrollBar {}
-
-                            delegate: SelectionOption {
-                                required property var modelData
-                                value: String(modelData)
-                                optionObjectName: "analyticsPersonOption-" + value
-                                checked: root.isSelected(root.selectedPeople, String(modelData))
-                                onToggled: selected => {
-                                    root.selectedPeople = root.toggleValue(root.selectedPeople, String(modelData), selected);
-                                    root.invalidateCustomChart();
-                                }
-                            }
+                        delegate: SelectionOption {
+                            required property var modelData
+                            value: String(modelData)
+                            optionObjectName: "analyticsPersonOption-" + value
+                            checked: root.isSelected(root.selectedPeople, value)
+                            withoutData: root.withoutData("people", value)
+                            onToggled: selected => root.setPerson(value, selected)
                         }
                     }
                 }
@@ -1758,7 +2060,12 @@ Item {
                 Layout.bottomMargin: Theme.gap
                 Layout.preferredHeight: customChart.implicitHeight
                 objectName: "customAnalysisChart"
-                title: root.chartTitle
+                // Owner 2026-12-08 (questionnaire item 4): screen and filtered data agree. Claude
+                // reading (owner questionnaire 2, block E1 (d)): a title and a "no data" text only
+                // with a result; with nobody to choose for a person box, the form has no data
+                // either.
+                title: root.hasChartResult ? root.chartTitle : ""
+                emptyMessage: root.hasChartResult || root.noPeopleToChoose ? customChart.unavailableMessage() : ""
                 // Owner 2026-12-01: twice the 380 of the other charts, readable text, a sharper
                 // export and the names in columns.
                 baseHeight: 760
@@ -1786,6 +2093,30 @@ Item {
                 onExportCsvRequested: Theme.openExportDialog(chartCsvExportDialog, root.exportBaseName, "csv")
                 onExportPngRequested: Theme.openExportDialog(chartPngExportDialog, root.exportBaseName, "png")
                 onExportSvgRequested: Theme.openExportDialog(chartSvgExportDialog, root.exportBaseName, "svg")
+
+                // Owner rule (slow loading): the card shows it is loading only after about a
+                // second, as StatusPill does.
+                Timer {
+                    id: chartSlowTimer
+
+                    property bool elapsed: false
+
+                    interval: Theme.slowLoadingDelayMs
+                    running: root.chartLoading
+                    // Only on a start: a single-shot timer sets running to false right after triggered.
+                    onRunningChanged: {
+                        if (running)
+                            elapsed = false;
+                    }
+                    onTriggered: elapsed = true
+                }
+                BusyIndicator {
+                    objectName: "analyticsCustomChartBusy"
+                    anchors.centerIn: parent
+                    running: root.chartLoading && chartSlowTimer.elapsed
+                    visible: running
+                    Accessible.name: qsTr("Carregando grafico")
+                }
             }
 
             Rectangle {
@@ -1912,6 +2243,9 @@ Item {
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         padding: 10
         onAboutToShow: stateChooser.updateGeometry()
+        // The lists follow the picked states (owner item 24). Claude reading: the picks are one
+        // edit, so the lists follow them when the list closes.
+        onClosed: root.commitStateFilter()
         onWidthChanged: {
             if (stateChooser.visible)
                 stateChooser.updateGeometry();

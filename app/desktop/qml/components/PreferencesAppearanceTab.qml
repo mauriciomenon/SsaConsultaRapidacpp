@@ -12,7 +12,8 @@ Rectangle {
     id: root
     required property var viewModel
 
-    // Width of a combo that shows its longest choice whole (AppComboBox pads its text twice).
+    // Width of a combo that shows its longest choice whole (AppComboBox keeps twice its paddings
+    // in its width).
     function choiceComboWidth(combo, choices) {
         // A binding follows properties, not advanceWidth(): until the metrics have the font of
         // the combo the measure is of another font, and reading it here measures again then.

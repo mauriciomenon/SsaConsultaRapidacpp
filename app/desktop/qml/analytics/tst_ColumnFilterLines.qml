@@ -104,8 +104,9 @@ Item {
             panel.revealedKey = "";
         }
 
-        // Owner 2026-12-06 ("Campos..." as in the advanced filters): a hidden line goes away,
-        // unless its filter is active; the list offers every line with its name.
+        // Owner 2026-12-06 ("Campos..." as in the advanced filters): a hidden line goes away; that
+        // it stays while its filter is active is a Claude choice 2026-12-06, not asked to the
+        // owner; the list offers every line with its name.
         function test_a_hidden_line_goes_away_unless_its_filter_is_active() {
             compare(panel.columnChoices.map(choice => choice.key + "=" + choice.label), ["situacao=Situacao", "responsavel_execucao=Responsavel execucao", "setor_executor=Setor executor"]);
             panel.hiddenColumns = ["responsavel_execucao", "setor_executor"];

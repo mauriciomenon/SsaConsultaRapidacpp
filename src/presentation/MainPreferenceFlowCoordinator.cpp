@@ -502,21 +502,6 @@ namespace ssa::presentation {
         emit this->statusMessageRequested("Filtros importados");
     }
 
-    void MainPreferenceFlowCoordinator::saveSectionAsUserDefault(const QString& name) {
-        if (shuttingDown_) {
-            return;
-        }
-        const auto* section = knownSection(name);
-        if (section == nullptr) {
-            return;
-        }
-        storeUserDefault(*section);
-        emit userDefaultsChanged();
-        saveNowOrSchedule();
-        // Owner 2026-12-04 (P148 o8): "Meu padrao salvo" before.
-        setDefaultsMessage(QStringLiteral("Padrao do usuario salvo"));
-    }
-
     void MainPreferenceFlowCoordinator::storeUserDefault(const ports::PreferenceSection& section) {
         auto values = std::make_shared<ports::UserPreferencesSnapshot>();
         ports::copyPreferenceSection(section, shownValues(section), *values);
@@ -532,6 +517,7 @@ namespace ssa::presentation {
         }
         emit userDefaultsChanged();
         preferences_.saveNowOrSchedule(buildFinalPreferencesSnapshot());
+        // Owner 2026-12-04 (P148 o8): "Meu padrao salvo" before.
         setDefaultsMessage(QStringLiteral("Padrao do usuario salvo"));
     }
 
@@ -657,41 +643,6 @@ namespace ssa::presentation {
         table->browse.apply();
     }
 
-    void MainPreferenceFlowCoordinator::restoreSectionUserDefault(const QString& name) {
-        if (shuttingDown_) {
-            return;
-        }
-        const auto* section = knownSection(name);
-        if (section == nullptr) {
-            return;
-        }
-        const auto saved = userDefaults_.find(std::string{section->name});
-        if (saved == userDefaults_.end()) {
-            // Owner 2026-12-04 (P148 o8): "Nenhum padrao salvo nesta secao" before.
-            setDefaultsMessage(QStringLiteral("Nenhum padrao do usuario salvo nesta secao"));
-            return;
-        }
-        applySectionOnScreen(*saved->second, *section);
-        // Owner 2026-12-04 (P148 o8): "Meu padrao aplicado" before.
-        setDefaultsMessage(QStringLiteral("Padrao do usuario aplicado"));
-    }
-
-    void MainPreferenceFlowCoordinator::restoreSectionFactoryDefault(const QString& name) {
-        if (shuttingDown_) {
-            return;
-        }
-        const auto* section = knownSection(name);
-        if (section == nullptr) {
-            return;
-        }
-        applySectionOnScreen(ports::defaultUserPreferences(), *section);
-        setDefaultsMessage(QStringLiteral("Padrao do programa aplicado"));
-    }
-
-    bool MainPreferenceFlowCoordinator::hasUserDefault(const QString& section) const {
-        return userDefaults_.contains(section.toStdString());
-    }
-
     void MainPreferenceFlowCoordinator::restoreEverything() {
         if (shuttingDown_ || replacementBusy()) {
             return;
@@ -773,8 +724,9 @@ namespace ssa::presentation {
             emit userDefaultsChanged();
         }
         applySections(replacement.values, ports::kPreferenceSections);
-        // Developer choice 2026-12-07, open with the owner (P154 (a)): confirmed on its own, so
-        // closing Preferencias does not undo it, and it persists immediately.
+        // Claude choice 2026-12-07, not asked to the owner (P154 (a) is another point, the
+        // "Carregar padrao"): confirmed on its own, so closing Preferencias does not undo it, and
+        // it persists immediately.
         if (editStart_) {
             editStart_ = optionsOnScreen();
             saveNowOrSchedule();
@@ -791,15 +743,6 @@ namespace ssa::presentation {
         } else {
             setDefaultsMessage(QStringLiteral("Opcoes restauradas.%1").arg(copied));
         }
-    }
-
-    const ports::PreferenceSection*
-    MainPreferenceFlowCoordinator::knownSection(const QString& name) {
-        const auto* section = ports::findPreferenceSection(name.toStdString());
-        if (section == nullptr) {
-            setDefaultsMessage(QStringLiteral("Secao de opcoes desconhecida: %1").arg(name));
-        }
-        return section;
     }
 
     // Owner 2026-12-03: restored or imported sections reach the view models that show them and

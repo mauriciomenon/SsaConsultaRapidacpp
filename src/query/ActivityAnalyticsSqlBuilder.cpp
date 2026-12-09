@@ -14,7 +14,7 @@ namespace ssa::query {
 
         constexpr std::string_view kAnalyticsSnapshotTable = "activity_analytics_snapshot";
         constexpr std::string_view kAnalyticsPointTable = "activity_analytics_point";
-        constexpr std::string_view kUnassigned = "Nao atribuido";
+        constexpr std::string_view kUnassigned = domain::kUnassignedDimension;
 
         bool isEventMetric(const domain::AnalyticsMetric metric) noexcept {
             return metric == domain::AnalyticsMetric::Registered ||
@@ -174,30 +174,32 @@ namespace ssa::query {
             throw std::invalid_argument("unknown analytics time grain");
         }
 
-        bool usesSector(const domain::Breakdown breakdown) noexcept {
-            return breakdown == domain::Breakdown::DivisionSector ||
-                   breakdown == domain::Breakdown::DivisionSectorPerson;
-        }
-
-        bool usesPerson(const domain::Breakdown breakdown) noexcept {
-            return breakdown == domain::Breakdown::DivisionPerson ||
-                   breakdown == domain::Breakdown::DivisionSectorPerson;
+        // A dimension outside the breakdown is projected empty and left out of the grouping; the
+        // selection filter still reads it.
+        std::string projectedDivision(const domain::Breakdown breakdown) {
+            return domain::breakdownHasDivision(breakdown) ? "\"division\" AS \"division\""
+                                                           : "'' AS \"division\"";
         }
 
         std::string projectedSector(const domain::Breakdown breakdown) {
-            return usesSector(breakdown) ? "\"sector\" AS \"sector\"" : "'' AS \"sector\"";
+            return domain::breakdownHasSector(breakdown) ? "\"sector\" AS \"sector\""
+                                                         : "'' AS \"sector\"";
         }
 
         std::string projectedPerson(const domain::Breakdown breakdown) {
-            return usesPerson(breakdown) ? "\"person\" AS \"person\"" : "'' AS \"person\"";
+            return domain::breakdownHasPerson(breakdown) ? "\"person\" AS \"person\""
+                                                         : "'' AS \"person\"";
         }
 
         std::string groupedDimensions(const domain::Breakdown breakdown) {
-            std::string dimensions{"\"bucket_key\", \"division\""};
-            if (usesSector(breakdown)) {
+            std::string dimensions{"\"bucket_key\""};
+            if (domain::breakdownHasDivision(breakdown)) {
+                dimensions += ", \"division\"";
+            }
+            if (domain::breakdownHasSector(breakdown)) {
                 dimensions += ", \"sector\"";
             }
-            if (usesPerson(breakdown)) {
+            if (domain::breakdownHasPerson(breakdown)) {
                 dimensions += ", \"person\"";
             }
             return dimensions + ", \"registration_cohort\", \"deadline_class\"";
@@ -338,7 +340,8 @@ namespace ssa::query {
                 appendCohortBindings(request, bindings);
             }
             sql << " AS \"registration_cohort\" FROM event_rows) ";
-            sql << "SELECT " << bucket << " AS \"bucket_key\", \"division\" AS \"division\", "
+            sql << "SELECT " << bucket << " AS \"bucket_key\", "
+                << projectedDivision(request.breakdown) << ", "
                 << projectedSector(request.breakdown) << ", " << projectedPerson(request.breakdown)
                 << ", \"registration_cohort\" AS \"registration_cohort\", "
                 << "'not_applicable_or_unknown' AS \"deadline_class\", "
@@ -433,7 +436,8 @@ namespace ssa::query {
                 bindings.push_back(window);
                 bindings.push_back(window);
             }
-            sql << "SELECT \"bucket_key\" AS \"bucket_key\", \"division\" AS \"division\", "
+            sql << "SELECT \"bucket_key\" AS \"bucket_key\", "
+                << projectedDivision(request.breakdown) << ", "
                 << projectedSector(request.breakdown) << ", " << projectedPerson(request.breakdown)
                 << ", \"registration_cohort\" AS \"registration_cohort\", "
                    "\"deadline_class\" AS \"deadline_class\", "
@@ -469,14 +473,19 @@ namespace ssa::query {
             if (request.metric == domain::AnalyticsMetric::Registered ||
                 request.metric == domain::AnalyticsMetric::Issued) {
                 sql << " AND " << quoteColumnIdentifier("semana_cadastro") << " BETWEEN ? AND ?"
-                    << " AND " << week << " IS NOT NULL) ";
+                    << " AND " << week << " IS NOT NULL";
             } else {
                 sql << " AND " << week << " BETWEEN CAST(? AS INTEGER) AND CAST(? AS INTEGER)"
-                    << " AND " << week << " IS NOT NULL) ";
+                    << " AND " << week << " IS NOT NULL";
             }
-            return {sql.str(),
-                    {std::to_string(domain::toIsoYearWeek(request.period.first)),
-                     std::to_string(domain::toIsoYearWeek(request.period.last))}};
+            std::vector<std::string> bindings{
+                std::to_string(domain::toIsoYearWeek(request.period.first)),
+                std::to_string(domain::toIsoYearWeek(request.period.last))};
+            // Owner 2026-12-08 (questionnaire item 24): the lists and the person areas read the
+            // rows the chart counts, so the same current states as buildEventSeries.
+            appendStateFilter(sql, request.states, bindings);
+            sql << ") ";
+            return {sql.str(), std::move(bindings)};
         }
 
         DimensionBase buildStockDimensionBase(const domain::AnalyticsRequest& request,
@@ -626,7 +635,8 @@ namespace ssa::query {
     SqlQuery ActivityAnalyticsSqlBuilder::buildSeries(const domain::AnalyticsRequest& request,
                                                       const SqlWhereClause& sourceFilter) const {
         auto validationRequest = request;
-        if (usesPerson(validationRequest.breakdown) && validationRequest.people.empty()) {
+        if (domain::breakdownHasPerson(validationRequest.breakdown) &&
+            validationRequest.people.empty()) {
             validationRequest.people.emplace_back("source-filtered-report");
         }
         if (const auto error = domain::validateAnalyticsRequest(validationRequest);
@@ -652,7 +662,7 @@ namespace ssa::query {
 
     SqlQuery
     ActivityAnalyticsSqlBuilder::buildPersonAreas(const domain::AnalyticsRequest& request) const {
-        if (!usesPerson(request.breakdown)) {
+        if (!domain::breakdownHasPerson(request.breakdown)) {
             return {};
         }
         auto metric = dimensionBase(request, sourceTable_, dataset_);

@@ -41,7 +41,23 @@ Item {
     readonly property real categoryLabelTop: topMargin + plotHeight + 8 + tagRowHeight
     // A lone series keeps the theme accent; several need colors that tell them apart.
     readonly property var defaultColors: seriesCount === 1 ? [colors.accent] : Theme.chartSeriesColors
+    // Owner 2026-12-08 (item 20): series past the palette stay at a medium luminance. The WCAG
+    // band below is a Claude reading of "luminancia media", not asked to the owner; it was
+    // measured: inside it every bar has a contrast of 1.5 or more against the panel of
+    // catppuccin, ssa-dark and classico.
+    readonly property real seriesLuminanceMin: 0.09
+    readonly property real seriesLuminanceMax: 0.55
+    // The colors of the series past the palette, by palette color and round, as seriesColor
+    // makes them.
+    property var shadedColors: ({})
+    // The bars of the last paint; each keeps the badges drawn for it (valueBox, tagBox: null
+    // only when the bar asks for none).
     property var hitRegions: []
+    // Badge text widths of the current paint, by font and text: a dense chart measures the same
+    // few texts thousands of times.
+    property var textWidths: ({})
+    // The Y marks of the last paint (value and line position); empty without data.
+    property var axisMarks: []
     property real paintedWidth: 0
     property real paintedHeight: 0
 
@@ -51,12 +67,18 @@ Item {
 
     // Measure with the drawing context so font fallback and glyph advances match the badge.
     function badgeBoxWidth(text, pixelSize, weight, padX) {
-        const context = chartCanvas.getContext("2d");
-        context.save();
-        context.font = canvasFont(String(weight), pixelSize);
-        const width = context.measureText(text).width + padX * 2;
-        context.restore();
-        return width;
+        const font = canvasFont(String(weight), pixelSize);
+        const key = font + "\n" + text;
+        let width = root.textWidths[key];
+        if (width === undefined) {
+            const context = chartCanvas.getContext("2d");
+            context.save();
+            context.font = font;
+            width = context.measureText(text).width;
+            context.restore();
+            root.textWidths[key] = width;
+        }
+        return width + padX * 2;
     }
 
     function barLabelFit(barWidth, valueText, tagText) {
@@ -97,16 +119,18 @@ Item {
         return String(value);
     }
 
+    // Render audit 2026-12-08 (N01): 8 short sector names had 4 on the axis, and the first bar,
+    // the tallest, had none. Claude recommendation, pending owner questionnaire X3-Q5: names
+    // skip only when they do not fit side by side, and the first bar always has its name.
     function categoryLabelStride(maxLabelWidth) {
-        const targetWidth = Math.min(260 * root.fontScale, Math.max(70 * root.fontScale, maxLabelWidth + 12));
+        const targetWidth = Math.min(260 * root.fontScale, maxLabelWidth + 12);
         const visibleLabels = Math.max(1, Math.floor(root.plotWidth / targetWidth));
         return Math.max(1, Math.ceil(root.categoryCount / visibleLabels));
     }
 
     function categoryLabelIndices(stride) {
         const indices = [];
-        const firstIndex = stride > 1 ? Math.floor(stride / 2) : 0;
-        for (let index = firstIndex; index < root.categoryCount; index += stride)
+        for (let index = 0; index < root.categoryCount; index += stride)
             indices.push(index);
         return indices;
     }
@@ -256,8 +280,25 @@ Item {
         const round = Math.floor(seriesIndex / palette.length);
         if (round === 0)
             return base;
-        // P151 (10): past the palette each round takes a darker, then a lighter, shade of it.
-        return String(round % 2 === 1 ? Qt.darker(base, 1 + 0.4 * Math.ceil(round / 2)) : Qt.lighter(base, 1 + 0.15 * round));
+        // Owner 2026-12-08 (item 20): past the palette each round turns the hue a little and
+        // takes a darker, then a lighter, shade, always inside the medium luminance band.
+        const key = base + "/" + round;
+        if (root.shadedColors[key] === undefined) {
+            const color = Qt.color(base);
+            const hue = (color.hslHue + 14 * round / 360) % 1;
+            let lightness = Math.min(0.68, Math.max(0.35, color.hslLightness + (round % 2 === 1 ? -0.13 : 0.11) * Math.ceil(round / 2) * 0.6));
+            let shade = Qt.hsla(hue, color.hslSaturation, lightness, 1);
+            while (Theme.wcagLuminance(shade) < root.seriesLuminanceMin && lightness < 0.95) {
+                lightness += 0.01;
+                shade = Qt.hsla(hue, color.hslSaturation, lightness, 1);
+            }
+            while (Theme.wcagLuminance(shade) > root.seriesLuminanceMax && lightness > 0.05) {
+                lightness -= 0.01;
+                shade = Qt.hsla(hue, color.hslSaturation, lightness, 1);
+            }
+            root.shadedColors[key] = String(shade);
+        }
+        return root.shadedColors[key];
     }
 
     function seriesTag(seriesIndex) {
@@ -282,27 +323,6 @@ Item {
         return segmentHeight >= 10 || value > 0;
     }
 
-    function drawTagBadge(context, centerX, baselineY, text, seriesIndex, insideSegment) {
-        context.font = canvasFont("", root.fontSize - 1);
-        context.textAlign = "center";
-        context.textBaseline = insideSegment ? "bottom" : "top";
-        const metrics = context.measureText(text);
-        const padX = 3;
-        const padY = 1;
-        const boxWidth = metrics.width + padX * 2;
-        const boxHeight = root.fontSize + 1 + padY * 2;
-        const boxX = centerX - boxWidth / 2;
-        const boxY = insideSegment ? baselineY - boxHeight : baselineY;
-        context.save();
-        context.globalAlpha = 0.92;
-        context.fillStyle = root.colors.panelRaised;
-        context.fillRect(boxX, boxY, boxWidth, boxHeight);
-        context.globalAlpha = 1;
-        context.fillStyle = Theme.readableText(root.colors.panelRaised, seriesColor(seriesIndex), root.colors);
-        context.fillText(text, centerX, insideSegment ? baselineY - padY : baselineY + padY);
-        context.restore();
-    }
-
     // Canvas font shorthand needs the family quoted, otherwise Qt collapses
     // "Segoe UI" into the unknown family "SegoeUI" and warns on every repaint.
     function canvasFont(weight, pixelSize) {
@@ -310,24 +330,40 @@ Item {
         return prefix + pixelSize + "px \"" + Theme.fontFamily + "\"";
     }
 
-    function drawValueBadge(context, centerX, topY, text) {
-        context.font = canvasFont("600", root.fontSize + 1);
-        context.textAlign = "center";
-        context.textBaseline = "top";
-        const metrics = context.measureText(text);
-        const padX = 4;
-        const padY = 2;
-        const boxWidth = metrics.width + padX * 2;
-        const boxHeight = root.fontSize + 1 + padY * 2;
-        const boxX = centerX - boxWidth / 2;
-        const boxY = Math.max(root.topMargin, topY);
+    // The box of the value or tag badge of a bar, centered on the bar and kept inside the
+    // canvas; drawBarLabels gives it its top.
+    function badgeBox(bar, text, isTag) {
+        const width = isTag ? badgeBoxWidth(text, root.fontSize - 1, Font.Normal, 3) : badgeBoxWidth(text, root.fontSize + 1, Font.DemiBold, 4);
+        return {
+            "x": Math.max(0, Math.min(root.width - width, bar.x + (bar.width - width) / 2)),
+            "y": 0,
+            "width": width,
+            "height": root.fontSize + (isTag ? 3 : 5),
+            "text": text,
+            "isTag": isTag,
+            "seriesIndex": bar.seriesIndex
+        };
+    }
+
+    function drawBadge(context, box, textColor) {
+        const centerX = box.x + box.width / 2;
         context.save();
-        context.globalAlpha = 0.94;
+        context.globalAlpha = box.isTag ? 0.92 : 0.94;
         context.fillStyle = root.colors.panelRaised;
-        context.fillRect(boxX, boxY, boxWidth, boxHeight);
+        context.fillRect(box.x, box.y, box.width, box.height);
         context.globalAlpha = 1;
-        context.fillStyle = Theme.readableText(root.colors.panelRaised, root.colors.text, root.colors);
-        context.fillText(text, centerX, boxY + padY);
+        context.textAlign = "center";
+        context.fillStyle = textColor;
+        if (box.isTag) {
+            context.font = canvasFont("", root.fontSize - 1);
+            // A tag under its bar hangs from the top of the box; the others stand on its bottom.
+            context.textBaseline = box.below ? "top" : "bottom";
+            context.fillText(box.text, centerX, box.below ? box.y + 1 : box.y + box.height - 1);
+        } else {
+            context.font = canvasFont("600", root.fontSize + 1);
+            context.textBaseline = "top";
+            context.fillText(box.text, centerX, box.y + 2);
+        }
         context.restore();
     }
 
@@ -370,23 +406,126 @@ Item {
         };
     }
 
-    function drawBarSegmentLabels(context, centerX, y, bottom, barWidth, seriesIndex, value, valueLimit) {
-        const segmentHeight = Math.max(0, bottom - y);
-        const valueText = formattedValue(value);
-        const fit = barLabelFit(barWidth, valueText, seriesTag(seriesIndex));
-        const wantsValue = root.showValueLabels && valueLimit && fit.value;
-        const wantsTag = fit.tag && shouldDrawSeriesTag(segmentHeight, value, seriesIndex);
-        if (!wantsValue && !wantsTag)
-            return;
-        const layout = resolveBarSegmentLabelLayout(segmentHeight, wantsValue, wantsTag);
-        if (layout.valuePlacement === "inside")
-            drawValueBadge(context, centerX, y + 2, valueText);
-        else if (layout.valuePlacement === "above")
-            drawValueBadge(context, centerX, Math.max(root.topMargin, y - layout.valueBoxHeight - 4), valueText);
-        if (layout.tagPlacement === "inside")
-            drawTagBadge(context, centerX, bottom - 2, seriesTag(seriesIndex), seriesIndex, true);
-        else if (layout.tagPlacement === "below")
-            drawTagBadge(context, centerX, bottom + 2, seriesTag(seriesIndex), seriesIndex, false);
+    // The badges a bar asks for. seat: the top of the badge in or under the bar
+    // (resolveBarSegmentLabelLayout), undefined when it is wider than the bar or the bar is too
+    // short for it. lift: its top just above the column, where it goes without a seat.
+    function barBadges(bar) {
+        const segmentHeight = Math.max(0, bar.bottom - bar.y);
+        const valueText = formattedValue(bar.value);
+        const tagText = seriesTag(bar.seriesIndex);
+        const wantsValue = root.showValueLabels && bar.numbered;
+        const wantsTag = shouldDrawSeriesTag(segmentHeight, bar.value, bar.seriesIndex);
+        const fit = barLabelFit(bar.labelWidth, valueText, tagText);
+        const layout = resolveBarSegmentLabelLayout(segmentHeight, wantsValue && fit.value, wantsTag && fit.tag);
+        const badges = [];
+        if (wantsValue) {
+            const box = badgeBox(bar, valueText, false);
+            box.seat = layout.valuePlacement === "inside" ? bar.y + 2 : undefined;
+            box.lift = bar.top - layout.valueBoxHeight - 4;
+            badges.push(box);
+        }
+        if (wantsTag) {
+            const box = badgeBox(bar, tagText, true);
+            box.below = layout.tagPlacement === "below";
+            box.seat = box.below ? bar.bottom + 2 : layout.tagPlacement === "inside" ? bar.bottom - 2 - box.height : undefined;
+            box.lift = bar.top - box.height - 2;
+            badges.push(box);
+        }
+        return badges;
+    }
+
+    // Owner 2026-12-08 (item 20): every badge is drawn, at the chart text size, and none sits on
+    // another (but for the last resort below, still open with the owner). A badge with a seat in
+    // its bar keeps it. The others go above the top of their
+    // column, stepping up past the badges already there; without room up to the canvas top they
+    // come down into their own bar.
+    // Owner 2026-12-08 (C-Q1): never hidden, and none on top of another. Claude reading of
+    // 'so nao da para nao ver', not asked to the owner: the last resort draws even if it overlaps.
+    // A badge without a free place there either goes right above its column.
+    // Badges come after every bar, so no bar covers one.
+    function drawBarLabels(context, bars) {
+        const gap = barLabelMetrics().labelGap;
+        const placed = [];
+        const lifted = [];
+        // The placed badges by 32 px cell of the canvas (column, then row), so the look for a
+        // free place reads only the badges near it; a dense chart has thousands.
+        const cells = [];
+        // The badge in the way: of the first column with one, the first placed.
+        const blocker = (box, top) => {
+            for (let column = Math.floor(box.x / 32); column * 32 < box.x + box.width; ++column) {
+                const rows = cells[column];
+                if (rows === undefined)
+                    continue;
+                let hit;
+                for (let row = Math.floor(top / 32); row * 32 < top + box.height; ++row) {
+                    const others = rows[row];
+                    for (let index = 0; others !== undefined && index < others.length; ++index) {
+                        const other = others[index];
+                        if ((hit === undefined || other.order < hit.order) && other.x < box.x + box.width && box.x < other.x + other.width && other.y < top + box.height && top < other.y + other.height)
+                            hit = other;
+                    }
+                }
+                if (hit !== undefined)
+                    return hit;
+            }
+            return undefined;
+        };
+        // The first free top from start, stepping up (-1) or down (1) past each badge in the
+        // way, between ceiling and floor; undefined when there is none.
+        const freeTop = (box, start, direction, ceiling, floor) => {
+            let top = start;
+            while (top >= ceiling && top + box.height <= floor) {
+                const hit = blocker(box, top);
+                if (hit === undefined)
+                    return top;
+                top = direction < 0 ? hit.y - box.height - gap : hit.y + hit.height + gap;
+            }
+            return undefined;
+        };
+        const place = (bar, box, top) => {
+            box.y = top;
+            box.order = placed.length;
+            placed.push(box);
+            for (let column = Math.floor(box.x / 32); column * 32 < box.x + box.width; ++column) {
+                const rows = cells[column] || (cells[column] = []);
+                for (let row = Math.floor(top / 32); row * 32 < top + box.height; ++row)
+                    (rows[row] || (rows[row] = [])).push(box);
+            }
+            if (box.isTag)
+                bar.tagBox = box;
+            else
+                bar.valueBox = box;
+        };
+        for (const bar of bars) {
+            bar.valueBox = null;
+            bar.tagBox = null;
+            for (const box of barBadges(bar)) {
+                if (box.seat !== undefined && blocker(box, box.seat) === undefined)
+                    place(bar, box, box.seat);
+                else
+                    lifted.push({
+                        "bar": bar,
+                        "box": box
+                    });
+            }
+        }
+        for (const entry of lifted) {
+            const bar = entry.bar;
+            const box = entry.box;
+            box.below = false;
+            let top = freeTop(box, Math.max(0, box.lift), -1, 0, root.height);
+            if (top === undefined)
+                top = freeTop(box, bar.y + 2, 1, bar.y, bar.bottom);
+            place(bar, box, top === undefined ? Math.max(0, box.lift) : top);
+        }
+        // One text color for the numbers and one a series for the tags, not one a badge.
+        const valueColor = Theme.readableText(root.colors.panelRaised, root.colors.text, root.colors);
+        const tagColors = [];
+        for (const box of placed) {
+            if (box.isTag && tagColors[box.seriesIndex] === undefined)
+                tagColors[box.seriesIndex] = Theme.readableText(root.colors.panelRaised, seriesColor(box.seriesIndex), root.colors);
+            drawBadge(context, box, box.isTag ? tagColors[box.seriesIndex] : valueColor);
+        }
     }
 
     function legendEntries() {
@@ -468,24 +607,46 @@ Item {
         return null;
     }
 
+    // Round Y marks inside the axis range, about tickCount of them: steps of 1, 2 or 5 times a
+    // power of ten, and never a fraction when the range is whole (owner capture 2026-12-08: a
+    // count of SSAs had the marks 266.4, 199.8, 133.2).
+    function axisMarkValues(minimum, maximum) {
+        if (!(maximum > minimum))
+            return [minimum];
+        const rough = (maximum - minimum) / Math.max(2, root.tickCount);
+        const magnitude = Math.pow(10, Math.floor(Math.log10(rough)));
+        const lead = rough / magnitude;
+        let step = (lead < 1.5 ? 1 : lead < 3 ? 2 : lead < 7 ? 5 : 10) * magnitude;
+        if (Number.isInteger(minimum) && Number.isInteger(maximum))
+            step = Math.max(1, step);
+        const values = [];
+        for (let index = Math.ceil(minimum / step - 1e-9); index * step <= maximum + step * 1e-9; ++index)
+            values.push(index * step);
+        return values;
+    }
+
     function drawAxes(context, minimum, maximum) {
         context.strokeStyle = root.colors.border;
         context.fillStyle = root.colors.mutedText;
         context.lineWidth = 1;
         context.font = canvasFont("", root.fontSize);
         context.textBaseline = "middle";
-        const ticks = Math.max(2, root.tickCount);
-        for (let tick = 0; tick <= ticks; ++tick) {
-            const ratio = tick / ticks;
-            const value = maximum - ratio * (maximum - minimum);
-            const y = root.topMargin + ratio * root.plotHeight;
+        const marks = [];
+        for (const value of axisMarkValues(minimum, maximum)) {
+            // The middle of a pixel row: a 1 px line anywhere else blurs over two rows.
+            const y = Math.floor(yFor(value, minimum, maximum)) + 0.5;
             context.beginPath();
             context.moveTo(root.leftMargin, y);
             context.lineTo(root.width - root.rightMargin, y);
             context.stroke();
             context.textAlign = "right";
             context.fillText(formatNumber(value) + root.valueSuffix, root.leftMargin - 7, y);
+            marks.push({
+                "value": value,
+                "y": y
+            });
         }
+        root.axisMarks = marks;
 
         let maxLabelWidth = 0;
         for (let categoryIndex = 0; categoryIndex < root.categoryCount; ++categoryIndex) {
@@ -555,12 +716,19 @@ Item {
                     "width": barWidth,
                     "height": Math.max(3, bottom - y),
                     "categoryIndex": categoryIndex,
-                    "seriesIndex": seriesIndex
+                    "seriesIndex": seriesIndex,
+                    "value": value,
+                    "bottom": bottom,
+                    // The top of the column: a badge without a seat in the bar goes above it.
+                    "top": y,
+                    // The grouped bar is drawn 2 px narrower than its slot; a badge has a seat
+                    // in the bar when it fits the drawn bar.
+                    "labelWidth": Math.max(1, barWidth - 2),
+                    "numbered": true
                 });
-                // The grouped bar is drawn 2 px narrower than its slot; badges must fit the drawn bar.
-                drawBarSegmentLabels(context, x + barWidth / 2, y, bottom, Math.max(1, barWidth - 2), seriesIndex, value, root.showValueLabels);
             }
         }
+        drawBarLabels(context, regions);
     }
 
     function drawStackedBars(context, minimum, maximum, regions) {
@@ -571,6 +739,7 @@ Item {
         for (let categoryIndex = 0; categoryIndex < root.categoryCount; ++categoryIndex) {
             let runningValue = 0;
             const x = root.leftMargin + categoryIndex * slotWidth + (slotWidth - barWidth) / 2;
+            const top = yFor(categoryTotal(categoryIndex), minimum, maximum);
             for (let seriesIndex = 0; seriesIndex < root.seriesCount; ++seriesIndex) {
                 const value = valueAt(seriesIndex, categoryIndex);
                 if (value === null || value < 0)
@@ -585,12 +754,19 @@ Item {
                     "width": barWidth,
                     "height": Math.max(3, bottom - y),
                     "categoryIndex": categoryIndex,
-                    "seriesIndex": seriesIndex
+                    "seriesIndex": seriesIndex,
+                    "value": value,
+                    "bottom": bottom,
+                    // Above the whole column: over another segment a number reads as its value.
+                    "top": top,
+                    "labelWidth": barWidth,
+                    // A segment without SSAs has no number: its "0" would sit on the others.
+                    "numbered": value > 0
                 });
-                drawBarSegmentLabels(context, x + barWidth / 2, y, bottom, barWidth, seriesIndex, value, root.showValueLabels);
                 runningValue += value;
             }
         }
+        drawBarLabels(context, regions);
     }
 
     function drawLineValues(context, minimum, maximum, regions) {
@@ -677,14 +853,17 @@ Item {
         context.clearRect(0, 0, root.width, root.height);
         root.paintedWidth = root.width;
         root.paintedHeight = root.height;
+        root.textWidths = {};
         const minimum = root.axisMinimum;
         const maximum = root.axisMaximum > minimum ? root.axisMaximum : minimum + 1;
-        drawAxes(context, minimum, maximum);
         const regions = [];
         if (!root.hasData) {
+            // Nothing to plot: no axes and no grid either; the card says why.
+            root.axisMarks = [];
             root.hitRegions = regions;
             return;
         }
+        drawAxes(context, minimum, maximum);
         if (root.chartType === "bar")
             drawSimpleBars(context, minimum, maximum, regions);
         else if (root.chartType === "stackedBar")

@@ -23,9 +23,10 @@ ApplicationWindow {
     readonly property bool samShown: root.samArea !== null && root.samArea.currentIndex >= 0
     // The details panel is destroyed while hidden: the collapsed relations of the session live here.
     property bool detailsRelationsCollapsed: !root.vm.ui.detailsRelationsShown
-    // User-dragged width of the SAM column; zero keeps the default 50/50 split.
+    // Width of the SAM column, saved (owner 2026-12-08, item 17): a drag or Preferencias sets
+    // it; zero keeps the default 50/50 split (Claude recommendation, no owner answer on it).
     readonly property int splitHandleWidth: 7
-    property real samColumnWidth: 0
+    readonly property int samColumnWidth: root.vm.ui.samColumnWidth
     property real samColumnDragStartWidth: 0
     // Width of the details when a handle beside them was pressed: only a drag saves a width
     // (RECOVERY_BACKLOG.md P148 (o3)).
@@ -554,15 +555,6 @@ ApplicationWindow {
         value: root.vm.ui.resolvedTheme
     }
 
-    // Developer choice 2026-12-07 (P153 (b), recommended; the owner did not answer it): the SAM
-    // in the program from the keyboard, with or without a SAM tab open; the globe of the SAM tab
-    // bar names it.
-    Shortcut {
-        sequence: "Ctrl+Shift+S"
-        enabled: root.vm.actions.samPage.available
-        onActivated: root.openSamPage(root.vm.actions.samPage.homeUrl)
-    }
-
     // Owner 2026-12-03: one option moves the whole family of font sizes.
     Binding {
         target: Theme
@@ -661,11 +653,14 @@ ApplicationWindow {
                 density: root.vm.ui.density
                 // Owner 2026-12-03 (A26): the compact fields keep an order of their own.
                 fieldOrder: root.vm.ui.detailsCompactFields ? root.vm.ui.detailsCompactFieldOrder.orderedKeys : root.vm.ui.detailsFieldOrder.orderedKeys
+                // Owner 2026-12-08 (questionnaire 15): and a list of hidden fields of their own.
+                hiddenFields: root.vm.ui.detailsCompactFields ? root.vm.ui.detailsCompactHiddenFields : root.vm.ui.detailsHiddenFields
                 relationsShownAtStart: root.vm.ui.detailsRelationsShown
                 relationsCollapsed: root.detailsRelationsCollapsed
                 onRelationsCollapsedChanged: root.detailsRelationsCollapsed = relationsCollapsed
                 relationsBelow: root.vm.ui.detailsRelationsBelow
                 compactFields: root.vm.ui.detailsCompactFields
+                compactColumnsChoice: root.vm.ui.detailsCompactColumns
                 onGraphWindowRequested: root.openDetailsWindow()
                 onCopyTextRequested: text => root.vm.copyTextToClipboard(text)
                 onLoadRelationRequested: relationIndex => root.activeBrowse.details.requestLoadRelationAt(relationIndex)
@@ -692,7 +687,7 @@ ApplicationWindow {
                         root.samColumnDragStartWidth = samColumn.width;
                         root.detailsDragStartWidth = detailsSidePane.width;
                     } else if (root.samShown && Math.abs(samColumn.width - root.samColumnDragStartWidth) >= 1)
-                        root.samColumnWidth = samColumn.width;
+                        root.vm.ui.samColumnWidth = Math.round(samColumn.width);
                     else if (detailsSidePane.visible && Math.abs(detailsSidePane.width - root.detailsDragStartWidth) >= 1)
                         root.vm.ui.detailsPanelWidth = detailsSidePane.width;
                 }
@@ -899,8 +894,8 @@ ApplicationWindow {
             ColumnLayout {
                 id: samColumn
                 objectName: "samColumn"
-                SplitView.preferredWidth: root.samColumnWidth > 0 ? Math.max(480, Math.min(root.samColumnWidth, mainWorkSplitView.width > 0 ? mainWorkSplitView.width - mainContentSplitView.SplitView.minimumWidth - root.splitHandleWidth : root.samColumnWidth)) : Math.round(root.width / 2)
-                SplitView.minimumWidth: 480
+                SplitView.preferredWidth: root.samColumnWidth > 0 ? Math.max(root.vm.ui.samMinimumColumnWidth, Math.min(root.samColumnWidth, mainWorkSplitView.width > 0 ? mainWorkSplitView.width - mainContentSplitView.SplitView.minimumWidth - root.splitHandleWidth : root.samColumnWidth)) : Math.round(root.width / 2)
+                SplitView.minimumWidth: root.vm.ui.samMinimumColumnWidth
                 visible: root.samShown
                 spacing: Theme.gap
 
@@ -946,6 +941,8 @@ ApplicationWindow {
         columnFlow: root.tabs.activeColumnFlow
         advancedCardChoices: mainFilterPanel.advancedCardChoices
         advancedShownKeys: mainFilterPanel.advancedShownKeys
+        columnFilterChoices: mainFilterPanel.columnFilterChoices
+        columnFilterShownKeys: mainFilterPanel.columnFilterShownKeys
     }
 
     ThemeDialog {
@@ -1153,8 +1150,10 @@ ApplicationWindow {
         samRefreshDialogLoader.active = true;
     }
 
-    // Owner 2026-12-02: an SSA opens in a SAM tab of the program when the build has the tabs;
-    // the browser is then the explicit choice (cell menu, SAM menu), and the only way otherwise.
+    // The owner asked for table gestures on 2026-12-02 (P145); where the SSA opens is a Claude
+    // choice 2026-12-03, not asked to the owner: an SSA opens in a SAM tab of the program when the
+    // build has the tabs; the browser is then the explicit choice (cell menu, SAM menu), and the
+    // only way otherwise.
     function openSsaInSam(ssaNumber) {
         if (root.vm.actions.samPage.available)
             root.openSamPage(root.vm.actions.samPage.ssaUrl(ssaNumber.trim()));
@@ -1175,7 +1174,8 @@ ApplicationWindow {
             samAreaLoader.setSource(Qt.resolvedUrl("components/SamArea.qml"), {
                 viewModel: root.vm.actions.samPage,
                 commands: root.vm.actions.commands,
-                reportsViewModel: root.vm.actions.samReports
+                reportsViewModel: root.vm.actions.samReports,
+                ui: root.vm.ui
             });
         if (root.samArea === null) {
             console.error("SAM tabs did not load:", samAreaLoader.status === Loader.Error ? "QML error, see the lines above" : "unknown");
@@ -1203,6 +1203,7 @@ ApplicationWindow {
 
         SsaDetailsWindow {
             fieldOrder: root.vm.ui.detailsFieldOrder.orderedKeys
+            hiddenFields: root.vm.ui.detailsHiddenFields
             onCopyTextRequested: text => root.vm.copyTextToClipboard(text)
         }
     }

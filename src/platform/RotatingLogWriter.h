@@ -1,8 +1,9 @@
 // RotatingLogWriter: thread-safe log file writer, one record per line, that rotates the file by
 // size and keeps a limited number of rotated files.
-// Synchronous on the calling thread, the GUI thread included, on purpose (owner decision
-// 2026-12-04, GUI-thread audit item 11): each line is on disk when the call returns, so the last
-// lines before a crash are kept; a queue to a worker would lose them.
+// Synchronous on the calling thread, the GUI thread included, on purpose (Claude triage
+// 2026-12-04, GUI-thread sweep item 11; no written owner source, audit G1/G2 2026-12-08): each
+// line is on disk when the call returns, so the last lines before a crash are kept; a queue to a
+// worker would lose them.
 
 #pragma once
 

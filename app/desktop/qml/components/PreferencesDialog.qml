@@ -1,5 +1,6 @@
 // Preferences window with tabs for appearance, details, table columns, advanced filter cards,
-// spreadsheet import, SAM refresh and the global defaults; each option tab is a file of its own.
+// spreadsheet import, SAM refresh, SAM browser and the global defaults; each option tab is a file
+// of its own.
 // The footer saves or reads the user's default and applies or discards the changes.
 // Behavior contract: docs/contracts/gui-behavior.md.
 pragma ComponentBehavior: Bound
@@ -23,6 +24,9 @@ Window {
     // Cards of the advanced filter panel ([{key, label}]) and the keys it shows now.
     property var advancedCardChoices: []
     property var advancedShownKeys: []
+    // The same for the lines of the per-column filters.
+    property var columnFilterChoices: []
+    property var columnFilterShownKeys: []
     readonly property int availableScreenWidth: Screen.desktopAvailableWidth > 0 ? Screen.desktopAvailableWidth : 1280
     readonly property int availableScreenHeight: Screen.desktopAvailableHeight > 0 ? Screen.desktopAvailableHeight : 840
     readonly property int availableScreenX: Screen.virtualX
@@ -55,8 +59,10 @@ Window {
         root.requestActivate();
     }
 
-    // gui-behavior.md: closing without applying discards the pending column edits. Owner
-    // 2026-12-07 (questionnaire 4): and every option changed since the opening ("Descartar").
+    // gui-behavior.md: closing without applying discards the pending column edits. And every
+    // option changed since the opening ("Descartar", owner 2026-12-07, questionnaire 4); that the
+    // close does it too is a Claude choice 2026-12-07, kept by the owner for the loaded default on
+    // 2026-12-08 (item 23).
     onVisibleChanged: {
         if (!visible) {
             preferencesTableTab.columnList.dropPendingFilter();
@@ -69,14 +75,25 @@ Window {
     }
 
     // As wide as its title: the equal split of the bar cropped the long titles over each other.
-    // The title in the label size (A23): the text of FilterTabButton keeps the default font.
-    component PreferencesTab: FilterTabButton {
+    // The title in the label size (A23). Claude reading of owner rule 2026-12-08 (questionnaire
+    // item 10, standard tabs, asked for the Analyses window); applying it to Preferences is a
+    // Claude choice 2026-12-08, not asked to the owner: the face and the height of the search and
+    // details tabs (TabFace, as in BrowserTabBar.qml); the Fusion tab was 21 px in a bar of 30.
+    component PreferencesTab: TabButton {
         id: preferencesTab
-        horizontalPadding: Theme.cardGap
+        // The least room beside a title; each tab gets its share of the free width on top, so a
+        // bar that fits looks the same as with the card gap here. With that gap the eight titles
+        // (owner 2026-12-08, item 17) no longer fit the smallest window at the "Grande" font.
+        horizontalPadding: Theme.spacingSm
+        implicitHeight: Theme.tabHeight
 
+        background: TabFace {
+            active: preferencesTab.checked
+            hot: preferencesTab.hovered
+        }
         contentItem: Text {
             text: preferencesTab.text
-            color: preferencesTab.checked ? Theme.readableText(Theme.accent, Theme.accentText) : Theme.readableText(Theme.panelRaised, Theme.text)
+            color: Theme.text
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontSizeLabel
             horizontalAlignment: Text.AlignHCenter
@@ -105,7 +122,9 @@ Window {
                 id: preferencesTabs
                 objectName: "preferencesTabs"
                 // Not "Importacao" nor "SAM": the menu bar already has those titles.
-                readonly property var titles: ["Aparencia", "Detalhes", "Tabela", "Filtros avancados", "Importar planilhas", "Atualizacao SAM", "Padroes globais"]
+                // Claude recommendation, no owner answer on it: "Navegador do SAM" beside the other
+                // SAM tab, "Padroes globais" still last.
+                readonly property var titles: ["Aparencia", "Detalhes", "Tabela", "Filtros avancados", "Importar planilhas", "Atualizacao SAM", "Navegador do SAM", "Padroes globais"]
                 readonly property real titlesWidth: {
                     let sum = 0;
                     for (let index = 0; index < count; ++index)
@@ -119,7 +138,20 @@ Window {
 
                 Layout.fillWidth: true
                 Layout.preferredWidth: 0
-                Layout.preferredHeight: Theme.controlHeight
+                Layout.preferredHeight: Theme.tabHeight
+                spacing: Theme.tabSpacing
+
+                // The line under the tabs of BrowserTabBar.qml; the Fusion one followed the system
+                // palette, 8 px under the tabs.
+                background: Item {
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        height: 1
+                        color: Theme.border
+                    }
+                }
 
                 Repeater {
                     model: preferencesTabs.titles
@@ -160,6 +192,8 @@ Window {
                     viewModel: root.viewModel
                     cards: root.advancedCardChoices
                     shownKeys: root.advancedShownKeys
+                    columnChoices: root.columnFilterChoices
+                    columnShownKeys: root.columnFilterShownKeys
                 }
 
                 PreferencesImportTab {
@@ -191,14 +225,19 @@ Window {
                     }
                 }
 
+                PreferencesSamBrowserTab {
+                    viewModel: root.viewModel
+                }
+
                 PreferencesDefaultsTab {
                     viewModel: root.viewModel
                 }
             }
 
-            // Owner 2026-12-07 (questionnaire 4): the user's default for every tab at once, then
-            // apply or discard what the tabs show; the program default lives apart, in Padroes
-            // globais, behind its confirmation.
+            // Owner 2026-12-07 (questionnaire 4): the user's default, then apply or discard what
+            // the tabs show; the program default lives apart, in Padroes globais, behind its
+            // confirmation. One footer, with the user's default of every tab at once, is a Claude
+            // choice 2026-12-07, not asked to the owner.
             RowLayout {
                 id: preferencesFooter
                 // A call, not a property: read again each time a user default is saved or read.

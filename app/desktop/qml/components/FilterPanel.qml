@@ -20,6 +20,8 @@ Rectangle {
     // For the Filtros tab of Preferencias.
     readonly property alias advancedCardChoices: advancedPanel.cardChoices
     readonly property alias advancedShownKeys: advancedPanel.shownKeys
+    readonly property alias columnFilterChoices: columnPanel.columnChoices
+    readonly property alias columnFilterShownKeys: columnPanel.shownKeys
     signal applyRequested
 
     function showAdvancedFilters() {

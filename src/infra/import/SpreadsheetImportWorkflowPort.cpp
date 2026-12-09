@@ -2493,7 +2493,10 @@ namespace ssa::infra::importing {
             }
         }
         // Full rescan: a working copy whose derivadas graph failed is never published (the
-        // Python import treats this failure as critical; owner decision 2026-11-01).
+        // Python import treats this failure as critical; said to be an owner decision of
+        // 2026-11-01, with no written owner source for that date, audit G1/G2 2026-12-08; the
+        // owner decided E3 on 2026-11-11: a failed derivadas sync follows the standard procedure,
+        // Failed).
         if (replaceAll && derivadasSyncFailed) {
             return discardBeforeCommit(
                 failed(operation, files, totalSummary, 1, derivadas.diagnostic));

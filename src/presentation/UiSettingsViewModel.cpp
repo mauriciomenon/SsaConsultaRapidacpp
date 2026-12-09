@@ -103,6 +103,17 @@ namespace ssa::presentation {
         emit settingsChanged();
     }
 
+    void UiSettingsViewModel::setDetailsCompactColumns(const int value) {
+        const int columns = ports::normalizedDetailsCompactColumns(value);
+        if (detailsCompactColumns_ == columns) {
+            return;
+        }
+        detailsCompactColumns_ = columns;
+        emit detailsOptionsChanged();
+        schedulePreferencesSave();
+        emit settingsChanged();
+    }
+
     void UiSettingsViewModel::setFiltersVisible(const bool value) {
         if (filtersVisible_ == value) {
             return;
@@ -122,6 +133,42 @@ namespace ssa::presentation {
 
     void UiSettingsViewModel::bottomPaneOptionEdited() {
         emit bottomPaneOptionsChanged();
+        schedulePreferencesSave();
+        emit settingsChanged();
+    }
+
+    void UiSettingsViewModel::setSamPageMode(const QString& value) {
+        if (applyChoiceValue(samPageMode_, value, ports::isSamPageModeValid(value.toStdString()))) {
+            samBrowserOptionEdited();
+        }
+    }
+
+    void UiSettingsViewModel::setSamZoomPercent(const int value) {
+        const int bounded = ports::clampSamZoomPercent(value);
+        if (samZoomPercent_ == bounded) {
+            return;
+        }
+        samZoomPercent_ = bounded;
+        samBrowserOptionEdited();
+    }
+
+    void UiSettingsViewModel::setSamColumnWidth(const int value) {
+        // A step down from the narrowest column is 0, half of the window; a step up from 0 is
+        // the narrowest column (the box of Preferencias walks both ways). A small width typed
+        // over a wider one is the narrowest column, not half of the window.
+        const bool belowNarrowest = value > 0 && value < ports::kMinSamColumnWidth;
+        const int bounded = belowNarrowest && samColumnWidth_ == ports::kMinSamColumnWidth
+                                ? 0
+                                : ports::clampSamColumnWidth(value);
+        if (samColumnWidth_ == bounded) {
+            return;
+        }
+        samColumnWidth_ = bounded;
+        samBrowserOptionEdited();
+    }
+
+    void UiSettingsViewModel::samBrowserOptionEdited() {
+        emit samBrowserOptionsChanged();
         schedulePreferencesSave();
         emit settingsChanged();
     }
@@ -220,7 +267,16 @@ namespace ssa::presentation {
     }
 
     void UiSettingsViewModel::resetDetailsFieldOrder() {
-        detailsFieldOrderEdited(detailsFieldOrder_.setOrder({}));
+        resetFieldList(detailsFieldOrder_, detailsHiddenList());
+    }
+
+    // Claude choice 2026-12-08, not asked to the owner: "Restaurar padrao" also shows every
+    // hidden field again (questionnaire 2 asks it).
+    void UiSettingsViewModel::resetFieldList(DetailsFieldOrderModel& order,
+                                             const HiddenKeyList hidden) {
+        const bool orderChanged = order.setOrder({});
+        const bool hiddenChanged = applyHiddenKeys(hidden, {});
+        detailsFieldOrderEdited(orderChanged || hiddenChanged);
     }
 
     void UiSettingsViewModel::detailsFieldOrderEdited(const bool changed) {
@@ -255,6 +311,31 @@ namespace ssa::presentation {
         saveHiddenKeys(columnHiddenList(), {});
     }
 
+    QStringList UiSettingsViewModel::detailsHiddenFields() const {
+        return toStringList(detailsHiddenFields_);
+    }
+
+    QStringList UiSettingsViewModel::detailsCompactHiddenFields() const {
+        return toStringList(detailsCompactHiddenFields_);
+    }
+
+    void UiSettingsViewModel::setDetailsFieldShown(const QString& key, const bool shown) {
+        saveHiddenKeys(detailsHiddenList(), withKeyShown(detailsHiddenFields_, key, shown));
+    }
+
+    void UiSettingsViewModel::showAllDetailsFields() {
+        saveHiddenKeys(detailsHiddenList(), {});
+    }
+
+    void UiSettingsViewModel::setDetailsCompactFieldShown(const QString& key, const bool shown) {
+        saveHiddenKeys(detailsCompactHiddenList(),
+                       withKeyShown(detailsCompactHiddenFields_, key, shown));
+    }
+
+    void UiSettingsViewModel::showAllDetailsCompactFields() {
+        saveHiddenKeys(detailsCompactHiddenList(), {});
+    }
+
     QStringList UiSettingsViewModel::toStringList(const std::vector<std::string>& keys) {
         QStringList list;
         for (const auto& key : keys) {
@@ -284,6 +365,16 @@ namespace ssa::presentation {
                 &UiSettingsViewModel::columnFilterHiddenColumnsChanged};
     }
 
+    UiSettingsViewModel::HiddenKeyList UiSettingsViewModel::detailsHiddenList() {
+        return {detailsHiddenFields_, &domain::ColumnCatalog::normalizedHiddenDetailsFields,
+                &UiSettingsViewModel::detailsHiddenFieldsChanged};
+    }
+
+    UiSettingsViewModel::HiddenKeyList UiSettingsViewModel::detailsCompactHiddenList() {
+        return {detailsCompactHiddenFields_, &domain::ColumnCatalog::normalizedHiddenDetailsFields,
+                &UiSettingsViewModel::detailsCompactHiddenFieldsChanged};
+    }
+
     bool UiSettingsViewModel::applyHiddenKeys(const HiddenKeyList list,
                                               const std::vector<std::string>& keys) {
         auto normalized = list.normalize(keys);
@@ -309,6 +400,8 @@ namespace ssa::presentation {
         detailsCompactFieldOrder_.setOrder(snapshot.detailsCompactFieldOrder);
         applyHiddenKeys(advancedHiddenList(), snapshot.advancedFilterHiddenCards);
         applyHiddenKeys(columnHiddenList(), snapshot.columnFilterHiddenColumns);
+        applyHiddenKeys(detailsHiddenList(), snapshot.detailsHiddenFields);
+        applyHiddenKeys(detailsCompactHiddenList(), snapshot.detailsCompactHiddenFields);
         const QString theme = QString::fromStdString(snapshot.theme);
         const bool themeWasUpdated = applyThemeValue(theme);
         const QString density = QString::fromStdString(snapshot.density);
@@ -323,10 +416,16 @@ namespace ssa::presentation {
         detailsRelationsShown_ = snapshot.detailsRelationsShown;
         detailsRelationsBelow_ = snapshot.detailsRelationsBelow;
         detailsCompactFields_ = snapshot.detailsCompactFields;
+        detailsCompactColumns_ =
+            ports::normalizedDetailsCompactColumns(snapshot.detailsCompactColumns);
         applyDetailsPanelWidthValue(snapshot.detailsPanelWidth);
         applyDetailsPanelWidthPercentValue(snapshot.detailsPanelWidthPercent);
         filtersVisible_ = snapshot.filtersVisible;
         bottomPaneHeight_ = ports::clampBottomPaneHeight(snapshot.bottomPaneHeight);
+        applyChoiceValue(samPageMode_, QString::fromStdString(snapshot.samPageMode),
+                         ports::isSamPageModeValid(snapshot.samPageMode));
+        samZoomPercent_ = ports::clampSamZoomPercent(snapshot.samZoomPercent);
+        samColumnWidth_ = ports::clampSamColumnWidth(snapshot.samColumnWidth);
         emitDetailsWidthLayoutChanged();
         if (themeWasUpdated) {
             emit themeChanged();
@@ -346,6 +445,7 @@ namespace ssa::presentation {
         emit detailsPanelWidthChanged();
         emit detailsPanelWidthPercentChanged();
         emit bottomPaneOptionsChanged();
+        emit samBrowserOptionsChanged();
         emit settingsChanged();
     }
 
@@ -358,14 +458,20 @@ namespace ssa::presentation {
         snapshot.detailsRelationsShown = detailsRelationsShown_;
         snapshot.detailsRelationsBelow = detailsRelationsBelow_;
         snapshot.detailsCompactFields = detailsCompactFields_;
+        snapshot.detailsCompactColumns = detailsCompactColumns_;
         snapshot.detailsPanelWidth = detailsPanelWidth_;
         snapshot.detailsPanelWidthPercent = detailsPanelWidthPercent_;
         snapshot.filtersVisible = filtersVisible_;
         snapshot.bottomPaneHeight = bottomPaneHeight_;
+        snapshot.samPageMode = samPageMode_.toStdString();
+        snapshot.samZoomPercent = samZoomPercent_;
+        snapshot.samColumnWidth = samColumnWidth_;
         snapshot.detailsFieldOrder = detailsFieldOrder_.order();
         snapshot.detailsCompactFieldOrder = detailsCompactFieldOrder_.order();
         snapshot.advancedFilterHiddenCards = advancedFilterHiddenCards_;
         snapshot.columnFilterHiddenColumns = columnFilterHiddenColumns_;
+        snapshot.detailsHiddenFields = detailsHiddenFields_;
+        snapshot.detailsCompactHiddenFields = detailsCompactHiddenFields_;
     }
 
     details_layout::DetailsPanelGeometry UiSettingsViewModel::detailsLayoutGeometry() const {

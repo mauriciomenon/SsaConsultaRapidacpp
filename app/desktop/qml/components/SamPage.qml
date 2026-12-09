@@ -262,7 +262,8 @@ Item {
                     root.blockedUrl = request.url.toString();
                 }
                 // A new window off the SAM opens no tab: this page names it for the browser
-                // (owner 2026-11-30, item 5: the page that asked, whichever tab is in front).
+                // (agy audit 2026-11-30, item 5, AI reviewer, fixed by Claude under the owner's
+                // go-ahead of 2026-11-30: the page that asked, whichever tab is in front).
                 onNewWindowRequested: function (request) {
                     if (!root.viewModel.isSamPage(request.requestedUrl)) {
                         root.blockedUrl = request.requestedUrl.toString();
@@ -302,7 +303,8 @@ Item {
                     root.errorText = "Pedido de senha do site recusado: " + request.url + " - use Abrir no navegador";
                 }
                 onPrintRequested: {
-                    // Owner 2026-11-30 (audit): a second request says why nothing happens.
+                    // External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from
+                    // the audit, not asked to the owner: a second request says why nothing happens.
                     if (root.printing) {
                         root.pageNotice = "Ja ha um PDF sendo gerado nesta aba: aguarde ele terminar";
                         return;

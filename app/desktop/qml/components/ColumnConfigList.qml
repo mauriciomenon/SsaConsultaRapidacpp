@@ -48,130 +48,155 @@ Item {
             onTextChanged: columnFilterTimer.restart()
         }
 
-        Rectangle {
+        // The room of the list; its frame takes the whole rows that fit and leaves the rest (less
+        // than a row) under it, so the last row on screen is never cut (N08, applied by Claude).
+        Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            color: Theme.window
-            border.color: Theme.border
-            radius: Theme.radius
-            clip: true
 
-            ListView {
-                id: columnList
-                anchors.fill: parent
-                anchors.margins: 1
+            Rectangle {
+                objectName: "columnConfigFrame"
+                width: parent.width
+                height: Theme.wholeRowsHeight(parent.height, Theme.listRowHeight)
+                color: Theme.window
+                border.color: Theme.border
+                radius: Theme.radius
                 clip: true
-                model: root.viewModel
 
-                delegate: Rectangle {
-                    id: columnDelegate
-                    required property int index
-                    required property string columnKey
-                    required property string columnLabel
-                    required property bool columnVisible
-                    required property bool columnVisibilityChangeEnabled
-                    required property int columnWidth
-                    property bool dragging: dragMouseArea.pressed
-                    property real dragStartY: 0
+                ListView {
+                    id: columnList
+                    objectName: "columnConfigRows"
+                    anchors.fill: parent
+                    anchors.margins: 1
+                    clip: true
+                    model: root.viewModel
 
-                    width: columnList.width
-                    height: 38
-                    z: columnDelegate.dragging ? 2 : 0
-                    opacity: columnDelegate.dragging ? 0.82 : 1.0
-                    color: columnDelegate.index % 2 === 0 ? Theme.panel : Theme.rowAlt
-                    border.color: Theme.border
+                    delegate: Rectangle {
+                        id: columnDelegate
+                        required property int index
+                        required property string columnKey
+                        required property string columnLabel
+                        required property bool columnVisible
+                        required property bool columnVisibilityChangeEnabled
+                        required property int columnWidth
+                        property bool dragging: dragMouseArea.pressed
+                        property real dragStartY: 0
 
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: Theme.gap
-                        anchors.rightMargin: Theme.gap
-                        spacing: Theme.gap
+                        width: columnList.width
+                        height: Theme.listRowHeight
+                        z: columnDelegate.dragging ? 2 : 0
+                        opacity: columnDelegate.dragging ? 0.82 : 1.0
+                        color: columnDelegate.index % 2 === 0 ? Theme.panel : Theme.rowAlt
 
-                        CheckBox {
-                            checked: columnDelegate.columnVisible
-                            enabled: columnDelegate.columnVisibilityChangeEnabled
-                            Accessible.name: "Alternar visibilidade da coluna " + columnDelegate.columnLabel
-                            onToggled: root.viewModel.setColumnVisibleByKey(columnDelegate.columnKey, checked)
-                        }
+                        // F2-15: one soft line between two rows, none against the frame: the row
+                        // at the top of the view has none (each row had its own border before).
                         Rectangle {
-                            id: dragHandle
-                            objectName: "columnDragHandle"
-                            Layout.preferredWidth: 30
-                            Layout.fillHeight: true
-                            color: dragMouseArea.containsMouse ? Theme.accentSoft : "transparent"
-                            radius: Theme.radius
+                            objectName: "columnRowLine"
+                            width: parent.width
+                            height: 1
+                            color: Theme.borderSoft
+                            visible: columnDelegate.y - columnList.contentY >= 1
+                        }
 
-                            Text {
-                                anchors.centerIn: parent
-                                text: "..."
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: Theme.gap
+                            anchors.rightMargin: Theme.gap
+                            spacing: Theme.gap
+
+                            AppCheckBox {
+                                id: visibleBox
+                                objectName: "columnVisibleBox"
+                                Layout.preferredWidth: visibleBox.indicator.width
+                                // A locked box looks locked, as a disabled icon button does.
+                                opacity: enabled ? 1.0 : 0.5
+                                checked: columnDelegate.columnVisible
+                                enabled: columnDelegate.columnVisibilityChangeEnabled
+                                Accessible.name: "Alternar visibilidade da coluna " + columnDelegate.columnLabel
+                                onToggled: root.viewModel.setColumnVisibleByKey(columnDelegate.columnKey, checked)
+                            }
+                            Rectangle {
+                                id: dragHandle
+                                objectName: "columnDragHandle"
+                                Layout.preferredWidth: 30
+                                Layout.fillHeight: true
+                                color: dragMouseArea.containsMouse ? Theme.accentSoft : "transparent"
+                                radius: Theme.radius
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "..."
+                                    color: Theme.mutedText
+                                    font.bold: true
+                                    font.pixelSize: Theme.fontSizeBody
+                                }
+
+                                MouseArea {
+                                    id: dragMouseArea
+                                    anchors.fill: parent
+                                    cursorShape: Qt.OpenHandCursor
+                                    hoverEnabled: true
+                                    drag.target: columnDelegate
+                                    drag.axis: Drag.YAxis
+                                    onPressed: {
+                                        root.dragSourceRow = columnDelegate.index;
+                                        columnDelegate.dragStartY = columnDelegate.y;
+                                    }
+                                    // Drag.active going false sends only a leave event, never a
+                                    // drop: the release point picks the target row instead.
+                                    onReleased: function (mouse) {
+                                        const from = root.dragSourceRow;
+                                        const point = dragMouseArea.mapToItem(columnList.contentItem, mouse.x, mouse.y);
+                                        root.dragSourceRow = -1;
+                                        columnDelegate.x = 0;
+                                        columnDelegate.y = columnDelegate.dragStartY;
+                                        const target = columnList.indexAt(point.x, point.y);
+                                        if (from === columnDelegate.index && target >= 0 && target !== from)
+                                            root.viewModel.moveColumn(from, target);
+                                    }
+                                    ToolTip.visible: containsMouse
+                                    ToolTip.text: "Arraste para reordenar"
+                                }
+                            }
+                            Label {
+                                Layout.preferredWidth: 210
+                                text: columnDelegate.columnLabel
+                                color: Theme.text
+                                elide: Text.ElideRight
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: columnDelegate.columnKey
                                 color: Theme.mutedText
-                                font.bold: true
-                                font.pixelSize: Theme.fontSizeBody
+                                elide: Text.ElideRight
                             }
-
-                            MouseArea {
-                                id: dragMouseArea
-                                anchors.fill: parent
-                                cursorShape: Qt.OpenHandCursor
-                                hoverEnabled: true
-                                drag.target: columnDelegate
-                                drag.axis: Drag.YAxis
-                                onPressed: {
-                                    root.dragSourceRow = columnDelegate.index;
-                                    columnDelegate.dragStartY = columnDelegate.y;
-                                }
-                                // Drag.active going false sends only a leave event, never a drop:
-                                // the release point picks the target row instead.
-                                onReleased: function (mouse) {
-                                    const from = root.dragSourceRow;
-                                    const point = dragMouseArea.mapToItem(columnList.contentItem, mouse.x, mouse.y);
-                                    root.dragSourceRow = -1;
-                                    columnDelegate.x = 0;
-                                    columnDelegate.y = columnDelegate.dragStartY;
-                                    const target = columnList.indexAt(point.x, point.y);
-                                    if (from === columnDelegate.index && target >= 0 && target !== from)
-                                        root.viewModel.moveColumn(from, target);
-                                }
-                                ToolTip.visible: containsMouse
-                                ToolTip.text: "Arraste para reordenar"
+                            AppSpinBox {
+                                id: widthSpin
+                                objectName: "columnWidthSpin"
+                                from: root.viewModel.minColumnWidth
+                                to: root.viewModel.maxColumnWidth
+                                stepSize: 5
+                                modelValue: columnDelegate.columnWidth
+                                onValueModified: root.viewModel.setColumnWidth(columnDelegate.columnKey, value)
                             }
-                        }
-                        Label {
-                            Layout.preferredWidth: 210
-                            text: columnDelegate.columnLabel
-                            color: Theme.text
-                            elide: Text.ElideRight
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            text: columnDelegate.columnKey
-                            color: Theme.mutedText
-                            elide: Text.ElideRight
-                        }
-                        AppSpinBox {
-                            id: widthSpin
-                            objectName: "columnWidthSpin"
-                            from: root.viewModel.minColumnWidth
-                            to: root.viewModel.maxColumnWidth
-                            stepSize: 5
-                            modelValue: columnDelegate.columnWidth
-                            onValueModified: root.viewModel.setColumnWidth(columnDelegate.columnKey, value)
-                        }
-                        ActionButton {
-                            text: "^"
-                            implicitWidth: 34
-                            enabled: columnDelegate.index > 0 && columnDelegate.columnVisible
-                            Accessible.name: "Mover coluna para cima"
-                            ToolTip.text: "Mover coluna para cima"
-                            onClicked: root.viewModel.moveColumn(columnDelegate.index, columnDelegate.index - 1)
-                        }
-                        ActionButton {
-                            text: "v"
-                            implicitWidth: 34
-                            enabled: columnDelegate.index < columnList.count - 1 && columnDelegate.columnVisible
-                            Accessible.name: "Mover coluna para baixo"
-                            ToolTip.text: "Mover coluna para baixo"
-                            onClicked: root.viewModel.moveColumn(columnDelegate.index, columnDelegate.index + 1)
+                            IconButton {
+                                objectName: "columnUpButton"
+                                symbol: "chevron-up"
+                                hint: "Subir"
+                                small: true
+                                enabled: columnDelegate.index > 0 && columnDelegate.columnVisible
+                                Accessible.name: "Mover coluna para cima"
+                                onClicked: root.viewModel.moveColumn(columnDelegate.index, columnDelegate.index - 1)
+                            }
+                            IconButton {
+                                objectName: "columnDownButton"
+                                symbol: "chevron-down"
+                                hint: "Descer"
+                                small: true
+                                enabled: columnDelegate.index < columnList.count - 1 && columnDelegate.columnVisible
+                                Accessible.name: "Mover coluna para baixo"
+                                onClicked: root.viewModel.moveColumn(columnDelegate.index, columnDelegate.index + 1)
+                            }
                         }
                     }
                 }

@@ -1,6 +1,7 @@
-// Detalhes tab of Preferencias: the options and the width of the details panel, and the order of
-// the fields in the tab itself (owner 2026-12-03, A24), the standard fields and the compact ones
-// apart. Each change is applied and saved at once.
+// Detalhes tab of Preferencias: the options and the width of the details panel, the columns of
+// the compact fields, and the order and the shown fields in the tab itself (owner 2026-12-03,
+// A24), the standard fields and the compact ones apart. Each change is a draft until "Aplicar"
+// (owner 2026-12-07, P154 questionnaire 4).
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -25,23 +26,6 @@ Rectangle {
         color: Theme.text
         font.bold: true
         font.pixelSize: Theme.fontSizeLabel
-    }
-
-    // As wide as its title, as the tabs of the window, in the size of the controls (A23): the text
-    // of FilterTabButton keeps the default font.
-    component FieldOrderKindTab: FilterTabButton {
-        id: kindTab
-        horizontalPadding: Theme.cardGap
-        width: implicitWidth
-
-        contentItem: Text {
-            text: kindTab.text
-            color: kindTab.checked ? Theme.readableText(Theme.accent, Theme.accentText) : Theme.readableText(Theme.panelRaised, Theme.text)
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSizeBody
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-        }
     }
 
     ColumnLayout {
@@ -81,13 +65,47 @@ Rectangle {
                 onToggled: root.viewModel.ui.detailsRelationsBelow = checked
             }
 
-            AppCheckBox {
-                objectName: "detailsCompactFieldsCheck"
+            // Owner 2026-12-08 (questionnaire 11): the columns of the compact grid; they change
+            // nothing in the standard fields. Claude choice, not asked to the owner: the box
+            // beside the switch.
+            RowLayout {
                 Layout.columnSpan: 2
-                text: "Campos compactos (colunas pela largura)"
-                font.pixelSize: Theme.fontSizeBody
-                checked: root.viewModel.ui.detailsCompactFields
-                onToggled: root.viewModel.ui.detailsCompactFields = checked
+                spacing: Theme.gap
+
+                AppCheckBox {
+                    objectName: "detailsCompactFieldsCheck"
+                    text: "Campos compactos"
+                    font.pixelSize: Theme.fontSizeBody
+                    checked: root.viewModel.ui.detailsCompactFields
+                    onToggled: root.viewModel.ui.detailsCompactFields = checked
+                }
+                Label {
+                    text: "Colunas"
+                    color: Theme.mutedText
+                    font.pixelSize: Theme.fontSizeBody
+                }
+                AppComboBox {
+                    id: compactColumnsCombo
+                    objectName: "detailsCompactColumnsCombo"
+                    // The stored values and what the list shows for each, in the same order.
+                    readonly property var columnOptions: [0, 2, 3]
+                    readonly property var columnLabels: ["Automatico", "2", "3"]
+
+                    // The width of the longest choice, so the box keeps its size on a new choice.
+                    Layout.preferredWidth: Math.ceil(compactColumnsWidest.advanceWidth) + 2 + 2 * (compactColumnsCombo.leftPadding + compactColumnsCombo.rightPadding)
+                    enabled: root.viewModel.ui.detailsCompactFields
+                    model: columnLabels
+                    currentIndex: Math.max(0, columnOptions.indexOf(root.viewModel.ui.detailsCompactColumns))
+                    onActivated: function (index) {
+                        root.viewModel.ui.detailsCompactColumns = columnOptions[index];
+                    }
+
+                    TextMetrics {
+                        id: compactColumnsWidest
+                        font: compactColumnsCombo.font
+                        text: compactColumnsCombo.columnLabels[0]
+                    }
+                }
             }
 
             SettingsLabel {
@@ -103,11 +121,12 @@ Rectangle {
             }
             AppSpinBox {
                 id: detailsWidthInput
+                objectName: "detailsWidthInput"
                 from: root.detailsWidthMin
                 to: root.detailsWidthMax
                 modelValue: root.detailsCurrentWidth
                 stepSize: 5
-                Layout.preferredWidth: 120
+                Layout.preferredWidth: Theme.settingsNumberWidth
                 ToolTip.visible: hovered
                 ToolTip.text: root.detailsWidthHelp
                 ToolTip.delay: 500
@@ -135,7 +154,7 @@ Rectangle {
                     to: root.viewModel.ui.detailsMaximumWidthPercent
                     modelValue: root.viewModel.ui.detailsWidthShare
                     enabled: root.viewModel.ui.detailsWidthFollowsWindow
-                    Layout.preferredWidth: 120
+                    Layout.preferredWidth: Theme.settingsNumberWidth
                     onValueModified: root.viewModel.ui.detailsPanelWidthPercent = value
                 }
                 Label {
@@ -147,19 +166,17 @@ Rectangle {
         }
 
         // Which order the list below edits: the standard fields or the compact ones. It opens on
-        // the kind in use; a click on the other one keeps it.
-        TabBar {
+        // the kind in use; a click on the other one keeps it. Claude reading of owner rule
+        // 2026-12-08 (questionnaire item 10, standard tabs, asked for the Analyses window);
+        // applying it to Preferences is a Claude choice, not asked to the owner: the tabs of the
+        // details panel.
+        BrowserTabBar {
             id: fieldOrderKind
             objectName: "preferencesFieldOrderKind"
+            Layout.fillWidth: true
             Layout.preferredHeight: Theme.controlHeight
             currentIndex: root.viewModel.ui.detailsCompactFields ? 1 : 0
-
-            FieldOrderKindTab {
-                text: "Campos padrao"
-            }
-            FieldOrderKindTab {
-                text: "Campos compactos"
-            }
+            titles: ["Campos padrao", "Campos compactos"]
         }
 
         DetailsFieldOrderList {

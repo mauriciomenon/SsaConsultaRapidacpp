@@ -38,7 +38,9 @@ namespace ssa::app::cli {
             if (key.empty()) {
                 continue;
             }
-            // Owner 2026-11-30: a column the catalog does not know is a command line to fix (2).
+            // agy audit 2026-11-30, item 16 (AI reviewer), fixed by Claude under the owner's
+            // go-ahead of 2026-11-30: a column the catalog does not know is a command line to fix
+            // (2).
             if (!domain::ColumnCatalog::contains(key)) {
                 throw SsaCliUsageError("unknown column: " + key);
             }

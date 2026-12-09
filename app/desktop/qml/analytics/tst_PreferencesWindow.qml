@@ -1,8 +1,11 @@
 // Qt Quick Test of the Preferences window (owner 2026-12-03, lot P1, items A22-A34): the seven
 // tabs, the default buttons of each section, the global restore behind a confirmation, the field
 // order of the standard and the compact fields in the Detalhes tab, the font size choice, and
-// every opening centered on the work area of the main window's screen. Owner 2026-12-07: one
-// footer (user default, Aplicar, Descartar) replaced the buttons of each section.
+// every opening centered on the work area of the main window's screen. Owner 2026-12-07
+// (questionnaire 4): user default, Aplicar, Descartar; one footer for them that replaced the
+// buttons of each section is a Claude choice 2026-12-07, not asked to the owner. Owner 2026-12-08
+// (items 16, 17 and 21): an eighth tab, "Navegador do SAM", the two sub-tabs of "Filtros
+// avancados" and the question before "Restaurar padrao" of the Tabela tab.
 import QtQuick
 import QtTest
 import "../components" as Components
@@ -34,6 +37,9 @@ Item {
         property bool detailsRelationsShown: true
         property bool detailsRelationsBelow: false
         property bool detailsCompactFields: false
+        property int detailsCompactColumns: 0
+        property var detailsHiddenFields: []
+        property var detailsCompactHiddenFields: []
         property bool detailsWidthFollowsWindow: false
         property int detailsPreferredWidth: 560
         property int detailsPanelWidth: 560
@@ -49,9 +55,26 @@ Item {
         }
         function showAllAdvancedFilterCards() {
         }
+        // The lines of the per-column filters, each change recorded as "<key>:<shown>".
+        property var columnFilterHiddenColumns: []
+        property var columnFilterCalls: []
+        function setColumnFilterShown(key, shown) {
+            columnFilterCalls = columnFilterCalls.concat([key + ":" + shown]);
+        }
+        function showAllColumnFilters() {
+        }
+        // The SAM browser options; the limits are constants of the real model.
+        property string samPageMode: "theme"
+        property int samZoomPercent: 100
+        property int samColumnWidth: 0
+        readonly property int samMinimumZoomPercent: 25
+        readonly property int samMaximumZoomPercent: 500
+        readonly property int samMinimumColumnWidth: 480
+        readonly property int samMaximumColumnWidth: 3840
     }
 
-    // Records each call of the default buttons as "<kind>:<section>".
+    // Records each call of the footer buttons as "<kind>". Owner 2026-12-08 (item 25): the calls
+    // for one section alone are gone from the real flow, and from this stand-in.
     QtObject {
         id: flowStub
         signal userDefaultsChanged
@@ -60,19 +83,8 @@ Item {
         property int restoreCount: 0
         property var importedFrom: []
         property string defaultsMessage: ""
-        function saveSectionAsUserDefault(section) {
-            calls = calls.concat(["save:" + section]);
-        }
-        function restoreSectionUserDefault(section) {
-            calls = calls.concat(["user:" + section]);
-        }
-        function restoreSectionFactoryDefault(section) {
-            calls = calls.concat(["factory:" + section]);
-        }
-        function hasUserDefault(section) {
-            return savedSections[section] === true;
-        }
-        // Owner 2026-12-07: the footer calls, recorded as "<kind>".
+        // The footer calls, recorded as "<kind>" (one footer: Claude choice 2026-12-07, not
+        // asked to the owner).
         function hasAnyUserDefault() {
             return Object.keys(savedSections).length > 0;
         }
@@ -115,6 +127,7 @@ Item {
         id: columnFlowStub
         property int discardCount: 0
         property int applyCount: 0
+        property int resetCount: 0
         function applyColumnSettings() {
             applyCount += 1;
         }
@@ -122,6 +135,7 @@ Item {
             discardCount += 1;
         }
         function resetColumnSettings() {
+            resetCount += 1;
         }
     }
 
@@ -197,6 +211,13 @@ Item {
             }
         ]
         advancedShownKeys: ["anomalia"]
+        columnFilterChoices: [
+            {
+                "key": "numero_ssa",
+                "label": "Numero da SSA"
+            }
+        ]
+        columnFilterShownKeys: ["numero_ssa"]
     }
 
     TestCase {
@@ -239,12 +260,13 @@ Item {
             tryVerify(() => !dialog.visible);
         }
 
+        // Owner 2026-12-08 (item 17): eight now, with "Navegador do SAM"; the function keeps its name.
         function test_seven_tabs_in_order() {
             const tabs = named("preferencesTabs");
             let titles = [];
             for (let index = 0; index < tabs.count; ++index)
                 titles.push(tabs.itemAt(index).text);
-            compare(titles, ["Aparencia", "Detalhes", "Tabela", "Filtros avancados", "Importar planilhas", "Atualizacao SAM", "Padroes globais"]);
+            compare(titles, ["Aparencia", "Detalhes", "Tabela", "Filtros avancados", "Importar planilhas", "Atualizacao SAM", "Navegador do SAM", "Padroes globais"]);
         }
 
         function test_advanced_filters_sentence_is_gone() {
@@ -261,8 +283,119 @@ Item {
             verify(!descendants(list).some(item => item.visible && item.text === "Mostrar todos"));
         }
 
-        // Owner 2026-12-07 (questionnaire 4): one footer for every tab replaced the three buttons
-        // of each section (test_each_section_row_calls_its_own_section before).
+        // Owner 2026-12-08 (item 16): "Filtros avancados" has the two sub-tabs of the filter panel.
+        // Claude recommendation (report X6, no owner answer on it): "Avancados" in front; "Por
+        // coluna" has "Todos" and one box per line.
+        function test_filters_tab_has_the_two_sub_tabs_of_the_filter_panel() {
+            showTab(3);
+            const kind = named("preferencesFilterKind");
+            compare(kind.count, 2);
+            compare(kind.itemAt(0).text, "Por coluna");
+            compare(kind.itemAt(1).text, "Avancados");
+            compare(kind.currentIndex, 1);
+            const columnList = named("preferencesColumnFilterChoices");
+            verify(!columnList.visible);
+            kind.currentIndex = 0;
+            tryVerify(() => columnList.visible && columnList.height > 0);
+            verify(!named("preferencesAdvancedCardChoices").visible);
+            compare(columnList.columnFilters, true);
+            const all = findChild(columnList, "columnFilterChoiceAll");
+            verify(all !== null && all.visible);
+            compare(all.text, "Todos");
+            const line = findChild(columnList, "columnFilterChoice-numero_ssa");
+            verify(line !== null && line.visible, "one box per line");
+            compare(line.text, "Numero da SSA");
+            verify(line.checked);
+            uiStub.columnFilterCalls = [];
+            line.toggle();
+            line.toggled();
+            compare(uiStub.columnFilterCalls, ["numero_ssa:false"]);
+            kind.currentIndex = 1;
+        }
+
+        // Owner 2026-12-08 (item 17): the "Navegador do SAM" tab writes the page mode, the zoom and
+        // the width of the SAM column.
+        function test_sam_browser_tab_writes_the_three_options() {
+            showTab(6);
+            const mode = named("preferencesSamPageMode");
+            tryVerify(() => mode.visible && mode.width > 0);
+            compare(mode.count, 3);
+            compare(mode.displayText, "Seguir o tema");
+            mode.activated(2);
+            compare(uiStub.samPageMode, "dark");
+            compare(mode.displayText, "Sempre escura");
+            mode.activated(1);
+            compare(uiStub.samPageMode, "light");
+            compare(mode.displayText, "Sempre clara");
+
+            const zoom = named("preferencesSamZoom");
+            compare(zoom.from, uiStub.samMinimumZoomPercent);
+            compare(zoom.to, uiStub.samMaximumZoomPercent);
+            compare(zoom.value, 100);
+            zoom.increase();
+            zoom.valueModified();
+            compare(uiStub.samZoomPercent, 110);
+
+            const width = named("preferencesSamColumnWidth");
+            compare(width.from, 0);
+            compare(width.to, uiStub.samMaximumColumnWidth);
+            uiStub.samColumnWidth = 800;
+            compare(width.value, 800);
+            width.increase();
+            width.valueModified();
+            compare(uiStub.samColumnWidth, 820);
+
+            uiStub.samPageMode = "theme";
+            uiStub.samZoomPercent = 100;
+            uiStub.samColumnWidth = 0;
+        }
+
+        // Owner 2026-12-08 (item 21): "Restaurar padrao" of the Tabela tab asks first; "Cancelar"
+        // changes nothing.
+        function test_table_restore_default_asks_first() {
+            showTab(2);
+            const button = named("preferencesColumnsRestoreDefault");
+            const confirm = named("preferencesColumnsRestoreConfirm");
+            tryVerify(() => button.visible && button.width > 0);
+            const resets = columnFlowStub.resetCount;
+            button.clicked();
+            tryVerify(() => confirm.opened);
+            compare(columnFlowStub.resetCount, resets);
+            verify(descendants(confirm.contentItem).some(item => item.text === "Restaurar o padrao desta lista?"));
+            findChild(confirm, "restoreListCancel").clicked();
+            tryVerify(() => !confirm.visible);
+            compare(columnFlowStub.resetCount, resets);
+
+            button.clicked();
+            tryVerify(() => confirm.opened);
+            findChild(confirm, "restoreListAccept").clicked();
+            tryVerify(() => !confirm.visible);
+            compare(columnFlowStub.resetCount, resets + 1);
+        }
+
+        // Review R3 2026-12-09 (A11): the window closed by its title bar while the question is
+        // open answers "Cancelar"; opened again it shows no question and nothing was restored.
+        function test_closing_the_window_closes_the_restore_question() {
+            showTab(2);
+            const button = named("preferencesColumnsRestoreDefault");
+            const confirm = named("preferencesColumnsRestoreConfirm");
+            tryVerify(() => button.visible && button.width > 0);
+            const resets = columnFlowStub.resetCount;
+            button.clicked();
+            tryVerify(() => confirm.opened);
+            dialog.close();
+            tryVerify(() => !dialog.visible);
+            dialog.open();
+            tryVerify(() => dialog.visible);
+            showTab(2);
+            wait(50);
+            verify(!confirm.visible);
+            compare(columnFlowStub.resetCount, resets);
+        }
+
+        // Owner 2026-12-07 (questionnaire 4): save and load the user's default. One footer for
+        // every tab that replaced the three buttons of each section is a Claude choice 2026-12-07,
+        // not asked to the owner (test_each_section_row_calls_its_own_section before).
         function test_footer_saves_and_loads_the_user_default_of_every_section() {
             for (const name of sections)
                 verify(findChild(dialog, name + "DefaultsSave") === null, name);
@@ -287,8 +420,9 @@ Item {
             verify(!load.enabled);
         }
 
-        // Owner 2026-12-07: "Aplicar" keeps the draft and the column list; "Descartar" and the
-        // window close put the options back.
+        // Owner 2026-12-07 (questionnaire 4): "Aplicar" keeps the draft and the column list;
+        // "Descartar" puts the options back. That the window close does it too is a Claude choice
+        // 2026-12-07; the owner kept it for the loaded default on 2026-12-08 (item 23).
         function test_apply_keeps_and_discard_puts_back() {
             const applied = columnFlowStub.applyCount;
             named("preferencesApply").clicked();
@@ -345,7 +479,8 @@ Item {
         }
 
         function test_restore_everything_asks_first() {
-            showTab(6);
+            // 7 since 2026-12-08: "Navegador do SAM" came in before "Padroes globais".
+            showTab(7);
             const button = named("preferencesRestoreEverything");
             const confirm = named("preferencesRestoreConfirm");
             tryVerify(() => button.visible && button.width > 0);
@@ -408,6 +543,38 @@ Item {
             combo.activated(2);
             compare(uiStub.fontSize, "large");
             compare(combo.displayText, "Grande");
+        }
+
+        // Owner 2026-12-08 (questionnaire 11): the columns of the compact fields, automatic, 2 or
+        // 3, only for the compact fields. Claude choice, not asked to the owner: the box beside
+        // their switch, open only while the compact fields are on.
+        function test_compact_columns_choice_writes_the_stored_value() {
+            showTab(1);
+            const combo = named("detailsCompactColumnsCombo");
+            uiStub.detailsCompactFields = false;
+            uiStub.detailsCompactColumns = 0;
+            compare(named("detailsCompactFieldsCheck").text, "Campos compactos");
+            compare(combo.count, 3);
+            compare(combo.textAt(1), "2");
+            compare(combo.textAt(2), "3");
+            compare(combo.displayText, "Automatico");
+            verify(!combo.enabled);
+            uiStub.detailsCompactFields = true;
+            verify(combo.enabled);
+            tryVerify(() => combo.width > 0);
+            const width = combo.width;
+            combo.activated(2);
+            compare(uiStub.detailsCompactColumns, 3);
+            compare(combo.displayText, "3");
+            combo.activated(1);
+            compare(uiStub.detailsCompactColumns, 2);
+            compare(combo.displayText, "2");
+            // The box keeps its size on a new choice.
+            compare(combo.width, width);
+            combo.activated(0);
+            compare(uiStub.detailsCompactColumns, 0);
+            compare(combo.displayText, "Automatico");
+            uiStub.detailsCompactFields = false;
         }
 
         // P150 (n): closing dropped the draft of the live search, while the Tabela tab edits the

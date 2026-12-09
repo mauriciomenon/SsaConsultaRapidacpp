@@ -21,6 +21,8 @@ ApplicationWindow {
     minimumWidth: Math.min(760, Screen.desktopAvailableWidth)
     minimumHeight: Math.min(600, Screen.desktopAvailableHeight)
     visible: false
+    // Not a transient of the main window: the main window must come in front of it and stay usable.
+    transientParent: null
     color: Theme.window
     font.family: Theme.fontFamily
 
@@ -72,24 +74,16 @@ ApplicationWindow {
             Layout.fillWidth: true
             spacing: Theme.gap
 
-            TabBar {
+            // The tabs of the search and of the details (owner 2026-12-08, item 10); with no close
+            // mark (Claude reading).
+            BrowserTabBar {
                 id: analyticsTabs
 
-                Layout.preferredWidth: 420
-                Layout.preferredHeight: Theme.controlHeight
-
-                TabButton {
-                    text: qsTr("Painel do relatorio")
-                    font.family: Theme.fontFamily
-                }
-                TabButton {
-                    text: qsTr("Analise customizada")
-                    font.family: Theme.fontFamily
-                }
-            }
-
-            Item {
+                objectName: "analyticsTabs"
                 Layout.fillWidth: true
+                Layout.preferredHeight: Theme.controlHeight
+                titles: [qsTr("Painel do relatorio"), qsTr("Analise customizada")]
+                tabObjectNames: ["analyticsDashboardTab", "analyticsCustomTab"]
             }
 
             BusyIndicator {

@@ -48,7 +48,8 @@ Rectangle {
                 onClicked: importFromDialog.open()
             }
         }
-        // The result shows in the footer of the window (owner 2026-12-07).
+        // The result shows in the footer of the window (Claude choice 2026-12-07, not asked to
+        // the owner; the one-line footer message was kept by the owner on 2026-12-08, item 22).
     }
 
     // Opens under "Restaurar tudo...", kept inside the window.
