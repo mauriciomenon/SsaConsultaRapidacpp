@@ -678,7 +678,7 @@ namespace {
             QVERIFY(maintenanceMenu != nullptr);
             QVERIFY(helpMenu != nullptr);
             QCOMPARE(logHistory->property("text").toString(),
-                     QStringLiteral("Historico de logs e erros"));
+                     QStringLiteral("Hist\u00F3rico de logs e erros"));
 
             const auto menuHolds = [](QObject& menu, const QQuickItem& wanted) {
                 for (int index = 0; index < menu.property("count").toInt(); ++index) {
@@ -691,7 +691,8 @@ namespace {
                 }
                 return false;
             };
-            QCOMPARE(maintenanceMenu->property("title").toString(), QStringLiteral("Manutencao"));
+            QCOMPARE(maintenanceMenu->property("title").toString(),
+                     QStringLiteral("Manuten\u00E7\u00E3o"));
             QCOMPARE(helpMenu->property("title").toString(), QStringLiteral("Ajuda"));
             QVERIFY(menuHolds(*maintenanceMenu, *logHistory));
             QVERIFY(!menuHolds(*helpMenu, *logHistory));
@@ -745,7 +746,7 @@ namespace {
             // Owner 2026-12-03 (AreasLab section 6): browser-style tabs, as the search tabs.
             QCOMPARE(tabs->property("titles").value<QJSValue>().toVariant().toStringList(),
                      QStringList({QStringLiteral("Detalhes"), QStringLiteral("Linha do tempo"),
-                                  QStringLiteral("Transicoes")}));
+                                  QStringLiteral("Transi\u00E7\u00F5es")}));
             QVERIFY(findVisualChild(*tabs, QStringLiteral("detailsWindowTimelineTab")) != nullptr);
             QVERIFY(findVisualChild(*tabs, QStringLiteral("detailsWindowTransitionsTab")) !=
                     nullptr);
@@ -759,7 +760,7 @@ namespace {
             QVERIFY(tabs->setProperty("currentIndex", 2));
             QTRY_COMPARE_WITH_TIMEOUT(timeline->transitions().size(), 2, 3000);
             QCOMPARE(timeline->entries().value(0).toMap().value("title").toString(),
-                     QStringLiteral("Situacao STE"));
+                     QStringLiteral("Situa\u00E7\u00E3o STE"));
             const auto transitionRows = [detailsWindow] {
                 int count = 0;
                 QList<QQuickItem*> pending{detailsWindow->contentItem()};
@@ -2150,7 +2151,7 @@ namespace {
             auto* selectorWindow = qobject_cast<QQuickWindow*>(popup);
             QVERIFY(selectorWindow != nullptr);
             QVERIFY(selectorWindow->transientParent() == window);
-            QCOMPARE(selectorWindow->title(), QStringLiteral("Alterar colunas visiveis"));
+            QCOMPARE(selectorWindow->title(), QStringLiteral("Alterar colunas vis\u00EDveis"));
             QVERIFY(selectorWindow->flags().testFlag(Qt::Dialog));
             QVERIFY(selectorWindow->flags().testFlag(Qt::WindowCloseButtonHint));
             QCOMPARE(selectorWindow->modality(), Qt::NonModal);
@@ -2415,7 +2416,8 @@ namespace {
             QTest::mouseClick(quickWindow, Qt::LeftButton, Qt::NoModifier,
                               logActionCenter.toPoint());
 
-            auto* logWindow = waitForVisibleWindow(QStringLiteral("Historico de logs e erros"));
+            auto* logWindow =
+                waitForVisibleWindow(QStringLiteral("Hist\u00F3rico de logs e erros"));
             QVERIFY(logWindow != nullptr);
             auto* logDetail = logWindow->findChild<QQuickItem*>(QStringLiteral("logHistoryDetail"));
             auto* copySelected =
@@ -2449,7 +2451,7 @@ namespace {
             QVERIFY(dialogCanOpenCloseAndReopen(*mainWindow, "openAboutDialog",
                                                 QStringLiteral("Sobre")));
             QVERIFY(dialogCanOpenCloseAndReopen(*mainWindow, "openSamRefreshDialog",
-                                                QStringLiteral("Atualizacao SAM")));
+                                                QStringLiteral("Atualiza\u00E7\u00E3o SAM")));
 
             auto* openDatabase =
                 mainWindow->findChild<QQuickItem*>(QStringLiteral("openDatabaseMenuItem"));
@@ -2469,7 +2471,7 @@ namespace {
             auto* openImportData =
                 mainWindow->findChild<QQuickItem*>(QStringLiteral("openImportDataMenuItem"));
             QVERIFY(openImportData != nullptr);
-            auto* importMenuBarItem = menuBarItemFor(QStringLiteral("Importacao"));
+            auto* importMenuBarItem = menuBarItemFor(QStringLiteral("Importa\u00E7\u00E3o"));
             QVERIFY(importMenuBarItem != nullptr);
             clickItem(*importMenuBarItem);
             QTRY_VERIFY_WITH_TIMEOUT(openImportData->isVisible(), 1000);
@@ -2568,7 +2570,7 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(
                 !viewModel.actions()->workflows()->property("running").toBool(), 1000);
 
-            auto* maintenanceMenuBarItem = menuBarItemFor(QStringLiteral("Manutencao"));
+            auto* maintenanceMenuBarItem = menuBarItemFor(QStringLiteral("Manuten\u00E7\u00E3o"));
             QVERIFY(maintenanceMenuBarItem != nullptr);
             clickItem(*maintenanceMenuBarItem);
             QTRY_VERIFY_WITH_TIMEOUT(compactDatabase->isVisible(), 1000);
@@ -2631,7 +2633,7 @@ namespace {
                 mainWindow->findChild<QObject*>(QStringLiteral("legacyDerivadasUnavailableDialog"));
             QVERIFY(legacyUnavailable != nullptr);
             QCOMPARE(legacyUnavailable->property("title").toString(),
-                     QStringLiteral("LibreOffice nao encontrado"));
+                     QStringLiteral("LibreOffice n\u00E3o encontrado"));
             QVERIFY(legacyUnavailable->property("text").toString().contains(
                 QStringLiteral("LibreOffice")));
             QTRY_VERIFY_WITH_TIMEOUT(legacyUnavailable->property("visible").toBool(), 1000);
@@ -2706,8 +2708,9 @@ namespace {
             QObject* openAdvancedMenu = nullptr;
             QObject* filterPanel = nullptr;
             for (auto* child : window->findChildren<QObject*>()) {
-                if (openAdvancedMenu == nullptr && child->property("text").toString() ==
-                                                       QStringLiteral("Abrir filtros avancados")) {
+                if (openAdvancedMenu == nullptr &&
+                    child->property("text").toString() ==
+                        QStringLiteral("Abrir filtros avan\u00E7ados")) {
                     openAdvancedMenu = child;
                 }
                 if (filterPanel == nullptr &&
@@ -2946,7 +2949,7 @@ namespace {
             QObject* openAdvancedMenu = nullptr;
             for (auto* child : window->findChildren<QObject*>()) {
                 if (child->property("text").toString() ==
-                    QStringLiteral("Abrir filtros avancados")) {
+                    QStringLiteral("Abrir filtros avan\u00E7ados")) {
                     openAdvancedMenu = child;
                     break;
                 }
@@ -3109,9 +3112,9 @@ namespace {
                     expectedNames.insert(4, QStringLiteral("openSamPageMenuItem"));
                 }
                 QCOMPARE(viewNames, expectedNames);
-                QCOMPARE(texts(*viewMenu).at(2), QStringLiteral("Divisao da tela"));
+                QCOMPARE(texts(*viewMenu).at(2), QStringLiteral("Divis\u00E3o da tela"));
                 QCOMPARE(texts(*viewMenu).at(3), QStringLiteral("Janela de detalhes (grafo)"));
-                QVERIFY(!texts(*viewMenu).contains(QStringLiteral("Preferencias")));
+                QVERIFY(!texts(*viewMenu).contains(QStringLiteral("Prefer\u00EAncias")));
                 if (samTabs) {
                     QCOMPARE(texts(*viewMenu).at(4), QStringLiteral("Abrir SAM no programa"));
                 }
@@ -3121,8 +3124,8 @@ namespace {
                                         QStringLiteral("Abrir SSA selecionada"),
                                         QString(),
                                         QStringLiteral("Atualizar agora"),
-                                        QStringLiteral("Atualizacao automatica"),
-                                        QStringLiteral("Configurar atualizacao")};
+                                        QStringLiteral("Atualiza\u00E7\u00E3o autom\u00E1tica"),
+                                        QStringLiteral("Configurar atualiza\u00E7\u00E3o")};
                 if (samTabs) {
                     // Owner 2026-12-07 (P153): the program first, the system browser named.
                     expectedSam = {QStringLiteral("Abrir SAM no programa"),
@@ -3131,8 +3134,8 @@ namespace {
                                    QStringLiteral("Abrir SSA selecionada no navegador externo"),
                                    QString(),
                                    QStringLiteral("Atualizar agora"),
-                                   QStringLiteral("Atualizacao automatica"),
-                                   QStringLiteral("Configurar atualizacao")};
+                                   QStringLiteral("Atualiza\u00E7\u00E3o autom\u00E1tica"),
+                                   QStringLiteral("Configurar atualiza\u00E7\u00E3o")};
                 }
                 QCOMPARE(texts(*samMenu), expectedSam);
                 QVERIFY(!texts(*fileMenu).contains(QStringLiteral("Abrir pesquisa em nova aba")));
@@ -3533,7 +3536,8 @@ namespace {
             auto* splitMenu =
                 harness.mainWindow->findChild<QObject*>(QStringLiteral("mainLayoutMenu"));
             QVERIFY(viewMenu != nullptr && splitMenu != nullptr);
-            QCOMPARE(splitMenu->property("title").toString(), QStringLiteral("Divisao da tela"));
+            QCOMPARE(splitMenu->property("title").toString(),
+                     QStringLiteral("Divis\u00E3o da tela"));
             const auto itemAt = [](QObject& menu, const int index) {
                 QQuickItem* item = nullptr;
                 QMetaObject::invokeMethod(&menu, "itemAt", Q_RETURN_ARG(QQuickItem*, item),
@@ -3550,7 +3554,7 @@ namespace {
                 QStringLiteral("mainLayoutTodayItem"), QStringLiteral("mainLayoutAItem"),
                 QStringLiteral("mainLayoutBItem"), QStringLiteral("mainLayoutB2Item")};
             const QStringList texts{QStringLiteral("Detalhes e filtros embaixo"),
-                                    QStringLiteral("Faixa de baixo menor (padrao)"),
+                                    QStringLiteral("Faixa de baixo menor (padr\u00E3o)"),
                                     QStringLiteral("Detalhes na lateral direita"),
                                     QStringLiteral("Detalhes e filtros na lateral direita")};
             const QStringList values{QStringLiteral("today"), QStringLiteral("a"),

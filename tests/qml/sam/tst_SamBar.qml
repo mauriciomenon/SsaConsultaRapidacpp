@@ -122,12 +122,12 @@ Item {
             compare(button.symbol, "contrast");
             compare(button.width, Theme.iconBox);
             compare(button.height, Theme.iconBox);
-            compare(button.hint, "Pagina escura");
+            compare(button.hint, "Página escura");
             mouseClick(button);
             compare(darkSpy.count, 1);
             verify(!page.dark, "the page waits for the area");
             page.dark = true;
-            compare(button.hint, "Pagina clara");
+            compare(button.hint, "Página clara");
         }
 
         // The native dark mode of Qt WebEngine reaches a page already loaded, without a new load.
@@ -157,7 +157,7 @@ Item {
                     "tag": "forward",
                     "name": "samPageForwardButton",
                     "symbol": "arrow-right",
-                    "hint": "Avancar"
+                    "hint": "Avançar"
                 },
                 {
                     "tag": "reload",

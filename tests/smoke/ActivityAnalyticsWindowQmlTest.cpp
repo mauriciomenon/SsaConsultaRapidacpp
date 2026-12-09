@@ -1095,15 +1095,17 @@ namespace {
             QVERIFY(custom != nullptr);
             QVERIFY(invoke(*object, "open"));
             QVERIFY(!dashboard->property("canNavigateNextMonth").toBool());
-            QVERIFY(!custom->property("canNavigateNextMonth").toBool());
 
             viewModel.completeAnotherMonth();
             QVERIFY(invoke(*object, "open"));
 
             QVERIFY(dashboard->property("canNavigateNextMonth").toBool());
-            QVERIFY(custom->property("canNavigateNextMonth").toBool());
             QVERIFY(invoke(*dashboard, "nextMonth"));
             QCOMPARE(dashboard->property("periodMonth").toInt(), 8);
+            // [2026-12-09] The custom tab has no month arrows any more (owner: "Mes inicial" /
+            // "Mes final"); a month box reads the running week each time, so any month up to
+            // the running one is reached without a reopening.
+            QCOMPARE(custom->property("canNavigateNextMonth"), QVariant{});
         }
 
         void quick_preset_never_runs_when_another_request_kind_ends() {
@@ -1553,7 +1555,9 @@ namespace {
             QLocale::setDefault(previous);
             QVERIFY2(object != nullptr, qPrintable(error));
             QVERIFY(invoke(*object, "open"));
-            for (const auto* name : {"analyticsDashboardPeriodYear", "analyticsCustomPeriodYear"}) {
+            // 2026-12-09: the custom year of the month line is gone (owner: Mes inicial / Mes
+            // final); its first year has the same box.
+            for (const auto* name : {"analyticsDashboardPeriodYear", "analyticsCustomFirstYear"}) {
                 auto* box = object->findChild<QObject*>(QString::fromLatin1(name));
                 QVERIFY2(box != nullptr, name);
                 const auto year = box->property("value").toInt();
@@ -1571,10 +1575,11 @@ namespace {
             auto* custom = object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
             auto* button =
                 object->findChild<QObject*>(QStringLiteral("analyticsCustomCurrentMonthToDate"));
-            auto* combo = object->findChild<QObject*>(QStringLiteral("analyticsCustomMonthCombo"));
+            // Owner 2026-12-09: "Mes final" in place of the month combo.
+            auto* monthEnd = object->findChild<QObject*>(QStringLiteral("analyticsCustomMonthEnd"));
             QVERIFY(custom != nullptr);
             QVERIFY(button != nullptr);
-            QVERIFY(combo != nullptr);
+            QVERIFY(monthEnd != nullptr);
             QVERIFY(invoke(*object, "open"));
             const auto current = viewModel.currentIsoWeekSelection();
             const auto currentMonth =
@@ -1593,13 +1598,13 @@ namespace {
             QVERIFY(QMetaObject::invokeMethod(button, "click", Qt::DirectConnection));
             checkCurrentMonthToDate();
 
-            // December of the running year is the running month or a later one.
-            QVERIFY(combo->setProperty("currentIndex", 11));
-            QVERIFY(QMetaObject::invokeMethod(combo, "activated", Qt::DirectConnection,
-                                              Q_ARG(int, 11)));
+            // December of the running year is the running month or a later one: the range ends
+            // at the running week and "Mes final" shows the running month.
+            QVERIFY(monthEnd->setProperty("value", 12));
+            QVERIFY(QMetaObject::invokeMethod(monthEnd, "valueModified", Qt::DirectConnection));
             checkCurrentMonthToDate();
-            QCOMPARE(combo->property("currentIndex").toInt(),
-                     current.value(QStringLiteral("month")).toInt() - 1);
+            QTRY_COMPARE_WITH_TIMEOUT(monthEnd->property("value").toInt(),
+                                      current.value(QStringLiteral("month")).toInt(), 1000);
 
             // Ano ate agora leaves month 0; a past year then starts at its January.
             QVERIFY(invoke(*custom, "applyYearToDate"));
@@ -1852,12 +1857,16 @@ namespace {
                 QVERIFY(waitForRenderedFrames(*window));
                 QTRY_VERIFY_WITH_TIMEOUT(top("analyticsCustomFirstYear") >= 0, 1000);
                 QCOMPARE(top("analyticsCustomFirstYear"), top("analyticsCustomLastYear"));
-                QVERIFY(top("analyticsCustomFirstYear") < top("analyticsCustomMonthCombo"));
-                QVERIFY(top("analyticsCustomMonthCombo") < top("analyticsCustomFirstWeek"));
+                // Owner 2026-12-09: "Mes inicial" / "Mes final" on the month line; "Grafico"
+                // before "Relatorios rapidos".
+                QVERIFY(top("analyticsCustomFirstYear") < top("analyticsCustomMonthStart"));
+                QCOMPARE(top("analyticsCustomMonthStart"), top("analyticsCustomMonthEnd"));
+                QVERIFY(top("analyticsCustomMonthStart") < top("analyticsCustomFirstWeek"));
                 QCOMPARE(top("analyticsCustomFirstWeek"), top("analyticsCustomLastWeek"));
                 QVERIFY(top("analyticsCustomFirstWeek") < top("analyticsCustomMetricsArea"));
                 QVERIFY(top("analyticsCustomPeriodArea") < top("analyticsCustomMetricsArea"));
-                QVERIFY(top("analyticsCustomMetricsArea") < top("analyticsCustomQuickReportsArea"));
+                QVERIFY(top("analyticsCustomMetricsArea") < top("analyticsCustomChartArea"));
+                QVERIFY(top("analyticsCustomChartArea") < top("analyticsCustomQuickReportsArea"));
                 // The image is for the owner to look at; the checks above are the contract.
                 const QString folder = QDir(QCoreApplication::applicationDirPath())
                                            .filePath(QStringLiteral("analytics-custom"));
@@ -1868,13 +1877,17 @@ namespace {
                     QStringLiteral("analise-customizada-%1.png").arg(width))));
             }
 
-            auto* combo = object->findChild<QObject*>(QStringLiteral("analyticsCustomMonthCombo"));
+            // Owner 2026-12-09: the months show the months of the range, from its weeks (was: one
+            // month combo, "-" for a typed range).
+            auto* monthStart =
+                object->findChild<QObject*>(QStringLiteral("analyticsCustomMonthStart"));
             auto* firstYear =
                 object->findChild<QObject*>(QStringLiteral("analyticsCustomFirstYear"));
-            QVERIFY(combo != nullptr && firstYear != nullptr);
+            QVERIFY(monthStart != nullptr && firstYear != nullptr);
             QVERIFY(invoke(*custom, "applyLastMonth"));
             QCOMPARE(custom->property("periodScope").toInt(), 2);
-            QVERIFY(combo->property("currentIndex").toInt() >= 0);
+            QCOMPARE(monthStart->property("value").toInt(),
+                     custom->property("periodMonth").toInt());
             const int lastYear = custom->property("lastYear").toInt();
 
             QVERIFY(firstYear->setProperty("value", lastYear - 1));
@@ -1883,23 +1896,23 @@ namespace {
             QCOMPARE(custom->property("periodScope").toInt(), 0);
             QCOMPARE(custom->property("periodMonth").toInt(), 0);
             QCOMPARE(custom->property("periodYear").toInt(), lastYear);
-            QCOMPARE(combo->property("currentIndex").toInt(), -1);
-            QCOMPARE(combo->property("displayText").toString(), QStringLiteral("-"));
+            QCOMPARE(monthStart->property("value").toInt(),
+                     custom->property("firstMonth").toInt());
 
-            // Picking a month makes the combo and the range agree again.
-            QVERIFY(combo->setProperty("currentIndex", 0));
-            QVERIFY(
-                QMetaObject::invokeMethod(combo, "activated", Qt::DirectConnection, Q_ARG(int, 0)));
+            // Picking January in both month boxes makes it a one-month range again.
+            QVERIFY(QMetaObject::invokeMethod(custom, "applySelectedMonth", Qt::DirectConnection,
+                                              Q_ARG(QVariant, lastYear), Q_ARG(QVariant, 1)));
             QCOMPARE(custom->property("periodScope").toInt(), 2);
             QCOMPARE(custom->property("periodMonth").toInt(), 1);
-            QCOMPARE(combo->property("currentIndex").toInt(), 0);
-            QCOMPARE(combo->property("displayText").toString(), QStringLiteral("Janeiro"));
+            QTRY_COMPARE_WITH_TIMEOUT(monthStart->property("value").toInt(), 1, 1000);
+            QCOMPARE(monthStart->property("displayText").toString(), QStringLiteral("Jan"));
         }
 
         // Owner 2026-12-01 (P141 b): a quick report keeps the divisions and sectors already
         // chosen; with none chosen it starts on SMIN / IEE3 when the lists have both. The lists
         // without them (every sector, as before) are in
         // executed_by_person_preset_fills_current_dimension_values_without_running.
+        // [2026-12-09: the default scope is gone (owner: a defect); the name keeps the history.]
         void quick_report_starts_on_the_default_scope_and_keeps_a_chosen_one() {
             QQmlEngine engine;
             FakeAnalyticsViewModel viewModel;
@@ -1927,34 +1940,24 @@ namespace {
             };
             const QStringList divisions{QStringLiteral("SMIN"), QStringLiteral("SMME")};
 
-            // Nothing chosen: the lists of every sector have the default division and sector.
+            // Owner 2026-12-09 (was: nothing chosen started on the default division and sector,
+            // "SMMU e MMU1" on the owner's data, which the owner named a defect): nothing chosen
+            // stays every division; the report by person checks the sectors and the people of
+            // its lists, asked once.
             QVERIFY(QMetaObject::invokeMethod(byPerson, "click", Qt::DirectConnection));
             QCOMPARE(viewModel.dimensionRequestCount(), dimensionsBefore + 1);
-            viewModel.publishDimensionValues(
-                {{QStringLiteral("divisions"), divisions},
-                 {QStringLiteral("sectors"),
-                  QStringList{QStringLiteral("IEE1"), QStringLiteral("IEE3"),
-                              QStringLiteral("MEL1")}},
-                 {QStringLiteral("people"),
-                  QStringList{QStringLiteral("Ana"), QStringLiteral("Bruno"),
-                              QStringLiteral("Dora")}}});
-            QCOMPARE(chosen("selectedDivisions"), QStringList{QStringLiteral("SMIN")});
-            QCOMPARE(chosen("selectedSectors"), QStringList{QStringLiteral("IEE3")});
-            // The people wait for the lists of that scope, asked now.
-            QCOMPARE(chosen("selectedPeople"), QStringList{});
-            QCOMPARE(viewModel.dimensionRequestCount(), dimensionsBefore + 2);
-            QCOMPARE(asked("divisions"), QStringList{QStringLiteral("SMIN")});
-            QCOMPARE(asked("sectors"), QStringList{QStringLiteral("IEE3")});
-            const QStringList iee3People{QStringLiteral("Ana"), QStringLiteral("Bruno")};
-            viewModel.publishDimensionValues(
-                {{QStringLiteral("divisions"), divisions},
-                 {QStringLiteral("sectors"),
-                  QStringList{QStringLiteral("IEE1"), QStringLiteral("IEE3")}},
-                 {QStringLiteral("people"), iee3People}});
-            QCOMPARE(chosen("selectedDivisions"), QStringList{QStringLiteral("SMIN")});
-            QCOMPARE(chosen("selectedSectors"), QStringList{QStringLiteral("IEE3")});
-            QCOMPARE(chosen("selectedPeople"), iee3People);
-            QCOMPARE(viewModel.dimensionRequestCount(), dimensionsBefore + 2);
+            const QStringList allSectors{QStringLiteral("IEE1"), QStringLiteral("IEE3"),
+                                         QStringLiteral("MEL1")};
+            const QStringList allPeople{QStringLiteral("Ana"), QStringLiteral("Bruno"),
+                                        QStringLiteral("Dora")};
+            viewModel.publishDimensionValues({{QStringLiteral("divisions"), divisions},
+                                              {QStringLiteral("sectors"), allSectors},
+                                              {QStringLiteral("people"), allPeople}});
+            QCOMPARE(chosen("selectedDivisions"), QStringList{});
+            QCOMPARE(chosen("selectedSectors"), allSectors);
+            QCOMPARE(chosen("selectedPeople"), allPeople);
+            QCOMPARE(asked("divisions"), QStringList{});
+            QCOMPARE(viewModel.dimensionRequestCount(), dimensionsBefore + 1);
             QCOMPARE(viewModel.customRequestCount(), runsBefore);
 
             // The user picks another division: a quick report keeps it, with all its sectors.
@@ -2009,8 +2012,13 @@ namespace {
             window->show();
             const auto box = [window](const char* name) { return itemBox(*window, name); };
             const auto same = [](qreal left, qreal right) { return qAbs(left - right) <= 0.5; };
-            const QList<const char*> fields{"analyticsCustomLastYear", "analyticsCustomPeriodYear",
-                                            "analyticsCustomFirstWeek", "analyticsCustomLastWeek"};
+            // [2026-12-09] Owner 2026-12-09 replaced item 6: one period box holding its fields and
+            // the shortcuts (no bubble of their own); "Mes inicial" / "Mes final" as wide as a year
+            // in place of the month with arrows and its year; the SOM/ISO calendar always beside
+            // the box, as high, or under it in a narrow row. The checks below follow that order.
+            const QList<const char*> fields{"analyticsCustomLastYear", "analyticsCustomMonthStart",
+                                            "analyticsCustomMonthEnd", "analyticsCustomFirstWeek",
+                                            "analyticsCustomLastWeek"};
             // Owner 2026-12-08 (questionnaire item 6): the four shortcuts are a bubble of their
             // own, in one column; the calendar stays with the period fields. Claude reading
             // (owner questionnaire 2, block E3): the shortcuts stand beside the period bubble or
@@ -2034,10 +2042,10 @@ namespace {
                 }
                 QVERIFY(same(firstWeek.left(), firstYear.left()));
                 QVERIFY(same(lastWeek.left(), lastYear.left()));
-                QVERIFY(same(box("analyticsCustomPeriodYear").left(), lastYear.left()));
-                // The month and its arrows stand in the column of the first fields.
-                QVERIFY(same(box("analyticsCustomPreviousMonth").left(), firstYear.left()));
-                QVERIFY(box("analyticsCustomNextMonth").right() < lastYear.left());
+                QVERIFY(same(box("analyticsCustomMonthStart").left(), firstYear.left()));
+                QVERIFY(same(box("analyticsCustomMonthEnd").left(), lastYear.left()));
+                QVERIFY(same(box("analyticsCustomFirstDate").left(), firstYear.left()));
+                QVERIFY(same(box("analyticsCustomLastDate").left(), lastYear.left()));
 
                 const QRectF area = box("analyticsCustomPeriodArea");
                 const QRectF shortcutsArea = box("analyticsCustomPeriodShortcutsArea");
@@ -2047,32 +2055,29 @@ namespace {
                     const QRectF shortcut = box(name);
                     QVERIFY2(same(shortcut.width(), yearToDate.width()), name);
                     QVERIFY2(same(shortcut.left(), yearToDate.left()), name);
-                    QVERIFY2(shortcutsArea.contains(shortcut), name);
+                    QVERIFY2(area.contains(shortcut), name);
                     QVERIFY2(shortcut.top() > below, name);
                     below = shortcut.bottom();
                 }
-                // The bubbles do not fill the row to the right.
-                QVERIFY(shortcutsArea.right() < box("analyticsCustomPeriodRow").right());
-                // 2026-12-03 (owner, font size): a bubble goes under only when the row does not
-                // hold it beside; a fixed window width does not decide it.
-                const bool beside = custom->property("periodShortcutsBeside").toBool();
+                QVERIFY(area.contains(shortcutsArea));
+                // The shortcuts go under the fields only when the box does not hold them beside;
+                // a fixed window width does not decide it (owner 2026-12-03, font size).
                 if (width == 1180) {
-                    QVERIFY(beside);
+                    QVERIFY(custom->property("periodShortcutsBeside").toBool());
+                    QVERIFY(custom->property("periodCalendarBeside").toBool());
                 }
-                if (beside) {
-                    QVERIFY(shortcutsArea.left() > area.right());
-                    QVERIFY(same(shortcutsArea.top(), area.top()));
+                if (custom->property("periodShortcutsBeside").toBool()) {
+                    QVERIFY(shortcutsArea.left() > lastYear.right());
                 } else {
-                    QVERIFY(shortcutsArea.top() > area.bottom());
-                    QVERIFY(same(shortcutsArea.left(), area.left()));
+                    QVERIFY(shortcutsArea.top() > lastWeek.bottom());
                 }
-                const QRectF calendar = box("analyticsCustomCalendarToggle");
-                QVERIFY(area.contains(calendar));
+                const QRectF calendar = box("analyticsIsoMonthCalendar");
                 if (custom->property("periodCalendarBeside").toBool()) {
-                    QVERIFY(calendar.left() > lastWeek.right());
-                    QVERIFY(same(calendar.center().y(), firstWeek.center().y()));
+                    QVERIFY(calendar.left() >= area.right());
+                    QVERIFY(same(calendar.top(), area.top()));
+                    QVERIFY(same(calendar.height(), area.height()));
                 } else {
-                    QVERIFY(calendar.top() > firstWeek.bottom());
+                    QVERIFY(calendar.top() >= area.bottom());
                 }
             }
         }
@@ -2080,6 +2085,8 @@ namespace {
         // Owner 2026-12-03: the chart options and the two commands are an area like the others,
         // after the quick reports. The options stand in one column of three, the width of one
         // more column stays free and the commands sit in the lower right corner, off the border.
+        // [2026-12-09: the owner put "Grafico" before the quick reports and its check boxes in
+        // columns; the checks below follow that; the name keeps the history.]
         void chart_area_holds_three_options_in_a_column_and_the_two_commands() {
             QQmlEngine engine;
             FakeAnalyticsViewModel viewModel;
@@ -2113,26 +2120,13 @@ namespace {
                 const QRectF generate = box("analyticsGenerateChart");
                 const QRectF cancel = box("analyticsCancelCustomAnalysis");
                 // 2026-12-04: the Linux CI alone puts a command 10 px past the area at 760; the
-                // message carries the row sizes so the next run shows why.
+                // message carries the sizes so the next run shows why.
                 auto* optionsItem = findVisualChild(*window->contentItem(),
                                                     QStringLiteral("analyticsCustomChartOptions"));
-                auto* generateItem = findVisualChild(*window->contentItem(),
-                                                     QStringLiteral("analyticsGenerateChart"));
-                QVERIFY(optionsItem != nullptr && optionsItem->parentItem() != nullptr);
-                QVERIFY(generateItem != nullptr && generateItem->parentItem() != nullptr &&
-                        generateItem->parentItem()->parentItem() != nullptr);
-                const auto* row = optionsItem->parentItem();
-                const auto* commands = generateItem->parentItem()->parentItem();
-                const auto rowText =
-                    QStringLiteral("; row fits %1 columns %2 x %3 width %4, options implicit %5, "
-                                   "commands implicit %6 x %7 width %8")
-                        .arg(row->property("fits").toString(), row->property("columns").toString())
-                        .arg(row->x())
-                        .arg(row->width())
-                        .arg(optionsItem->implicitWidth())
-                        .arg(commands->implicitWidth())
-                        .arg(commands->x())
-                        .arg(commands->width());
+                QVERIFY(optionsItem != nullptr);
+                const auto rowText = QStringLiteral("; options implicit %1 at %2")
+                                         .arg(optionsItem->implicitWidth())
+                                         .arg(optionsItem->x());
                 for (const QRectF& inside : {hide, hideSeries, include, list, generate, cancel}) {
                     QVERIFY2(inside.isValid() && area.contains(inside),
                              qPrintable(QStringLiteral("window %1: (%2,%3 %4x%5) is not inside "
@@ -2148,28 +2142,24 @@ namespace {
                                             .arg(area.height()) +
                                         rowText));
                 }
+                // Owner 2026-12-09 ("dividir em colunas"): the four check boxes in two columns of
+                // two (was one column of four with a free column beside it).
                 QCOMPARE(hideSeries.left(), hide.left());
-                QCOMPARE(include.left(), hide.left());
-                QCOMPARE(list.left(), hide.left());
+                QCOMPARE(list.left(), include.left());
+                QVERIFY(include.left() > hide.right());
                 QVERIFY(hide.bottom() <= hideSeries.top());
-                QVERIFY(hideSeries.bottom() <= include.top());
                 QVERIFY(include.bottom() <= list.top());
+                QCOMPARE(include.top(), hide.top());
                 QVERIFY(cancel.left() > generate.right());
-                QVERIFY(generate.left() > hide.right());
-                QVERIFY(generate.left() > hideSeries.right());
+                // The commands in the lower right corner, under the options.
+                QVERIFY(generate.top() >= list.bottom());
                 // Breathing room: the corner commands do not touch the border of the area.
                 QVERIFY(area.right() - cancel.right() >= 8);
                 QVERIFY(area.bottom() - cancel.bottom() >= 8);
-                QVERIFY(box("analyticsCustomQuickReportsArea").bottom() <= area.top());
+                // Owner 2026-12-09: "Grafico" before "Relatorios rapidos", the last box before the
+                // lists (was: after the quick reports).
+                QVERIFY(area.bottom() <= box("analyticsCustomQuickReportsArea").top());
                 QVERIFY(area.bottom() <= box("analyticsDivisionSearch").top());
-                if (width >= 900) {
-                    const QRectF options = box("analyticsCustomChartOptions");
-                    const QRectF reserve = box("analyticsCustomChartOptionsReserve");
-                    QVERIFY(options.width() > 0);
-                    QVERIFY(reserve.width() >= options.width());
-                    QVERIFY(reserve.left() >= options.right());
-                    QVERIFY(generate.left() >= reserve.right());
-                }
             }
         }
 
@@ -2499,7 +2489,7 @@ namespace {
             const auto label = [&texts](const char* text) -> QQuickItem* {
                 for (const Text& entry : texts) {
                     if (!entry.item.isNull() && entry.item->inherits("QQuickLabel") &&
-                        entry.item->property("text").toString() == QString::fromLatin1(text)) {
+                        entry.item->property("text").toString() == QString::fromUtf8(text)) {
                         return entry.item;
                     }
                 }
@@ -2516,12 +2506,19 @@ namespace {
             const QList<const char*> shortcuts{
                 "analyticsCustomYearToDate", "analyticsCustomLastTwelveMonths",
                 "analyticsCustomLastMonth", "analyticsCustomCurrentMonthToDate"};
+            // [2026-12-09] Owner 2026-12-09: "Mes inicial" / "Mes final" in place of the month
+            // line and its year, "Selecionar via calendario" (a check box) with the two dates in
+            // place of the calendar button; the shortcuts inside the period box. UTF-8 escapes:
+            // MSVC reads the source without /utf-8.
             const QList<const char*> fields{
                 "analyticsCustomFirstYear",  "analyticsCustomLastYear",
-                "analyticsCustomPeriodYear", "analyticsCustomFirstWeek",
-                "analyticsCustomLastWeek",   "analyticsCustomCalendarToggle"};
-            const QList<const char*> fieldLabels{"Ano inicial", "Ano final",      "Periodo mensal",
-                                                 "Ano",         "Semana inicial", "Semana final"};
+                "analyticsCustomMonthStart", "analyticsCustomMonthEnd",
+                "analyticsCustomFirstWeek",  "analyticsCustomLastWeek",
+                "analyticsCustomFirstDate",  "analyticsCustomLastDate",
+                "analyticsCustomCalendarSelection"};
+            const QList<const char*> fieldLabels{
+                "Ano inicial",    "Ano final",    "M\xC3\xAAs inicial", "M\xC3\xAAs final",
+                "Semana inicial", "Semana final", "Data inicial",       "Data final"};
             const QList<const char*> options{"analyticsHideZeroCategories",
                                              "analyticsIncludeEmptyPeople",
                                              "analyticsListZeroValues"};
@@ -2588,8 +2585,12 @@ namespace {
             auto object = loadWindow(engine, viewModel, error);
             QVERIFY2(object != nullptr, qPrintable(error));
             auto* custom = object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
-            auto* combo = object->findChild<QObject*>(QStringLiteral("analyticsCustomMonthCombo"));
-            QVERIFY(custom != nullptr && combo != nullptr);
+            // Owner 2026-12-09: "Mes inicial" / "Mes final" show the months of the typed weeks
+            // (was: the month combo showed "-").
+            auto* monthStart =
+                object->findChild<QObject*>(QStringLiteral("analyticsCustomMonthStart"));
+            auto* monthEnd = object->findChild<QObject*>(QStringLiteral("analyticsCustomMonthEnd"));
+            QVERIFY(custom != nullptr && monthStart != nullptr && monthEnd != nullptr);
             QVERIFY(invoke(*object, "open"));
             QVERIFY(invoke(*custom, "applyLastMonth"));
             const int year = custom->property("lastYear").toInt();
@@ -2604,7 +2605,7 @@ namespace {
                                               {"analyticsCustomLastWeek", "lastWeek", 3}}};
             for (const Typed& entry : typed) {
                 QVERIFY(invoke(*custom, "applyLastMonth"));
-                QVERIFY2(combo->property("currentIndex").toInt() >= 0, entry.field);
+                QVERIFY2(custom->property("periodScope").toInt() == 2, entry.field);
                 auto* box = object->findChild<QObject*>(QString::fromLatin1(entry.field));
                 QVERIFY2(box != nullptr, entry.field);
                 QVERIFY(box->setProperty("value", entry.value));
@@ -2612,15 +2613,20 @@ namespace {
                 QVERIFY2(custom->property(entry.property).toInt() == entry.value, entry.field);
                 QVERIFY2(custom->property("periodScope").toInt() == 0, entry.field);
                 QVERIFY2(custom->property("periodMonth").toInt() == 0, entry.field);
-                QVERIFY2(combo->property("currentIndex").toInt() == -1, entry.field);
-                QVERIFY2(combo->property("displayText").toString() == QStringLiteral("-"),
-                         entry.field);
+                QTRY_VERIFY2_WITH_TIMEOUT(monthStart->property("value").toInt() ==
+                                              custom->property("firstMonth").toInt(),
+                                          entry.field, 1000);
+                QTRY_VERIFY2_WITH_TIMEOUT(monthEnd->property("value").toInt() ==
+                                              custom->property("lastMonth").toInt(),
+                                          entry.field, 1000);
             }
         }
 
         // Audit 2026-12-03 of P141 b: a waiting quick report whose kept division is gone from the
         // lists of its metric, with nothing left chosen, starts on SMIN / IEE3 as a click with
         // nothing chosen does; before, it took every sector.
+        // [2026-12-09: the default scope is gone (owner: a defect); the checks below follow
+        // that; the name keeps the history.]
         void quick_report_that_lost_its_kept_scope_starts_on_the_default_scope() {
             QQmlEngine engine;
             FakeAnalyticsViewModel viewModel;
@@ -2658,22 +2664,16 @@ namespace {
             QCOMPARE(asked("divisions"), QStringList{QStringLiteral("SMME")});
             const int dimensionsBefore = viewModel.dimensionRequestCount();
 
-            // The lists of the metric no longer have SMME: the division goes and its lists are
-            // asked again; then the default scope is chosen and its own lists are asked.
+            // [2026-12-09] Owner 2026-12-09: no default scope any more (a defect). The lists of
+            // the metric no longer have SMME: SMME stays checked (owner item 4, it says it has no
+            // data), nothing more is asked, and the sectors and people of the lists fill the
+            // report by person. Before: SMME went and the default scope SMIN / IEE3 came in.
             viewModel.publishDimensionValues(
                 lists({QStringLiteral("SMIN")}, {QStringLiteral("Ana")}));
-            QCOMPARE(chosen("selectedDivisions"), QStringList{});
-            QCOMPARE(viewModel.dimensionRequestCount(), dimensionsBefore + 1);
-            viewModel.publishDimensionValues(
-                lists({QStringLiteral("SMIN")}, {QStringLiteral("Ana"), QStringLiteral("Bruno")}));
-            QCOMPARE(chosen("selectedDivisions"), QStringList{QStringLiteral("SMIN")});
-            QCOMPARE(chosen("selectedSectors"), QStringList{QStringLiteral("IEE3")});
-            QCOMPARE(viewModel.dimensionRequestCount(), dimensionsBefore + 2);
-            QCOMPARE(asked("divisions"), QStringList{QStringLiteral("SMIN")});
-            QCOMPARE(asked("sectors"), QStringList{QStringLiteral("IEE3")});
-            viewModel.publishDimensionValues(
-                lists({QStringLiteral("SMIN")}, {QStringLiteral("Ana")}));
+            QCOMPARE(chosen("selectedDivisions"), QStringList{QStringLiteral("SMME")});
+            QCOMPARE(chosen("selectedSectors"), sectors);
             QCOMPARE(chosen("selectedPeople"), QStringList{QStringLiteral("Ana")});
+            QCOMPARE(viewModel.dimensionRequestCount(), dimensionsBefore);
             QCOMPARE(viewModel.customRequestCount(), runsBefore);
         }
 

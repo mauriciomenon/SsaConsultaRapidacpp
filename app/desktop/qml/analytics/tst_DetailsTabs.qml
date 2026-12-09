@@ -12,7 +12,7 @@ Item {
     width: 900
     height: 560
 
-    readonly property var titles: ["Campos", "Linha do tempo", "Transicoes"]
+    readonly property var titles: ["Campos", "Linha do tempo", "Transições"]
     readonly property var barNames: ["barFieldsTab", "barTimelineTab", "barTransitionsTab"]
     readonly property var panelNames: ["detailsFieldsTab", "detailsTimelineTab", "detailsTransitionsTab"]
 

@@ -197,8 +197,19 @@ Item {
     readonly property int pairGap: Theme.spacingLg * 3
     readonly property int areaHelpGap: Theme.spacingLg * 2
     readonly property int helpMinWidth: metricsFieldWidth
-    readonly property int pairsWidth: (metricsLabelWidth + Theme.gap + metricsFieldWidth) * 2 + pairGap
-    readonly property int metricsPairsPerRow: metricsArea.width - Theme.cardGap * 2 >= pairsWidth + areaHelpGap + helpMinWidth ? 2 : 1
+    readonly property int pairWidth: metricsLabelWidth + Theme.gap + metricsFieldWidth
+    readonly property real areaInnerWidth: metricsArea.width - Theme.cardGap * 2
+    readonly property int metricsPairsPerRow: areaInnerWidth >= pairWidth * 2 + pairGap + areaHelpGap + helpMinWidth ? 2 : 1
+    // The help beside the fields when the box holds both, else under them, three lines high with
+    // its scroll bar (a narrow window or a larger font).
+    // The four check boxes of "Grafico" in two columns when the box holds them (read from each
+    // box, not from their grid, whose width follows this choice).
+    readonly property bool chartOptionsTwoColumns: areaInnerWidth >= Math.max(hideZeroCheck.implicitWidth, hideZeroSeriesCheck.implicitWidth) + Theme.cardGap * 2 + Math.max(includeEmptyPeopleCheck.implicitWidth, listZeroCheck.implicitWidth)
+    // The left part of "Grafico" is as wide as its pairs or its check boxes, whichever is wider
+    // (measured 2026-12-09 with the large font at 760 px: the boxes, 496 px, pushed the
+    // commands past the border when only the pairs, 347 px, were counted).
+    readonly property bool helpBeside: areaInnerWidth >= Math.max(pairWidth * metricsPairsPerRow + (metricsPairsPerRow - 1) * pairGap, chartOptions.implicitWidth) + areaHelpGap + helpMinWidth
+    readonly property int helpBelowHeight: Theme.controlHeight * 3
 
     // The room before the label of a pair that is not the first of its row.
     function metricsPairMargin(pair) {
@@ -370,7 +381,10 @@ Item {
             contentHeight: helpText.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
             clip: true
-            ScrollBar.vertical: ScrollBar {}
+            // Shown whenever the text does not fit.
+            ScrollBar.vertical: ScrollBar {
+                policy: helpFlick.contentHeight > helpFlick.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+            }
 
             Label {
                 id: helpText
@@ -1638,7 +1652,10 @@ Item {
                             contentHeight: isoCalendarColumn.implicitHeight
                             boundsBehavior: Flickable.StopAtBounds
                             clip: true
-                            ScrollBar.vertical: ScrollBar {}
+                            // Shown whenever the months do not all fit.
+                            ScrollBar.vertical: ScrollBar {
+                                policy: isoCalendarFlick.contentHeight > isoCalendarFlick.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+                            }
 
                             ColumnLayout {
                                 id: isoCalendarColumn
@@ -1647,15 +1664,15 @@ Item {
                                 width: isoCalendarFlick.width - Theme.spacingLg
                                 spacing: Theme.gap
 
+                                // The table keeps its columns together at the left (they spread
+                                // over the whole box before).
                                 GridLayout {
-                                    Layout.fillWidth: true
                                     columns: 3
-                                    columnSpacing: Theme.cardGap
+                                    columnSpacing: Theme.spacingLg * 2
 
                                     Label {
                                         Layout.row: 0
                                         Layout.column: 0
-                                        Layout.fillWidth: true
                                         text: qsTr("Mês ISO")
                                         color: Theme.mutedText
                                         font.bold: true
@@ -1684,7 +1701,6 @@ Item {
                                             objectName: "analyticsIsoMonthCalendarRow-" + String(modelData.month)
                                             Layout.row: index + 1
                                             Layout.column: 0
-                                            Layout.fillWidth: true
                                             text: root.monthNames[modelData.month - 1] + "/" + String(modelData.year)
                                             color: Theme.text
                                         }
@@ -1742,9 +1758,12 @@ Item {
                     objectName: "analyticsCustomMetricsArea"
                     title: qsTr("Métricas")
 
-                    RowLayout {
+                    // The help beside the fields, or under them when the box does not hold both.
+                    GridLayout {
                         Layout.fillWidth: true
-                        spacing: root.areaHelpGap
+                        columns: root.helpBeside ? 2 : 1
+                        columnSpacing: root.areaHelpGap
+                        rowSpacing: Theme.gap
 
                         GridLayout {
                             id: customOptionsGrid
@@ -1879,7 +1898,8 @@ Item {
                             objectName: "analyticsCustomMetricsHelp"
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            Layout.minimumWidth: root.helpMinWidth
+                            Layout.minimumWidth: root.helpBeside ? root.helpMinWidth : 0
+                            Layout.preferredHeight: root.helpBeside ? 0 : root.helpBelowHeight
                             text: root.metricsHelp
                         }
                     }
@@ -2028,9 +2048,11 @@ Item {
                         Layout.row: 0
                         title: qsTr("Gráfico")
 
-                        RowLayout {
+                        GridLayout {
                             Layout.fillWidth: true
-                            spacing: root.areaHelpGap
+                            columns: root.helpBeside ? 2 : 1
+                            columnSpacing: root.areaHelpGap
+                            rowSpacing: Theme.gap
 
                             ColumnLayout {
                                 id: chartColumn
@@ -2138,99 +2160,53 @@ Item {
                                     }
                                 }
 
-                                // The commands go under the check boxes when the row does not hold both (a
-                                // larger font, a narrow window) instead of past the border of the area.
                                 GridLayout {
-                                    id: chartRow
+                                    id: chartOptions
 
-                                    readonly property bool fits: chartColumn.width >= chartOptions.implicitWidth + chartCommands.implicitWidth + columnSpacing
-
-                                    Layout.fillWidth: true
-                                    columns: fits ? 2 : 1
+                                    objectName: "analyticsCustomChartOptions"
+                                    Layout.minimumWidth: implicitWidth
+                                    flow: GridLayout.TopToBottom
+                                    // Two columns, or one when the box does not hold two (a larger
+                                    // font in a narrow window).
+                                    rows: root.chartOptionsTwoColumns ? 2 : 4
                                     columnSpacing: Theme.cardGap * 2
-                                    rowSpacing: Theme.gap
+                                    rowSpacing: Theme.spacingSm
 
-                                    GridLayout {
-                                        id: chartOptions
+                                    AppCheckBox {
+                                        id: hideZeroCheck
 
-                                        objectName: "analyticsCustomChartOptions"
-                                        Layout.minimumWidth: implicitWidth
-                                        flow: GridLayout.TopToBottom
-                                        rows: 2
-                                        columnSpacing: Theme.cardGap * 2
-                                        rowSpacing: Theme.spacingSm
+                                        objectName: "analyticsHideZeroCategories"
+                                        text: qsTr("Ocultar categorias sem ocorrências")
+                                        checked: root.hideZeroCategories
+                                        onToggled: root.hideZeroCategories = hideZeroCheck.checked
+                                    }
+                                    AppCheckBox {
+                                        id: hideZeroSeriesCheck
 
-                                        AppCheckBox {
-                                            id: hideZeroCheck
+                                        objectName: "analyticsHideZeroSeries"
+                                        text: qsTr("Ocultar séries sem ocorrências")
+                                        checked: root.hideZeroSeries
+                                        onToggled: root.hideZeroSeries = hideZeroSeriesCheck.checked
+                                    }
+                                    AppCheckBox {
+                                        id: includeEmptyPeopleCheck
 
-                                            objectName: "analyticsHideZeroCategories"
-                                            text: qsTr("Ocultar categorias sem ocorrências")
-                                            checked: root.hideZeroCategories
-                                            onToggled: root.hideZeroCategories = hideZeroCheck.checked
-                                        }
-                                        AppCheckBox {
-                                            id: hideZeroSeriesCheck
-
-                                            objectName: "analyticsHideZeroSeries"
-                                            text: qsTr("Ocultar séries sem ocorrências")
-                                            checked: root.hideZeroSeries
-                                            onToggled: root.hideZeroSeries = hideZeroSeriesCheck.checked
-                                        }
-                                        AppCheckBox {
-                                            id: includeEmptyPeopleCheck
-
-                                            objectName: "analyticsIncludeEmptyPeople"
-                                            text: qsTr("Incluir pessoas sem ocorrências")
-                                            enabled: root.breakdownPerson
-                                            checked: root.includeEmptyPeople
-                                            onToggled: {
-                                                root.includeEmptyPeople = includeEmptyPeopleCheck.checked;
-                                                root.invalidateCustomChart();
-                                            }
-                                        }
-                                        AppCheckBox {
-                                            id: listZeroCheck
-
-                                            objectName: "analyticsListZeroValues"
-                                            text: qsTr("Listar valores zero")
-                                            checked: root.listZeroValues
-                                            onToggled: root.listZeroValues = listZeroCheck.checked
+                                        objectName: "analyticsIncludeEmptyPeople"
+                                        text: qsTr("Incluir pessoas sem ocorrências")
+                                        enabled: root.breakdownPerson
+                                        checked: root.includeEmptyPeople
+                                        onToggled: {
+                                            root.includeEmptyPeople = includeEmptyPeopleCheck.checked;
+                                            root.invalidateCustomChart();
                                         }
                                     }
-                                    ColumnLayout {
-                                        id: chartCommands
+                                    AppCheckBox {
+                                        id: listZeroCheck
 
-                                        // It fills the rest of the row: its commands keep the right corner.
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: implicitWidth
-                                        Layout.alignment: Qt.AlignRight | Qt.AlignBottom
-                                        spacing: Theme.gap
-
-                                        Label {
-                                            Layout.alignment: Qt.AlignRight
-                                            visible: root.hideZeroCategories && customChart.hiddenZeroCategoryCount > 0
-                                            text: qsTr("%1 categoria(s) zero ocultada(s)").arg(customChart.hiddenZeroCategoryCount)
-                                            color: Theme.mutedText
-                                        }
-                                        RowLayout {
-                                            Layout.alignment: Qt.AlignRight
-                                            spacing: root.compactControlSpacing
-
-                                            ActionButton {
-                                                objectName: "analyticsGenerateChart"
-                                                text: qsTr("Gerar gráfico")
-                                                enabled: root.canAnalyze
-                                                onClicked: root.runAnalysis()
-                                            }
-                                            ActionButton {
-                                                objectName: "analyticsCancelCustomAnalysis"
-                                                text: qsTr("Cancelar")
-                                                // The lists or the chart of this tab (item 9).
-                                                enabled: root.formBusy
-                                                danger: true
-                                                onClicked: root.analyticsViewModel.cancel()
-                                            }
-                                        }
+                                        objectName: "analyticsListZeroValues"
+                                        text: qsTr("Listar valores zero")
+                                        checked: root.listZeroValues
+                                        onToggled: root.listZeroValues = listZeroCheck.checked
                                     }
                                 }
                             }
@@ -2238,8 +2214,38 @@ Item {
                                 objectName: "analyticsCustomChartHelp"
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
-                                Layout.minimumWidth: root.helpMinWidth
+                                Layout.minimumWidth: root.helpBeside ? root.helpMinWidth : 0
+                                Layout.preferredHeight: root.helpBeside ? 0 : root.helpBelowHeight
                                 text: root.chartHelp
+                            }
+                        }
+
+                        // The two commands in the bottom right corner of the box, under the help
+                        // (2026-12-09: inside the box at any width; they went past its border).
+                        RowLayout {
+                            id: chartCommands
+
+                            Layout.alignment: Qt.AlignRight
+                            spacing: Theme.gap
+
+                            Label {
+                                visible: root.hideZeroCategories && customChart.hiddenZeroCategoryCount > 0
+                                text: qsTr("%1 categoria(s) zero ocultada(s)").arg(customChart.hiddenZeroCategoryCount)
+                                color: Theme.mutedText
+                            }
+                            ActionButton {
+                                objectName: "analyticsGenerateChart"
+                                text: qsTr("Gerar gráfico")
+                                enabled: root.canAnalyze
+                                onClicked: root.runAnalysis()
+                            }
+                            ActionButton {
+                                objectName: "analyticsCancelCustomAnalysis"
+                                text: qsTr("Cancelar")
+                                // The lists or the chart of this tab (item 9).
+                                enabled: root.formBusy
+                                danger: true
+                                onClicked: root.analyticsViewModel.cancel()
                             }
                         }
                     }

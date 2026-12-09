@@ -299,7 +299,7 @@ Item {
             let titles = [];
             for (let index = 0; index < tabs.count; ++index)
                 titles.push(tabs.itemAt(index).text);
-            compare(titles, ["Aparencia", "Detalhes", "Tabela", "Filtros avancados", "SAM", "Analises", "Outros"]);
+            compare(titles, ["Aparência", "Detalhes", "Tabela", "Filtros avançados", "SAM", "Análises", "Outros"]);
         }
 
         // Owner 2026-12-08 (items 18, 19): the Analises tab shows the kept choices and changes
@@ -413,7 +413,7 @@ Item {
 
         function test_advanced_filters_sentence_is_gone() {
             const texts = descendants(dialog.contentItem).filter(item => typeof item.text === "string").map(item => item.text);
-            verify(texts.indexOf("Aparencia") >= 0);
+            verify(texts.indexOf("Aparência") >= 0);
             verify(!texts.some(text => text.indexOf("o mesmo que o botao Campos") >= 0));
         }
 
@@ -433,7 +433,7 @@ Item {
             const kind = named("preferencesFilterKind");
             compare(kind.count, 2);
             compare(kind.itemAt(0).text, "Por coluna");
-            compare(kind.itemAt(1).text, "Avancados");
+            compare(kind.itemAt(1).text, "Avançados");
             compare(kind.currentIndex, 1);
             const columnList = named("preferencesColumnFilterChoices");
             verify(!columnList.visible);
@@ -504,7 +504,7 @@ Item {
             button.clicked();
             tryVerify(() => confirm.opened);
             compare(columnFlowStub.resetCount, resets);
-            verify(descendants(confirm.contentItem).some(item => item.text === "Restaurar o padrao desta lista?"));
+            verify(descendants(confirm.contentItem).some(item => item.text === "Restaurar o padrão desta lista?"));
             findChild(confirm, "restoreListCancel").clicked();
             tryVerify(() => !confirm.visible);
             compare(columnFlowStub.resetCount, resets);
@@ -711,7 +711,7 @@ Item {
             const kind = named("preferencesFieldOrderKind");
             const list = named("preferencesFieldOrderList");
             compare(kind.count, 2);
-            compare(kind.itemAt(0).text, "Campos padrao");
+            compare(kind.itemAt(0).text, "Campos padrão");
             compare(kind.itemAt(1).text, "Campos compactos");
             compare(list.compact, false);
             kind.currentIndex = 1;
@@ -742,7 +742,7 @@ Item {
             compare(combo.count, 3);
             compare(combo.textAt(1), "2");
             compare(combo.textAt(2), "3");
-            compare(combo.displayText, "Automatico");
+            compare(combo.displayText, "Automático");
             verify(!combo.enabled);
             uiStub.detailsCompactFields = true;
             verify(combo.enabled);
@@ -758,7 +758,7 @@ Item {
             compare(combo.width, width);
             combo.activated(0);
             compare(uiStub.detailsCompactColumns, 0);
-            compare(combo.displayText, "Automatico");
+            compare(combo.displayText, "Automático");
             uiStub.detailsCompactFields = false;
         }
 

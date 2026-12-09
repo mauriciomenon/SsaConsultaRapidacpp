@@ -716,12 +716,12 @@ namespace {
                 {QStringLiteral("personRole"), 2},
             };
             const QString plainTitle = model.customChartTitle(selection);
-            QVERIFY(!plainTitle.contains(QStringLiteral("situacao")));
+            QVERIFY(!plainTitle.contains(QStringLiteral("situa\u00E7\u00E3o")));
 
             selection.insert(QStringLiteral("states"),
                              QStringList{QStringLiteral("ADM"), QStringLiteral("AAD")});
             QCOMPARE(model.customChartTitle(selection),
-                     plainTitle + QStringLiteral(" - situacao atual: ADM, AAD"));
+                     plainTitle + QStringLiteral(" - situa\u00E7\u00E3o atual: ADM, AAD"));
             QVERIFY(model.requestCustomSeries(selection));
             QTRY_VERIFY_WITH_TIMEOUT(!model.loading() && !model.customSeries().isEmpty(), 1000);
             {
@@ -745,7 +745,7 @@ namespace {
             ssa::presentation::ActivityAnalyticsViewModel model(
                 serviceFor(std::make_shared<FunctionalAnalyticsPort>()));
             QTest::failOnWarning(QRegularExpression(QStringLiteral("customChartTitle")));
-            const QString general = QStringLiteral("Resultado da analise customizada");
+            const QString general = QStringLiteral("Resultado da an\u00E1lise customizada");
             QVariantMap selection{
                 {QStringLiteral("metric"), -1},    {QStringLiteral("firstYear"), 2026},
                 {QStringLiteral("firstWeek"), 45}, {QStringLiteral("lastYear"), 2026},

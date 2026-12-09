@@ -44,10 +44,11 @@ ApplicationWindow {
     palette.toolTipText: Theme.text
 
     // The window lives for the whole session; a month can turn while it is open, so the last
-    // complete month is read again each time it is shown or activated.
+    // complete month is read again each time it is shown or activated. The custom form reads the
+    // running month when a month box changes (2026-12-09: "Mes inicial" / "Mes final" in place
+    // of the month arrows), so it keeps no copy.
     function refreshCurrentPeriods() {
         dashboard.lastCompletePeriod = root.analyticsViewModel.currentMonthSelection();
-        custom.lastCompleteIsoPeriod = root.analyticsViewModel.currentIsoMonthSelection();
     }
 
     function open() {

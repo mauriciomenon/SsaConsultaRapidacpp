@@ -229,7 +229,7 @@ Item {
                 const confirm = openResetConfirm(list);
                 compare(orderUi.calls, []);
                 // The question is the first line of the confirmation.
-                compare(confirm.contentItem.children[0].text, "Restaurar o padrao desta lista?");
+                compare(confirm.contentItem.children[0].text, "Restaurar o padrão desta lista?");
                 compare(findChild(confirm, "restoreListAccept").text, "Restaurar");
                 compare(findChild(confirm, "restoreListCancel").text, "Cancelar");
                 verify(confirm.x >= 0 && confirm.x + confirm.width <= scene.width, "x " + confirm.x);

@@ -176,7 +176,7 @@ namespace {
             model.openDatabase(QUrl::fromLocalFile(temporary.filePath("valid.db")));
 
             QTRY_COMPARE_WITH_TIMEOUT(model.errorMessage(),
-                                      QStringLiteral("Falha ao abrir a nova instancia"), 3000);
+                                      QStringLiteral("Falha ao abrir a nova inst\u00E2ncia"), 3000);
             QVERIFY(!model.running());
             QCOMPARE(launcher->calls, 1);
             QCOMPARE(started.count(), 0);
@@ -208,7 +208,7 @@ namespace {
                                      "Database switch launch failed:.*launcher failed")));
             launcher->hold = false;
             QTRY_COMPARE_WITH_TIMEOUT(model.errorMessage(),
-                                      QStringLiteral("Falha ao abrir a nova instancia"), 3000);
+                                      QStringLiteral("Falha ao abrir a nova inst\u00E2ncia"), 3000);
             QVERIFY(launcher->launchThread != QThread::currentThread());
             QVERIFY(!model.running());
             QCOMPARE(started.count(), 0);

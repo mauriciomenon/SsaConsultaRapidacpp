@@ -321,7 +321,7 @@ namespace {
 
             QTRY_COMPARE_WITH_TIMEOUT(failedSpy.size(), 1, 1000);
             const auto message = failedSpy.takeFirst().at(0).toString();
-            QCOMPARE(message, QString("Falha ao salvar preferencias"));
+            QCOMPARE(message, QString("Falha ao salvar prefer\xC3\xAAncias"));
             QVERIFY(!message.contains("/private"));
             QVERIFY(!message.contains("rc=13"));
         }

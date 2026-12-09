@@ -496,7 +496,7 @@ namespace {
             auto* button = window->findChild<QQuickItem*>("mainPreferencesButton");
             QVERIFY(entry != nullptr && helpMenu != nullptr && dialog != nullptr &&
                     button != nullptr);
-            QCOMPARE(entry->property("text").toString(), QStringLiteral("Preferencias"));
+            QCOMPARE(entry->property("text").toString(), QStringLiteral("Prefer\u00EAncias"));
             QVERIFY(qvariant_cast<QObject*>(entry->property("menu")) == nullptr);
             auto* menuBar = qvariant_cast<QObject*>(entry->property("menuBar"));
             QVERIFY(menuBar != nullptr);
@@ -573,7 +573,7 @@ namespace {
             const int savedPageSize = viewModel.browse()->pageSize();
             QVERIFY(savedPageSize != 100);
             flow->saveAllAsUserDefault();
-            QCOMPARE(flow->defaultsMessage(), QString("Padrao do usuario salvo"));
+            QCOMPARE(flow->defaultsMessage(), QString("Padr\xC3\xA3o do usu\xC3\xA1rio salvo"));
             QCOMPARE(viewModel.browse()->visibleColumns(), applied);
             QTRY_VERIFY_WITH_TIMEOUT(preferences->snapshot().userDefaults.contains("table"), 1000);
             QCOMPARE(preferences->snapshot().userDefaults.at("table")->visibleColumns, draft);
@@ -593,7 +593,7 @@ namespace {
             QCOMPARE(frozen->pageSize(), 100);
 
             flow->restoreAllUserDefaults();
-            QCOMPARE(flow->defaultsMessage(), QString("Padrao do usuario carregado"));
+            QCOMPARE(flow->defaultsMessage(), QString("Padr\xC3\xA3o do usu\xC3\xA1rio carregado"));
             QCOMPARE(frozen->pageSize(), savedPageSize);
             QCOMPARE(viewModel.browse()->pageSize(), 100);
             QTest::qWait(700);
@@ -679,11 +679,12 @@ namespace {
             for (auto* action :
                  {entryOf(maintenanceMenu, QStringLiteral("Atualizar dados")),
                   entryOf(maintenanceMenu, QStringLiteral("Reescaneamento completo")),
-                  entryOf(maintenanceMenu, QStringLiteral("Contar referencias orfas")),
+                  entryOf(maintenanceMenu,
+                          QStringLiteral("Contar refer\u00EAncias \u00F3rf\u00E3s")),
                   named("compactDatabaseMenuItem"), named("cancelAllMenuItem"),
                   entryOf(samMenu, QStringLiteral("Atualizar agora")),
                   named("samAutoRefreshMenuItem"),
-                  entryOf(samMenu, QStringLiteral("Configurar atualizacao")),
+                  entryOf(samMenu, QStringLiteral("Configurar atualiza\u00E7\u00E3o")),
                   named("exportFiltersMenuItem"), named("importFiltersMenuItem"),
                   named("savePreferencesMenuItem"), named("mainFiltersButton"),
                   named("mainImportXlsxButton")}) {

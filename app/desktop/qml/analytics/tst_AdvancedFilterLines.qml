@@ -353,18 +353,18 @@ Item {
 
             const reprogrammingBox = findChild(reprogrammingCard, "reprogrammingValueSelector");
             verify(reprogrammingBox !== null);
-            compare(reprogrammingBox.displayText, "Reprogramacoes");
-            compare(reprogrammingBox.Accessible.name, "Reprogramacoes");
+            compare(reprogrammingBox.displayText, "Reprogramações");
+            compare(reprogrammingBox.Accessible.name, "Reprogramações");
 
             derivationModel.derivationMode = "all";
             const derivationBox = findChild(derivationCard, "derivationModeSelector");
             verify(derivationBox !== null);
-            compare(derivationBox.displayText, "Derivacao");
+            compare(derivationBox.displayText, "Derivação");
             verify(Qt.colorEqual(derivationBox.contentItem.color, Theme.mutedText));
 
             // A placeholder would vanish with the typed weeks, so the name stays in front.
-            compare(findChild(emissionCard, "advancedFilterLabel_week_emission").text, "Emissao");
-            compare(findChild(executionCard, "advancedFilterLabel_week_execution").text, "Execucao");
+            compare(findChild(emissionCard, "advancedFilterLabel_week_emission").text, "Emissão");
+            compare(findChild(executionCard, "advancedFilterLabel_week_execution").text, "Execução");
         }
 
         // The whole name when it fits unelided, else the short form; a name with no short form
@@ -401,15 +401,15 @@ Item {
             textCard.valuesLoading = true;
             compare(textBox.ToolTip.text, "Carregando valores");
 
-            compare(findChild(reprogrammingCard, "reprogrammingValueSelector").ToolTip.text, "Reprogramacoes\nTodas com Reprog.");
-            compare(findChild(derivationCard, "derivationModeSelector").ToolTip.text, "Derivacao\nSo raiz");
+            compare(findChild(reprogrammingCard, "reprogrammingValueSelector").ToolTip.text, "Reprogramações\nTodas com Reprog.");
+            compare(findChild(derivationCard, "derivationModeSelector").ToolTip.text, "Derivação\nSó raiz");
 
             const emissionStart = findChild(emissionCard, "issueWeekStartField");
-            compare(emissionStart.ToolTip.text, "Emissao (AnoSemana)\n202601..202602");
-            compare(findChild(executionCard, "executionWeekEndField").ToolTip.text, "Execucao (AnoSemana)\n202603..202604");
+            compare(emissionStart.ToolTip.text, "Emissão (AnoSemana)\n202601..202602");
+            compare(findChild(executionCard, "executionWeekEndField").ToolTip.text, "Execução (AnoSemana)\n202603..202604");
             weekModel.issueWeekStartFilter = "";
             weekModel.issueWeekEndFilter = "";
-            compare(emissionStart.ToolTip.text, "Emissao (AnoSemana)");
+            compare(emissionStart.ToolTip.text, "Emissão (AnoSemana)");
         }
 
         // An applied filter gives the box the look of an included state shortcut

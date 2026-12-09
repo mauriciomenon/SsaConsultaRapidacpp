@@ -117,7 +117,7 @@ namespace {
             model.openReport(QStringLiteral("consulta_ssa"));
             model.openReport(QStringLiteral("nao_existe"));
             QCOMPARE(opened.count(), 0);
-            QCOMPARE(model.status(), QStringLiteral("Relatorio sem endereco conhecido"));
+            QCOMPARE(model.status(), QStringLiteral("Relat\u00F3rio sem endere\u00E7o conhecido"));
             QCOMPARE(statusChanged.count(), 1);
 
             model.openReport(QStringLiteral("executadas"));

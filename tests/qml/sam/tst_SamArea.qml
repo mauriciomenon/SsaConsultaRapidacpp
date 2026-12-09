@@ -439,7 +439,7 @@ Item {
             const home = loadedPage(0, "Inicio teste");
             home.view.printRequested();
             home.view.printRequested();
-            verify(home.pageNotice.startsWith("Ja ha um PDF sendo gerado"), home.pageNotice);
+            verify(home.pageNotice.startsWith("Já há um PDF sendo gerado"), home.pageNotice);
             tryVerify(() => !home.printing, 20000, "PDF still being written");
             verify(home.pageNotice.startsWith("PDF salvo em "), home.pageNotice + " / " + home.errorText);
             compare(samViewModel.activeTransfers, 0);

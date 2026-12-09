@@ -143,7 +143,7 @@ TEST_CASE("each report page is the one of the owner's list and the slow reports 
     const auto derived =
         std::ranges::find(ssa::domain::kSamReports, std::string_view{"derivadas_relacionadas"},
                           &ssa::domain::SamReport::key);
-    CHECK(derived->note.find("visualizacao expandida") != std::string_view::npos);
+    CHECK(derived->note.find("visualiza\xC3\xA7\xC3\xA3o expandida") != std::string_view::npos);
 }
 
 // Plan section 4: only these file names have an import profile; the others fall into Geral.

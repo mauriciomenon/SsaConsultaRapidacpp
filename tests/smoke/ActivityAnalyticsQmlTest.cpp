@@ -200,8 +200,8 @@ namespace {
             QCOMPARE(variantList(secondRow.value(QStringLiteral("values"))).at(0).toString(),
                      QStringLiteral("Sem dado"));
 
-            auto* table =
-                accessibleByName(*chartItem, QStringLiteral("Tabela textual dos dados do grafico"));
+            auto* table = accessibleByName(
+                *chartItem, QStringLiteral("Tabela textual dos dados do gr\u00E1fico"));
             QVERIFY(table != nullptr);
             QCOMPARE(table->role(), QAccessible::Pane);
             QVERIFY(accessibleByName(*chartItem, QStringLiteral("SEE: 5")) != nullptr);

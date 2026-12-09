@@ -332,7 +332,7 @@ Item {
         // F2-14 and the sub-tabs of item 16: the browser tabs of the details panel, the one in
         // front checked from the start.
         function test_sub_tabs_are_the_browser_tabs_of_the_details_panel() {
-            const bars = [[1, "preferencesFieldOrderKind", ["Campos padrao", "Campos compactos"], 0], [3, "preferencesFilterKind", ["Por coluna", "Avancados"], 1]];
+            const bars = [[1, "preferencesFieldOrderKind", ["Campos padrão", "Campos compactos"], 0], [3, "preferencesFilterKind", ["Por coluna", "Avançados"], 1]];
             for (const [tabIndex, name, titles, current] of bars) {
                 showTab(tabIndex);
                 const bar = named(name);
@@ -479,7 +479,7 @@ Item {
             // checked too.
             // "Divisão da tela" with its accent since 2026-12-09 (owner: accents in every text on
             // screen).
-            const pages = [[0, ["Tema", "Densidade", "Tamanho da fonte", "Divisão da tela", "Filtros"]], [1, ["Largura detalhes", "Proporcao detalhes"]], [2, ["Linhas por pagina"]], [4, ["Pagina", "Zoom (%)", "Largura da coluna (px)", "Projeto scrap_report", "Intervalo (minutos)"]], [5, ["Aba ao abrir", "Período ao abrir", "Métrica", "Granularidade no tempo", "Granularidade do gráfico", "Papel da pessoa", "Legenda", "Gráfico"]], [6, ["Linhas por lote", "Espera SQLite (ms)"]]];
+            const pages = [[0, ["Tema", "Densidade", "Tamanho da fonte", "Divisão da tela", "Filtros"]], [1, ["Largura detalhes", "Proporção detalhes"]], [2, ["Linhas por página"]], [4, ["Página", "Zoom (%)", "Largura da coluna (px)", "Projeto scrap_report", "Intervalo (minutos)"]], [5, ["Aba ao abrir", "Período ao abrir", "Métrica", "Granularidade no tempo", "Granularidade do gráfico", "Papel da pessoa", "Legenda", "Gráfico"]], [6, ["Linhas por lote", "Espera SQLite (ms)"]]];
             for (const [page, names] of pages) {
                 showTab(page);
                 wait(50);
@@ -492,7 +492,7 @@ Item {
                 }
                 // Owner 2026-12-09, later: the titles of the parts of a tab are bold.
                 // "Cores do tema" since 2026-12-09: the colors box has its buttons at the top.
-                const titles = ["Navegador do SAM", "Atualizacao do SAM", "Importar planilhas", "Padroes globais", "Painel do relatório", "Análise customizada", "Cores do tema"];
+                const titles = ["Navegador do SAM", "Atualização do SAM", "Importar planilhas", "Padrões globais", "Painel do relatório", "Análise customizada", "Cores do tema"];
                 const bold = texts.filter(item => item.font.bold && item.text !== "..." && titles.indexOf(item.text) < 0).map(item => item.text);
                 compare(bold, [], "page " + page);
             }
@@ -714,7 +714,7 @@ Item {
         // Owner 2026-12-09: "texto que deveriam estar em tooltip", with two of them named. The
         // sentences that stood in the tabs are tips of the boxes they explain.
         function test_help_sentences_are_tips() {
-            const gone = ["Campos em cinza ficam no fim", "Colunas visiveis e largura da tabela", "Consulta REST por setor", "nao armazena senha", "Restaurar tudo volta"];
+            const gone = ["Campos em cinza ficam no fim", "Colunas visiveis e largura da tabela", "Consulta REST por setor", "não armazena senha", "Restaurar tudo volta"];
             for (let page = 0; page < named("preferencesTabs").count; ++page) {
                 showTab(page);
                 wait(50);
@@ -736,14 +736,14 @@ Item {
             const columnView = named("columnConfigRows");
             tryVerify(() => columnView.visible && columnView.count === 20);
             const columnRow = rowsOnScreen(columnView)[0];
-            compare(findChild(columnRow, "columnVisibleBox").ToolTip.text, "Coluna visivel na tabela");
+            compare(findChild(columnRow, "columnVisibleBox").ToolTip.text, "Coluna visível na tabela");
             compare(findChild(columnRow, "columnWidthSpin").ToolTip.text, "Largura da coluna na tabela (px)");
 
             showTab(4);
-            verify(named("samRefreshEnabledCheck").ToolTip.text.indexOf("nao armazena senha, token ou segredo") >= 0);
+            verify(named("samRefreshEnabledCheck").ToolTip.text.indexOf("não armazena senha, token ou segredo") >= 0);
             // 6 since 2026-12-09 noon: "Analises" (owner item 18) came in before "Outros".
             showTab(6);
-            verify(named("preferencesRestoreEverything").ToolTip.text.indexOf("padrao do programa") >= 0);
+            verify(named("preferencesRestoreEverything").ToolTip.text.indexOf("padrão do programa") >= 0);
             showTab(0);
         }
 
@@ -758,8 +758,8 @@ Item {
                 const input = named(boxName);
                 tryVerify(() => input.visible, 5000, boxName);
                 compare(input.value, value, boxName);
-                compare(named(labelName).text, "Padrao: " + input.displayText, labelName);
-                verify(input.ToolTip.text.indexOf("Padrao: " + input.displayText) >= 0, input.ToolTip.text);
+                compare(named(labelName).text, "Padrão: " + input.displayText, labelName);
+                verify(input.ToolTip.text.indexOf("Padrão: " + input.displayText) >= 0, input.ToolTip.text);
             }
             showTab(0);
         }
