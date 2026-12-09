@@ -102,6 +102,7 @@ Item {
                         "main": true,
                         "ready": true,
                         "importable": false,
+                        "note": "",
                         "lastDownload": ""
                     }
                 ]

@@ -16,8 +16,8 @@ namespace ssa::presentation {
 
     class SamReportsViewModel final : public QObject {
         Q_OBJECT
-        // [{name, reports: [{key, family, title, main, ready, importable, lastDownload}]}], in the
-        // catalog order.
+        // [{name, reports: [{key, family, title, main, ready, importable, note, lastDownload}]}],
+        // in the catalog order.
         Q_PROPERTY(QVariantList families READ families NOTIFY familiesChanged)
         Q_PROPERTY(QString status READ status NOTIFY statusChanged)
 
