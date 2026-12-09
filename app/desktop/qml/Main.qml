@@ -554,6 +554,13 @@ ApplicationWindow {
         }
     }
 
+    // Owner 2026-12-09: the themes of the user, which the theme name may name.
+    Binding {
+        target: Theme
+        property: "userThemes"
+        value: root.vm.ui.userThemes
+    }
+
     Binding {
         target: Theme
         property: "themeName"

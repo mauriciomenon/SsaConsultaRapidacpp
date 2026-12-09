@@ -176,6 +176,66 @@ namespace ssa::presentation {
         emit settingsChanged();
     }
 
+    QVariantMap UiSettingsViewModel::userThemes() const {
+        QVariantMap themes;
+        for (const auto& [name, theme] : userThemes_) {
+            QVariantMap colors;
+            for (const auto& [key, value] : theme.colors) {
+                colors.insert(QString::fromStdString(key), QString::fromStdString(value));
+            }
+            themes.insert(QString::fromStdString(name),
+                          QVariantMap{{QStringLiteral("base"), QString::fromStdString(theme.base)},
+                                      {QStringLiteral("colors"), colors}});
+        }
+        return themes;
+    }
+
+    QString UiSettingsViewModel::saveUserTheme(const QString& name, const QString& base,
+                                               const QVariantMap& colors) {
+        const auto themeName = name.trimmed().toStdString();
+        if (themeName.empty()) {
+            return QStringLiteral("Digite um nome para o tema.");
+        }
+        if (ports::isThemeValid(themeName)) {
+            // UTF-8 escapes: MSVC reads the source without /utf-8.
+            return QString::fromUtf8("Esse nome \xC3\xA9 de um tema do programa: escolha outro.");
+        }
+        if (!ports::isUserThemeNameValid(themeName)) {
+            return QStringLiteral("Nome longo demais.");
+        }
+        if (!userThemes_.contains(themeName) && userThemes_.size() >= ports::kMaxUserThemes) {
+            return QString::fromUtf8("J\xC3\xA1 h\xC3\xA1 %1 temas seus.")
+                .arg(ports::kMaxUserThemes);
+        }
+        // A theme of the user as base: the new one starts from its base and colors.
+        ports::UserThemeSnapshot theme;
+        if (const auto from = userThemes_.find(base.toStdString()); from != userThemes_.end()) {
+            theme = from->second;
+        } else if (ports::isUserThemeBaseValid(base.toStdString())) {
+            theme.base = base.toStdString();
+        } else {
+            return QStringLiteral("Tema de origem desconhecido: %1.").arg(base);
+        }
+        for (auto color = colors.begin(); color != colors.end(); ++color) {
+            const auto key = color.key().toStdString();
+            const auto value = color.value().toString().toLower().toStdString();
+            if (!ports::isThemeColorKey(key) || !ports::isHexColor(value)) {
+                return QString::fromUtf8("Cor inv\xC3\xA1lida em %1: use #rrggbb.")
+                    .arg(color.key());
+            }
+            theme.colors[key] = value;
+        }
+        userThemes_[themeName] = std::move(theme);
+        emit userThemesChanged();
+        if (applyThemeValue(QString::fromStdString(themeName))) {
+            emit themeChanged();
+            emit resolvedThemeChanged();
+        }
+        emit settingsChanged();
+        emit userThemeSaved();
+        return {};
+    }
+
     void UiSettingsViewModel::setSamColumnWidth(const int value) {
         // A step down from the narrowest column is 0, half of the window; a step up from 0 is
         // the narrowest column (the box of Preferencias walks both ways). A small width typed
@@ -426,6 +486,8 @@ namespace ssa::presentation {
         applyHiddenKeys(columnHiddenList(), snapshot.columnFilterHiddenColumns);
         applyHiddenKeys(detailsHiddenList(), snapshot.detailsHiddenFields);
         applyHiddenKeys(detailsCompactHiddenList(), snapshot.detailsCompactHiddenFields);
+        // Before the theme: the theme may be one of them.
+        userThemes_ = snapshot.userThemes;
         const QString theme = QString::fromStdString(snapshot.theme);
         const bool themeWasUpdated = applyThemeValue(theme);
         const QString density = QString::fromStdString(snapshot.density);
@@ -478,6 +540,7 @@ namespace ssa::presentation {
         emit bottomPaneOptionsChanged();
         emit samBrowserOptionsChanged();
         emit analyticsOptionsChanged();
+        emit userThemesChanged();
         emit settingsChanged();
     }
 
@@ -499,6 +562,7 @@ namespace ssa::presentation {
         snapshot.samZoomPercent = samZoomPercent_;
         snapshot.samColumnWidth = samColumnWidth_;
         snapshot.analyticsOptions = analyticsOptions_;
+        snapshot.userThemes = userThemes_;
         snapshot.detailsFieldOrder = detailsFieldOrder_.order();
         snapshot.detailsCompactFieldOrder = detailsCompactFieldOrder_.order();
         snapshot.advancedFilterHiddenCards = advancedFilterHiddenCards_;
@@ -517,7 +581,8 @@ namespace ssa::presentation {
     }
 
     bool UiSettingsViewModel::applyThemeValue(const QString& value) {
-        if (!ports::isThemeValid(value.toStdString()) || theme_ == value) {
+        const auto name = value.toStdString();
+        if ((!ports::isThemeValid(name) && !userThemes_.contains(name)) || theme_ == value) {
             return false;
         }
         theme_ = value;

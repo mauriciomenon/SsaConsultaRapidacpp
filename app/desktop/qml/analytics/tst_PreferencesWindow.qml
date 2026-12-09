@@ -638,11 +638,13 @@ Item {
             compare(split.currentIndex, 1);
             split.activated(2);
             compare(uiStub.mainLayout, "b");
+            // Owner 2026-12-09: "Filtros" is a box like the others (was a check box "Exibir").
             const filters = named("preferencesFiltersVisible");
-            verify(filters.checked);
-            filters.toggle();
-            filters.toggled();
+            compare(filters.currentIndex, 0);
+            compare(filters.currentText, "Exibir");
+            filters.activated(1);
             verify(!uiStub.filtersVisible);
+            compare(filters.currentText, "Ocultar");
             uiStub.mainLayout = "a";
             uiStub.filtersVisible = true;
             // "classico" is a theme of the list, never a label of this tab.

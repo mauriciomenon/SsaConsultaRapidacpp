@@ -7,9 +7,23 @@ import QtQuick
 
 QtObject {
     property string themeName: "ssa-dark"
+    // Owner 2026-12-09: the themes of the user by name, each {base, colors} (Main.qml binds them
+    // from the settings view model), and the colors on test in the colors box ("#rrggbb" by
+    // palette key, Testar / Desfazer). A theme of the program is never changed.
+    property var userThemes: ({})
+    property var testColors: ({})
+    // The theme of the user of that name, or null (own keys only: a name such as "toString"
+    // is not one).
+    function userTheme(name) {
+        return Object.prototype.hasOwnProperty.call(userThemes, name) ? userThemes[name] : null;
+    }
+    // The theme of the program the theme on screen starts from (itself for one of the program).
+    readonly property string baseThemeName: userTheme(themeName) ? userTheme(themeName).base : themeName
+    // The themes of the program, then those of the user in name order.
+    readonly property var allThemeOptions: themeOptions.concat(Object.keys(userThemes).sort((first, second) => first.localeCompare(second)))
 
-    readonly property bool gruvbox: themeName === "gruvbox"
-    readonly property bool refinedNativeTheme: !themeName.endsWith("py")
+    readonly property bool gruvbox: baseThemeName === "gruvbox"
+    readonly property bool refinedNativeTheme: !baseThemeName.endsWith("py")
 
     readonly property var palettes: ({
             "grayscale": {
@@ -920,7 +934,9 @@ QtObject {
                 rowSelected: "#3b4252"
             }
         })
-    readonly property var palette: palettes[themeName] || palettes["classico"]
+    // The palette of the theme of the program, then the colors a theme of the user changes, then
+    // the colors on test.
+    readonly property var palette: Object.assign({}, palettes[baseThemeName] || palettes["classico"], userTheme(themeName) ? userTheme(themeName).colors : {}, testColors)
     readonly property bool dark: palette.isDark
 
     readonly property color window: palette.window

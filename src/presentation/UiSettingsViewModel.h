@@ -111,6 +111,9 @@ namespace ssa::presentation {
         // ports::kAnalyticsOptions; changed in the window or in Preferencias, and saved.
         Q_PROPERTY(
             QVariantMap analyticsOptions READ analyticsOptions NOTIFY analyticsOptionsChanged)
+        // Owner 2026-12-09: the themes of the user by name, each {base, colors}; a theme of the
+        // program is never overwritten.
+        Q_PROPERTY(QVariantMap userThemes READ userThemes NOTIFY userThemesChanged)
 
       public:
         explicit UiSettingsViewModel(QObject* parent = nullptr);
@@ -236,6 +239,12 @@ namespace ssa::presentation {
         // An unknown key changes nothing; a value out of the option's range sets its default.
         // Every change is saved with the preferences.
         Q_INVOKABLE void setAnalyticsOption(const QString& key, int value);
+        [[nodiscard]] QVariantMap userThemes() const;
+        // Saves the colors ("#rrggbb" by palette key) as a theme of the user over the theme base
+        // (a theme of the program, or of the user, whose base and colors it then keeps) and puts
+        // it on screen. Returns "" when saved, or the reason for the screen.
+        Q_INVOKABLE QString saveUserTheme(const QString& name, const QString& base,
+                                          const QVariantMap& colors);
 
         void applyPreferences(const ports::UserPreferencesSnapshot& snapshot);
         void writePreferences(ports::UserPreferencesSnapshot& snapshot) const;
@@ -257,6 +266,9 @@ namespace ssa::presentation {
         void detailsHiddenFieldsChanged();
         void detailsCompactHiddenFieldsChanged();
         void analyticsOptionsChanged();
+        void userThemesChanged();
+        // A theme of the user was saved: written at once, also while Preferencias is open.
+        void userThemeSaved();
         void settingsChanged();
         void detailsWidthLayoutChanged();
         void preferencesSaveRequested();
@@ -321,6 +333,7 @@ namespace ssa::presentation {
         int samZoomPercent_ = ports::kDefaultSamZoomPercent;
         int samColumnWidth_ = 0;
         std::map<std::string, int> analyticsOptions_{ports::defaultAnalyticsOptions()};
+        std::map<std::string, ports::UserThemeSnapshot> userThemes_;
         int detailsViewportWidth_ = 1280;
         QTimer preferencesSaveDebounce_;
     };

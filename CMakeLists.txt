@@ -596,6 +596,7 @@ qt_add_qml_module(
   app/desktop/qml/icons/settings.svg
   app/desktop/qml/icons/table.svg
   app/desktop/qml/icons/undo.svg
+  app/desktop/qml/icons/upload.svg
   SOURCES
   app/desktop/ChartImageExport.cpp)
 

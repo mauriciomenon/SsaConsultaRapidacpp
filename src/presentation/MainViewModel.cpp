@@ -158,6 +158,10 @@ namespace ssa::presentation {
                 &MainPreferenceFlowCoordinator::requestSaveFromSignal);
         connect(&ui_, &UiSettingsViewModel::preferencesSaveRequested, &preferencesFlow_,
                 &MainPreferenceFlowCoordinator::requestSaveFromSignal);
+        // Owner 2026-12-09: "Salvar" of a theme writes it now; inside Preferencias the other
+        // choices still wait for "Aplicar" (buildFinalPreferencesSnapshot keeps them out).
+        connect(&ui_, &UiSettingsViewModel::userThemeSaved, &preferencesFlow_,
+                &MainPreferenceFlowCoordinator::saveNowOrSchedule);
         connect(actions_.workflows(), &WorkflowCommandViewModel::preferencesSaveRequested,
                 &preferencesFlow_, &MainPreferenceFlowCoordinator::requestSaveFromSignal);
         connect(&preferencesFlow_, &MainPreferenceFlowCoordinator::statusMessageRequested,

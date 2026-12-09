@@ -2531,6 +2531,64 @@ namespace {
             QCOMPARE(ui->analyticsOptions().value("metric").toInt(), 8);
         }
 
+        // Owner 2026-12-09: a theme of the program is never overwritten; changed colors are
+        // saved as a theme of the user, put on screen and kept for the next start.
+        void user_themes_never_overwrite_a_program_theme_and_are_restored() {
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            auto commands = std::make_shared<FakeCommands>();
+            auto preferences = std::make_shared<FakePreferences>();
+            {
+                ssa::presentation::MainViewModel model(service, commands, preferences);
+                auto* ui = model.ui();
+                const QVariantMap colors{{"accent", "#AA0000"}};
+                QVERIFY(!ui->saveUserTheme("catppuccin", "nord", colors).isEmpty());
+                QVERIFY(!ui->saveUserTheme("  ", "nord", colors).isEmpty());
+                QVERIFY(!ui->saveUserTheme("Meu", "system", colors).isEmpty());
+                QVERIFY(!ui->saveUserTheme("Meu", "nord", {{"accent", "red"}}).isEmpty());
+                QVERIFY(!ui->saveUserTheme("Meu", "nord", {{"glow", "#000000"}}).isEmpty());
+                QVERIFY(ui->userThemes().isEmpty());
+
+                QSignalSpy changed(ui, &ssa::presentation::UiSettingsViewModel::userThemesChanged);
+                QCOMPARE(ui->saveUserTheme(" Meu ", "nord", colors), QString{});
+                QCOMPARE(changed.count(), 1);
+                QCOMPARE(ui->theme(), QString{"Meu"});
+                const auto saved = ui->userThemes().value("Meu").toMap();
+                QCOMPARE(saved.value("base").toString(), QString{"nord"});
+                QCOMPARE(saved.value("colors").toMap().value("accent").toString(),
+                         QString{"#aa0000"});
+                // From a theme of the user: its base and colors stay, the new color is added.
+                QCOMPARE(ui->saveUserTheme("Meu 2", "Meu", {{"text", "#010203"}}), QString{});
+                const auto second = ui->userThemes().value("Meu 2").toMap();
+                QCOMPARE(second.value("base").toString(), QString{"nord"});
+                QCOMPARE(second.value("colors").toMap().size(), 2);
+                QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().userThemes.size(), std::size_t{2},
+                                          1000);
+                QCOMPARE(preferences->snapshot().theme, std::string{"Meu 2"});
+            }
+
+            ssa::presentation::MainViewModel restored(service, commands, preferences);
+            auto* ui = restored.ui();
+            QCOMPARE(ui->theme(), QString{"Meu 2"});
+            QCOMPARE(ui->userThemes().size(), 2);
+
+            // Inside Preferencias a saved theme is written at once; the other choices and the
+            // theme on screen still wait for "Aplicar", and "Descartar" keeps the saved theme.
+            auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                restored.preferenceFlow());
+            QVERIFY(flow != nullptr);
+            flow->beginOptionsEdit();
+            ui->setDensity("comfortable");
+            QCOMPARE(ui->saveUserTheme("Meu 3", "paper", {{"window", "#fefefe"}}), QString{});
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().userThemes.size(), std::size_t{3},
+                                      1000);
+            QCOMPARE(preferences->snapshot().theme, std::string{"Meu 2"});
+            QVERIFY(preferences->snapshot().density != "comfortable");
+            flow->discardOptionsEdit();
+            QCOMPARE(ui->theme(), QString{"Meu 2"});
+            QCOMPARE(ui->userThemes().size(), 3);
+        }
+
         // Owner 2026-12-08 (questionnaire 15): a check box per field shows or hides it. Claude
         // reading: a hidden field leaves the rows and "copiar tudo" and comes back at its place;
         // the order of the fields is never touched.

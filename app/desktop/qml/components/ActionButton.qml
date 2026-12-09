@@ -19,7 +19,7 @@ Button {
     font.bold: false
     implicitWidth: Math.max(100, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
     opacity: enabled ? 1.0 : 0.8
-    readonly property bool quietAccent: Theme.gruvbox || Theme.themeName === "ssa-dark"
+    readonly property bool quietAccent: Theme.gruvbox || Theme.baseThemeName === "ssa-dark"
     readonly property color normalBackground: control.secondary ? Theme.panelRaised : (control.quietAccent ? Theme.panelRaised : Theme.accent)
     readonly property color hoverBackground: control.secondary ? Theme.rowAlt : Theme.accentSoft
     readonly property color downBackground: control.secondary ? Theme.panel : (control.quietAccent ? Theme.accent : Theme.accentStrong)

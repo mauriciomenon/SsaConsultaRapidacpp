@@ -260,7 +260,8 @@ Item {
             // preferences.secondary, a text button).
             compare(preferences.symbol, "settings");
             compare(preferences.ToolTip.text, "Preferencias");
-            compare(named("mainImportXlsxButton").symbol, "download");
+            // Owner 2026-12-09: the import arrow points up (was "download", pointing down).
+            compare(named("mainImportXlsxButton").symbol, "upload");
             compare(named("mainImportXlsxButton").ToolTip.text, "Importar XLSX");
             verify(plus.secondary);
             compare(plus.ToolTip.text, "Nova aba");

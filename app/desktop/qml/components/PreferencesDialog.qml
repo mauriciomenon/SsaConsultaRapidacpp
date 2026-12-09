@@ -85,6 +85,7 @@ Window {
     // 2026-12-08 (item 23).
     onVisibleChanged: {
         if (!visible) {
+            preferencesAppearanceTab.dropColorTest();
             preferencesTableTab.columnList.dropPendingFilter();
             root.columnFlow.discardColumnSettings();
             root.viewModel.preferenceFlow.discardOptionsEdit();
@@ -192,6 +193,7 @@ Window {
                 currentIndex: preferencesTabs.currentIndex
 
                 PreferencesAppearanceTab {
+                    id: preferencesAppearanceTab
                     viewModel: root.viewModel
                 }
 

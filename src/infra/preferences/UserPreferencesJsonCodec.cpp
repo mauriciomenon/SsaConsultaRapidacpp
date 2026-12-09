@@ -473,6 +473,50 @@ namespace ssa::infra::preferences {
             return savedFilters;
         }
 
+        // Owner 2026-12-09: the themes of the user, by name. A theme whose name or base is not
+        // accepted is left out, and so is a color that is not "#rrggbb" of a palette key: the
+        // program keeps its own themes. An object by name, so two windows merge by theme.
+        std::map<std::string, ports::UserThemeSnapshot> readUserThemes(const QJsonObject& root) {
+            std::map<std::string, ports::UserThemeSnapshot> themes;
+            const auto saved = root.value("user_themes").toObject();
+            for (auto entry = saved.begin();
+                 entry != saved.end() && themes.size() < ports::kMaxUserThemes; ++entry) {
+                const auto name = entry.key().toStdString();
+                const auto object = entry->toObject();
+                ports::UserThemeSnapshot theme;
+                theme.base = object.value("base").toString().toStdString();
+                if (!ports::isUserThemeNameValid(name) ||
+                    !ports::isUserThemeBaseValid(theme.base)) {
+                    continue;
+                }
+                const auto colors = object.value("colors").toObject();
+                for (auto color = colors.begin(); color != colors.end(); ++color) {
+                    const auto key = color.key().toStdString();
+                    const auto value = color->toString().toStdString();
+                    if (ports::isThemeColorKey(key) && ports::isHexColor(value)) {
+                        theme.colors.emplace(key, value);
+                    }
+                }
+                themes.emplace(name, std::move(theme));
+            }
+            return themes;
+        }
+
+        QJsonObject
+        userThemesToJson(const std::map<std::string, ports::UserThemeSnapshot>& themes) {
+            QJsonObject object;
+            for (const auto& [name, theme] : themes) {
+                QJsonObject colors;
+                for (const auto& [key, value] : theme.colors) {
+                    colors.insert(QString::fromStdString(key), QString::fromStdString(value));
+                }
+                object.insert(
+                    QString::fromStdString(name),
+                    QJsonObject{{"base", QString::fromStdString(theme.base)}, {"colors", colors}});
+            }
+            return object;
+        }
+
         ports::SamRefreshPreferencesSnapshot readSamRefreshPreferences(const QJsonObject& root) {
             ports::SamRefreshPreferencesSnapshot preferences;
             const auto object = root.value("sam_refresh").toObject();
@@ -607,6 +651,7 @@ namespace ssa::infra::preferences {
                         visibleColumnsToJson(domain::ColumnCatalog::normalizedHiddenDetailsFields(
                             snapshot.detailsCompactHiddenFields)));
             root.insert("saved_filters", savedFiltersToJson(snapshot.savedFilters));
+            root.insert("user_themes", userThemesToJson(snapshot.userThemes));
         }
 
         // Every key of a snapshot, without the option sections saved apart.
@@ -759,6 +804,7 @@ namespace ssa::infra::preferences {
         snapshot.columnFilterHiddenColumns = domain::ColumnCatalog::normalizedHiddenColumnFilters(
             readKeyList(root, QLatin1StringView{"column_filter_hidden_columns"}));
         snapshot.savedFilters = readSavedFilters(root);
+        snapshot.userThemes = readUserThemes(root);
         snapshot.samRefresh = readSamRefreshPreferences(root);
         snapshot.importExecution = readImportExecutionPreferences(root);
         migrateDefaultColumnWidths(snapshot);

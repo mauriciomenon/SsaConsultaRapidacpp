@@ -1145,6 +1145,52 @@ TEST_CASE("json preferences keep the analytics window choices in range") {
     REQUIRE(target.theme == "nord");
 }
 
+// Owner 2026-12-09: a theme of the program is never overwritten; a theme of the user is saved
+// apart, as the theme it starts from and the colors it changes.
+TEST_CASE("json preferences keep the user themes and leave out the invalid ones") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+
+    writeObject(path, QJsonObject{{"schema_version", 14}, {"theme", "gruvbox"}});
+    REQUIRE(store.load().userThemes.empty());
+
+    ssa::ports::UserPreferencesSnapshot chosen;
+    chosen.userThemes["Meu escuro"] = {"catppuccin", {{"accent", "#112233"}, {"text", "#ffffff"}}};
+    store.save(chosen);
+    const auto written = QJsonDocument::fromJson(readBytes(path))
+                             .object()
+                             .value("user_themes")
+                             .toObject()
+                             .value("Meu escuro")
+                             .toObject();
+    REQUIRE(written.value("base").toString() == "catppuccin");
+    REQUIRE(written.value("colors").toObject().value("accent").toString() == "#112233");
+    REQUIRE(store.load().userThemes == chosen.userThemes);
+
+    // A program theme name, a base "system" or unknown, a color that is not #rrggbb and an
+    // unknown color key are left out; the rest of the theme stays.
+    writeObject(
+        path, QJsonObject{
+                  {"schema_version", 14},
+                  {"user_themes",
+                   QJsonObject{
+                       {"catppuccin", QJsonObject{{"base", "nord"}, {"colors", QJsonObject{}}}},
+                       {"Sistema", QJsonObject{{"base", "system"}, {"colors", QJsonObject{}}}},
+                       {"Outro", QJsonObject{{"base", "nada"}, {"colors", QJsonObject{}}}},
+                       {"Claro meu", QJsonObject{{"base", "paper"},
+                                                 {"colors", QJsonObject{{"accent", "red"},
+                                                                        {"window", "#AABBCC"},
+                                                                        {"glow", "#000000"}}}}}}}});
+    const auto loaded = store.load();
+    REQUIRE(loaded.userThemes.size() == 1);
+    REQUIRE(loaded.userThemes.at("Claro meu").base == "paper");
+    REQUIRE(loaded.userThemes.at("Claro meu").colors ==
+            std::map<std::string, std::string>{{"window", "#AABBCC"}});
+    REQUIRE(loaded.ignoredKeys.empty());
+}
+
 TEST_CASE("json preferences without hidden advanced filter cards show every card") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());

@@ -93,6 +93,15 @@ namespace ssa::ports {
         return options;
     }
 
+    // Owner 2026-12-09: a theme of the user, the theme of the program it starts from and the
+    // colors it changes ("#rrggbb" by key of kThemeColorKeys).
+    struct UserThemeSnapshot {
+        std::string base;
+        std::map<std::string, std::string> colors;
+
+        bool operator==(const UserThemeSnapshot&) const = default;
+    };
+
     struct UserPreferencesSnapshot {
         std::vector<std::string> visibleColumns;
         std::map<std::string, int> columnWidths;
@@ -141,6 +150,9 @@ namespace ssa::ports {
         // Owner 2026-12-08 (items 18, 19): the Analises window choices, one value per key of
         // kAnalyticsOptions, always all of them (optional key "analytics_options").
         std::map<std::string, int> analyticsOptions{defaultAnalyticsOptions()};
+        // Owner 2026-12-09: the themes of the user by name (optional key "user_themes"); like
+        // the saved filters, no section holds them.
+        std::map<std::string, UserThemeSnapshot> userThemes;
         bool detailsVisible{true};
         // Owner 2026-12-03: "Mostrar filtros" in the Exibir menu (optional key).
         bool filtersVisible{true};
