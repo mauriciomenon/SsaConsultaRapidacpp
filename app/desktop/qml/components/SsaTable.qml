@@ -1,7 +1,9 @@
 // SSA results table: headers that sort, resize and reorder the columns, row selection by mouse
 // and keyboard, and context menus to copy, filter by a cell, open SAM or the details window.
-// Owner 2026-12-02: a click on the SSA number copies it, a double click opens the SSA (in the
-// program when it has the SAM tabs), and the cell menu offers the program and the browser.
+// The owner asked for table gestures on 2026-12-02 (P145); which click does what is a Claude
+// choice 2026-12-03, not asked to the owner: a click on the SSA number copies it, a double click
+// opens the SSA (in the program when it has the SAM tabs), and the cell menu offers the program
+// and the browser.
 pragma ComponentBehavior: Bound
 
 import QtQuick

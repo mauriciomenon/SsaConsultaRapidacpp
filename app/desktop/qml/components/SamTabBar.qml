@@ -124,7 +124,7 @@ TabBar {
                 anchors.centerIn: parent
                 symbol: "globe"
                 small: true
-                hint: "Nova aba do SAM (Ctrl+Shift+S)"
+                hint: "Nova aba do SAM"
                 focusPolicy: Qt.NoFocus
                 onClicked: root.area.openTab(root.area.viewModel.homeUrl, null)
             }

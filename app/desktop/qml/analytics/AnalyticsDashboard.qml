@@ -28,7 +28,9 @@ Item {
     property var lastCompletePeriod: analyticsViewModel.currentMonthSelection()
     readonly property bool canNavigateNextMonth: root.periodScope === 0 && periodYear * 12 + periodMonth < lastCompletePeriod.year * 12 + lastCompletePeriod.month
 
-    // Lot F (owner 2026-12-01, "faxina"): the charts come in subject groups, same order as before.
+    // Lot F (cleanup asked by the owner 2026-12-01, "faxina"); grouping by subject proposed by the
+    // opencode review and Claude, not asked to the owner: the charts come in subject groups, same
+    // order as before.
     readonly property var chartSections: [qsTr("Executadas"), qsTr("Cadastradas"), qsTr("Pendentes"), qsTr("Emitidas")]
     readonly property var chartDefinitions: [
         {
@@ -335,10 +337,12 @@ Item {
                                 text: qsTr("Mes civil")
                                 color: Theme.text
                             }
-                            ActionButton {
+                            // Owner 2026-12-08 (questionnaire item 15; F3 D09): the arrows
+                            // are icons, as in the custom analysis.
+                            IconButton {
                                 objectName: "analyticsDashboardPreviousMonth"
-                                Layout.preferredWidth: Theme.controlHeight * root.compactControlScale
-                                text: "<"
+                                hint: qsTr("Mes anterior")
+                                symbol: "chevron-left"
                                 onClicked: root.previousMonth()
                             }
                             AppComboBox {
@@ -363,10 +367,10 @@ Item {
                                 editable: true
                                 onValueModified: root.applyCalendarMonth(value, root.periodMonth)
                             }
-                            ActionButton {
+                            IconButton {
                                 objectName: "analyticsDashboardNextMonth"
-                                Layout.preferredWidth: Theme.controlHeight * root.compactControlScale
-                                text: ">"
+                                hint: qsTr("Proximo mes")
+                                symbol: "chevron-right"
                                 enabled: root.canNavigateNextMonth
                                 onClicked: root.nextMonth()
                             }

@@ -2,7 +2,8 @@
 // pages: each control is an icon button with its drawing and hint, the zoom percent is a label that
 // still resets the zoom, the downloads count shows only above zero, and each click still does what
 // it did before (back, forward, reload and the browser on a real page). Owner 2026-12-07 (P153):
-// the dark page button and the native dark mode on a loaded page.
+// the native dark mode on a loaded page, with a switch on screen; the switch as a button of this
+// bar is a Claude choice 2026-12-07, kept by the owner on 2026-12-08 (item 26).
 import QtQuick
 import QtTest
 import QtWebEngine
@@ -112,8 +113,9 @@ Item {
             return (color.r + color.g + color.b) / 3;
         }
 
-        // Owner 2026-12-07 (P153): one drawing for the dark or light page; the hint names what a
-        // click gives, and a click only asks the SAM area, which owns the choice for every tab.
+        // P153 (owner 2026-12-07: a switch on screen). Claude choice 2026-12-07, not asked to the
+        // owner: one drawing for the dark or light page; the hint names what a click gives, and a
+        // click only asks the SAM area, which owns the choice for every tab.
         function test_dark_button_names_the_other_look_and_asks_the_area() {
             const button = findChild(page, "samPageDarkButton");
             verify(button !== null, "dark button");

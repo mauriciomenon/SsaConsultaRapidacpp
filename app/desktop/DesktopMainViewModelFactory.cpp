@@ -144,8 +144,9 @@ namespace ssa::app::desktop {
             ssa::platform::publishFileExclusively);
         // An empty file (a failed first write) or one that is not SQLite is no database, so the
         // setup opens instead of a window that fails on every query (P96 item 3).
-        // GUI thread on purpose (GUI-thread audit item 4, 2026-12-04): one metadata query and a
-        // 16-byte read, before any window exists, decide which window opens.
+        // GUI thread on purpose (Claude triage 2026-12-04, GUI-thread sweep item 4; not confirmed
+        // by the owner): one metadata query and a 16-byte read, before any window exists, decide
+        // which window opens.
         const bool hasDatabase = std::filesystem::is_regular_file(databasePath(options)) &&
                                  ssa::infra::importing::hasSqliteHeader(databasePath(options));
         // No database, no analytics (as the stage indicators below): the setup window opens.

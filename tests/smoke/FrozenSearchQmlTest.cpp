@@ -537,8 +537,10 @@ namespace {
 
         // Owner 2026-12-04 (P148 o8, o10): the table section of Preferencias acts on the search
         // tab on screen. Saving the user default keeps the column list as Preferencias shows it,
-        // applied or not; on a search tab the program default changes that tab only, and the
-        // current search and the saved options keep theirs.
+        // applied or not; on a search tab a restore changes that tab only, and the current search
+        // and the saved options keep theirs. Owner 2026-12-08 (item 25): the calls for the table
+        // section alone are gone, so this goes through the user default of every section (the
+        // restore was the program default of the table section).
         void table_section_defaults_act_on_the_search_tab_on_screen() {
             MainWindowHarness harness({{"width", 1180}, {"height", 760}});
             QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
@@ -555,7 +557,9 @@ namespace {
             draft.pop_back();
             QVERIFY(viewModel.tabs()->activeColumns()->setColumnVisibleByKey(
                 QString::fromStdString(applied.back()), false));
-            flow->saveSectionAsUserDefault(QStringLiteral("table"));
+            const int savedPageSize = viewModel.browse()->pageSize();
+            QVERIFY(savedPageSize != 100);
+            flow->saveAllAsUserDefault();
             QCOMPARE(flow->defaultsMessage(), QString("Padrao do usuario salvo"));
             QCOMPARE(viewModel.browse()->visibleColumns(), applied);
             QTRY_VERIFY_WITH_TIMEOUT(preferences->snapshot().userDefaults.contains("table"), 1000);
@@ -575,9 +579,9 @@ namespace {
             QVERIFY(frozen != viewModel.browse());
             QCOMPARE(frozen->pageSize(), 100);
 
-            flow->restoreSectionFactoryDefault(QStringLiteral("table"));
-            QCOMPARE(flow->defaultsMessage(), QString("Padrao do programa aplicado"));
-            QCOMPARE(frozen->pageSize(), ssa::domain::kDefaultPageSize);
+            flow->restoreAllUserDefaults();
+            QCOMPARE(flow->defaultsMessage(), QString("Padrao do usuario carregado"));
+            QCOMPARE(frozen->pageSize(), savedPageSize);
             QCOMPARE(viewModel.browse()->pageSize(), 100);
             QTest::qWait(700);
             QCOMPARE(preferences->snapshot().pageSize, 100);

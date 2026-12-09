@@ -31,11 +31,6 @@ namespace ssa::domain {
             return thursday;
         }
 
-        bool usesPeople(const Breakdown breakdown) noexcept {
-            return breakdown == Breakdown::DivisionPerson ||
-                   breakdown == Breakdown::DivisionSectorPerson;
-        }
-
         std::string_view normalizedDeadlineState(std::string_view value) noexcept {
             while (!value.empty() && value.front() == ' ') {
                 value.remove_prefix(1);
@@ -433,6 +428,18 @@ namespace ssa::domain {
         return trend;
     }
 
+    std::string divisionOfSector(const std::string_view sector) {
+        const auto code = trimAscii(sector);
+        if (code.empty() || equalsIgnoreAsciiCase(code, kUnassignedDimension)) {
+            return std::string{kUnassignedDimension};
+        }
+        auto prefix = code.substr(0, 3);
+        std::ranges::transform(prefix, prefix.begin(), ascii::toUpper);
+        const auto found =
+            std::ranges::find(kDivisionPrefixes, std::string_view{prefix}, &DivisionPrefix::prefix);
+        return found == kDivisionPrefixes.end() ? prefix : std::string{found->division};
+    }
+
     std::optional<std::string> validateAnalyticsRequest(const AnalyticsRequest& request) {
         if (!isValidPeriod(request.period)) {
             return "analytics period is invalid";
@@ -445,7 +452,7 @@ namespace ssa::domain {
             !isValidWarningWindowDays(*request.warningWindowDays)) {
             return kWarningWindowRangeError;
         }
-        if (usesPeople(request.breakdown) && request.people.empty()) {
+        if (breakdownHasPerson(request.breakdown) && request.people.empty()) {
             return "person breakdown requires an explicit selection";
         }
         if (!request.states.empty() && request.metric != AnalyticsMetric::Registered &&

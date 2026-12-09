@@ -471,7 +471,8 @@ namespace {
             QCOMPARE(summaryRows.at(4).toMap().value("label").toString(),
                      QStringLiteral("Falharam"));
             QCOMPARE(summaryRows.at(4).toMap().value("value").toString(), QStringLiteral("0"));
-            // Key facts close the list, in the order the owner asked for; details come first.
+            // Key facts close the list, in an order said to be the owner's (no written owner
+            // source, audit G1/G2 2026-12-08); details come first.
             const QStringList keyLabels{
                 QStringLiteral("Total de SSAs"),        QStringLiteral("SSAs atualizadas"),
                 QStringLiteral("SSAs novas"),           QStringLiteral("SSAs no banco antes"),

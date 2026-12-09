@@ -495,8 +495,9 @@ TEST_CASE("json preferences save reports a lock file held by another window") {
     REQUIRE_NOTHROW(store.save(snapshot));
 }
 
-// Owner 2026-11-30: the wrong-type warning also names the entries of object keys and a fraction
-// where an integer is expected; both fell back to the default in silence.
+// agy audit 2026-11-30, item 15 (AI reviewer); fixed by Claude under the owner's go-ahead of
+// 2026-11-30: the wrong-type warning also names the entries of object keys and a fraction where an
+// integer is expected; both fell back to the default in silence.
 TEST_CASE("json preferences name nested keys and fractions that fell back to the default") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
@@ -1007,6 +1008,83 @@ TEST_CASE("json preferences keep the bottom pane height and the filters switch o
     REQUIRE(wrong.ignoredKeys == std::vector<std::string>{"bottom_pane_height", "filters_visible"});
 }
 
+// Owner 2026-12-08 (items 17 and 19): the page mode, the zoom and the column width of the SAM
+// browser, saved. Claude recommendation, no owner answer on it: in a section of their own.
+TEST_CASE("json preferences keep the sam browser options optional and inside their ranges") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+
+    // A file written before the keys existed: the pages follow the theme, at 100%, and the SAM
+    // column takes half of the window.
+    writeObject(path, QJsonObject{{"schema_version", 14}, {"theme", "gruvbox"}});
+    const auto older = store.load();
+    REQUIRE(older.samPageMode == "theme");
+    REQUIRE(older.samZoomPercent == 100);
+    REQUIRE(older.samColumnWidth == 0);
+    REQUIRE(older.ignoredKeys.empty());
+
+    // A first save writes the three keys and their program defaults; a load reads them back.
+    const auto freshPath = std::filesystem::path{directory.path().toStdString()} / "fresh.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore freshStore(freshPath);
+    ssa::ports::UserPreferencesSnapshot chosen;
+    chosen.samPageMode = "dark";
+    chosen.samZoomPercent = 150;
+    chosen.samColumnWidth = 900;
+    freshStore.save(chosen);
+    const auto fresh = QJsonDocument::fromJson(readBytes(freshPath)).object();
+    REQUIRE(fresh.value("sam_page_mode").toString() == "dark");
+    REQUIRE(fresh.value("sam_zoom_percent").toInt() == 150);
+    REQUIRE(fresh.value("sam_column_width").toInt() == 900);
+    REQUIRE(fresh.value("schema_version").toInt() == 14);
+    const auto programDefault =
+        fresh.value("factory_defaults").toObject().value("sam_browser").toObject();
+    REQUIRE(programDefault.keys() ==
+            QStringList{"sam_column_width", "sam_page_mode", "sam_zoom_percent"});
+    REQUIRE(programDefault.value("sam_page_mode").toString() == "theme");
+    REQUIRE(programDefault.value("sam_zoom_percent").toInt() == 100);
+    REQUIRE(programDefault.value("sam_column_width").toInt(-1) == 0);
+    const auto back = freshStore.load();
+    REQUIRE(back.samPageMode == "dark");
+    REQUIRE(back.samZoomPercent == 150);
+    REQUIRE(back.samColumnWidth == 900);
+
+    // An unknown mode reads as the default; the zoom stays in the range of the web view; a
+    // width is zero (half of the window) or at least the narrowest column.
+    writeObject(path, QJsonObject{{"schema_version", 14},
+                                  {"sam_page_mode", "inverted"},
+                                  {"sam_zoom_percent", 9000},
+                                  {"sam_column_width", 100}});
+    const auto bounded = store.load();
+    REQUIRE(bounded.samPageMode == "theme");
+    REQUIRE(bounded.samZoomPercent == 500);
+    REQUIRE(bounded.samColumnWidth == 480);
+
+    // A value of another type keeps the default and is named.
+    writeObject(path, QJsonObject{{"schema_version", 14},
+                                  {"sam_page_mode", 1},
+                                  {"sam_zoom_percent", "grande"},
+                                  {"sam_column_width", 1.5}});
+    const auto wrong = store.load();
+    REQUIRE(wrong.samPageMode == "theme");
+    REQUIRE(wrong.samZoomPercent == 100);
+    REQUIRE(wrong.samColumnWidth == 0);
+    REQUIRE(wrong.ignoredKeys ==
+            std::vector<std::string>{"sam_column_width", "sam_page_mode", "sam_zoom_percent"});
+
+    // The section copies its three values and nothing else.
+    ssa::ports::UserPreferencesSnapshot target;
+    target.theme = "nord";
+    const auto* section = ssa::ports::findPreferenceSection("sam_browser");
+    REQUIRE(section != nullptr);
+    ssa::ports::copyPreferenceSection(*section, chosen, target);
+    REQUIRE(target.samPageMode == "dark");
+    REQUIRE(target.samZoomPercent == 150);
+    REQUIRE(target.samColumnWidth == 900);
+    REQUIRE(target.theme == "nord");
+}
+
 TEST_CASE("json preferences without hidden advanced filter cards show every card") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
@@ -1080,8 +1158,9 @@ TEST_CASE("json preferences store round-trips the hidden advanced filter cards a
             std::vector<std::string>{"situacao", "derivation"});
 }
 
-// Owner 2026-12-06: "Campos..." also on the per-column filters; the hidden lines are an optional
-// key of schema 14, kept in the advanced_filters section.
+// Owner 2026-12-06: "Campos..." also on the per-column filters. Claude choice 2026-12-06, not
+// asked to the owner: the hidden lines are an optional key of schema 14, kept in the
+// advanced_filters section.
 TEST_CASE("json preferences store round-trips the hidden column filter lines") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
@@ -1308,8 +1387,10 @@ TEST_CASE("A32 preferences without the new keys load as before and the first sav
     REQUIRE_FALSE(saved.contains("user_defaults"));
     REQUIRE(saved.value("theme").toString() == "gruvbox");
     const auto factory = saved.value("factory_defaults").toObject();
-    REQUIRE(factory.keys() ==
-            QStringList{"advanced_filters", "appearance", "details", "import", "table"});
+    // "sam_browser" since 2026-12-08: the owner asked for the Navegador do SAM tab (item 17); its
+    // own section of options is Claude choice (X6 recommendation 5), not asked to the owner.
+    REQUIRE(factory.keys() == QStringList{"advanced_filters", "appearance", "details", "import",
+                                          "sam_browser", "table"});
     REQUIRE(factory.value("appearance").toObject() == QJsonObject{{"theme", "ssa-dark"},
                                                                   {"density", "compact"},
                                                                   {"font_size", "normal"},
@@ -1450,6 +1531,86 @@ TEST_CASE("A26 compact details field order is kept apart and reconciled like the
     REQUIRE(wrong.detailsCompactFieldOrder == defaults);
     REQUIRE(wrong.detailsFieldOrder.front() == "parciais");
     REQUIRE(wrong.ignoredKeys == std::vector<std::string>{"details_compact_field_order"});
+}
+
+// Owner 2026-12-08 (questionnaire 11 and 15): the columns of the compact fields (2 or 3; 0 lets
+// the panel width choose) and the fields hidden in the standard list and in the compact one are
+// optional keys of schema 14. Claude choice 2026-12-08, not asked to the owner: kept in the
+// details section and apart from the field order.
+TEST_CASE("details compact columns and hidden fields round trip and read the default otherwise") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+
+    // A file without the keys: automatic columns, every field shown, the rest kept.
+    writeObject(path, QJsonObject{{"schema_version", 14}, {"theme", "gruvbox"}});
+    const auto older = store.load();
+    REQUIRE(older.detailsCompactColumns == 0);
+    REQUIRE(older.detailsHiddenFields.empty());
+    REQUIRE(older.detailsCompactHiddenFields.empty());
+    REQUIRE(older.theme == "gruvbox");
+    REQUIRE(older.ignoredKeys.empty());
+
+    // Saved in catalog order (numero_ssa before situacao); unknown and repeated keys and the row
+    // id are dropped. Each list keeps its own keys and neither changes the order of the fields.
+    ssa::ports::UserPreferencesSnapshot snapshot;
+    snapshot.detailsCompactColumns = 3;
+    snapshot.detailsHiddenFields = {"situacao", "removed_field", "numero_ssa", "situacao", "id"};
+    snapshot.detailsCompactHiddenFields = {"anomalia"};
+    store.save(snapshot);
+    const auto loaded = store.load();
+    REQUIRE(loaded.detailsCompactColumns == 3);
+    REQUIRE(loaded.detailsHiddenFields == std::vector<std::string>{"numero_ssa", "situacao"});
+    REQUIRE(loaded.detailsCompactHiddenFields == std::vector<std::string>{"anomalia"});
+    REQUIRE(loaded.detailsFieldOrder == ssa::domain::ColumnCatalog::defaultDetailsFieldKeys());
+    REQUIRE(loaded.detailsCompactFieldOrder ==
+            ssa::domain::ColumnCatalog::defaultDetailsFieldKeys());
+    const auto saved = QJsonDocument::fromJson(readBytes(path)).object();
+    REQUIRE(saved.value("details_compact_columns").toInt() == 3);
+    REQUIRE(saved.value("details_hidden_fields").toArray() == QJsonArray{"numero_ssa", "situacao"});
+    REQUIRE(saved.value("details_compact_hidden_fields").toArray() == QJsonArray{"anomalia"});
+    REQUIRE(saved.value("schema_version").toInt() == 14);
+    const auto factory = saved.value("factory_defaults").toObject().value("details").toObject();
+    REQUIRE(factory.value("details_compact_columns").toInt(-1) == 0);
+    REQUIRE(factory.value("details_hidden_fields") == QJsonValue{QJsonArray{}});
+    REQUIRE(factory.value("details_compact_hidden_fields") == QJsonValue{QJsonArray{}});
+
+    // Only 2 and 3 are columns: another number reads as automatic and is no error.
+    for (const int stored : {1, 4, -2}) {
+        writeObject(path, QJsonObject{{"schema_version", 14}, {"details_compact_columns", stored}});
+        const auto other = store.load();
+        REQUIRE(other.detailsCompactColumns == 0);
+        REQUIRE(other.ignoredKeys.empty());
+    }
+    writeObject(path, QJsonObject{{"schema_version", 14}, {"details_compact_columns", 2}});
+    REQUIRE(store.load().detailsCompactColumns == 2);
+
+    // A value of another type reads as the default and names the key.
+    writeObject(path, QJsonObject{{"schema_version", 14},
+                                  {"details_compact_columns", "3"},
+                                  {"details_hidden_fields", 7},
+                                  {"details_compact_hidden_fields", true}});
+    const auto wrong = store.load();
+    REQUIRE(wrong.detailsCompactColumns == 0);
+    REQUIRE(wrong.detailsHiddenFields.empty());
+    REQUIRE(wrong.detailsCompactHiddenFields.empty());
+    REQUIRE(wrong.ignoredKeys == std::vector<std::string>{"details_compact_columns",
+                                                          "details_compact_hidden_fields",
+                                                          "details_hidden_fields"});
+
+    // "Meu padrao" and "Descartar" copy the details section: it carries the three.
+    ssa::ports::UserPreferencesSnapshot from;
+    from.detailsCompactColumns = 2;
+    from.detailsHiddenFields = {"situacao"};
+    from.detailsCompactHiddenFields = {"anomalia"};
+    ssa::ports::UserPreferencesSnapshot to;
+    const auto* section = ssa::ports::findPreferenceSection("details");
+    REQUIRE(section != nullptr);
+    ssa::ports::copyPreferenceSection(*section, from, to);
+    REQUIRE(to.detailsCompactColumns == 2);
+    REQUIRE(to.detailsHiddenFields == std::vector<std::string>{"situacao"});
+    REQUIRE(to.detailsCompactHiddenFields == std::vector<std::string>{"anomalia"});
 }
 
 // Owner 2026-12-03 (A33): "restaurar tudo" first copies the options file beside it; the copy has

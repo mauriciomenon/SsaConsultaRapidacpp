@@ -71,6 +71,10 @@ namespace ssa::domain {
         // The same for the lines of the per-column filters, in orderedFilterColumnKeys() order.
         [[nodiscard]] static std::vector<std::string>
         normalizedHiddenColumnFilters(const std::vector<std::string>& keys);
+        // The same for the details fields the user chose not to show (every column but the row
+        // id), in catalog order.
+        [[nodiscard]] static std::vector<std::string>
+        normalizedHiddenDetailsFields(const std::vector<std::string>& keys);
         [[nodiscard]] static std::string defaultFilterColumnKey();
         [[nodiscard]] static std::string_view statusColumnKey();
         [[nodiscard]] static std::string_view executorColumnKey();

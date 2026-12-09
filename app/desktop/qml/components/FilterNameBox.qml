@@ -20,11 +20,15 @@ AppComboBox {
     // The name in its shortest form: the grid keeps room for it in every box.
     readonly property real nameImplicitWidth: Math.ceil(shortNameText.implicitWidth)
 
+    // The width the box had while its text repeated both paddings, from the short form and not
+    // from the name shown: the name shown follows the width, so following it back looped.
+    implicitWidth: shortNameText.implicitWidth + 2 * (root.leftPadding + root.rightPadding)
     leftPadding: 7
     rightPadding: 16
-    // The text item repeats the paddings (AppComboBox), so the name fits when it and both paddings
-    // fit the available width, as the smoke fit probe measures it.
-    displayText: root.fieldShortName.length === 0 || Math.ceil(fullNameText.implicitWidth) + root.leftPadding + root.rightPadding <= root.availableWidth ? root.fieldName : root.fieldShortName
+    // The control keeps the text item inside its paddings and the text has none of its own
+    // (AppComboBox, questionnaire item 7): the name fits when it fits the available width, as the
+    // smoke fit probe measures it.
+    displayText: root.fieldShortName.length === 0 || Math.ceil(fullNameText.implicitWidth) <= root.availableWidth ? root.fieldName : root.fieldShortName
     ToolTip.visible: root.hovered
     ToolTip.text: root.loading ? "Carregando valores" : root.applied ? root.fieldName + "\n" + root.appliedText : root.fieldName
     ToolTip.delay: 0
@@ -55,8 +59,6 @@ AppComboBox {
     }
 
     contentItem: Text {
-        leftPadding: root.leftPadding
-        rightPadding: root.rightPadding
         text: root.displayText
         textFormat: Text.PlainText
         color: root.applied ? Theme.readableText(Theme.accent, Theme.accentText) : Theme.mutedText

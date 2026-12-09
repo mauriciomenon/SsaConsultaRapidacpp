@@ -911,6 +911,17 @@ namespace {
                 findVisualChild(*orderPane, QStringLiteral("detailsFieldOrderResetButton"));
             QVERIFY(resetButton != nullptr);
             QVERIFY(QMetaObject::invokeMethod(resetButton, "clicked"));
+            // Owner 2026-12-08 (questionnaire 21): the reset asks first; nothing changes until
+            // "Restaurar" is clicked.
+            auto* resetConfirm =
+                orderPane->findChild<QObject*>(QStringLiteral("detailsFieldOrderResetConfirm"));
+            QVERIFY(resetConfirm != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(resetConfirm->property("opened").toBool(), 1000);
+            QCOMPARE(firstKey(panelFields), QStringLiteral("situacao"));
+            auto* resetAccept =
+                resetConfirm->findChild<QObject*>(QStringLiteral("restoreListAccept"));
+            QVERIFY(resetAccept != nullptr);
+            QVERIFY(QMetaObject::invokeMethod(resetAccept, "clicked"));
             const auto defaults = ssa::domain::ColumnCatalog::defaultDetailsFieldKeys();
             QCOMPARE(order->order(), defaults);
             QTRY_COMPARE_WITH_TIMEOUT(firstKey(panelFields), QStringLiteral("numero_ssa"), 1000);
@@ -1033,6 +1044,82 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(
                 cutLabels(detailsWindow->contentItem(), "detailsWindowFieldLabel"), QString{},
                 1000);
+            detailsWindow->close();
+        }
+
+        // Owner 2026-12-08 (questionnaire 13 and 15): in the compact grid of the real panel, at
+        // the owner's panel width, every label stays whole on one line and all share one width.
+        // Claude reading of item 15: a field hidden in the compact list leaves the panel and
+        // "copiar tudo", while the details window follows the standard list.
+        void compact_details_keep_every_label_whole_and_drop_the_hidden_fields() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            ssa::ports::UserPreferencesSnapshot initial;
+            initial.detailsCompactFields = true;
+            initial.detailsPanelWidth = 790;
+            initial.detailsCompactHiddenFields = {"situacao"};
+            auto preferences =
+                std::make_shared<ssa::tests::presentation_smoke::FakePreferences>(initial);
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* window = harness.show({1600, 900});
+            QVERIFY(window != nullptr);
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.browse()->totalRows(), 1, 1000);
+            const ssa::domain::SsaRecord record{{{"numero_ssa", "202500003"},
+                                                 {"situacao", "APV"},
+                                                 {"derivada_de", "202500001"},
+                                                 {"responsavel_programacao", "DANILO NADAL"},
+                                                 {"responsavel_execucao", "DANILO NADAL"},
+                                                 {"descricao_execucao", "REALIZADO"}}};
+            auto* panelFields = viewModel.browse()->details()->fields();
+            viewModel.browse()->details()->setRecord(record);
+            QTRY_COMPARE_WITH_TIMEOUT(panelFields->rowCount(), 5, 1000);
+            QVERIFY(!panelFields->keys().contains(QStringLiteral("situacao")));
+            QVERIFY(!panelFields->allText().contains(QStringLiteral("Situacao")));
+
+            // The five labels on screen ("Derivada da SSA" and "Resp. Programacao" wrapped at this
+            // width under the 40% cap): the faulty ones, or how many were seen when not five.
+            const auto labelFaults = [window] {
+                QStringList faults;
+                QList<qreal> widths;
+                QList<QQuickItem*> pending{window->contentItem()};
+                while (!pending.isEmpty()) {
+                    auto* item = pending.takeFirst();
+                    pending.append(item->childItems());
+                    if (item->objectName() != QStringLiteral("detailsFieldLabel") ||
+                        !item->isVisible()) {
+                        continue;
+                    }
+                    widths.push_back(item->width());
+                    if (item->property("lineCount").toInt() != 1 ||
+                        item->property("implicitWidth").toReal() > item->width() + 0.5 ||
+                        item->width() != widths.front()) {
+                        faults.push_back(item->property("text").toString());
+                    }
+                }
+                return widths.size() == 5 ? faults.join(u'|')
+                                          : QStringLiteral("seen %1").arg(widths.size());
+            };
+            QTRY_COMPARE_WITH_TIMEOUT(labelFaults(), QString{}, 1000);
+
+            // The details window follows the standard list: it keeps the field hidden in the
+            // compact one and drops a field hidden in its own list, which the panel keeps.
+            QVERIFY(QMetaObject::invokeMethod(window, "openDetailsWindow"));
+            auto* detailsWindow = waitForVisibleWindow(QStringLiteral("Detalhes da SSA"));
+            QVERIFY(detailsWindow != nullptr);
+            auto* windowDetails = qobject_cast<ssa::presentation::DetailsViewModel*>(
+                detailsWindow->property("detailsViewModel").value<QObject*>());
+            QVERIFY(windowDetails != nullptr);
+            windowDetails->setRecord(record);
+            QTRY_COMPARE_WITH_TIMEOUT(windowDetails->fields()->rowCount(), 6, 1000);
+            QVERIFY(windowDetails->fields()->keys().contains(QStringLiteral("situacao")));
+            viewModel.ui()->setDetailsFieldShown(QStringLiteral("derivada_de"), false);
+            QTRY_COMPARE_WITH_TIMEOUT(windowDetails->fields()->rowCount(), 5, 1000);
+            QVERIFY(!windowDetails->fields()->keys().contains(QStringLiteral("derivada_de")));
+            QCOMPARE(panelFields->rowCount(), 5);
+            QVERIFY(panelFields->keys().contains(QStringLiteral("derivada_de")));
             detailsWindow->close();
         }
 
@@ -1507,11 +1594,12 @@ namespace {
             QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
             QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
 
-            // Every option sits in one of seven tabs (2026-12-03, owner A33: "Padroes globais"
-            // joined the six); the advanced cards have their own.
+            // Every option sits in one of eight tabs (2026-12-03, owner A33: "Padroes globais"
+            // joined the six; owner 2026-12-08, item 17: "Navegador do SAM" is the eighth); the
+            // advanced cards have their own.
             auto* tabs = findVisualChild(*dialog->contentItem(), QStringLiteral("preferencesTabs"));
             QVERIFY(tabs != nullptr);
-            QCOMPARE(tabs->property("count").toInt(), 7);
+            QCOMPARE(tabs->property("count").toInt(), 8);
             QVERIFY(tabs->setProperty("currentIndex", 3));
             auto* list = findVisualChild(*dialog->contentItem(),
                                          QStringLiteral("preferencesAdvancedCardChoices"));
@@ -2054,8 +2142,10 @@ namespace {
             window->hide();
         }
 
-        // Owner 2026-12-02: in a build with the SAM tabs a click on the SSA number copies it, a
-        // double click opens the SSA in a SAM tab, and the browser is a second cell menu item.
+        // The owner asked for table gestures on 2026-12-02 (P145); which click does what is a
+        // Claude choice 2026-12-03, not asked to the owner: in a build with the SAM tabs a click
+        // on the SSA number copies it, a double click opens the SSA in a SAM tab, and the browser
+        // is a second cell menu item.
         void ssa_number_click_copies_and_double_click_opens_a_sam_tab() {
             auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
@@ -2140,9 +2230,9 @@ namespace {
             window->hide();
         }
 
-        // P153: the first SAM menu entry (owner 2026-12-07) and Ctrl+Shift+S (developer choice,
-        // owner did not answer it) open the SAM home in a tab of the program; neither goes to the
-        // system browser.
+        // P153: the first SAM menu entry (owner 2026-12-07) opens the SAM home in a tab of the
+        // program and does not go to the system browser. Owner 2026-12-08 (item 26): the
+        // Ctrl+Shift+S shortcut is gone, and so is its part of this test; the slot keeps its name.
         void sam_menu_first_entry_and_shortcut_open_the_sam_home_in_a_tab() {
             auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
@@ -2181,10 +2271,6 @@ namespace {
                      QStringLiteral("Abrir SAM no programa"));
             QVERIFY(QMetaObject::invokeMethod(firstEntry, "triggered"));
             QTRY_COMPARE_WITH_TIMEOUT(samArea->property("openCount").toInt(), 1, 1000);
-            QCOMPARE(samArea->property("lastOpened").toString(), home);
-
-            QTest::keyClick(window, Qt::Key_S, Qt::ControlModifier | Qt::ShiftModifier);
-            QTRY_COMPARE_WITH_TIMEOUT(samArea->property("openCount").toInt(), 2, 1000);
             QCOMPARE(samArea->property("lastOpened").toString(), home);
             QCOMPARE(commands->commands().size(), commandCount);
 

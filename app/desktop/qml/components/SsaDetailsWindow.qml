@@ -17,6 +17,8 @@ ApplicationWindow {
     property string graphStatusMessage: ""
     // Field keys in display order (user preference); null keeps the model default.
     property var fieldOrder: null
+    // Field keys the user chose not to show (user preference); null keeps the model's list.
+    property var hiddenFields: null
     readonly property int splitHandleSize: 7
     signal copyTextRequested(string text)
     title: detailsViewModel && detailsViewModel.selectedSsaNumber.length > 0 ? "Detalhes da SSA " + detailsViewModel.selectedSsaNumber : "Detalhes da SSA"
@@ -37,6 +39,14 @@ ApplicationWindow {
         property: "fieldOrder"
         value: root.fieldOrder
         when: root.detailsViewModel !== null && root.fieldOrder !== null
+        restoreMode: Binding.RestoreNone
+    }
+
+    Binding {
+        target: root.detailsViewModel ? root.detailsViewModel.fields : null
+        property: "hiddenFields"
+        value: root.hiddenFields
+        when: root.detailsViewModel !== null && root.hiddenFields !== null
         restoreMode: Binding.RestoreNone
     }
 

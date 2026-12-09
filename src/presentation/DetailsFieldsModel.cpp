@@ -13,6 +13,28 @@
 
 namespace ssa::presentation {
 
+    namespace {
+
+        QStringList toStringList(const std::vector<std::string>& keys) {
+            QStringList list;
+            list.reserve(static_cast<qsizetype>(keys.size()));
+            for (const auto& key : keys) {
+                list.push_back(QString::fromStdString(key));
+            }
+            return list;
+        }
+
+        std::vector<std::string> toKeys(const QStringList& list) {
+            std::vector<std::string> keys;
+            keys.reserve(static_cast<std::size_t>(list.size()));
+            for (const auto& key : list) {
+                keys.push_back(key.toStdString());
+            }
+            return keys;
+        }
+
+    } // namespace
+
     DetailsFieldsModel::DetailsFieldsModel(QObject* parent) : QAbstractListModel(parent) {
         for (const auto& column : domain::ColumnCatalog::all()) {
             columnsByKey_.emplace(column.key, column);
@@ -83,6 +105,25 @@ namespace ssa::presentation {
         return labels;
     }
 
+    QStringList DetailsFieldsModel::keys() const {
+        QStringList keys;
+        keys.reserve(static_cast<qsizetype>(fields_.size()));
+        for (const auto& field : fields_) {
+            keys.push_back(QString::fromStdString(field.key));
+        }
+        return keys;
+    }
+
+    QStringList DetailsFieldsModel::allLabels() {
+        QStringList labels;
+        for (const auto& column : domain::ColumnCatalog::all()) {
+            if (column.key != "id") {
+                labels.push_back(labelFor(column.key));
+            }
+        }
+        return labels;
+    }
+
     QString DetailsFieldsModel::allText() const {
         QStringList lines;
         lines.reserve(rowCount());
@@ -95,25 +136,30 @@ namespace ssa::presentation {
     }
 
     QStringList DetailsFieldsModel::fieldOrder() const {
-        QStringList order;
-        order.reserve(static_cast<qsizetype>(fieldOrder_.size()));
-        for (const auto& key : fieldOrder_) {
-            order.push_back(QString::fromStdString(key));
-        }
-        return order;
+        return toStringList(fieldOrder_);
     }
 
     void DetailsFieldsModel::setFieldOrder(const QStringList& order) {
-        std::vector<std::string> next;
-        next.reserve(static_cast<std::size_t>(order.size()));
-        for (const auto& key : order) {
-            next.push_back(key.toStdString());
-        }
+        auto next = toKeys(order);
         if (next == fieldOrder_) {
             return;
         }
         fieldOrder_ = std::move(next);
         emit fieldOrderChanged();
+        showRecord();
+    }
+
+    QStringList DetailsFieldsModel::hiddenFields() const {
+        return toStringList(hiddenFields_);
+    }
+
+    void DetailsFieldsModel::setHiddenFields(const QStringList& keys) {
+        auto next = toKeys(keys);
+        if (next == hiddenFields_) {
+            return;
+        }
+        hiddenFields_ = std::move(next);
+        emit hiddenFieldsChanged();
         showRecord();
     }
 
@@ -149,6 +195,9 @@ namespace ssa::presentation {
             // legacy columns of an old database are not shown (and must not reach resolve()).
             if (field.key == "id" ||
                 std::ranges::find(columns, field.key, &domain::ColumnDef::key) == columns.end()) {
+                continue;
+            }
+            if (std::ranges::find(hiddenFields_, field.key) != hiddenFields_.end()) {
                 continue;
             }
             if (!field.value.empty()) {

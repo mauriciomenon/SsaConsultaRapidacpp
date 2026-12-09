@@ -44,9 +44,10 @@ namespace ssa::application {
         std::string subtitle;
         std::string qualityNote;
         bool percentage{false};
-        // P154 6 (symptom from owner 2026-12-07; scope open in P154 (d)): a gap is a person
-        // outside the sector, not a missing capture, so a category of zeros and gaps has no
-        // occurrence ("Ocultar categorias" hides it).
+        // P154 6 (symptom from owner 2026-12-07; the scope is a Claude choice 2026-12-07, not
+        // asked to the owner; the owner answered P154 (d) on 2026-12-08, item 24): a gap is a
+        // person outside the sector, not a missing capture, so a category of zeros and gaps has
+        // no occurrence ("Ocultar categorias" hides it).
         bool gapsAreNoOccurrence{false};
 
         bool operator==(const AnalyticsChartModel&) const = default;
@@ -71,10 +72,17 @@ namespace ssa::application {
 
     class ActivityAnalyticsChartModelBuilder final {
       public:
+        // A bar or series is named by the parts of the request breakdown (division, sector,
+        // person, in that order) joined by " / "; Breakdown::Total names it "Total". Whole-period
+        // Custom charts with sector and person put the division and sector parts on the axis
+        // and one series per person.
         // keepEmptySelections only matters for person breakdowns: when false, a person is charted
         // only in the divisions and sectors where the result has rows for them; when true, also
-        // as a zero in each of their personAreas (P154 6: symptom from owner 2026-12-07;
-        // same-period/metric/role scope is developer choice, open in P154 (d)).
+        // as a zero in each of their personAreas (P154 6: symptom from owner 2026-12-07; the
+        // same-period/metric/role scope was a Claude choice 2026-12-07, not asked to the owner).
+        // Owner 2026-12-08 (questionnaire item 24, the answer to P154 (d)): personAreas are read
+        // from the rows the chart counts, current states included
+        // (ActivityAnalyticsSqlBuilder::buildPersonAreas).
         [[nodiscard]] static AnalyticsChartModel
         build(const domain::AnalyticsRequest& request, const domain::AnalyticsSeriesResult& result,
               AnalyticsChartMode mode, AnalyticsChartScale scale = AnalyticsChartScale::Quantity,

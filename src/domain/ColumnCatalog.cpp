@@ -379,6 +379,12 @@ namespace ssa::domain {
         return keysInOrder(orderedFilterColumnKeys(), keys);
     }
 
+    std::vector<std::string>
+    ColumnCatalog::normalizedHiddenDetailsFields(const std::vector<std::string>& keys) {
+        return keysInOrder(keysMatching([](const ColumnDef& column) { return column.key != "id"; }),
+                           keys);
+    }
+
     std::string ColumnCatalog::defaultFilterColumnKey() {
         return "situacao";
     }

@@ -983,14 +983,28 @@ QtObject {
     readonly property int cardPadding: 12 // between the border of a card and what it holds
     readonly property int controlHeight: 30
     readonly property int detailsLabelWidth: 190
+    readonly property int settingsNumberWidth: 120 // number boxes of the Preferencias tabs
+    readonly property int listRowHeight: controlHeight + gap // rows of the field and column lists
+
+    // Height of a list frame (a 1 px border around the rows) inside room: only whole rows, at
+    // least one, so the last row on screen is never cut (F2-16, applied by Claude).
+    function wholeRowsHeight(room, rowHeight) {
+        return Math.min(room, 2 + rowHeight * Math.max(1, Math.floor((room - 2) / rowHeight)));
+    }
+
+    // The widest of the labels with its colon: the label column of the compact details fields,
+    // which never wraps a label (owner 2026-12-08, questionnaire 13).
+    function detailsLabelFullWidth(metrics, labels) {
+        let widest = 0;
+        for (const label of labels)
+            widest = Math.max(widest, metrics.advanceWidth(label + ":"));
+        return Math.ceil(widest) + 2;
+    }
 
     // Details label column: the widest label on screen with its colon, never past 40% of
     // the row, so no label is cut while there is room (a longer one wraps).
     function detailsLabelColumnWidth(metrics, labels, rowWidth) {
-        let widest = 0;
-        for (const label of labels)
-            widest = Math.max(widest, metrics.advanceWidth(label + ":"));
-        return Math.min(Math.ceil(widest) + 2, Math.floor(rowWidth * 0.4));
+        return Math.min(detailsLabelFullWidth(metrics, labels), Math.floor(rowWidth * 0.4));
     }
     readonly property int relationNodeMinWidth: 92
     readonly property int relationNodeHeight: 40
@@ -1051,6 +1065,18 @@ QtObject {
     readonly property int tabHeight: controlHeight // browser-style tab
     readonly property int tabSpacing: 2 // between browser-style tabs (SAM and search tabs)
     readonly property int chipFontSize: fontSizeBody // applied filter text, with one chip or many
+
+    // ---------------------------------------------------------------------------
+    // AnalyticsForm - owner 2026-12-08: a required field still missing wears two lines in the
+    // accent color (items 1 and 2). Item 4 (nothing erased without a warning), Claude reading of
+    // it: a checked item stays on screen when the lists no longer have it.
+    // ---------------------------------------------------------------------------
+    readonly property int requiredOutlineWidth: 1 // each of the two lines
+    readonly property int requiredOutlineGap: 1 // between the two lines
+    // Claude recommendation, pending owner questionnaire A-Q1: the look of the old "ignored" list.
+    readonly property real withoutDataOpacity: 0.55 // checked item the lists do not have
+    readonly property int typedPeriodListsDelayMs: 250 // lists asked when year/week steps stop
+    readonly property int slowLoadingDelayMs: 1000 // a load shows its indicator only after this
 
     // ---------------------------------------------------------------------------
     // PopupMetrics - widths/heights/margins for value popups.

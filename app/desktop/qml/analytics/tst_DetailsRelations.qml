@@ -1,6 +1,9 @@
 // Qt Quick Test of the details relations box and the compact fields (owner 2026-12-03, A01 to
 // A04): no "Relacoes (N)" title; graph, pager and show/hide inside the box at its top right; the
-// compact fields in a real grid where the values of a column start at the same x.
+// compact fields in a real grid where the values of a column start at the same x. Owner
+// 2026-12-08 (questionnaire 11 to 14): in the compact grid only, the columns follow the choice,
+// the labels take the widest label on one line, the lines are soft and continuous, and a long
+// text takes a whole row with the cell before it stretched.
 import QtQuick
 import QtQuick.Layouts
 import QtTest
@@ -17,6 +20,11 @@ Item {
     ListModel {
         id: fieldsModel
         property var labels: ["Numero SSA", "Situacao", "Setor executor", "Prioridade", "Descricao SSA", "Responsavel execucao", "Data emissao", "Local", "Emissor"]
+        // What the compact grid reads besides the labels: the keys of the rows, the labels of
+        // every field a record can show and the hidden fields the panel hands over.
+        property var keys: ["numero_ssa", "situacao", "setor_executor", "grau_prioridade_planejamento", "descricao_ssa", "responsavel_execucao", "data_emissao", "localizacao", "emissor"]
+        property var allLabels: labels.concat(["Derivada da SSA", "Resp. Programacao"])
+        property var hiddenFields: []
         ListElement {
             key: "numero_ssa"
             label: "Numero SSA"
@@ -152,6 +160,40 @@ Item {
     TestCase {
         name: "DetailsRelations"
         when: windowShown
+
+        // The compact grid as the scene starts it: cleanup() waits for it again.
+        property real startGridWidth: 0
+        property int startGridColumns: 0
+
+        // The compact cells by row of the model.
+        function compactCells() {
+            const cells = [];
+            for (const value of collect(compactPanel, "detailsFieldValue", []))
+                cells[value.parent.parent.index] = value.parent.parent;
+            return cells;
+        }
+
+        function compactGrid() {
+            return compactCells()[0].parent;
+        }
+
+        function initTestCase() {
+            tryVerify(() => collect(compactPanel, "detailsFieldValue", []).length === 9);
+            const grid = compactGrid();
+            tryVerify(() => !isPolishScheduled(grid));
+            startGridWidth = grid.width;
+            startGridColumns = grid.columns;
+        }
+
+        function cleanup() {
+            compactPanel.width = scene.width;
+            compactPanel.compactColumnsChoice = 0;
+            compactPanel.density = "normal";
+            compactPanel.hiddenFields = null;
+            fieldsModel.setProperty(1, "value", "SEX");
+            const grid = compactGrid();
+            tryVerify(() => grid.width === startGridWidth && grid.columns === startGridColumns && !isPolishScheduled(grid));
+        }
 
         function collect(item, name, found) {
             if (item.objectName === name && item.visible)
@@ -293,10 +335,17 @@ Item {
                     longCell = cell;
                     continue;
                 }
-                if (shortWidth < 0)
-                    shortWidth = cell.width;
-                // One pixel of tolerance: the layout may snap the columns to whole pixels.
-                fuzzyCompare(cell.width, shortWidth, 1, cell.key);
+                // Owner 2026-12-08 (questionnaire 14): the cell before a long text stretches to
+                // the end of its row, and so does the last one (Claude recommendation, pending
+                // owner questionnaire F2-Q4); the other short cells keep one
+                // width. One pixel of tolerance: the layout may snap the columns to whole pixels.
+                if (cell.compactCell.span > 1) {
+                    fuzzyCompare(cell.x + cell.width, grid.width, 1, cell.key);
+                } else {
+                    if (shortWidth < 0)
+                        shortWidth = cell.width;
+                    fuzzyCompare(cell.width, shortWidth, 1, cell.key);
+                }
                 const at = cell.mapToItem(compactPanel, 0, 0);
                 const column = Math.round(at.x);
                 const valueX = value.mapToItem(compactPanel, 0, 0).x;
@@ -327,6 +376,214 @@ Item {
                 verify(row !== null);
                 // Label and value only: "Grafo" and the pager live in the relations box.
                 compare(row.children.length, 2);
+            }
+        }
+
+        // Owner 2026-12-08 (questionnaire 11): automatic, 2 or 3 columns by choice. Claude
+        // reading: automatic takes as many smallest cells as fit, down to one in a narrow panel.
+        function test_compact_columns_follow_the_choice() {
+            const grid = compactGrid();
+            compactPanel.compactColumnsChoice = 2;
+            tryCompare(grid, "columns", 2);
+            tryVerify(() => !isPolishScheduled(grid));
+            let cells = compactCells();
+            compare(cells[1].y, cells[0].y);
+            verify(cells[2].y > cells[0].y);
+
+            compactPanel.compactColumnsChoice = 3;
+            tryCompare(grid, "columns", 3);
+            tryVerify(() => !isPolishScheduled(grid));
+            cells = compactCells();
+            compare(cells[2].y, cells[0].y);
+            verify(cells[3].y > cells[0].y);
+
+            compactPanel.compactColumnsChoice = 0;
+            tryVerify(() => grid.columns === startGridColumns && !isPolishScheduled(grid));
+            verify(grid.columns >= 1 && grid.columns <= 3);
+            for (const value of collect(compactPanel, "detailsFieldValue", []))
+                verify(value.width >= compactPanel.compactValueFloor, value.text);
+
+            compactPanel.width = 280;
+            tryCompare(grid, "columns", 1);
+            tryVerify(() => !isPolishScheduled(grid));
+            for (const cell of compactCells())
+                compare(cell.x, 0, cell.key);
+        }
+
+        // Owner 2026-12-08 (questionnaire 13): the label column is the widest label with no cap
+        // and no label wraps, at the width of the owner's screen (790) with the columns the
+        // width gives and with three, where 40% of a cell is less than the label.
+        function test_compact_labels_stay_on_one_line_in_a_narrow_panel() {
+            const grid = compactGrid();
+            const checkLabels = () => {
+                const labels = collect(compactPanel, "detailsFieldLabel", []);
+                compare(labels.length, 9);
+                for (const label of labels) {
+                    compare(label.lineCount, 1, label.text);
+                    verify(label.contentWidth <= label.width, label.text);
+                    compare(label.width, compactPanel.detailsLabelWidth, label.text);
+                }
+            };
+            compactPanel.width = 790;
+            tryVerify(() => grid.width < 790 && !isPolishScheduled(grid));
+            for (const choice of [0, 3]) {
+                compactPanel.compactColumnsChoice = choice;
+                tryVerify(() => (choice === 0 || grid.columns === choice) && !isPolishScheduled(grid));
+                checkLabels();
+            }
+            // Where the old cap bites: three columns in a panel whose cell is so narrow that 40%
+            // of it is less than the widest label (at 790 px and the default font it is not).
+            compactPanel.width = 560;
+            tryVerify(() => grid.columns === 3 && grid.width < 560 && !isPolishScheduled(grid));
+            verify(compactPanel.detailsLabelWidth > Math.floor(grid.width / 3 * 0.4));
+            checkLabels();
+        }
+
+        // 2026-12-09 (found by the coordinator): the compact label column measured once, with the
+        // font of its first evaluation, and kept that width when the label size changed.
+        function test_compact_label_column_follows_the_label_size() {
+            const grid = compactGrid();
+            const normal = compactPanel.detailsLabelWidth;
+            compactPanel.density = "comfortable";
+            tryVerify(() => compactPanel.detailsLabelWidth > normal && !isPolishScheduled(grid));
+            for (const label of collect(compactPanel, "detailsFieldLabel", []))
+                verify(label.contentWidth <= label.width, label.text);
+        }
+
+        // Owner 2026-12-08 (questionnaire 14): a long text takes a whole row in its place; the
+        // cell before it reaches the end of its row, and so does the last one (Claude
+        // recommendation, pending owner questionnaire F2-Q4).
+        function test_compact_long_text_takes_a_row_and_the_cell_before_stretches() {
+            const grid = compactGrid();
+            compactPanel.compactColumnsChoice = 3;
+            tryCompare(grid, "columns", 3);
+            tryVerify(() => !isPolishScheduled(grid));
+            const cells = compactCells();
+            const single = cells[0].width;
+            fuzzyCompare(single, grid.width / 3, 1);
+            fuzzyCompare(cells[2].width, single, 1);
+
+            const before = cells[3];
+            const longText = cells[4];
+            const last = cells[8];
+            compare(longText.key, "descricao_ssa");
+            compare(before.x, 0);
+            verify(before.y > cells[0].y);
+            fuzzyCompare(before.x + before.width, grid.width, 1);
+            compare(longText.x, 0);
+            verify(longText.y > before.y);
+            fuzzyCompare(longText.width, grid.width, 1);
+            verify(cells[5].y > longText.y);
+            compare(last.x, 0);
+            fuzzyCompare(last.x + last.width, grid.width, 1);
+            // A stretched cell keeps its value at the x of its column.
+            compare(findChild(before, "detailsFieldValue").mapToItem(grid, 0, 0).x, findChild(cells[0], "detailsFieldValue").mapToItem(grid, 0, 0).x);
+        }
+
+        // Owner 2026-12-08 (questionnaire 14): a long text takes a whole row. Claude reading: only
+        // the long text fields take a row; a line break in the value of another field no longer
+        // does.
+        function test_compact_value_with_a_line_break_keeps_its_cell() {
+            const grid = compactGrid();
+            compactPanel.compactColumnsChoice = 3;
+            tryCompare(grid, "columns", 3);
+            fieldsModel.setProperty(1, "value", "SEX\nsegunda linha");
+            tryVerify(() => findChild(compactCells()[1], "detailsFieldValue").lineCount === 2 && !isPolishScheduled(grid));
+            const cells = compactCells();
+            fuzzyCompare(cells[1].width, cells[0].width, 1);
+            compare(cells[1].y, cells[0].y);
+            compare(cells[2].y, cells[0].y);
+        }
+
+        // Owner 2026-12-08 (questionnaire 12): vertical and horizontal lines in the soft border;
+        // the horizontal one runs from end to end of the grid with no gap between the cells.
+        function test_compact_lines_are_soft_and_continuous() {
+            const grid = compactGrid();
+            compactPanel.compactColumnsChoice = 3;
+            tryCompare(grid, "columns", 3);
+            tryVerify(() => !isPolishScheduled(grid));
+            const cells = compactCells();
+            const endsRow = [false, false, true, true, true, false, false, true, true];
+            const rows = ({});
+            for (const cell of cells) {
+                const rowLine = findChild(cell, "detailsFieldRowLine");
+                const columnLine = findChild(cell, "detailsFieldColumnLine");
+                verify(Qt.colorEqual(rowLine.color, Theme.borderSoft), cell.key);
+                compare(rowLine.opacity, 1, cell.key);
+                compare(rowLine.width, cell.width, cell.key);
+                compare(rowLine.y + rowLine.height, cell.height, cell.key);
+                compare(columnLine.visible, !endsRow[cell.index], cell.key);
+                verify(Qt.colorEqual(columnLine.color, Theme.borderSoft), cell.key);
+                compare(columnLine.x + columnLine.width, cell.width, cell.key);
+                compare(columnLine.height, cell.height, cell.key);
+                // The text keeps a margin from the lines of its cell.
+                const row = findChild(cell, "detailsFieldValue").parent;
+                compare(row.x, Theme.gap, cell.key);
+                compare(row.x + row.width, cell.width - Theme.gap, cell.key);
+                const y = Math.round(cell.y);
+                if (rows[y] === undefined)
+                    rows[y] = [];
+                rows[y].push(cell);
+            }
+            for (const y in rows) {
+                let end = 0;
+                for (const cell of rows[y]) {
+                    fuzzyCompare(cell.x, end, 1, cell.key);
+                    end = cell.x + cell.width;
+                }
+                fuzzyCompare(end, grid.width, 1, "row at " + y);
+            }
+        }
+
+        // Questionnaire 13 (owner 2026-12-08) is the label width; this check comes from defect 2
+        // of the AI pixel review F2 2026-12-08, fixed by Claude, not asked to the owner: the first
+        // line of the value sits on the baseline of its label, also when the two fonts differ
+        // (comfortable density) and the value wraps.
+        function test_compact_value_sits_on_the_label_baseline() {
+            const grid = compactGrid();
+            compactPanel.compactColumnsChoice = 3;
+            tryCompare(grid, "columns", 3);
+            for (const density of ["normal", "comfortable"]) {
+                compactPanel.density = density;
+                tryVerify(() => findChild(compactCells()[0], "detailsFieldValue").font.pixelSize === compactPanel.valueTextSize && !isPolishScheduled(grid));
+                for (const cell of compactCells()) {
+                    const label = findChild(cell, "detailsFieldLabel");
+                    const value = findChild(cell, "detailsFieldValue");
+                    verify(label.baselineOffset > 0 && value.baselineOffset > 0, cell.key);
+                    // One pixel: the shift between the two is rounded to whole pixels.
+                    fuzzyCompare(value.mapToItem(cell, 0, 0).y + value.baselineOffset, label.mapToItem(cell, 0, 0).y + label.baselineOffset, 1, density + " " + cell.key);
+                }
+            }
+            verify(findChild(compactCells()[5], "detailsFieldValue").lineCount > 1);
+        }
+
+        // Owner 2026-12-08 (questionnaire 15): the panel hands its hidden fields to the model.
+        function test_panel_hands_the_hidden_fields_to_its_model() {
+            compactPanel.hiddenFields = ["situacao"];
+            compare(fieldsModel.hiddenFields.length, 1);
+            compare(fieldsModel.hiddenFields[0], "situacao");
+            compactPanel.hiddenFields = [];
+            compare(fieldsModel.hiddenFields.length, 0);
+        }
+
+        // Owner 2026-12-08 (questionnaire 11, note): nothing of the compact look reaches the
+        // standard list.
+        function test_standard_list_keeps_its_look() {
+            tryVerify(() => collect(listPanel, "detailsFieldValue", []).length > 0);
+            for (const value of collect(listPanel, "detailsFieldValue", [])) {
+                const row = value.parent;
+                const cell = row.parent;
+                const label = findChild(cell, "detailsFieldLabel");
+                const rowLine = findChild(cell, "detailsFieldRowLine");
+                compare(row.x, 0, cell.key);
+                compare(row.width, cell.width, cell.key);
+                compare(row.spacing, 5, cell.key);
+                compare(label.wrapMode, Text.Wrap, cell.key);
+                compare(label.y, 0, cell.key);
+                verify(label.width <= Math.floor(listPanel.width * 0.4), cell.key);
+                verify(Qt.colorEqual(rowLine.color, Theme.border), cell.key);
+                compare(rowLine.opacity, 0.8, cell.key);
+                verify(!findChild(cell, "detailsFieldColumnLine").visible, cell.key);
             }
         }
     }

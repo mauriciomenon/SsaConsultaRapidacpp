@@ -1,5 +1,6 @@
-// Filtros avancados tab of Preferencias: which cards the advanced filter panel shows; each change
-// is applied and saved at once.
+// Filtros avancados tab of Preferencias: which cards the advanced filter panel shows and which
+// lines the per-column filters show, one sub-tab each, in the order of the filter panel (owner
+// 2026-12-08, item 16). A draft like the other tabs: "Aplicar" saves it.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -12,6 +13,9 @@ Rectangle {
     // Cards of the advanced filter panel ([{key, label}]) and the keys it shows now.
     required property var cards
     required property var shownKeys
+    // Lines of the per-column filters ([{key, label}]) and the keys the panel shows now.
+    required property var columnChoices
+    required property var columnShownKeys
 
     color: Theme.surface
     border.color: Theme.border
@@ -22,15 +26,41 @@ Rectangle {
         anchors.margins: Theme.cardPadding
         spacing: Theme.gap
 
-        AdvancedCardChoiceList {
-            objectName: "preferencesAdvancedCardChoices"
+        // Claude reading of owner rule 2026-12-08 (questionnaire item 10, standard tabs, asked for
+        // the Analyses window); applying it to Preferences is a Claude choice, not asked to the
+        // owner: the tabs of the details panel.
+        BrowserTabBar {
+            id: filterKind
+            objectName: "preferencesFilterKind"
+            Layout.fillWidth: true
+            Layout.preferredHeight: Theme.controlHeight
+            // "Avancados" is the one on screen at the opening, as in the filter panel.
+            currentIndex: 1
+            titles: ["Por coluna", "Avancados"]
+        }
+
+        StackLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            // Owner 2026-12-03 (A29): a "Todos" box at the top marks every card, no button below.
-            allAsCheckBox: true
-            ui: root.viewModel.ui
-            cards: root.cards
-            shownKeys: root.shownKeys
+            currentIndex: filterKind.currentIndex
+
+            AdvancedCardChoiceList {
+                objectName: "preferencesColumnFilterChoices"
+                allAsCheckBox: true
+                columnFilters: true
+                ui: root.viewModel.ui
+                cards: root.columnChoices
+                shownKeys: root.columnShownKeys
+            }
+
+            AdvancedCardChoiceList {
+                objectName: "preferencesAdvancedCardChoices"
+                // Owner 2026-12-03 (A29): a "Todos" box at the top marks every card, no button below.
+                allAsCheckBox: true
+                ui: root.viewModel.ui
+                cards: root.cards
+                shownKeys: root.shownKeys
+            }
         }
     }
 }

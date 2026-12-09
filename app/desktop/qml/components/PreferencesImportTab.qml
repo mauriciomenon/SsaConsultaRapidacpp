@@ -10,8 +10,12 @@ import SsaConsultaRapida
 Rectangle {
     id: root
     required property var viewModel
-    readonly property string rowsPerChunkHelp: "Linhas da planilha lidas de cada vez. Mais linhas: menos pausas e mais memoria. Menos linhas: menos memoria. Padrao: 1000."
-    readonly property string busyWaitHelp: "Quanto a importacao espera quando o banco esta ocupado por outro programa. Padrao: 3000 ms."
+    // N11: each default in the format of its own box ("1.000" with the Portuguese locale), as the
+    // box shows the value; "1000" beside "1.000" read as two numbers.
+    readonly property string rowsPerChunkDefault: rowsPerChunkInput.textFromValue(1000, rowsPerChunkInput.locale)
+    readonly property string busyWaitDefault: busyWaitInput.textFromValue(3000, busyWaitInput.locale)
+    readonly property string rowsPerChunkHelp: "Linhas da planilha lidas de cada vez. Mais linhas: menos pausas e mais memoria. Menos linhas: menos memoria. Padrao: " + root.rowsPerChunkDefault + "."
+    readonly property string busyWaitHelp: "Quanto a importacao espera quando o banco esta ocupado por outro programa. Padrao: " + root.busyWaitDefault + " ms."
 
     color: Theme.surface
     border.color: Theme.border
@@ -47,6 +51,7 @@ Rectangle {
                 spacing: Theme.gap
 
                 AppSpinBox {
+                    id: rowsPerChunkInput
                     objectName: "preferencesImportRowsPerChunk"
                     from: 1
                     to: 1000
@@ -59,7 +64,8 @@ Rectangle {
                     onValueModified: root.viewModel.actions.workflows.importRowsPerChunk = value
                 }
                 Label {
-                    text: "Padrao: 1000"
+                    objectName: "preferencesImportRowsPerChunkDefault"
+                    text: "Padrao: " + root.rowsPerChunkDefault
                     color: Theme.mutedText
                     font.pixelSize: Theme.fontSizeBody
                 }
@@ -79,6 +85,7 @@ Rectangle {
                 spacing: Theme.gap
 
                 AppSpinBox {
+                    id: busyWaitInput
                     objectName: "preferencesImportBusyWait"
                     from: 0
                     to: 3000
@@ -91,7 +98,8 @@ Rectangle {
                     onValueModified: root.viewModel.actions.workflows.importSqliteBusyWaitMs = value
                 }
                 Label {
-                    text: "Padrao: 3000"
+                    objectName: "preferencesImportBusyWaitDefault"
+                    text: "Padrao: " + root.busyWaitDefault
                     color: Theme.mutedText
                     font.pixelSize: Theme.fontSizeBody
                 }

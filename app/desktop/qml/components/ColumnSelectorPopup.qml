@@ -94,9 +94,10 @@ Window {
                 onClicked: root.columns.selectAll()
             }
             IconButton {
+                objectName: "columnSelectorRestoreDefault"
                 symbol: "reload"
                 hint: "Restaurar padrao"
-                onClicked: root.columnFlow.resetColumnSettings()
+                onClicked: columnsRestoreConfirm.open()
             }
 
             Item {
@@ -113,5 +114,11 @@ Window {
                 onClicked: root.columnFlow.discardColumnSettings()
             }
         }
+    }
+
+    RestoreListConfirm {
+        id: columnsRestoreConfirm
+        objectName: "columnSelectorRestoreConfirm"
+        onAccepted: root.columnFlow.resetColumnSettings()
     }
 }

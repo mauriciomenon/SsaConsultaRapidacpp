@@ -41,6 +41,23 @@ namespace ssa::presentation {
                 kind == Kind::WarningWindowSave ? Kind::WarningWindowLoad : kind);
         }
 
+        QString requestStatusText(const ActivityAnalyticsViewModel::RequestStatus status) {
+            using Status = ActivityAnalyticsViewModel::RequestStatus;
+            switch (status) {
+            case Status::Idle:
+                return QStringLiteral("idle");
+            case Status::Loading:
+                return QStringLiteral("loading");
+            case Status::Ready:
+                return QStringLiteral("ready");
+            case Status::Failed:
+                return QStringLiteral("failed");
+            case Status::Canceled:
+                return QStringLiteral("canceled");
+            }
+            return QStringLiteral("idle");
+        }
+
         QVariant optionalInt(const std::optional<int>& value) {
             return value ? QVariant{*value} : QVariant{};
         }
@@ -312,19 +329,12 @@ namespace ssa::presentation {
             }
         }
 
-        domain::Breakdown selectionBreakdown(const int value) {
-            switch (value) {
-            case 0:
-                return domain::Breakdown::Division;
-            case 1:
-                return domain::Breakdown::DivisionSector;
-            case 2:
-                return domain::Breakdown::DivisionPerson;
-            case 3:
-                return domain::Breakdown::DivisionSectorPerson;
-            default:
-                throw std::invalid_argument("analytics breakdown is invalid");
-            }
+        // Owner 2026-12-08 (questionnaire item 5): the three boxes of the form.
+        domain::Breakdown selectionBreakdown(const QVariantMap& selection) {
+            return domain::breakdownFromFlags(
+                selection.value(QStringLiteral("breakdownDivision")).toBool(),
+                selection.value(QStringLiteral("breakdownSector")).toBool(),
+                selection.value(QStringLiteral("breakdownPerson")).toBool());
         }
 
         domain::PersonRole selectionPersonRole(const int value) {
@@ -373,8 +383,7 @@ namespace ssa::presentation {
             return {.metric = selectionMetric(selectionInt(selection, QStringLiteral("metric"))),
                     .period = selectionPeriod(selection),
                     .grain = selectionGrain(selectionInt(selection, QStringLiteral("grain"))),
-                    .breakdown =
-                        selectionBreakdown(selectionInt(selection, QStringLiteral("breakdown"))),
+                    .breakdown = selectionBreakdown(selection),
                     .personRole =
                         selectionPersonRole(selectionInt(selection, QStringLiteral("personRole"))),
                     .divisions = selectionStrings(selection, QStringLiteral("divisions")),
@@ -442,19 +451,23 @@ namespace ssa::presentation {
                              stringList(request.states).join(QStringLiteral(", "));
         }
 
+        // A category is the parts of the checked boxes, division, sector and person, joined by
+        // " / " (the three boxes: owner 2026-12-08, item 5; the name with one part per checked box:
+        // Claude recommendation, pending owner questionnaire B-Q1). Its key is the sector part, the
+        // second when the division is checked; without the sector box, the last part.
         std::string sectorSortKey(const std::string& category, const domain::Breakdown breakdown) {
-            if (breakdown == domain::Breakdown::DivisionSector ||
-                breakdown == domain::Breakdown::DivisionPerson) {
-                if (const auto separator = category.rfind(" / "); separator != std::string::npos) {
-                    return category.substr(separator + 3);
-                }
+            std::vector<std::string> parts;
+            std::size_t start = 0;
+            for (auto separator = category.find(" / "); separator != std::string::npos;
+                 separator = category.find(" / ", start)) {
+                parts.push_back(category.substr(start, separator - start));
+                start = separator + 3;
             }
-            if (breakdown == domain::Breakdown::DivisionSectorPerson) {
-                if (const auto separator = category.find('\n'); separator != std::string::npos) {
-                    return category.substr(separator + 1);
-                }
-            }
-            return category;
+            parts.push_back(category.substr(start));
+            const std::size_t index = !domain::breakdownHasSector(breakdown)    ? parts.size() - 1
+                                      : domain::breakdownHasDivision(breakdown) ? 1
+                                                                                : 0;
+            return index < parts.size() ? parts[index] : category;
         }
 
         void sortChartModelCategories(application::AnalyticsChartModel& chart,
@@ -493,18 +506,6 @@ namespace ssa::presentation {
                 reorderValues(series.values);
                 reorderValues(series.trendValues);
             }
-        }
-
-        // Division of a sector by its three-letter prefix, else the prefix itself (the rule of
-        // query::analyticsDivisionSql).
-        QString divisionOfSector(const QString& sector) {
-            const auto prefix = sector.left(3).toUpper().toStdString();
-            const auto found = std::ranges::find(domain::kDivisionPrefixes, prefix,
-                                                 &domain::DivisionPrefix::prefix);
-            return found == domain::kDivisionPrefixes.end()
-                       ? QString::fromStdString(prefix)
-                       : QString::fromUtf8(found->division.data(),
-                                           static_cast<qsizetype>(found->division.size()));
         }
 
         int selectionCategorySort(const QVariantMap& selection) {
@@ -583,6 +584,14 @@ namespace ssa::presentation {
 
     QString ActivityAnalyticsViewModel::errorMessage() const {
         return errorMessage_;
+    }
+
+    QString ActivityAnalyticsViewModel::dimensionValuesStatus() const {
+        return requestStatusText(requestStatuses_.at(slotOf(RequestKind::DimensionValues)));
+    }
+
+    QString ActivityAnalyticsViewModel::customSeriesStatus() const {
+        return requestStatusText(requestStatuses_.at(slotOf(RequestKind::CustomSeries)));
     }
 
     const QVariantMap& ActivityAnalyticsViewModel::dashboard() const noexcept {
@@ -685,14 +694,19 @@ namespace ssa::presentation {
                   const auto mode = request.metric == domain::AnalyticsMetric::PendingDeadline
                                         ? application::AnalyticsChartMode::DeadlineStacked
                                         : application::AnalyticsChartMode::Custom;
-                  // P154 6 (symptom from owner 2026-12-07; same-period/metric/role scope is
-                  // developer choice, open in P154 (d)): a person without occurrences is a zero
-                  // only in the areas where the person list found them (people are sent only for
-                  // person breakdowns). Not for an unavailable result, nor for a deadline chart
-                  // over time: neither seeds people.
+                  // P154 6 (symptom from owner 2026-12-07; the same-period/metric/role scope was
+                  // a Claude choice 2026-12-07, not asked to the owner; the owner answered P154
+                  // (d) on 2026-12-08, item 24): a person without occurrences is a zero only in
+                  // the areas where the person list found them. Not for an unavailable result,
+                  // nor for a deadline chart over time: neither seeds people.
+                  // Owner 2026-12-08 (item 4): screen and filtered data agree. Claude reading
+                  // (owner questionnaire 2, block E1 (b)): the people list filters whatever the
+                  // boxes say. Owner 2026-12-08 (item 5): three boxes; the zeros are seeded only
+                  // when the person box names the series.
                   const bool seedsPeople = mode == application::AnalyticsChartMode::Custom ||
                                            request.grain == domain::TimeGrain::WholePeriod;
                   const auto areas = includeEmptySelections && !request.people.empty() &&
+                                             domain::breakdownHasPerson(request.breakdown) &&
                                              result.available() && seedsPeople
                                          ? service->personAreas(request, stopToken)
                                          : std::vector<domain::AnalyticsPoint>{};
@@ -734,7 +748,7 @@ namespace ssa::presentation {
     bool ActivityAnalyticsViewModel::saveWarningWindowDays(const int days) {
         if (!domain::isValidWarningWindowDays(days)) {
             const std::invalid_argument error(domain::kWarningWindowRangeError);
-            rejectSelection(error);
+            rejectSelection(error, RequestKind::WarningWindowSave);
             return false;
         }
         const auto service = service_;
@@ -906,6 +920,9 @@ namespace ssa::presentation {
             latestCustom = 0;
             settleState();
         }
+        // No chart and none asked: a failure or a cancel of the old selection is over too.
+        setRequestStatus(RequestKind::CustomSeries, RequestStatus::Idle);
+        clearErrorMessageOf(RequestKind::CustomSeries);
         if (customSeries_.isEmpty()) {
             return;
         }
@@ -927,16 +944,22 @@ namespace ssa::presentation {
     }
 
     // The legend shown apart from the chart (owner 2026-12-01), always A-Z: order 0 by sector, 1
-    // by division, 2 by name alone. A series is "group / name" over time and a plain person over
-    // the whole period, where QML passes the sector the person has SSAs in.
-    QVariantList ActivityAnalyticsViewModel::sortedLegendEntries(const QVariantList& entries,
-                                                                 const int order,
-                                                                 const int breakdown) const {
+    // by division, 2 by name alone. A series is the parts of the checked boxes joined by " / "
+    // (the three boxes: owner 2026-12-08, item 5; the name: Claude recommendation, pending owner
+    // questionnaire B-Q1); over the whole period with an area and the person
+    // box it is the person alone, and QML passes the area the person has most SSAs in.
+    QVariantList
+    ActivityAnalyticsViewModel::sortedLegendEntries(const QVariantList& entries, const int order,
+                                                    const QVariantMap& selection) const {
         if (order < 0 || order > 2) {
             qWarning() << "ActivityAnalyticsViewModel::sortedLegendEntries: invalid order" << order;
             return entries;
         }
-        const auto kind = static_cast<domain::Breakdown>(breakdown);
+        const auto kind = selectionBreakdown(selection);
+        const bool hasDivision = domain::breakdownHasDivision(kind);
+        const bool hasSector = domain::breakdownHasSector(kind);
+        const bool hasArea = hasDivision || hasSector;
+        const QString separatorText = QStringLiteral(" / ");
         struct Keyed final {
             QStringList keys;
             QVariant entry;
@@ -946,18 +969,20 @@ namespace ssa::presentation {
         for (const auto& entry : entries) {
             const auto map = entry.toMap();
             const auto name = map.value(QStringLiteral("name")).toString();
-            const auto separator = name.lastIndexOf(QStringLiteral(" / "));
-            const auto head = separator < 0 ? name : name.left(separator);
-            const auto person = separator < 0 ? name : name.mid(separator + 3);
-            QString sector;
-            if (kind == domain::Breakdown::DivisionSector) {
-                sector = name;
-            } else if (kind == domain::Breakdown::DivisionSectorPerson) {
-                sector = separator < 0 ? map.value(QStringLiteral("sector")).toString() : head;
-            }
-            const bool divisionHead =
-                kind == domain::Breakdown::Division || kind == domain::Breakdown::DivisionPerson;
-            const auto division = divisionHead ? head : divisionOfSector(sector);
+            const auto parts = name.split(separatorText);
+            const auto& person = parts.constLast();
+            const bool personAlone =
+                domain::breakdownHasPerson(kind) && hasArea && parts.size() == 1;
+            const auto area =
+                personAlone ? map.value(QStringLiteral("sector")).toString().split(separatorText)
+                            : parts;
+            const auto divisionPart = hasDivision ? area.value(0) : QString{};
+            const auto sector = hasSector ? area.value(hasDivision ? 1 : 0) : QString{};
+            // A person without SSAs has no area: no division either.
+            const auto division =
+                hasDivision || sector.isEmpty()
+                    ? divisionPart
+                    : QString::fromStdString(domain::divisionOfSector(sector.toStdString()));
             const std::array<QStringList, 3> keysByOrder{QStringList{sector, person, name},
                                                          QStringList{division, sector, person},
                                                          QStringList{person, name}};
@@ -1007,7 +1032,7 @@ namespace ssa::presentation {
         } catch (const std::exception& error) {
             qWarning() << "ActivityAnalyticsViewModel::requestDashboard" << selection
                        << error.what();
-            rejectSelection(error);
+            rejectSelection(error, RequestKind::Dashboard);
             return false;
         }
     }
@@ -1021,7 +1046,7 @@ namespace ssa::presentation {
         } catch (const std::exception& error) {
             qWarning() << "ActivityAnalyticsViewModel::requestCustomSeries" << selection
                        << error.what();
-            rejectSelection(error);
+            rejectSelection(error, RequestKind::CustomSeries);
             return false;
         }
     }
@@ -1033,7 +1058,7 @@ namespace ssa::presentation {
         } catch (const std::exception& error) {
             qWarning() << "ActivityAnalyticsViewModel::requestDimensionValues" << selection
                        << error.what();
-            rejectSelection(error);
+            rejectSelection(error, RequestKind::DimensionValues);
             return false;
         }
     }
@@ -1100,7 +1125,9 @@ namespace ssa::presentation {
         if (replacing) {
             emit replaced();
         }
-        setErrorMessage({});
+        // A request of another kind keeps the message of this one's failure on screen.
+        clearErrorMessageOf(kind);
+        setRequestStatus(kind, RequestStatus::Loading);
         setState(true, false);
 
         watcher->setFuture(QtConcurrent::run(
@@ -1162,12 +1189,14 @@ namespace ssa::presentation {
                 !committedSave && (operation.explicitlyCanceled || taskCanceled ||
                                    operation.stopSource.stop_requested());
             if (canceledOperation) {
-                setErrorMessage({});
+                clearErrorMessageOf(operation.kind);
+                setRequestStatus(operation.kind, RequestStatus::Canceled);
                 settleState();
                 emit canceled();
             } else if (error) {
                 const auto message = exceptionMessage(error);
-                setErrorMessage(message);
+                setErrorMessage(message, operation.kind);
+                setRequestStatus(operation.kind, RequestStatus::Failed);
                 settleState();
                 emit failed(message);
                 if (operation.kind == RequestKind::WarningWindowLoad) {
@@ -1176,7 +1205,8 @@ namespace ssa::presentation {
             } else if (!result) {
                 const auto message = QStringLiteral("A consulta analitica nao retornou resultado");
                 qWarning().noquote() << message;
-                setErrorMessage(message);
+                setErrorMessage(message, operation.kind);
+                setRequestStatus(operation.kind, RequestStatus::Failed);
                 settleState();
                 emit failed(message);
                 if (operation.kind == RequestKind::WarningWindowLoad) {
@@ -1184,7 +1214,9 @@ namespace ssa::presentation {
                 }
             } else {
                 // Result signals must see loading == false when nothing else runs: QML
-                // quick reports start the follow-up analysis from dimensionValuesChanged.
+                // quick reports start the follow-up analysis from dimensionValuesChanged. They
+                // see the status of the kind ready too.
+                setRequestStatus(operation.kind, RequestStatus::Ready);
                 settleState();
                 publish(operation, std::move(*result));
                 emit succeeded(operation.kind);
@@ -1324,17 +1356,38 @@ namespace ssa::presentation {
         stopAll();
         setErrorMessage({});
         setState(false, false);
+        // Before the models: the handlers of their change signals read the status.
+        if (std::ranges::any_of(requestStatuses_, [](const RequestStatus status) {
+                return status != RequestStatus::Idle;
+            })) {
+            requestStatuses_.fill(RequestStatus::Idle);
+            emit requestStatusChanged();
+        }
         clearModels(clearSettings);
         emit invalidated();
     }
 
-    void ActivityAnalyticsViewModel::rejectSelection(const std::exception& error) {
+    void ActivityAnalyticsViewModel::rejectSelection(const std::exception& error,
+                                                     const std::optional<RequestKind> kind) {
         const auto detail = QString::fromUtf8(error.what()).trimmed();
         const auto message = detail.isEmpty()
                                  ? QStringLiteral("Selecao de analise invalida")
                                  : QStringLiteral("Selecao de analise invalida: %1").arg(detail);
-        setErrorMessage(message);
+        setErrorMessage(message, kind);
+        if (kind.has_value()) {
+            setRequestStatus(*kind, RequestStatus::Failed);
+        }
         emit failed(message);
+    }
+
+    void ActivityAnalyticsViewModel::setRequestStatus(const RequestKind kind,
+                                                      const RequestStatus status) {
+        auto& current = requestStatuses_.at(slotOf(kind));
+        if (current == status) {
+            return;
+        }
+        current = status;
+        emit requestStatusChanged();
     }
 
     void ActivityAnalyticsViewModel::setState(const bool loading, const bool canceling) {
@@ -1346,12 +1399,22 @@ namespace ssa::presentation {
         emit stateChanged();
     }
 
-    void ActivityAnalyticsViewModel::setErrorMessage(QString message) {
+    void ActivityAnalyticsViewModel::setErrorMessage(QString message,
+                                                     const std::optional<RequestKind> kind) {
+        errorSlot_ =
+            kind.has_value() && !message.isEmpty() ? std::optional{slotOf(*kind)} : std::nullopt;
         if (errorMessage_ == message) {
             return;
         }
         errorMessage_ = std::move(message);
         emit errorMessageChanged();
+    }
+
+    // A message with no kind (an export, a helper) goes with any request, as it always did.
+    void ActivityAnalyticsViewModel::clearErrorMessageOf(const RequestKind kind) {
+        if (!errorSlot_.has_value() || *errorSlot_ == slotOf(kind)) {
+            setErrorMessage({});
+        }
     }
 
 } // namespace ssa::presentation
