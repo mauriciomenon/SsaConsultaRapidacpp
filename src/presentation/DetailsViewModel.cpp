@@ -311,19 +311,20 @@ namespace ssa::presentation {
                 } catch (const std::exception& exception) {
                     operationError = QString::fromUtf8(exception.what());
                 } catch (...) {
-                    operationError = QStringLiteral("Falha interna ao consultar relacoes");
+                    operationError =
+                        QStringLiteral("Falha interna ao consultar rela\u00E7\u00F5es");
                 }
                 emit relationStatusChanged();
             } else if (operation.kind == RelationQueryKind::Record) {
                 if (!record) {
                     relationLoading_ = currentRelationQueryPending();
-                    recordRelationError_ = QStringLiteral("SSA nao encontrada");
+                    recordRelationError_ = QStringLiteral("SSA n\u00E3o encontrada");
                     emit relationStatusChanged();
                 } else if (operation.preserveRelationChain) {
                     relationLoading_ = currentRelationQueryPending();
                     recordRelationError_.clear();
                     if (!applySelectedRecord(*record)) {
-                        recordRelationError_ = QStringLiteral("SSA nao encontrada");
+                        recordRelationError_ = QStringLiteral("SSA n\u00E3o encontrada");
                     } else {
                         emit changed();
                     }

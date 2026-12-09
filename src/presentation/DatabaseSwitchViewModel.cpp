@@ -61,7 +61,7 @@ namespace ssa::presentation {
             return;
         }
         if (!validator_ || !launcher_) {
-            setErrorMessage(QStringLiteral("A troca de banco nao esta configurada"));
+            setErrorMessage(QStringLiteral("A troca de banco n\u00E3o est\u00E1 configurada"));
             return;
         }
 
@@ -139,7 +139,8 @@ namespace ssa::presentation {
         }
         if (!validation) {
             setRunning(false);
-            setErrorMessage(QStringLiteral("A validacao do banco nao retornou resultado"));
+            setErrorMessage(
+                QStringLiteral("A valida\u00E7\u00E3o do banco n\u00E3o retornou resultado"));
             return;
         }
         if (validation->status == ports::DatabaseValidationStatus::Canceled) {
@@ -162,7 +163,7 @@ namespace ssa::presentation {
             [launcher = launcher_, path = pendingPath_] {
                 return launcher->launchWithDatabase(path);
             },
-            ports::ApplicationLaunchResult{false, "Falha ao abrir a nova instancia"},
+            ports::ApplicationLaunchResult{false, "Falha ao abrir a nova inst\xC3\xA2ncia"},
             [this](const ports::ApplicationLaunchResult& launch) {
                 launching_ = false;
                 if (shuttingDown_) {

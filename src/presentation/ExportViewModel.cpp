@@ -141,10 +141,11 @@ namespace ssa::presentation {
         }));
     } catch (const std::exception& error) {
         qWarning() << "ExportViewModel::exportFilteredList" << outputUrl << error.what();
-        applyResult({ports::WorkflowStatus::Failed, "Falha ao preparar exportacao"});
+        applyResult({ports::WorkflowStatus::Failed, "Falha ao preparar exporta\xC3\xA7\xC3\xA3o"});
     } catch (...) {
         qWarning() << "ExportViewModel::exportFilteredList" << outputUrl << "unknown error";
-        applyResult({ports::WorkflowStatus::Failed, "Falha interna ao preparar exportacao"});
+        applyResult(
+            {ports::WorkflowStatus::Failed, "Falha interna ao preparar exporta\xC3\xA7\xC3\xA3o"});
     }
 
     void ExportViewModel::cancel() {
@@ -194,11 +195,13 @@ namespace ssa::presentation {
     } catch (const std::exception& error) {
         qWarning() << "ExportViewModel::applyResult status" << static_cast<int>(result.status)
                    << error.what();
-        setExportState("failed", QStringLiteral("Falha interna no resultado da exportacao"), false);
+        setExportState("failed",
+                       QStringLiteral("Falha interna no resultado da exporta\u00E7\u00E3o"), false);
     } catch (...) {
         qWarning() << "ExportViewModel::applyResult status" << static_cast<int>(result.status)
                    << "unknown error";
-        setExportState("failed", QStringLiteral("Falha interna no resultado da exportacao"), false);
+        setExportState("failed",
+                       QStringLiteral("Falha interna no resultado da exporta\u00E7\u00E3o"), false);
     }
 
     void ExportViewModel::setExportState(QString status, QString message, const bool succeeded) {

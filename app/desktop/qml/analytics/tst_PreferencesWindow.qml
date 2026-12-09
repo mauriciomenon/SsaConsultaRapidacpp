@@ -312,9 +312,10 @@ Item {
             const table = named("preferencesAnalyticsChartTable");
             tryVerify(() => metric.visible && metric.width > 0);
             compare(metric.displayText, "Executadas");
-            compare(role.displayText, "Execucao");
-            compare(named("preferencesAnalyticsCustomPeriod").displayText, "Ultimo mes");
-            compare(named("preferencesAnalyticsDashboardPeriod").displayText, "Ultimo mes civil completo");
+            // With their accents since 2026-12-09 (owner: accents in every text on screen).
+            compare(role.displayText, "Execução");
+            compare(named("preferencesAnalyticsCustomPeriod").displayText, "Último mês");
+            compare(named("preferencesAnalyticsDashboardPeriod").displayText, "Último mês civil completo");
             verify(division.checked);
             verify(!table.checked);
             uiStub.analyticsCalls = [];

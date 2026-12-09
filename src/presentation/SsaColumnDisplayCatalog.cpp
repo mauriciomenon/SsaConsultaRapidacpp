@@ -20,15 +20,16 @@ namespace ssa::presentation {
         constexpr std::array<AdvancedFilterDisplay, 11> kAdvancedFilterDisplay{{
             {"setor_emissor", "Setor emissor", "Emis."},
             {"setor_executor", "Setor executor", "Exec."},
-            {"situacao", "Situacao", "Sit."},
+            {"situacao", "Situa\xC3\xA7\xC3\xA3o", "Sit."},
             {"solicitante", "Solicitante", "Solicit."},
-            {"responsavel_programacao", "Responsavel programacao", "Resp. Plan."},
-            {"responsavel_execucao", "Responsavel execucao", "Resp. Exec."},
-            {"localizacao_codigo", "Localizacao", "Loc."},
+            {"responsavel_programacao", "Respons\xC3\xA1vel programa\xC3\xA7\xC3\xA3o",
+             "Resp. Plan."},
+            {"responsavel_execucao", "Respons\xC3\xA1vel execu\xC3\xA7\xC3\xA3o", "Resp. Exec."},
+            {"localizacao_codigo", "Localiza\xC3\xA7\xC3\xA3o", "Loc."},
             {"status_execucao_prazo", "Status prazo", "Stat. Prazo"},
             {"anomalia", "Anomalia", "Anom."},
-            {"situacao_espera", "Situacao espera", "Sit. Esp."},
-            {"situacao_da_parcial", "Situacao parcial", "Sit. Parc."},
+            {"situacao_espera", "Situa\xC3\xA7\xC3\xA3o espera", "Sit. Esp."},
+            {"situacao_da_parcial", "Situa\xC3\xA7\xC3\xA3o parcial", "Sit. Parc."},
         }};
 
         struct DefaultWidth final {

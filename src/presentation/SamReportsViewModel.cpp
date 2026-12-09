@@ -64,7 +64,7 @@ namespace ssa::presentation {
         const auto report = std::ranges::find(domain::kSamReports, std::string_view{wanted},
                                               &domain::SamReport::key);
         if (site_ == nullptr || report == domain::kSamReports.end() || !domain::isReady(*report)) {
-            setStatus(QStringLiteral("Relatorio sem endereco conhecido"));
+            setStatus(QStringLiteral("Relat\u00F3rio sem endere\u00E7o conhecido"));
             return;
         }
         setStatus({});

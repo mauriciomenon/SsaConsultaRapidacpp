@@ -479,7 +479,7 @@ Item {
             // checked too.
             // "Divisão da tela" with its accent since 2026-12-09 (owner: accents in every text on
             // screen).
-            const pages = [[0, ["Tema", "Densidade", "Tamanho da fonte", "Divisão da tela", "Filtros"]], [1, ["Largura detalhes", "Proporcao detalhes"]], [2, ["Linhas por pagina"]], [4, ["Pagina", "Zoom (%)", "Largura da coluna (px)", "Projeto scrap_report", "Intervalo (minutos)"]], [5, ["Aba ao abrir", "Periodo ao abrir", "Metrica", "Granularidade", "Quebra", "Papel da pessoa", "Legenda", "Grafico"]], [6, ["Linhas por lote", "Espera SQLite (ms)"]]];
+            const pages = [[0, ["Tema", "Densidade", "Tamanho da fonte", "Divisão da tela", "Filtros"]], [1, ["Largura detalhes", "Proporcao detalhes"]], [2, ["Linhas por pagina"]], [4, ["Pagina", "Zoom (%)", "Largura da coluna (px)", "Projeto scrap_report", "Intervalo (minutos)"]], [5, ["Aba ao abrir", "Período ao abrir", "Métrica", "Granularidade no tempo", "Granularidade do gráfico", "Papel da pessoa", "Legenda", "Gráfico"]], [6, ["Linhas por lote", "Espera SQLite (ms)"]]];
             for (const [page, names] of pages) {
                 showTab(page);
                 wait(50);
@@ -492,7 +492,7 @@ Item {
                 }
                 // Owner 2026-12-09, later: the titles of the parts of a tab are bold.
                 // "Cores do tema" since 2026-12-09: the colors box has its buttons at the top.
-                const titles = ["Navegador do SAM", "Atualizacao do SAM", "Importar planilhas", "Padroes globais", "Painel do relatorio", "Analise customizada", "Cores do tema"];
+                const titles = ["Navegador do SAM", "Atualizacao do SAM", "Importar planilhas", "Padroes globais", "Painel do relatório", "Análise customizada", "Cores do tema"];
                 const bold = texts.filter(item => item.font.bold && item.text !== "..." && titles.indexOf(item.text) < 0).map(item => item.text);
                 compare(bold, [], "page " + page);
             }

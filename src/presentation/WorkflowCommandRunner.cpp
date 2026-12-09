@@ -269,10 +269,10 @@ namespace ssa::presentation {
                 emit this->finished({ports::WorkflowStatus::Failed, exception.what()});
             } catch (const std::exception&) {
                 emit this->finished(
-                    {ports::WorkflowStatus::Failed, "Falha ao executar a operacao"});
+                    {ports::WorkflowStatus::Failed, "Falha ao executar a opera\xC3\xA7\xC3\xA3o"});
             } catch (...) {
                 emit this->finished(
-                    {ports::WorkflowStatus::Failed, "Falha ao executar a operacao"});
+                    {ports::WorkflowStatus::Failed, "Falha ao executar a opera\xC3\xA7\xC3\xA3o"});
             }
         } else if (!result) {
             emit this->finished({ports::WorkflowStatus::Failed, "workflow produced no result"});

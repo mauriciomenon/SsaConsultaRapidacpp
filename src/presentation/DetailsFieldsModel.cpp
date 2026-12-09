@@ -75,7 +75,7 @@ namespace ssa::presentation {
 
     QString DetailsFieldsModel::labelFor(const std::string_view key) {
         if (key == "servico_origem") {
-            return QStringLiteral("Servico");
+            return QStringLiteral("Servi\u00E7o");
         }
         if (key == "sistema_origem") {
             return QStringLiteral("Sistema");

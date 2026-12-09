@@ -64,8 +64,8 @@ namespace ssa::domain {
                   .contract = "R03",
                   .page = "/SAM_SMA_Reports/WithDeviationInProgramming.aspx",
                   .note =
-                      "Costuma dar timeout: dividir em dois relatorios, semanas 201001 a 202301 "
-                      "e 202301 a semana atual. Cada um leva 2 a 3 minutos."},
+                      "Costuma dar timeout: dividir em dois relat\xC3\xB3rios, semanas 201001 a "
+                      "202301 e 202301 a semana atual. Cada um leva 2 a 3 minutos."},
         SamReport{.key = "reprogramacoes",
                   .family = "Programacao",
                   .title = "SSAscomReprograma\xC3\xA7\xC3\xB5"
@@ -100,7 +100,7 @@ namespace ssa::domain {
                   .contract = "R10",
                   .main = true,
                   .page = "/SAM_SMA_Reports/SSAsExecuted.aspx",
-                  .note = "Datas: a semana atual e a ultima em execucao."},
+                  .note = "Datas: a semana atual e a \xC3\xBAltima em execu\xC3\xA7\xC3\xA3o."},
         // Title from the owner's list: no downloaded file seen yet.
         SamReport{.key = "aprovacao_cancelamento",
                   .family = "Cancelamento",
@@ -116,9 +116,11 @@ namespace ssa::domain {
                   .title = "SSAs Derivadas e Relacionadas",
                   .contract = "R11",
                   .page = "/SAM_SMA_Reports/SSAsDerivatedAndRelated.aspx",
-                  .note = "Datas de emissao: a ultima semana completa e a atual, ainda incompleta. "
-                          "Marcar visualizacao expandida, nao a simplificada. Mesmo assim pode dar "
-                          "erro de conexao pelo numero de SSAs."},
+                  .note =
+                      "Datas de emiss\xC3\xA3o: a \xC3\xBAltima semana completa e a atual, ainda "
+                      "incompleta. Marcar visualiza\xC3\xA7\xC3\xA3o expandida, n\xC3\xA3o a "
+                      "simplificada. Mesmo assim pode dar erro de conex\xC3\xA3o pelo "
+                      "n\xC3\xBAmero de SSAs."},
         SamReport{.key = "consulta_ssa", .family = "Consulta", .title = "Consulta SSA"},
     };
 

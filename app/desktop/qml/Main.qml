@@ -173,7 +173,7 @@ ApplicationWindow {
         // anyway; addItem adds it the same way without that path.
         property MenuBarItem preferencesEntry: MenuBarItem {
             objectName: "openPreferencesMenuItem"
-            text: "Preferencias"
+            text: "Preferências"
             onTriggered: root.openPreferences()
         }
 
@@ -229,12 +229,12 @@ ApplicationWindow {
         }
 
         Menu {
-            title: "Importacao"
+            title: "Importação"
             enabled: root.liveActive
 
             MenuItem {
                 objectName: "workflowProgressMenuItem"
-                text: "Relatorio da importacao"
+                text: "Relatório da importação"
                 enabled: workflowProgressDialog.operationLabel.length > 0
                 onTriggered: workflowProgressDialog.open()
             }
@@ -266,7 +266,7 @@ ApplicationWindow {
             MenuSeparator {}
             MenuItem {
                 objectName: "cleanOrphanDerivationsMenuItem"
-                text: "Contar referencias orfas"
+                text: "Contar referências órfãs"
                 enabled: root.liveActive && !root.vm.actions.workflows.running
                 onTriggered: root.vm.actions.workflows.cleanOrphanDerivations()
             }
@@ -316,13 +316,13 @@ ApplicationWindow {
             }
             CheckMenuItem {
                 objectName: "samAutoRefreshMenuItem"
-                text: "Atualizacao automatica"
+                text: "Atualização automática"
                 checked: root.vm.actions.workflows.samAutoRefreshEnabled
                 enabled: root.liveActive && root.vm.actions.workflows.samRefreshEnabled
                 onTriggered: root.vm.actions.workflows.samAutoRefreshEnabled = checked
             }
             MenuItem {
-                text: "Configurar atualizacao"
+                text: "Configurar atualização"
                 enabled: root.liveActive
                 onTriggered: root.openSamRefreshDialog()
             }
@@ -332,7 +332,7 @@ ApplicationWindow {
             title: "Filtros"
 
             MenuItem {
-                text: "Desfazer ultimo filtro"
+                text: "Desfazer último filtro"
                 enabled: root.activeBrowse.canUndoFilters
                 onTriggered: root.activeBrowse.undoFilters()
             }
@@ -345,7 +345,7 @@ ApplicationWindow {
                     model: root.activeBrowse.filterUndoDepth
                     delegate: MenuItem {
                         required property int index
-                        text: index === 0 ? "Voltar 1 nivel" : "Voltar " + (index + 1) + " niveis"
+                        text: index === 0 ? "Voltar 1 nível" : "Voltar " + (index + 1) + " níveis"
                         onTriggered: root.activeBrowse.undoFilterLevels(index + 1)
                     }
                     onObjectAdded: (index, object) => undoFilterMenu.insertItem(index, object)
@@ -353,7 +353,7 @@ ApplicationWindow {
                 }
             }
             MenuItem {
-                text: "Copiar historico de filtros"
+                text: "Copiar histórico de filtros"
                 enabled: root.activeBrowse.canUndoFilters
                 onTriggered: root.vm.copyTextToClipboard(root.activeBrowse.filterHistoryText())
             }
@@ -364,7 +364,7 @@ ApplicationWindow {
                 onTriggered: root.activeBrowse.apply()
             }
             MenuItem {
-                text: "Abrir filtros avancados"
+                text: "Abrir filtros avançados"
                 onTriggered: {
                     if (root.samArea !== null)
                         root.samArea.currentIndex = -1;
@@ -392,7 +392,7 @@ ApplicationWindow {
             MenuSeparator {}
             MenuItem {
                 objectName: "savePreferencesMenuItem"
-                text: "Salvar preferencias"
+                text: "Salvar preferências"
                 enabled: root.liveActive
                 onTriggered: root.vm.preferenceFlow.savePreferences()
             }
@@ -425,7 +425,7 @@ ApplicationWindow {
             // keeps a click on the chosen one from clearing it.
             Menu {
                 objectName: "mainLayoutMenu"
-                title: "Divisao da tela"
+                title: "Divisão da tela"
 
                 ButtonGroup {
                     id: mainLayoutGroup
@@ -439,7 +439,7 @@ ApplicationWindow {
                 }
                 CheckMenuItem {
                     objectName: "mainLayoutAItem"
-                    text: "Faixa de baixo menor (padrao)"
+                    text: "Faixa de baixo menor (padrão)"
                     checked: root.vm.ui.mainLayout === "a"
                     ButtonGroup.group: mainLayoutGroup
                     onTriggered: root.vm.ui.mainLayout = "a"
@@ -480,11 +480,11 @@ ApplicationWindow {
         }
 
         Menu {
-            title: "Analises"
+            title: "Análises"
 
             MenuItem {
                 objectName: "openAnalyticsMenuItem"
-                text: "Analises de SSA"
+                text: "Análises de SSA"
                 // Ready after the startup preparation, which runs on a worker (owner 2026-12-04).
                 enabled: root.vm.analytics !== null && root.vm.analytics.ready
                 onTriggered: root.openAnalyticsWindow()
@@ -493,7 +493,7 @@ ApplicationWindow {
 
         Menu {
             objectName: "maintenanceMenu"
-            title: "Manutencao"
+            title: "Manutenção"
 
             MenuItem {
                 text: "Atualizar dados"
@@ -507,7 +507,7 @@ ApplicationWindow {
             }
             MenuSeparator {}
             MenuItem {
-                text: "Contar referencias orfas"
+                text: "Contar referências órfãs"
                 enabled: root.liveActive && !root.vm.actions.workflows.running
                 onTriggered: root.vm.actions.workflows.cleanOrphanDerivations()
             }
@@ -520,7 +520,7 @@ ApplicationWindow {
             MenuSeparator {}
             MenuItem {
                 objectName: "openLogHistoryMenuItem"
-                text: "Historico de logs e erros"
+                text: "Histórico de logs e erros"
                 onTriggered: root.openLogHistoryDialog()
             }
             MenuSeparator {}
@@ -542,7 +542,7 @@ ApplicationWindow {
             }
             MenuItem {
                 objectName: "installationGuideMenuItem"
-                text: "Guia de instalacao"
+                text: "Guia de instalação"
                 enabled: !root.vm.actions.commands.running
                 onTriggered: root.vm.actions.commands.openInstallationGuide()
             }
@@ -584,7 +584,7 @@ ApplicationWindow {
     MessageDialog {
         id: startupNoticeDialog
         objectName: "startupNoticeDialog"
-        title: "Preferencias restauradas para o padrao"
+        title: "Preferências restauradas para o padrão"
         text: root.vm.startupNotice
         buttons: MessageDialog.Ok
     }
@@ -979,7 +979,7 @@ ApplicationWindow {
         }
 
         header: Label {
-            text: "Encerramento forcado"
+            text: "Encerramento forçado"
             color: Theme.text
             font.bold: true
             font.pixelSize: Theme.fontSizeTitle
@@ -988,7 +988,7 @@ ApplicationWindow {
         }
 
         contentItem: Label {
-            text: "Ainda existem operacoes encerrando. Forcar a saida agora?"
+            text: "Ainda existem operações encerrando. Forçar a saída agora?"
             color: Theme.text
             wrapMode: Text.WordWrap
         }
@@ -1179,7 +1179,7 @@ ApplicationWindow {
             return;
         if (url.toString().length === 0) {
             console.warn("SAM tab not opened: the selected SSA has no valid number");
-            samNoticeDialog.text = "A aba do SAM nao abriu: a SSA selecionada nao tem numero valido.";
+            samNoticeDialog.text = "A aba do SAM não abriu: a SSA selecionada não tem número válido.";
             samNoticeDialog.open();
             return;
         }
@@ -1192,7 +1192,7 @@ ApplicationWindow {
             });
         if (root.samArea === null) {
             console.error("SAM tabs did not load:", samAreaLoader.status === Loader.Error ? "QML error, see the lines above" : "unknown");
-            samNoticeDialog.text = "As abas do SAM nao carregaram (detalhes no log). Use SAM > Abrir SAM no navegador externo.";
+            samNoticeDialog.text = "As abas do SAM não carregaram (detalhes no log). Use SAM > Abrir SAM no navegador externo.";
             samNoticeDialog.open();
             return;
         }
