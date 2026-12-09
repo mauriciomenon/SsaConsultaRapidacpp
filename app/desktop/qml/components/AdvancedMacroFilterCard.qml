@@ -160,12 +160,13 @@ FilterCard {
                     elide: Text.ElideRight
                 }
                 // Before "SSAs", so that heading stays over the counts.
-                ActionButton {
+                // Owner 2026-12-09: an icon where an icon fits, as the chart buttons of Analises.
+                IconButton {
+                    objectName: "macroGraphButton"
                     visible: root.reportRowCount > 0 && !root.graphOnly
-                    text: "Grafico"
-                    implicitHeight: 18
-                    padding: 2
-                    font.pixelSize: Theme.fontSizeMicro
+                    symbol: "graph"
+                    hint: "Gráfico"
+                    small: true
                     onClicked: root.openGraph()
                 }
                 Label {

@@ -17,7 +17,9 @@ Item {
         id: filterStandIn
         property int focusColumnRequest: 0
         property string columnKey: ""
+        property int resetCalls: 0
         function resetFilters() {
+            resetCalls += 1;
         }
     }
 
@@ -102,6 +104,31 @@ Item {
         function cleanup() {
             panel.hiddenColumns = [];
             panel.revealedKey = "";
+        }
+
+        function descendants(item) {
+            let found = [];
+            for (const child of item.children)
+                found = found.concat([child], descendants(child));
+            return found;
+        }
+
+        // Owner 2026-12-07 (icons where an icon fits, no text buttons) and 2026-12-09 ("porque o
+        // botao limpar todos ficou imune a alteracoes por simbolos svg"): the panel has no text
+        // button; "Limpar todos" is the drawing and the hint of the clear button of the applied
+        // filters, and it clears every filter.
+        function test_the_panel_has_icons_and_no_text_button() {
+            columnStandIn.activeFilterCount = 1;
+            const textButtons = descendants(panel).filter(item => item.visible && item.danger !== undefined && item.secondary !== undefined && item.symbol === undefined && typeof item.text === "string" && item.text.length > 0);
+            compare(textButtons.map(item => item.text), []);
+            const clearAll = findChild(panel, "columnFilterClearAll");
+            verify(clearAll !== null);
+            compare(clearAll.symbol, "close");
+            compare(clearAll.hint, "Limpar todos os filtros");
+            filterStandIn.resetCalls = 0;
+            mouseClick(clearAll);
+            compare(filterStandIn.resetCalls, 1);
+            columnStandIn.activeFilterCount = 0;
         }
 
         // Owner 2026-12-06 ("Campos..." as in the advanced filters): a hidden line goes away; that

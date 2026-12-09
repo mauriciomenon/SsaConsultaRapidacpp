@@ -150,9 +150,12 @@ Rectangle {
                 }
             }
 
-            ActionButton {
-                text: "Limpar todos"
-                implicitWidth: 120
+            // Owner 2026-12-09 ("porque o botao limpar todos ficou imune a alteracoes por simbolos
+            // svg"): the drawing and the hint of the clear button of the applied filters.
+            IconButton {
+                objectName: "columnFilterClearAll"
+                symbol: "close"
+                hint: "Limpar todos os filtros"
                 onClicked: root.filterViewModel.resetFilters()
             }
         }
