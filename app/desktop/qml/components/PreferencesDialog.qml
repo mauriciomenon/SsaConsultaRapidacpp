@@ -41,14 +41,14 @@ Window {
     // narrow for it gives each tab an equal share of what it has); that the bar sets the width (it
     // is the widest content) is a Claude choice, measured 2026-12-09.
     // Owner 2026-12-08 (item 18): "Analises"; before "Outros", which stays last, is a Claude choice.
-    readonly property var tabTitles: ["Aparencia", "Detalhes", "Tabela", "Filtros avancados", "SAM", "Analises", "Outros"]
+    readonly property var tabTitles: ["Aparência", "Detalhes", "Tabela", "Filtros avançados", "SAM", "Análises", "Outros"]
     readonly property int tabWidth: {
         void tabTitleMetrics.font; // advanceWidth() alone is no binding dependency
         return Math.ceil(Math.max(...tabTitles.map(title => tabTitleMetrics.advanceWidth(title)))) + 2 * Theme.gap;
     }
     readonly property int tabBarWidth: tabTitles.length * tabWidth + Theme.tabSpacing * (tabTitles.length - 1)
 
-    title: "Preferencias"
+    title: "Preferências"
     modality: Qt.ApplicationModal
     // No minimize button: a minimized modal window leaves the main window blocked and out of reach.
     flags: Qt.Window | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowMaximizeButtonHint | Qt.WindowCloseButtonHint
@@ -252,13 +252,13 @@ Window {
 
                 ActionButton {
                     objectName: "preferencesSaveUserDefault"
-                    text: "Salvar como padrao"
+                    text: "Salvar como padrão"
                     secondary: true
                     onClicked: root.viewModel.preferenceFlow.saveAllAsUserDefault()
                 }
                 ActionButton {
                     objectName: "preferencesLoadUserDefault"
-                    text: "Carregar padrao"
+                    text: "Carregar padrão"
                     secondary: true
                     enabled: preferencesFooter.userDefaultSaved
                     onClicked: root.viewModel.preferenceFlow.restoreAllUserDefaults()

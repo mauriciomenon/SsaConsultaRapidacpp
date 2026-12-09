@@ -16,7 +16,7 @@ Rectangle {
     property int focusColumnRequest: filterViewModel.focusColumnRequest
     readonly property var advanced: filterViewModel.advanced
     readonly property string columnTabText: "Por coluna"
-    readonly property string advancedTabText: "Avancados"
+    readonly property string advancedTabText: "Avançados"
     // For the Filtros tab of Preferencias.
     readonly property alias advancedCardChoices: advancedPanel.cardChoices
     readonly property alias advancedShownKeys: advancedPanel.shownKeys
@@ -98,7 +98,7 @@ Rectangle {
                 Layout.preferredHeight: Theme.statusShortcutHeight
                 Layout.alignment: Qt.AlignVCenter
                 ToolTip.visible: hovered
-                ToolTip.text: root.selectedTabIndex === 0 ? "Campos: escolher os filtros por coluna exibidos" : "Campos: escolher os filtros avancados exibidos"
+                ToolTip.text: root.selectedTabIndex === 0 ? "Campos: escolher os filtros por coluna exibidos" : "Campos: escolher os filtros avançados exibidos"
                 ToolTip.delay: 0
                 Accessible.name: "Campos"
                 onClicked: cardSelectorPopup.open()

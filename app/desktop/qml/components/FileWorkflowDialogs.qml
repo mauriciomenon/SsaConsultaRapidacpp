@@ -74,7 +74,7 @@ Item {
     MessageDialog {
         id: databaseErrorDialog
         objectName: "databaseErrorDialog"
-        title: "Nao foi possivel carregar o banco"
+        title: "Não foi possível carregar o banco"
         text: root.viewModel.databaseSwitch.errorMessage
     }
 
@@ -143,7 +143,7 @@ Item {
         id: legacyDerivadasPreflightDialog
         objectName: "legacyDerivadasPreflightDialog"
         title: "Importar XLS legado"
-        text: "A importacao XLS legado requer LibreOffice instalado. Confirmar a conversao explicita?"
+        text: "A importação XLS legado requer LibreOffice instalado. Confirmar a conversão explícita?"
         buttons: MessageDialog.Ok | MessageDialog.Cancel
 
         onAccepted: {
@@ -156,8 +156,8 @@ Item {
     MessageDialog {
         id: legacyDerivadasUnavailableDialog
         objectName: "legacyDerivadasUnavailableDialog"
-        title: "LibreOffice nao encontrado"
-        text: "A importacao XLS legado nao pode iniciar porque o executavel LibreOffice soffice nao foi encontrado."
+        title: "LibreOffice não encontrado"
+        text: "A importação XLS legado não pode iniciar porque o executável LibreOffice soffice não foi encontrado."
         buttons: MessageDialog.Ok
     }
 }

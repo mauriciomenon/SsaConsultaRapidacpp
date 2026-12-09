@@ -35,7 +35,7 @@ Flickable {
 
     activeFocusOnTab: true
     Accessible.role: Accessible.Pane
-    Accessible.name: currentNodeIndex >= 0 ? "Grafo de derivacoes, SSA " + graphModel.nodeSsa(currentNodeIndex) : "Grafo de derivacoes vazio"
+    Accessible.name: currentNodeIndex >= 0 ? "Grafo de derivações, SSA " + graphModel.nodeSsa(currentNodeIndex) : "Grafo de derivações vazio"
 
     function ensureCurrentNodeVisible() {
         if (!root.graphModel || root.currentNodeIndex < 0)

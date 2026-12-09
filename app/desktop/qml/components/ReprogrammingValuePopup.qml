@@ -114,7 +114,7 @@ Popup {
 
         Label {
             Layout.fillWidth: true
-            text: "Reprogramacoes"
+            text: "Reprogramações"
             textFormat: Text.PlainText
             color: Theme.text
             font.pixelSize: Theme.fontSizeBody

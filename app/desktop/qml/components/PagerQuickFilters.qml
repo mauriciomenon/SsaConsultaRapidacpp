@@ -17,14 +17,14 @@ RowLayout {
     IconButton {
         objectName: "pagerPreviousButton"
         symbol: "chevron-left"
-        hint: "Pagina anterior"
+        hint: "Página anterior"
         enabled: root.viewModel.pageNumber > 1
         onClicked: root.viewModel.previousPage()
     }
     IconButton {
         objectName: "pagerNextButton"
         symbol: "chevron-right"
-        hint: "Proxima pagina"
+        hint: "Próxima página"
         enabled: root.viewModel.pageNumber < root.viewModel.pageCount
         onClicked: root.viewModel.nextPage()
     }

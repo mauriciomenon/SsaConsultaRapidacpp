@@ -29,7 +29,7 @@ Item {
             objectName: "timelineStatus"
             Layout.fillWidth: true
             visible: text.length > 0
-            text: root.viewModel.loading ? "Carregando a linha do tempo..." : root.viewModel.error.length > 0 ? root.viewModel.error : root.ssaNumber.length === 0 ? "Selecione uma linha da tabela para ver a linha do tempo" : root.viewModel.entries.length === 0 ? "Nenhuma observacao gravada para esta SSA" : ""
+            text: root.viewModel.loading ? "Carregando a linha do tempo..." : root.viewModel.error.length > 0 ? root.viewModel.error : root.ssaNumber.length === 0 ? "Selecione uma linha da tabela para ver a linha do tempo" : root.viewModel.entries.length === 0 ? "Nenhuma observação gravada para esta SSA" : ""
             color: Theme.mutedText
             font.pixelSize: root.textSize
             wrapMode: Text.Wrap

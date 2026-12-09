@@ -38,7 +38,7 @@ Rectangle {
             rowSpacing: Theme.gap
 
             SettingsLabel {
-                text: "Linhas por pagina"
+                text: "Linhas por página"
             }
             PageSizeSpinBox {
                 objectName: "preferencesPageSize"
@@ -70,7 +70,7 @@ Rectangle {
             }
             ActionButton {
                 objectName: "preferencesColumnsRestoreDefault"
-                text: "Restaurar padrao"
+                text: "Restaurar padrão"
                 implicitWidth: 140
                 onClicked: columnsRestoreConfirm.open()
             }

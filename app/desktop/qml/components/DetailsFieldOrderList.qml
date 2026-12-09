@@ -200,7 +200,7 @@ ColumnLayout {
     // Owner 2026-12-08 (questionnaire 21): the reset asks first.
     ActionButton {
         objectName: "detailsFieldOrderResetButton"
-        text: "Restaurar padrao"
+        text: "Restaurar padrão"
         onClicked: resetConfirm.open()
     }
 

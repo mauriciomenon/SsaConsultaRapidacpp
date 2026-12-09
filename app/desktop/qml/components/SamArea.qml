@@ -65,7 +65,7 @@ Item {
         if (root.profile === null)
             root.profile = profilePrototype.instance();
         tabList.append({
-            "title": "Pagina do SAM"
+            "title": "Página do SAM"
         });
         const index = tabList.count - 1;
         const page = root.pageAt(index);
@@ -208,7 +208,7 @@ Item {
                 // notice when it arrives (onSavedFileRecorded).
                 root.notice = "Baixado: " + path;
             } else if (download.state !== WebEngineDownloadRequest.DownloadCancelled) {
-                root.notice = "Download nao concluido: " + download.downloadFileName + " (" + download.interruptReasonString + ")";
+                root.notice = "Download não concluído: " + download.downloadFileName + " (" + download.interruptReasonString + ")";
             }
             root.replaceSaved(index, {
                 "id": entry.id,
@@ -218,7 +218,7 @@ Item {
                 "path": path,
                 "done": true,
                 "ok": completed,
-                "stateText": completed ? "Concluido" : download.state === WebEngineDownloadRequest.DownloadCancelled ? "Cancelado" : "Nao concluido: " + download.interruptReasonString
+                "stateText": completed ? "Concluído" : download.state === WebEngineDownloadRequest.DownloadCancelled ? "Cancelado" : "Não concluído: " + download.interruptReasonString
             });
         }
     }
@@ -230,7 +230,7 @@ Item {
                 return;
             root.openPending = false;
             if (!root.commands.lastSucceeded)
-                root.notice = root.commands.lastStatus === "rejected" ? "Nao abriu: tipo de arquivo que o programa nao abre, ou pasta fora das permitidas" : "Nao abriu: o sistema nao abriu o arquivo";
+                root.notice = root.commands.lastStatus === "rejected" ? "Não abriu: tipo de arquivo que o programa não abre, ou pasta fora das permitidas" : "Não abriu: o sistema não abriu o arquivo";
         }
     }
 
@@ -384,7 +384,7 @@ Item {
 
                 Label {
                     visible: root.downloads.length === 0
-                    text: "Nenhum download nesta sessao"
+                    text: "Nenhum download nesta sessão"
                     color: Theme.mutedText
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontSizeBody
@@ -416,7 +416,7 @@ Item {
                         }
                         Label {
                             objectName: "samDownloadState_" + row.index
-                            text: !row.modelData.done ? (row.modelData.download.totalBytes > 0 ? "Baixando " + Math.round(100 * row.modelData.download.receivedBytes / row.modelData.download.totalBytes) + "%" : "Baixando") : row.modelData.ok && !row.openable ? row.modelData.stateText + " (tipo que o programa nao abre: so a pasta)" : row.modelData.stateText
+                            text: !row.modelData.done ? (row.modelData.download.totalBytes > 0 ? "Baixando " + Math.round(100 * row.modelData.download.receivedBytes / row.modelData.download.totalBytes) + "%" : "Baixando") : row.modelData.ok && !row.openable ? row.modelData.stateText + " (tipo que o programa não abre: só a pasta)" : row.modelData.stateText
                             textFormat: Text.PlainText
                             color: Theme.mutedText
                             font.family: Theme.fontFamily

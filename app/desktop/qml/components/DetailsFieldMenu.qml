@@ -37,7 +37,7 @@ Menu {
 
     MenuItem {
         objectName: "detailsCopySelectionAction"
-        text: "Copiar selecao"
+        text: "Copiar seleção"
         enabled: root.valueText !== null && root.valueText.selectedText.length > 0
         onTriggered: root.copy(root.valueText.selectedText, root.valueText)
     }

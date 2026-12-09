@@ -181,7 +181,7 @@ FilterCard {
             Label {
                 Layout.fillWidth: true
                 visible: root.macro.reportLoading || root.macro.reportError.length > 0
-                text: root.macro.reportLoading ? "Carregando relatorio" : root.macro.reportError
+                text: root.macro.reportLoading ? "Carregando relatório" : root.macro.reportError
                 textFormat: Text.PlainText
                 color: root.macro.reportError.length > 0 ? Theme.danger : Theme.mutedText
                 font.pixelSize: Theme.fontSizeMicro
@@ -276,7 +276,7 @@ FilterCard {
 
                 // Lot F: the trio says it is the period of this report; "Fechar" sits apart.
                 Label {
-                    text: "Periodo:"
+                    text: "Período:"
                     color: Theme.mutedText
                     font.pixelSize: Theme.fontSizeBody
                 }
@@ -289,7 +289,7 @@ FilterCard {
                             period: "semana"
                         },
                         {
-                            label: "Mes",
+                            label: "Mês",
                             period: "mes"
                         },
                         {

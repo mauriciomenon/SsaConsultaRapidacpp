@@ -6,6 +6,7 @@
 #include "application/ActivityAnalyticsService.h"
 #include "domain/ActivityAnalyticsTypes.h"
 
+#include <QDate>
 #include <QFutureWatcher>
 #include <QObject>
 #include <QString>
@@ -110,6 +111,11 @@ namespace ssa::presentation {
         Q_INVOKABLE [[nodiscard]] QVariantMap currentIsoMonthSelection() const;
         Q_INVOKABLE [[nodiscard]] QVariantMap lastTwelveIsoMonthsSelection() const;
         Q_INVOKABLE [[nodiscard]] QVariantList isoYearCalendar(int year);
+        // Owner 2026-12-09 ("Selecionar via calendario", Data inicial / Data final): the ISO week
+        // of a day ({year, week}), and the Monday, the Sunday and the reference month of an ISO
+        // week ({monday, sunday, month}); empty for an invalid day or week.
+        Q_INVOKABLE [[nodiscard]] QVariantMap isoWeekOfDate(QDate date) const;
+        Q_INVOKABLE [[nodiscard]] QVariantMap isoWeekDays(int year, int week) const;
         Q_INVOKABLE [[nodiscard]] QString organizationalUnitLabel(const QString& code) const;
         Q_INVOKABLE void clearCustomSeries();
         Q_INVOKABLE [[nodiscard]] QString customChartTitle(const QVariantMap& selection) const;

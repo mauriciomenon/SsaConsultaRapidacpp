@@ -36,7 +36,7 @@ Dialog {
         spacing: Theme.cardGap
 
         Label {
-            text: "Restaurar o padrao desta lista?"
+            text: "Restaurar o padrão desta lista?"
             color: Theme.text
             font.pixelSize: Theme.fontSizeLabel
         }

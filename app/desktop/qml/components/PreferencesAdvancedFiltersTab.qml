@@ -36,7 +36,7 @@ Rectangle {
             Layout.preferredHeight: Theme.controlHeight
             // "Avancados" is the one on screen at the opening, as in the filter panel.
             currentIndex: 1
-            titles: ["Por coluna", "Avancados"]
+            titles: ["Por coluna", "Avançados"]
         }
 
         StackLayout {

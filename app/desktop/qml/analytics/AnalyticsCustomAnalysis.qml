@@ -146,40 +146,43 @@ Item {
     readonly property bool canAnalyze: listsReady && !typedPeriodLists.running && !chartLoading && !peopleRequiredAndNone && !warningMissing && unknownStateCodes.length === 0
     readonly property real compactControlScale: root.width < 900 ? 0.92 : 1.0
     readonly property int compactControlSpacing: root.width < 900 ? Math.max(4, Theme.gap - 2) : Theme.gap
-    readonly property var monthNames: [qsTr("Janeiro"), qsTr("Fevereiro"), qsTr("Marco"), qsTr("Abril"), qsTr("Maio"), qsTr("Junho"), qsTr("Julho"), qsTr("Agosto"), qsTr("Setembro"), qsTr("Outubro"), qsTr("Novembro"), qsTr("Dezembro")]
-    readonly property var monthModel: root.periodScope === 1 ? [qsTr("Todos")] : root.monthNames
-    readonly property int monthComboIndex: root.periodScope === 1 ? 0 : root.periodMonth - 1
-    property var lastCompleteIsoPeriod: analyticsViewModel.currentIsoMonthSelection()
-    readonly property var lastCompletePeriod: root.lastCompleteIsoPeriod
-    readonly property bool canNavigateNextMonth: root.periodScope !== 1 && periodYear * 12 + periodMonth < lastCompletePeriod.year * 12 + lastCompletePeriod.month
+    readonly property var monthNames: [qsTr("Janeiro"), qsTr("Fevereiro"), qsTr("Março"), qsTr("Abril"), qsTr("Maio"), qsTr("Junho"), qsTr("Julho"), qsTr("Agosto"), qsTr("Setembro"), qsTr("Outubro"), qsTr("Novembro"), qsTr("Dezembro")]
+    // Owner 2026-12-09 ("utilizar a abreviacao do mes"): Mes inicial and Mes final show these.
+    readonly property var monthAbbreviations: [qsTr("Jan"), qsTr("Fev"), qsTr("Mar"), qsTr("Abr"), qsTr("Mai"), qsTr("Jun"), qsTr("Jul"), qsTr("Ago"), qsTr("Set"), qsTr("Out"), qsTr("Nov"), qsTr("Dez")]
+    // The months of the range come from its weeks: each ISO week counts in the month of its
+    // Thursday, so a typed week moves the month with it.
+    readonly property int firstMonth: root.weekMonth(root.firstYear, root.firstWeek)
+    readonly property int lastMonth: root.weekMonth(root.lastYear, root.lastWeek)
+    // Owner 2026-12-09: "Selecionar via calendario", an option (kept as calendar_visible): on, the
+    // two dates choose the first and the last week. The dates always show the range: the Monday
+    // of its first week and the Sunday of its last.
+    property bool calendarSelection: false
+    readonly property date firstDate: root.weekDay(root.firstYear, root.firstWeek, "monday")
+    readonly property date lastDate: root.weekDay(root.lastYear, root.lastWeek, "sunday")
+    // Monday first, as the SAM weeks, with Portuguese day names.
+    readonly property var calendarLocale: Qt.locale("pt_PT")
 
-    // Owner 2026-12-08 (item 6): the mockup menospior.png as the base; the period shortcuts are
-    // a bubble of their own, in one column; only "Mostrar calendario" stays on the other side,
-    // with the fields. Claude reading (owner questionnaire 2, block E3): the period is a bubble
-    // as wide as its fields. Every line has a label, a field (the month with its two arrows), a
-    // second label and a second field in the same columns; "Mostrar calendario" stands on the
-    // line of the weeks; the shortcuts stand beside the period or under it when the row does
-    // not hold both.
+    // Owner 2026-12-09: the period is one box, its fields and its four shortcuts side by side
+    // ("os dois fazem parte do mesmo box de maior nivel"); the SOM/ISO calendar always beside it,
+    // as high, with a scroll bar ("no espaco que sobrou a direita da caixa de periodo"). Every
+    // line has a label, a field, a second label and a second field in the same columns.
     // The widths come from the texts, so a larger font (Preferences) widens them instead of
-    // cutting them. The five number fields share the width of a year; the shortcuts take the
-    // width of the widest of them; the month takes the width of the widest month name.
+    // cutting them. The year, month and week fields share the width of a year ("exatamente do
+    // mesmo tamanho de ano"); the dates take the width of a date; the shortcuts the width of the
+    // widest of them. The shortcuts go under the fields, and the calendar under the period, when
+    // the row does not hold them (a narrow window, a larger font).
     readonly property int periodFieldWidth: Math.ceil(firstYearField.implicitWidth)
+    readonly property int periodDateWidth: widestTextWidth(["00/00/0000"]) + firstDateField.leftPadding + firstDateField.rightPadding
+    readonly property int periodColumnWidth: Math.max(periodFieldWidth, periodDateWidth)
     readonly property int periodShortcutWidth: Math.ceil(Math.max(yearToDateButton.implicitWidth, lastTwelveMonthsButton.implicitWidth, lastMonthButton.implicitWidth, currentMonthToDateButton.implicitWidth))
-    readonly property int monthComboWidth: comboWidth(monthCombo, monthNames.concat([qsTr("Todos"), "-"]))
-    // The arrows are icon buttons: they have an implicit width and no preferred one.
-    readonly property int periodMonthGroupWidth: previousMonthButton.implicitWidth + monthComboWidth + nextMonthButton.implicitWidth + Theme.spacingSm * 2
-    readonly property int periodFirstLabelWidth: Math.ceil(Math.max(firstYearLabel.implicitWidth, monthLabel.implicitWidth, firstWeekLabel.implicitWidth))
-    readonly property int periodLastLabelWidth: Math.ceil(Math.max(lastYearLabel.implicitWidth, periodYearLabel.implicitWidth, lastWeekLabel.implicitWidth))
-    // The first field column holds a year and the month with its arrows.
-    readonly property int periodFieldsWidth: periodFirstLabelWidth + Theme.gap + Math.max(periodMonthGroupWidth, periodFieldWidth) + Theme.spacingLg + periodLastLabelWidth + Theme.gap + periodFieldWidth
-    // One width for "Mostrar calendario" and "Ocultar calendario": the button does not change size.
-    readonly property int periodCalendarWidth: Math.max(calendarToggleButton.implicitWidth, widestTextWidth([qsTr("Mostrar calendario"), qsTr("Ocultar calendario")]) + calendarToggleButton.leftPadding + calendarToggleButton.rightPadding)
-    // The calendar button goes under the weeks, and the shortcuts under the period, when the row
-    // does not hold them (a narrow window, a larger font).
-    readonly property bool periodCalendarBeside: periodRow.width >= periodFieldsWidth + Theme.spacingLg + periodCalendarWidth + Theme.cardGap * 2
-    readonly property int periodAreaWidth: periodFieldsWidth + (periodCalendarBeside ? Theme.spacingLg + periodCalendarWidth : 0) + Theme.cardGap * 2
-    readonly property int periodShortcutsAreaWidth: periodShortcutWidth + Theme.cardGap * 2
-    readonly property bool periodShortcutsBeside: periodRow.width >= periodAreaWidth + periodRow.columnSpacing + periodShortcutsAreaWidth
+    readonly property int periodFirstLabelWidth: Math.ceil(Math.max(firstYearLabel.implicitWidth, firstMonthLabel.implicitWidth, firstWeekLabel.implicitWidth, firstDateLabel.implicitWidth))
+    readonly property int periodLastLabelWidth: Math.ceil(Math.max(lastYearLabel.implicitWidth, lastMonthLabel.implicitWidth, lastWeekLabel.implicitWidth, lastDateLabel.implicitWidth))
+    readonly property int periodFieldsWidth: Math.max(Math.ceil(calendarSelectionCheck.implicitWidth), periodFirstLabelWidth + Theme.gap + periodColumnWidth + Theme.spacingLg + periodLastLabelWidth + Theme.gap + periodColumnWidth)
+    readonly property bool periodShortcutsBeside: periodRow.width >= periodFieldsWidth + Theme.spacingLg * 2 + periodShortcutWidth + Theme.cardGap * 2
+    readonly property int periodAreaWidth: periodFieldsWidth + (periodShortcutsBeside ? Theme.spacingLg * 2 + periodShortcutWidth : 0) + Theme.cardGap * 2
+    // The calendar: a month name with its year and two week labels, its scroll bar and margins.
+    readonly property int isoCalendarMinWidth: widestTextWidth([qsTr("Setembro/0000")]) + widestTextWidth([qsTr("Primeira semana")]) + widestTextWidth([qsTr("Última semana")]) + Theme.cardGap * 4 + Theme.spacingLg
+    readonly property bool periodCalendarBeside: periodRow.width >= periodAreaWidth + periodRow.columnSpacing + isoCalendarMinWidth
     // The metrics: four pairs of label and field in a row, or two when the row does not hold four.
     // Every field column has one width, the one of its widest option, so no column changes with
     // the option chosen.
@@ -1146,79 +1149,61 @@ Item {
                                 }
                             }
 
+                            // Owner 2026-12-09: "Mes inicial" and "Mes final" in place of the month
+                            // with side arrows, in boxes exactly as wide as a year with the same
+                            // up and down arrows, showing the short month name; each starts or ends
+                            // the range in the year beside it (Ano inicial, Ano final).
                             Label {
-                                id: monthLabel
+                                id: firstMonthLabel
 
                                 Layout.row: 1
                                 Layout.column: 0
-                                text: qsTr("Periodo mensal")
+                                text: qsTr("Mês inicial")
                                 color: Theme.text
                             }
-                            RowLayout {
-                                objectName: "analyticsCustomMonthGroup"
+                            AppSpinBox {
+                                objectName: "analyticsCustomMonthStart"
                                 Layout.row: 1
                                 Layout.column: 1
-                                spacing: Theme.spacingSm
-
-                                IconButton {
-                                    id: previousMonthButton
-
-                                    objectName: "analyticsCustomPreviousMonth"
-                                    hint: qsTr("Mes anterior")
-                                    symbol: "chevron-left"
-                                    onClicked: root.previousMonth()
+                                Layout.preferredWidth: root.periodFieldWidth
+                                from: 1
+                                to: 12
+                                modelValue: root.firstMonth
+                                editable: true
+                                textFromValue: (value, locale) => root.monthAbbreviations[value - 1] ?? ""
+                                valueFromText: (text, locale) => root.monthFromText(text, root.firstMonth)
+                                validator: RegularExpressionValidator {
+                                    regularExpression: /[A-Za-z]{0,3}|[0-9]{1,2}/
                                 }
-                                AppComboBox {
-                                    id: monthCombo
-
-                                    objectName: "analyticsCustomMonthCombo"
-                                    // The widest month name: the combo keeps its width.
-                                    Layout.preferredWidth: root.monthComboWidth
-                                    model: root.monthModel
-                                    currentIndex: root.monthComboIndex
-                                    // No month: the range was typed by hand in the years or weeks.
-                                    displayText: currentIndex < 0 ? "-" : currentText
-                                    enabled: root.periodScope !== 1
-                                    onActivated: {
-                                        root.applySelectedMonth(root.periodYear, currentIndex + 1);
-                                        // A pick replaces the binding; show the month actually applied.
-                                        currentIndex = Qt.binding(() => root.monthComboIndex);
-                                    }
-                                }
-                                IconButton {
-                                    id: nextMonthButton
-
-                                    objectName: "analyticsCustomNextMonth"
-                                    hint: qsTr("Proximo mes")
-                                    symbol: "chevron-right"
-                                    enabled: root.canNavigateNextMonth
-                                    onClicked: root.nextMonth()
-                                }
+                                // Stepped by the arrows or the wheel: the lists wait for the steps
+                                // to stop (spec D 10a).
+                                onValueModified: root.applyMonthRange(root.firstYear, value, root.lastYear, root.lastMonth, true)
                             }
                             Label {
-                                id: periodYearLabel
+                                id: lastMonthLabel
 
                                 Layout.row: 1
                                 Layout.column: 2
                                 Layout.leftMargin: Theme.spacingLg - Theme.gap
                                 Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                                text: qsTr("Ano")
+                                text: qsTr("Mês final")
                                 color: Theme.text
                             }
                             AppSpinBox {
-                                objectName: "analyticsCustomPeriodYear"
+                                objectName: "analyticsCustomMonthEnd"
                                 Layout.row: 1
                                 Layout.column: 3
                                 Layout.preferredWidth: root.periodFieldWidth
-                                from: 2000
-                                to: 2200
-                                // P120: a year has no thousands separator ("2026", not "2.026").
-                                locale: Qt.locale("C")
-                                modelValue: root.periodYear
+                                from: 1
+                                to: 12
+                                modelValue: root.lastMonth
                                 editable: true
-                                // Stepped by the arrows or the wheel: the lists wait for the steps
-                                // to stop (spec D 10a).
-                                onValueModified: root.applyIsoReferenceMonth(value, root.periodMonth >= 1 ? root.periodMonth : 1, true)
+                                textFromValue: (value, locale) => root.monthAbbreviations[value - 1] ?? ""
+                                valueFromText: (text, locale) => root.monthFromText(text, root.lastMonth)
+                                validator: RegularExpressionValidator {
+                                    regularExpression: /[A-Za-z]{0,3}|[0-9]{1,2}/
+                                }
+                                onValueModified: root.applyMonthRange(root.firstYear, root.firstMonth, root.lastYear, value, false)
                             }
 
                             Label {
@@ -1267,19 +1252,107 @@ Item {
                                     root.onRangeTyped();
                                 }
                             }
-                            // The calendar lists the weeks of each month: it stands on their line,
-                            // or under them when the bubble does not hold it beside.
-                            ActionButton {
-                                id: calendarToggleButton
+                            // Owner 2026-12-09: "Selecionar via calendario" is an option, a check box,
+                            // not a command. On, the two dates pick the first and the last week (the
+                            // ISO week of each day); off, they show the range, dimmed.
+                            AppCheckBox {
+                                id: calendarSelectionCheck
 
-                                objectName: "analyticsCustomCalendarToggle"
-                                Layout.row: root.periodCalendarBeside ? 2 : 3
-                                Layout.column: root.periodCalendarBeside ? 4 : 1
-                                Layout.columnSpan: root.periodCalendarBeside ? 1 : 3
-                                Layout.leftMargin: root.periodCalendarBeside ? Theme.spacingLg - Theme.gap : 0
-                                Layout.preferredWidth: root.periodCalendarWidth
-                                text: root.isoCalendarVisible ? qsTr("Ocultar calendario") : qsTr("Mostrar calendario")
-                                onClicked: root.toggleIsoCalendar()
+                                objectName: "analyticsCustomCalendarSelection"
+                                Layout.row: 3
+                                Layout.column: 0
+                                Layout.columnSpan: 4
+                                text: qsTr("Selecionar via calendário")
+                                checked: root.calendarSelection
+                                onToggled: root.calendarSelection = checked
+                            }
+                            Label {
+                                id: firstDateLabel
+
+                                Layout.row: 4
+                                Layout.column: 0
+                                text: qsTr("Data inicial")
+                                color: root.calendarSelection ? Theme.text : Theme.mutedText
+                            }
+                            DateField {
+                                id: firstDateField
+
+                                objectName: "analyticsCustomFirstDate"
+                                Layout.row: 4
+                                Layout.column: 1
+                                Layout.preferredWidth: root.periodDateWidth
+                                day: root.firstDate
+                                enabled: root.calendarSelection
+                                onPicked: picked => root.applyDateRange(picked, null)
+                            }
+                            Label {
+                                id: lastDateLabel
+
+                                Layout.row: 4
+                                Layout.column: 2
+                                Layout.leftMargin: Theme.spacingLg - Theme.gap
+                                Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                text: qsTr("Data final")
+                                color: root.calendarSelection ? Theme.text : Theme.mutedText
+                            }
+                            DateField {
+                                objectName: "analyticsCustomLastDate"
+                                Layout.row: 4
+                                Layout.column: 3
+                                Layout.preferredWidth: root.periodDateWidth
+                                day: root.lastDate
+                                enabled: root.calendarSelection
+                                onPicked: picked => root.applyDateRange(null, picked)
+                            }
+
+                            // The four shortcuts in one column, the width of the widest, beside the
+                            // fields with no box of their own, or under them in a narrow box.
+                            ColumnLayout {
+                                objectName: "analyticsCustomPeriodShortcutsArea"
+                                Layout.row: root.periodShortcutsBeside ? 0 : 5
+                                Layout.column: root.periodShortcutsBeside ? 4 : 0
+                                Layout.rowSpan: root.periodShortcutsBeside ? 5 : 1
+                                Layout.columnSpan: root.periodShortcutsBeside ? 1 : 4
+                                Layout.leftMargin: root.periodShortcutsBeside ? Theme.spacingLg * 2 - Theme.gap : 0
+                                Layout.alignment: Qt.AlignTop
+                                spacing: Theme.gap
+
+                                ActionButton {
+                                    id: yearToDateButton
+
+                                    objectName: "analyticsCustomYearToDate"
+                                    Layout.preferredWidth: root.periodShortcutWidth
+                                    text: qsTr("Ano até agora")
+                                    secondary: true
+                                    onClicked: root.applyYearToDate()
+                                }
+                                ActionButton {
+                                    id: lastTwelveMonthsButton
+
+                                    objectName: "analyticsCustomLastTwelveMonths"
+                                    Layout.preferredWidth: root.periodShortcutWidth
+                                    text: qsTr("Últimos 12 meses")
+                                    secondary: true
+                                    onClicked: root.applyLastTwelveMonths()
+                                }
+                                ActionButton {
+                                    id: lastMonthButton
+
+                                    objectName: "analyticsCustomLastMonth"
+                                    Layout.preferredWidth: root.periodShortcutWidth
+                                    text: qsTr("Último mês")
+                                    secondary: true
+                                    onClicked: root.applyLastMonth()
+                                }
+                                ActionButton {
+                                    id: currentMonthToDateButton
+
+                                    objectName: "analyticsCustomCurrentMonthToDate"
+                                    Layout.preferredWidth: root.periodShortcutWidth
+                                    text: qsTr("Mês atual até agora")
+                                    secondary: true
+                                    onClicked: root.applyCurrentMonthToDate()
+                                }
                             }
                         }
 

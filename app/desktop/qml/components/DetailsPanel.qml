@@ -291,7 +291,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: Theme.controlHeight
             visible: root.timelineViewModel !== null
-            titles: ["Campos", "Linha do tempo", "Transicoes"]
+            titles: ["Campos", "Linha do tempo", "Transições"]
             tabObjectNames: ["detailsFieldsTab", "detailsTimelineTab", "detailsTransitionsTab"]
         }
 

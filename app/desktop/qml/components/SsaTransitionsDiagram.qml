@@ -141,7 +141,7 @@ Item {
 
             Label {
                 Layout.fillWidth: true
-                text: "Transicoes de situacao"
+                text: "Transições de situação"
                 color: Theme.accentStrong
                 font.bold: true
                 font.pixelSize: Theme.fontSizeLabel
@@ -168,7 +168,7 @@ Item {
             objectName: "transitionsStatus"
             Layout.fillWidth: true
             visible: text.length > 0
-            text: !root.viewModel ? "Transicoes indisponiveis" : root.viewModel.loading ? "Carregando as transicoes..." : root.viewModel.error.length > 0 ? root.viewModel.error : root.rows.length === 0 ? "Nenhuma mudanca de situacao gravada para esta SSA" : root.statusMessage
+            text: !root.viewModel ? "Transições indisponíveis" : root.viewModel.loading ? "Carregando as transições..." : root.viewModel.error.length > 0 ? root.viewModel.error : root.rows.length === 0 ? "Nenhuma mudança de situação gravada para esta SSA" : root.statusMessage
             color: root.viewModel && root.viewModel.error.length > 0 ? Theme.danger : Theme.mutedText
             wrapMode: Text.Wrap
         }
@@ -228,7 +228,7 @@ Item {
 
     FileDialog {
         id: pngDialog
-        title: "Exportar diagrama de transicoes"
+        title: "Exportar diagrama de transições"
         fileMode: FileDialog.SaveFile
         nameFilters: ["PNG (*.png)"]
         onAccepted: root.savePng(pngDialog.selectedFile)

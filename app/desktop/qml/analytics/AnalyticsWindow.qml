@@ -29,7 +29,7 @@ ApplicationWindow {
             analyticsTabs.currentIndex = root.options.tab;
     }
 
-    title: qsTr("Analises de SSA")
+    title: qsTr("Análises de SSA")
     width: Math.min(1180, Screen.desktopAvailableWidth)
     height: Math.min(760, Screen.desktopAvailableHeight)
     minimumWidth: Math.min(760, Screen.desktopAvailableWidth)
@@ -96,7 +96,7 @@ ApplicationWindow {
                 objectName: "analyticsTabs"
                 Layout.fillWidth: true
                 Layout.preferredHeight: Theme.controlHeight
-                titles: [qsTr("Painel do relatorio"), qsTr("Analise customizada")]
+                titles: [qsTr("Painel do relatório"), qsTr("Análise customizada")]
                 tabObjectNames: ["analyticsDashboardTab", "analyticsCustomTab"]
                 onCurrentIndexChanged: root.editOption("tab", currentIndex)
             }
@@ -106,7 +106,7 @@ ApplicationWindow {
                 visible: running
                 implicitWidth: Theme.controlHeight
                 implicitHeight: Theme.controlHeight
-                Accessible.name: qsTr("Carregando analises")
+                Accessible.name: qsTr("Carregando análises")
             }
 
             ActionButton {
@@ -126,7 +126,7 @@ ApplicationWindow {
             textFormat: Text.PlainText
             color: Theme.dangerStrong
             wrapMode: Text.Wrap
-            Accessible.name: qsTr("Falha na analise: ") + text
+            Accessible.name: qsTr("Falha na análise: ") + text
         }
 
         StackLayout {

@@ -115,7 +115,7 @@ Item {
                                 // Owner 2026-12-09: the line "Colunas visiveis e largura da
                                 // tabela" of Preferencias became these two tips.
                                 ToolTip.visible: hovered
-                                ToolTip.text: "Coluna visivel na tabela"
+                                ToolTip.text: "Coluna visível na tabela"
                                 ToolTip.delay: 500
                                 Accessible.name: "Alternar visibilidade da coluna " + columnDelegate.columnLabel
                                 onToggled: root.viewModel.setColumnVisibleByKey(columnDelegate.columnKey, checked)

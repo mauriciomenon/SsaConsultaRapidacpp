@@ -170,7 +170,7 @@ Popup {
 
             ActionButton {
                 text: "Limpar"
-                Accessible.name: "Limpar selecao de valores"
+                Accessible.name: "Limpar seleção de valores"
                 implicitWidth: Theme.popupActionButtonWidth
                 onClicked: {
                     root.includeValues = [];
@@ -182,7 +182,7 @@ Popup {
                 text: "Aplicar"
                 implicitWidth: Theme.popupActionButtonWidth
                 enabled: !root.valuesLoading && root.valuesError.length === 0
-                Accessible.name: "Aplicar selecao de valores"
+                Accessible.name: "Aplicar seleção de valores"
                 onClicked: {
                     root.mixedValuesReplacementRequested(root.includeValues, root.excludeValues);
                     root.close();

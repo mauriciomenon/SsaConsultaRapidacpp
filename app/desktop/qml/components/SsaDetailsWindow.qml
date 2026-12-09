@@ -59,7 +59,7 @@ ApplicationWindow {
             return;
         // Always through the view model: for the SSA already shown it drops a pending load of
         // another SSA instead of querying again.
-        root.graphStatusMessage = ssaNumber === root.currentSsaNumber() ? "SSA ja aberta" : "";
+        root.graphStatusMessage = ssaNumber === root.currentSsaNumber() ? "SSA já aberta" : "";
         root.detailsViewModel.requestLoadBySsaNumber(ssaNumber);
     }
 
@@ -130,7 +130,7 @@ ApplicationWindow {
                         visible: root.detailsViewModel && root.detailsViewModel.graphModel.nodeCount === 0
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        text: root.detailsViewModel && root.detailsViewModel.relationError.length > 0 ? root.detailsViewModel.relationError : root.detailsViewModel && root.detailsViewModel.relationLoading ? "Carregando detalhes" : "Sem relacoes de derivacao para esta SSA"
+                        text: root.detailsViewModel && root.detailsViewModel.relationError.length > 0 ? root.detailsViewModel.relationError : root.detailsViewModel && root.detailsViewModel.relationLoading ? "Carregando detalhes" : "Sem relações de derivação para esta SSA"
                         textFormat: Text.PlainText
                         color: root.detailsViewModel && root.detailsViewModel.relationError.length > 0 ? Theme.danger : Theme.mutedText
                         horizontalAlignment: Text.AlignHCenter
@@ -181,7 +181,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.preferredHeight: Theme.controlHeight
                         visible: root.timelineViewModel !== null
-                        titles: ["Detalhes", "Linha do tempo", "Transicoes"]
+                        titles: ["Detalhes", "Linha do tempo", "Transições"]
                         tabObjectNames: ["", "detailsWindowTimelineTab", "detailsWindowTransitionsTab"]
                     }
 
