@@ -588,6 +588,7 @@ qt_add_qml_module(
   app/desktop/qml/icons/external.svg
   app/desktop/qml/icons/globe.svg
   app/desktop/qml/icons/graph.svg
+  app/desktop/qml/icons/help.svg
   app/desktop/qml/icons/list.svg
   app/desktop/qml/icons/minus.svg
   app/desktop/qml/icons/more.svg

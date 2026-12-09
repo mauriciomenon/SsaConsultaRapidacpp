@@ -118,17 +118,9 @@ Rectangle {
                     model: ["Último mês", "Mês atual até agora", "Últimos 12 meses", "Ano até agora"]
                 }
 
-                // Owner 2026-12-09: the calendar is always shown; the kept choice
-                // "calendar_visible" is now "Selecionar via calendario".
-                SettingsLabel {
-                    text: "Calendário"
-                }
-                Check {
-                    objectName: "preferencesAnalyticsCalendar"
-                    ui: root.viewModel.ui
-                    key: "calendar_visible"
-                    text: "Selecionar via calendário"
-                }
+                // Owner 2026-12-09: the calendar is always shown and the dates always open to a
+                // pick, so nothing is left to keep for them here ("calendar_visible" stays in the
+                // file, unused).
 
                 SettingsLabel {
                     text: "Métrica"
