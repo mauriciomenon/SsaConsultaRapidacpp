@@ -107,3 +107,5 @@ Achados:
 
 Scripts na pasta de trabalho (fora do Git): `situacao-runs.ps1 -Folder <pasta> -Out obs.tsv`
 (varredor), `timeline-report.ps1 -Db <ssas.db> -Timeline timeline.db -Out <md> -Ssas <lista>`.
+
+Owner screen rules: all of them in docs/development/ui-rules-checklist.md (owner 2026-12-09); the lines here stay as the record of each decision.

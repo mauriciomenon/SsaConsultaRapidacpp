@@ -2459,3 +2459,5 @@ Matriz completa de acertos, adicoes, erros e ordem de execucao:
   "Falha interna"). Collapse each into one catch(...) that calls
   logAsyncOperationError(context, std::current_exception()); update the tests
   that assert the "Falha interna" wording.
+
+Owner screen rules: all of them in docs/development/ui-rules-checklist.md (owner 2026-12-09); the lines here stay as the record of each decision.

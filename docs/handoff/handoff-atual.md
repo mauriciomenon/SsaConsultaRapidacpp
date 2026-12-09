@@ -636,3 +636,5 @@ Baixar). Linhas por pagina + aba Atualizacao SAM: `fa73639`. Suite 434/434; help
   descricoes de 16, 2/13 e 3 agora. PROXIMA ACAO: dono decide (3) e libera o push de `e2e354b`.
 
 **Autostart:** no
+
+Owner screen rules: all of them in docs/development/ui-rules-checklist.md (owner 2026-12-09); the lines here stay as the record of each decision.

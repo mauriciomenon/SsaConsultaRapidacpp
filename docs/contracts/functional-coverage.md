@@ -129,3 +129,5 @@ A feature is only marked `Present` when it has:
 - Table cells expose copy actions through the context menu, and details fields
   are prioritized and selectable so displayed text can be copied without
   opening SAM.
+
+Owner screen rules: all of them in docs/development/ui-rules-checklist.md (owner 2026-12-09); the lines here stay as the record of each decision.
