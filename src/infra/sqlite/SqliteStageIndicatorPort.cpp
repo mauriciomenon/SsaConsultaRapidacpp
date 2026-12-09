@@ -186,56 +186,70 @@ namespace ssa::infra::sqlite {
         SqliteBusyHandler busy(connection.handle(), stopToken);
         SqliteProgressHandler progress(connection.handle(), stopToken);
         const auto* cancel = busy.cancellationObserved();
-        if (wholeBase) {
-            SqliteActivityAnalyticsProjection::attachSidecar(connection.handle(), cancel);
-        }
-        SqliteReadTransaction transaction(connection.handle(), stopToken, cancel);
-
-        std::string projection = "COUNT(*), " + countWhere(domain::kDeviationCodes);
-        for (const auto& definition : domain::kStageDefinitions) {
-            projection += ", " + countWhere(definition.codes);
-        }
-        const auto counts = builder.buildSnapshotRows(request, projection);
-        SqliteStatement totals(connection.handle(), counts.sql, cancel);
-        bindFrom(totals, 1, counts.bindings);
-        if (!totals.step()) {
-            throw std::runtime_error("sqlite stage count query did not return a result");
-        }
-        const bool hasRows = totals.columnInt64(0) > 0;
-        const bool trend = hasRows && wholeBase && snapshotsReadable(connection.handle(), cancel);
 
         std::vector<domain::StageIndicator> indicators;
-        for (std::size_t index = 0; index < domain::kStageDefinitions.size(); ++index) {
-            throwIfCanceled(stopToken);
-            const auto& definition = domain::kStageDefinitions[index];
-            auto& indicator = indicators.emplace_back();
-            indicator.stage = definition.stage;
-            if (!hasRows) {
-                continue;
+        bool hasRows = false;
+        {
+            SqliteReadTransaction transaction(connection.handle(), stopToken, cancel);
+            std::string projection = "COUNT(*), " + countWhere(domain::kDeviationCodes);
+            for (const auto& definition : domain::kStageDefinitions) {
+                projection += ", " + countWhere(definition.codes);
             }
-            const auto value = totals.columnInt64(static_cast<int>(index) + 2);
-            indicator.value = value;
-            switch (definition.lateRule) {
-            case domain::StageLateRule::None:
-                break;
-            case domain::StageLateRule::Deviation:
-                indicator.late = totals.columnInt64(1);
-                break;
-            case domain::StageLateRule::Overdue:
-                indicator.late =
-                    value == 0
-                        ? std::optional<std::int64_t>{0}
-                        : overdueCount(connection.handle(),
-                                       builder.buildSnapshotRows(
-                                           request, "situacao, status_execucao_prazo, data_limite"),
-                                       definition.codes, observedDate, stopToken, cancel);
-                break;
+            const auto counts = builder.buildSnapshotRows(request, projection);
+            SqliteStatement totals(connection.handle(), counts.sql, cancel);
+            bindFrom(totals, 1, counts.bindings);
+            if (!totals.step()) {
+                throw std::runtime_error("sqlite stage count query did not return a result");
             }
-            if (const auto metric = snapshotMetric(definition.stage); trend && !metric.empty()) {
-                indicator.trend = weeklyStock(connection.handle(), metric, observedDate, cancel);
+            hasRows = totals.columnInt64(0) > 0;
+
+            for (std::size_t index = 0; index < domain::kStageDefinitions.size(); ++index) {
+                throwIfCanceled(stopToken);
+                const auto& definition = domain::kStageDefinitions[index];
+                auto& indicator = indicators.emplace_back();
+                indicator.stage = definition.stage;
+                if (!hasRows) {
+                    continue;
+                }
+                const auto value = totals.columnInt64(static_cast<int>(index) + 2);
+                indicator.value = value;
+                switch (definition.lateRule) {
+                case domain::StageLateRule::None:
+                    break;
+                case domain::StageLateRule::Deviation:
+                    indicator.late = totals.columnInt64(1);
+                    break;
+                case domain::StageLateRule::Overdue:
+                    indicator.late =
+                        value == 0
+                            ? std::optional<std::int64_t>{0}
+                            : overdueCount(
+                                  connection.handle(),
+                                  builder.buildSnapshotRows(
+                                      request, "situacao, status_execucao_prazo, data_limite"),
+                                  definition.codes, observedDate, stopToken, cancel);
+                    break;
+                }
             }
+            transaction.commit();
         }
-        transaction.commit();
+
+        // Owner 2026-12-09 (analytics menu disabled): the sidecar is attached only after the
+        // whole-base count, in a read of its own. Held during that count (seconds on a cold
+        // disk), it kept the startup capture of a new week from committing past its 3 s wait.
+        if (hasRows && wholeBase) {
+            SqliteActivityAnalyticsProjection::attachSidecar(connection.handle(), cancel);
+            SqliteReadTransaction transaction(connection.handle(), stopToken, cancel);
+            if (snapshotsReadable(connection.handle(), cancel)) {
+                for (auto& indicator : indicators) {
+                    if (const auto metric = snapshotMetric(indicator.stage); !metric.empty()) {
+                        indicator.trend =
+                            weeklyStock(connection.handle(), metric, observedDate, cancel);
+                    }
+                }
+            }
+            transaction.commit();
+        }
         return indicators;
     }
 
