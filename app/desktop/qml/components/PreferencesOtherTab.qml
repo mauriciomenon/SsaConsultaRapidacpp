@@ -18,8 +18,8 @@ Rectangle {
     // box shows the value; "1000" beside "1.000" read as two numbers.
     readonly property string rowsPerChunkDefault: rowsPerChunkInput.textFromValue(1000, rowsPerChunkInput.locale)
     readonly property string busyWaitDefault: busyWaitInput.textFromValue(3000, busyWaitInput.locale)
-    readonly property string rowsPerChunkHelp: "Linhas da planilha lidas de cada vez. Mais linhas: menos pausas e mais memoria. Menos linhas: menos memoria. Padrao: " + root.rowsPerChunkDefault + "."
-    readonly property string busyWaitHelp: "Quanto a importacao espera quando o banco esta ocupado por outro programa. Padrao: " + root.busyWaitDefault + " ms."
+    readonly property string rowsPerChunkHelp: "Linhas da planilha lidas de cada vez. Mais linhas: menos pausas e mais memória. Menos linhas: menos memória. Padrão: " + root.rowsPerChunkDefault + "."
+    readonly property string busyWaitHelp: "Quanto a importação espera quando o banco está ocupado por outro programa. Padrão: " + root.busyWaitDefault + " ms."
 
     color: Theme.surface
     border.color: Theme.border
@@ -68,7 +68,7 @@ Rectangle {
                 }
                 Label {
                     objectName: "preferencesImportRowsPerChunkDefault"
-                    text: "Padrao: " + root.rowsPerChunkDefault
+                    text: "Padrão: " + root.rowsPerChunkDefault
                     color: Theme.mutedText
                     font.pixelSize: Theme.fontSizeBody
                 }
@@ -102,7 +102,7 @@ Rectangle {
                 }
                 Label {
                     objectName: "preferencesImportBusyWaitDefault"
-                    text: "Padrao: " + root.busyWaitDefault
+                    text: "Padrão: " + root.busyWaitDefault
                     color: Theme.mutedText
                     font.pixelSize: Theme.fontSizeBody
                 }
@@ -117,7 +117,7 @@ Rectangle {
 
         SettingsPartTitle {
             objectName: "preferencesGlobalDefaultsTitle"
-            text: "Padroes globais"
+            text: "Padrões globais"
         }
 
         RowLayout {
@@ -131,7 +131,7 @@ Rectangle {
                 text: "Restaurar tudo..."
                 danger: true
                 ToolTip.visible: hovered
-                ToolTip.text: "Volta todas as opcoes ao padrao do programa. Antes, o arquivo atual e copiado. Filtros salvos e Atualizacao do SAM nao mudam."
+                ToolTip.text: "Volta todas as opções ao padrão do programa. Antes, o arquivo atual é copiado. Filtros salvos e Atualização do SAM não mudam."
                 ToolTip.delay: 500
                 onClicked: Theme.openPopupAt(restoreConfirm, Overlay.overlay, restoreEverythingButton, 0, restoreEverythingButton.height)
             }

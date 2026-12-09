@@ -39,12 +39,12 @@ Item {
     // One print at a time per tab: a second window.print waits for the first PDF.
     property bool printing: false
     readonly property WebEngineView view: pageLoader.item as WebEngineView
-    readonly property string title: root.view !== null && root.view.title.length > 0 ? root.view.title : "Pagina do SAM"
+    readonly property string title: root.view !== null && root.view.title.length > 0 ? root.view.title : "Página do SAM"
     readonly property string notice: root.pageNotice.length > 0 ? root.pageNotice : root.areaNotice
     // 2026-11-30 (owner, item 7): a failed saved files list shows as a notice of the tab that
     // saved, not as a failed state of every tab.
     readonly property bool failed: root.profile === null || root.blockedUrl.length > 0 || root.errorText.length > 0
-    readonly property string statusText: root.profile === null ? "O SAM ja esta aberto em outra janela deste programa: feche-a e abra a aba de novo" : root.blockedUrl.length > 0 ? "Fora do SAM, nao aberto aqui: " + root.blockedUrl + " - use Abrir no navegador" : root.errorText.length > 0 ? root.errorText : root.view === null ? "" : root.view.loading ? "Carregando " + root.view.loadProgress + "%" : root.notice.length > 0 ? root.notice : root.view.url.toString()
+    readonly property string statusText: root.profile === null ? "O SAM já está aberto em outra janela deste programa: feche-a e abra a aba de novo" : root.blockedUrl.length > 0 ? "Fora do SAM, não aberto aqui: " + root.blockedUrl + " - use Abrir no navegador" : root.errorText.length > 0 ? root.errorText : root.view === null ? "" : root.view.loading ? "Carregando " + root.view.loadProgress + "%" : root.notice.length > 0 ? root.notice : root.view.url.toString()
 
     signal newTabRequested(var request)
     signal closeRequested
@@ -107,7 +107,7 @@ Item {
                 return;
             root.handOffPending = false;
             if (!root.commands.lastSucceeded)
-                root.errorText = root.commands.lastStatus === "rejected" ? "Nao abriu no navegador: so abre endereco http ou https" : "Nao abriu no navegador: o sistema nao abriu o endereco";
+                root.errorText = root.commands.lastStatus === "rejected" ? "Não abriu no navegador: só abre endereço http ou https" : "Não abriu no navegador: o sistema não abriu o endereço";
         }
     }
 
@@ -134,7 +134,7 @@ Item {
             IconButton {
                 objectName: "samPageForwardButton"
                 symbol: "arrow-right"
-                hint: "Avancar"
+                hint: "Avançar"
                 enabled: root.view !== null && root.view.canGoForward
                 onClicked: root.view.goForward()
             }
@@ -192,7 +192,7 @@ Item {
                 objectName: "samPageDarkButton"
                 Layout.leftMargin: Theme.gap
                 symbol: "contrast"
-                hint: root.dark ? "Pagina clara" : "Pagina escura"
+                hint: root.dark ? "Página clara" : "Página escura"
                 onClicked: root.darkToggleRequested()
             }
             IconButton {
@@ -201,7 +201,7 @@ Item {
                 Layout.leftMargin: Theme.gap
                 visible: root.reportsEnabled
                 symbol: "list"
-                hint: "Relatorios do SAM"
+                hint: "Relatórios do SAM"
                 onClicked: root.reportsRequested(reportsButton)
             }
             IconButton {
@@ -306,7 +306,7 @@ Item {
                     // External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from
                     // the audit, not asked to the owner: a second request says why nothing happens.
                     if (root.printing) {
-                        root.pageNotice = "Ja ha um PDF sendo gerado nesta aba: aguarde ele terminar";
+                        root.pageNotice = "Já há um PDF sendo gerado nesta aba: aguarde ele terminar";
                         return;
                     }
                     root.printing = true;
@@ -318,7 +318,7 @@ Item {
                     root.printing = false;
                     root.viewModel.transferFinished();
                     if (!success) {
-                        root.errorText = "PDF nao gravado: " + filePath;
+                        root.errorText = "PDF não gravado: " + filePath;
                         return;
                     }
                     root.viewModel.recordSavedFile("pdf", root.printedUrl, filePath);

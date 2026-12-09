@@ -24,7 +24,7 @@ AnalyticsChart {
     function seriesLabel(name) {
         const labels = {
             "total": qsTr("Total"),
-            "registered_in_period": qsTr("Cadastradas no periodo"),
+            "registered_in_period": qsTr("Cadastradas no período"),
             "registered_before_period": qsTr("Cadastradas anteriormente"),
             "registration_unknown": qsTr("Cadastro sem data conhecida"),
             "on_time": qsTr("No prazo"),
@@ -175,21 +175,21 @@ AnalyticsChart {
 
     function presentedUnavailableReason(reason) {
         const labels = {
-            "complete partial-attention source is unavailable": qsTr("fonte completa de atencao parcial nao disponivel"),
+            "complete partial-attention source is unavailable": qsTr("fonte completa de atenção parcial não disponível"),
             "warning window is required for deadline analytics": qsTr("informe a janela de alerta para analisar prazos"),
-            "analytics snapshot is incomplete": qsTr("captura analitica incompleta"),
-            "snapshot history is unavailable": qsTr("historico de capturas indisponivel"),
-            "analytics_result_incomplete": qsTr("resultado analitico incompleto"),
-            "projection_unavailable": qsTr("projecao analitica indisponivel")
+            "analytics snapshot is incomplete": qsTr("captura analítica incompleta"),
+            "snapshot history is unavailable": qsTr("histórico de capturas indisponível"),
+            "analytics_result_incomplete": qsTr("resultado analítico incompleto"),
+            "projection_unavailable": qsTr("projeção analítica indisponível")
         };
         return labels[reason] === undefined ? reason : labels[reason];
     }
 
     function unavailableMessage() {
         if (!root.chartModel || root.chartModel.available !== false)
-            return qsTr("Sem dados disponiveis para o periodo selecionado");
-        const reason = root.chartModel.unavailableReason ? root.presentedUnavailableReason(String(root.chartModel.unavailableReason)) : qsTr("Fonte indisponivel");
-        return qsTr("Indisponivel: %1").arg(reason);
+            return qsTr("Sem dados disponíveis para o período selecionado");
+        const reason = root.chartModel.unavailableReason ? root.presentedUnavailableReason(String(root.chartModel.unavailableReason)) : qsTr("Fonte indisponível");
+        return qsTr("Indisponível: %1").arg(reason);
     }
 
     categories: presentedCategories

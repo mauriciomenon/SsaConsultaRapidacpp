@@ -27,7 +27,7 @@ ScrollView {
 
         Label {
             objectName: "samReportsHeader"
-            text: "Relatorios do SAM"
+            text: "Relatórios do SAM"
             color: Theme.text
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontSizeTitle
@@ -35,7 +35,7 @@ ScrollView {
             // Owner 2026-12-09: one report at a time; a tip, not a sentence on the panel.
             ToolTip.visible: headerHover.hovered
             ToolTip.delay: 400
-            ToolTip.text: "Um relatorio por vez: varios em paralelo podem dar timeout em um deles e perder tudo."
+            ToolTip.text: "Um relatório por vez: vários em paralelo podem dar timeout em um deles e perder tudo."
 
             HoverHandler {
                 id: headerHover
@@ -103,7 +103,7 @@ ScrollView {
                         IconButton {
                             objectName: "samReportOpenButton_" + row.modelData.key
                             symbol: "external"
-                            hint: row.modelData.ready ? "Abrir" : "Sem endereco"
+                            hint: row.modelData.ready ? "Abrir" : "Sem endereço"
                             enabled: row.modelData.ready
                             onClicked: root.viewModel.openReport(row.modelData.key)
                         }

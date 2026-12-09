@@ -56,7 +56,7 @@ Rectangle {
                 SettingsLabel {
                     id: pageModeName
                     Layout.minimumWidth: refreshSettings.labelColumnWidth
-                    text: "Pagina"
+                    text: "Página"
                 }
                 AppComboBox {
                     id: pageModeCombo
@@ -102,7 +102,7 @@ Rectangle {
                         onValueModified: root.viewModel.ui.samZoomPercent = value
                     }
                     DefaultLabel {
-                        text: "Padrao: 100"
+                        text: "Padrão: 100"
                     }
                 }
 
@@ -129,7 +129,7 @@ Rectangle {
                         onValueModified: root.viewModel.ui.samColumnWidth = value
                     }
                     DefaultLabel {
-                        text: "Padrao: 0"
+                        text: "Padrão: 0"
                     }
                 }
             }
@@ -142,7 +142,7 @@ Rectangle {
 
             SettingsPartTitle {
                 objectName: "preferencesSamRefreshTitle"
-                text: "Atualizacao do SAM"
+                text: "Atualização do SAM"
             }
 
             SamRefreshSettings {

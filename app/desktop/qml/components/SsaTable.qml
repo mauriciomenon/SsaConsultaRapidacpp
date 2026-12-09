@@ -136,7 +136,7 @@ Rectangle {
         MenuItem {
             objectName: "copyCellAction"
             property string actionId: "copy_cell"
-            text: "Copiar celula"
+            text: "Copiar célula"
             enabled: root.contextCellText.length > 0
             onTriggered: root.copyTextRequested(root.contextCellText)
         }
@@ -150,7 +150,7 @@ Rectangle {
         MenuItem {
             objectName: "copySsaAction"
             property string actionId: "copy_ssa"
-            text: "Copiar numero SSA"
+            text: "Copiar número SSA"
             enabled: root.contextSsaNumber.length > 0
             onTriggered: root.copyTextRequested(root.contextSsaNumber)
         }
@@ -166,7 +166,7 @@ Rectangle {
             id: cellConfigureColumnsAction
             objectName: "cellConfigureColumnsAction"
             property string actionId: "configure_columns_from_cell"
-            text: "Alterar colunas visiveis"
+            text: "Alterar colunas visíveis"
             onTriggered: root.configureColumnsRequested(cellConfigureColumnsAction)
         }
     }
@@ -338,7 +338,7 @@ Rectangle {
                             MenuItem {
                                 objectName: "resetSortAction"
                                 property string actionId: "reset_sort"
-                                text: "Limpar ordenacao"
+                                text: "Limpar ordenação"
                                 enabled: root.viewModel !== null && root.viewModel.sortColumnKey !== undefined && root.viewModel.sortColumnKey !== null && String(root.viewModel.sortColumnKey).length > 0
                                 onTriggered: root.viewModel.resetSort()
                             }

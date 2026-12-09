@@ -16,7 +16,7 @@ FilterCard {
     signal applyRequested
     // Card id (ColumnCatalog::advancedFilterCardKeys) and title, as the card selector lists it.
     readonly property string key: "derivation"
-    readonly property string label: "Derivacao"
+    readonly property string label: "Derivação"
     readonly property bool filterActive: root.derivation.derivationMode !== "all"
     readonly property real nameImplicitWidth: modeSelector.nameImplicitWidth
 
@@ -28,8 +28,8 @@ FilterCard {
 
     readonly property var modeLabels: ({
             "all": "Todas",
-            "root": "So raiz",
-            "derived": "So derivadas",
+            "root": "Só raiz",
+            "derived": "Só derivadas",
             "has": "Possui derivadas",
             "closed": "Derivadas encerradas"
         })
@@ -59,16 +59,16 @@ FilterCard {
                 width: modeSelector.popup.width
                 text: root.modeLabels[modelData] || modelData
             }
-            Accessible.name: "Filtro de derivacao"
+            Accessible.name: "Filtro de derivação"
         }
 
         IconButton {
             objectName: "derivationClearButton"
             visible: root.filterActive
             symbol: "close"
-            hint: "Limpar Derivacao"
+            hint: "Limpar Derivação"
             small: true
-            Accessible.name: "Limpar filtro de derivacao"
+            Accessible.name: "Limpar filtro de derivação"
             onClicked: {
                 root.derivation.derivationMode = "all";
                 root.applyRequested();

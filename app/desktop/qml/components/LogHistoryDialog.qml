@@ -12,7 +12,7 @@ Window {
     id: root
     required property var viewModel
 
-    title: "Historico de logs e erros"
+    title: "Histórico de logs e erros"
     modality: Qt.ApplicationModal
     flags: Qt.Window | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowCloseButtonHint
     color: Theme.window
@@ -35,7 +35,7 @@ Window {
             spacing: Theme.gap
 
             Label {
-                text: "Ultimos " + root.viewModel.logs.count + " eventos (limite: 30)"
+                text: "Últimos " + root.viewModel.logs.count + " eventos (limite: 30)"
                 color: Theme.text
                 font.bold: true
             }

@@ -27,10 +27,10 @@ ColumnLayout {
     // ("texto que deveriam estar em tooltip").
     AppCheckBox {
         objectName: "samRefreshEnabledCheck"
-        text: "Habilitar atualizacao SAM"
+        text: "Habilitar atualização SAM"
         checked: root.workflowViewModel.samRefreshEnabled
         ToolTip.visible: hovered
-        ToolTip.text: "Consulta REST por setor usando o projeto scrap_report local. A atualizacao fica desabilitada por padrao e nao armazena senha, token ou segredo."
+        ToolTip.text: "Consulta REST por setor usando o projeto scrap_report local. A atualização fica desabilitada por padrão e não armazena senha, token ou segredo."
         ToolTip.delay: 500
         onToggled: root.workflowViewModel.samRefreshEnabled = checked
     }

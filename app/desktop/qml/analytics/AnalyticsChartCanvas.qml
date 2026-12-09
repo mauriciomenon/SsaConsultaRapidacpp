@@ -268,7 +268,7 @@ Item {
         const entry = seriesAt(seriesIndex);
         if (entry && entry.name !== undefined && String(entry.name).trim().length > 0)
             return String(entry.name);
-        return qsTr("Serie %1").arg(seriesIndex + 1);
+        return qsTr("Série %1").arg(seriesIndex + 1);
     }
 
     function seriesColor(seriesIndex) {

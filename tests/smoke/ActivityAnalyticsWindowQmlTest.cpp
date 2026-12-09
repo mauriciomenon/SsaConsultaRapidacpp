@@ -361,6 +361,24 @@ namespace {
             return months;
         }
 
+        // As ActivityAnalyticsViewModel (owner 2026-12-09, Data inicial / Data final).
+        Q_INVOKABLE QVariantMap isoWeekOfDate(const QDate date) const {
+            int year = 0;
+            const int week = date.weekNumber(&year);
+            return date.isValid()
+                       ? QVariantMap{{QStringLiteral("year"), year}, {QStringLiteral("week"), week}}
+                       : QVariantMap{};
+        }
+
+        Q_INVOKABLE QVariantMap isoWeekDays(const int year, const int week) const {
+            const QDate january4(year, 1, 4);
+            const QDate monday = january4.addDays(1 - january4.dayOfWeek() + 7 * (week - 1));
+            const QDate thursday = monday.addDays(3);
+            return {{QStringLiteral("monday"), monday},
+                    {QStringLiteral("sunday"), monday.addDays(6)},
+                    {QStringLiteral("month"), thursday.month()}};
+        }
+
         Q_INVOKABLE QString organizationalUnitLabel(const QString& rawCode) const {
             const auto code = rawCode.trimmed().toUpper();
             if (code == QStringLiteral("IEE")) {

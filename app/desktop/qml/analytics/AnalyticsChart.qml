@@ -22,7 +22,7 @@ Rectangle {
     property string valueSuffix: ""
     property string emptyCategoryText: qsTr("Nao atribuido")
     property string missingValueText: qsTr("Sem dado")
-    property string emptyMessage: qsTr("Sem dados disponiveis para o periodo selecionado")
+    property string emptyMessage: qsTr("Sem dados disponíveis para o período selecionado")
     property bool showValueLabels: true
     property bool showSeriesTags: true
     property bool showTableToggle: true
@@ -244,7 +244,7 @@ Rectangle {
     border.color: Theme.border
     radius: Theme.radiusSoft
     Accessible.role: Accessible.Pane
-    Accessible.name: title.length > 0 ? title : qsTr("Grafico de analise")
+    Accessible.name: title.length > 0 ? title : qsTr("Gráfico de análise")
     Accessible.description: [subtitle, qualityText].filter(text => text.length > 0).join(". ")
 
     ColumnLayout {
@@ -299,7 +299,7 @@ Rectangle {
                 enabled: !exportSnapshot.active
                 symbol: "export-svg"
                 hint: qsTr("Exportar SVG")
-                ToolTip.text: qsTr("Exportar SVG (imagem embutida, nao vetorial)")
+                ToolTip.text: qsTr("Exportar SVG (imagem embutida, não vetorial)")
                 Accessible.description: ToolTip.text
                 onClicked: exportMenu.openFor(exportSvgButton, true)
             }

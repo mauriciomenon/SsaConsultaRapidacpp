@@ -1437,11 +1437,18 @@ namespace {
                     QCOMPARE(popupRect.bottom(), origin.y() - gap);
                     QCOMPARE(popupRect.height(), std::min(contentHeight, roomAbove));
                 }
-                auto* showAllButton =
+                // Owner 2026-12-09: "Todos" is the first box of the list (was the "Mostrar
+                // todos" button under it); it starts inside the popup.
+                auto* allBox =
+                    findVisualChild(*popup->property("contentItem").value<QQuickItem*>(),
+                                    QStringLiteral("advancedCardChoiceAll"));
+                QVERIFY(allBox != nullptr && allBox->isVisible());
+                const auto* textButton =
                     findVisualChild(*popup->property("contentItem").value<QQuickItem*>(),
                                     QStringLiteral("advancedCardShowAllButton"));
-                QVERIFY(showAllButton != nullptr);
-                QVERIFY(showAllButton->mapToScene(QPointF{0, showAllButton->height()}).y() <=
+                QVERIFY(textButton == nullptr || !textButton->isVisible());
+                QVERIFY(allBox->mapToScene(QPointF{}).y() >= popupRect.top());
+                QVERIFY(allBox->mapToScene(QPointF{0, allBox->height()}).y() <=
                         popupRect.bottom());
                 QTest::keyClick(window, Qt::Key_Escape);
                 QTRY_VERIFY_WITH_TIMEOUT(!popup->property("visible").toBool(), 1000);
@@ -1492,10 +1499,9 @@ namespace {
                                               Q_ARG(QString, QString())));
             QTRY_VERIFY_WITH_TIMEOUT(!anomaliaCard->isVisible(), 1000);
 
-            // "Mostrar todos" brings every card back.
-            auto* showAll =
-                findVisualChild(*popupContent, QStringLiteral("advancedCardShowAllButton"));
-            QVERIFY(showAll != nullptr);
+            // "Todos" brings every card back (owner 2026-12-09: the box, was "Mostrar todos").
+            auto* showAll = findVisualChild(*popupContent, QStringLiteral("advancedCardChoiceAll"));
+            QVERIFY(showAll != nullptr && showAll->isEnabled());
             click(*showAll);
             QTRY_VERIFY_WITH_TIMEOUT(viewModel.ui()->advancedFilterHiddenCards().isEmpty(), 1000);
             QTRY_VERIFY_WITH_TIMEOUT(anomaliaCard->isVisible(), 1000);
@@ -1568,9 +1574,9 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().columnFilterHiddenColumns,
                                       std::vector<std::string>{"situacao"}, 2000);
 
-            // "Mostrar todos" brings the line back.
-            auto* showAll = findVisualChild(*content, QStringLiteral("columnFilterShowAllButton"));
-            QVERIFY(showAll != nullptr);
+            // "Todos" brings the line back (owner 2026-12-09: the box, was "Mostrar todos").
+            auto* showAll = findVisualChild(*content, QStringLiteral("columnFilterChoiceAll"));
+            QVERIFY(showAll != nullptr && showAll->isEnabled());
             click(*showAll);
             QTRY_VERIFY_WITH_TIMEOUT(viewModel.ui()->columnFilterHiddenColumns().isEmpty(), 1000);
             QTRY_VERIFY_WITH_TIMEOUT(situacaoLine->isVisible(), 1000);

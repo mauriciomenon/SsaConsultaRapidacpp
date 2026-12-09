@@ -100,6 +100,22 @@ Item {
                 };
             }
 
+            // As ActivityAnalyticsViewModel (owner 2026-12-09, Data inicial / Data final).
+            function isoWeekOfDate(date) {
+                return fake.isoWeekOf(date);
+            }
+
+            function isoWeekDays(year, week) {
+                const january4 = new Date(year, 0, 4);
+                const monday = new Date(year, 0, 4 - (january4.getDay() + 6) % 7 + 7 * (week - 1));
+                const thursday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 3);
+                return {
+                    "monday": monday,
+                    "sunday": new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6),
+                    "month": thursday.getMonth() + 1
+                };
+            }
+
             function currentIsoMonthSelection() {
                 return fake.isoMonthSelection(2026, 11);
             }
@@ -137,8 +153,19 @@ Item {
                 };
             }
 
+            // The twelve ISO months of the year, as the calendar beside the period lists them.
             function isoYearCalendar(year) {
-                return [];
+                const months = [];
+                for (let month = 1; month <= 12; ++month) {
+                    const period = fake.isoMonthSelection(year, month);
+                    months.push({
+                        "year": year,
+                        "month": month,
+                        "firstWeekLabel": String(period.firstYear * 100 + period.firstWeek),
+                        "lastWeekLabel": String(period.lastYear * 100 + period.lastWeek)
+                    });
+                }
+                return months;
             }
 
             function organizationalUnitLabel(code) {

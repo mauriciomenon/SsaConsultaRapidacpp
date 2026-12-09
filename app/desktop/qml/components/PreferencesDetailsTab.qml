@@ -16,7 +16,7 @@ Rectangle {
     readonly property int detailsCurrentWidth: root.viewModel.ui.detailsWidthFollowsWindow ? root.viewModel.ui.detailsPreferredWidth : root.viewModel.ui.detailsPanelWidth
     readonly property int detailsWidthMin: root.viewModel.ui.detailsMinimumWidth
     readonly property int detailsWidthMax: root.viewModel.ui.detailsMaximumWidth
-    readonly property string detailsWidthHelp: "Largura do painel de detalhes, em pixels: de " + root.detailsWidthMin + " a " + root.detailsWidthMax + " nesta janela (nunca mais que metade dela). Arrastar a divisoria entre os detalhes e os filtros tambem grava a largura. Com \"Usar a proporcao\" a largura vira uma proporcao da janela."
+    readonly property string detailsWidthHelp: "Largura do painel de detalhes, em pixels: de " + root.detailsWidthMin + " a " + root.detailsWidthMax + " nesta janela (nunca mais que metade dela). Arrastar a divisória entre os detalhes e os filtros também grava a largura. Com \"Usar a proporção\" a largura vira uma proporção da janela."
 
     color: Theme.surface
     border.color: Theme.border
@@ -49,7 +49,7 @@ Rectangle {
                 // Owner 2026-12-01 (lot E): only the details panel of the main window.
                 AppCheckBox {
                     objectName: "detailsRelationsShownCheck"
-                    text: "Diagrama de relacoes aberto ao iniciar"
+                    text: "Diagrama de relações aberto ao iniciar"
                     font.pixelSize: Theme.fontSizeBody
                     checked: root.viewModel.ui.detailsRelationsShown
                     onToggled: root.viewModel.ui.detailsRelationsShown = checked
@@ -57,7 +57,7 @@ Rectangle {
 
                 AppCheckBox {
                     objectName: "detailsRelationsBelowCheck"
-                    text: "Diagrama de relacoes abaixo dos campos"
+                    text: "Diagrama de relações abaixo dos campos"
                     font.pixelSize: Theme.fontSizeBody
                     checked: root.viewModel.ui.detailsRelationsBelow
                     onToggled: root.viewModel.ui.detailsRelationsBelow = checked
@@ -82,7 +82,7 @@ Rectangle {
                         objectName: "detailsCompactColumnsCombo"
                         // The stored values and what the list shows for each, in the same order.
                         readonly property var columnOptions: [0, 2, 3]
-                        readonly property var columnLabels: ["Automatico", "2", "3"]
+                        readonly property var columnLabels: ["Automático", "2", "3"]
 
                         // The width of the longest choice, so the box keeps its size on a new
                         // choice.
@@ -148,7 +148,7 @@ Rectangle {
                 // it.
                 SettingsLabel {
                     objectName: "detailsWidthShareLabel"
-                    text: "Proporcao detalhes"
+                    text: "Proporção detalhes"
                 }
                 // Shows the share the details take now, also while it is off.
                 AppSpinBox {
@@ -173,7 +173,7 @@ Rectangle {
                 AppCheckBox {
                     objectName: "detailsWidthFollowsWindowCheck"
                     Layout.columnSpan: 2
-                    text: "Usar a proporcao"
+                    text: "Usar a proporção"
                     font.pixelSize: Theme.fontSizeBody
                     checked: root.viewModel.ui.detailsWidthFollowsWindow
                     ToolTip.visible: hovered
@@ -195,7 +195,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: Theme.controlHeight
             currentIndex: root.viewModel.ui.detailsCompactFields ? 1 : 0
-            titles: ["Campos padrao", "Campos compactos"]
+            titles: ["Campos padrão", "Campos compactos"]
         }
 
         DetailsFieldOrderList {

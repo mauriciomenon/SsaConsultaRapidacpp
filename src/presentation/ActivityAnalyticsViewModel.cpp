@@ -868,6 +868,30 @@ namespace ssa::presentation {
         return {};
     }
 
+    QVariantMap ActivityAnalyticsViewModel::isoWeekOfDate(const QDate date) const {
+        if (!date.isValid()) {
+            return {};
+        }
+        int year = 0;
+        const int week = date.weekNumber(&year); // ISO 8601, as the SAM weeks
+        return {{QStringLiteral("year"), year}, {QStringLiteral("week"), week}};
+    }
+
+    QVariantMap ActivityAnalyticsViewModel::isoWeekDays(const int year, const int week) const {
+        // Week 1 holds 4 January; its Monday is that day minus its weekday from Monday.
+        const QDate january4(year, 1, 4);
+        const QDate monday = january4.addDays(1 - january4.dayOfWeek() + 7 * (week - 1));
+        int mondayYear = 0;
+        const auto month = domain::isoReferenceMonthParts(domain::IsoWeek{year, week});
+        if (!january4.isValid() || week < 1 || monday.weekNumber(&mondayYear) != week ||
+            mondayYear != year || !month.has_value()) {
+            return {};
+        }
+        return {{QStringLiteral("monday"), monday},
+                {QStringLiteral("sunday"), monday.addDays(6)},
+                {QStringLiteral("month"), month->month}};
+    }
+
     QString ActivityAnalyticsViewModel::organizationalUnitLabel(const QString& rawCode) const {
         auto code = rawCode.trimmed().toUpper();
         if (code.isEmpty()) {

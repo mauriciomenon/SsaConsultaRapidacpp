@@ -123,6 +123,9 @@ Popup {
     }
 
     contentItem: AdvancedCardChoiceList {
+        // Owner 2026-12-09 ("tambem corrigir em filtros avancados/por coluna"): the "Todos" box of
+        // Preferencias in place of the "Mostrar todos" text button.
+        allAsCheckBox: true
         ui: root.ui
         cards: root.cards
         shownKeys: root.shownKeys

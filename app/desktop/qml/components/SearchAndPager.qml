@@ -194,7 +194,7 @@ Rectangle {
                 objectName: "mainPreferencesButton"
                 Layout.leftMargin: Theme.gap
                 symbol: "settings"
-                hint: "Preferencias"
+                hint: "Preferências"
                 density: root.density
                 enabled: root.preferencesEnabled
                 onClicked: root.preferencesRequested()
