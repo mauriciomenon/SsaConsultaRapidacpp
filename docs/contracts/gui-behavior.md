@@ -400,6 +400,12 @@ differ this list says what changed.
   coluna; a linha escondida que volta com filtro ativo ou pedido do cabecalho, a chave guardada na
   secao `advanced_filters` e "so o popup" foram escolha do agente (Claude), nao do dono; fonte:
   .clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:144 (D07)]
+  [2026-12-09, owner ("tambem corrigir em filtros avancados/por coluna"): the list of "Campos"
+  starts with the "Todos" box of Preferencias, in place of the "Mostrar todos" button, on both
+  tabs; the button "Campos" has no "..." since 2026-12-09. "Limpar todos" of the "Por coluna" tab
+  is the icon of the clear button of the applied filters ("Limpar todos os filtros"); the
+  "Grafico" button of the macro card is the graph icon. Every fixed tab bar gives its tabs the
+  width of the widest title (owner 2026-12-09, docs/development/ui-rules-checklist.md rule 80).]
 - Advanced filters: one line per card, the label (one width for all cards: the widest label plus
   `Theme.gap`, at most 180) and the card's controls in their old order; the applied value shows
   in the value box and whole in its tooltip (week cards: at the end of the line); the clear icon

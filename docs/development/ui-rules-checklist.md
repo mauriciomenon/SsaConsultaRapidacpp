@@ -384,6 +384,43 @@ Where rules 1 to 15 were recorded:
     2026-12-08, "sem resposta o que? eu digitei a resposta"; agent notes;
     `.clawness/work/review_2026-12-08/regras_execucao_2026-12-08.md:11`).
 
+### 2.12 Added 2026-12-09 afternoon (owner messages of that afternoon)
+
+80. Every tab of a bar has one width, the width of its widest title, with the title centered;
+    it holds for every fixed tab bar (`BrowserTabBar`). "DE NOVO VOCE CRIOU ABAS COM TAMANHOS
+    DIFERENTES PUTA QUE APRIU, JUNTOS E POR PERIODO" (owner 2026-12-09). Replaces the contract
+    "each tab takes the width of its title, as in a browser" (tst_DetailsTabs.qml before 6586cb8e).
+81. Every choice of a screen with a few fixed values is a selection box (combo), every box of a
+    group has one width, and the groups use the width of the window in columns: "porque nao
+    padronizou tudo com caixa de selecao para manter a interface padronizada"; "espero que tenha
+    utilizado melhor colunas em aparencia" (owner 2026-12-09, Aparencia: "Filtros" was a check box).
+82. Theme colors: each color shows its hex in a box beside it, the hex on hover and a copy on a
+    right click; a typed hex is a draft; "Testar", "Desfazer" and "Salvar" at the top of the colors
+    box; a theme of the program is never overwritten; a changed color always offers to save (owner
+    2026-12-09; docs/contracts/preferences-schema.md, `user_themes`).
+83. A test of the colors that was not saved goes when its window closes (Claude choice
+    2026-12-09, shown to the owner with the policy of rule 82; not answered yet).
+84. No text button where an icon fits, in every area, the filter panel included: "porque o botao
+    limpar todos ficou imune a alteracoes por simbolos svg em vez de caixas descritivas? nao
+    estavamos limpando esses casos?" (owner 2026-12-09). Commands of a dialog (Aplicar, Fechar,
+    Cancelar) stay text (Claude reading, shown to the owner).
+85. The import arrow points up: "para upload de arquivos importacao a seta e PARA CIMA" (owner
+    2026-12-09).
+86. Analises, the period: one box with its fields and the four shortcuts, no box of their own, one
+    common outer line; the buttons keep their size; the SOM/ISO calendar always beside it, as high,
+    with a scroll bar; "Mes inicial" and "Mes final" in boxes exactly as wide as a year, with the
+    same arrows and the short month name; "Selecionar via calendario" is an option (a check box),
+    never a command button, with "Data inicial" and "Data final" aligned with the other lines; the
+    ISO text says which Thursday ("de sua quinta feira??? de qual delas?"). Owner 2026-12-09.
+    Replaces rule 59 (only "Mostrar calendario" with the fields, the shortcuts in a bubble of their
+    own).
+87. Esc leaves any box without choosing anything (owner 2026-12-09).
+88. Analises: "Metricas" holds the data choices, "Grafico" the chart options (the former
+    "Quebra", Legenda, Ordenacao, Granularidade and the check boxes), each with a help with a
+    scroll bar in the free room at its right; the columns far enough apart ("ta tudo encavalado");
+    "Relatorios rapidos" the last box before Divisoes, Setores and Pessoas; Pessoas with a search
+    like the others (owner 2026-12-09).
+
 ## 3. The check before delivering a screen change
 
 1. List the rules of section 2 that the change touches.

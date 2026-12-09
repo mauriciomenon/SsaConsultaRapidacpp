@@ -41,6 +41,12 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Alterado
 
+- Abas fixas (detalhes, painel de filtros, Analises, Preferencias): todas as abas de uma barra
+  com a mesma largura, a do titulo maior, e o titulo centralizado.
+- Painel de filtros: na aba "Por coluna", "Limpar todos" virou o icone de limpar dos filtros
+  aplicados; na janela "Campos" das duas abas, a caixa "Todos" no lugar do botao "Mostrar todos";
+  no cartao Macro, "Grafico" virou icone.
+- Botao de importar planilhas: a seta aponta para cima.
 - Preferencias, aba Aparencia: as escolhas ficam em duas colunas (Tema, Densidade e Tamanho da
   fonte; Divisao da tela e Filtros), todas as caixas com a mesma largura, e "Filtros" virou caixa
   de selecao (Exibir / Ocultar) como as outras. As cores ficam em linhas juntas, com os nomes em
