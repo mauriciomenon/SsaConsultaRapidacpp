@@ -729,3 +729,5 @@ chegarem.
   forma antiga reconhecida e limpa pelo "x" (`:471-485`), forma antiga no SQLite
   (`SqliteRepositoryTests.cpp:526`). Frase do CHANGELOG corrigida ("o resultado nao muda" virou
   "no banco atual o resultado e o mesmo", com o motivo).
+
+Owner screen rules: all of them in docs/development/ui-rules-checklist.md (owner 2026-12-09); the lines here stay as the record of each decision.

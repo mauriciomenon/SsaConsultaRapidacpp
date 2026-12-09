@@ -1593,3 +1593,5 @@ Before a future agent claims a SAM report is implemented:
 | 2026-08-09 | 2c93f51c9e6033da943f16738cce54c043ac896b | Added custom-report zero/table/CSV/ISO-month behavior, malformed-primary validation, final Windows build/test evidence, and sealed Codex Security findings while preserving open business gates |
 | 2026-08-09 | 152f2da2e70372b9b9a8e4ddf1a2ef9293c19493 | Committed the import/ISO, analytics, and separate documentation slices; generated and verified the full Windows release package; preserved every undecided business gate |
 | 2026-08-09 | 7d579f0626b9283be3523dfe0cb7cced9b6fd61d | Recorded ISO-month-only UI, compact week labels, equal-snapshot fail-closed merge, hidden-by-default chart table, compact graph labels, quick multi-selection marker, and the complete G05 organization catalog |
+
+Owner screen rules: all of them in docs/development/ui-rules-checklist.md (owner 2026-12-09); the lines here stay as the record of each decision.

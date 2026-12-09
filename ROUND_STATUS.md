@@ -3750,3 +3750,5 @@ novas tambem devem ser publicadas e verificadas nos dois remotes.
 
 Este snapshot distingue implementacao local, commit, validacao local e prova
 externa. Execute novamente os comandos ao vivo antes de afirmar estado remoto.
+
+Owner screen rules: all of them in docs/development/ui-rules-checklist.md (owner 2026-12-09); the lines here stay as the record of each decision.

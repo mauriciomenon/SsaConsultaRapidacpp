@@ -163,3 +163,5 @@ Pendente:
   (processo vivo sem janela), herdadas da 0.9.101.
 - GitLab perde a autenticacao: PAT proposto, decisao do dono.
 - Revisao final do Codex sobre o diff de `dev`; pastas vazias `ns*.tmp` em %TEMP%.
+
+Owner screen rules: all of them in docs/development/ui-rules-checklist.md (owner 2026-12-09); the lines here stay as the record of each decision.

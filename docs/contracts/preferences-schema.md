@@ -162,6 +162,19 @@ Current fields:
   `src/domain/SsaDerivationMode.h`. An unknown value is read as `all`.)
 - `only_reprogrammed`: boolean for reprogrammed-only filter.
 - `saved_filters`: ordered array of named filter snapshots.
+- [2026-12-09] `user_themes`: optional object, the themes of the user by name (owner 2026-12-09:
+  "os temas hardcoded nao podem ser sobrescritos; se alterar as cores deve sempre oferecer para
+  salvar"). No schema version change (still 14). Each entry is `{"base": <theme of the program>,
+  "colors": {<palette key>: "#rrggbb"}}`: the theme it starts from and the colors it changes.
+  Limits in `src/ports/UserPreferenceDefaults.h`: at most 50 themes, a name of 1 to 40 bytes, not
+  the name of a theme of the program, without spaces at either end; the base is a theme of the
+  program other than "system"; the palette keys are the 20 colors of a palette of `Theme.qml`
+  (`kThemeColorKeys`). On reading, an entry or a color outside these rules is left out and the
+  rest stays; an entry of another type is not named in the ignored keys (Claude choice, as
+  `saved_filters` drops an entry without a name). `theme` may name one of these themes. Like
+  `saved_filters`, no section holds the key: a restore, an import or "Descartar" never removes a
+  theme, and "Salvar" in the colors box writes it at once, also while Preferencias is open (the
+  other options there still wait for "Aplicar"). Two windows merge the object by theme name.
 - `sam_refresh`: optional object with the local SAM REST refresh settings:
   - `scrap_report_root`: local path to the `scrap_report` project.
   - `ca_file`: local path to the CA certificate file.
@@ -283,3 +296,5 @@ Current fields:
   default 1000) and `sqlite_busy_wait_ms` (0 to 3000 in steps of 5, default 3000). A missing
   or invalid value reads as the default (`UserPreferencesJsonCodec.cpp`,
   `readImportExecutionPreferences`).
+
+Owner screen rules: all of them in docs/development/ui-rules-checklist.md (owner 2026-12-09); the lines here stay as the record of each decision.
