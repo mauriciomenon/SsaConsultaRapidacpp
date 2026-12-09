@@ -45,6 +45,8 @@ Window {
     }
 
     onClosing: function (close) {
+        // Owner 2026-12-09: colors on test and not saved go with the window.
+        colorsEditor.dropDraft();
         if (root.viewModel.ui.theme !== root.originalTheme) {
             root.viewModel.ui.theme = root.originalTheme;
         }
@@ -72,8 +74,10 @@ Window {
             }
 
             ThemeColorsEditor {
+                id: colorsEditor
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                viewModel: root.viewModel
                 selectedTheme: root.pendingTheme
                 onThemePicked: function (theme) {
                     root.pendingTheme = theme;

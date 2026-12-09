@@ -16,6 +16,11 @@ Item {
     width: 200
     height: 120
 
+    // Measures a choice of a box in the letter of the box.
+    TextMetrics {
+        id: choiceText
+    }
+
     // Enough rows for every list to scroll; the last two fields are outside the order (gray).
     ListModel {
         id: fieldOrderStub
@@ -82,6 +87,20 @@ Item {
                 "chart_table": 0
             })
         function setAnalyticsOption(key, value) {
+        }
+        // The themes of the user: each save is recorded; a refusal set by a test is returned.
+        property var userThemes: ({})
+        property var savedThemes: []
+        property string saveRefusal: ""
+        function saveUserTheme(name, base, colors) {
+            savedThemes = savedThemes.concat([
+                {
+                    "name": name,
+                    "base": base,
+                    "colors": colors
+                }
+            ]);
+            return saveRefusal;
         }
         function setAdvancedFilterCardShown(key, shown) {
         }
@@ -192,6 +211,10 @@ Item {
         property var actions: ({
                 "workflows": workflowsStub
             })
+        property string copied: ""
+        function copyTextToClipboard(text) {
+            copied = text;
+        }
     }
 
     QtObject {
@@ -435,6 +458,13 @@ Item {
             return found;
         }
 
+        // A cell of the colors box: Repeater delegates are out of reach of findChild.
+        function colorItem(name) {
+            const found = descendants(named("themeColorsGrid")).find(item => item.objectName === name);
+            verify(found !== undefined, name);
+            return found;
+        }
+
         function visibleTexts() {
             return descendants(dialog.contentItem).filter(item => item.visible && typeof item.text === "string" && item.text.length > 0 && item.font !== undefined);
         }
@@ -447,7 +477,9 @@ Item {
         function test_option_names_are_plain_text_in_the_check_box_letter() {
             // "Outros" 6 since 2026-12-09 noon, after "Analises" (owner item 18), whose names are
             // checked too.
-            const pages = [[0, ["Tema", "Densidade", "Tamanho da fonte", "Divisao da tela", "Filtros"]], [1, ["Largura detalhes", "Proporcao detalhes"]], [2, ["Linhas por pagina"]], [4, ["Pagina", "Zoom (%)", "Largura da coluna (px)", "Projeto scrap_report", "Intervalo (minutos)"]], [5, ["Aba ao abrir", "Periodo ao abrir", "Metrica", "Granularidade", "Quebra", "Papel da pessoa", "Legenda", "Grafico"]], [6, ["Linhas por lote", "Espera SQLite (ms)"]]];
+            // "Divisão da tela" with its accent since 2026-12-09 (owner: accents in every text on
+            // screen).
+            const pages = [[0, ["Tema", "Densidade", "Tamanho da fonte", "Divisão da tela", "Filtros"]], [1, ["Largura detalhes", "Proporcao detalhes"]], [2, ["Linhas por pagina"]], [4, ["Pagina", "Zoom (%)", "Largura da coluna (px)", "Projeto scrap_report", "Intervalo (minutos)"]], [5, ["Aba ao abrir", "Periodo ao abrir", "Metrica", "Granularidade", "Quebra", "Papel da pessoa", "Legenda", "Grafico"]], [6, ["Linhas por lote", "Espera SQLite (ms)"]]];
             for (const [page, names] of pages) {
                 showTab(page);
                 wait(50);
@@ -459,7 +491,8 @@ Item {
                     compare(label.font.pixelSize, Theme.fontSizeBody, name);
                 }
                 // Owner 2026-12-09, later: the titles of the parts of a tab are bold.
-                const titles = ["Navegador do SAM", "Atualizacao do SAM", "Importar planilhas", "Padroes globais", "Painel do relatorio", "Analise customizada"];
+                // "Cores do tema" since 2026-12-09: the colors box has its buttons at the top.
+                const titles = ["Navegador do SAM", "Atualizacao do SAM", "Importar planilhas", "Padroes globais", "Painel do relatorio", "Analise customizada", "Cores do tema"];
                 const bold = texts.filter(item => item.font.bold && item.text !== "..." && titles.indexOf(item.text) < 0).map(item => item.text);
                 compare(bold, [], "page " + page);
             }
@@ -521,16 +554,161 @@ Item {
         // Owner 2026-12-09: "as caixas de catpuccin normal normal e faixa de baixa todas com
         // tamanhos diferentes sendo que seria aceitavel somente na ultima". Tema, Densidade and
         // Tamanho da fonte share one width and one x.
+        // Then, the same day: "temos varias caixas de selecao com o tamanho variado que ja
+        // reclamei", "porque nao padronizou tudo com caixa de selecao" and "espero que tenha
+        // utilizado melhor colunas em aparencia". Every box of the tab has one width, the
+        // choices are in two columns (Tema, Densidade, Tamanho da fonte; Divisão da tela,
+        // Filtros) and "Filtros" is a box, not a check box.
         function test_appearance_choices_share_one_width() {
             showTab(0);
-            const combos = ["preferencesThemeCombo", "preferencesDensityCombo", "preferencesFontSize"].map(name => named(name));
+            const left = ["preferencesThemeCombo", "preferencesDensityCombo", "preferencesFontSize"].map(name => named(name));
+            const right = ["preferencesMainLayout", "preferencesFiltersVisible"].map(name => named(name));
+            const combos = left.concat(right);
             tryVerify(() => combos.every(combo => combo.width > 0) && !isPolishScheduled(combos[0].parent), 5000);
+            const x = combo => combo.mapToItem(null, 0, 0).x;
+            const y = combo => combo.mapToItem(null, 0, 0).y;
             for (const combo of combos) {
+                verify(typeof combo.textAt === "function", combo.objectName);
                 compare(combo.width, combos[0].width, combo.objectName);
-                compare(combo.mapToItem(null, 0, 0).x, combos[0].mapToItem(null, 0, 0).x, combo.objectName);
-                verify(combo.contentItem.implicitWidth <= combo.contentItem.width, combo.objectName);
+                choiceText.font = combo.contentItem.font;
+                for (let choice = 0; choice < combo.count; ++choice) {
+                    choiceText.text = combo.textAt(choice);
+                    verify(combo.contentItem.width >= Math.ceil(choiceText.advanceWidth), combo.objectName + " " + choiceText.text);
+                }
             }
-            compare(named("preferencesMainLayout").mapToItem(null, 0, 0).x, combos[0].mapToItem(null, 0, 0).x);
+            for (const column of [left, right])
+                for (const combo of column)
+                    compare(x(combo), x(column[0]), combo.objectName);
+            verify(x(right[0]) >= x(left[0]) + left[0].width + 2 * Theme.cardPadding);
+            compare(y(right[0]), y(left[0]));
+            compare(y(right[1]), y(left[1]));
+            // Inside the tab: no further right than the colors box, which spans it.
+            const colors = named("themeColorsBox");
+            tryVerify(() => colors.width > 0, 5000);
+            const boxEnd = x(right[0]) + right[0].width;
+            const tabEnd = colors.mapToItem(null, 0, 0).x + colors.width;
+            verify(boxEnd <= tabEnd, "boxes end at " + boxEnd + ", the tab at " + tabEnd);
+        }
+
+        // Owner 2026-12-09: "porque tem tanto espaco entre as linhas em aparencia na parte das
+        // cores?" and "a caixa da cor [e] caixa do tamanho para caber o codigo HEXA novo". Every
+        // color of the palette is a square, its hex in a box as wide as a hex, and its name, in
+        // tight rows and as many columns as fit.
+        function test_theme_colors_show_their_hex_in_tight_rows() {
+            showTab(0);
+            const grid = named("themeColorsGrid");
+            const keys = ["window", "surface", "panel", "panelRaised", "header", "tableHeader", "border", "borderSoft", "text", "mutedText", "accent", "accentText", "accentSoft", "accentStrong", "link", "danger", "dangerSoft", "dangerStrong", "rowAlt", "rowSelected"];
+            tryVerify(() => grid.width > 0 && !isPolishScheduled(grid), 5000);
+            verify(grid.rowSpacing <= Theme.gap / 2);
+            verify(grid.columns >= 2);
+            const box = named("themeColorsBox");
+            for (const key of keys) {
+                const swatch = colorItem("themeColorSwatch_" + key);
+                const hex = colorItem("themeColorHex_" + key);
+                compare(String(swatch.color), String(Theme[key]), key);
+                compare(hex.text, String(Theme[key]), key);
+                compare(swatch.height, hex.height, key);
+                verify(hex.contentWidth <= hex.width - hex.leftPadding - hex.rightPadding, key);
+                const right = colorItem("themeColor_" + key).mapToItem(box, 0, 0).x + colorItem("themeColor_" + key).width;
+                verify(right <= box.width - Theme.cardPadding, key);
+            }
+            // One row of cells is a hex box high, plus the gap between rows.
+            const first = colorItem("themeColor_" + keys[0]);
+            const below = colorItem("themeColor_" + keys[grid.columns]);
+            compare(below.mapToItem(grid, 0, 0).y - first.mapToItem(grid, 0, 0).y, first.height + grid.rowSpacing);
+        }
+
+        // Owner 2026-12-09: "qual vai ser a politica de aplicacao da cor apos mudar o Hexa? deve
+        // ter uma funcionalidade de testar desfazer e salvar dentro da caixa interna das cores na
+        // parte superior". A typed hex changes its square only; Testar puts it on the screen,
+        // Desfazer drops it, closing Preferencias drops a test.
+        function test_theme_colors_test_and_undo_a_typed_hex() {
+            showTab(0);
+            const accentBefore = String(Theme.accent);
+            const hex = colorItem("themeColorHex_accent");
+            const testButton = named("themeColorsTest");
+            const undoButton = named("themeColorsUndo");
+            verify(!testButton.enabled && !undoButton.enabled && !named("themeColorsSave").enabled);
+            // Not a hex: the box shows the color again.
+            hex.text = "#12";
+            hex.editingFinished();
+            compare(hex.text, accentBefore);
+            verify(!testButton.enabled);
+            hex.text = "AA1122";
+            hex.editingFinished();
+            compare(String(colorItem("themeColorSwatch_accent").color), "#aa1122");
+            compare(hex.text, "#aa1122");
+            compare(String(Theme.accent), accentBefore);
+            verify(testButton.enabled && undoButton.enabled);
+            compare(named("themeColorsMessage").text, "Cores alteradas e não salvas");
+            mouseClick(testButton);
+            compare(String(Theme.accent), "#aa1122");
+            mouseClick(undoButton);
+            compare(String(Theme.accent), accentBefore);
+            compare(hex.text, accentBefore);
+            verify(!testButton.enabled && !undoButton.enabled);
+            // A test not saved goes with the window.
+            hex.text = "#aa1122";
+            hex.editingFinished();
+            mouseClick(testButton);
+            compare(String(Theme.accent), "#aa1122");
+            dialog.close();
+            tryVerify(() => !dialog.visible);
+            compare(String(Theme.accent), accentBefore);
+            dialog.open();
+            tryVerify(() => dialog.visible);
+            showTab(0);
+            compare(colorItem("themeColorHex_accent").text, accentBefore);
+        }
+
+        // Owner 2026-12-09: "os temas hardcoded nao podem ser sobrescritos se alterar as cores deve
+        // sempre oferecer para salvar". Salvar sends the name, the theme on screen and the typed
+        // colors; a refusal is shown and keeps the colors; a saved theme drops the drafts.
+        function test_theme_colors_save_under_a_name_of_the_user() {
+            showTab(0);
+            const hex = colorItem("themeColorHex_text");
+            const name = named("themeColorsName");
+            const save = named("themeColorsSave");
+            hex.text = "#010203";
+            hex.editingFinished();
+            name.text = "";
+            verify(!save.enabled);
+            name.text = "catppuccin";
+            verify(save.enabled);
+            uiStub.saveRefusal = "Esse nome é de um tema do programa: escolha outro.";
+            mouseClick(save);
+            compare(named("themeColorsMessage").text, uiStub.saveRefusal);
+            compare(String(colorItem("themeColorSwatch_text").color), "#010203");
+            uiStub.saveRefusal = "";
+            name.text = "Meu tema";
+            mouseClick(save);
+            compare(uiStub.savedThemes.length, 2);
+            compare(uiStub.savedThemes[1].name, "Meu tema");
+            compare(uiStub.savedThemes[1].base, Theme.themeName);
+            compare(JSON.stringify(uiStub.savedThemes[1].colors), JSON.stringify({
+                "text": "#010203"
+            }));
+            compare(named("themeColorsMessage").text, "Tema salvo: Meu tema");
+            // The saved theme is picked (the view model puts it on screen).
+            compare(uiStub.theme, "Meu tema");
+            compare(hex.text, String(Theme.text));
+            verify(!save.enabled);
+            uiStub.savedThemes = [];
+            uiStub.theme = "ssa-dark";
+        }
+
+        // Owner 2026-12-09: "ao passar o mouse por cima exibir o codigo hexa do que esta placiado
+        // e com o botao direito copiar ele".
+        function test_theme_colors_hover_shows_and_right_click_copies_the_hex() {
+            showTab(0);
+            const swatch = colorItem("themeColorSwatch_border");
+            mouseMove(swatch, swatch.width / 2, swatch.height / 2);
+            tryVerify(() => swatch.ToolTip.visible, 2000);
+            compare(swatch.ToolTip.text, String(Theme.border));
+            mouseClick(swatch, swatch.width / 2, swatch.height / 2, Qt.RightButton);
+            compare(viewModelStub.copied, String(Theme.border));
+            compare(named("themeColorsMessage").text, "Copiado: " + String(Theme.border));
+            mouseMove(dialog.contentItem, 1, 1);
         }
 
         // Owner 2026-12-09: "texto que deveriam estar em tooltip", with two of them named. The

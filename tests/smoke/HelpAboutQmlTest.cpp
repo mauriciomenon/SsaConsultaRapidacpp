@@ -1779,6 +1779,10 @@ namespace {
             // titles are compared, not the tabs: the style overlaps the tab frames by one pixel.
             auto* tabs = findVisualChild(*dialog->contentItem(), QStringLiteral("preferencesTabs"));
             QVERIFY(tabs != nullptr);
+            // 2026-12-09: seven tabs since "Analises" came in. When the screen is narrower than
+            // the bar of whole titles (the 800 px offscreen screen) the window stops at the
+            // screen and a title ends in "...", never over the next one (as tst_PreferencesWindow).
+            const bool barFits = dialog->property("tabBarWidth").toReal() <= tabs->width();
             qreal previousRight = 0;
             qreal barEnd = 0;
             for (int index = 0; index < tabs->property("count").toInt(); ++index) {
@@ -1789,8 +1793,12 @@ namespace {
                 const auto title = tab->property("text").toString();
                 const auto* label = tab->property("contentItem").value<QQuickItem*>();
                 QVERIFY2(label != nullptr, qPrintable(title));
-                QTRY_VERIFY2_WITH_TIMEOUT(label->width() >= label->implicitWidth(),
-                                          qPrintable(title), 1000);
+                if (barFits) {
+                    QTRY_VERIFY2_WITH_TIMEOUT(label->width() >= label->implicitWidth(),
+                                              qPrintable(title), 1000);
+                } else {
+                    QCOMPARE(label->property("elide").toInt(), int{Qt::ElideRight});
+                }
                 const qreal left = label->mapToItem(tabs, QPointF{}).x();
                 QVERIFY2(left >= previousRight, qPrintable(title));
                 previousRight = left + label->width();
@@ -1824,7 +1832,10 @@ namespace {
             auto* density =
                 findVisualChild(*dialog->contentItem(), QStringLiteral("preferencesDensityCombo"));
             QVERIFY(density->setProperty("currentIndex", 2));
-            QCOMPARE(density->property("displayText").toString(), QStringLiteral("Confortavel"));
+            // With its accent since 2026-12-09 (owner: accents in every text on screen); UTF-8
+            // escapes, MSVC reads the source without /utf-8.
+            QCOMPARE(density->property("displayText").toString(),
+                     QString::fromUtf8("Confort\xC3\xA1vel"));
 
             // Tabela: the width box of a column shows the widest width it accepts.
             QVERIFY(tabs->setProperty("currentIndex", 2));

@@ -371,7 +371,8 @@ Item {
             verify(all.visible);
             compare(all.text, "Todos");
             compare(all.y, 0);
-            verify(anomalia.y > all.y);
+            // 2026-12-09: the boxes are in a grid of columns under "Todos"; one frame for both.
+            verify(anomalia.mapToItem(boxChoices, 0, 0).y > all.mapToItem(boxChoices, 0, 0).y);
             verify(!all.checked);
             verify(all.enabled);
             verify(!setor.checked);

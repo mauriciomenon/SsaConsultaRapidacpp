@@ -32,9 +32,19 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   pesados (dividir "SSAs com Desvio na Programacao" em dois periodos, datas e visualizacao
   expandida das Derivadas e Relacionadas, datas das Executadas); no titulo do painel, o aviso de
   rodar um relatorio por vez.
+- Cores do tema (Preferencias, Aparencia, e janela "Personalizar tema"): cada cor tem ao lado uma
+  caixa com o codigo hex, onde se digita um novo; o mouse sobre a cor mostra o hex e o botao
+  direito copia. No topo da caixa de cores, "Testar" aplica as cores digitadas no programa todo
+  sem gravar, "Desfazer" volta as cores do tema e "Salvar" grava as cores como um tema seu, com o
+  nome digitado ao lado. Um tema do programa nunca e sobrescrito; o tema salvo aparece na lista
+  "Tema" e fica gravado na hora. Fechar a janela com um teste nao salvo desfaz o teste.
 
 ### Alterado
 
+- Preferencias, aba Aparencia: as escolhas ficam em duas colunas (Tema, Densidade e Tamanho da
+  fonte; Divisao da tela e Filtros), todas as caixas com a mesma largura, e "Filtros" virou caixa
+  de selecao (Exibir / Ocultar) como as outras. As cores ficam em linhas juntas, com os nomes em
+  portugues.
 - Graficos: exportar CSV, PNG e SVG e mostrar a tabela viraram icones com o nome do formato, no
   lugar dos botoes de texto.
 - Preferencias: as abas ocupam a barra inteira sem alargar a janela. A lista de temas saiu da aba

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <string_view>
 
 namespace ssa::ports {
@@ -83,6 +84,41 @@ namespace ssa::ports {
     [[nodiscard]] inline bool isThemeValid(const std::string_view theme) {
         return std::ranges::any_of(
             kThemeValues, [theme](const std::string_view value) { return value == theme; });
+    }
+
+    // Owner 2026-12-09: a theme of the program is never overwritten; a theme with changed
+    // colors is saved apart, under a name of the user, as the theme it starts from and the
+    // colors it changes. These are the colors of a palette of Theme.qml.
+    inline constexpr std::array<std::string_view, 20> kThemeColorKeys{
+        "window",      "surface",    "panel",        "panelRaised",  "header",
+        "tableHeader", "border",     "borderSoft",   "text",         "mutedText",
+        "accent",      "accentText", "accentSoft",   "accentStrong", "link",
+        "danger",      "dangerSoft", "dangerStrong", "rowAlt",       "rowSelected"};
+    inline constexpr std::size_t kMaxUserThemes = 50;
+    inline constexpr std::size_t kMaxUserThemeNameLength = 40;
+
+    [[nodiscard]] inline bool isThemeColorKey(const std::string_view key) {
+        return std::ranges::find(kThemeColorKeys, key) != kThemeColorKeys.end();
+    }
+
+    // "#rrggbb", the form the colors of Theme.qml are written in.
+    [[nodiscard]] inline bool isHexColor(const std::string_view value) {
+        return value.size() == 7 && value.front() == '#' &&
+               std::ranges::all_of(value.substr(1), [](const char digit) {
+                   return (digit >= '0' && digit <= '9') || (digit >= 'a' && digit <= 'f') ||
+                          (digit >= 'A' && digit <= 'F');
+               });
+    }
+
+    // A name of the user's own: not empty, not too long, and not the name of a theme of the
+    // program. The theme it starts from is one of the program, not "system".
+    [[nodiscard]] inline bool isUserThemeNameValid(const std::string_view name) {
+        return !name.empty() && name.size() <= kMaxUserThemeNameLength && !isThemeValid(name) &&
+               name.front() != ' ' && name.back() != ' ';
+    }
+
+    [[nodiscard]] inline bool isUserThemeBaseValid(const std::string_view base) {
+        return isThemeValid(base) && base != "system";
     }
 
     [[nodiscard]] inline bool isDensityValid(const std::string_view density) {
