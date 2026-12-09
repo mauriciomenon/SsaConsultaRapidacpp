@@ -16,6 +16,7 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -533,6 +534,18 @@ namespace {
             QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
             QTRY_VERIFY_WITH_TIMEOUT(!dialog->isVisible(), 5000);
             window->hide();
+        }
+
+        // Owner 2026-12-09 ("isso aqui tambem ser antigo nao e desculpa"): the window loads without
+        // "MenuBar: cannot insert menu: menu is null" (Main.qml:167 in the log since 0.9.108), the
+        // warning of the Preferencias entry while it was declared inside the MenuBar.
+        void menu_bar_loads_without_a_null_menu_warning() {
+            QTest::failOnWarning(QRegularExpression(QStringLiteral("cannot insert menu")));
+            MainWindowHarness harness({{"width", 1180}, {"height", 760}});
+            QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), 5000);
+            QVERIFY(harness.window->findChild<QQuickItem*>("openPreferencesMenuItem") != nullptr);
+            harness.window->hide();
         }
 
         // Owner 2026-12-04 (P148 o8, o10): the table section of Preferencias acts on the search
