@@ -1596,10 +1596,11 @@ namespace {
 
             // Every option sits in one of eight tabs (2026-12-03, owner A33: "Padroes globais"
             // joined the six; owner 2026-12-08, item 17: "Navegador do SAM" is the eighth); the
-            // advanced cards have their own.
+            // advanced cards have their own. Owner 2026-12-09: six tabs, "SAM" (browser and
+            // refresh) and "Outros" (import and global defaults) in place of the last four.
             auto* tabs = findVisualChild(*dialog->contentItem(), QStringLiteral("preferencesTabs"));
             QVERIFY(tabs != nullptr);
-            QCOMPARE(tabs->property("count").toInt(), 8);
+            QCOMPARE(tabs->property("count").toInt(), 6);
             QVERIFY(tabs->setProperty("currentIndex", 3));
             auto* list = findVisualChild(*dialog->contentItem(),
                                          QStringLiteral("preferencesAdvancedCardChoices"));
@@ -1695,8 +1696,9 @@ namespace {
             browse->setPageSize(100);
             QTRY_COMPARE_WITH_TIMEOUT(pageSize->property("value").toInt(), 100, 1000);
 
-            // Atualizacao SAM: the same options as the SAM dialog, on the same model.
-            QVERIFY(tabs->setProperty("currentIndex", 5));
+            // Atualizacao SAM: the same options as the SAM dialog, on the same model. Tab 4, "SAM",
+            // since 2026-12-09 (owner: "Navegador do SAM" above it in one tab).
+            QVERIFY(tabs->setProperty("currentIndex", 4));
             auto* sam = findVisualChild(*dialog->contentItem(),
                                         QStringLiteral("preferencesSamRefreshSettings"));
             QVERIFY(sam != nullptr);
@@ -1729,7 +1731,8 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
             auto* tabs = findVisualChild(*dialog->contentItem(), QStringLiteral("preferencesTabs"));
             QVERIFY(tabs != nullptr);
-            QVERIFY(tabs->setProperty("currentIndex", 5));
+            // Tab 4, "SAM", since 2026-12-09.
+            QVERIFY(tabs->setProperty("currentIndex", 4));
 
             // "Atualizar agora" sits in the tab, as in the SAM dialog, and follows the same switch.
             auto* refreshNow = findVisualChild(*dialog->contentItem(),

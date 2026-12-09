@@ -1,6 +1,6 @@
 // Preferences window with tabs for appearance, details, table columns, advanced filter cards,
-// spreadsheet import, SAM refresh, SAM browser and the global defaults; each option tab is a file
-// of its own.
+// SAM (browser and refresh) and the other options (spreadsheet import and the global defaults);
+// each option tab is a file of its own.
 // The footer saves or reads the user's default and applies or discards the changes.
 // Behavior contract: docs/contracts/gui-behavior.md.
 pragma ComponentBehavior: Bound
@@ -35,15 +35,34 @@ Window {
         return availableOrigin + Math.min(Math.max(0, Math.round((availableSize - windowSize) / 2)), Math.max(0, availableSize - windowSize));
     }
 
+    // Owner 2026-12-09: the tabs have one width ("devem ter sempre o mesmo tamanho") and the
+    // window is no wider than it needs ("porque a janela tao larga?"). Each tab is as wide as the
+    // widest title with the gap on both sides, and the window as wide as that bar (a screen too
+    // narrow for it gives each tab an equal share of what it has); that the bar sets the width (it
+    // is the widest content) is a Claude choice, measured 2026-12-09.
+    readonly property var tabTitles: ["Aparencia", "Detalhes", "Tabela", "Filtros avancados", "SAM", "Outros"]
+    readonly property int tabWidth: {
+        void tabTitleMetrics.font; // advanceWidth() alone is no binding dependency
+        return Math.ceil(Math.max(...tabTitles.map(title => tabTitleMetrics.advanceWidth(title)))) + 2 * Theme.gap;
+    }
+    readonly property int tabBarWidth: tabTitles.length * tabWidth + Theme.tabSpacing * (tabTitles.length - 1)
+
     title: "Preferencias"
     modality: Qt.ApplicationModal
     // No minimize button: a minimized modal window leaves the main window blocked and out of reach.
     flags: Qt.Window | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowMaximizeButtonHint | Qt.WindowCloseButtonHint
     color: Theme.window
-    minimumWidth: Math.min(900, availableScreenWidth)
+    minimumWidth: Math.min(availableScreenWidth, tabBarWidth + preferencesTabs.leftPadding + preferencesTabs.rightPadding + 2 * (Theme.cardGap + Theme.cardPadding))
     minimumHeight: Math.min(620, availableScreenHeight)
-    width: Math.min(availableScreenWidth, Math.max(minimumWidth, Math.min(1120, availableScreenWidth - 160)))
+    width: minimumWidth
     height: Math.min(availableScreenHeight, Math.max(minimumHeight, Math.min(760, availableScreenHeight - 120)))
+
+    // The font of the tab titles (PreferencesTab below).
+    FontMetrics {
+        id: tabTitleMetrics
+        font.family: Theme.fontFamily
+        font.pixelSize: Theme.fontSizeLabel
+    }
 
     // Owner 2026-12-03 (A22): every opening centers the window on the work area of the screen of
     // the main window; until then it used one screen's origin with the whole desktop's size and
@@ -81,10 +100,8 @@ Window {
     // details tabs (TabFace, as in BrowserTabBar.qml); the Fusion tab was 21 px in a bar of 30.
     component PreferencesTab: TabButton {
         id: preferencesTab
-        // The least room beside a title; each tab gets its share of the free width on top, so a
-        // bar that fits looks the same as with the card gap here. With that gap the eight titles
-        // (owner 2026-12-08, item 17) no longer fit the smallest window at the "Grande" font.
-        horizontalPadding: Theme.spacingSm
+        // The gap beside the widest title (root.tabWidth); the eight tabs of 2026-12-08 had 4 px.
+        horizontalPadding: Theme.gap
         implicitHeight: Theme.tabHeight
 
         background: TabFace {
@@ -115,26 +132,25 @@ Window {
             anchors.margins: Theme.cardPadding
             spacing: Theme.cardGap
 
-            // Owner 2026-12-07 (questionnaire 3): the tabs reach the end of the area. Each one is its
-            // title plus an equal share of the free width, the last one takes the rounding rest;
-            // the bar takes the width it is given and never widens the window.
+            // Owner 2026-12-07 (questionnaire 3): the tabs reach the end of the area. Owner
+            // 2026-12-09: all of one width, an equal share of the bar, which is the widest
+            // title's (root.tabWidth) unless the window was made wider by hand or the screen is
+            // too narrow; the last one takes the rounding rest. The bar takes the width it is
+            // given and never widens the window.
             TabBar {
                 id: preferencesTabs
                 objectName: "preferencesTabs"
-                // Not "Importacao" nor "SAM": the menu bar already has those titles.
-                // Claude recommendation, no owner answer on it: "Navegador do SAM" beside the other
-                // SAM tab, "Padroes globais" still last.
-                readonly property var titles: ["Aparencia", "Detalhes", "Tabela", "Filtros avancados", "Importar planilhas", "Atualizacao SAM", "Navegador do SAM", "Padroes globais"]
-                readonly property real titlesWidth: {
-                    let sum = 0;
-                    for (let index = 0; index < count; ++index)
-                        sum += itemAt(index).implicitWidth;
-                    return sum;
-                }
-                // From the column and not from the bar: until the layout sets it, the width of the
-                // bar is its implicit width, the sum of the tabs (a binding loop). The style may
-                // overlap the tab frames (a negative spacing).
-                readonly property real freeWidth: Math.max(0, preferencesContent.width - leftPadding - rightPadding - titlesWidth - spacing * (count - 1))
+                // Owner 2026-12-09: "Navegador do SAM" above "Atualizacao do SAM" in one tab, "SAM";
+                // "Importar planilhas" and "Padroes globais" in "Outros".
+                readonly property var titles: root.tabTitles
+                // From the window, whose width is known when it is made: the column has none until
+                // the layout runs, and the list of the bar keeps the tabs where they were first
+                // laid out when they widen afterwards (2026-12-09 they began 244 px left of the
+                // bar). Not from the bar: until the layout sets it, its width is the sum of the
+                // tabs (a binding loop).
+                readonly property real room: root.width - 2 * (Theme.cardGap + Theme.cardPadding) - leftPadding - rightPadding
+                readonly property int share: Math.floor((room - spacing * (titles.length - 1)) / titles.length)
+                readonly property real lastWidth: room - (share + spacing) * (titles.length - 1)
 
                 Layout.fillWidth: true
                 Layout.preferredWidth: 0
@@ -159,10 +175,9 @@ Window {
                     PreferencesTab {
                         required property string modelData
                         required property int index
-                        readonly property real share: Math.floor(preferencesTabs.freeWidth / preferencesTabs.titles.length)
 
                         text: modelData
-                        width: implicitWidth + (index === preferencesTabs.titles.length - 1 ? preferencesTabs.freeWidth - share * index : share)
+                        width: index === preferencesTabs.titles.length - 1 ? preferencesTabs.lastWidth : preferencesTabs.share
                     }
                 }
             }
@@ -196,40 +211,11 @@ Window {
                     columnShownKeys: root.columnFilterShownKeys
                 }
 
-                PreferencesImportTab {
+                PreferencesSamTab {
                     viewModel: root.viewModel
                 }
 
-                Rectangle {
-                    color: Theme.surface
-                    border.color: Theme.border
-                    radius: Theme.radius
-
-                    SamRefreshSettings {
-                        objectName: "preferencesSamRefreshSettings"
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: Theme.cardPadding
-                        workflowViewModel: root.viewModel.actions.workflows
-                    }
-                    ActionButton {
-                        objectName: "preferencesSamRefreshNowButton"
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        anchors.margins: Theme.cardPadding
-                        text: "Atualizar agora"
-                        enabled: root.viewModel.actions.workflows.samRefreshEnabled && !root.viewModel.actions.workflows.running
-                        implicitWidth: 140
-                        onClicked: root.viewModel.actions.workflows.refreshSamNow()
-                    }
-                }
-
-                PreferencesSamBrowserTab {
-                    viewModel: root.viewModel
-                }
-
-                PreferencesDefaultsTab {
+                PreferencesOtherTab {
                     viewModel: root.viewModel
                 }
             }

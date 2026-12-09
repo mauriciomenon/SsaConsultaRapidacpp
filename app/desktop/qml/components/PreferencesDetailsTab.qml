@@ -17,29 +17,30 @@ Rectangle {
     readonly property int detailsWidthMin: root.viewModel.ui.detailsMinimumWidth
     readonly property int detailsWidthMax: root.viewModel.ui.detailsMaximumWidth
     readonly property string detailsWidthHelp: "Largura do painel de detalhes, em pixels: de " + root.detailsWidthMin + " a " + root.detailsWidthMax + " nesta janela (nunca mais que metade dela). Arrastar a divisoria entre os detalhes e os filtros tambem grava a largura. Com \"Acompanhar a janela\" a largura vira uma proporcao da janela."
+    // Where the text of a check box begins: a name without a box begins there too (AppCheckBox
+    // pads its text by the box and the spacing).
+    readonly property real checkTextOffset: compactFieldsCheck.leftPadding + compactFieldsCheck.indicator.width + compactFieldsCheck.spacing
 
     color: Theme.surface
     border.color: Theme.border
     radius: Theme.radius
-
-    component SettingsLabel: Label {
-        color: Theme.text
-        font.bold: true
-        font.pixelSize: Theme.fontSizeLabel
-    }
 
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: Theme.cardPadding
         spacing: Theme.cardGap
 
+        // Owner 2026-12-09: one letter on every line, and the lines with a check box and a value
+        // aligned ("desalinhado entre as linhas com as caixas de selecao"). Claude choice
+        // 2026-12-09, not asked to the owner: three columns (the name, its box, what follows),
+        // "colunas" after its box, and "Acompanhar a janela" after "% da largura da janela".
         GridLayout {
-            columns: 2
+            columns: 3
             columnSpacing: Theme.gap
             rowSpacing: Theme.gap
 
             AppCheckBox {
-                Layout.columnSpan: 2
+                Layout.columnSpan: 3
                 text: "Mostrar detalhes"
                 font.pixelSize: Theme.fontSizeBody
                 checked: root.viewModel.ui.detailsVisible
@@ -49,7 +50,7 @@ Rectangle {
             // Owner 2026-12-01 (lot E): only the details panel of the main window.
             AppCheckBox {
                 objectName: "detailsRelationsShownCheck"
-                Layout.columnSpan: 2
+                Layout.columnSpan: 3
                 text: "Diagrama de relacoes aberto ao iniciar"
                 font.pixelSize: Theme.fontSizeBody
                 checked: root.viewModel.ui.detailsRelationsShown
@@ -58,7 +59,7 @@ Rectangle {
 
             AppCheckBox {
                 objectName: "detailsRelationsBelowCheck"
-                Layout.columnSpan: 2
+                Layout.columnSpan: 3
                 text: "Diagrama de relacoes abaixo dos campos"
                 font.pixelSize: Theme.fontSizeBody
                 checked: root.viewModel.ui.detailsRelationsBelow
@@ -68,48 +69,45 @@ Rectangle {
             // Owner 2026-12-08 (questionnaire 11): the columns of the compact grid; they change
             // nothing in the standard fields. Claude choice, not asked to the owner: the box
             // beside the switch.
-            RowLayout {
-                Layout.columnSpan: 2
-                spacing: Theme.gap
+            AppCheckBox {
+                id: compactFieldsCheck
+                objectName: "detailsCompactFieldsCheck"
+                text: "Campos compactos"
+                font.pixelSize: Theme.fontSizeBody
+                checked: root.viewModel.ui.detailsCompactFields
+                onToggled: root.viewModel.ui.detailsCompactFields = checked
+            }
+            AppComboBox {
+                id: compactColumnsCombo
+                objectName: "detailsCompactColumnsCombo"
+                // The stored values and what the list shows for each, in the same order.
+                readonly property var columnOptions: [0, 2, 3]
+                readonly property var columnLabels: ["Automatico", "2", "3"]
 
-                AppCheckBox {
-                    objectName: "detailsCompactFieldsCheck"
-                    text: "Campos compactos"
-                    font.pixelSize: Theme.fontSizeBody
-                    checked: root.viewModel.ui.detailsCompactFields
-                    onToggled: root.viewModel.ui.detailsCompactFields = checked
+                // The width of the longest choice, so the box keeps its size on a new choice.
+                Layout.preferredWidth: Math.ceil(compactColumnsWidest.advanceWidth) + 2 + 2 * (compactColumnsCombo.leftPadding + compactColumnsCombo.rightPadding)
+                enabled: root.viewModel.ui.detailsCompactFields
+                model: columnLabels
+                currentIndex: Math.max(0, columnOptions.indexOf(root.viewModel.ui.detailsCompactColumns))
+                onActivated: function (index) {
+                    root.viewModel.ui.detailsCompactColumns = columnOptions[index];
                 }
-                Label {
-                    text: "Colunas"
-                    color: Theme.mutedText
-                    font.pixelSize: Theme.fontSizeBody
-                }
-                AppComboBox {
-                    id: compactColumnsCombo
-                    objectName: "detailsCompactColumnsCombo"
-                    // The stored values and what the list shows for each, in the same order.
-                    readonly property var columnOptions: [0, 2, 3]
-                    readonly property var columnLabels: ["Automatico", "2", "3"]
 
-                    // The width of the longest choice, so the box keeps its size on a new choice.
-                    Layout.preferredWidth: Math.ceil(compactColumnsWidest.advanceWidth) + 2 + 2 * (compactColumnsCombo.leftPadding + compactColumnsCombo.rightPadding)
-                    enabled: root.viewModel.ui.detailsCompactFields
-                    model: columnLabels
-                    currentIndex: Math.max(0, columnOptions.indexOf(root.viewModel.ui.detailsCompactColumns))
-                    onActivated: function (index) {
-                        root.viewModel.ui.detailsCompactColumns = columnOptions[index];
-                    }
-
-                    TextMetrics {
-                        id: compactColumnsWidest
-                        font: compactColumnsCombo.font
-                        text: compactColumnsCombo.columnLabels[0]
-                    }
+                TextMetrics {
+                    id: compactColumnsWidest
+                    font: compactColumnsCombo.font
+                    text: compactColumnsCombo.columnLabels[0]
                 }
+            }
+            Label {
+                text: "colunas"
+                color: Theme.mutedText
+                font.pixelSize: Theme.fontSizeBody
             }
 
             SettingsLabel {
                 objectName: "detailsWidthLabel"
+                leftPadding: root.checkTextOffset
                 text: "Largura detalhes"
                 ToolTip.visible: detailsWidthLabelHover.hovered
                 ToolTip.text: root.detailsWidthHelp
@@ -132,35 +130,40 @@ Rectangle {
                 ToolTip.delay: 500
                 onValueModified: root.viewModel.ui.detailsPanelWidth = value
             }
+            Item {
+                Layout.preferredWidth: 0
+            }
 
             // Item 15 (a): the width as a share of the window, so it grows and shrinks with it.
             SettingsLabel {
+                objectName: "detailsWidthShareLabel"
+                leftPadding: root.checkTextOffset
                 text: "Proporcao detalhes"
+            }
+            // Shows the share the details take now, also while it is off.
+            AppSpinBox {
+                objectName: "detailsWidthPercentInput"
+                from: 1
+                to: root.viewModel.ui.detailsMaximumWidthPercent
+                modelValue: root.viewModel.ui.detailsWidthShare
+                enabled: root.viewModel.ui.detailsWidthFollowsWindow
+                Layout.preferredWidth: Theme.settingsNumberWidth
+                onValueModified: root.viewModel.ui.detailsPanelWidthPercent = value
             }
             RowLayout {
                 spacing: Theme.gap
 
+                Label {
+                    text: "% da largura da janela"
+                    color: Theme.mutedText
+                    font.pixelSize: Theme.fontSizeBody
+                }
                 AppCheckBox {
                     objectName: "detailsWidthFollowsWindowCheck"
                     text: "Acompanhar a janela"
                     font.pixelSize: Theme.fontSizeBody
                     checked: root.viewModel.ui.detailsWidthFollowsWindow
                     onToggled: root.viewModel.ui.detailsWidthFollowsWindow = checked
-                }
-                // Shows the share the details take now, also while it is off.
-                AppSpinBox {
-                    objectName: "detailsWidthPercentInput"
-                    from: 1
-                    to: root.viewModel.ui.detailsMaximumWidthPercent
-                    modelValue: root.viewModel.ui.detailsWidthShare
-                    enabled: root.viewModel.ui.detailsWidthFollowsWindow
-                    Layout.preferredWidth: Theme.settingsNumberWidth
-                    onValueModified: root.viewModel.ui.detailsPanelWidthPercent = value
-                }
-                Label {
-                    text: "% da largura da janela"
-                    color: Theme.mutedText
-                    font.pixelSize: Theme.fontSizeBody
                 }
             }
         }

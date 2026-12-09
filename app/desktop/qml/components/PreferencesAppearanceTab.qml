@@ -29,12 +29,6 @@ Rectangle {
     border.color: Theme.border
     radius: Theme.radius
 
-    component SettingsLabel: Label {
-        color: Theme.text
-        font.bold: true
-        font.pixelSize: Theme.fontSizeLabel
-    }
-
     FontMetrics {
         id: choiceMetrics
         font: themeCombo.font

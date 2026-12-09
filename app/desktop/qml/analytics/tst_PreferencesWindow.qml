@@ -5,9 +5,12 @@
 // (questionnaire 4): user default, Aplicar, Descartar; one footer for them that replaced the
 // buttons of each section is a Claude choice 2026-12-07, not asked to the owner. Owner 2026-12-08
 // (items 16, 17 and 21): an eighth tab, "Navegador do SAM", the two sub-tabs of "Filtros
-// avancados" and the question before "Restaurar padrao" of the Tabela tab.
+// avancados" and the question before "Restaurar padrao" of the Tabela tab. Owner 2026-12-09: six
+// tabs of one width ("SAM" holds the browser and the refresh, "Outros" the import and the global
+// defaults) and the window as wide as their bar.
 import QtQuick
 import QtTest
+import SsaConsultaRapida
 import "../components" as Components
 
 Item {
@@ -260,13 +263,83 @@ Item {
             tryVerify(() => !dialog.visible);
         }
 
-        // Owner 2026-12-08 (item 17): eight now, with "Navegador do SAM"; the function keeps its name.
+        // Owner 2026-12-08 (item 17): eight then, with "Navegador do SAM". Owner 2026-12-09: six,
+        // "SAM" and "Outros" in place of the four last ones; the function keeps its name.
         function test_seven_tabs_in_order() {
             const tabs = named("preferencesTabs");
             let titles = [];
             for (let index = 0; index < tabs.count; ++index)
                 titles.push(tabs.itemAt(index).text);
-            compare(titles, ["Aparencia", "Detalhes", "Tabela", "Filtros avancados", "Importar planilhas", "Atualizacao SAM", "Navegador do SAM", "Padroes globais"]);
+            compare(titles, ["Aparencia", "Detalhes", "Tabela", "Filtros avancados", "SAM", "Outros"]);
+        }
+
+        // The tabs of the bar have one width (the last one takes the rounding rest) and the bar
+        // ends at the end of the area.
+        function verifyOneTabWidth(tabs, label) {
+            const first = tabs.itemAt(0).width;
+            for (let index = 1; index < tabs.count - 1; ++index)
+                compare(tabs.itemAt(index).width, first, label + " " + tabs.itemAt(index).text);
+            const last = tabs.itemAt(tabs.count - 1);
+            verify(last.width >= first && last.width - first < tabs.count, label + " last " + last.width + " first " + first);
+            // On screen: the list of the bar may hold its tabs left of its start after a resize.
+            compare(tabs.itemAt(0).mapToItem(tabs, 0, 0).x, 0, label);
+            compare(last.mapToItem(tabs, last.width, 0).x, tabs.width, label);
+            return first;
+        }
+
+        // Owner 2026-12-09: "devem ter sempre o mesmo tamanho" and "porque a janela tao larga?".
+        // Every tab of one width on every tab in front and at every font size; the window as wide
+        // as a bar of tabs of the widest title, or as the screen when that is narrower (the
+        // offscreen screen of the test runner is 800 px wide); a wider window shares its width.
+        function test_tabs_share_one_width_and_set_the_window_width() {
+            const tabs = named("preferencesTabs");
+            const chrome = tabs.leftPadding + tabs.rightPadding + 2 * (Theme.cardGap + Theme.cardPadding);
+            for (const size of ["normal", "larger", "normal"]) {
+                Theme.fontSize = size;
+                const need = dialog.tabBarWidth + chrome;
+                tryVerify(() => dialog.width === Math.min(dialog.availableScreenWidth, need) && !isPolishScheduled(tabs), 5000, size + " need " + need + " width " + dialog.width);
+                compare(dialog.minimumWidth, dialog.width, size);
+                let widest = 0;
+                for (let index = 0; index < tabs.count; ++index)
+                    widest = Math.max(widest, tabs.itemAt(index).implicitWidth);
+                verify(dialog.tabWidth >= widest && dialog.tabWidth - widest < 1, size + " " + dialog.tabWidth + " for " + widest);
+                for (let page = 0; page < tabs.count; ++page) {
+                    showTab(page);
+                    const width = verifyOneTabWidth(tabs, size + " on tab " + page);
+                    if (need <= dialog.availableScreenWidth)
+                        compare(width, dialog.tabWidth, size + " on tab " + page);
+                }
+            }
+            // Wider by hand, inside the 800 px of the offscreen screen.
+            const startWidth = dialog.width;
+            dialog.width = startWidth + 31;
+            // The resize reaches the window content as an event, after the width reads the new value.
+            tryVerify(() => tabs.itemAt(0).width > dialog.tabWidth && !isPolishScheduled(tabs), 5000, "tab " + tabs.itemAt(0).width + " of " + dialog.tabWidth + " in " + dialog.width);
+            verifyOneTabWidth(tabs, "wider");
+            dialog.width = Qt.binding(() => dialog.minimumWidth);
+            tryCompare(dialog, "width", startWidth);
+            showTab(0);
+        }
+
+        // Owner 2026-12-09: "Navegador do SAM" above "Atualizacao do SAM" in "SAM"; "Importar
+        // planilhas" above "Padroes globais" in "Outros"; their boxes line up across the parts.
+        function test_sam_and_other_tabs_hold_both_parts() {
+            const parts = [[4, ["preferencesSamPageMode", "preferencesSamZoom", "preferencesSamRefreshSettings", "preferencesSamRefreshNowButton"]], [5, ["preferencesImportRowsPerChunk", "preferencesImportBusyWait", "preferencesRestoreEverything", "preferencesImportFrom"]]];
+            for (const [page, names] of parts) {
+                showTab(page);
+                for (const name of names) {
+                    const item = named(name);
+                    tryVerify(() => item.visible && item.width > 0, 5000, name);
+                }
+            }
+            showTab(4);
+            const zoom = named("preferencesSamZoom");
+            const interval = named("samIntervalSpinBox");
+            tryVerify(() => !isPolishScheduled(interval.parent));
+            compare(zoom.mapToItem(null, 0, 0).x, interval.mapToItem(null, 0, 0).x);
+            const zoomTop = zoom.mapToItem(null, 0, 0).y;
+            verify(zoomTop < named("preferencesSamRefreshSettings").mapToItem(null, 0, 0).y);
+            showTab(0);
         }
 
         function test_advanced_filters_sentence_is_gone() {
@@ -316,7 +389,8 @@ Item {
         // Owner 2026-12-08 (item 17): the "Navegador do SAM" tab writes the page mode, the zoom and
         // the width of the SAM column.
         function test_sam_browser_tab_writes_the_three_options() {
-            showTab(6);
+            // 4 since 2026-12-09: the browser options are the top part of "SAM".
+            showTab(4);
             const mode = named("preferencesSamPageMode");
             tryVerify(() => mode.visible && mode.width > 0);
             compare(mode.count, 3);
@@ -479,8 +553,9 @@ Item {
         }
 
         function test_restore_everything_asks_first() {
-            // 7 since 2026-12-08: "Navegador do SAM" came in before "Padroes globais".
-            showTab(7);
+            // 7 since 2026-12-08: "Navegador do SAM" came in before "Padroes globais". 5 since
+            // 2026-12-09: the global defaults are the bottom part of "Outros".
+            showTab(5);
             const button = named("preferencesRestoreEverything");
             const confirm = named("preferencesRestoreConfirm");
             tryVerify(() => button.visible && button.width > 0);

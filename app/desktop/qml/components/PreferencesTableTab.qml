@@ -27,12 +27,6 @@ Rectangle {
     border.color: Theme.border
     radius: Theme.radius
 
-    component SettingsLabel: Label {
-        color: Theme.text
-        font.bold: true
-        font.pixelSize: Theme.fontSizeLabel
-    }
-
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: Theme.cardPadding
@@ -49,18 +43,12 @@ Rectangle {
             PageSizeSpinBox {
                 objectName: "preferencesPageSize"
                 browse: root.browse
-                Layout.preferredWidth: 120
+                Layout.preferredWidth: Theme.settingsNumberWidth
             }
         }
 
-        Label {
-            Layout.fillWidth: true
-            text: "Colunas visiveis e largura da tabela"
-            color: Theme.mutedText
-            font.pixelSize: Theme.fontSizeBody
-            elide: Text.ElideRight
-        }
-
+        // Owner 2026-12-09: "Colunas visiveis e largura da tabela", the line above the list, is
+        // the tip of the box and of the width of each row now (ColumnConfigList.qml).
         ColumnConfigList {
             id: preferencesColumnList
 
