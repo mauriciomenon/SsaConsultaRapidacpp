@@ -1016,12 +1016,13 @@ TEST_CASE("json preferences keep the sam browser options optional and inside the
     const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
     const ssa::infra::preferences::JsonUserPreferencesStore store(path);
 
-    // A file written before the keys existed: the pages follow the theme, at 100%, and the SAM
+    // A file written before the keys existed: the pages follow the theme, at 90% (owner 2026-12-09;
+    // was 100%), and the SAM
     // column takes half of the window.
     writeObject(path, QJsonObject{{"schema_version", 14}, {"theme", "gruvbox"}});
     const auto older = store.load();
     REQUIRE(older.samPageMode == "theme");
-    REQUIRE(older.samZoomPercent == 100);
+    REQUIRE(older.samZoomPercent == 90);
     REQUIRE(older.samColumnWidth == 0);
     REQUIRE(older.ignoredKeys.empty());
 
@@ -1043,7 +1044,7 @@ TEST_CASE("json preferences keep the sam browser options optional and inside the
     REQUIRE(programDefault.keys() ==
             QStringList{"sam_column_width", "sam_page_mode", "sam_zoom_percent"});
     REQUIRE(programDefault.value("sam_page_mode").toString() == "theme");
-    REQUIRE(programDefault.value("sam_zoom_percent").toInt() == 100);
+    REQUIRE(programDefault.value("sam_zoom_percent").toInt() == 90);
     REQUIRE(programDefault.value("sam_column_width").toInt(-1) == 0);
     const auto back = freshStore.load();
     REQUIRE(back.samPageMode == "dark");
@@ -1068,7 +1069,7 @@ TEST_CASE("json preferences keep the sam browser options optional and inside the
                                   {"sam_column_width", 1.5}});
     const auto wrong = store.load();
     REQUIRE(wrong.samPageMode == "theme");
-    REQUIRE(wrong.samZoomPercent == 100);
+    REQUIRE(wrong.samZoomPercent == 90);
     REQUIRE(wrong.samColumnWidth == 0);
     REQUIRE(wrong.ignoredKeys ==
             std::vector<std::string>{"sam_column_width", "sam_page_mode", "sam_zoom_percent"});

@@ -2381,10 +2381,11 @@ namespace {
             QCOMPARE(ui->samZoomPercent(), 150);
 
             flow->restoreEverything();
-            QTRY_COMPARE_WITH_TIMEOUT(ui->samZoomPercent(), 100, 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(ui->samZoomPercent(), 90,
+                                      1000); // owner 2026-12-09: 90 by default
             QCOMPARE(ui->samPageMode(), QString("theme"));
             QCOMPARE(ui->samColumnWidth(), 0);
-            QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().samZoomPercent, 100, 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().samZoomPercent, 90, 1000);
             QCOMPARE(preferences->snapshot().samRefresh.executorSectors, std::string("IEE3,MEL4"));
         }
 
@@ -2454,13 +2455,13 @@ namespace {
                 ssa::presentation::MainViewModel model(service, commands, preferences);
                 auto* ui = model.ui();
                 QCOMPARE(ui->samPageMode(), QString("theme"));
-                QCOMPARE(ui->samZoomPercent(), 100);
+                QCOMPARE(ui->samZoomPercent(), 90); // owner 2026-12-09: 90 by default
                 QCOMPARE(ui->samColumnWidth(), 0);
                 QSignalSpy changed(
                     ui, &ssa::presentation::UiSettingsViewModel::samBrowserOptionsChanged);
                 // An unknown mode and values that change nothing are not a change.
                 ui->setSamPageMode("inverted");
-                ui->setSamZoomPercent(100);
+                ui->setSamZoomPercent(90);
                 ui->setSamColumnWidth(0);
                 QCOMPARE(changed.count(), 0);
                 QCOMPARE(ui->samPageMode(), QString("theme"));

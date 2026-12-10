@@ -91,7 +91,7 @@ Item {
             root.currentIndex -= 1;
     }
 
-    // A whole percent, so ten steps up and ten down come back to 100%; the view model keeps it
+    // A whole percent, so steps of 5% up and down come back to the start (owner 2026-12-09: steps of 5%); the view model keeps it
     // inside the range and saves it.
     function setZoom(factor) {
         root.ui.samZoomPercent = Math.round(factor * 100);
@@ -144,12 +144,12 @@ Item {
     Shortcut {
         sequences: ["Ctrl++", "Ctrl+="]
         enabled: root.visible && root.currentIndex >= 0
-        onActivated: root.setZoom(root.zoomFactor + 0.1)
+        onActivated: root.setZoom(root.zoomFactor + 0.05)
     }
     Shortcut {
         sequence: "Ctrl+-"
         enabled: root.visible && root.currentIndex >= 0
-        onActivated: root.setZoom(root.zoomFactor - 0.1)
+        onActivated: root.setZoom(root.zoomFactor - 0.05)
     }
     Shortcut {
         sequence: "Ctrl+0"

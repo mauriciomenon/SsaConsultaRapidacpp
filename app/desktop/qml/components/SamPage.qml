@@ -160,7 +160,7 @@ Item {
                 objectName: "samPageZoomOutButton"
                 symbol: "minus"
                 hint: "Diminuir zoom"
-                onClicked: root.zoomRequested(root.zoomFactor - 0.1)
+                onClicked: root.zoomRequested(root.zoomFactor - 0.05)
             }
             // The percent is a label; a click on it still puts the zoom back to 100%.
             Label {
@@ -185,7 +185,7 @@ Item {
                 objectName: "samPageZoomInButton"
                 symbol: "plus"
                 hint: "Aumentar zoom"
-                onClicked: root.zoomRequested(root.zoomFactor + 0.1)
+                onClicked: root.zoomRequested(root.zoomFactor + 0.05)
             }
             // The hint names what a click does: the page in the other look.
             IconButton {
