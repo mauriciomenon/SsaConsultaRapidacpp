@@ -149,6 +149,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   contagem leem o banco principal. A preparacao das analises reservava tambem o banco principal e,
   mesmo sem nada para gravar, desistia depois de 3 s atras de qualquer leitura dele ("database is
   locked"); agora ela so trava o banco das analises, e so quando grava nele.
+- Analises: salvar a janela de alerta nao falha mais com "database is locked" quando uma lista ou
+  contagem esta lendo o banco principal (mesma causa do item anterior).
 - Janela principal: o aviso "MenuBar: cannot insert menu: menu is null" (Main.qml) nao aparece
   mais no log; o item "Preferencias" da barra de menus continua no mesmo lugar.
 - Filtros: o botao "Campos..." e os nomes das caixas de filtros avancados passaram a medir a
