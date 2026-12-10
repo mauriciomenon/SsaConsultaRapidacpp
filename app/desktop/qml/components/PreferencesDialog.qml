@@ -48,10 +48,9 @@ Window {
     // Owner 2026-12-09: match BrowserTabBar font size (Theme.fontSizeBody) and Theme.spacingSm
     // side padding so all seven equal-width tabs fit within 800 px without truncating
     // "Filtros avancados".
-    readonly property int tabWidth: {
-        void tabTitleMetrics.font; // advanceWidth() alone is no binding dependency
-        return Math.ceil(Math.max(...tabTitles.map(title => tabTitleMetrics.advanceWidth(title)))) + 2 * Theme.spacingSm;
-    }
+    // CI 2026-12-09: the widest title as a Text lays it out (tabTitleProbe below), not FontMetrics,
+    // which measured "Filtros avancados" short of the drawn text on Linux and cut it.
+    readonly property int tabWidth: Math.ceil(tabTitleProbe.implicitWidth) + 2 * Theme.spacingSm
     readonly property int tabBarWidth: tabTitles.length * tabWidth + Theme.tabSpacing * (tabTitles.length - 1)
 
     title: "Preferências"
@@ -64,9 +63,12 @@ Window {
     width: minimumWidth
     height: Math.min(availableScreenHeight, Math.max(minimumHeight, Math.min(760, availableScreenHeight - 120)))
 
-    // The font of the tab titles (PreferencesTab below).
-    FontMetrics {
-        id: tabTitleMetrics
+    // CI 2026-12-09: the tab titles, one per line, in the Text and the font that draw them
+    // (PreferencesTab below): the implicit width is the widest title as drawn (as in P155).
+    Text {
+        id: tabTitleProbe
+        visible: false
+        text: root.tabTitles.join("\n")
         font.family: Theme.fontFamily
         font.pixelSize: Theme.fontSizeBody
     }
