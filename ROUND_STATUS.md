@@ -22,6 +22,22 @@
 - O resultado entra numa secao "Resultado do release 0.9.109" acrescentada depois; se ela nao existir,
   o release nao foi concluido.
 
+### Resultado do release 0.9.109 (2026-12-10 06h01)
+
+- Pacote `scripts\package-windows.ps1 -Release -Version 0.9.109` no HEAD da tag (`724eefd4`), 17 min,
+  suite Release 572/572.
+- Pacote aberto na copia do banco (backup so leitura de `ssas.db` e `ssas.analytics.db`, perfil
+  temporario com `--project-root`, `--db` e `--config-dir`): saida 0 em 25 s, 1284/104599 SSAs na
+  semana 202650, caixas de etapa carregadas; nenhuma linha no log (barreira "Activity analytics
+  unavailable" / "database is locked": passou).
+- Zip extraido (1734 arquivos) sem caminho pessoal nem e-mail; unico achado o endereco do SAM
+  (`src/platform/StartupOptions.cpp:137`), o mesmo da 0.9.108.
+- Publicado com a concessao do dono ("sim"): `git push origin master` (a83884c1..724eefd4) e
+  `git push origin v0.9.109`, conferidos no GitHub e no GitLab; PR 17 marcado MERGED pelo GitHub.
+- `gh release create v0.9.109`: instalador (122.338.924 bytes), zip (172.095.706 bytes) e `SHA256SUMS`;
+  Latest. SHA-256: instalador `aaffc949...e57a`, zip `23705531...57ad`.
+- Branch seguinte: `pos-pr17` a partir da `master`, versao 0.9.110 (`097ae353`).
+
 ## Branch `pos-pr15` - 2026-12-08 18h10 (Lote 1 + Lote 2: reversao do texto nativo, Opcao A P155, rascunho de Preferencias e linha do tempo)
 
 - Dono confirmou explicitamente `reverter` o texto nativo exclusivo do Windows em
