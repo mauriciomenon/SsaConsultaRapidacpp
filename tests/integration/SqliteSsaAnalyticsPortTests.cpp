@@ -712,3 +712,21 @@ TEST_CASE("analytics sqlite settings require the database write lock") {
     CHECK_THROWS_AS(port.setWarningWindowDays(14), ssa::ports::OperationError);
     CHECK_FALSE(port.warningWindowDays().has_value());
 }
+
+// Owner 2026-12-09: analytics locked at startup, third time (same pattern). The warning window is
+// stored in the sidecar only; reserving the main database too made its COMMIT wait for every list
+// or count reading that file and fail after 3 s with "database is locked".
+TEST_CASE("analytics sqlite settings are saved while a reader holds the main database") {
+    const AnalyticsFixture fixture;
+    fixture.capture(202605, "2026-01-29", "r1");
+    sqlite3* mainReader = nullptr;
+    REQUIRE(sqlite3_open(fixture.dbPath().string().c_str(), &mainReader) == SQLITE_OK);
+    execute(mainReader, "BEGIN; SELECT COUNT(*) FROM ssa_table");
+
+    ssa::infra::sqlite::SqliteSsaAnalyticsPort port(fixture.dbPath());
+    REQUIRE_NOTHROW(port.setWarningWindowDays(14));
+
+    execute(mainReader, "COMMIT");
+    REQUIRE(sqlite3_close(mainReader) == SQLITE_OK);
+    CHECK(port.warningWindowDays() == std::optional<int>{14});
+}

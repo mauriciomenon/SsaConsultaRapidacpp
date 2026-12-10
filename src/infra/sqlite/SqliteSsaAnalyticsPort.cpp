@@ -653,7 +653,12 @@ namespace ssa::infra::sqlite {
         SqliteProgressHandler progress(connection.handle(), stopToken);
         SqliteActivityAnalyticsProjection::attachSidecar(connection.handle(),
                                                          busy.cancellationObserved());
-        SqliteWriteTransaction transaction(connection.handle(), busy.cancellationObserved());
+        // Owner 2026-12-09: analytics locked at startup, third time (same pattern). Only the
+        // sidecar is written: deferred, the COMMIT no longer needs the exclusive lock on the main
+        // database, which every list and count reads. The write lock above keeps other writers
+        // out.
+        SqliteWriteTransaction transaction(connection.handle(), busy.cancellationObserved(),
+                                           SqliteWriteBegin::Deferred);
         const auto state = projectionState(connection.handle(), busy.cancellationObserved());
         if (!state.available) {
             throwAnalyticsSettingsWriteError(state.reason);
