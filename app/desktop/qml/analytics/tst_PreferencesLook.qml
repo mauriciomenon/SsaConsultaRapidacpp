@@ -479,7 +479,7 @@ Item {
             // checked too.
             // "Divisão da tela" with its accent since 2026-12-09 (owner: accents in every text on
             // screen).
-            const pages = [[0, ["Tema", "Densidade", "Tamanho da fonte", "Divisão da tela", "Filtros"]], [1, ["Largura detalhes", "Proporção detalhes"]], [2, ["Linhas por página"]], [4, ["Página", "Zoom (%)", "Largura da coluna (px)", "Projeto scrap_report", "Intervalo (minutos)"]], [5, ["Aba ao abrir", "Período ao abrir", "Métrica", "Granularidade no tempo", "Granularidade do gráfico", "Papel da pessoa", "Legenda", "Gráfico"]], [6, ["Linhas por lote", "Espera SQLite (ms)"]]];
+            const pages = [[0, ["Tema", "Densidade", "Tamanho da fonte", "Divisão da tela", "Filtros"]], [1, ["Largura detalhes", "Proporção detalhes"]], [2, ["Linhas por página"]], [4, ["Página", "Zoom (%)", "Largura da coluna (px)", "Pasta do coletor SAM", "Intervalo (minutos)"]], [5, ["Aba ao abrir", "Período ao abrir", "Métrica", "Granularidade no tempo", "Granularidade do gráfico", "Papel da pessoa", "Legenda", "Gráfico"]], [6, ["Linhas por lote", "Espera SQLite (ms)"]]];
             for (const [page, names] of pages) {
                 showTab(page);
                 wait(50);

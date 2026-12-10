@@ -87,6 +87,7 @@ namespace ssa::presentation {
         // The limits of the two numbers, for the screens.
         Q_PROPERTY(int samMinimumZoomPercent READ samMinimumZoomPercent CONSTANT)
         Q_PROPERTY(int samMaximumZoomPercent READ samMaximumZoomPercent CONSTANT)
+        Q_PROPERTY(int samDefaultZoomPercent READ samDefaultZoomPercent CONSTANT)
         Q_PROPERTY(int samMinimumColumnWidth READ samMinimumColumnWidth CONSTANT)
         Q_PROPERTY(int samMaximumColumnWidth READ samMaximumColumnWidth CONSTANT)
         Q_PROPERTY(DetailsFieldOrderModel* detailsFieldOrder READ detailsFieldOrder CONSTANT)
@@ -194,6 +195,10 @@ namespace ssa::presentation {
         }
         [[nodiscard]] static int samMaximumZoomPercent() {
             return ports::kMaxSamZoomPercent;
+        }
+        // Owner 2026-12-09: the zoom the SAM tabs open at and go back to (Ctrl+0).
+        [[nodiscard]] static int samDefaultZoomPercent() {
+            return ports::kDefaultSamZoomPercent;
         }
         [[nodiscard]] static int samMinimumColumnWidth() {
             return ports::kMinSamColumnWidth;

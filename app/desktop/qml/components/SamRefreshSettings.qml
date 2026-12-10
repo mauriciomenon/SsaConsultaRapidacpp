@@ -30,7 +30,7 @@ ColumnLayout {
         text: "Habilitar atualização SAM"
         checked: root.workflowViewModel.samRefreshEnabled
         ToolTip.visible: hovered
-        ToolTip.text: "Consulta REST por setor usando o projeto scrap_report local. A atualização fica desabilitada por padrão e não armazena senha, token ou segredo."
+        ToolTip.text: "Consulta REST por setor usando o coletor SAM local (projeto scrap_report). A atualização fica desabilitada por padrão e não armazena senha, token ou segredo."
         ToolTip.delay: 500
         onToggled: root.workflowViewModel.samRefreshEnabled = checked
     }
@@ -50,7 +50,7 @@ ColumnLayout {
         rowSpacing: Theme.gap
 
         RowName {
-            text: "Projeto scrap_report"
+            text: "Pasta do coletor SAM" // owner 2026-12-09 (was "Projeto scrap_report")
         }
         AppTextField {
             Layout.fillWidth: true

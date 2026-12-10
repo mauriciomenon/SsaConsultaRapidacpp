@@ -218,8 +218,9 @@ Item {
             mouseClick(findChild(page, "samPageZoomOutButton"));
             mouseClick(findChild(page, "samPageZoomInButton"));
             compare(zoomSpy.count, 2);
-            fuzzyCompare(zoomSpy.signalArguments[0][0], 0.9, 0.001);
-            fuzzyCompare(zoomSpy.signalArguments[1][0], 1.1, 0.001);
+            // Owner 2026-12-09: one step is 5% (was 10%).
+            fuzzyCompare(zoomSpy.signalArguments[0][0], 0.95, 0.001);
+            fuzzyCompare(zoomSpy.signalArguments[1][0], 1.05, 0.001);
         }
 
         function test_downloads_count_shows_only_above_zero() {
