@@ -5,15 +5,16 @@ namespace ssa::presentation {
 
     namespace {
 
-        const QString kCommandRunningMessage{"Executando comando..."};
-        const QString kCommandSuccessMessage{"Comando conclu\xC3\xAD"
-                                             "do"};
-        const QString kCommandFailedMessage{"Falha ao executar comando"};
-        const QString kExportRunningMessage{"Exportando dados..."};
-        const QString kExportSuccessMessage{"Exporta\xC3\xA7\xC3\xA3o conclu\xC3\xAD"
-                                            "da"};
-        const QString kExportFailedMessage{"Falha ao exportar dados"};
-        const QString kPreferencesFailedMessage{"Falha ao salvar prefer\xC3\xAAncias"};
+        // UTF-8 literals, made a QString where they are shown (clazy: no non-POD statics).
+        constexpr char kCommandRunningMessage[] = "Executando comando...";
+        constexpr char kCommandSuccessMessage[] = "Comando conclu\xC3\xAD"
+                                                  "do";
+        constexpr char kCommandFailedMessage[] = "Falha ao executar comando";
+        constexpr char kExportRunningMessage[] = "Exportando dados...";
+        constexpr char kExportSuccessMessage[] = "Exporta\xC3\xA7\xC3\xA3o conclu\xC3\xAD"
+                                                 "da";
+        constexpr char kExportFailedMessage[] = "Falha ao exportar dados";
+        constexpr char kPreferencesFailedMessage[] = "Falha ao salvar prefer\xC3\xAAncias";
 
         struct ActionStatusMessages {
             QString success;
