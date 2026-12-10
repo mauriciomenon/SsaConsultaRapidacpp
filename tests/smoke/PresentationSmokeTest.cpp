@@ -535,7 +535,7 @@ namespace {
                      QStringLiteral("hora do relat\u00F3rio"));
             const auto svg = model.transitionsSvg();
             QVERIFY(svg.contains(QStringLiteral("29/07/2026 08:03 - hora do relat\u00F3rio")));
-            QVERIFY(svg.contains(QStringLiteral(">ate 27/07/2026 09:00</text>")));
+            QVERIFY(svg.contains(QStringLiteral(">at\u00E9 27/07/2026 09:00</text>")));
         }
 
         // Owner 2026-11-25: each situation says how long the SSA stayed there; the current one
