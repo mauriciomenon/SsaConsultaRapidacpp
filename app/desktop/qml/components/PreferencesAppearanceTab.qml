@@ -14,8 +14,8 @@ Rectangle {
     id: root
     required property var viewModel
 
-    // Width of a combo that shows its longest choice whole (AppComboBox keeps twice its paddings
-    // in its width).
+    // Owner 2026-12-09: count the combo paddings once plus Theme.gap breathing room (instead of
+    // doubling both paddings), so the two columns fit cleanly inside the <= 800 px window.
     function choiceComboWidth(combo, choices) {
         // A binding follows properties, not advanceWidth(): until the metrics have the font of
         // the combo the measure is of another font, and reading it here measures again then.
@@ -24,7 +24,7 @@ Rectangle {
         let widest = 0;
         for (const choice of choices)
             widest = Math.max(widest, choiceMetrics.advanceWidth(choice));
-        return Math.ceil(widest) + 2 + 2 * (combo.leftPadding + combo.rightPadding);
+        return Math.ceil(widest) + 2 + combo.leftPadding + combo.rightPadding + Theme.gap;
     }
     // One width for every box: the widest of all their lists.
     readonly property int lookComboWidth: Math.max(choiceComboWidth(themeCombo, Theme.allThemeOptions), choiceComboWidth(densityCombo, densityCombo.densityLabels), choiceComboWidth(fontSizeCombo, fontSizeCombo.fontSizeLabels), choiceComboWidth(mainLayoutCombo, mainLayoutCombo.layoutLabels), choiceComboWidth(filtersCombo, filtersCombo.filterLabels))

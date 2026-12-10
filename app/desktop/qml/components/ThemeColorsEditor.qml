@@ -230,10 +230,10 @@ RowLayout {
             GridLayout {
                 id: colorGrid
                 objectName: "themeColorsGrid"
-                // Owner 2026-12-09: always two columns of theme colors, never three.
+                // Owner 2026-12-09: always two columns of theme colors, never three; spacing from Theme tokens.
                 columns: 2
                 columnSpacing: 2 * Theme.cardPadding
-                rowSpacing: Math.round(Theme.gap / 2)
+                rowSpacing: Theme.spacingSm
 
                 ListModel {
                     id: swatchModel
