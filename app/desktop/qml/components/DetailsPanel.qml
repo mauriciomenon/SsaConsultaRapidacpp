@@ -55,6 +55,10 @@ Rectangle {
     readonly property var compactCells: root.compactFields ? root.compactCellPlan(root.viewModel.fields.keys, root.compactColumns) : []
     signal graphWindowRequested
     signal copyTextRequested(string text)
+    // Owner 2026-12-09: a right click on a field opens the SSA in the SAM, as in the table.
+    property bool internalBrowserAvailable: false
+    signal openSsaRequested(string ssaNumber)
+    signal openSsaExternalRequested(string ssaNumber)
     // Emitted when the user clicks a relation node: the main view loads that
     // SSA into the details panel (not open SAM).
     signal loadRelationRequested(int relationIndex)
@@ -253,7 +257,11 @@ Rectangle {
     DetailsFieldMenu {
         id: fieldMenu
         fieldsModel: root.viewModel.fields
+        ssaNumber: root.viewModel.selectedSsaNumber
+        internalBrowserAvailable: root.internalBrowserAvailable
         onCopyTextRequested: text => root.copyTextRequested(text)
+        onOpenSsaRequested: ssaNumber => root.openSsaRequested(ssaNumber)
+        onOpenSsaExternalRequested: ssaNumber => root.openSsaExternalRequested(ssaNumber)
     }
 
     Binding {

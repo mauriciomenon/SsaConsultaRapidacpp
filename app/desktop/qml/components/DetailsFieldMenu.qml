@@ -19,6 +19,33 @@ Menu {
         timeout: 1200
     }
     signal copyTextRequested(string text)
+    // Owner 2026-12-09 ("o botao direito ... em cima do numero da ssa ou outros locais em detalhes
+    // da ssa"): open the SSA of these details in the SAM, as the table menu does.
+    property string ssaNumber: ""
+    property bool internalBrowserAvailable: false
+    signal openSsaRequested(string ssaNumber)
+    signal openSsaExternalRequested(string ssaNumber)
+
+    // Without the SAM tabs the first item already goes to the browser: no second item.
+    Component.onCompleted: {
+        if (!root.internalBrowserAvailable)
+            root.removeItem(openSsaExternalItem);
+    }
+
+    MenuItem {
+        objectName: "detailsOpenSsaAction"
+        text: root.internalBrowserAvailable ? "Abrir SSA no programa" : "Abrir SSA no SAM"
+        enabled: root.ssaNumber.length > 0
+        onTriggered: root.internalBrowserAvailable ? root.openSsaRequested(root.ssaNumber) : root.openSsaExternalRequested(root.ssaNumber)
+    }
+    MenuItem {
+        id: openSsaExternalItem
+        objectName: "detailsOpenSsaExternalAction"
+        text: "Abrir SSA no navegador externo"
+        enabled: root.ssaNumber.length > 0
+        onTriggered: root.openSsaExternalRequested(root.ssaNumber)
+    }
+    MenuSeparator {}
 
     function openFor(item, x, y, valueText, label, value) {
         root.valueText = valueText;

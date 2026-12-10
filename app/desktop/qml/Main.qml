@@ -663,6 +663,10 @@ ApplicationWindow {
                 viewModel: root.activeBrowse.details
                 timelineViewModel: root.vm.timeline
                 density: root.vm.ui.density
+                // Owner 2026-12-09: a right click on a field opens the SSA, as in the table.
+                internalBrowserAvailable: root.vm.actions.samPage.available
+                onOpenSsaRequested: ssaNumber => root.openSsaInSam(ssaNumber)
+                onOpenSsaExternalRequested: ssaNumber => root.vm.selectionFlow.openSsa(ssaNumber)
                 // Owner 2026-12-03 (A26): the compact fields keep an order of their own.
                 fieldOrder: root.vm.ui.detailsCompactFields ? root.vm.ui.detailsCompactFieldOrder.orderedKeys : root.vm.ui.detailsFieldOrder.orderedKeys
                 // Owner 2026-12-08 (questionnaire 15): and a list of hidden fields of their own.
@@ -1218,6 +1222,10 @@ ApplicationWindow {
             fieldOrder: root.vm.ui.detailsFieldOrder.orderedKeys
             hiddenFields: root.vm.ui.detailsHiddenFields
             onCopyTextRequested: text => root.vm.copyTextToClipboard(text)
+            // Owner 2026-12-09: a right click on a field or a graph node opens the SSA.
+            internalBrowserAvailable: root.vm.actions.samPage.available
+            onOpenSsaRequested: ssaNumber => root.openSsaInSam(ssaNumber)
+            onOpenSsaExternalRequested: ssaNumber => root.vm.selectionFlow.openSsa(ssaNumber)
         }
     }
 }
