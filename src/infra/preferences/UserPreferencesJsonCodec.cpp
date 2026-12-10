@@ -613,7 +613,8 @@ namespace ssa::infra::preferences {
             root.insert("filters_visible", snapshot.filtersVisible);
             root.insert("sam_page_mode", QString::fromStdString(snapshot.samPageMode));
             root.insert("sam_zoom_percent", ports::clampSamZoomPercent(snapshot.samZoomPercent));
-            root.insert("sam_column_width", ports::clampSamColumnWidth(snapshot.samColumnWidth));
+            root.insert("sam_column_percent",
+                        ports::clampSamColumnPercent(snapshot.samColumnPercent));
             QJsonObject analytics;
             for (const auto& option : ports::kAnalyticsOptions) {
                 const auto value = snapshot.analyticsOptions.find(std::string{option.key});
@@ -774,8 +775,10 @@ namespace ssa::infra::preferences {
         }
         snapshot.samZoomPercent = ports::clampSamZoomPercent(
             root.value("sam_zoom_percent").toInt(snapshot.samZoomPercent));
-        snapshot.samColumnWidth = ports::clampSamColumnWidth(
-            root.value("sam_column_width").toInt(snapshot.samColumnWidth));
+        // Owner 2026-12-10: a share of the window. The width in px of before ("sam_column_width")
+        // has no share to map to, so it is not read (the file keeps it as written).
+        snapshot.samColumnPercent = ports::clampSamColumnPercent(
+            root.value("sam_column_percent").toInt(snapshot.samColumnPercent));
         // A missing, wrong-typed or out-of-range Analises choice reads as its default; the type
         // check below names a wrong-typed one.
         const auto analytics = root.value("analytics_options").toObject();

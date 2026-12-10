@@ -60,11 +60,11 @@ Item {
         property var detailsCompactFieldOrder: compactFieldOrderStub
         property string samPageMode: "theme"
         property int samZoomPercent: 100
-        property int samColumnWidth: 0
+        property int samColumnPercent: 50
         readonly property int samMinimumZoomPercent: 25
         readonly property int samMaximumZoomPercent: 500
-        readonly property int samMinimumColumnWidth: 480
-        readonly property int samMaximumColumnWidth: 3840
+        readonly property int samMinimumColumnPercent: 30
+        readonly property int samMaximumColumnPercent: 70
         // The Analises choices (owner 2026-12-08, item 18); not under test here.
         property var analyticsOptions: ({
                 "tab": 0,
@@ -479,7 +479,7 @@ Item {
             // checked too.
             // "Divisão da tela" with its accent since 2026-12-09 (owner: accents in every text on
             // screen).
-            const pages = [[0, ["Tema", "Densidade", "Tamanho da fonte", "Divisão da tela", "Filtros"]], [1, ["Largura detalhes", "Proporção detalhes"]], [2, ["Linhas por página"]], [4, ["Página", "Zoom (%)", "Largura da coluna (px)", "Pasta do coletor SAM", "Intervalo (minutos)"]], [5, ["Aba ao abrir", "Período ao abrir", "Métrica", "Granularidade no tempo", "Granularidade do gráfico", "Papel da pessoa", "Legenda", "Gráfico"]], [6, ["Linhas por lote", "Espera SQLite (ms)"]]];
+            const pages = [[0, ["Tema", "Densidade", "Tamanho da fonte", "Divisão da tela", "Filtros"]], [1, ["Largura detalhes", "Proporção detalhes"]], [2, ["Linhas por página"]], [4, ["Página", "Zoom (%)", "Largura da coluna (%)", "Pasta do coletor SAM", "Intervalo (minutos)"]], [5, ["Aba ao abrir", "Período ao abrir", "Métrica", "Granularidade no tempo", "Granularidade do gráfico", "Papel da pessoa", "Legenda", "Gráfico"]], [6, ["Linhas por lote", "Espera SQLite (ms)"]]];
             for (const [page, names] of pages) {
                 showTab(page);
                 wait(50);
@@ -504,27 +504,27 @@ Item {
         // the share in a column at the right of the check boxes ("na coluna da direita mantendo
         // mostrar detalhes diagrama na esquerda"). The check boxes begin at one x; at the right,
         // the names at one x, the two boxes and the switch at another, both columns at one top.
+        // Owner 2026-12-10 (P158 h, H3): selection boxes in place of the check boxes; at the
+        // left the names at one x and the boxes at another, at the right the same, the width
+        // part right of the boxes of the left, both at one top.
         function test_details_value_lines_line_up() {
             showTab(1);
-            const check = named("detailsCompactFieldsCheck");
-            const column = named("detailsWidthColumn");
-            const boxes = ["detailsWidthInput", "detailsWidthPercentInput", "detailsWidthFollowsWindowCheck"].map(name => named(name));
-            tryVerify(() => boxes.every(box => box.visible && box.width > 0) && !isPolishScheduled(column), 5000);
-            const checkX = check.mapToItem(null, 0, 0).x;
-            for (const name of ["detailsRelationsShownCheck", "detailsRelationsBelowCheck"])
-                compare(named(name).mapToItem(null, 0, 0).x, checkX, name);
-            const comboRight = named("detailsCompactColumnsCombo").mapToItem(null, named("detailsCompactColumnsCombo").width, 0).x;
-            verify(column.mapToItem(null, 0, 0).x > comboRight);
-            compare(column.mapToItem(null, 0, 0).y, named("detailsRelationsShownCheck").parent.mapToItem(null, 0, 0).y);
-            const boxX = boxes[0].mapToItem(null, 0, 0).x;
-            for (const box of boxes)
-                compare(box.mapToItem(null, 0, 0).x, boxX, box.objectName);
-            const labelX = named("detailsWidthLabel").mapToItem(null, 0, 0).x;
-            for (const name of ["detailsWidthLabel", "detailsWidthShareLabel"]) {
-                const label = named(name);
-                compare(label.mapToItem(null, 0, 0).x, labelX, name);
-                compare(label.font.pixelSize, check.font.pixelSize, name);
+            const leftBoxes = ["detailsVisibleCombo", "detailsRelationsShownCheck", "detailsRelationsBelowCheck", "detailsFieldsCombo"].map(name => named(name));
+            const rightBoxes = ["detailsWidthModeCombo", "detailsWidthInput", "detailsWidthPercentInput"].map(name => named(name));
+            const grid = named("detailsOptionsGrid");
+            tryVerify(() => rightBoxes.every(box => box.visible && box.width > 0) && !isPolishScheduled(grid), 5000);
+            const xOf = item => item.mapToItem(null, 0, 0).x;
+            for (const box of leftBoxes)
+                compare(xOf(box), xOf(leftBoxes[0]), box.objectName);
+            for (const box of rightBoxes)
+                compare(xOf(box), xOf(rightBoxes[0]), box.objectName);
+            const labels = ["detailsWidthModeLabel", "detailsWidthLabel", "detailsWidthShareLabel"].map(name => named(name));
+            for (const label of labels) {
+                compare(xOf(label), xOf(labels[0]), label.objectName);
+                compare(label.font.pixelSize, leftBoxes[0].font.pixelSize, label.objectName);
             }
+            verify(xOf(labels[0]) > xOf(leftBoxes[1]) + leftBoxes[1].width);
+            compare(leftBoxes[0].mapToItem(null, 0, 0).y, rightBoxes[0].mapToItem(null, 0, 0).y);
             showTab(0);
         }
 
@@ -950,12 +950,16 @@ Item {
             // 800 px and the DejaVu titles need more, so there the tabs share the bar and a title
             // may end in "...", as designed. The old guard (minimumWidth <= width) did not see
             // that cap. Not capped: no title is cut. Capped: every tab still one width.
-            const need = dialog.tabBarWidth + tabs.leftPadding + tabs.rightPadding + 2 * (Theme.cardGap + Theme.cardPadding);
-            const capped = need > dialog.availableScreenWidth;
-            const numbers = " (minimumWidth " + dialog.minimumWidth + ", width " + dialog.width + ", availableScreenWidth " + dialog.availableScreenWidth + ", tabBarWidth " + dialog.tabBarWidth + ", needed " + need + ")";
+            // Owner 2026-12-10 (P158 i): the window is 800 px (was the bar of whole titles), so a
+            // title is cut only where its tab is narrower than it; the tab of the longest title
+            // takes the rounding rest (was the last tab).
+            let capped = false;
+            for (let index = 0; index < tabs.count; ++index)
+                capped = capped || tabs.itemAt(index).width < tabs.itemAt(index).implicitWidth;
+            const numbers = " (minimumWidth " + dialog.minimumWidth + ", width " + dialog.width + ", availableScreenWidth " + dialog.availableScreenWidth + ")";
             if (Qt.platform.os === "windows") {
                 verify(dialog.minimumWidth <= 800, "minimumWidth " + dialog.minimumWidth);
-                verify(!capped, "capped by the screen" + numbers);
+                verify(!capped, "a title wider than its tab" + numbers);
             }
             verify(dialog.minimumWidth <= dialog.width, "window under its minimum" + numbers);
             const first = tabs.itemAt(0).width;
@@ -966,27 +970,29 @@ Item {
                 compare(tab.horizontalPadding, Theme.spacingSm, tab.text);
                 if (!capped)
                     verify(!tab.contentItem.truncated, "truncated " + detail);
-                else if (index < tabs.count - 1)
+                else if (index !== dialog.roomiestTab)
                     compare(tab.width, first, "one width " + detail);
                 else
-                    verify(tab.width >= first && tab.width - first < tabs.count, "last tab takes only the rounding rest " + detail);
+                    verify(tab.width >= first && tab.width - first < tabs.count, "the longest title takes only the rounding rest " + detail);
             }
         }
 
         // Owner 2026-12-09 (agy review of the 22h04 capture): in Detalhes the check box lines at
         // the left and the lines of the width column at the right sit at the same heights (they
         // were 1 to 4 px apart: a check box was lower than a number box).
+        // Owner 2026-12-10 (P158 h, H3): the lines are now "Mostrar detalhes" with "Largura dos
+        // detalhes", the opened diagram with the width, the diagram below with the share.
         function test_details_two_columns_share_their_line_heights() {
             showTab(1);
             const shown = named("detailsRelationsShownCheck");
             const first = shown.parent.children[0];
             compare(first.text, "Mostrar detalhes");
-            const column = named("detailsWidthColumn");
+            const column = named("detailsOptionsGrid");
             tryVerify(() => shown.visible && shown.height > 0 && !isPolishScheduled(column) && !isPolishScheduled(shown.parent), 5000);
             const middle = item => item.mapToItem(null, 0, item.height / 2).y;
-            compare(middle(first), middle(named("detailsWidthInput")));
-            compare(middle(shown), middle(named("detailsWidthPercentInput")));
-            compare(middle(named("detailsRelationsBelowCheck")), middle(named("detailsWidthFollowsWindowCheck")));
+            compare(middle(first), middle(named("detailsWidthModeCombo")));
+            compare(middle(shown), middle(named("detailsWidthInput")));
+            compare(middle(named("detailsRelationsBelowCheck")), middle(named("detailsWidthPercentInput")));
             showTab(0);
         }
 
@@ -998,11 +1004,61 @@ Item {
             tryVerify(() => scope.visible && scope.width > 0 && !isPolishScheduled(scope.parent), 5000);
             verify(scope.readOnly === undefined && scope.cursorPosition === undefined, "a label, not a field");
             compare(scope.font.pixelSize, Theme.fontSizeBody);
-            compare(scope.x, named("samIntervalSpinBox").x);
+            // Owner 2026-12-10 (P158 f): the interval box sits in a row with its default, so the
+            // x on screen is compared.
+            compare(scope.mapToItem(null, 0, 0).x, named("samIntervalSpinBox").mapToItem(null, 0, 0).x);
             compare(scope.height, Theme.controlHeight);
             workflowsStub.samScope = "consulta";
             compare(scope.text, "consulta");
             workflowsStub.samScope = "";
+            showTab(0);
+        }
+
+        // Owner 2026-12-10 (questionnaire P158, e and h): in Detalhes and in Atualizacao do SAM
+        // no check box is left; each name is plain text in the body letter, the Nao/Sim boxes of
+        // a part share one width, "Campos" and "Largura dos detalhes" share the width of their
+        // longest text and show every text whole, and the SAM boxes are as wide as "Pagina".
+        // "de onde saiu esse negrito para Habilitar atualizacao SAM? Isso esta errado."
+        function test_details_and_sam_choices_are_plain_names_and_boxes_of_one_width() {
+            const yesNo = ["Não", "Sim"];
+            const parts = [[1, "detailsOptionsGrid", ["Mostrar detalhes", "Diagrama de relações aberto ao iniciar", "Diagrama de relações abaixo dos campos", "Campos", "Largura dos detalhes"]], [4, "preferencesSamRefreshSettings", ["Habilitar atualização SAM", "Executar automaticamente"]]];
+            for (const [page, partName, names] of parts) {
+                showTab(page);
+                const part = named(partName);
+                tryVerify(() => part.visible && part.width > 0 && !isPolishScheduled(part), 5000);
+                const items = descendants(part);
+                verify(!items.some(item => item.visible && item.checkState !== undefined), partName + " has a check box");
+                for (const name of names) {
+                    const label = items.find(item => item.visible && item.text === name && item.font !== undefined);
+                    verify(label !== undefined, name);
+                    verify(!label.font.bold, name);
+                    compare(label.font.pixelSize, Theme.fontSizeBody, name);
+                }
+            }
+            showTab(1);
+            const switches = ["detailsVisibleCombo", "detailsRelationsShownCheck", "detailsRelationsBelowCheck"].map(name => named(name));
+            for (const box of switches) {
+                compare(box.model, yesNo, box.objectName);
+                compare(box.width, switches[0].width, box.objectName);
+            }
+            const fields = named("detailsFieldsCombo");
+            const mode = named("detailsWidthModeCombo");
+            compare(mode.width, fields.width);
+            for (const box of [fields, mode]) {
+                for (let index = 0; index < box.count; ++index) {
+                    choiceText.font = box.font;
+                    choiceText.text = box.textAt(index);
+                    verify(choiceText.advanceWidth <= box.contentItem.width, box.textAt(index));
+                }
+            }
+            showTab(4);
+            const page = named("preferencesSamPageMode");
+            for (const name of ["samRefreshEnabledCheck", "samAutoRefreshCombo"]) {
+                const box = named(name);
+                compare(box.model, yesNo, name);
+                compare(box.width, page.width, name);
+                compare(box.mapToItem(null, 0, 0).x, page.mapToItem(null, 0, 0).x, name);
+            }
             showTab(0);
         }
     }

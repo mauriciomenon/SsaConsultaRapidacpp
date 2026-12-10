@@ -26,7 +26,10 @@ ApplicationWindow {
     // Width of the SAM column, saved (owner 2026-12-08, item 17): a drag or Preferencias sets
     // it; zero keeps the default 50/50 split (Claude recommendation, no owner answer on it).
     readonly property int splitHandleWidth: 7
-    readonly property int samColumnWidth: root.vm.ui.samColumnWidth
+    readonly property int samColumnPercent: root.vm.ui.samColumnPercent
+    // The share of the split the SAM column takes: the saved whole percent, or the exact share a
+    // drag of its handle left (saved rounded), so the column does not jump on the release.
+    property real samColumnShare: root.vm.ui.samColumnPercent / 100
     property real samColumnDragStartWidth: 0
     // Width of the details when a handle beside them was pressed: only a drag saves a width
     // (RECOVERY_BACKLOG.md P148 (o3)).
@@ -702,16 +705,18 @@ ApplicationWindow {
             handle: SplitBar {
                 implicitWidth: root.splitHandleWidth
                 implicitHeight: root.splitHandleWidth
-                // Keep a user-dragged SAM width across resizes; a click without drag keeps 50/50.
+                // A drag of the SAM column saves the share of the split it leaves (owner
+                // 2026-12-10), kept across resizes; a click without drag saves nothing.
                 // A drag of the details column is saved as "Largura detalhes", as below; a click
                 // saves nothing, also when a minimum width holds the column wider than saved.
                 SplitHandle.onPressedChanged: {
                     if (SplitHandle.pressed) {
                         root.samColumnDragStartWidth = samColumn.width;
                         root.detailsDragStartWidth = detailsSidePane.width;
-                    } else if (root.samShown && Math.abs(samColumn.width - root.samColumnDragStartWidth) >= 1)
-                        root.vm.ui.samColumnWidth = Math.round(samColumn.width);
-                    else if (detailsSidePane.visible && Math.abs(detailsSidePane.width - root.detailsDragStartWidth) >= 1)
+                    } else if (root.samShown && Math.abs(samColumn.width - root.samColumnDragStartWidth) >= 1) {
+                        root.samColumnShare = samColumn.width / samColumn.splitRoom;
+                        root.vm.ui.samColumnPercent = Math.round(100 * root.samColumnShare);
+                    } else if (detailsSidePane.visible && Math.abs(detailsSidePane.width - root.detailsDragStartWidth) >= 1)
                         root.vm.ui.detailsPanelWidth = detailsSidePane.width;
                 }
             }
@@ -917,8 +922,14 @@ ApplicationWindow {
             ColumnLayout {
                 id: samColumn
                 objectName: "samColumn"
-                SplitView.preferredWidth: root.samColumnWidth > 0 ? Math.max(root.vm.ui.samMinimumColumnWidth, Math.min(root.samColumnWidth, mainWorkSplitView.width > 0 ? mainWorkSplitView.width - mainContentSplitView.SplitView.minimumWidth - root.splitHandleWidth : root.samColumnWidth)) : Math.round(root.width / 2)
-                SplitView.minimumWidth: root.vm.ui.samMinimumColumnWidth
+                // Owner 2026-12-10: a share of the split, 30% to 70%, 50 for half ("0,50
+                // corresponde a metade ... deixar faixa entre 30% e 70%"); the left side keeps its
+                // own minimum, so a narrow window gives the SAM less than 70%.
+                readonly property real splitRoom: Math.max(0, mainWorkSplitView.width - root.splitHandleWidth)
+                readonly property real widest: Math.max(0, Math.min(splitRoom * root.vm.ui.samMaximumColumnPercent / 100, splitRoom - mainContentSplitView.SplitView.minimumWidth))
+                SplitView.preferredWidth: Math.round(splitRoom * root.samColumnShare)
+                SplitView.minimumWidth: Math.min(splitRoom * root.vm.ui.samMinimumColumnPercent / 100, widest)
+                SplitView.maximumWidth: widest
                 visible: root.samShown
                 spacing: Theme.gap
 
@@ -1019,6 +1030,17 @@ ApplicationWindow {
                 implicitWidth: 180
                 onClicked: forceShutdownDialog.close()
             }
+        }
+    }
+
+    // A share of the SAM column chosen elsewhere (Preferencias, a loaded default) replaces the
+    // exact one a drag left; the save of that drag itself, its rounded share, does not.
+    Connections {
+        target: root.vm.ui
+
+        function onSamBrowserOptionsChanged() {
+            if (Math.round(root.samColumnShare * 100) !== root.vm.ui.samColumnPercent)
+                root.samColumnShare = root.vm.ui.samColumnPercent / 100;
         }
     }
 

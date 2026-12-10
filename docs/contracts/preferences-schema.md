@@ -184,6 +184,8 @@ Current fields:
   - `interval_minutes`: integer from 1 to 30000.
   - `enabled`: master feature switch, false by default.
   - `auto_refresh_enabled`: persisted timer switch, false by default.
+  - [2026-12-10] `interval_minutes` is 30 by default (owner, questionnaire P158 f, F2; it was
+    30000 since commit 4bd33c7e). A saved interval is read as saved.
 - `import_execution`: object added by schema 14 (see Migrations, 2026-11-30 audit item F5):
   - `rows_per_chunk`: integer from 1 to 1000, default 1000.
   - `sqlite_busy_wait_ms`: integer from 0 to 3000 in steps of 5, default 3000.
@@ -207,6 +209,13 @@ Current fields:
     a small width typed over a wider one becomes 480, the narrowest column; only a step down from
     480 goes to 0 (`UiSettingsViewModel::setSamColumnWidth`, changed 2026-12-09; Claude choice,
     not asked to the owner, X6 recommendation 8).
+  - [2026-12-10] `sam_column_percent` replaces `sam_column_width` in the section `sam_browser`
+    (owner: "0,50 corresponde a metade ... deixar faixa entre 30% e 70%"): integer, the share of
+    the main window the SAM column takes, read between 30 and 70 (`ports::clampSamColumnPercent`),
+    default 50; a wrong type keeps 50 and is named in ignoredKeys. A `sam_column_width` saved
+    before has no share to map to: it is not read and not named; the file keeps it as written, as
+    every key this version does not write (`JsonUserPreferencesStore`, merge on save). The two
+    bullets above on `sam_column_width` stay as the record of 2026-12-08 and 2026-12-09.
 
 ## Rules
 

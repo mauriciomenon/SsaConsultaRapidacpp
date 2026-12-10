@@ -45,33 +45,27 @@ Window {
     // is the widest content) is a Claude choice, measured 2026-12-09.
     // Owner 2026-12-08 (item 18): "Analises"; before "Outros", which stays last, is a Claude choice.
     readonly property var tabTitles: ["Aparência", "Detalhes", "Tabela", "Filtros avançados", "SAM", "Análises", "Outros"]
-    // Owner 2026-12-09: match BrowserTabBar font size (Theme.fontSizeBody) and Theme.spacingSm
-    // side padding so all seven equal-width tabs fit within 800 px without truncating
-    // "Filtros avancados".
-    // CI 2026-12-09: the widest title as a Text lays it out (tabTitleProbe below), not FontMetrics,
-    // which measured "Filtros avancados" short of the drawn text on Linux and cut it.
-    readonly property int tabWidth: Math.ceil(tabTitleProbe.implicitWidth) + 2 * Theme.spacingSm
-    readonly property int tabBarWidth: tabTitles.length * tabWidth + Theme.tabSpacing * (tabTitles.length - 1)
+    // Owner 2026-12-10 (P158 i): "janela em 800px, nao adianta fixar de forma rigida porque o
+    // numero de abas pode mudar. o melhor e deixar o numero dividido o mais igualmente possivel e a
+    // sobra dividir ... para quem precisa ... sem exageros"; replaces the window as wide as a bar
+    // of tabs of the widest title (2026-12-09). The bar is shared below; the screen still caps it.
+    // 800 at the normal letter, scaled with the letter (Claude choice, not asked to the owner: at a
+    // fixed 800 the larger letters cut "Filtros avancados" and Aparencia and Detalhes needed up to
+    // 82 px more, measured 2026-12-10).
+    readonly property int windowWidth: Math.round(800 * Theme.fontScale)
+    // The tab whose title is the longest takes the rest of the equal split (a few px): it needs
+    // room the most ("no caso atual temos somente filtros avancados"). By letters, not measured.
+    readonly property int roomiestTab: tabTitles.reduce((widest, title, index) => title.length > tabTitles[widest].length ? index : widest, 0)
 
     title: "Preferências"
     modality: Qt.ApplicationModal
     // No minimize button: a minimized modal window leaves the main window blocked and out of reach.
     flags: Qt.Window | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowMaximizeButtonHint | Qt.WindowCloseButtonHint
     color: Theme.window
-    minimumWidth: Math.min(availableScreenWidth, tabBarWidth + preferencesTabs.leftPadding + preferencesTabs.rightPadding + 2 * (Theme.cardGap + Theme.cardPadding))
+    minimumWidth: Math.min(availableScreenWidth, windowWidth)
     minimumHeight: Math.min(620, availableScreenHeight)
     width: minimumWidth
     height: Math.min(availableScreenHeight, Math.max(minimumHeight, Math.min(760, availableScreenHeight - 120)))
-
-    // CI 2026-12-09: the tab titles, one per line, in the Text and the font that draw them
-    // (PreferencesTab below): the implicit width is the widest title as drawn (as in P155).
-    Text {
-        id: tabTitleProbe
-        visible: false
-        text: root.tabTitles.join("\n")
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontSizeBody
-    }
 
     // Owner 2026-12-03 (A22): every opening centers the window on the work area of the screen of
     // the main window; until then it used one screen's origin with the whole desktop's size and
@@ -155,10 +149,10 @@ Window {
             spacing: Theme.cardGap
 
             // Owner 2026-12-07 (questionnaire 3): the tabs reach the end of the area. Owner
-            // 2026-12-09: all of one width, an equal share of the bar, which is the widest
-            // title's (root.tabWidth) unless the window was made wider by hand or the screen is
-            // too narrow; the last one takes the rounding rest. The bar takes the width it is
-            // given and never widens the window.
+            // 2026-12-09: all of one width, an equal share of the bar. Owner 2026-12-10 (P158 i):
+            // the bar of the 800 px window, shared equally; the tab of the longest title takes
+            // the rounding rest (was the last tab). Whole pixels, so no tab border falls between
+            // two pixels. The bar takes the width it is given and never widens the window.
             TabBar {
                 id: preferencesTabs
                 objectName: "preferencesTabs"
@@ -172,7 +166,7 @@ Window {
                 // tabs (a binding loop).
                 readonly property real room: root.width - 2 * (Theme.cardGap + Theme.cardPadding) - leftPadding - rightPadding
                 readonly property int share: Math.floor((room - spacing * (titles.length - 1)) / titles.length)
-                readonly property real lastWidth: room - (share + spacing) * (titles.length - 1)
+                readonly property real roomiestWidth: room - (share + spacing) * (titles.length - 1)
 
                 Layout.fillWidth: true
                 Layout.preferredWidth: 0
@@ -202,7 +196,7 @@ Window {
                         required property int index
 
                         text: modelData
-                        width: index === preferencesTabs.titles.length - 1 ? preferencesTabs.lastWidth : preferencesTabs.share
+                        width: index === root.roomiestTab ? preferencesTabs.roomiestWidth : preferencesTabs.share
                     }
                 }
             }
