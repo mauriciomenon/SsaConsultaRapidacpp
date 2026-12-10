@@ -6,6 +6,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Barra de menus: "Preferencias" volta para a esquerda de "Ajuda"; "Ajuda" e de novo a ultima.
+
 - Cartoes de etapa da janela principal: recontam quando o dia vira com o programa aberto (as
   atrasadas sao contadas contra o dia da contagem) e depois de todo pedido de atualizacao de
   dados (Atualizar dados, reescaneamento, importacao, atualizacao do SAM), tambem quando nada

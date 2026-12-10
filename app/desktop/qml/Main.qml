@@ -168,16 +168,18 @@ ApplicationWindow {
         // Owner 2026-12-03 (A05): an entry of its own, without a menu, that opens the dialog.
         // shortcut: the menu bar is native only on macOS (Qt 6.8+), where an entry without a
         // menu is not documented; check it there when the macOS package is built again.
-        // Owner 2026-12-09: added with addItem, after the menus. Declared as a child, MenuBar
+        // Owner 2026-12-09: added in code after the menus. Declared as a child, MenuBar
         // logged "cannot insert menu: menu is null" (Qt 6.12 contentData_append) and added it
-        // anyway; addItem adds it the same way without that path.
+        // anyway; insertItem adds it the same way without that path.
         property MenuBarItem preferencesEntry: MenuBarItem {
             objectName: "openPreferencesMenuItem"
             text: "Preferências"
             onTriggered: root.openPreferences()
         }
 
-        Component.onCompleted: addItem(preferencesEntry)
+        // Owner 2026-12-10: left of Ajuda, the last menu ("corrija deixando na esquerda de
+        // ajuda").
+        Component.onCompleted: insertItem(count - 1, preferencesEntry)
 
         Menu {
             title: "Arquivo"
