@@ -896,5 +896,38 @@ Item {
                     verify(!tab.contentItem.truncated, tab.text + " truncated in width " + tab.width);
             }
         }
+
+        // Owner 2026-12-09 (agy review of the 22h04 capture): in Detalhes the check box lines at
+        // the left and the lines of the width column at the right sit at the same heights (they
+        // were 1 to 4 px apart: a check box was lower than a number box).
+        function test_details_two_columns_share_their_line_heights() {
+            showTab(1);
+            const shown = named("detailsRelationsShownCheck");
+            const first = shown.parent.children[0];
+            compare(first.text, "Mostrar detalhes");
+            const column = named("detailsWidthColumn");
+            tryVerify(() => shown.visible && shown.height > 0 && !isPolishScheduled(column) && !isPolishScheduled(shown.parent), 5000);
+            const middle = item => item.mapToItem(null, 0, item.height / 2).y;
+            compare(middle(first), middle(named("detailsWidthInput")));
+            compare(middle(shown), middle(named("detailsWidthPercentInput")));
+            compare(middle(named("detailsRelationsBelowCheck")), middle(named("detailsWidthFollowsWindowCheck")));
+            showTab(0);
+        }
+
+        // Owner 2026-12-09 (rule 20; agy and omp reviews): "Escopo" of the SAM refresh is only
+        // shown, so it is plain text at the x of the boxes, not a box that looks editable.
+        function test_sam_scope_is_plain_text() {
+            showTab(4);
+            const scope = named("samScopeValue");
+            tryVerify(() => scope.visible && scope.width > 0 && !isPolishScheduled(scope.parent), 5000);
+            verify(scope.readOnly === undefined && scope.cursorPosition === undefined, "a label, not a field");
+            compare(scope.font.pixelSize, Theme.fontSizeBody);
+            compare(scope.x, named("samIntervalSpinBox").x);
+            compare(scope.height, Theme.controlHeight);
+            workflowsStub.samScope = "consulta";
+            compare(scope.text, "consulta");
+            workflowsStub.samScope = "";
+            showTab(0);
+        }
     }
 }

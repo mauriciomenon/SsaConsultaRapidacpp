@@ -39,7 +39,11 @@ Rectangle {
                 Layout.alignment: Qt.AlignTop
                 spacing: Theme.gap
 
+                // Owner 2026-12-09 (agy review, seen in the 22h04 capture): each check box line is
+                // as high as a box (Theme.controlHeight), so the lines of this column and of the
+                // width column at its right sit at the same heights (they were 1 to 4 px apart).
                 AppCheckBox {
+                    Layout.minimumHeight: Theme.controlHeight
                     text: "Mostrar detalhes"
                     font.pixelSize: Theme.fontSizeBody
                     checked: root.viewModel.ui.detailsVisible
@@ -49,6 +53,7 @@ Rectangle {
                 // Owner 2026-12-01 (lot E): only the details panel of the main window.
                 AppCheckBox {
                     objectName: "detailsRelationsShownCheck"
+                    Layout.minimumHeight: Theme.controlHeight
                     text: "Diagrama de relações aberto ao iniciar"
                     font.pixelSize: Theme.fontSizeBody
                     checked: root.viewModel.ui.detailsRelationsShown
@@ -57,6 +62,7 @@ Rectangle {
 
                 AppCheckBox {
                     objectName: "detailsRelationsBelowCheck"
+                    Layout.minimumHeight: Theme.controlHeight
                     text: "Diagrama de relações abaixo dos campos"
                     font.pixelSize: Theme.fontSizeBody
                     checked: root.viewModel.ui.detailsRelationsBelow
@@ -173,6 +179,8 @@ Rectangle {
                 AppCheckBox {
                     objectName: "detailsWidthFollowsWindowCheck"
                     Layout.columnSpan: 2
+                    // Owner 2026-12-09: as high as a box, like the check boxes at the left.
+                    Layout.minimumHeight: Theme.controlHeight
                     text: "Usar a proporção"
                     font.pixelSize: Theme.fontSizeBody
                     checked: root.viewModel.ui.detailsWidthFollowsWindow

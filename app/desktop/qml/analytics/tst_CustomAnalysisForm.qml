@@ -804,8 +804,12 @@ Item {
                 verify(findChild(chart, name) !== null, name);
             const choices = ["analyticsBreakdownBoxes", "analyticsLegendMode", "analyticsCategorySort", "analyticsGrain"].map(name => box(t.form, name));
             const middle = rect => rect.y + rect.height / 2;
-            verify(Math.abs(middle(choices[0]) - middle(choices[1])) <= 1 && choices[0].x < choices[1].x, "the former Quebra first, then Legenda: " + JSON.stringify(choices.slice(0, 2)) + " pairs " + t.form.metricsPairsPerRow);
-            verify(choices[2].y > choices[0].y && choices[2].x === choices[0].x, "Ordenacao on the next line");
+            // Owner 2026-12-09 23h ("reagrupar deixando sempre as caixas de marcar na parte
+            // superior"): the former Quebra first on a line of its own, Legenda under the check
+            // boxes in its column, Ordenacao beside Legenda (were: Quebra and Legenda on one line,
+            // Ordenacao on the next line under Quebra).
+            verify(choices[1].y > choices[0].y && choices[1].x === choices[0].x, "the former Quebra first, then Legenda: " + JSON.stringify(choices.slice(0, 2)) + " pairs " + t.form.metricsPairsPerRow);
+            verify(Math.abs(middle(choices[2]) - middle(choices[1])) <= 1 && choices[2].x > choices[1].x, "Ordenacao beside Legenda");
             // The two pairs of a row far apart.
             verify(box(t.form, "analyticsPersonRole").x - (box(t.form, "analyticsMetric").x + t.form.metricsFieldWidth) >= Theme.spacingLg * 3);
             // Owner 2026-12-09 (later the same day: "tire a ajuda ... somente deixe uma opcao
@@ -828,7 +832,8 @@ Item {
             }
             // The check boxes start in the columns of the labels above them.
             compare(box(t.form, "analyticsHideZeroCategories").x, box(t.form, "analyticsBreakdownBoxes").x - t.form.metricsLabelWidth - Theme.gap);
-            compare(box(t.form, "analyticsIncludeEmptyPeople").x, box(t.form, "analyticsLegendMode").x - t.form.metricsLabelWidth - Theme.gap);
+            // Owner 2026-12-09 23h: the second pair of a row is Ordenacao now (was Legenda).
+            compare(box(t.form, "analyticsIncludeEmptyPeople").x, box(t.form, "analyticsCategorySort").x - t.form.metricsLabelWidth - Theme.gap);
             verify(box(t.form, "analyticsCustomChartArea").y < box(t.form, "analyticsCustomQuickReportsArea").y);
             verify(box(t.form, "analyticsCustomQuickReportsArea").y < box(t.form, "analyticsDivisionBox").y);
             // The warning window shows only with "Prazo das pendentes".
@@ -848,6 +853,93 @@ Item {
                 compare(findChild(t.form, name).symbol, "select-all", name);
             for (const name of ["analyticsClearDivisions", "analyticsClearSectors", "analyticsClearPeople"])
                 compare(findChild(t.form, name).symbol, "close", name);
+        }
+
+        // Owner 2026-12-09 23h, on the "Grafico" box: "deixar como esta mas reagrupar deixando
+        // sempre as caixas de marcar na parte superior". The seven check boxes above the three
+        // selection boxes, in columns; the selection boxes in the grid of pairs, in the order
+        // they had; the two commands in the bottom right corner; in a wide and a narrow window.
+        function test_chart_box_check_boxes_above_the_selection_boxes() {
+            for (const width of [1180, 760]) {
+                const t = makeForm(width);
+                t.model.publish(scene.lists);
+                waitForRendering(t.form);
+                const area = box(t.form, "analyticsCustomChartArea");
+                const breakdown = ["analyticsBreakdownDivision", "analyticsBreakdownSector", "analyticsBreakdownPerson"].map(name => box(t.form, name));
+                const [hide, include, hideSeries, list] = ["analyticsHideZeroCategories", "analyticsIncludeEmptyPeople", "analyticsHideZeroSeries", "analyticsListZeroValues"].map(name => box(t.form, name));
+                const [legend, sort, grain] = ["analyticsLegendMode", "analyticsCategorySort", "analyticsGrain"].map(name => box(t.form, name));
+                const bottom = rect => rect.y + rect.height;
+                // Still check boxes (owner rule 58), the three of the breakdown on one line.
+                for (const name of ["analyticsBreakdownDivision", "analyticsBreakdownSector", "analyticsBreakdownPerson", "analyticsHideZeroCategories", "analyticsIncludeEmptyPeople", "analyticsHideZeroSeries", "analyticsListZeroValues"])
+                    verify(findChild(t.form, name).checkable && findChild(t.form, name).indicator !== null, name);
+                compare(breakdown[1].y, breakdown[0].y, width);
+                compare(breakdown[2].y, breakdown[0].y, width);
+                // The four options under that line, the selection boxes under every check box.
+                for (const option of [hide, include, hideSeries, list])
+                    verify(option.y >= bottom(breakdown[0]), width + " option under the breakdown: " + JSON.stringify(option));
+                for (const combo of [legend, sort, grain])
+                    for (const check of breakdown.concat([hide, include, hideSeries, list]))
+                        verify(combo.y >= bottom(check), width + " selection box under the check boxes: " + JSON.stringify(combo) + " " + JSON.stringify(check));
+                // Columns: the options begin where the labels do, one column per pair of the row.
+                const labelColumn = legend.x - t.form.metricsLabelWidth - Theme.gap;
+                compare(hide.x, labelColumn, width);
+                compare(hideSeries.x, hide.x, width);
+                compare(list.x, include.x, width);
+                compare(legend.x, breakdown[0].x, width);
+                compare(grain.x, legend.x, width);
+                for (const combo of [legend, sort, grain])
+                    compare(combo.width, t.form.chartFieldWidth, width);
+                if (t.form.metricsPairsPerRow === 2) {
+                    compare(include.y, hide.y);
+                    compare(list.y, hideSeries.y);
+                    verify(hideSeries.y >= bottom(hide));
+                    compare(include.x, sort.x - t.form.metricsLabelWidth - Theme.gap);
+                    compare(sort.y, legend.y);
+                    verify(grain.y >= bottom(legend));
+                } else {
+                    compare(include.x, hide.x);
+                    verify(hide.y < include.y && include.y < hideSeries.y && hideSeries.y < list.y);
+                    verify(legend.y < sort.y && sort.y < grain.y);
+                    compare(sort.x, legend.x);
+                }
+                // The commands: under everything, at the right, with the margin of the box.
+                const generate = box(t.form, "analyticsGenerateChart");
+                const cancel = box(t.form, "analyticsCancelCustomAnalysis");
+                verify(generate.y >= bottom(grain), width);
+                verify(cancel.x > generate.x + generate.width - 1, width);
+                compare(area.x + area.width - (cancel.x + cancel.width), Theme.cardGap, width);
+                compare(bottom(area) - bottom(cancel), Theme.cardGap, width);
+            }
+        }
+
+        // Owner 2026-12-09 (rule 87): Esc leaves the list of situations, which stays as it was.
+        function test_escape_closes_the_state_chooser() {
+            const t = makeForm();
+            t.model.publish(scene.lists);
+            t.form.setMetricIndex(1);
+            t.model.publish(scene.lists);
+            waitForRendering(t.form);
+            const chooser = findChild(t.form, "analyticsStateChooser");
+            mouseClick(findChild(t.form, "analyticsStateChooserButton"));
+            tryVerify(() => chooser.opened);
+            keyClick(Qt.Key_Escape);
+            tryVerify(() => !chooser.visible);
+            compare(t.form.stateFilterText, "");
+        }
+
+        // Owner 2026-12-09 (agy review): the three columns of the SOM/ISO calendar spread over the
+        // box instead of crowding its left side.
+        function test_calendar_columns_spread_over_the_box() {
+            const t = makeForm();
+            waitForRendering(t.form);
+            const flick = box(t.form, "analyticsIsoMonthCalendarFlick");
+            const month = box(t.form, "analyticsIsoMonthCalendarRow-1");
+            const first = box(t.form, "analyticsIsoMonthCalendarFirstWeek-1");
+            const last = box(t.form, "analyticsIsoMonthCalendarLastWeek-1");
+            compare(month.x, flick.x);
+            // One width, to the pixel the layout rounds.
+            verify(Math.abs(first.x - month.x - (last.x - first.x)) <= 1, JSON.stringify([month.x, first.x, last.x]));
+            verify(last.x - flick.x > flick.width / 2, "last column in the right half: " + JSON.stringify(last) + " in " + JSON.stringify(flick));
         }
 
         // Owner 2026-12-08 (items 18, 19): the choices kept in Preferencias open the form, at

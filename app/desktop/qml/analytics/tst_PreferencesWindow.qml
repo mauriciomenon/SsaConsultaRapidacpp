@@ -483,7 +483,8 @@ Item {
             compare(zoom.value, 100);
             zoom.increase();
             zoom.valueModified();
-            compare(uiStub.samZoomPercent, 110);
+            // Owner 2026-12-09: one step is 5% (was 10%).
+            compare(uiStub.samZoomPercent, 105);
 
             const width = named("preferencesSamColumnWidth");
             compare(width.from, 0);
@@ -777,6 +778,58 @@ Item {
             tryVerify(() => !dialog.visible);
             compare(columnFlowStub.discardCount, front + 1);
             compare(liveColumnFlowStub.discardCount, live);
+        }
+
+        // Owner 2026-12-09 (rule 87, "Esc sai de qualquer caixa sem escolher nada"): Esc closes
+        // the window as "Descartar" does.
+        function test_escape_closes_the_window_and_discards() {
+            tryVerify(() => dialog.active, 5000, "window active");
+            const discards = columnFlowStub.discardCount;
+            keyClick(Qt.Key_Escape);
+            tryVerify(() => !dialog.visible, 5000, "window closed");
+            compare(flowStub.calls, ["begin", "discard"]);
+            compare(columnFlowStub.discardCount, discards + 1);
+        }
+
+        // Owner 2026-12-09 (rule 87): with a question or a list open, Esc closes only that one,
+        // chooses nothing and leaves the window open.
+        function test_escape_closes_an_open_question_or_list_first() {
+            tryVerify(() => dialog.active, 5000, "window active");
+            showTab(2);
+            const restoreList = named("preferencesColumnsRestoreDefault");
+            const listConfirm = named("preferencesColumnsRestoreConfirm");
+            tryVerify(() => restoreList.visible && restoreList.width > 0, 5000, "list button");
+            const resets = columnFlowStub.resetCount;
+            // Opened as the user does, by a click: the question then holds the keyboard.
+            mouseClick(restoreList);
+            tryVerify(() => listConfirm.opened && listConfirm.activeFocus, 5000, "list question open");
+            keyClick(Qt.Key_Escape);
+            tryVerify(() => !listConfirm.visible, 5000, "list question closed by Esc");
+            compare(columnFlowStub.resetCount, resets);
+            verify(dialog.visible);
+
+            showTab(6);
+            const restoreAll = named("preferencesRestoreEverything");
+            const allConfirm = named("preferencesRestoreConfirm");
+            tryVerify(() => restoreAll.visible && restoreAll.width > 0, 5000, "restore everything button");
+            mouseClick(restoreAll);
+            tryVerify(() => allConfirm.opened && allConfirm.activeFocus, 5000, "restore everything question open");
+            keyClick(Qt.Key_Escape);
+            tryVerify(() => !allConfirm.visible, 5000, "restore everything question closed by Esc");
+            compare(flowStub.restoreCount, 0);
+            verify(dialog.visible);
+
+            showTab(0);
+            const split = named("preferencesMainLayout");
+            tryVerify(() => split.visible && split.width > 0, 5000, "split box");
+            const index = split.currentIndex;
+            mouseClick(split);
+            tryVerify(() => split.popup.opened, 5000, "split list open");
+            keyClick(Qt.Key_Escape);
+            tryVerify(() => !split.popup.visible, 5000, "split list closed by Esc");
+            compare(split.currentIndex, index);
+            verify(dialog.visible);
+            compare(flowStub.calls, ["begin"]);
         }
 
         function test_every_opening_centers_on_the_main_window_screen() {

@@ -101,6 +101,14 @@ Window {
         }
     }
 
+    // Owner 2026-12-09 (rule 87, "Esc sai de qualquer caixa sem escolher nada"): Esc closes the
+    // window as "Descartar" does, like the column window (ColumnSelectorPopup.qml). A list or a
+    // question open inside the window takes the Esc first and only closes itself.
+    Shortcut {
+        sequence: "Esc"
+        onActivated: root.close()
+    }
+
     // As wide as its title: the equal split of the bar cropped the long titles over each other.
     // The title in the label size (A23). Claude reading of owner rule 2026-12-08 (questionnaire
     // item 10, standard tabs, asked for the Analyses window); applying it to Preferences is a
