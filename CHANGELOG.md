@@ -143,6 +143,12 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   contagem dos indicadores de etapa segurava o banco das analises por segundos, e a captura da
   semana desistia depois de 3 s de espera; agora a contagem le esse banco so depois, numa leitura
   propria.
+  [2026-12-10: essa correcao nao bastou (o dono viu a falha de novo em 2026-12-09 23h49) e a causa
+  estava descrita errado; ver o item seguinte.]
+- Analise de SSAs: o menu nao fica mais desabilitado ao abrir o programa enquanto a lista ou a
+  contagem leem o banco principal. A preparacao das analises reservava tambem o banco principal e,
+  mesmo sem nada para gravar, desistia depois de 3 s atras de qualquer leitura dele ("database is
+  locked"); agora ela so trava o banco das analises, e so quando grava nele.
 - Janela principal: o aviso "MenuBar: cannot insert menu: menu is null" (Main.qml) nao aparece
   mais no log; o item "Preferencias" da barra de menus continua no mesmo lugar.
 - Filtros: o botao "Campos..." e os nomes das caixas de filtros avancados passaram a medir a
