@@ -613,7 +613,8 @@ Item {
             verify(fourth.x >= first.x + first.width);
             verify(inList("preferencesAdvancedCardChoices", "advancedCardChoice-card1").y > first.y);
             compare(inList("preferencesAdvancedCardChoices", "advancedCardChoiceGrid").columns, 2);
-            compare(inList("preferencesColumnFilterChoices", "columnFilterChoiceGrid").columns, 2);
+            // Owner 2026-12-09 23h53: "Por coluna", and only it, has three columns (it was 2 here).
+            compare(inList("preferencesColumnFilterChoices", "columnFilterChoiceGrid").columns, 3);
             dialog.advancedCardChoices = before;
             showTab(0);
         }

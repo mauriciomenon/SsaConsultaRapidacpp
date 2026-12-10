@@ -861,18 +861,77 @@ Item {
             compare(subTabs.height, mainTabs.height);
             for (let index = 0; index < subTabs.count; ++index)
                 compare(subTabs.itemAt(index).height, mainTabs.itemAt(0).height, subTabs.itemAt(index).text);
-            for (const [tabIndex, listName, prefix] of [[0, "preferencesColumnFilterChoices", "columnFilter"], [1, "preferencesAdvancedCardChoices", "advancedCard"]]) {
+            // Owner 2026-12-09 23h53: "Por coluna" has three columns, so of its six items the
+            // first of the second column is item2 (it was item3, as in "Avancados", with two).
+            for (const [tabIndex, listName, prefix, secondColumnItem] of [[0, "preferencesColumnFilterChoices", "columnFilter", "item2"], [1, "preferencesAdvancedCardChoices", "advancedCard", "item3"]]) {
                 subTabs.currentIndex = tabIndex;
                 const list = named(listName);
                 const inList = name => descendants(list).find(item => item.objectName === name);
                 tryVerify(() => list.visible && inList(prefix + "Choice-item3") !== undefined, 5000, listName);
                 const first = inList(prefix + "Choice-item0");
-                const fourth = inList(prefix + "Choice-item3");
+                const fourth = inList(prefix + "Choice-" + secondColumnItem);
                 const grid = inList(prefix + "ChoiceGrid");
                 tryVerify(() => first.visible && fourth.visible && fourth.x > 0, 5000, listName);
                 compare(fourth.y, first.y, listName);
                 verify(grid.columnSpacing >= Theme.spacingLg * 3, listName + " spacing " + grid.columnSpacing);
                 verify(fourth.x - (first.x + first.width) >= Theme.spacingLg * 3, listName + " gap " + (fourth.x - (first.x + first.width)));
+            }
+            dialog.advancedCardChoices = beforeCards;
+            dialog.columnFilterChoices = beforeColumns;
+            subTabs.currentIndex = 1;
+            showTab(0);
+        }
+
+        // Owner 2026-12-09 23h53: "em filtros por coluna em settings somente ali pode ser 3
+        // colunas". With the labels of the program (SsaColumnLabelCatalog.cpp and the advanced
+        // cards of SsaColumnDisplayCatalog.cpp): "Por coluna" in three columns and "Avancados" in
+        // its two, every box at the x of its column and the y of its row, the columns as far apart
+        // as the list sets, whole names, nothing past the list or the window edge.
+        function test_only_the_column_filter_list_has_three_columns() {
+            const beforeCards = dialog.advancedCardChoices;
+            const beforeColumns = dialog.columnFilterChoices;
+            const choices = labels => labels.map((label, index) => ({
+                            "key": "k" + index,
+                            "label": label
+                        }));
+            const columnLabels = ["ID", "No SSA", "Sit.", "Loc.", "Emis.", "Exec.", "Qtd Der.", "Descricao SSA", "Cadastro", "Der. de", "Sem. Cad.", "Desc. Loc.", "Equip.", "Descricao Execucao", "Solicitante", "Resp. Programacao", "Resp. Execucao", "Servico Origem", "Sistema Origem", "Arquivo Origem", "Data Planilha", "Prior. Emissao", "Prior. Planej.", "Exec. Simples", "Sem. Prog.", "Prazo Limite", "Status Prazo", "Tempo Disponivel", "Data Limite", "Tempo Excedido", "Desde", "Tempo Total", "Desde 1", "TPE Planejado", "TEX Planejado", "TPO Planejado", "Horas Programadas", "TPE Executada", "Sem. Exec.", "Reprogramacoes", "Exec. Parcial", "Anomalia", "Reg. Espera", "Reprobaciones", "Situacao Espera", "Desvios", "Ate", "Justificativa", "TEX Executada", "Parciais", "Situacao Parcial", "Ate 1", "Ate 2", "Desde 2", "TPO Executada", "Atividade Especial", "Equip. Retirado", "SN Retirado", "Destino", "Equip. Instalado", "SN Instalado", "SN Extra", "Origem", "Desativacao Local", "Instalacao Estimada", "Executado", "Concluido", "Inicio Programado", "Data Programacao", "Inicio Reprogramado", "Data Reprogramacao", "Situacao Reprog.", "Total Reprog.", "Situacao Desvio", "SSA Rel. 1", "SSA Rel. 2", "SSA Rel. 3", "Setor Em. Rel. 1", "Setor Em. Rel. 2", "Setor Ex. Rel. 1", "Setor Ex. Rel. 2", "Situacao Rel. 1", "Situacao Rel. 2", "Relacao", "Data Arq. Origem"];
+            const cardLabels = ["Setor emissor", "Setor executor", "Situação", "Solicitante", "Responsável programação", "Responsável execução", "Localização", "Status prazo", "Anomalia", "Situação espera", "Situação parcial"];
+            dialog.columnFilterChoices = choices(columnLabels);
+            dialog.advancedCardChoices = choices(cardLabels);
+            showTab(3);
+            const subTabs = named("preferencesFilterKind");
+            const right = item => item.mapToItem(null, item.width, 0).x;
+            for (const [tabIndex, listName, prefix, labels, columns] of [[0, "preferencesColumnFilterChoices", "columnFilter", columnLabels, 3], [1, "preferencesAdvancedCardChoices", "advancedCard", cardLabels, 2]]) {
+                subTabs.currentIndex = tabIndex;
+                const list = named(listName);
+                const inList = name => descendants(list).find(item => item.objectName === name);
+                tryVerify(() => list.visible && inList(prefix + "Choice-k" + (labels.length - 1)) !== undefined, 5000, listName);
+                const grid = inList(prefix + "ChoiceGrid");
+                const boxes = labels.map((label, index) => inList(prefix + "Choice-k" + index));
+                tryVerify(() => grid.width > 0 && boxes[boxes.length - 1].x > 0 && !isPolishScheduled(grid), 5000, listName);
+                compare(grid.columns, columns, listName);
+                const rows = Math.ceil(labels.length / columns);
+                const columnX = [];
+                const columnWidth = [];
+                for (let index = 0; index < boxes.length; ++index) {
+                    const box = boxes[index];
+                    const column = Math.floor(index / rows);
+                    if (index % rows === 0) {
+                        columnX.push(box.x);
+                        columnWidth.push(0);
+                    }
+                    compare(box.text, labels[index], listName);
+                    compare(box.x, columnX[column], listName + " x of " + box.text);
+                    compare(box.y, boxes[index % rows].y, listName + " y of " + box.text);
+                    verify(!box.contentItem.truncated && box.width >= box.implicitWidth, listName + " cut: " + box.text);
+                    columnWidth[column] = Math.max(columnWidth[column], box.width);
+                }
+                compare(columnX.length, columns, listName);
+                for (let column = 1; column < columns; ++column)
+                    compare(columnX[column] - (columnX[column - 1] + columnWidth[column - 1]), grid.columnSpacing, listName + " gap before column " + column);
+                verify(grid.columnSpacing >= Theme.spacingLg * 3, listName + " spacing " + grid.columnSpacing);
+                verify(right(grid) <= right(list), listName + ": grid ends at " + right(grid) + ", list at " + right(list));
+                verify(right(list) <= dialog.width, listName + ": list ends at " + right(list) + ", window " + dialog.width);
             }
             dialog.advancedCardChoices = beforeCards;
             dialog.columnFilterChoices = beforeColumns;
