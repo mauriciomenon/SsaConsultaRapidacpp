@@ -6,9 +6,11 @@
 #include "domain/StageIndicators.h"
 #include "ports/IStageIndicatorPort.h"
 
+#include <QDate>
 #include <QFutureWatcher>
 #include <QObject>
 #include <QString>
+#include <QTimer>
 #include <QVariantList>
 
 #include <functional>
@@ -50,6 +52,10 @@ namespace ssa::presentation {
         // Counts only when the filters of the search in front differ from the last count; a new
         // page, sort or column set selects the same rows.
         void refreshIfFiltersChanged();
+        // Owner 2026-12-10: "atrasadas" is counted against the day of the count, so a new day
+        // with the program open counts again. Checked each minute: a timer to midnight would
+        // fire late after a standby.
+        void refreshIfDayChanged(QDate today);
         // Cancel All and shutdown: stops the count; its late result is never published.
         void cancel();
         // The worker is still running, even after cancel (shutdown waits for it).
@@ -68,14 +74,18 @@ namespace ssa::presentation {
         struct Loaded {
             QVariantList indicators;
             QString error;
+            qint64 elapsedMs = 0;
         };
 
         std::shared_ptr<const ports::IStageIndicatorPort> port_;
         RequestSource requestSource_;
         QFutureWatcher<Loaded> watcher_;
         std::stop_source stopSource_;
+        QTimer dayTimer_;
         // The filters of the last count, without page, sort and columns.
         std::optional<domain::SsaPageRequest> countedFilters_;
+        // The day "atrasadas" was last counted against.
+        QDate countedDay_;
         QVariantList indicators_;
         QString error_;
         bool loading_ = false;

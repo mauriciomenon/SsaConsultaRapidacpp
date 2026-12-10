@@ -6,11 +6,13 @@
 
 #include <QDate>
 #include <QDebug>
+#include <QElapsedTimer>
 #include <QVariantMap>
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <exception>
 #include <utility>
@@ -72,10 +74,18 @@ namespace ssa::presentation {
             }
             auto loaded = watcher_.result();
             loading_ = false;
+            // Owner 2026-12-10: the cost of each count, for its average in the log.
+            if (loaded.error.isEmpty()) {
+                qInfo().noquote() << "Stage indicators counted in" << loaded.elapsedMs << "ms";
+            }
             error_ = std::move(loaded.error);
             indicators_ = std::move(loaded.indicators);
             emit changed();
         });
+        dayTimer_.setInterval(std::chrono::minutes{1});
+        connect(&dayTimer_, &QTimer::timeout, this,
+                [this] { refreshIfDayChanged(QDate::currentDate()); });
+        dayTimer_.start();
     }
 
     StageIndicatorsViewModel::~StageIndicatorsViewModel() {
@@ -115,6 +125,7 @@ namespace ssa::presentation {
     void StageIndicatorsViewModel::refresh() {
         stopSource_.request_stop();
         stopSource_ = {};
+        countedDay_ = QDate::currentDate();
         if (!shown_) {
             // Counted when the cards are shown again.
             countedFilters_.reset();
@@ -134,12 +145,15 @@ namespace ssa::presentation {
         loading_ = true;
         emit changed();
         // setFuture detaches the previous count: only this one publishes (latest wins).
-        watcher_.setFuture(QtConcurrent::run(
-            [port = port_, request = std::move(request),
-             observedDate = QDate::currentDate().toString(Qt::ISODate).toStdString(),
-             token = stopSource_.get_token()]() -> Loaded {
+        watcher_.setFuture(
+            QtConcurrent::run([port = port_, request = std::move(request),
+                               observedDate = countedDay_.toString(Qt::ISODate).toStdString(),
+                               token = stopSource_.get_token()]() -> Loaded {
                 try {
-                    return {displayRows(port->stageIndicators(request, observedDate, token)), {}};
+                    QElapsedTimer elapsed;
+                    elapsed.start();
+                    auto rows = displayRows(port->stageIndicators(request, observedDate, token));
+                    return {std::move(rows), {}, elapsed.elapsed()};
                 } catch (const std::exception& error) {
                     // A stopped count was replaced or canceled: nothing reads its result.
                     if (!token.stop_requested()) {
@@ -161,6 +175,12 @@ namespace ssa::presentation {
             return;
         }
         refresh();
+    }
+
+    void StageIndicatorsViewModel::refreshIfDayChanged(const QDate today) {
+        if (countedDay_.isValid() && countedDay_ != today) {
+            refresh();
+        }
     }
 
     void StageIndicatorsViewModel::cancel() {
