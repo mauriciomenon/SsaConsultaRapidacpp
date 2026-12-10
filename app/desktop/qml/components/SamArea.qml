@@ -134,6 +134,10 @@ Item {
     WebEngineProfilePrototype {
         id: profilePrototype
         storageName: root.profileName
+        // Owner 2026-12-09 ("abrir sam no programa e fechar ele e voltar segundos depois reseta o
+        // login, nao tem cookie nao?"; then "d) sim"): the session cookies of the SAM are kept
+        // on disk too, so the login survives closing the SAM area and the program.
+        persistentCookiesPolicy: WebEngineProfile.ForcePersistentCookies
     }
 
     ListModel {
@@ -154,7 +158,7 @@ Item {
     Shortcut {
         sequence: "Ctrl+0"
         enabled: root.visible && root.currentIndex >= 0
-        onActivated: root.setZoom(1)
+        onActivated: root.setZoom(root.ui.samDefaultZoomPercent / 100)
     }
 
     // The file is on disk even when its line in the saved files list is not: the failure joins
@@ -250,6 +254,7 @@ Item {
                 profile: root.profile
                 areaNotice: root.notice
                 zoomFactor: root.zoomFactor
+                defaultZoomFactor: root.ui.samDefaultZoomPercent / 100
                 dark: root.pageDark
                 downloadCount: root.downloads.length
                 reportsEnabled: root.reportsViewModel !== null

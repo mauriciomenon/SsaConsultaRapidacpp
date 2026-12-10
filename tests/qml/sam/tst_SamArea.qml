@@ -316,26 +316,27 @@ Item {
             const home = loadedPage(0, "Inicio teste");
             area.currentIndex = 0;
             compare(area.zoomFactor, 1.0);
+            // Owner 2026-12-09: steps of 5% (were 10%) and a reset to the default of 90% (was 100%).
             keySequence("Ctrl+=");
-            compare(area.zoomFactor, 1.1);
-            tryVerify(() => Math.abs(home.view.zoomFactor - 1.1) < 0.001, 5000, String(home.view.zoomFactor));
+            compare(area.zoomFactor, 1.05);
+            tryVerify(() => Math.abs(home.view.zoomFactor - 1.05) < 0.001, 5000, String(home.view.zoomFactor));
             keySequence("Ctrl+-");
             keySequence("Ctrl+-");
-            compare(area.zoomFactor, 0.9);
+            compare(area.zoomFactor, 0.95);
             keySequence("Ctrl+0");
-            compare(area.zoomFactor, 1.0);
+            compare(area.zoomFactor, 0.9);
             // With "Consulta" in front the keys do nothing.
             area.currentIndex = -1;
             keySequence("Ctrl+=");
-            compare(area.zoomFactor, 1.0);
+            compare(area.zoomFactor, 0.9);
             area.currentIndex = 0;
             findChild(home, "samPageZoomInButton").click();
             const reset = findChild(home, "samPageZoomResetButton");
-            compare(reset.text, "110%");
+            compare(reset.text, "95%");
             // 2026-12-03 (owner, AreasLab section 7): the percent is a label now; a click still resets.
             mouseClick(reset);
-            compare(area.zoomFactor, 1.0);
-            tryVerify(() => Math.abs(home.view.zoomFactor - 1.0) < 0.001, 5000, String(home.view.zoomFactor));
+            compare(area.zoomFactor, 0.9);
+            tryVerify(() => Math.abs(home.view.zoomFactor - 0.9) < 0.001, 5000, String(home.view.zoomFactor));
         }
 
         function test_9b_a_saved_page_is_listed_and_opens_only_on_click_never_a_runnable_one() {
@@ -519,7 +520,8 @@ Item {
             const home = loadedPage(0, "Inicio teste");
             area.currentIndex = 0;
             findChild(home, "samPageZoomInButton").click();
-            compare(realUiSettings.samZoomPercent, 110);
+            // Owner 2026-12-09: one step is 5% (was 10%).
+            compare(realUiSettings.samZoomPercent, 105);
             realUiSettings.samZoomPercent = 150;
             compare(area.zoomFactor, 1.5);
             tryVerify(() => Math.abs(home.view.zoomFactor - 1.5) < 0.001, 5000, String(home.view.zoomFactor));

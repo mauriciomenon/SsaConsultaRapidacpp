@@ -23,6 +23,8 @@ Item {
     property string pageNotice: ""
     // One zoom for all SAM tabs, kept by the SAM area.
     property real zoomFactor: 1.0
+    // Owner 2026-12-09: the zoom a reset goes back to, the default of the SAM area (90%).
+    property real defaultZoomFactor: 1.0
     // How many files the SAM area lists in its downloads popup.
     property int downloadCount: 0
     // The SAM area has the SAM reports list (activity B): the bar shows its button.
@@ -172,13 +174,13 @@ Item {
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontSizeBody
                 ToolTip.visible: zoomHover.hovered
-                ToolTip.text: "Voltar a 100% (Ctrl+0)"
+                ToolTip.text: "Voltar a " + Math.round(root.defaultZoomFactor * 100) + "% (Ctrl+0)"
 
                 HoverHandler {
                     id: zoomHover
                 }
                 TapHandler {
-                    onTapped: root.zoomRequested(1.0)
+                    onTapped: root.zoomRequested(root.defaultZoomFactor)
                 }
             }
             IconButton {
