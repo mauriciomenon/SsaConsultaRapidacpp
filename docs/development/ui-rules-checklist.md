@@ -435,6 +435,12 @@ Where rules 1 to 15 were recorded:
     and keep a guess apart ("voce mistura tudo e joga na interface", owner 2026-12-09, after
     "SMMU/MMU1 removido", which joined the default scope SMIN/IEE3 to the lists of week 202650).
 
+93. Screen fixes are made by agy (accept-edits, a brief with the owner's words); Claude checks:
+    diff (removed lines first), focused tests, captures of the REAL window (the image the C++
+    window test saves, never a harness without the window font), build and portable; a review by
+    agy, omp and pi before calling a screen coherent. "conferir, quem arruma e o agy" (owner
+    2026-12-09 20h).
+
 ## 3. The check before delivering a screen change
 
 1. List the rules of section 2 that the change touches.

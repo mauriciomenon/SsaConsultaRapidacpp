@@ -51,6 +51,13 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   ganhou pesquisa; "Selecionar todas" e "Limpar" viraram icones. Um relatorio rapido sem nada
   escolhido nao escolhe mais divisao e setor sozinho (antes SMIN / IEE3).
 - Preferencias > Analises: saiu a linha "Calendario" (o calendario aparece sempre).
+- Preferencias: botoes de cada grupo com a mesma largura (rodape, cores, Tabela, Outros); cores
+  do tema sempre em duas colunas; a aba Analises so com caixas de selecao de uma largura (o que
+  era sim/nao virou "Não"/"Sim"); as duas colunas de "Por coluna" e "Avancados" bem separadas; as
+  abas internas com a altura das abas de cima; o titulo "Filtros avancados" inteiro em 800 px.
+- Analises, Analise customizada: em janela estreita (760 px) nada passa da borda; rotulos com a
+  fonte e o tamanho do tema; listas com o espacamento do tema; "Situacao atual" com a largura dos
+  outros campos e o "..." dentro dele; pesquisa e icones de cada lista na mesma linha.
 - Abas fixas (detalhes, painel de filtros, Analises, Preferencias): todas as abas de uma barra
   com a mesma largura, a do titulo maior, e o titulo centralizado.
 - Painel de filtros: na aba "Por coluna", "Limpar todos" virou o icone de limpar dos filtros
