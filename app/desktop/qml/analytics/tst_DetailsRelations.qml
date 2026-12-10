@@ -445,8 +445,12 @@ Item {
             const grid = compactGrid();
             const normal = compactPanel.detailsLabelWidth;
             compactPanel.density = "comfortable";
-            tryVerify(() => compactPanel.detailsLabelWidth > normal && !isPolishScheduled(grid));
-            for (const label of collect(compactPanel, "detailsFieldLabel", []))
+            // CI 2026-12-09: each cell lays its label out in a row layout of its own, polished
+            // apart from the grid; the check below ran before it, with the bigger text in the
+            // old column width (Linux and macOS failed; on Windows the text still fitted).
+            const labels = collect(compactPanel, "detailsFieldLabel", []);
+            tryVerify(() => compactPanel.detailsLabelWidth > normal && !isPolishScheduled(grid) && labels.every(label => !isPolishScheduled(label.parent)));
+            for (const label of labels)
                 verify(label.contentWidth <= label.width, label.text);
         }
 

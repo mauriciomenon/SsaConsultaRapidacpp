@@ -37,10 +37,18 @@ Rectangle {
     // the next (Claude recommendation, pending owner questionnaire F2-Q1; the labels on screen
     // are root.viewModel.fields.labels).
     readonly property int detailsLabelWidth: {
+        // CI 2026-12-09: the compact column is the widest label as a Label lays it out (the
+        // hidden labelFontProbe below) plus the 2 px of Theme.detailsLabelFullWidth. FontMetrics
+        // and the drawn Text differ by a pixel or two, either way, by font and size (Windows
+        // test runner: "Prioridade:" at 14 px 49 measured and 47 drawn; the Preferences tab
+        // title "Tabela" at the "larger" font size 43 measured and 44 drawn).
+        if (root.compactFields)
+            return Math.ceil(labelFontProbe.implicitWidth) + 2;
+        // Normal mode: the measure it always had, unchanged (owner 2026-12-08, item 11).
         // advanceWidth() inside the Theme call is no binding dependency: read the font so a
-        // font or size change measures again (the compact list of labels never changes).
+        // font or size change measures again.
         void labelMetrics.font;
-        return root.compactFields ? Theme.detailsLabelFullWidth(labelMetrics, root.viewModel.fields.allLabels) : Theme.detailsLabelColumnWidth(labelMetrics, root.viewModel.fields.labels, root.width);
+        return Theme.detailsLabelColumnWidth(labelMetrics, root.viewModel.fields.labels, root.width);
     }
     // Room a compact value keeps beside its label (Claude recommendation, pending owner
     // questionnaire F2-Q3).
@@ -120,6 +128,9 @@ Rectangle {
         visible: false
         font.pixelSize: root.labelTextSize
         font.bold: false
+        // CI 2026-12-09: compact only, every label a record can show, one per line: the
+        // implicit width is the widest of them as drawn.
+        text: root.compactFields ? root.viewModel.fields.allLabels.join(":\n") + ":" : ""
     }
 
     // The relations diagram; its own box collapses it for the session.
