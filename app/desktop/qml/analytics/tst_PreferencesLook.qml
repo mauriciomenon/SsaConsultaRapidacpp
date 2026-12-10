@@ -945,14 +945,31 @@ Item {
             const tabs = named("preferencesTabs");
             Theme.fontSize = "normal";
             tryVerify(() => tabs.width > 0 && !isPolishScheduled(tabs), 5000);
-            if (Qt.platform.os === "windows")
+            // CI 2026-12-10 (Linux): the window is as wide as the bar of whole titles unless the
+            // screen is narrower (PreferencesDialog.qml minimumWidth); the offscreen screen is
+            // 800 px and the DejaVu titles need more, so there the tabs share the bar and a title
+            // may end in "...", as designed. The old guard (minimumWidth <= width) did not see
+            // that cap. Not capped: no title is cut. Capped: every tab still one width.
+            const need = dialog.tabBarWidth + tabs.leftPadding + tabs.rightPadding + 2 * (Theme.cardGap + Theme.cardPadding);
+            const capped = need > dialog.availableScreenWidth;
+            const numbers = " (minimumWidth " + dialog.minimumWidth + ", width " + dialog.width + ", availableScreenWidth " + dialog.availableScreenWidth + ", tabBarWidth " + dialog.tabBarWidth + ", needed " + need + ")";
+            if (Qt.platform.os === "windows") {
                 verify(dialog.minimumWidth <= 800, "minimumWidth " + dialog.minimumWidth);
+                verify(!capped, "capped by the screen" + numbers);
+            }
+            verify(dialog.minimumWidth <= dialog.width, "window under its minimum" + numbers);
+            const first = tabs.itemAt(0).width;
             for (let index = 0; index < tabs.count; ++index) {
                 const tab = tabs.itemAt(index);
+                const detail = tab.text + ": tab " + tab.width + ", title " + tab.contentItem.implicitWidth + numbers;
                 compare(tab.contentItem.font.pixelSize, Theme.fontSizeBody, tab.text);
                 compare(tab.horizontalPadding, Theme.spacingSm, tab.text);
-                if (dialog.minimumWidth <= dialog.width)
-                    verify(!tab.contentItem.truncated, tab.text + " truncated in width " + tab.width);
+                if (!capped)
+                    verify(!tab.contentItem.truncated, "truncated " + detail);
+                else if (index < tabs.count - 1)
+                    compare(tab.width, first, "one width " + detail);
+                else
+                    verify(tab.width >= first && tab.width - first < tabs.count, "last tab takes only the rounding rest " + detail);
             }
         }
 
