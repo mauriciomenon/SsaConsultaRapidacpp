@@ -374,7 +374,8 @@ Item {
             for (const size of ["normal", "larger", "normal"]) {
                 Theme.fontSize = size;
                 const expected = Math.min(dialog.availableScreenWidth, Math.round(800 * Theme.fontScale));
-                tryVerify(() => dialog.width === expected && !isPolishScheduled(tabs), 5000, size + " width " + dialog.width);
+                // The content and the tabs follow the new width on the resize event.
+                tryVerify(() => dialog.width === expected && dialog.contentItem.width === dialog.width && !isPolishScheduled(tabs), 5000, size + " width " + dialog.width + " content " + dialog.contentItem.width);
                 compare(dialog.minimumWidth, dialog.width, size);
                 for (let page = 0; page < tabs.count; ++page) {
                     showTab(page);
@@ -404,7 +405,9 @@ Item {
             for (const size of ["small", "normal", "large", "larger"]) {
                 Theme.fontSize = size;
                 const wanted = Math.round(800 * Theme.fontScale);
-                tryVerify(() => dialog.width === Math.min(dialog.availableScreenWidth, wanted) && !isPolishScheduled(tabs), 5000, size + " width " + dialog.width);
+                // The window width reads the new value at once; its content, and the tabs shared
+                // from it, follow only on the resize event (until then they keep the last size).
+                tryVerify(() => dialog.width === Math.min(dialog.availableScreenWidth, wanted) && dialog.contentItem.width === dialog.width && !isPolishScheduled(tabs), 5000, size + " width " + dialog.width + " content " + dialog.contentItem.width);
                 verify(wanted >= 736 && wanted <= 1040, size + " wanted " + wanted);
                 verify(dialog.height <= dialog.availableScreenHeight, size + " height " + dialog.height);
                 let widestTitle = 0;
@@ -417,7 +420,7 @@ Item {
                 console.info("P158 i limits", size, "window", dialog.width + "x" + dialog.height, "tab", tabs.itemAt(0).width, "widest title", Math.ceil(widestTitle), "screen", dialog.availableScreenWidth + "x" + dialog.availableScreenHeight);
             }
             Theme.fontSize = "normal";
-            tryVerify(() => dialog.width === Math.min(dialog.availableScreenWidth, 800) && !isPolishScheduled(tabs), 5000);
+            tryVerify(() => dialog.width === Math.min(dialog.availableScreenWidth, 800) && dialog.contentItem.width === dialog.width && !isPolishScheduled(tabs), 5000);
         }
 
         // Owner 2026-12-09: "Navegador do SAM" above "Atualizacao do SAM" in "SAM"; "Importar
