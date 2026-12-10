@@ -879,5 +879,22 @@ Item {
             subTabs.currentIndex = 1;
             showTab(0);
         }
+
+        // Owner 2026-12-09: main tabs match BrowserTabBar body font size so "Filtros avancados"
+        // is not truncated at 800 px while every tab keeps one width and the window stays compact.
+        function test_main_tabs_use_body_font_and_fit_without_truncation() {
+            const tabs = named("preferencesTabs");
+            Theme.fontSize = "normal";
+            tryVerify(() => tabs.width > 0 && !isPolishScheduled(tabs), 5000);
+            if (Qt.platform.os === "windows")
+                verify(dialog.minimumWidth <= 800, "minimumWidth " + dialog.minimumWidth);
+            for (let index = 0; index < tabs.count; ++index) {
+                const tab = tabs.itemAt(index);
+                compare(tab.contentItem.font.pixelSize, Theme.fontSizeBody, tab.text);
+                compare(tab.horizontalPadding, Theme.spacingSm, tab.text);
+                if (dialog.minimumWidth <= dialog.width)
+                    verify(!tab.contentItem.truncated, tab.text + " truncated in width " + tab.width);
+            }
+        }
     }
 }

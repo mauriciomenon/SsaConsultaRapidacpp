@@ -949,5 +949,46 @@ Item {
             t.form.changeMetric(3);
             compare(edited, ["metric:3"]);
         }
+
+        // Owner 2026-12-09: shrinking a wide window to 760 px wraps the calendar, the pairs and
+        // the lists instead of clipping the right edge; action buttons in a group share one width
+        // and the three lists keep Theme.spacingSm between items.
+        function test_narrow_window_wraps_without_overflow_and_buttons_share_width() {
+            const t = makeForm(1180);
+            t.model.publish(scene.lists);
+            waitForRendering(t.form);
+            verify(t.form.periodCalendarBeside);
+            compare(t.form.metricsPairsPerRow, 2);
+
+            const generate = findChild(t.form, "analyticsGenerateChart");
+            const cancel = findChild(t.form, "analyticsCancelCustomAnalysis");
+            compare(generate.width, cancel.width);
+            compare(generate.width, t.form.chartCommandWidth);
+
+            const quickMode = findChild(t.form, "analyticsQuickReportsMode");
+            quickMode.currentIndex = 1;
+            const quickOverdue = findChild(t.form, "analyticsQuickOverdueByArea");
+            const quickWeekSector = findChild(t.form, "analyticsQuickWeekSector");
+            const quickWeekPerson = findChild(t.form, "analyticsQuickWeekSectorPerson");
+            tryVerify(() => quickOverdue.visible && quickWeekSector.visible && quickWeekPerson.visible && quickOverdue.width === t.form.quickReportWidth && quickWeekSector.width === t.form.quickReportWidth && quickWeekPerson.width === t.form.quickReportWidth, 5000);
+            compare(quickOverdue.width, t.form.quickReportWidth);
+            compare(quickWeekSector.width, t.form.quickReportWidth);
+            compare(quickWeekPerson.width, t.form.quickReportWidth);
+            quickMode.currentIndex = 0;
+
+            for (const listName of ["analyticsDivisionList", "analyticsSectorList", "analyticsPeopleList"])
+                compare(findChild(t.form, listName).spacing, Theme.spacingSm, listName);
+
+            t.form.width = 760;
+            tryVerify(() => !t.form.periodCalendarBeside && t.form.metricsPairsPerRow === 1 && box(t.form, "analyticsCustomChartArea").width <= t.form.width + 0.5, 5000);
+            waitForRendering(t.form);
+            const bounded = ["analyticsCustomPeriodArea", "analyticsIsoMonthCalendar", "analyticsCustomMetricsArea", "analyticsCustomChartArea", "analyticsGenerateChart", "analyticsCancelCustomAnalysis", "analyticsCustomQuickReportsArea", "analyticsDivisionBox", "analyticsSectorBox", "analyticsPeopleBox"];
+            for (const name of bounded) {
+                const rect = box(t.form, name);
+                verify(rect.x >= 0 && rect.x + rect.width <= t.form.width + 0.5, name + " overflows 760 px: " + JSON.stringify(rect));
+            }
+            verify(box(t.form, "analyticsIsoMonthCalendar").y >= box(t.form, "analyticsCustomPeriodArea").y + box(t.form, "analyticsCustomPeriodArea").height);
+            verify(box(t.form, "analyticsPeopleBox").y >= box(t.form, "analyticsSectorBox").y + box(t.form, "analyticsSectorBox").height);
+        }
     }
 }

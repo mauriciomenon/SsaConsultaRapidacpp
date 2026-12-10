@@ -45,9 +45,12 @@ Window {
     // is the widest content) is a Claude choice, measured 2026-12-09.
     // Owner 2026-12-08 (item 18): "Analises"; before "Outros", which stays last, is a Claude choice.
     readonly property var tabTitles: ["Aparência", "Detalhes", "Tabela", "Filtros avançados", "SAM", "Análises", "Outros"]
+    // Owner 2026-12-09: match BrowserTabBar font size (Theme.fontSizeBody) and Theme.spacingSm
+    // side padding so all seven equal-width tabs fit within 800 px without truncating
+    // "Filtros avancados".
     readonly property int tabWidth: {
         void tabTitleMetrics.font; // advanceWidth() alone is no binding dependency
-        return Math.ceil(Math.max(...tabTitles.map(title => tabTitleMetrics.advanceWidth(title)))) + 2 * Theme.gap;
+        return Math.ceil(Math.max(...tabTitles.map(title => tabTitleMetrics.advanceWidth(title)))) + 2 * Theme.spacingSm;
     }
     readonly property int tabBarWidth: tabTitles.length * tabWidth + Theme.tabSpacing * (tabTitles.length - 1)
 
@@ -65,7 +68,7 @@ Window {
     FontMetrics {
         id: tabTitleMetrics
         font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontSizeLabel
+        font.pixelSize: Theme.fontSizeBody
     }
 
     // Owner 2026-12-03 (A22): every opening centers the window on the work area of the screen of
@@ -105,8 +108,9 @@ Window {
     // details tabs (TabFace, as in BrowserTabBar.qml); the Fusion tab was 21 px in a bar of 30.
     component PreferencesTab: TabButton {
         id: preferencesTab
-        // The gap beside the widest title (root.tabWidth); the eight tabs of 2026-12-08 had 4 px.
-        horizontalPadding: Theme.gap
+        // Owner 2026-12-09: Theme.spacingSm padding and Theme.fontSizeBody match BrowserTabBar
+        // and keep all seven equal-width tabs untruncated inside an 800 px window.
+        horizontalPadding: Theme.spacingSm
         implicitHeight: Theme.tabHeight
 
         background: TabFace {
@@ -117,11 +121,11 @@ Window {
             text: preferencesTab.text
             color: Theme.text
             font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSizeLabel
+            font.pixelSize: Theme.fontSizeBody
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
-            // Only on a screen narrower than the bar of seven tabs (about 880 px): the title
-            // ends in "..." inside its tab instead of over the next one.
+            // Only on a screen narrower than the bar of seven tabs: the title ends in "..."
+            // inside its tab instead of over the next one.
             elide: Text.ElideRight
         }
     }

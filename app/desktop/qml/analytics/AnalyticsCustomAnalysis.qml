@@ -141,7 +141,8 @@ Item {
     // "Gerar grafico" also waits for the lists of a year or week still being stepped.
     readonly property bool canAnalyze: listsReady && !typedPeriodLists.running && !chartLoading && !peopleRequiredAndNone && !warningMissing && unknownStateCodes.length === 0
     readonly property real compactControlScale: root.width < 900 ? 0.92 : 1.0
-    readonly property int compactControlSpacing: root.width < 900 ? Math.max(4, Theme.gap - 2) : Theme.gap
+    // Owner 2026-12-09: use Theme spacing tokens instead of loose pixel literals.
+    readonly property int compactControlSpacing: root.width < 900 ? Math.max(Theme.spacingSm, Theme.gap - 2) : Theme.gap
     readonly property var monthNames: [qsTr("Janeiro"), qsTr("Fevereiro"), qsTr("Março"), qsTr("Abril"), qsTr("Maio"), qsTr("Junho"), qsTr("Julho"), qsTr("Agosto"), qsTr("Setembro"), qsTr("Outubro"), qsTr("Novembro"), qsTr("Dezembro")]
     // Owner 2026-12-09 ("utilizar a abreviacao do mes"): Mes inicial and Mes final show these.
     readonly property var monthAbbreviations: [qsTr("Jan"), qsTr("Fev"), qsTr("Mar"), qsTr("Abr"), qsTr("Mai"), qsTr("Jun"), qsTr("Jul"), qsTr("Ago"), qsTr("Set"), qsTr("Out"), qsTr("Nov"), qsTr("Dez")]
@@ -165,6 +166,10 @@ Item {
     // mesmo tamanho de ano"); the dates take the width of a date; the shortcuts the width of the
     // widest of them. The shortcuts go under the fields, and the calendar under the period, when
     // the row does not hold them (a narrow window, a larger font).
+    // Owner 2026-12-09: drive responsive wrapping from the viewport width (root.width), not from
+    // child layout widths, so shrinking a wide window to 760 px breaks out of multi-column mode
+    // instead of staying locked at the wide minimumWidth and clipping the right side.
+    readonly property real formInnerWidth: Math.max(0, root.width - Theme.gap * 2)
     readonly property int periodFieldWidth: Math.ceil(firstYearField.implicitWidth)
     readonly property int periodDateWidth: widestTextWidth(["00/00/0000"]) + firstDateField.leftPadding + firstDateField.rightPadding
     readonly property int periodColumnWidth: Math.max(periodFieldWidth, periodDateWidth)
@@ -175,14 +180,14 @@ Item {
     readonly property int periodFirstLabelWidth: Math.ceil(Math.max(firstYearLabel.implicitWidth, firstMonthLabel.implicitWidth, firstWeekLabel.implicitWidth, firstDateLabel.implicitWidth))
     readonly property int periodLastLabelWidth: Math.ceil(Math.max(lastYearLabel.implicitWidth, lastMonthLabel.implicitWidth, lastWeekLabel.implicitWidth, lastDateLabel.implicitWidth))
     readonly property int periodFieldsWidth: periodFirstLabelWidth + Theme.gap + periodColumnWidth + Theme.spacingLg + periodLastLabelWidth + Theme.gap + periodLastColumnWidth
-    readonly property bool periodShortcutsBeside: periodRow.width >= periodFieldsWidth + Theme.spacingLg * 2 + periodShortcutsBoxWidth + Theme.cardGap * 2
+    readonly property bool periodShortcutsBeside: root.formInnerWidth >= periodFieldsWidth + Theme.spacingLg * 2 + periodShortcutsBoxWidth + Theme.cardGap * 2
     readonly property int periodAreaWidth: (periodShortcutsBeside ? periodFieldsWidth + Theme.spacingLg * 2 + periodShortcutsBoxWidth : Math.max(periodFieldsWidth, periodShortcutsBoxWidth)) + Theme.cardGap * 2
     // What each shortcut selects (ActivityAnalyticsViewModel: yearToDateSelection,
     // lastTwelveIsoMonthsSelection, currentIsoMonthSelection; currentMonthToDate below).
     readonly property string shortcutsHelp: qsTr("<b>Ano até agora</b>: da primeira semana ISO do ano até a semana atual.<br><b>Últimos 12 meses</b>: os 12 meses ISO completos até o último mês ISO completo.<br><b>Último mês</b>: o último mês ISO completo.<br><b>Mês atual até agora</b>: o mês ISO da semana atual, da primeira semana dele até a semana atual.<br>Um mês ISO são as semanas (segunda a domingo) cuja quinta-feira cai nele.")
     // The calendar: a month name with its year and two week labels, its scroll bar and margins.
     readonly property int isoCalendarMinWidth: widestTextWidth([qsTr("Setembro/0000")]) + widestTextWidth([qsTr("Primeira semana")]) + widestTextWidth([qsTr("Última semana")]) + Theme.cardGap * 4 + Theme.spacingLg
-    readonly property bool periodCalendarBeside: periodRow.width >= periodAreaWidth + periodRow.columnSpacing + isoCalendarMinWidth
+    readonly property bool periodCalendarBeside: root.formInnerWidth >= periodAreaWidth + periodRow.columnSpacing + isoCalendarMinWidth
     // Owner 2026-12-09: "Metricas" (the data) and "Grafico" (the options of the chart), each with
     // two pairs of label and field per row, far apart ("ta tudo encavalado"), or one pair when
     // the row does not hold two. Both boxes share one label width and one field
@@ -196,12 +201,14 @@ Item {
     readonly property int chartFieldWidth: metricsFieldWidth
     readonly property int metricsLabelWidth: Math.ceil(Math.max(metricLabel.implicitWidth, grainLabel.implicitWidth, breakdownLabel.implicitWidth, roleLabel.implicitWidth, sortLabel.implicitWidth, stateLabel.implicitWidth, legendLabel.implicitWidth, warningLabel.implicitWidth))
     // Owner 2026-12-09 ("botoes e textos de tamanhos consistentes"): the quick reports share the
-    // width of the widest of them (were 160, 180 and 190 px, each its own).
+    // width of the widest of them (were 160, 180 and 190 px, each its own), and Gerar grafico /
+    // Cancelar share one width.
     readonly property int quickReportWidth: Math.max(Math.ceil(overdueByAreaButton.implicitWidth), widestTextWidth([qsTr("Prazo das pendentes por área"), qsTr("Executadas por pessoa"), qsTr("Executadas/setor semana"), qsTr("Executadas/setor mês ISO"), qsTr("Executadas setor/pessoa")]) + overdueByAreaButton.leftPadding + overdueByAreaButton.rightPadding)
+    readonly property int chartCommandWidth: Math.ceil(Math.max(generateChartButton.implicitWidth, cancelCustomAnalysisButton.implicitWidth))
     // The room between two pairs of a row; two pairs when the box holds them, else one.
     readonly property int pairGap: Theme.spacingLg * 3
     readonly property int pairWidth: metricsLabelWidth + Theme.gap + metricsFieldWidth
-    readonly property real areaInnerWidth: metricsArea.width - Theme.cardGap * 2
+    readonly property real areaInnerWidth: Math.max(0, root.formInnerWidth - Theme.cardGap * 2)
     readonly property int metricsPairsPerRow: areaInnerWidth >= pairWidth * 2 + pairGap ? 2 : 1
 
     // The room before the label of a pair that is not the first of its row.
@@ -325,6 +332,14 @@ Item {
         }
     }
 
+    // Owner 2026-12-09: keep every label of the form in Theme.fontFamily and Theme.fontSizeBody
+    // so text sizes stay consistent and scale together with Preferences.
+    component FormLabel: Label {
+        color: Theme.text
+        font.family: Theme.fontFamily
+        font.pixelSize: Theme.fontSizeBody
+    }
+
     // One titled area of the form (owner 2026-12-01), like the division, sector and person boxes.
     // An area with no title has no title line.
     component AreaBox: Rectangle {
@@ -357,6 +372,8 @@ Item {
                     id: areaTitle
 
                     color: Theme.text
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontSizeBody
                     font.bold: true
                 }
                 IconButton {
@@ -418,17 +435,15 @@ Item {
                 width: helpFlick.width
                 spacing: Theme.gap
 
-                Label {
+                FormLabel {
                     text: areaHelpPopup.title
-                    color: Theme.text
                     font.bold: true
                 }
-                Label {
+                FormLabel {
                     objectName: "analyticsAreaHelpText"
                     Layout.fillWidth: true
                     text: areaHelpPopup.text
                     textFormat: Text.StyledText
-                    color: Theme.text
                     wrapMode: Text.Wrap
                 }
             }
@@ -438,6 +453,8 @@ Item {
     // One list of the form: divisions, sectors or people. Owner 2026-12-08 (item 9): after a
     // cancel or a failure of the list request it offers "Tentar de novo"; showing only its title
     // and that button is spec A R3 (Claude), not asked to the owner.
+    // Owner 2026-12-09: match AreaBox margins/tokens and keep consistent row spacing without
+    // loose pixel numbers.
     component ListBox: Rectangle {
         id: listBox
 
@@ -451,18 +468,21 @@ Item {
         signal retryRequested
 
         Layout.fillWidth: true
-        Layout.preferredHeight: 216
+        Layout.preferredHeight: Theme.listRowHeight * 6
         color: Theme.panel
         border.color: Theme.border
         radius: Theme.radius
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: Theme.gap
+            anchors.margins: Theme.cardGap
+            spacing: Theme.gap
 
             Label {
                 text: listBox.title
                 color: Theme.text
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSizeBody
                 font.bold: true
             }
             ActionButton {
@@ -476,6 +496,7 @@ Item {
 
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                spacing: Theme.spacingSm
                 visible: !listBox.failed
             }
             // Keeps the title and the command at the top of the box.
@@ -512,7 +533,8 @@ Item {
 
         objectName: optionObjectName
         width: ListView.view ? ListView.view.width : implicitWidth
-        implicitHeight: Math.max(32, optionLabel.implicitHeight + 10)
+        // Owner 2026-12-09: height and padding from Theme tokens.
+        implicitHeight: Math.max(Theme.controlHeight, optionLabel.implicitHeight + Theme.gap)
         color: optionBackground
         border.color: focusHighlighted ? Theme.accentStrong : checked ? Theme.accent : Theme.border
         border.width: focusHighlighted ? 2 : 1
@@ -527,11 +549,11 @@ Item {
             id: optionIndicator
 
             anchors.left: parent.left
-            anchors.leftMargin: 7
+            anchors.leftMargin: Theme.gap
             anchors.verticalCenter: parent.verticalCenter
             width: 16
             height: 16
-            radius: 4
+            radius: Theme.radius
             color: selectionOption.checked ? Theme.accent : Theme.panel
             border.color: selectionOption.checked ? Theme.accentStrong : Theme.border
 
@@ -550,8 +572,8 @@ Item {
 
             anchors.left: optionIndicator.right
             anchors.right: parent.right
-            anchors.leftMargin: 8
-            anchors.rightMargin: 7
+            anchors.leftMargin: Theme.gap
+            anchors.rightMargin: Theme.gap
             anchors.verticalCenter: parent.verticalCenter
             text: selectionOption.shownText
             textFormat: Text.PlainText
@@ -633,6 +655,8 @@ Item {
                     horizontalAlignment: Text.AlignHCenter
                     text: picker.monthNames[picker.shownMonth] + " " + String(picker.shownYear)
                     color: Theme.text
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontSizeBody
                     font.bold: true
                 }
                 IconButton {
@@ -650,6 +674,7 @@ Item {
                 Label {
                     text: qsTr("Sem.")
                     color: Theme.mutedText
+                    font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontSizeCaption
                     horizontalAlignment: Text.AlignHCenter
                 }
@@ -661,6 +686,7 @@ Item {
 
                         text: shortName
                         color: Theme.mutedText
+                        font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontSizeCaption
                         horizontalAlignment: Text.AlignHCenter
                     }
@@ -675,6 +701,7 @@ Item {
 
                         text: String(weekNumber)
                         color: Theme.mutedText
+                        font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontSizeCaption
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
@@ -700,6 +727,8 @@ Item {
                         readonly property bool chosen: picker.sameDay(model.date, picker.selected)
 
                         text: String(model.day)
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontSizeBody
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                         opacity: model.month === monthGrid.month ? 1 : 0.45
@@ -1411,11 +1440,10 @@ Item {
                                     columnSpacing: Theme.gap
                                     rowSpacing: Theme.gap
 
-                                    Label {
+                                    FormLabel {
                                         id: firstDateLabel
 
                                         text: qsTr("Data inicial")
-                                        color: Theme.text
                                     }
                                     DateField {
                                         id: firstDateField
@@ -1426,13 +1454,12 @@ Item {
                                         monthNames: root.monthNames
                                         onPicked: chosen => root.firstDayDraft = chosen
                                     }
-                                    Label {
+                                    FormLabel {
                                         id: lastDateLabel
 
                                         Layout.leftMargin: Theme.spacingLg - Theme.gap
                                         Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
                                         text: qsTr("Data final")
-                                        color: Theme.text
                                     }
                                     RowLayout {
                                         spacing: Theme.gap
@@ -1455,11 +1482,10 @@ Item {
                                         }
                                     }
 
-                                    Label {
+                                    FormLabel {
                                         id: firstYearLabel
 
                                         text: qsTr("Ano inicial")
-                                        color: Theme.text
                                     }
                                     AppSpinBox {
                                         id: firstYearField
@@ -1476,13 +1502,12 @@ Item {
                                             root.onRangeTyped();
                                         }
                                     }
-                                    Label {
+                                    FormLabel {
                                         id: lastYearLabel
 
                                         Layout.leftMargin: Theme.spacingLg - Theme.gap
                                         Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
                                         text: qsTr("Ano final")
-                                        color: Theme.text
                                     }
                                     AppSpinBox {
                                         objectName: "analyticsCustomLastYear"
@@ -1501,11 +1526,10 @@ Item {
                                     // Owner 2026-12-09: "Mes inicial" and "Mes final" in place of
                                     // the month with side arrows, exactly as wide as a year with the
                                     // same up and down arrows, showing the short month name.
-                                    Label {
+                                    FormLabel {
                                         id: firstMonthLabel
 
                                         text: qsTr("Mês inicial")
-                                        color: Theme.text
                                     }
                                     AppSpinBox {
                                         objectName: "analyticsCustomMonthStart"
@@ -1523,13 +1547,12 @@ Item {
                                         // steps to stop (spec D 10a).
                                         onValueModified: root.applyMonthRange(root.firstYear, value, root.lastYear, root.lastMonth, true)
                                     }
-                                    Label {
+                                    FormLabel {
                                         id: lastMonthLabel
 
                                         Layout.leftMargin: Theme.spacingLg - Theme.gap
                                         Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
                                         text: qsTr("Mês final")
-                                        color: Theme.text
                                     }
                                     AppSpinBox {
                                         objectName: "analyticsCustomMonthEnd"
@@ -1546,11 +1569,10 @@ Item {
                                         onValueModified: root.applyMonthRange(root.firstYear, root.firstMonth, root.lastYear, value, false)
                                     }
 
-                                    Label {
+                                    FormLabel {
                                         id: firstWeekLabel
 
                                         text: qsTr("Semana inicial")
-                                        color: Theme.text
                                     }
                                     AppSpinBox {
                                         objectName: "analyticsCustomFirstWeek"
@@ -1564,13 +1586,12 @@ Item {
                                             root.onRangeTyped();
                                         }
                                     }
-                                    Label {
+                                    FormLabel {
                                         id: lastWeekLabel
 
                                         Layout.leftMargin: Theme.spacingLg - Theme.gap
                                         Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
                                         text: qsTr("Semana final")
-                                        color: Theme.text
                                     }
                                     AppSpinBox {
                                         objectName: "analyticsCustomLastWeek"
@@ -1589,7 +1610,7 @@ Item {
                                 // Owner 2026-12-09: the ISO text stays, said right ("de sua quinta
                                 // feira??? de qual delas?"): a week counts in the month of its own
                                 // Thursday.
-                                Label {
+                                FormLabel {
                                     objectName: "analyticsCustomIsoRangeSummary"
                                     Layout.preferredWidth: root.periodFieldsWidth
                                     text: qsTr("Semanas ISO de %1 a %2. Cada semana (segunda a domingo) conta no mês em que cai a quinta-feira dela.").arg(root.isoWeekLabel(root.firstYear, root.firstWeek)).arg(root.isoWeekLabel(root.lastYear, root.lastWeek))
@@ -1660,7 +1681,9 @@ Item {
 
                         Layout.fillWidth: true
                         Layout.preferredHeight: periodArea.height
-                        Layout.minimumWidth: root.isoCalendarMinWidth
+                        // Owner 2026-12-09: release minimumWidth when stacked below Periodo so
+                        // narrow windows never clip the right edge.
+                        Layout.minimumWidth: root.periodCalendarBeside ? root.isoCalendarMinWidth : 0
                         Layout.alignment: Qt.AlignTop
                         title: qsTr("Calendário SOM/ISO %1").arg(root.lastYear)
                         // Owner 2026-12-09 (rule 89, agy review): the note behind the "?".
@@ -1696,21 +1719,21 @@ Item {
                                     columnSpacing: Theme.spacingLg * 2
                                     uniformCellWidths: true
 
-                                    Label {
+                                    FormLabel {
                                         Layout.row: 0
                                         Layout.column: 0
                                         text: qsTr("Mês ISO")
                                         color: Theme.mutedText
                                         font.bold: true
                                     }
-                                    Label {
+                                    FormLabel {
                                         Layout.row: 0
                                         Layout.column: 1
                                         text: qsTr("Primeira semana")
                                         color: Theme.mutedText
                                         font.bold: true
                                     }
-                                    Label {
+                                    FormLabel {
                                         Layout.row: 0
                                         Layout.column: 2
                                         text: qsTr("Última semana")
@@ -1720,7 +1743,7 @@ Item {
                                     Repeater {
                                         model: isoMonthCalendar.months
 
-                                        delegate: Label {
+                                        delegate: FormLabel {
                                             required property int index
                                             required property var modelData
 
@@ -1728,13 +1751,12 @@ Item {
                                             Layout.row: index + 1
                                             Layout.column: 0
                                             text: root.monthNames[modelData.month - 1] + "/" + String(modelData.year)
-                                            color: Theme.text
                                         }
                                     }
                                     Repeater {
                                         model: isoMonthCalendar.months
 
-                                        delegate: Label {
+                                        delegate: FormLabel {
                                             required property int index
                                             required property var modelData
 
@@ -1742,13 +1764,12 @@ Item {
                                             Layout.row: index + 1
                                             Layout.column: 1
                                             text: modelData.firstWeekLabel
-                                            color: Theme.text
                                         }
                                     }
                                     Repeater {
                                         model: isoMonthCalendar.months
 
-                                        delegate: Label {
+                                        delegate: FormLabel {
                                             required property int index
                                             required property var modelData
 
@@ -1756,7 +1777,6 @@ Item {
                                             Layout.row: index + 1
                                             Layout.column: 2
                                             text: modelData.lastWeekLabel
-                                            color: Theme.text
                                         }
                                     }
                                 }
@@ -1786,12 +1806,11 @@ Item {
                         columnSpacing: Theme.gap
                         rowSpacing: Theme.gap
 
-                        Label {
+                        FormLabel {
                             id: metricLabel
 
                             Layout.preferredWidth: root.metricsLabelWidth
                             text: qsTr("Métrica")
-                            color: Theme.text
                         }
                         AppComboBox {
                             id: metricCombo
@@ -1801,13 +1820,12 @@ Item {
                             model: [qsTr("Cadastradas"), qsTr("Executadas"), qsTr("Atenção parcial"), "SPG", "APG", "APL", qsTr("Pendentes"), qsTr("Emitidas"), qsTr("Prazo das pendentes")]
                             onActivated: root.changeMetric(currentIndex)
                         }
-                        Label {
+                        FormLabel {
                             id: roleLabel
 
                             Layout.preferredWidth: root.metricsLabelWidth
                             Layout.leftMargin: root.metricsPairMargin(1)
                             text: qsTr("Papel da pessoa")
-                            color: Theme.text
                         }
                         AppComboBox {
                             id: roleCombo
@@ -1818,13 +1836,12 @@ Item {
                             currentIndex: 2
                             onActivated: root.changePersonRole(currentIndex)
                         }
-                        Label {
+                        FormLabel {
                             id: stateLabel
 
                             Layout.preferredWidth: root.metricsLabelWidth
                             Layout.leftMargin: root.metricsPairMargin(2)
                             text: qsTr("Situação atual")
-                            color: Theme.text
                         }
                         RowLayout {
                             objectName: "analyticsStateFilterRow"
@@ -1876,14 +1893,13 @@ Item {
                         // dos graficos"): only "Prazo das pendentes" reads it, so it shows only with
                         // that metric; its place stays, so nothing moves (Claude choice, shown to the
                         // owner in the plan of 2026-12-09).
-                        Label {
+                        FormLabel {
                             id: warningLabel
 
                             Layout.preferredWidth: root.metricsLabelWidth
                             Layout.leftMargin: root.metricsPairMargin(3)
                             opacity: root.requiresWarning ? 1 : 0
                             text: qsTr("Janela de alerta em dias")
-                            color: Theme.text
                         }
                         AppTextField {
                             id: customWarningField
@@ -1940,7 +1956,10 @@ Item {
 
                             objectName: "analyticsQuickReportsMode"
                             Layout.fillWidth: true
-                            Layout.preferredHeight: Theme.controlHeight
+                            // Owner 2026-12-09: keep tab bars locked to Theme.tabHeight.
+                            Layout.preferredHeight: Theme.tabHeight
+                            Layout.minimumHeight: Theme.tabHeight
+                            Layout.maximumHeight: Theme.tabHeight
                             titles: [qsTr("Juntos"), qsTr("Por período")]
                             tabObjectNames: ["analyticsQuickReportsTogether", "analyticsQuickReportsByPeriod"]
                             onCurrentIndexChanged: root.editOption("quick_reports", currentIndex)
@@ -1951,6 +1970,7 @@ Item {
 
                             objectName: "analyticsCustomQuickPresetFlow"
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             visible: quickReportsMode.currentIndex === 0
                             spacing: root.compactControlSpacing
 
@@ -1999,8 +2019,11 @@ Item {
                         }
 
                         // "Prazo das pendentes" has no period: it stands once, above the rows.
+                        // Owner 2026-12-09: quick report buttons share one consistent width.
                         ActionButton {
                             objectName: "analyticsQuickOverdueByArea"
+                            Layout.preferredWidth: root.quickReportWidth
+                            Layout.minimumWidth: root.quickReportWidth
                             visible: quickReportsMode.currentIndex === 1
                             text: qsTr("Prazo das pendentes por área")
                             secondary: true
@@ -2017,14 +2040,13 @@ Item {
                             Repeater {
                                 model: root.quickPeriods.map(period => period.title)
 
-                                delegate: Label {
+                                delegate: FormLabel {
                                     required property int index
                                     required property string modelData
 
                                     Layout.row: index
                                     Layout.column: 0
                                     text: modelData
-                                    color: Theme.text
                                 }
                             }
                             // Row by row: the period of the row with each breakdown.
@@ -2039,7 +2061,8 @@ Item {
                                     objectName: "analyticsQuick" + period.key + kind.key
                                     Layout.row: Math.floor(index / root.quickKinds.length)
                                     Layout.column: index % root.quickKinds.length + 1
-                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: root.quickReportWidth
+                                    Layout.minimumWidth: root.quickReportWidth
                                     text: kind.title
                                     secondary: true
                                     enabled: !root.formBusy
@@ -2074,12 +2097,11 @@ Item {
                             // Owner 2026-12-09: the former "Quebra" ("que termo e esse quebra? ...
                             // colocando como Granularidade do grafico"); three independent boxes
                             // (owner 2026-12-08, questionnaire item 5).
-                            Label {
+                            FormLabel {
                                 id: breakdownLabel
 
                                 Layout.preferredWidth: root.metricsLabelWidth
                                 text: qsTr("Granularidade do gráfico")
-                                color: Theme.text
                             }
                             RowLayout {
                                 objectName: "analyticsBreakdownBoxes"
@@ -2113,13 +2135,12 @@ Item {
                                     onToggled: root.setBreakdown(root.breakdownDivision, root.breakdownSector, checked)
                                 }
                             }
-                            Label {
+                            FormLabel {
                                 id: legendLabel
 
                                 Layout.preferredWidth: root.metricsLabelWidth
                                 Layout.leftMargin: root.metricsPairMargin(1)
                                 text: qsTr("Legenda")
-                                color: Theme.text
                             }
                             AppComboBox {
                                 id: legendCombo
@@ -2129,13 +2150,12 @@ Item {
                                 model: [qsTr("No gráfico"), qsTr("Separada por setor"), qsTr("Separada por divisão"), qsTr("Separada geral (A-Z)")]
                                 Accessible.name: qsTr("Legenda no gráfico ou separada, em ordem alfabética")
                             }
-                            Label {
+                            FormLabel {
                                 id: sortLabel
 
                                 Layout.preferredWidth: root.metricsLabelWidth
                                 Layout.leftMargin: root.metricsPairMargin(2)
                                 text: qsTr("Ordenação")
-                                color: Theme.text
                             }
                             AppComboBox {
                                 id: sortCombo
@@ -2145,13 +2165,12 @@ Item {
                                 model: [qsTr("Ordem padrão"), qsTr("Setor alfabético")]
                                 onActivated: root.invalidateCustomChart()
                             }
-                            Label {
+                            FormLabel {
                                 id: grainLabel
 
                                 Layout.preferredWidth: root.metricsLabelWidth
                                 Layout.leftMargin: root.metricsPairMargin(3)
                                 text: qsTr("Granularidade no tempo")
-                                color: Theme.text
                             }
                             AppComboBox {
                                 id: grainCombo
@@ -2207,25 +2226,34 @@ Item {
                         }
 
                         // The two commands in the bottom right corner of the box.
+                        // Owner 2026-12-09: Gerar grafico and Cancelar share one button width.
                         RowLayout {
                             id: chartCommands
 
                             Layout.alignment: Qt.AlignRight
                             spacing: Theme.gap
 
-                            Label {
+                            FormLabel {
                                 visible: root.hideZeroCategories && customChart.hiddenZeroCategoryCount > 0
                                 text: qsTr("%1 categoria(s) zero ocultada(s)").arg(customChart.hiddenZeroCategoryCount)
                                 color: Theme.mutedText
                             }
                             ActionButton {
+                                id: generateChartButton
+
                                 objectName: "analyticsGenerateChart"
+                                Layout.preferredWidth: root.chartCommandWidth
+                                Layout.minimumWidth: root.chartCommandWidth
                                 text: qsTr("Gerar gráfico")
                                 enabled: root.canAnalyze
                                 onClicked: root.runAnalysis()
                             }
                             ActionButton {
+                                id: cancelCustomAnalysisButton
+
                                 objectName: "analyticsCancelCustomAnalysis"
+                                Layout.preferredWidth: root.chartCommandWidth
+                                Layout.minimumWidth: root.chartCommandWidth
                                 text: qsTr("Cancelar")
                                 // The lists or the chart of this tab (item 9).
                                 enabled: root.formBusy
@@ -2237,11 +2265,13 @@ Item {
                 }
             }
 
+            // Owner 2026-12-09: break to 1 column from viewport width so narrow windows never
+            // clip Pessoas off the right edge.
             GridLayout {
                 Layout.fillWidth: true
                 Layout.leftMargin: Theme.gap
                 Layout.rightMargin: Theme.gap
-                columns: width >= 900 ? 3 : 1
+                columns: root.formInnerWidth >= 900 ? 3 : 1
                 columnSpacing: Theme.cardGap
                 rowSpacing: Theme.cardGap
 
@@ -2298,6 +2328,7 @@ Item {
                         objectName: "analyticsDivisionList"
                         Layout.fillWidth: true
                         Layout.fillHeight: true
+                        spacing: Theme.spacingSm
                         clip: true
                         enabled: root.listsReady
                         model: root.listedValues("divisions", root.selectedDivisions, root.divisionSearchText)
@@ -2364,6 +2395,7 @@ Item {
                         objectName: "analyticsSectorList"
                         Layout.fillWidth: true
                         Layout.fillHeight: true
+                        spacing: Theme.spacingSm
                         clip: true
                         enabled: root.listsReady
                         model: root.listedValues("sectors", root.selectedSectors, root.sectorSearchText)
@@ -2422,6 +2454,7 @@ Item {
                         objectName: "analyticsPeopleList"
                         Layout.fillWidth: true
                         Layout.fillHeight: true
+                        spacing: Theme.spacingSm
                         clip: true
                         enabled: root.listsReady
                         model: root.listedValues("people", root.selectedPeople, root.peopleSearchText)
@@ -2553,10 +2586,9 @@ Item {
                     RowLayout {
                         Layout.fillWidth: true
 
-                        Label {
+                        FormLabel {
                             Layout.fillWidth: true
                             text: customChart.zeroRows.length > 0 ? qsTr("Valores zero encontrados: %1").arg(customChart.zeroRows.length) : qsTr("Nenhum valor zero encontrado nos dados exibidos")
-                            color: Theme.text
                             font.bold: true
                             wrapMode: Text.Wrap
                         }
@@ -2576,7 +2608,8 @@ Item {
                         Layout.preferredHeight: zeroValuesTable.implicitHeight
                         visible: customChart.zeroRows.length > 0
                         categoryHeader: qsTr("Categoria")
-                        headers: [qsTr("Serie"), qsTr("Valor")]
+                        // Owner 2026-12-09: Portuguese accent on displayed screen text.
+                        headers: [qsTr("Série"), qsTr("Valor")]
                         rows: customChart.zeroRows
                     }
                 }
@@ -2630,7 +2663,8 @@ Item {
         modal: false
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        padding: 10
+        // Owner 2026-12-09: spacing from Theme tokens instead of loose pixel literals.
+        padding: Theme.cardGap
         onAboutToShow: stateChooser.updateGeometry()
         // The lists follow the picked states (owner item 24). Claude reading: the picks are one
         // edit, so the lists follow them when the list closes.
@@ -2663,16 +2697,16 @@ Item {
             id: stateChooserColumn
 
             anchors.fill: parent
-            spacing: 8
+            spacing: Theme.gap
 
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 8
+                spacing: Theme.gap
 
-                Label {
+                FormLabel {
                     Layout.fillWidth: true
-                    text: qsTr("Situacao atual")
-                    color: Theme.text
+                    // Owner 2026-12-09: Portuguese accents on displayed screen text.
+                    text: qsTr("Situação atual")
                     font.bold: true
                     elide: Text.ElideRight
                 }
@@ -2682,7 +2716,7 @@ Item {
                     objectName: "analyticsStateChooserClear"
                     implicitWidth: Theme.popupActionButtonWidth
                     text: qsTr("Limpar")
-                    Accessible.name: qsTr("Limpar situacoes escolhidas")
+                    Accessible.name: qsTr("Limpar situações escolhidas")
                     onClicked: root.setStateFilterText("")
                 }
             }
@@ -2755,6 +2789,6 @@ Item {
         fileMode: FileDialog.SaveFile
         defaultSuffix: "csv"
         nameFilters: [qsTr("CSV (*.csv)")]
-        onAccepted: customChart.saveCsvRows(selectedFile, qsTr("Categoria"), [qsTr("Serie"), qsTr("Valor")], customChart.zeroRows)
+        onAccepted: customChart.saveCsvRows(selectedFile, qsTr("Categoria"), [qsTr("Série"), qsTr("Valor")], customChart.zeroRows)
     }
 }
