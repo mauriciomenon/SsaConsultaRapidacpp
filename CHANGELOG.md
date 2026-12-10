@@ -38,8 +38,17 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   sem gravar, "Desfazer" volta as cores do tema e "Salvar" grava as cores como um tema seu, com o
   nome digitado ao lado. Um tema do programa nunca e sobrescrito; o tema salvo aparece na lista
   "Tema" e fica gravado na hora. Fechar a janela com um teste nao salvo desfaz o teste.
+- Detalhes da SSA (painel e janela): o botao direito num campo comeca por "Abrir SSA no programa"
+  e "Abrir SSA no navegador externo" (sem as abas do SAM, um item so, que abre no navegador). No
+  grafo de derivadas da janela de detalhes, o botao direito numa SSA abre o mesmo menu para ela.
 
 ### Alterado
+
+- SAM: o zoom das abas comeca em 90% e muda em passos de 5% (teclas, botoes da barra e campo das
+  Preferencias); Ctrl+0 e o clique no percentual voltam a 90%.
+- SAM: o login fica guardado; fechar as abas do SAM ou o programa e voltar nao pede o login de
+  novo enquanto a sessao do SAM valer.
+- Preferencias > SAM: "Projeto scrap_report" passa a se chamar "Pasta do coletor SAM".
 
 - Analises, Analise customizada: o Periodo comeca por "Data inicial" e "Data final" (calendario do
   mes ao clicar; o botao Enter aplica os dias escolhidos), depois Ano, Mes (abreviado) e Semana,
