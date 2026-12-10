@@ -195,7 +195,7 @@ namespace ssa::ports {
         std::string baseUrl;
         std::vector<std::string> executorSectors;
         std::string scope = "consulta";
-        int intervalMinutes = 30'000;
+        int intervalMinutes = 30;
         std::chrono::milliseconds processTimeout{180'000};
         std::size_t rowsPerChunk{ImportExecutionOptions::kDefaultRowsPerChunk};
         std::chrono::milliseconds sqliteBusyWait{ImportExecutionOptions::kDefaultSqliteBusyWait};

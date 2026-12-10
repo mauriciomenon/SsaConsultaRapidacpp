@@ -1,7 +1,8 @@
 // SAM tab of Preferencias (owner 2026-12-09: "Navegador do SAM" above "Atualizacao do SAM", the tab
 // named "SAM"). The browser part (owner 2026-12-08, item 17): the page of the SAM browser (follows
-// the theme, always light or always dark), its zoom and the width of the SAM column of the main
-// window; the SAM bar, the zoom keys and a drag of the column change the same options (item 19).
+// the theme, always light or always dark), its zoom and the share of the window the SAM column of
+// the main window takes (owner 2026-12-10, was a width in px); the SAM bar, the zoom keys and a
+// drag of the column change the same options (item 19).
 // A draft like the other tabs: "Aplicar" saves it. The refresh part is the SAM dialog's own
 // options (SamRefreshSettings.qml), written when edited, and "Atualizar agora".
 pragma ComponentBehavior: Bound
@@ -107,30 +108,31 @@ Rectangle {
                     }
                 }
 
+                // Owner 2026-12-10: the share of the window, 30% to 70%, 50 for half ("0,50
+                // corresponde a metade nao precisa de texto sujando a interface ... deixar faixa
+                // entre 30% e 70%"); no value with a meaning of its own (was 0 = half, in px).
                 SettingsLabel {
                     id: columnWidthName
                     Layout.minimumWidth: refreshSettings.labelColumnWidth
-                    text: "Largura da coluna (px)"
+                    text: "Largura da coluna (%)"
                 }
                 RowLayout {
                     spacing: Theme.gap
 
-                    // Owner 2026-12-09: the explanation in a tip, not as text beside the box.
                     AppSpinBox {
-                        objectName: "preferencesSamColumnWidth"
-                        // 0 is half of the window; a width starts at the narrowest column.
-                        from: 0
-                        to: root.viewModel.ui.samMaximumColumnWidth
-                        modelValue: root.viewModel.ui.samColumnWidth
-                        stepSize: 20
+                        objectName: "preferencesSamColumnPercent"
+                        from: root.viewModel.ui.samMinimumColumnPercent
+                        to: root.viewModel.ui.samMaximumColumnPercent
+                        modelValue: root.viewModel.ui.samColumnPercent
+                        stepSize: 5
                         Layout.preferredWidth: Theme.settingsNumberWidth
                         ToolTip.visible: hovered
-                        ToolTip.text: "0: metade da janela. Menor largura: " + root.viewModel.ui.samMinimumColumnWidth + " px."
+                        ToolTip.text: "Parte da janela usada pela coluna do SAM."
                         ToolTip.delay: 500
-                        onValueModified: root.viewModel.ui.samColumnWidth = value
+                        onValueModified: root.viewModel.ui.samColumnPercent = value
                     }
                     DefaultLabel {
-                        text: "Padrão: 0"
+                        text: "Padrão: 50"
                     }
                 }
             }
@@ -151,6 +153,7 @@ Rectangle {
                 objectName: "preferencesSamRefreshSettings"
                 Layout.fillWidth: true
                 labelWidth: Math.max(pageModeName.implicitWidth, zoomName.implicitWidth, columnWidthName.implicitWidth)
+                choiceWidth: pageModeCombo.Layout.preferredWidth
                 workflowViewModel: root.workflows
             }
         }

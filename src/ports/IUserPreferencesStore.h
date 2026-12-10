@@ -64,7 +64,8 @@ namespace ssa::ports {
         std::string baseUrl{"https://apps.itaipu.gov.br/SAM_SMA_API/rest/SSA_API"};
         std::string executorSectors;
         std::string scope{"consulta"};
-        int intervalMinutes{30'000};
+        // Owner 2026-12-10 (P158 f, F2): 30 minutes by default (was 30000).
+        int intervalMinutes{30};
         bool enabled{false};
         bool autoRefreshEnabled{false};
 
@@ -142,11 +143,11 @@ namespace ssa::ports {
         // Owner 2026-12-03: height of the bottom pane (details and filters) left by a drag; 0
         // follows the window (optional key).
         int bottomPaneHeight{0};
-        // Owner 2026-12-08 (item 17): zoom of the SAM browser in percent, and the width of the
-        // SAM column of the main window, 0 for half of the window (optional keys; the 0: Claude
-        // recommendation, no owner answer on it).
+        // Owner 2026-12-08 (item 17): zoom of the SAM browser in percent (optional key). Owner
+        // 2026-12-10: the share of the main window the SAM column takes, 30 to 70 (optional key
+        // "sam_column_percent"; the former width in px, "sam_column_width", is not read).
         int samZoomPercent{ports::kDefaultSamZoomPercent};
-        int samColumnWidth{0};
+        int samColumnPercent{ports::kDefaultSamColumnPercent};
         // Owner 2026-12-08 (items 18, 19): the Analises window choices, one value per key of
         // kAnalyticsOptions, always all of them (optional key "analytics_options").
         std::map<std::string, int> analyticsOptions{defaultAnalyticsOptions()};
@@ -196,7 +197,7 @@ namespace ssa::ports {
     // Owner 2026-12-08 (item 17) asked for the Navegador do SAM tab; its own section of options is
     // Claude choice (X6 recommendation 5), not asked to the owner.
     inline constexpr std::array<std::string_view, 3> kSamBrowserSectionKeys{
-        "sam_page_mode", "sam_zoom_percent", "sam_column_width"};
+        "sam_page_mode", "sam_zoom_percent", "sam_column_percent"};
     // Owner 2026-12-08 (item 18): the Analises tab; one section for it, as for the SAM browser.
     inline constexpr std::array<std::string_view, 1> kAnalyticsSectionKeys{"analytics_options"};
     inline constexpr std::array<PreferenceSection, 7> kPreferenceSections{{
@@ -258,7 +259,7 @@ namespace ssa::ports {
         } else if (section.name == "sam_browser") {
             to.samPageMode = from.samPageMode;
             to.samZoomPercent = from.samZoomPercent;
-            to.samColumnWidth = from.samColumnWidth;
+            to.samColumnPercent = from.samColumnPercent;
         } else if (section.name == "analytics") {
             to.analyticsOptions = from.analyticsOptions;
         }

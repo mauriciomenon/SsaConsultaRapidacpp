@@ -154,6 +154,11 @@ Item {
     // day picked and not yet applied (owner 2026-12-09: the Enter button applies the picks).
     readonly property date firstDate: root.weekDay(root.firstYear, root.firstWeek, "monday")
     readonly property date lastDate: root.weekDay(root.lastYear, root.lastWeek, "sunday")
+    // The Thursday of the first week and of the last: the day that gives each its month. Whole
+    // days in milliseconds: a date of the view model is midnight UTC, and getDate() reads it in
+    // local time, a day earlier west of UTC (showed 01/07/2026 for the Thursday 02/07/2026).
+    readonly property date firstThursday: new Date(root.firstDate.getTime() + 3 * 86400000)
+    readonly property date lastThursday: new Date(root.lastDate.getTime() - 3 * 86400000)
     property var firstDayDraft: null
     property var lastDayDraft: null
 
@@ -185,6 +190,10 @@ Item {
     // What each shortcut selects (ActivityAnalyticsViewModel: yearToDateSelection,
     // lastTwelveIsoMonthsSelection, currentIsoMonthSelection; currentMonthToDate below).
     readonly property string shortcutsHelp: qsTr("<b>Ano até agora</b>: da primeira semana ISO do ano até a semana atual.<br><b>Últimos 12 meses</b>: os 12 meses ISO completos até o último mês ISO completo.<br><b>Último mês</b>: o último mês ISO completo.<br><b>Mês atual até agora</b>: o mês ISO da semana atual, da primeira semana dele até a semana atual.<br>Um mês ISO são as semanas (segunda a domingo) cuja quinta-feira cai nele.")
+    // Owner 2026-12-10 (P158 c): "O texto completo com a explicacao da semana ISO e da quinta
+    // fica no ?" (the "?" beside "Periodo"). What the program does: ActivityAnalyticsViewModel
+    // isoWeekDays (week 1 holds 4 January; the month of a week is the month of its Thursday).
+    readonly property string periodHelp: qsTr("<b>Semana ISO</b>: de segunda a domingo. A semana 1 do ano é a que tem a primeira quinta-feira de janeiro; o ano tem 52 ou 53 semanas. O número junta o ano e a semana: 202627 é a semana 27 de 2026.<br><b>Quinta-feira</b>: cada semana conta no mês e no ano em que cai a quinta-feira dela. Uma semana que começa no fim de um mês conta no mês seguinte quando a quinta-feira já cai nele. Um mês ISO são as semanas cuja quinta-feira cai nele.<br><b>Data inicial e Data final</b>: a segunda-feira da primeira semana e o domingo da última.<br><b>Linha abaixo dos campos</b>: as semanas ISO do período e as quintas-feiras da primeira e da última semana.")
     // The calendar: a month name with its year and two week labels, its scroll bar and margins.
     readonly property int isoCalendarMinWidth: widestTextWidth([qsTr("Setembro/0000")]) + widestTextWidth([qsTr("Primeira semana")]) + widestTextWidth([qsTr("Última semana")]) + Theme.cardGap * 4 + Theme.spacingLg
     readonly property bool periodCalendarBeside: root.formInnerWidth >= periodAreaWidth + periodRow.columnSpacing + isoCalendarMinWidth
@@ -398,10 +407,12 @@ Item {
         property string title: ""
         property string text: ""
 
+        // The heights of the two texts, not of their column: a column lays out later, so it gave
+        // the height of the text shown before (2026-12-10: the first help opened one line high).
         function openFor(button, title, text) {
             areaHelpPopup.title = title;
             areaHelpPopup.text = text;
-            areaHelpPopup.height = Theme.clampedPopupHeight(Overlay.overlay.height, helpColumn.implicitHeight + areaHelpPopup.topPadding + areaHelpPopup.bottomPadding, 0);
+            areaHelpPopup.height = Theme.clampedPopupHeight(Overlay.overlay.height, helpTitle.implicitHeight + helpColumn.spacing + helpText.implicitHeight + areaHelpPopup.topPadding + areaHelpPopup.bottomPadding, 0);
             Theme.openPopupAt(areaHelpPopup, Overlay.overlay, button, 0, button.height);
         }
 
@@ -429,19 +440,23 @@ Item {
             clip: true
             ScrollBar.vertical: ScrollBar {}
 
-            ColumnLayout {
+            Column {
                 id: helpColumn
 
                 width: helpFlick.width
                 spacing: Theme.gap
 
                 FormLabel {
+                    id: helpTitle
+
                     text: areaHelpPopup.title
                     font.bold: true
                 }
                 FormLabel {
+                    id: helpText
+
                     objectName: "analyticsAreaHelpText"
-                    Layout.fillWidth: true
+                    width: helpColumn.width
                     text: areaHelpPopup.text
                     textFormat: Text.StyledText
                     wrapMode: Text.Wrap
@@ -1416,6 +1431,7 @@ Item {
                         Layout.preferredWidth: root.periodAreaWidth
                         Layout.alignment: Qt.AlignTop
                         title: qsTr("Período")
+                        help: root.periodHelp
 
                         // Owner 2026-12-09: the fields and, beside them, the shortcuts in a box of
                         // their own inside the period box (under the fields in a narrow window).
@@ -1608,12 +1624,14 @@ Item {
                                 }
 
                                 // Owner 2026-12-09: the ISO text stays, said right ("de sua quinta
-                                // feira??? de qual delas?"): a week counts in the month of its own
-                                // Thursday.
+                                // feira??? de qual delas?"). Owner 2026-12-10 (P158 c): only the
+                                // text of the weeks and their Thursday, the explanation behind the
+                                // "?" of "Periodo". The words are a Claude choice: the Thursday of
+                                // the first week and of the last, by date.
                                 FormLabel {
                                     objectName: "analyticsCustomIsoRangeSummary"
                                     Layout.preferredWidth: root.periodFieldsWidth
-                                    text: qsTr("Semanas ISO de %1 a %2. Cada semana (segunda a domingo) conta no mês em que cai a quinta-feira dela.").arg(root.isoWeekLabel(root.firstYear, root.firstWeek)).arg(root.isoWeekLabel(root.lastYear, root.lastWeek))
+                                    text: qsTr("Semanas ISO de %1 a %2, quintas-feiras de %3 a %4.").arg(root.isoWeekLabel(root.firstYear, root.firstWeek)).arg(root.isoWeekLabel(root.lastYear, root.lastWeek)).arg(Qt.formatDate(root.firstThursday, "dd/MM/yyyy")).arg(Qt.formatDate(root.lastThursday, "dd/MM/yyyy"))
                                     color: Theme.mutedText
                                     wrapMode: Text.Wrap
                                 }

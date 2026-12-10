@@ -14,8 +14,12 @@ ColumnLayout {
     // The least width of the name column: a page with other options above these (the SAM tab of
     // Preferencias) gives the width of its own names, so both columns of boxes line up.
     property real labelWidth: 0
+    // The width of the two Nao/Sim boxes: the SAM tab of Preferencias gives the width of its
+    // "Pagina" box (owner 2026-12-10, P158 e).
+    property real choiceWidth: Theme.settingsNumberWidth
     // The width the name column takes now: where the boxes begin, less the gap before them.
-    readonly property real labelColumnWidth: intervalSpinBox.x - settingsGrid.columnSpacing
+    readonly property real labelColumnWidth: intervalRow.x - settingsGrid.columnSpacing
+    readonly property var yesNoLabels: ["Não", "Sim"]
 
     spacing: Theme.gap
 
@@ -23,24 +27,8 @@ ColumnLayout {
         Layout.minimumWidth: root.labelWidth
     }
 
-    // Owner 2026-12-09: the two sentences that stood above and below the options are a tip now
-    // ("texto que deveriam estar em tooltip").
-    AppCheckBox {
-        objectName: "samRefreshEnabledCheck"
-        text: "Habilitar atualização SAM"
-        checked: root.workflowViewModel.samRefreshEnabled
-        ToolTip.visible: hovered
-        ToolTip.text: "Consulta REST por setor usando o coletor SAM local (projeto scrap_report). A atualização fica desabilitada por padrão e não armazena senha, token ou segredo."
-        ToolTip.delay: 500
-        onToggled: root.workflowViewModel.samRefreshEnabled = checked
-    }
-    AppCheckBox {
-        text: "Executar automaticamente"
-        enabled: root.workflowViewModel.samRefreshEnabled
-        checked: root.workflowViewModel.samAutoRefreshEnabled
-        onToggled: root.workflowViewModel.samAutoRefreshEnabled = checked
-    }
-
+    // Owner 2026-12-10 (P158 e, E2): the two switches are Nao/Sim boxes in the grid, name left
+    // and box right ("Viram caixas de selecao Nao/Sim, na grade").
     GridLayout {
         id: settingsGrid
         objectName: "samRefreshSettingsGrid"
@@ -50,12 +38,47 @@ ColumnLayout {
         rowSpacing: Theme.gap
 
         RowName {
+            text: "Habilitar atualização SAM"
+        }
+        // Owner 2026-12-09: the two sentences that stood above and below the options are a tip
+        // ("texto que deveriam estar em tooltip"); 2026-12-10 (P158 g, G1): without the internal
+        // name of the collector.
+        AppComboBox {
+            objectName: "samRefreshEnabledCheck"
+            Layout.preferredWidth: root.choiceWidth
+            model: root.yesNoLabels
+            currentIndex: root.workflowViewModel.samRefreshEnabled ? 1 : 0
+            ToolTip.visible: hovered
+            ToolTip.text: "Consulta REST por setor usando o coletor SAM local. A atualização fica desabilitada por padrão e não armazena senha, token ou segredo."
+            ToolTip.delay: 500
+            onActivated: index => root.workflowViewModel.samRefreshEnabled = index === 1
+        }
+
+        // Dimmed with its box while the refresh is off, as the check box text was.
+        RowName {
+            enabled: root.workflowViewModel.samRefreshEnabled
+            color: enabled ? Theme.text : Theme.mutedText
+            text: "Executar automaticamente"
+        }
+        AppComboBox {
+            objectName: "samAutoRefreshCombo"
+            Layout.preferredWidth: root.choiceWidth
+            enabled: root.workflowViewModel.samRefreshEnabled
+            model: root.yesNoLabels
+            currentIndex: root.workflowViewModel.samAutoRefreshEnabled ? 1 : 0
+            onActivated: index => root.workflowViewModel.samAutoRefreshEnabled = index === 1
+        }
+
+        RowName {
             text: "Pasta do coletor SAM" // owner 2026-12-09 (was "Projeto scrap_report")
         }
+        // Owner 2026-12-10 (P158 g, G1): the example without "scrap_report"; the text is the
+        // one the questionnaire proposed (Claude's, the owner wrote no other).
         AppTextField {
+            objectName: "samCollectorFolderField"
             Layout.fillWidth: true
             text: root.workflowViewModel.samScrapReportRoot
-            placeholderText: "/caminho/para/scrap_report"
+            placeholderText: "/caminho/para/coletor_sam"
             onEditingFinished: root.workflowViewModel.samScrapReportRoot = text
         }
 
@@ -108,14 +131,25 @@ ColumnLayout {
         RowName {
             text: "Intervalo (minutos)"
         }
-        AppSpinBox {
-            id: intervalSpinBox
-            objectName: "samIntervalSpinBox"
-            from: 1
-            to: 30000
-            modelValue: root.workflowViewModel.samIntervalMinutes
-            Layout.preferredWidth: Theme.settingsNumberWidth
-            onValueModified: root.workflowViewModel.samIntervalMinutes = value
+        // Owner 2026-12-10 (P158 f, F2): 30 minutes by default (was 30000), shown beside the box
+        // as Zoom shows its default.
+        RowLayout {
+            id: intervalRow
+            spacing: Theme.gap
+
+            AppSpinBox {
+                objectName: "samIntervalSpinBox"
+                from: 1
+                to: 30000
+                modelValue: root.workflowViewModel.samIntervalMinutes
+                Layout.preferredWidth: Theme.settingsNumberWidth
+                onValueModified: root.workflowViewModel.samIntervalMinutes = value
+            }
+            SettingsLabel {
+                objectName: "samIntervalDefault"
+                color: Theme.mutedText
+                text: "Padrão: 30"
+            }
         }
     }
 }
