@@ -50,7 +50,9 @@ Rectangle {
             AdvancedCardChoiceList {
                 objectName: "preferencesColumnFilterChoices"
                 allAsCheckBox: true
-                columnCount: 2
+                // Owner 2026-12-09: "em filtros por coluna em settings somente ali pode ser 3
+                // colunas"; "Avancados" below keeps its two.
+                columnCount: 3
                 columnFilters: true
                 ui: root.viewModel.ui
                 cards: root.columnChoices

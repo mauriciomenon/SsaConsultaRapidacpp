@@ -56,6 +56,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   so ela); na aba Detalhes as linhas das duas colunas ficam na mesma altura; na aba SAM o
   "Escopo" aparece como texto, nao mais como campo que parecia editavel.
 - SAM: o log registra quanto tempo cada pagina das abas do SAM levou para abrir.
+- Preferencias > Filtros avancados > "Por coluna": a lista de colunas fica em tres colunas (antes
+  duas); "Avancados" e as outras listas continuam como estavam.
 - Analises, Analise customizada: o Periodo comeca por "Data inicial" e "Data final" (calendario do
   mes ao clicar; o botao Enter aplica os dias escolhidos), depois Ano, Mes (abreviado) e Semana,
   todos com a mesma largura; os quatro atalhos ficam na caixa "Atalhos" dentro do Periodo; o
