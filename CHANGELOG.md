@@ -4,6 +4,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+## 0.9.109 - 2026-12-10 (tag `v0.9.109`; notas em `docs/release-notes-v0.9.109.md`)
+
 ### Adicionado
 
 - Filtros, aba "Por coluna": o botao "Campos..." dos filtros avancados agora tambem aparece

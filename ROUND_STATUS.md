@@ -1,5 +1,27 @@
 # Status Da Rodada
 
+## Release 0.9.109 - 2026-12-10 (so Windows 11 amd64)
+
+- Ordem do dono (2026-12-09 23h): "ver se tem algo de relevante no pr e se necessario corrigir, senao
+  merge e imediatamente ja vamos para mais um branch simplesmente com a continuidade disso aqui.
+  criar tag/release e continuar trabalhando aqui".
+- Conteudo: a `master` em `8219237b` (merge local --no-ff do PR 17, branch `pos-pr15`, HEAD `6c3946bb`)
+  mais este commit de versao.
+- Antes do merge: CI do `6c3946bb` com linux, macos, linux-sam-tabs e macos-sam-tabs verdes (testes,
+  formato, qmllint, clazy); windows do CI ainda rodando no merge; suite completa local Windows Debug
+  572/572 no `6c3946bb`; checagem antes de publicar no intervalo `origin/master..pos-pr15` (63 commits):
+  autoria humana noreply sem trailer de IA, gitleaks sem vazamento, sem caminho pessoal nem e-mail.
+- Ordem: commit `release: 0.9.109` na `master`; tag local `v0.9.109`; `scripts\package-windows.ps1
+  -Release -Version 0.9.109` no HEAD da tag (suite Release completa); pacote aberto na copia do banco
+  (`ssas_copia.db` + `ssas_analytics_copia.db`, backup so leitura); checagem antes de publicar; push da
+  `master` e da tag; `gh release create` com o zip, o instalador e o `SHA256SUMS`.
+- Barreira nova (dono 2026-12-09, "nao pode repetir o mesmo erro 3x"): depois de abrir o pacote na copia
+  do banco, procurar no log novo "Activity analytics unavailable" e "database is locked"; qualquer linha
+  para o release.
+- Pacote: Windows 11 amd64; Debian, macOS e arm64 retidos (temporario).
+- O resultado entra numa secao "Resultado do release 0.9.109" acrescentada depois; se ela nao existir,
+  o release nao foi concluido.
+
 ## Branch `pos-pr15` - 2026-12-08 18h10 (Lote 1 + Lote 2: reversao do texto nativo, Opcao A P155, rascunho de Preferencias e linha do tempo)
 
 - Dono confirmou explicitamente `reverter` o texto nativo exclusivo do Windows em
