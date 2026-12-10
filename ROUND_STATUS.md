@@ -1,5 +1,24 @@
 # Status Da Rodada
 
+## Branch `pos-pr17` - 2026-12-10 12h15 (em andamento, para o release 0.9.110)
+
+- Ordem do dono (11h59): "no que atingir um ponto estavel, commit, push release e ja partimos para o
+  proximo minor release sem parar nada, com os mesmos documentos ... sem acoes grandes de apagar".
+- Publicado ate `5339d94d` (GitHub e GitLab): janela de tema no tamanho do conteudo (`205e875a`);
+  cartoes de etapa recontam na virada do dia e em todo pedido de atualizacao, com o tempo no log
+  (`1978616e`); "Preferencias" a esquerda de "Ajuda" (`5e274a32`); regras 94 e 95 do checklist de tela.
+- Trava das Analises, verificacao no exe real do release 0.9.109 (copias do banco do dono, exe antigo
+  `390cde5ed740` como controle; `Downloads\Temp\analytics_verify_2026-12-10\`): release passa sozinho,
+  com leitor no `ssas.db`, com duas copias do programa, com arquivo de analises novo e com leitor no
+  indice; falha 5/5 so com um leitor externo segurando `ssas.analytics.db` por mais de 3 s (cenario C).
+  O exe antigo falha tambem com leitor no `ssas.db` (o caso do dono as 08:10).
+- Em andamento (subagentes Opus, conferidos por mim antes de cada commit): correcoes de trava (Analises
+  nunca fechadas a sessao por trava; publicacao do rescan; resumo de contagem; manutencao; importacao so
+  com teste que reproduz); P158 (c, e, f, g, h; largura da coluna do SAM 30-70%; proposta (i) de 800 px);
+  diagnostico do SAM oculto e questionario dos modos de espaco inteiro (decisao do dono depois).
+- Release: pacote `-Release` compilado do zero (dono: "proxima compilacao deve ser a partir de um make
+  clean"); push da `master` e da tag so com a concessao do dono.
+
 ## Release 0.9.109 - 2026-12-10 (so Windows 11 amd64)
 
 - Ordem do dono (2026-12-09 23h): "ver se tem algo de relevante no pr e se necessario corrigir, senao
