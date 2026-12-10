@@ -1440,17 +1440,15 @@ namespace {
                 }
                 // Owner 2026-12-09: "Todos" is the first box of the list (was the "Mostrar
                 // todos" button under it); it starts inside the popup.
-                auto* allBox =
-                    findVisualChild(*popup->property("contentItem").value<QQuickItem*>(),
-                                    QStringLiteral("advancedCardChoiceAll"));
+                auto* allBox = findVisualChild(*popup->property("contentItem").value<QQuickItem*>(),
+                                               QStringLiteral("advancedCardChoiceAll"));
                 QVERIFY(allBox != nullptr && allBox->isVisible());
                 const auto* textButton =
                     findVisualChild(*popup->property("contentItem").value<QQuickItem*>(),
                                     QStringLiteral("advancedCardShowAllButton"));
                 QVERIFY(textButton == nullptr || !textButton->isVisible());
                 QVERIFY(allBox->mapToScene(QPointF{}).y() >= popupRect.top());
-                QVERIFY(allBox->mapToScene(QPointF{0, allBox->height()}).y() <=
-                        popupRect.bottom());
+                QVERIFY(allBox->mapToScene(QPointF{0, allBox->height()}).y() <= popupRect.bottom());
                 QTest::keyClick(window, Qt::Key_Escape);
                 QTRY_VERIFY_WITH_TIMEOUT(!popup->property("visible").toBool(), 1000);
             }
