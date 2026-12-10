@@ -112,7 +112,10 @@ Rectangle {
                         id: filterLine
                         required property int index
 
-                        visible: root.lineShown(filterLine.row)
+                        // Reads the list, not filterLine.row (still unset when a new line first
+                        // runs this), and skips the lines a shorter list leaves before the
+                        // Repeater drops them: both were a TypeError in lineShown.
+                        visible: index < root.columnViewModel.rows.length && root.lineShown(root.columnViewModel.rows[index])
                         Layout.fillWidth: true
                         labelWidth: filterGrid.labelWidth
                         row: root.columnViewModel.rows[index]
