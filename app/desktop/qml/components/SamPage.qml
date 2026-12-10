@@ -34,6 +34,11 @@ Item {
     property bool dark: false
     property url requestedUrl
     property url lastSamUrl
+    // Owner 2026-12-09 (P157 item 5, "o navegador interno demorou muito para abrir"): how long
+    // the last page took to load, also written to the log; -1 before the first one.
+    property int lastLoadMs: -1
+    property double loadStartedAt: 0
+    readonly property double openedAt: Date.now()
     property url printedUrl
     property string blockedUrl: ""
     property string errorText: ""
@@ -281,8 +286,17 @@ Item {
                     if (info.status === WebEngineView.LoadStartedStatus) {
                         root.errorText = "";
                         root.pageNotice = "";
+                        root.loadStartedAt = Date.now();
                         root.navigationStarted();
-                    } else if (info.status === WebEngineView.LoadFailedStatus && root.blockedUrl.length === 0 && root.errorText.length === 0) {
+                        return;
+                    }
+                    if (root.loadStartedAt > 0) {
+                        // The address without its query, which may carry the session.
+                        const first = root.lastLoadMs < 0;
+                        root.lastLoadMs = Date.now() - root.loadStartedAt;
+                        console.info("SAM tab: " + (info.status === WebEngineView.LoadSucceededStatus ? "loaded" : "not loaded") + " in " + root.lastLoadMs + " ms" + (first ? " (" + (Date.now() - root.openedAt) + " ms after the tab opened)" : "") + ": " + info.url.toString().split("?")[0]);
+                    }
+                    if (info.status === WebEngineView.LoadFailedStatus && root.blockedUrl.length === 0 && root.errorText.length === 0) {
                         root.errorText = "Erro ao carregar: " + info.errorString;
                     } else if (info.status === WebEngineView.LoadSucceededStatus && root.viewModel.isSamPage(info.url) && info.url.toString() !== "about:blank") {
                         root.lastSamUrl = info.url;

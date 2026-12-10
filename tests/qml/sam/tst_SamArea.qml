@@ -516,6 +516,13 @@ Item {
         // Owner 2026-12-08 (items 17 and 19): the zoom of the SAM bar is the saved option, a value
         // set in Preferencias zooms the tabs. Claude recommendation (report X6, no owner answer on
         // it): the option stays in the range of the web view.
+        // Owner 2026-12-09 (P157 item 5): a loaded page knows how long it took (also in the log).
+        function test_9k_a_loaded_page_records_its_load_time() {
+            const home = loadedPage(0, "Inicio teste");
+            tryVerify(() => home.lastLoadMs >= 0, 5000, String(home.lastLoadMs));
+            verify(home.lastLoadMs < 20000, String(home.lastLoadMs));
+        }
+
         function test_9j_the_zoom_of_the_bar_is_the_saved_option() {
             const home = loadedPage(0, "Inicio teste");
             area.currentIndex = 0;
