@@ -346,6 +346,50 @@ TEST_CASE("activity analytics preparation waits for a write lock held for a mome
     holder.join();
 }
 
+// Owner 2026-12-09: analytics locked at startup, third time ("database is locked" at the commit
+// of a start that had nothing to write). The preparation reserved the main database too, so its
+// COMMIT needed the exclusive lock on it and gave up after 3 s behind any list or count reading
+// it. A read transaction that stays open on a file must not refuse a preparation that does not
+// write that file.
+TEST_CASE("startup preparation commits while readers hold the databases it does not write") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = createFixture(directory, "ssas.db");
+    using ssa::infra::sqlite::SqliteActivityAnalyticsInitializer;
+    // A list or count of the program: a read transaction that stays open on the main database.
+    sqlite3* mainReader = nullptr;
+    REQUIRE(sqlite3_open(path.string().c_str(), &mainReader) == SQLITE_OK);
+    execute(mainReader, "BEGIN; SELECT COUNT(*) FROM ssa_table");
+
+    // The first start captures the week and the second one stores the point scan: both write the
+    // sidecar only, so the reader of the main database does not refuse them.
+    ssa::infra::sqlite::ActivityAnalyticsCaptureResult first;
+    REQUIRE_NOTHROW(first =
+                        SqliteActivityAnalyticsInitializer::initialize(path, 202605, "2026-02-01"));
+    CHECK(first.changed);
+    REQUIRE_NOTHROW(SqliteActivityAnalyticsInitializer::initialize(path, 202605, "2026-02-01"));
+
+    // The owner's start: the week is captured and checked, nothing to write, and both files are
+    // being read.
+    sqlite3* sidecarReader = nullptr;
+    const auto sidecar = ssa::infra::sqlite::SqliteActivityAnalyticsProjection::sidecarPath(path);
+    REQUIRE(sqlite3_open(sidecar.string().c_str(), &sidecarReader) == SQLITE_OK);
+    execute(sidecarReader, "BEGIN; SELECT COUNT(*) FROM activity_analytics_point");
+    ssa::infra::sqlite::ActivityAnalyticsCaptureResult sameWeek;
+    REQUIRE_NOTHROW(sameWeek =
+                        SqliteActivityAnalyticsInitializer::initialize(path, 202605, "2026-02-01"));
+    CHECK_FALSE(sameWeek.changed);
+
+    execute(sidecarReader, "COMMIT");
+    REQUIRE(sqlite3_close(sidecarReader) == SQLITE_OK);
+    execute(mainReader, "COMMIT");
+    REQUIRE(sqlite3_close(mainReader) == SQLITE_OK);
+    sqlite3* db = openReadWrite(path);
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM analytics.activity_analytics_snapshot") == 6);
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM analytics.activity_analytics_check") == 1);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
 TEST_CASE("import capture over a version 1 history restarts it and keeps the warning window") {
     // Devin review on GitLab MR !1 (2026-11-04): an import (the CLI path) captured on top of a
     // version 1 sidecar, wrote version 2 metadata and kept the old weeks, so the next startup
