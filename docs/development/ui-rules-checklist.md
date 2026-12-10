@@ -441,6 +441,16 @@ Where rules 1 to 15 were recorded:
     agy, omp and pi before calling a screen coherent. "conferir, quem arruma e o agy" (owner
     2026-12-09 20h).
 
+94. A number setting is a real range whose value means itself (50 = half), with its default
+    beside it; never a sentinel value (0 = "half of the window") explained in a tip, and never a
+    text label added in the box to explain a value. The extremes (0 = hide, 100 = the whole space)
+    belong to the screen's own controls, not to the number box. "0,50 corresponde a metade nao
+    precisa de texto sujando a interface ... deixar faixa entre 30% e 70%" (owner 2026-12-10,
+    SAM "Largura da coluna").
+
+95. The menu bar keeps "Ajuda" as the last entry; "Preferencias" sits left of it ("corrija
+    deixando na esquerda de ajuda", owner 2026-12-10).
+
 ## 3. The check before delivering a screen change
 
 1. List the rules of section 2 that the change touches.
