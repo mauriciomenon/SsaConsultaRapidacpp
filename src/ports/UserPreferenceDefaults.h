@@ -77,7 +77,8 @@ namespace ssa::ports {
     inline constexpr std::array<std::string_view, 3> kSamPageModeValues{"theme", "light", "dark"};
     inline constexpr int kMinSamZoomPercent = 25;
     inline constexpr int kMaxSamZoomPercent = 500;
-    inline constexpr int kDefaultSamZoomPercent = 100;
+    // Owner 2026-12-09: "sugiro passos de 5% na exibicao com exibicao padrao em 90%".
+    inline constexpr int kDefaultSamZoomPercent = 90;
     inline constexpr int kMinSamColumnWidth = 480;
     inline constexpr int kMaxSamColumnWidth = 3840;
 

@@ -97,12 +97,13 @@ Rectangle {
                         from: root.viewModel.ui.samMinimumZoomPercent
                         to: root.viewModel.ui.samMaximumZoomPercent
                         modelValue: root.viewModel.ui.samZoomPercent
-                        stepSize: 10
+                        // Owner 2026-12-09: steps of 5%, 90% by default.
+                        stepSize: 5
                         Layout.preferredWidth: Theme.settingsNumberWidth
                         onValueModified: root.viewModel.ui.samZoomPercent = value
                     }
                     DefaultLabel {
-                        text: "Padrão: 100"
+                        text: "Padrão: 90"
                     }
                 }
 
