@@ -4,6 +4,13 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+### Corrigido
+
+- Janela "Personalizar tema" (botao quadrado da cor): abre no tamanho que o conteudo pede
+  (810x541 numa tela 1920x1080; antes 560x460, com as cores da direita cortadas e a ultima linha
+  por baixo dos botoes). O arranjo de dentro nao mudou; numa tela pequena a janela continua
+  limitada a area da tela.
+
 ## 0.9.109 - 2026-12-10 (tag `v0.9.109`; notas em `docs/release-notes-v0.9.109.md`)
 
 ### Adicionado
