@@ -116,6 +116,9 @@ banco vazio + `--force-rescan --docs-dir %USERPROFILE%\gitlab\ssa_consulta_rapid
 situacao, consultas em `scratchpad\measure-l1.sql`); so entao `install-new-database.ps1 -Apply` (hoje so simulacao, exige ordem do dono).
 
 ## O que o dono decidiu (vigente)
+[correcao 2026-12-09: D8 e D9 sao do dono; D14 e a revisao da D13 foram escolha do agente (Claude), nao
+do dono; D10, D12 e D13 foram decididas pelo agente a pedido do dono; fonte:
+.clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:910 (D100)]
 D8: trocar os testes que fixavam o congelamento da terminal e o fallback de semana (cada um tem comentario "Slice 4 (D8)" ou
 "Slice 5"); D9: STE/SCA recebe todos os campos menos `situacao`; D10 procedencia da observacao que decide `situacao`; D12 empate
 terminal pela regra de hoje; D13 REVISADA por mim (rank ausente/desatualizado = uma observacao; so rank danificado recusa);

@@ -81,9 +81,9 @@ namespace ssa::presentation {
             false,
             [this, shownPath](const bool written) {
                 setLastError(
-                    written
-                        ? QString{}
-                        : QStringLiteral("Lista de arquivos do SAM nao gravada (detalhes no log)"));
+                    written ? QString{}
+                            : QStringLiteral(
+                                  "Lista de arquivos do SAM n\u00E3o gravada (detalhes no log)"));
                 emit savedFileRecorded(shownPath, lastError_);
                 transferFinished();
             },

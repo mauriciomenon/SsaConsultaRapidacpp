@@ -22,7 +22,7 @@ Rectangle {
     property string valueSuffix: ""
     property string emptyCategoryText: qsTr("Nao atribuido")
     property string missingValueText: qsTr("Sem dado")
-    property string emptyMessage: qsTr("Sem dados disponiveis para o periodo selecionado")
+    property string emptyMessage: qsTr("Sem dados disponíveis para o período selecionado")
     property bool showValueLabels: true
     property bool showSeriesTags: true
     property bool showTableToggle: true
@@ -244,7 +244,7 @@ Rectangle {
     border.color: Theme.border
     radius: Theme.radiusSoft
     Accessible.role: Accessible.Pane
-    Accessible.name: title.length > 0 ? title : qsTr("Grafico de analise")
+    Accessible.name: title.length > 0 ? title : qsTr("Gráfico de análise")
     Accessible.description: [subtitle, qualityText].filter(text => text.length > 0).join(". ")
 
     ColumnLayout {
@@ -270,122 +270,46 @@ Rectangle {
                 Layout.fillWidth: true
             }
 
-            Button {
-                id: exportCsvButton
-
+            // Owner 2026-12-07 (questionnaire 2): drawings with the format name, not text buttons.
+            IconButton {
                 objectName: "analyticsChartExportCsv"
                 visible: root.showExportActions && root.tableRows.length > 0
-                text: qsTr("Exportar CSV")
-                flat: true
-                font.family: Theme.fontFamily
-                font.pixelSize: root.fontSize
-                Accessible.name: text
+                symbol: "export-csv"
+                hint: qsTr("Exportar CSV")
                 onClicked: root.exportCsvRequested()
-
-                contentItem: Text {
-                    text: exportCsvButton.text
-                    textFormat: Text.PlainText
-                    color: Theme.readableText(exportCsvButton.hovered ? Theme.surface : Theme.panel, Theme.link)
-                    font: exportCsvButton.font
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-
-                background: Rectangle {
-                    color: exportCsvButton.hovered ? Theme.surface : "transparent"
-                    border.color: exportCsvButton.activeFocus ? Theme.accent : "transparent"
-                    radius: Theme.radius
-                }
             }
 
-            Button {
+            IconButton {
                 id: exportPngButton
 
                 objectName: "analyticsChartExportPng"
                 visible: root.showExportActions && root.hasData
                 // One export at a time: a second one would replace the pending action.
                 enabled: !exportSnapshot.active
-                text: qsTr("Exportar PNG")
-                flat: true
-                font.family: Theme.fontFamily
-                font.pixelSize: root.fontSize
-                Accessible.name: text
+                symbol: "export-png"
+                hint: qsTr("Exportar PNG")
                 onClicked: exportMenu.openFor(exportPngButton, false)
-
-                contentItem: Text {
-                    text: exportPngButton.text
-                    textFormat: Text.PlainText
-                    color: Theme.readableText(exportPngButton.hovered ? Theme.surface : Theme.panel, Theme.link)
-                    font: exportPngButton.font
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-
-                background: Rectangle {
-                    color: exportPngButton.hovered ? Theme.surface : "transparent"
-                    border.color: exportPngButton.activeFocus ? Theme.accent : "transparent"
-                    radius: Theme.radius
-                }
             }
 
-            Button {
+            IconButton {
                 id: exportSvgButton
 
                 objectName: "analyticsChartExportSvg"
                 visible: root.showExportActions && root.hasData
                 enabled: !exportSnapshot.active
-                text: qsTr("Exportar SVG")
-                flat: true
-                font.family: Theme.fontFamily
-                font.pixelSize: root.fontSize
-                Accessible.name: text
+                symbol: "export-svg"
+                hint: qsTr("Exportar SVG")
+                ToolTip.text: qsTr("Exportar SVG (imagem embutida, não vetorial)")
                 Accessible.description: ToolTip.text
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("SVG com a imagem do grafico embutida (raster, nao vetorial)")
                 onClicked: exportMenu.openFor(exportSvgButton, true)
-
-                contentItem: Text {
-                    text: exportSvgButton.text
-                    textFormat: Text.PlainText
-                    color: Theme.readableText(exportSvgButton.hovered ? Theme.surface : Theme.panel, Theme.link)
-                    font: exportSvgButton.font
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-
-                background: Rectangle {
-                    color: exportSvgButton.hovered ? Theme.surface : "transparent"
-                    border.color: exportSvgButton.activeFocus ? Theme.accent : "transparent"
-                    radius: Theme.radius
-                }
             }
 
-            Button {
-                id: tableButton
-
+            IconButton {
                 objectName: "analyticsChartTableToggle"
                 visible: root.showTableToggle && root.tableRows.length > 0
-                text: root.tableVisible ? qsTr("Ocultar tabela") : qsTr("Mostrar tabela")
-                flat: true
-                font.family: Theme.fontFamily
-                font.pixelSize: root.fontSize
-                Accessible.name: text
+                symbol: "table"
+                hint: root.tableVisible ? qsTr("Ocultar tabela") : qsTr("Mostrar tabela")
                 onClicked: root.tableVisible = !root.tableVisible
-
-                contentItem: Text {
-                    text: tableButton.text
-                    textFormat: Text.PlainText
-                    color: Theme.readableText(tableButton.hovered ? Theme.surface : Theme.panel, Theme.link)
-                    font: tableButton.font
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-
-                background: Rectangle {
-                    color: tableButton.hovered ? Theme.surface : "transparent"
-                    border.color: tableButton.activeFocus ? Theme.accent : "transparent"
-                    radius: Theme.radius
-                }
             }
         }
 

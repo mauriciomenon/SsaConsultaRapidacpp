@@ -16,6 +16,7 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -495,7 +496,7 @@ namespace {
             auto* button = window->findChild<QQuickItem*>("mainPreferencesButton");
             QVERIFY(entry != nullptr && helpMenu != nullptr && dialog != nullptr &&
                     button != nullptr);
-            QCOMPARE(entry->property("text").toString(), QStringLiteral("Preferencias"));
+            QCOMPARE(entry->property("text").toString(), QStringLiteral("Prefer\u00EAncias"));
             QVERIFY(qvariant_cast<QObject*>(entry->property("menu")) == nullptr);
             auto* menuBar = qvariant_cast<QObject*>(entry->property("menuBar"));
             QVERIFY(menuBar != nullptr);
@@ -535,10 +536,24 @@ namespace {
             window->hide();
         }
 
+        // Owner 2026-12-09 ("isso aqui tambem ser antigo nao e desculpa"): the window loads without
+        // "MenuBar: cannot insert menu: menu is null" (Main.qml:167 in the log since 0.9.108), the
+        // warning of the Preferencias entry while it was declared inside the MenuBar.
+        void menu_bar_loads_without_a_null_menu_warning() {
+            QTest::failOnWarning(QRegularExpression(QStringLiteral("cannot insert menu")));
+            MainWindowHarness harness({{"width", 1180}, {"height", 760}});
+            QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), 5000);
+            QVERIFY(harness.window->findChild<QQuickItem*>("openPreferencesMenuItem") != nullptr);
+            harness.window->hide();
+        }
+
         // Owner 2026-12-04 (P148 o8, o10): the table section of Preferencias acts on the search
         // tab on screen. Saving the user default keeps the column list as Preferencias shows it,
-        // applied or not; on a search tab the program default changes that tab only, and the
-        // current search and the saved options keep theirs.
+        // applied or not; on a search tab a restore changes that tab only, and the current search
+        // and the saved options keep theirs. Owner 2026-12-08 (item 25): the calls for the table
+        // section alone are gone, so this goes through the user default of every section (the
+        // restore was the program default of the table section).
         void table_section_defaults_act_on_the_search_tab_on_screen() {
             MainWindowHarness harness({{"width", 1180}, {"height", 760}});
             QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
@@ -555,8 +570,10 @@ namespace {
             draft.pop_back();
             QVERIFY(viewModel.tabs()->activeColumns()->setColumnVisibleByKey(
                 QString::fromStdString(applied.back()), false));
-            flow->saveSectionAsUserDefault(QStringLiteral("table"));
-            QCOMPARE(flow->defaultsMessage(), QString("Padrao do usuario salvo"));
+            const int savedPageSize = viewModel.browse()->pageSize();
+            QVERIFY(savedPageSize != 100);
+            flow->saveAllAsUserDefault();
+            QCOMPARE(flow->defaultsMessage(), QString("Padr\xC3\xA3o do usu\xC3\xA1rio salvo"));
             QCOMPARE(viewModel.browse()->visibleColumns(), applied);
             QTRY_VERIFY_WITH_TIMEOUT(preferences->snapshot().userDefaults.contains("table"), 1000);
             QCOMPARE(preferences->snapshot().userDefaults.at("table")->visibleColumns, draft);
@@ -575,9 +592,9 @@ namespace {
             QVERIFY(frozen != viewModel.browse());
             QCOMPARE(frozen->pageSize(), 100);
 
-            flow->restoreSectionFactoryDefault(QStringLiteral("table"));
-            QCOMPARE(flow->defaultsMessage(), QString("Padrao do programa aplicado"));
-            QCOMPARE(frozen->pageSize(), ssa::domain::kDefaultPageSize);
+            flow->restoreAllUserDefaults();
+            QCOMPARE(flow->defaultsMessage(), QString("Padr\xC3\xA3o do usu\xC3\xA1rio carregado"));
+            QCOMPARE(frozen->pageSize(), savedPageSize);
             QCOMPARE(viewModel.browse()->pageSize(), 100);
             QTest::qWait(700);
             QCOMPARE(preferences->snapshot().pageSize, 100);
@@ -636,19 +653,24 @@ namespace {
             const auto named = [window](const char* name) {
                 return window->findChild<QObject*>(name);
             };
+            // Owner 2026-12-07 (P153): with the SAM tabs the browser entries name the browser.
+            const bool samTabs = viewModel.actions()->samPage()->available();
+            const QString openSamText = samTabs ? QStringLiteral("Abrir SAM no navegador externo")
+                                                : QStringLiteral("Abrir SAM");
+            const QString openSsaText =
+                samTabs ? QStringLiteral("Abrir SSA selecionada no navegador externo")
+                        : QStringLiteral("Abrir SSA selecionada");
 
             QVERIFY(samMenu->property("enabled").toBool());
-            for (auto* action :
-                 {named("mainPreferencesButton"), named("mainThemeButton"),
-                  named("openPreferencesMenuItem"), named("toggleDetailsMenuItem"),
-                  named("toggleFiltersMenuItem"),
-                  entryOf(fileMenu, QStringLiteral("Abrir pasta de entrada")),
-                  entryOf(fileMenu, QStringLiteral("Abrir pasta de processados")),
-                  entryOf(fileMenu, QStringLiteral("Abrir pasta de redundantes")),
-                  named("installationGuideMenuItem"), entryOf(samMenu, QStringLiteral("Abrir SAM")),
-                  entryOf(samMenu, QStringLiteral("Abrir SSA selecionada")),
-                  named("exportResultsMenuItem"),
-                  entryOf(filtersMenu, QStringLiteral("Exportar lista"))}) {
+            for (auto* action : {named("mainPreferencesButton"), named("mainThemeButton"),
+                                 named("openPreferencesMenuItem"), named("toggleDetailsMenuItem"),
+                                 named("toggleFiltersMenuItem"),
+                                 entryOf(fileMenu, QStringLiteral("Abrir pasta de entrada")),
+                                 entryOf(fileMenu, QStringLiteral("Abrir pasta de processados")),
+                                 entryOf(fileMenu, QStringLiteral("Abrir pasta de redundantes")),
+                                 named("installationGuideMenuItem"), entryOf(samMenu, openSamText),
+                                 entryOf(samMenu, openSsaText), named("exportResultsMenuItem"),
+                                 entryOf(filtersMenu, QStringLiteral("Exportar lista"))}) {
                 QVERIFY(action != nullptr);
                 QVERIFY2(action->property("enabled").toBool(),
                          qPrintable(action->objectName() + action->property("text").toString()));
@@ -657,11 +679,12 @@ namespace {
             for (auto* action :
                  {entryOf(maintenanceMenu, QStringLiteral("Atualizar dados")),
                   entryOf(maintenanceMenu, QStringLiteral("Reescaneamento completo")),
-                  entryOf(maintenanceMenu, QStringLiteral("Contar referencias orfas")),
+                  entryOf(maintenanceMenu,
+                          QStringLiteral("Contar refer\u00EAncias \u00F3rf\u00E3s")),
                   named("compactDatabaseMenuItem"), named("cancelAllMenuItem"),
                   entryOf(samMenu, QStringLiteral("Atualizar agora")),
                   named("samAutoRefreshMenuItem"),
-                  entryOf(samMenu, QStringLiteral("Configurar atualizacao")),
+                  entryOf(samMenu, QStringLiteral("Configurar atualiza\u00E7\u00E3o")),
                   named("exportFiltersMenuItem"), named("importFiltersMenuItem"),
                   named("savePreferencesMenuItem"), named("mainFiltersButton"),
                   named("mainImportXlsxButton")}) {
@@ -670,11 +693,10 @@ namespace {
                          qPrintable(action->objectName() + action->property("text").toString()));
             }
 
-            // "Abrir SSA selecionada" of the SAM menu and "Abrir SAM" of the cell menu open the
-            // SSA selected in the tab (in the browser: this build has no SAM tabs).
+            // The browser entry of the SAM menu and the browser cell entry open the SSA selected
+            // in the frozen tab in the system browser.
             const auto opened = commands->commands().size();
-            QVERIFY(QMetaObject::invokeMethod(
-                entryOf(samMenu, QStringLiteral("Abrir SSA selecionada")), "triggered"));
+            QVERIFY(QMetaObject::invokeMethod(entryOf(samMenu, openSsaText), "triggered"));
             QTRY_COMPARE_WITH_TIMEOUT(commands->commands().size(), opened + 1, 5000);
             QCOMPARE(commands->commands().back().kind, ssa::ports::ExternalCommandKind::OpenSsa);
             QCOMPARE(commands->commands().back().parameters.at("ssa_number"),

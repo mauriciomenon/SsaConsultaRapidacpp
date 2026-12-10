@@ -37,15 +37,15 @@ ApplicationWindow {
     readonly property var helpRows: [
         {
             term: "Status",
-            text: "OK: a planilha foi lida e gravada. Erro: a planilha nao pode ser usada; o motivo aparece em Erros e avisos."
+            text: "OK: a planilha foi lida e gravada. Erro: a planilha não pode ser usada; o motivo aparece em Erros e avisos."
         },
         {
             term: "Novas / SSAs novas",
-            text: "SSAs que nao existiam no banco e foram incluidas."
+            text: "SSAs que não existiam no banco e foram incluídas."
         },
         {
             term: "Atualizadas / SSAs atualizadas",
-            text: "SSAs que ja existiam e tiveram algum dado alterado pela planilha."
+            text: "SSAs que já existiam e tiveram algum dado alterado pela planilha."
         },
         {
             term: "Verificadas / SSAs verificadas",
@@ -57,11 +57,11 @@ ApplicationWindow {
         },
         {
             term: "Linha com \"-\" nos contadores",
-            text: "Planilha de derivadas: o resultado aparece como ligacoes aceitas e descartadas."
+            text: "Planilha de derivadas: o resultado aparece como ligações aceitas e descartadas."
         },
         {
             term: "Arquivos examinados",
-            text: "Arquivos encontrados para esta importacao."
+            text: "Arquivos encontrados para esta importação."
         },
         {
             term: "Aplicados",
@@ -69,19 +69,19 @@ ApplicationWindow {
         },
         {
             term: "Ignorados",
-            text: "Arquivos que nao sao planilhas de SSA reconhecidas, por exemplo com cabecalho diferente. Nada foi gravado."
+            text: "Arquivos que não são planilhas de SSA reconhecidas, por exemplo com cabeçalho diferente. Nada foi gravado."
         },
         {
             term: "Rejeitados",
-            text: "Planilhas nao gravadas porque a importacao foi desfeita por erro em outro arquivo, ou porque o arquivo nao pode ser usado. Podem ser importadas de novo."
+            text: "Planilhas não gravadas porque a importação foi desfeita por erro em outro arquivo, ou porque o arquivo não pode ser usado. Podem ser importadas de novo."
         },
         {
             term: "Falharam",
-            text: "Planilhas com erro de leitura ou de gravacao."
+            text: "Planilhas com erro de leitura ou de gravação."
         },
         {
             term: "Pendentes",
-            text: "Planilhas deixadas para a proxima importacao, por exemplo porque mudaram durante a leitura."
+            text: "Planilhas deixadas para a próxima importação, por exemplo porque mudaram durante a leitura."
         },
         {
             term: "Linhas lidas",
@@ -89,7 +89,7 @@ ApplicationWindow {
         },
         {
             term: "Linhas descartadas sem numero valido",
-            text: "Linhas com numero de SSA invalido. Nao foram gravadas."
+            text: "Linhas com número de SSA inválido. Não foram gravadas."
         },
         {
             term: "SSAs sem descricao / SSAs sem data de cadastro",
@@ -97,43 +97,43 @@ ApplicationWindow {
         },
         {
             term: "Linhas puladas",
-            text: "Linhas sem numero de SSA, como continuacoes de reprogramacao, ou de abas nao reconhecidas. Nao foram gravadas."
+            text: "Linhas sem número de SSA, como continuações de reprogramação, ou de abas não reconhecidas. Não foram gravadas."
         },
         {
             term: "Linhas duplicadas",
-            text: "A mesma SSA apareceu mais de uma vez nesta importacao. Vale a versao mais recente."
+            text: "A mesma SSA apareceu mais de uma vez nesta importação. Vale a versão mais recente."
         },
         {
             term: "Conflitos",
-            text: "Duas planilhas com a mesma data trouxeram dados diferentes para a mesma SSA. Foi mantida a versao mais completa; os casos ficam no log."
+            text: "Duas planilhas com a mesma data trouxeram dados diferentes para a mesma SSA. Foi mantida a versão mais completa; os casos ficam no log."
         },
         {
             term: "SSAs abertas mais novas que STE/SCA",
-            text: "A planilha traz como aberta uma SSA que o banco ja tem como finalizada (STE) ou cancelada (SCA), com data posterior. A SSA continua finalizada ou cancelada e a situacao aberta e ignorada. Em geral indica planilha antiga ou com data errada; os numeros das SSAs estao no log."
+            text: "A planilha traz como aberta uma SSA que o banco já tem como finalizada (STE) ou cancelada (SCA), com data posterior. A SSA continua finalizada ou cancelada e a situação aberta é ignorada. Em geral indica planilha antiga ou com data errada; os números das SSAs estão no log."
         },
         {
             term: "Arquivos consolidados",
-            text: "Planilhas movidas para a pasta de processadas depois da importacao."
+            text: "Planilhas movidas para a pasta de processadas depois da importação."
         },
         {
             term: "Arquivos preservados",
-            text: "Arquivos mantidos na pasta de entrada para a proxima importacao, por exemplo apos um cancelamento."
+            text: "Arquivos mantidos na pasta de entrada para a próxima importação, por exemplo após um cancelamento."
         },
         {
             term: "Total de SSAs",
-            text: "Linhas validas de SSA lidas nas planilhas desta importacao. Uma SSA repetida em mais de uma planilha conta mais de uma vez."
+            text: "Linhas válidas de SSA lidas nas planilhas desta importação. Uma SSA repetida em mais de uma planilha conta mais de uma vez."
         },
         {
             term: "SSAs no banco antes / SSAs no banco depois",
-            text: "Quantidade de SSAs no banco no inicio e no fim da importacao."
+            text: "Quantidade de SSAs no banco no início e no fim da importação."
         },
         {
-            term: "Derivacoes ativas",
-            text: "Importacao so de planilhas de derivadas: relacoes entre SSAs ativas no banco depois dela."
+            term: "Derivações ativas",
+            text: "Importação só de planilhas de derivadas: relações entre SSAs ativas no banco depois dela."
         },
         {
             term: "Tempo total",
-            text: "Duracao da importacao inteira."
+            text: "Duração da importação inteira."
         }
     ]
     property rect availableGeometry
@@ -299,7 +299,7 @@ ApplicationWindow {
     FileDialog {
         id: reportSaveDialog
         objectName: "workflowProgressSaveDialog"
-        title: "Exportar relatorio"
+        title: "Exportar relatório"
         fileMode: FileDialog.SaveFile
         defaultSuffix: "txt"
         nameFilters: ["Texto (*.txt)"]
@@ -438,7 +438,7 @@ ApplicationWindow {
                 spacing: Theme.gap
                 Label {
                     visible: root.helpVisible || root.fileRows.length > 0 || root.logExpanded
-                    text: root.helpVisible ? "O que significa cada campo" : root.logExpanded ? "Log da execucao" : "Relatorio por arquivo"
+                    text: root.helpVisible ? "O que significa cada campo" : root.logExpanded ? "Log da execução" : "Relatório por arquivo"
                     color: Theme.text
                     font.bold: true
                     font.pixelSize: Theme.fontSizeTitle
@@ -725,7 +725,7 @@ ApplicationWindow {
     Connections {
         target: root.workflowViewModel
         function onReportSaved(succeeded) {
-            root.reportFeedback = succeeded ? "Relatorio salvo" : "Falha ao salvar o relatorio";
+            root.reportFeedback = succeeded ? "Relatório salvo" : "Falha ao salvar o relatório";
         }
         function onProgressSessionStarted(operationLabel) {
             root.beginSession(operationLabel);

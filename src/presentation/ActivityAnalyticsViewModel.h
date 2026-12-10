@@ -6,6 +6,7 @@
 #include "application/ActivityAnalyticsService.h"
 #include "domain/ActivityAnalyticsTypes.h"
 
+#include <QDate>
 #include <QFutureWatcher>
 #include <QObject>
 #include <QString>
@@ -36,6 +37,13 @@ namespace ssa::presentation {
         Q_PROPERTY(bool canceling READ canceling NOTIFY stateChanged)
         Q_PROPERTY(bool canCancel READ canCancel NOTIFY stateChanged)
         Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorMessageChanged)
+        // Owner 2026-12-08 (item 9): "Tentar de novo" only after a cancel or a failure. Claude
+        // reading: what the last list request and the last chart request of the custom analysis
+        // are doing, whatever the other request kinds do: "idle", "loading", "ready", "failed" or
+        // "canceled".
+        Q_PROPERTY(
+            QString dimensionValuesStatus READ dimensionValuesStatus NOTIFY requestStatusChanged)
+        Q_PROPERTY(QString customSeriesStatus READ customSeriesStatus NOTIFY requestStatusChanged)
         Q_PROPERTY(QVariantMap dashboard READ dashboard NOTIFY dashboardChanged)
         Q_PROPERTY(QVariantMap customSeries READ customSeries NOTIFY customSeriesChanged)
         Q_PROPERTY(QVariantMap dimensionValues READ dimensionValues NOTIFY dimensionValuesChanged)
@@ -61,6 +69,9 @@ namespace ssa::presentation {
         };
         Q_ENUM(RequestKind)
 
+        // QML reads it as text, in dimensionValuesStatus and customSeriesStatus.
+        enum class RequestStatus : std::uint8_t { Idle, Loading, Ready, Failed, Canceled };
+
         explicit ActivityAnalyticsViewModel(
             std::shared_ptr<const application::ActivityAnalyticsService> service,
             QObject* parent = nullptr);
@@ -71,6 +82,8 @@ namespace ssa::presentation {
         [[nodiscard]] bool canceling() const noexcept;
         [[nodiscard]] bool canCancel() const noexcept;
         [[nodiscard]] QString errorMessage() const;
+        [[nodiscard]] QString dimensionValuesStatus() const;
+        [[nodiscard]] QString customSeriesStatus() const;
         [[nodiscard]] const QVariantMap& dashboard() const noexcept;
         [[nodiscard]] const QVariantMap& customSeries() const noexcept;
         [[nodiscard]] const QVariantMap& dimensionValues() const noexcept;
@@ -98,11 +111,18 @@ namespace ssa::presentation {
         Q_INVOKABLE [[nodiscard]] QVariantMap currentIsoMonthSelection() const;
         Q_INVOKABLE [[nodiscard]] QVariantMap lastTwelveIsoMonthsSelection() const;
         Q_INVOKABLE [[nodiscard]] QVariantList isoYearCalendar(int year);
+        // Owner 2026-12-09 ("Selecionar via calendario", Data inicial / Data final): the ISO week
+        // of a day ({year, week}), and the Monday, the Sunday and the reference month of an ISO
+        // week ({monday, sunday, month}); empty for an invalid day or week.
+        Q_INVOKABLE [[nodiscard]] QVariantMap isoWeekOfDate(QDate date) const;
+        Q_INVOKABLE [[nodiscard]] QVariantMap isoWeekDays(int year, int week) const;
         Q_INVOKABLE [[nodiscard]] QString organizationalUnitLabel(const QString& code) const;
         Q_INVOKABLE void clearCustomSeries();
         Q_INVOKABLE [[nodiscard]] QString customChartTitle(const QVariantMap& selection) const;
-        Q_INVOKABLE [[nodiscard]] QVariantList sortedLegendEntries(const QVariantList& entries,
-                                                                   int order, int breakdown) const;
+        // The breakdown is read from the request of the form (its three boxes).
+        Q_INVOKABLE [[nodiscard]] QVariantList
+        sortedLegendEntries(const QVariantList& entries, int order,
+                            const QVariantMap& selection) const;
         // Writes on a worker; exportFileWritten(ok) follows (owner 2026-12-04, P148 o7).
         Q_INVOKABLE void writeExportFile(const QString& path, const QString& content);
         // Chart and CSV exports run in QML; a failed one is shown in the window error message.
@@ -124,6 +144,7 @@ namespace ssa::presentation {
         void readyChanged();
         void stateChanged();
         void errorMessageChanged();
+        void requestStatusChanged();
         void dashboardChanged();
         void customSeriesChanged();
         void dimensionValuesChanged();
@@ -197,15 +218,23 @@ namespace ssa::presentation {
         void publish(const Operation& operation, TaskResult result);
         void clearModels(bool clearSettings);
         void invalidate(bool clearSettings);
-        void rejectSelection(const std::exception& error);
+        // A refused request fails its kind; a helper that is no request has no kind.
+        void rejectSelection(const std::exception& error,
+                             std::optional<RequestKind> kind = std::nullopt);
         void setState(bool loading, bool canceling);
-        void setErrorMessage(QString message);
+        void setRequestStatus(RequestKind kind, RequestStatus status);
+        // The message of a request keeps its kind: only that kind clears it.
+        void setErrorMessage(QString message, std::optional<RequestKind> kind = std::nullopt);
+        void clearErrorMessageOf(RequestKind kind);
 
         std::shared_ptr<const application::ActivityAnalyticsService> service_;
         std::vector<std::unique_ptr<Operation>> operations_;
         // One latest-wins slot per request kind; the warning-window load and save share one.
         static constexpr std::size_t requestSlotCount = 5;
         std::array<std::uint64_t, requestSlotCount> latestOperationIds_{};
+        std::array<RequestStatus, requestSlotCount> requestStatuses_{};
+        // The slot of the request that set errorMessage_; none for an export or a helper.
+        std::optional<std::size_t> errorSlot_;
         std::uint64_t nextOperationId_{0};
         std::uint64_t generation_{0};
         QVariantMap dashboard_;

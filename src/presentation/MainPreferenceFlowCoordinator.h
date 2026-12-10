@@ -63,6 +63,9 @@ namespace ssa::presentation {
         ~MainPreferenceFlowCoordinator() override;
 
         [[nodiscard]] ports::UserPreferencesSnapshot buildPreferencesSnapshot() const;
+        // Snapshot persisted on shutdown or user-default save: while Preferencias has an open
+        // draft, keeps the pre-edit options so unapplied edits are never written to disk.
+        [[nodiscard]] ports::UserPreferencesSnapshot buildFinalPreferencesSnapshot() const;
         [[nodiscard]] QVariantList savedFilters() const;
         [[nodiscard]] bool running() const;
         [[nodiscard]] bool canceling() const;
@@ -92,18 +95,11 @@ namespace ssa::presentation {
         [[nodiscard]] QString defaultsMessage() const {
             return defaultsMessage_;
         }
-        // Owner 2026-12-03 (A27, A30): section is "appearance", "details", "table",
-        // "advanced_filters" or "import" (ports::kPreferenceSections); another name changes
-        // nothing and says so in defaultsMessage. Restoring with no "meu padrao" changes nothing.
-        // Owner 2026-12-04 (P148 o8, o10): the table section saves what Preferencias shows (the
-        // column list as it stands) of the search tab on screen, and a restore changes only that
-        // tab; on a search tab the saved options, which follow the live search, stay.
-        Q_INVOKABLE void saveSectionAsUserDefault(const QString& section);
-        Q_INVOKABLE void restoreSectionUserDefault(const QString& section);
-        Q_INVOKABLE void restoreSectionFactoryDefault(const QString& section);
-        Q_INVOKABLE bool hasUserDefault(const QString& section) const;
         // Owner 2026-12-03 (A33): copies the preferences file first; only then every section
         // takes the code defaults. "Meu padrao", saved filters, column widths and SAM stay.
+        // [note 2026-12-09] "SAM" is the SAM refresh settings: the Navegador do SAM options (page,
+        // zoom, column width) are a section since 2026-12-08 and take the defaults too (Claude
+        // choice, not asked to the owner).
         // Owner 2026-12-04 (P148 o1, o7): the copy runs on a worker and the sections change when
         // it is done; with no file there is nothing to copy and the defaults apply.
         Q_INVOKABLE void restoreEverything();
@@ -111,6 +107,26 @@ namespace ssa::presentation {
         // file this version does not read whole (unreadable, newer, wrong-typed key) changes
         // nothing. The file is read, and the options copied, on a worker (P148 o7).
         Q_INVOKABLE void importFrom(const QUrl& fileUrl);
+        // P154 (questionnaire 4): "Aplicar" or "Descartar" was requested by the owner; showing
+        // each change immediately as an in-memory draft is a Claude choice 2026-12-07, not asked
+        // to the owner (P154 (a) is another point, the "Carregar padrao").
+        // "Aplicar" persists the draft; "Descartar" or closing puts every section, "Filtros" and
+        // SAM back as they were at the opening. A restore or import of Padroes globais stays.
+        Q_INVOKABLE void beginOptionsEdit();
+        Q_INVOKABLE void applyOptionsEdit();
+        Q_INVOKABLE void discardOptionsEdit();
+        // Owner 2026-12-03 (A27, A30): "meu padrao" of every section (ports::kPreferenceSections)
+        // at once. Restoring with no "meu padrao" changes nothing and says so in defaultsMessage.
+        // Owner 2026-12-04 (P148 o8, o10): the table section saves what Preferencias shows (the
+        // column list as it stands) of the search tab on screen, and a restore changes only that
+        // tab; on a search tab the saved options, which follow the live search, stay.
+        // Owner 2026-12-08 (item 25): the calls for one section alone, which no screen used, are
+        // gone.
+        Q_INVOKABLE void saveAllAsUserDefault();
+        Q_INVOKABLE void restoreAllUserDefaults();
+        Q_INVOKABLE bool hasAnyUserDefault() const {
+            return !userDefaults_.empty();
+        }
 
       signals:
         void shutdownStarted();
@@ -149,8 +165,6 @@ namespace ssa::presentation {
         void finishExportFilterPreset();
         void finishImportFilterPreset();
         void setSavedFilters(std::vector<ports::SavedFilterSnapshot> filters);
-        // Null, with the message set, for a name that is not a section.
-        const ports::PreferenceSection* knownSection(const QString& name);
         void applySections(const ports::UserPreferencesSnapshot& values,
                            std::span<const ports::PreferenceSection> sections);
         // The values one section shows now (the table: the tab on screen and its column list).
@@ -165,6 +179,12 @@ namespace ssa::presentation {
         // Every section changes only after the copy; on failure nothing changes.
         void finishBackup(const QString& copyName, const QString& error);
         void setDefaultsMessage(const QString& message);
+        // Every option with the applied table of the tab on screen.
+        [[nodiscard]] ports::UserPreferencesSnapshot optionsOnScreen() const;
+        // Every section to `values` in one pass; `now` is optionsOnScreen() before it.
+        void applyAllSectionsOnScreen(const ports::UserPreferencesSnapshot& values,
+                                      const ports::UserPreferencesSnapshot& now);
+        void storeUserDefault(const ports::PreferenceSection& section);
 
         BrowseViewModel& browse_;
         UiSettingsViewModel& ui_;
@@ -178,6 +198,8 @@ namespace ssa::presentation {
         std::map<std::string, std::shared_ptr<const ports::UserPreferencesSnapshot>> userDefaults_;
         std::optional<std::filesystem::path> importing_;
         std::optional<Replacement> replacement_;
+        // The options at the opening of Preferencias, until it applies or discards them.
+        std::optional<ports::UserPreferencesSnapshot> editStart_;
         QString defaultsMessage_;
         QFutureWatcher<void> exportPresetWatcher_;
         QFutureWatcher<void> importPresetWatcher_;

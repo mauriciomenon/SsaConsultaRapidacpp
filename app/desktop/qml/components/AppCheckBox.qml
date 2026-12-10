@@ -7,7 +7,7 @@ CheckBox {
     id: root
     spacing: 8
     font.family: Theme.fontFamily
-    font.pixelSize: Theme.fontSizeMicro
+    font.pixelSize: Theme.fontSizeBody
     font.weight: Font.Normal
 
     contentItem: Text {
@@ -22,7 +22,8 @@ CheckBox {
 
     indicator: Rectangle {
         x: 0
-        y: (root.height - 16) / 2
+        // On a whole pixel: half a pixel, with an odd height, blurred the top and bottom lines.
+        y: Math.round((root.height - height) / 2)
         width: 16
         height: 16
         radius: 4

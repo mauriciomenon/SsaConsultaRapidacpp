@@ -1,5 +1,7 @@
 // Tabela tab of Preferencias: the rows per page of the search tab on screen, and the visible
-// columns with their widths, kept as a draft until "Aplicar colunas".
+// columns with their widths, kept as a draft until "Aplicar" of the window ("Aplicar": owner
+// 2026-12-07, questionnaire 4; the draft and one window footer instead of "Aplicar colunas" and
+// "Reverter colunas" are a Claude choice 2026-12-07, not asked to the owner).
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -20,16 +22,13 @@ Rectangle {
     required property var columnFlow
     // The window gives the list its own filter when it opens and drops a pending one when it closes.
     property alias columnList: preferencesColumnList
+    // Owner 2026-12-09: the buttons of the row share one width, the widest implicitWidth of the
+    // group, with no loose pixel widths.
+    readonly property int actionButtonWidth: Math.ceil(Math.max(selectAllButton.implicitWidth, restoreDefaultButton.implicitWidth))
 
     color: Theme.surface
     border.color: Theme.border
     radius: Theme.radius
-
-    component SettingsLabel: Label {
-        color: Theme.text
-        font.bold: true
-        font.pixelSize: Theme.fontSizeLabel
-    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -42,23 +41,17 @@ Rectangle {
             rowSpacing: Theme.gap
 
             SettingsLabel {
-                text: "Linhas por pagina"
+                text: "Linhas por página"
             }
             PageSizeSpinBox {
                 objectName: "preferencesPageSize"
                 browse: root.browse
-                Layout.preferredWidth: 120
+                Layout.preferredWidth: Theme.settingsNumberWidth
             }
         }
 
-        Label {
-            Layout.fillWidth: true
-            text: "Colunas visiveis e largura da tabela"
-            color: Theme.mutedText
-            font.pixelSize: Theme.fontSizeBody
-            elide: Text.ElideRight
-        }
-
+        // Owner 2026-12-09: "Colunas visiveis e largura da tabela", the line above the list, is
+        // the tip of the box and of the width of each row now (ColumnConfigList.qml).
         ColumnConfigList {
             id: preferencesColumnList
 
@@ -74,36 +67,26 @@ Rectangle {
             spacing: Theme.gap
 
             ActionButton {
+                id: selectAllButton
+                Layout.preferredWidth: root.actionButtonWidth
+                Layout.minimumWidth: root.actionButtonWidth
                 text: "Selecionar tudo"
-                implicitWidth: 132
                 onClicked: root.columns.selectAll()
             }
             ActionButton {
-                text: "Restaurar padrao"
-                implicitWidth: 140
-                onClicked: root.columnFlow.resetColumnSettings()
-            }
-
-            Item {
-                Layout.fillWidth: true
-            }
-
-            ActionButton {
-                text: "Aplicar colunas"
-                implicitWidth: 140
-                onClicked: root.columnFlow.applyColumnSettings()
-            }
-            ActionButton {
-                text: "Reverter colunas"
-                implicitWidth: 148
-                onClicked: root.columnFlow.discardColumnSettings()
+                id: restoreDefaultButton
+                objectName: "preferencesColumnsRestoreDefault"
+                Layout.preferredWidth: root.actionButtonWidth
+                Layout.minimumWidth: root.actionButtonWidth
+                text: "Restaurar padrão"
+                onClicked: columnsRestoreConfirm.open()
             }
         }
+    }
 
-        PreferencesSectionDefaults {
-            Layout.fillWidth: true
-            preferenceFlow: root.viewModel.preferenceFlow
-            section: "table"
-        }
+    RestoreListConfirm {
+        id: columnsRestoreConfirm
+        objectName: "preferencesColumnsRestoreConfirm"
+        onAccepted: root.columnFlow.resetColumnSettings()
     }
 }

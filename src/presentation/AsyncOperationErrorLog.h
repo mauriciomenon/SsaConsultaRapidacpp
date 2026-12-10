@@ -16,7 +16,7 @@ namespace ssa::presentation {
     // empty what() would read as success (owner 2026-12-04, exception sweep F3).
     [[nodiscard]] inline std::string failureText(const std::exception& exception) {
         std::string text = exception.what();
-        return text.empty() ? std::string{"erro sem descricao"} : text;
+        return text.empty() ? std::string{"erro sem descri\xC3\xA7\xC3\xA3o"} : text;
     }
 
     // The user-safe text of a ports::OperationError; `fallback` for any other exception or none.

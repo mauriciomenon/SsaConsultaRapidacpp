@@ -143,7 +143,8 @@ namespace ssa::presentation {
             return;
         }
         if (!launcher_) {
-            setErrorMessage(QStringLiteral("A configuracao de dados nao esta disponivel"));
+            setErrorMessage(QStringLiteral(
+                "A configura\u00E7\u00E3o de dados n\u00E3o est\u00E1 dispon\u00EDvel"));
             return;
         }
         if (pendingLaunchTargets_) {
@@ -151,7 +152,8 @@ namespace ssa::presentation {
             return;
         }
         if (!setupPort_) {
-            setErrorMessage(QStringLiteral("A configuracao de dados nao esta disponivel"));
+            setErrorMessage(QStringLiteral(
+                "A configura\u00E7\u00E3o de dados n\u00E3o est\u00E1 dispon\u00EDvel"));
             return;
         }
         const auto root = selectedRoot();
@@ -248,7 +250,7 @@ namespace ssa::presentation {
         if (!result) {
             setRunning(false);
             setProgressMessage({});
-            setErrorMessage(QStringLiteral("A configuracao nao retornou resultado"));
+            setErrorMessage(QStringLiteral("A configura\u00E7\u00E3o n\u00E3o retornou resultado"));
             return;
         }
         if (!result->ok) {
@@ -280,7 +282,8 @@ namespace ssa::presentation {
         if (!pendingLaunchTargets_) {
             setRunning(false);
             setProgressMessage({});
-            setErrorMessage(QStringLiteral("A configuracao nao tem destino para abrir"));
+            setErrorMessage(
+                QStringLiteral("A configura\u00E7\u00E3o n\u00E3o tem destino para abrir"));
             return;
         }
         // Owner 2026-12-04 (P148 o7): the new instance starts on a worker; running holds until

@@ -717,6 +717,40 @@ The July 2026 SMIN PDF contains 45 registered, 43 STE executed, 335 partial atte
 18 APG, 1 APL, 391 pending at month end, and 111 issued. These totals explain the current
 dashboard vocabulary. They do not prove the twelve requested report formulas.
 
+### 7.14 SAM report pages and how to run them (owner, 2026-12-09)
+
+The owner listed the report pages of the SAM reports site, under `/SAM_SMA_Reports/` on the SAM
+host, and how to run the slow ones. `src/domain/SamReportCatalog.h` holds each page and note; the
+SAM reports panel opens the page in a SAM tab and shows the note as a tip on the report name.
+
+| Key | Page | Owner note |
+| --- | --- | --- |
+| aprovacao_emissao | SSAsPendingOfApprovalOnEmission.aspx | |
+| pendentes_planejamento | PendingForPlanning.aspx | |
+| nao_planejadas_espera | NoPlannedInAwaiting.aspx | |
+| pendentes_programacao | PendingForProgramming.aspx | |
+| em_desvio_programacao | InDeviationInProgramming.aspx | |
+| com_desvio_programacao | WithDeviationInProgramming.aspx | Often times out: run it as two reports, weeks 201001 to 202301 and 202301 to the current week. One took 2 to 3 minutes. |
+| reprogramacoes | SSAsRescheduled.aspx | Slow. |
+| pendentes_execucao | PendingToExecution.aspx | |
+| em_execucao | SSAInExecution.aspx | |
+| execucao_parcial | SSAsPendingWithPartialExecution.aspx | |
+| aprovacao_execucao | SSAsPendingOfApprovalOnExecution.aspx | |
+| executadas | SSAsExecuted.aspx | Date fields: the current week and the last one in execution. |
+| aprovacao_cancelamento | SSAsPendingOfApprovalForCancel.aspx | |
+| pendentes | PendingGeneralSSAs.aspx | |
+| derivadas_relacionadas | SSAsDerivatedAndRelated.aspx | Emission date fields: the last complete week and the current, incomplete one. Tick the expanded view, not the simplified one. It can still fail with a connection error because of the number of SSAs. |
+
+- One report at a time: several started in parallel can time out in one of them and lose all
+  (the panel header carries this as a tip).
+- The site index also lists SSAsWithSpecialActivity, SearchATsBySSA, SSAsByDocument and
+  SSAsWithoutAPR. The owner's list left them out, so the catalog does not have them.
+- The app opens the page only. It does not fill the date fields or tick the view: the field
+  names of each report form are not known yet. The page source of each report form, without
+  personal data, is needed before that.
+- The REST refresh of section 8.7 is another path: it runs one executor sector after the other
+  (`ScrapReportSamRefreshPort::fetch`), never in parallel.
+
 ## 8. Current repository architecture
 
 ### 8.1 Layer ownership
@@ -986,6 +1020,16 @@ not automatically a defect. QML clears selections that do not apply to the chose
 The remaining gap is an integration test proving behavior for a deliberately mismatched direct
 request.
 
+Update 2026-12-08 (owner 2026-12-08 (item 5)): the breakdown is three check boxes (division,
+sector, person), one bit each in `domain::Breakdown`; the series groups only by the checked
+dimensions and projects the others empty. With no box checked the chart is the total (Claude
+recommendation, pending owner questionnaire B-Q2). The three lists filter in any breakdown, and
+the QML no longer clears a selection outside the breakdown, so "QML clears selections that do not
+apply to the chosen breakdown" above describes the behavior until this date (Claude
+recommendation, pending owner questionnaire B-Q3). Tests: `analytics sqlite port groups only by
+the checked dimensions` and `analytics sqlite port filters by a dimension outside the breakdown`
+(tests/integration/SqliteSsaAnalyticsPortTests.cpp); the second covers part of the gap above.
+
 ### 9.6 Current state filter (added 2026-11-12, control list item 8)
 
 `AnalyticsRequest.states` (custom analysis field "Situacao atual", codes separated by comma, space
@@ -997,12 +1041,25 @@ there is no state history. Stock metrics (SPG, APG, APL, Pending, Pending deadli
 attention) refuse the filter: their weekly snapshots do not store the state. The dimension lists
 are not narrowed by the state. An empty filter changes nothing.
 
+Update 2026-12-08 (owner 2026-12-08 (item 24)): for event metrics the dimension lists and the
+person areas ARE narrowed by the state, like the chart; the sentence above describes the behavior
+until this date. The lists are asked again when the state edit ends. Test: `analytics sqlite port
+narrows the lists and the person areas by the chart states`. The "mesmo filtro geral" part of the
+answer is not done: the custom analysis chart has no general filter of its own, so only the state
+was matched (executor X2 reading, exec_X2_quebra_2026-12-08.md section 6 point 3), open with the
+owner. Stock metrics still do not follow the state.
+
 Update 2026-11-26 (control list item 8, TODOs a, e, f): the field stays typed and gains a "..."
 chooser with the 26 catalog codes (`ColumnCatalog::statusShortcutCodes`, exposed as
 `ActivityAnalyticsViewModel.stateOptions`); ticking a code rewrites the field keeping the others.
 For event metrics a code outside the catalog is shown in red ("Situacao desconhecida: ...") and
 blocks "Gerar grafico"; stock metrics check and send nothing, as before. The field has a help
 tooltip and the help text gained three lines.
+
+Update 2026-12-08 (owner 2026-12-08 (items 1 and 2)): the red text is gone. An unknown code gives
+the field a double outline in the accent color, and the hint on the field under the mouse says
+"Situacao desconhecida: ..."; "Gerar grafico" stays blocked. The other required fields (people
+for a person breakdown, alert window) take the same outline and hint.
 
 ### 9.7 Pending deadline classes (added 2026-11-12, owner decision)
 
@@ -1111,6 +1168,40 @@ Evidence:
 - [ActivityAnalyticsViewModel.cpp](../../src/presentation/ActivityAnalyticsViewModel.cpp)
 - [ActivityAnalyticsWindowQmlTest.cpp](../../tests/smoke/ActivityAnalyticsWindowQmlTest.cpp)
 
+Added on 2026-12-07 (owner questionnaire item 6, P151 6); the text above stays as written.
+[correcao 2026-12-09: do dono sao as duas opcoes separadas e a pessoa nao zerada em setor onde
+nunca trabalhou; a regra "onde a pessoa trabalha" foi escolha do agente (Claude), nao do dono (ver
+a correcao abaixo); o dono respondeu em 2026-12-08, item 24: lista e areas seguem o mesmo filtro
+geral e as mesmas situacoes do grafico; fonte:
+.clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:147 (D10)]
+Correction 2026-12-07 23h: "P151 6" above is a wrong reference; the questionnaire is the backlog row
+P154, so read P154 6 (P151 6 is the typing pause). The owner asked to split the option and to stop
+charting a person as zero in sectors where the person never worked; the rule below (the sectors
+with the person's SSAs in the same period, metric and role) is the developer's and stays open
+with the owner (P154 (d)).
+[correcao 2026-12-09: "developer" acima = o agente de IA (Claude); foi escolha do agente (Claude),
+nao do dono; fonte:
+.clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:148 (D11)]
+
+- The hide option is split in two: "Ocultar categorias sem ocorrencias" (`hideZeroCategories`)
+  and "Ocultar series sem ocorrencias" (`hideZeroSeries`), each on its own.
+- "Incluir pessoas sem ocorrencias" seeds a chosen person only in the sectors where that person
+  has a row in the same period, metric and role (`personAreas`, the pairs of the same base the
+  person list reads). No zero is drawn in a sector where the person never worked. The pairs are
+  read only with the option on, people chosen and an available result, and not for a deadline
+  chart over time, which seeds no people. A chosen person with no row in the period has no area
+  and gets no zero.
+  Update 2026-12-08 (owner 2026-12-08 (item 24), the answer to P154 (d)): `personAreas` also
+  follows the current states of the request. For event metrics every area returned already has a
+  row in the chart, so the option adds no zero person there; it still keeps the chosen sectors as
+  categories of the whole-period sector-person chart. Name and use of the option after this: open
+  with the owner (decision 4 in .clawness/work/review_2026-12-08/transferencia_agy_2026-12-09.md).
+- In a whole-period sector-person chart with a known total, a gap is a person outside that sector
+  (`gapsAreNoOccurrence`), so "Ocultar categorias" hides a sector whose values are only zeros and
+  gaps. Anywhere else a gap stays `Sem dado` and keeps its category, as above.
+- The chart commands are icon buttons with the format name (CSV, PNG, SVG) and a tooltip; the SVG
+  tooltip says the image is embedded, not vector, and is also the accessible description.
+
 ### 10.5 Screenshot evidence
 
 The offscreen tests generated:
@@ -1151,6 +1242,11 @@ Evidence:
 
 ### 10.7 Stage indicators (owner 2026-12-03)
 
+[correcao 2026-12-09: do dono e o que conta em cada etapa, pelos manuais do SAM; o alcance (so a
+pesquisa ao vivo), a tendencia de seis semanas e a lista de 11 codigos "em desvio" foram escolha do
+agente (Claude), nao do dono, aplicada sem resposta dele; fonte:
+.clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:149 (D12)]
+
 Four cards count the rows of the live search in front (its filters; page, sort and columns change
 nothing), in one aggregate through the same query compilation as the browse:
 
@@ -1176,11 +1272,18 @@ ALE/ASL vs AIP/ASI conflict of R02 is still open.
 Owner 2026-12-04 (P148 o5): the newest of those weeks must be the ISO week of the observed day
 (local date, 5.1) or the one before it; an older newest week gives no trend, so weeks without an
 import never show an old trend as the current one.
+[correcao 2026-12-09: o unico registro de P148 o5 diz "proposta ... ESPERANDO o dono"
+(RECOVERY_BACKLOG.md item (t)); foi proposta do agente (Claude), aplicada antes da resposta, nao
+decisao do dono; fonte:
+.clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:151 (D14)]
 
 Owner 2026-12-04 (thresholds, item 8): the SAM manuals in the repository have no threshold for
 these cards, so the owner's thresholds apply to the late share of each card (late / pendentes):
 none late is green, above 0 up to 5% yellow, above 5% up to 15% orange, above 15% red; an exact
 boundary takes the milder color, as in 5.1. A card without a late number keeps the neutral color.
+[correcao 2026-12-09: sem fonte escrita do dono para os limites 0, 5% e 15% (so registros do
+agente); ate o dono confirmar, os numeros sao escolha do agente (Claude), nao do dono; fonte:
+.clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:150 (D13)]
 
 Evidence:
 
@@ -1490,3 +1593,5 @@ Before a future agent claims a SAM report is implemented:
 | 2026-08-09 | 2c93f51c9e6033da943f16738cce54c043ac896b | Added custom-report zero/table/CSV/ISO-month behavior, malformed-primary validation, final Windows build/test evidence, and sealed Codex Security findings while preserving open business gates |
 | 2026-08-09 | 152f2da2e70372b9b9a8e4ddf1a2ef9293c19493 | Committed the import/ISO, analytics, and separate documentation slices; generated and verified the full Windows release package; preserved every undecided business gate |
 | 2026-08-09 | 7d579f0626b9283be3523dfe0cb7cced9b6fd61d | Recorded ISO-month-only UI, compact week labels, equal-snapshot fail-closed merge, hidden-by-default chart table, compact graph labels, quick multi-selection marker, and the complete G05 organization catalog |
+
+Owner screen rules: all of them in docs/development/ui-rules-checklist.md (owner 2026-12-09); the lines here stay as the record of each decision.

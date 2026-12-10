@@ -1,7 +1,9 @@
 // SSA results table: headers that sort, resize and reorder the columns, row selection by mouse
 // and keyboard, and context menus to copy, filter by a cell, open SAM or the details window.
-// Owner 2026-12-02: a click on the SSA number copies it, a double click opens the SSA (in the
-// program when it has the SAM tabs), and the cell menu offers the program and the browser.
+// The owner asked for table gestures on 2026-12-02 (P145); which click does what is a Claude
+// choice 2026-12-03, not asked to the owner: a click on the SSA number copies it, a double click
+// opens the SSA (in the program when it has the SAM tabs), and the cell menu offers the program
+// and the browser.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -134,7 +136,7 @@ Rectangle {
         MenuItem {
             objectName: "copyCellAction"
             property string actionId: "copy_cell"
-            text: "Copiar celula"
+            text: "Copiar célula"
             enabled: root.contextCellText.length > 0
             onTriggered: root.copyTextRequested(root.contextCellText)
         }
@@ -148,7 +150,7 @@ Rectangle {
         MenuItem {
             objectName: "copySsaAction"
             property string actionId: "copy_ssa"
-            text: "Copiar numero SSA"
+            text: "Copiar número SSA"
             enabled: root.contextSsaNumber.length > 0
             onTriggered: root.copyTextRequested(root.contextSsaNumber)
         }
@@ -164,7 +166,7 @@ Rectangle {
             id: cellConfigureColumnsAction
             objectName: "cellConfigureColumnsAction"
             property string actionId: "configure_columns_from_cell"
-            text: "Alterar colunas visiveis"
+            text: "Alterar colunas visíveis"
             onTriggered: root.configureColumnsRequested(cellConfigureColumnsAction)
         }
     }
@@ -336,7 +338,7 @@ Rectangle {
                             MenuItem {
                                 objectName: "resetSortAction"
                                 property string actionId: "reset_sort"
-                                text: "Limpar ordenacao"
+                                text: "Limpar ordenação"
                                 enabled: root.viewModel !== null && root.viewModel.sortColumnKey !== undefined && root.viewModel.sortColumnKey !== null && String(root.viewModel.sortColumnKey).length > 0
                                 onTriggered: root.viewModel.resetSort()
                             }

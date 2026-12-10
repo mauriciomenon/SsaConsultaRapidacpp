@@ -90,8 +90,10 @@ namespace ssa::presentation {
                 for (const auto& key : snapshot.ignoredKeys) {
                     keys << QString::fromStdString(key);
                 }
-                loadNotice_ = QStringLiteral("Preferencias com valor invalido, usado o padrao: %1")
-                                  .arg(keys.join(QStringLiteral(", ")));
+                loadNotice_ =
+                    QStringLiteral(
+                        "Prefer\u00EAncias com valor inv\u00E1lido, usado o padr\u00E3o: %1")
+                        .arg(keys.join(QStringLiteral(", ")));
                 qWarning().noquote() << "Preferences with a value of the wrong type, defaults used:"
                                      << keys.join(QStringLiteral(", "));
             }
@@ -105,9 +107,10 @@ namespace ssa::presentation {
                 throw;
             }
             loadNotice_ =
-                QStringLiteral("As preferencias nao puderam ser lidas e o aplicativo abriu com as "
-                               "configuracoes padrao.\n\nArquivo: %1\nMotivo: %2\n\nO arquivo "
-                               "original foi guardado em:\n%3")
+                QStringLiteral(
+                    "As prefer\u00EAncias n\u00E3o puderam ser lidas e o aplicativo abriu com as "
+                    "configura\u00E7\u00F5es padr\u00E3o.\n\nArquivo: %1\nMotivo: %2\n\nO arquivo "
+                    "original foi guardado em:\n%3")
                     .arg(qt::toQString(setAside->original), QString::fromUtf8(error.what()),
                          qt::toQString(setAside->keptAs));
             qWarning().noquote() << "Preferences unreadable, defaults used:" << error.what()
@@ -150,8 +153,8 @@ namespace ssa::presentation {
             return true;
         }
         qWarning() << "UserPreferencesCoordinator" << operation << "called outside owner thread";
-        emit this->saveFailed(
-            QStringLiteral("Falha interna ao salvar preferencias: chamada fora da thread da GUI"));
+        emit this->saveFailed(QStringLiteral(
+            "Falha interna ao salvar prefer\u00EAncias: chamada fora da thread da GUI"));
         return false;
     }
 
@@ -209,7 +212,8 @@ namespace ssa::presentation {
             return;
         }
         if (!preferencesStore_) {
-            emit fileRead({}, QStringLiteral("estas preferencias nao leem outro arquivo"));
+            emit fileRead({},
+                          QStringLiteral("estas prefer\u00EAncias n\u00E3o leem outro arquivo"));
             return;
         }
         readRequest_ = std::move(path);
@@ -290,10 +294,10 @@ namespace ssa::presentation {
             } catch (const std::exception& error) {
                 qWarning() << "UserPreferencesCoordinator::flushPendingSave snapshot"
                            << error.what();
-                emit saveFailed(QStringLiteral("Falha ao preparar preferencias"));
+                emit saveFailed(QStringLiteral("Falha ao preparar prefer\u00EAncias"));
             } catch (...) {
                 qWarning() << "UserPreferencesCoordinator::flushPendingSave snapshot unknown error";
-                emit saveFailed(QStringLiteral("Falha interna ao preparar preferencias"));
+                emit saveFailed(QStringLiteral("Falha interna ao preparar prefer\u00EAncias"));
             }
         }
         if (!hasPendingSnapshot_) {
@@ -364,7 +368,7 @@ namespace ssa::presentation {
             emit saved();
         } else if (!canceled && !error.empty()) {
             if (!shuttingDown_) {
-                emit this->saveFailed(QStringLiteral("Falha ao salvar preferencias"));
+                emit this->saveFailed(QStringLiteral("Falha ao salvar prefer\u00EAncias"));
             }
         }
         if (shuttingDown_) {

@@ -12,11 +12,52 @@ Rectangle {
     property var weekModel: null
     property var activityController: null
 
+    // Owner 2026-12-07 (general rule): a quick load (a page turn) does not flash the busy
+    // indicator and its message; they show only when the work takes more than about 1 s.
+    readonly property bool slowLoading: root.status.loading && slowTimer.elapsed
+    // The last message of a finished state, shown while a quick load runs.
+    property string settledMessage: ""
+
+    // A load already running at creation waits its 1 s too.
+    Component.onCompleted: settledMessage = root.status.loading ? "" : root.status.message
+    // Another search tab in front: its own message, never the one of the tab before; a load it
+    // runs counts its 1 s from now, as a new one, and shows no message before that.
+    onStatusChanged: {
+        slowTimer.elapsed = false;
+        if (root.status.loading)
+            slowTimer.restart();
+        settledMessage = root.status.loading ? "" : root.status.message;
+    }
     Layout.preferredHeight: 32
     color: Theme.panel
     border.color: root.status.error.length > 0 ? Theme.danger : Theme.border
     border.width: root.status.error.length > 0 ? 2 : 1
     radius: Theme.radius
+
+    Timer {
+        id: slowTimer
+
+        property bool elapsed: false
+
+        interval: 1000
+        running: root.status.loading
+        // Only on a start: a single-shot timer sets running to false right after triggered.
+        onRunningChanged: {
+            if (running)
+                elapsed = false;
+        }
+        onTriggered: elapsed = true
+    }
+    Connections {
+        function onChanged() {
+            if (!root.status.loading) {
+                slowTimer.elapsed = false;
+                root.settledMessage = root.status.message;
+            }
+        }
+
+        target: root.status
+    }
 
     RowLayout {
         anchors.fill: parent
@@ -24,15 +65,15 @@ Rectangle {
         spacing: Theme.gap
 
         BusyIndicator {
-            running: root.status.loading
-            visible: root.status.loading
+            running: root.slowLoading
+            visible: root.slowLoading
             implicitWidth: 20
             implicitHeight: 20
         }
         TextInput {
             objectName: "statusMessageText"
             Layout.fillWidth: true
-            text: root.status.error.length > 0 ? root.status.error : root.status.message
+            text: root.status.error.length > 0 ? root.status.error : root.status.loading && !root.slowLoading ? root.settledMessage : root.status.message
             color: root.status.error.length > 0 ? Theme.danger : Theme.text
             font.pixelSize: Theme.fontSizeBody
             font.bold: false

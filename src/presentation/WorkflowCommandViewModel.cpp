@@ -57,7 +57,7 @@ namespace ssa::presentation {
 
         QString workflowDetail(const std::string& detail) {
             if (detail == "consolidation canceled") {
-                return QStringLiteral("consolidacao cancelada");
+                return QStringLiteral("consolida\u00E7\u00E3o cancelada");
             }
             return QString::fromStdString(detail);
         }
@@ -78,10 +78,10 @@ namespace ssa::presentation {
             const auto& summary = *result.importSummary;
             if (result.ok() && result.warning) {
                 if (summary.rejected > 0 || summary.failed > 0) {
-                    prefix.replace(QStringLiteral(" concluida"),
-                                   QStringLiteral(" parcial concluida"));
-                    prefix.replace(QStringLiteral(" concluido"),
-                                   QStringLiteral(" parcial concluido"));
+                    prefix.replace(QStringLiteral(" conclu\u00EDda"),
+                                   QStringLiteral(" parcial conclu\u00EDda"));
+                    prefix.replace(QStringLiteral(" conclu\u00EDdo"),
+                                   QStringLiteral(" parcial conclu\u00EDdo"));
                 } else {
                     prefix += QStringLiteral(" com avisos");
                 }
@@ -115,8 +115,9 @@ namespace ssa::presentation {
                                         QStringLiteral("SSAs verificadas")));
             }
             if (summary.unchangedRows > 0) {
-                facts.push_back(counted(summary.unchangedRows, QStringLiteral("SSA sem alteracao"),
-                                        QStringLiteral("SSAs sem alteracao")));
+                facts.push_back(counted(summary.unchangedRows,
+                                        QStringLiteral("SSA sem altera\u00E7\u00E3o"),
+                                        QStringLiteral("SSAs sem altera\u00E7\u00E3o")));
             }
             if (summary.openAfterTerminalRows > 0) {
                 facts.push_back(counted(summary.openAfterTerminalRows,
@@ -133,25 +134,25 @@ namespace ssa::presentation {
 
         QString fileReason(const std::string& reason) {
             if (reason == "header_not_recognized") {
-                return QStringLiteral("cabecalho SSA nao reconhecido; planilha ignorada");
+                return QStringLiteral("cabe\u00E7alho SSA n\u00E3o reconhecido; planilha ignorada");
             }
             if (reason == "damaged_workbook") {
-                return QStringLiteral("planilha danificada (nao abre); ignorada e preservada");
+                return QStringLiteral("planilha danificada (n\u00E3o abre); ignorada e preservada");
             }
             if (reason == "required_columns_missing") {
-                return QStringLiteral("colunas obrigatorias ausentes");
+                return QStringLiteral("colunas obrigat\u00F3rias ausentes");
             }
             if (reason == "ambiguous_headers") {
-                return QStringLiteral("cabecalhos ambiguos");
+                return QStringLiteral("cabe\u00E7alhos amb\u00EDguos");
             }
             if (reason == "duplicate_conflict") {
                 return QStringLiteral("conflito entre linhas duplicadas");
             }
             if (reason == "invalid_rows") {
-                return QStringLiteral("linhas invalidas");
+                return QStringLiteral("linhas inv\u00E1lidas");
             }
             if (reason == "no_valid_rows") {
-                return QStringLiteral("nenhuma linha valida");
+                return QStringLiteral("nenhuma linha v\u00E1lida");
             }
             if (reason == "sam_rejected") {
                 return QStringLiteral("arquivo rejeitado pelo SAM");
@@ -163,10 +164,11 @@ namespace ssa::presentation {
                 return QStringLiteral("falha operacional");
             }
             if (reason == "canceled") {
-                return QStringLiteral("operacao cancelada");
+                return QStringLiteral("opera\u00E7\u00E3o cancelada");
             }
             if (reason == "derivadas_not_run") {
-                return QStringLiteral("nao importada: a importacao das SSAs nao foi concluida");
+                return QStringLiteral("n\u00E3o importada: a importa\u00E7\u00E3o das SSAs "
+                                      "n\u00E3o foi conclu\u00EDda");
             }
             return QString::fromStdString(reason);
         }
@@ -194,20 +196,20 @@ namespace ssa::presentation {
             }
             if (file.derivadas) {
                 details.push_back(counted(file.derivadas->acceptedEdges,
-                                          QStringLiteral("ligacao aceita"),
-                                          QStringLiteral("ligacoes aceitas")));
+                                          QStringLiteral("liga\u00E7\u00E3o aceita"),
+                                          QStringLiteral("liga\u00E7\u00F5es aceitas")));
                 details.push_back(counted(file.derivadas->droppedEdges,
-                                          QStringLiteral("ligacao descartada"),
-                                          QStringLiteral("ligacoes descartadas")));
+                                          QStringLiteral("liga\u00E7\u00E3o descartada"),
+                                          QStringLiteral("liga\u00E7\u00F5es descartadas")));
             }
             if (file.invalidRows > 0) {
-                details.push_back(counted(file.invalidRows, QStringLiteral("linha invalida"),
-                                          QStringLiteral("linhas invalidas")));
+                details.push_back(counted(file.invalidRows, QStringLiteral("linha inv\u00E1lida"),
+                                          QStringLiteral("linhas inv\u00E1lidas")));
             }
             if (file.invalidDescriptionRows > 0) {
                 details.push_back(counted(file.invalidDescriptionRows,
-                                          QStringLiteral("SSA sem descricao"),
-                                          QStringLiteral("SSAs sem descricao")));
+                                          QStringLiteral("SSA sem descri\u00E7\u00E3o"),
+                                          QStringLiteral("SSAs sem descri\u00E7\u00E3o")));
             }
             if (file.invalidDateRows > 0) {
                 details.push_back(counted(file.invalidDateRows,
@@ -299,7 +301,7 @@ namespace ssa::presentation {
                     localizedNumber(*summary.databaseSsasAfter), true);
             }
             if (summary.activeDerivations) {
-                add(QStringLiteral("Derivacoes ativas"),
+                add(QStringLiteral("Deriva\u00E7\u00F5es ativas"),
                     localizedNumber(*summary.activeDerivations), true);
             }
             add(QStringLiteral("Tempo total"), seconds(elapsedMs), true);
@@ -397,26 +399,40 @@ namespace ssa::presentation {
     WorkflowCommandViewModel::messagesForCurrentOperation() const {
         switch (operation_) {
         case Operation::Rescan:
-            return {tr("Reescaneando dados..."), tr("Reescaneamento concluido"),
+            return {tr("Reescaneando dados..."),
+                    tr("Reescaneamento conclu\xC3\xAD"
+                       "do"),
                     tr("Falha ao reescanear dados"), tr("Reescaneamento cancelado")};
         case Operation::ImportExternalFiles:
-            return {tr("Importando arquivos..."), tr("Importacao concluida"),
-                    tr("Falha ao importar arquivos"), tr("Importacao cancelada")};
+            return {tr("Importando arquivos..."),
+                    tr("Importa\xC3\xA7\xC3\xA3o conclu\xC3\xAD"
+                       "da"),
+                    tr("Falha ao importar arquivos"), tr("Importa\xC3\xA7\xC3\xA3o cancelada")};
         case Operation::ImportDerivations:
-            return {tr("Importando derivadas..."), tr("Importacao de derivadas concluida"),
-                    tr("Falha ao importar derivadas"), tr("Importacao de derivadas cancelada")};
+            return {tr("Importando derivadas..."),
+                    tr("Importa\xC3\xA7\xC3\xA3o de derivadas conclu\xC3\xAD"
+                       "da"),
+                    tr("Falha ao importar derivadas"),
+                    tr("Importa\xC3\xA7\xC3\xA3o de derivadas cancelada")};
         case Operation::CleanOrphanDerivations:
-            return {tr("Contando referencias orfas..."),
-                    tr("Contagem de referencias orfas concluida"),
-                    tr("Falha ao contar referencias orfas"), tr("Contagem cancelada")};
+            return {tr("Contando refer\xC3\xAAncias \xC3\xB3rf\xC3\xA3s..."),
+                    tr("Contagem de refer\xC3\xAAncias \xC3\xB3rf\xC3\xA3s conclu\xC3\xAD"
+                       "da"),
+                    tr("Falha ao contar refer\xC3\xAAncias \xC3\xB3rf\xC3\xA3s"),
+                    tr("Contagem cancelada")};
         case Operation::CompactDatabase:
             return {tr("Compactando banco..."), tr("Banco compactado"),
-                    tr("Falha ao compactar banco"), tr("Compactacao cancelada")};
+                    tr("Falha ao compactar banco"), tr("Compacta\xC3\xA7\xC3\xA3o cancelada")};
         case Operation::SamRefresh:
-            return {tr("Atualizando dados do SAM..."), tr("Atualizacao do SAM concluida"),
-                    tr("Falha ao atualizar dados do SAM"), tr("Atualizacao do SAM cancelada")};
+            return {tr("Atualizando dados do SAM..."),
+                    tr("Atualiza\xC3\xA7\xC3\xA3o do SAM conclu\xC3\xAD"
+                       "da"),
+                    tr("Falha ao atualizar dados do SAM"),
+                    tr("Atualiza\xC3\xA7\xC3\xA3o do SAM cancelada")};
         }
-        return {tr("Reescaneando dados..."), tr("Reescaneamento concluido"),
+        return {tr("Reescaneando dados..."),
+                tr("Reescaneamento conclu\xC3\xAD"
+                   "do"),
                 tr("Falha ao reescanear dados"), tr("Reescaneamento cancelado")};
     }
 
@@ -524,11 +540,12 @@ namespace ssa::presentation {
             return;
         }
         if (parseError == FileSelectionError::NonLocalFile) {
-            setResult(tr("Falha ao importar arquivos: apenas arquivos locais sao suportados"),
-                      false);
+            setResult(
+                tr("Falha ao importar arquivos: apenas arquivos locais s\xC3\xA3o suportados"),
+                false);
             return;
         }
-        startProgressSession(tr("Importacao em andamento"));
+        startProgressSession(tr("Importa\xC3\xA7\xC3\xA3o em andamento"));
         runner_.importExternalFiles(files, importExecutionOptions());
     }
 
@@ -549,11 +566,12 @@ namespace ssa::presentation {
             return;
         }
         if (parseError == FileSelectionError::NonLocalFile) {
-            setResult(tr("Falha ao importar derivadas: apenas arquivos locais sao suportados"),
-                      false);
+            setResult(
+                tr("Falha ao importar derivadas: apenas arquivos locais s\xC3\xA3o suportados"),
+                false);
             return;
         }
-        startProgressSession(tr("Importacao de derivadas em andamento"));
+        startProgressSession(tr("Importa\xC3\xA7\xC3\xA3o de derivadas em andamento"));
         runner_.importDerivations(files, importExecutionOptions());
     }
 
@@ -879,8 +897,10 @@ namespace ssa::presentation {
                 result.importSummary.has_value() &&
                 (result.importSummary->rejected > 0 || result.importSummary->failed > 0);
             if (partial) {
-                title.replace(QStringLiteral(" concluida"), QStringLiteral(" parcial concluida"));
-                title.replace(QStringLiteral(" concluido"), QStringLiteral(" parcial concluido"));
+                title.replace(QStringLiteral(" conclu\u00EDda"),
+                              QStringLiteral(" parcial conclu\u00EDda"));
+                title.replace(QStringLiteral(" conclu\u00EDdo"),
+                              QStringLiteral(" parcial conclu\u00EDdo"));
             } else {
                 title += QStringLiteral(" com avisos");
             }

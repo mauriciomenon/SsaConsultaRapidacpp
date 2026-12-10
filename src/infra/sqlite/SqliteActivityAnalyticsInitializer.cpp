@@ -309,7 +309,14 @@ namespace ssa::infra::sqlite {
         SqliteProgressHandler progress(connection.handle(), stopToken);
         SqliteActivityAnalyticsProjection::attachSidecar(connection.handle(),
                                                          busy.cancellationObserved());
-        SqliteWriteTransaction transaction(connection.handle(), busy.cancellationObserved());
+        // Owner 2026-12-09: analytics locked at startup, third time. This transaction reads the
+        // main database and writes the sidecar, and on most starts it writes nothing. Begun as
+        // IMMEDIATE it reserved both files, so its COMMIT needed the exclusive lock on the main
+        // database as well and gave up after the 3 s wait behind any list or count reading it
+        // ("database is locked", analytics closed for the session). Deferred, it locks for
+        // writing only what it writes; the write lock above keeps every other writer out.
+        SqliteWriteTransaction transaction(connection.handle(), busy.cancellationObserved(),
+                                           SqliteWriteBegin::Deferred);
         SqliteActivityAnalyticsProjection::moveTablesOutOfMain(connection.handle(),
                                                                busy.cancellationObserved());
         throwIfCanceled(stopToken);

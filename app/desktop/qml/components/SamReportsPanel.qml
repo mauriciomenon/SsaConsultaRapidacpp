@@ -13,7 +13,7 @@ ScrollView {
     objectName: "samReportsPanel"
 
     // SamReportsViewModel: families [{name, reports: [{key, family, title, main, ready,
-    // importable, lastDownload}]}] and openReport(key).
+    // importable, note, lastDownload}]}] and openReport(key).
     required property var viewModel
 
     padding: Theme.gap
@@ -27,11 +27,19 @@ ScrollView {
 
         Label {
             objectName: "samReportsHeader"
-            text: "Relatorios do SAM"
+            text: "Relatórios do SAM"
             color: Theme.text
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontSizeTitle
             font.bold: true
+            // Owner 2026-12-09: one report at a time; a tip, not a sentence on the panel.
+            ToolTip.visible: headerHover.hovered
+            ToolTip.delay: 400
+            ToolTip.text: "Um relatório por vez: vários em paralelo podem dar timeout em um deles e perder tudo."
+
+            HoverHandler {
+                id: headerHover
+            }
         }
 
         Repeater {
@@ -74,6 +82,14 @@ ScrollView {
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fontSizeBody
                             font.bold: row.modelData.main
+                            // Owner 2026-12-09: how to run it on the SAM page, as a tip.
+                            ToolTip.visible: titleHover.hovered && row.modelData.note.length > 0
+                            ToolTip.delay: 400
+                            ToolTip.text: row.modelData.note
+
+                            HoverHandler {
+                                id: titleHover
+                            }
                         }
                         Label {
                             objectName: "samReportLastDownload_" + row.modelData.key
@@ -87,7 +103,7 @@ ScrollView {
                         IconButton {
                             objectName: "samReportOpenButton_" + row.modelData.key
                             symbol: "external"
-                            hint: row.modelData.ready ? "Abrir" : "Sem endereco"
+                            hint: row.modelData.ready ? "Abrir" : "Sem endereço"
                             enabled: row.modelData.ready
                             onClicked: root.viewModel.openReport(row.modelData.key)
                         }

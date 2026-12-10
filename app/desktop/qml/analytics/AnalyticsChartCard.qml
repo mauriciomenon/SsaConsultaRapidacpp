@@ -8,6 +8,8 @@ AnalyticsChart {
 
     property var chartModel: ({})
     property bool hideZeroCategories: false
+    // Owner 2026-12-07 (P154 6): hiding series is its own option, apart from the categories.
+    property bool hideZeroSeries: false
 
     readonly property var categoryIndexes: visibleCategoryIndexes()
     readonly property var seriesIndexes: visibleSeriesIndexes()
@@ -22,7 +24,7 @@ AnalyticsChart {
     function seriesLabel(name) {
         const labels = {
             "total": qsTr("Total"),
-            "registered_in_period": qsTr("Cadastradas no periodo"),
+            "registered_in_period": qsTr("Cadastradas no período"),
             "registered_before_period": qsTr("Cadastradas anteriormente"),
             "registration_unknown": qsTr("Cadastro sem data conhecida"),
             "on_time": qsTr("No prazo"),
@@ -57,6 +59,9 @@ AnalyticsChart {
     function visibleCategoryIndexes() {
         const categories = root.sourceCategories();
         const series = root.sourceSeries();
+        // P154 6 (2026-12-07): a gap of a person outside the sector counts as no occurrence;
+        // a gap of a missing capture still keeps the category.
+        const gapIsZero = root.chartModel && root.chartModel.gapsAreNoOccurrence === true;
         const indexes = [];
         for (let categoryIndex = 0; categoryIndex < categories.length; ++categoryIndex) {
             let allZero = root.hideZeroCategories && series.length > 0;
@@ -64,7 +69,7 @@ AnalyticsChart {
                 const entry = series[seriesIndex];
                 const values = entry && entry.values ? entry.values : [];
                 const value = values[categoryIndex];
-                allZero = typeof value === "number" && Number.isFinite(value) && value === 0;
+                allZero = typeof value === "number" ? Number.isFinite(value) && value === 0 : gapIsZero && (value === undefined || value === null);
             }
             if (!allZero)
                 indexes.push(categoryIndex);
@@ -72,14 +77,14 @@ AnalyticsChart {
         return indexes;
     }
 
-    // Hiding zeros also drops a series that has no value left to show, unless it is the only one.
+    // Hiding zero series drops a series that has no value left to show, unless it is the only one.
     function visibleSeriesIndexes() {
         const series = root.sourceSeries();
         const indexes = [];
         for (let seriesIndex = 0; seriesIndex < series.length; ++seriesIndex) {
             const entry = series[seriesIndex];
             const values = root.filteredValues(entry && entry.values ? entry.values : []);
-            if (!root.hideZeroCategories || series.length < 2 || values.some(value => typeof value === "number" && Number.isFinite(value) && value !== 0))
+            if (!root.hideZeroSeries || series.length < 2 || values.some(value => typeof value === "number" && Number.isFinite(value) && value !== 0))
                 indexes.push(seriesIndex);
         }
         return indexes;
@@ -170,21 +175,21 @@ AnalyticsChart {
 
     function presentedUnavailableReason(reason) {
         const labels = {
-            "complete partial-attention source is unavailable": qsTr("fonte completa de atencao parcial nao disponivel"),
+            "complete partial-attention source is unavailable": qsTr("fonte completa de atenção parcial não disponível"),
             "warning window is required for deadline analytics": qsTr("informe a janela de alerta para analisar prazos"),
-            "analytics snapshot is incomplete": qsTr("captura analitica incompleta"),
-            "snapshot history is unavailable": qsTr("historico de capturas indisponivel"),
-            "analytics_result_incomplete": qsTr("resultado analitico incompleto"),
-            "projection_unavailable": qsTr("projecao analitica indisponivel")
+            "analytics snapshot is incomplete": qsTr("captura analítica incompleta"),
+            "snapshot history is unavailable": qsTr("histórico de capturas indisponível"),
+            "analytics_result_incomplete": qsTr("resultado analítico incompleto"),
+            "projection_unavailable": qsTr("projeção analítica indisponível")
         };
         return labels[reason] === undefined ? reason : labels[reason];
     }
 
     function unavailableMessage() {
         if (!root.chartModel || root.chartModel.available !== false)
-            return qsTr("Sem dados disponiveis para o periodo selecionado");
-        const reason = root.chartModel.unavailableReason ? root.presentedUnavailableReason(String(root.chartModel.unavailableReason)) : qsTr("Fonte indisponivel");
-        return qsTr("Indisponivel: %1").arg(reason);
+            return qsTr("Sem dados disponíveis para o período selecionado");
+        const reason = root.chartModel.unavailableReason ? root.presentedUnavailableReason(String(root.chartModel.unavailableReason)) : qsTr("Fonte indisponível");
+        return qsTr("Indisponível: %1").arg(reason);
     }
 
     categories: presentedCategories

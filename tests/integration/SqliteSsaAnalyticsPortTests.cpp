@@ -136,6 +136,17 @@ namespace {
         return *found;
     }
 
+    // Exec P executed 040 in IEE3 (SMIN) and 041 in MEL1 (SMME) in week 202601; Exec Q executed
+    // 042 in IEE3 in week 202602. All registered in 202601.
+    constexpr const char* kOnePersonInTwoDivisions =
+        "INSERT INTO ssa_table VALUES"
+        "('040','STE','EEE-OPS','IEE3',202601,202601,202601,'Req P','Plan P','Exec P',NULL,"
+        "'Nao Se Aplica'),"
+        "('041','STE','EEE-OPS','MEL1',202601,202601,202601,'Req P','Plan P','Exec P',NULL,"
+        "'Nao Se Aplica'),"
+        "('042','STE','EEE-OPS','IEE3',202601,202601,202602,'Req Q','Plan Q','Exec Q',NULL,"
+        "'Nao Se Aplica')";
+
 } // namespace
 
 TEST_CASE("analytics sqlite port executes events by executor person and cohort") {
@@ -433,6 +444,175 @@ TEST_CASE("analytics sqlite port cascades dimension values") {
     CHECK(values.people == std::vector<std::string>{"Exec A"});
 }
 
+// P154 6 (symptom from owner 2026-12-07; the same-period/metric/role scope was a Claude choice
+// 2026-12-07, not asked to the owner; the owner answered P154 (d) on 2026-12-08, item 24): reads
+// the areas of each chosen person for person breakdowns.
+TEST_CASE("analytics sqlite port reads the areas of each chosen person") {
+    AnalyticsFixture fixture;
+    fixture.executeSql(
+        "INSERT INTO ssa_table VALUES"
+        "('030','STE','EEE-OPS','IEE3',202601,202601,202601,'Req Z','Plan Z','Exec Z',NULL,"
+        "'Nao Se Aplica'),"
+        "('031','STE','EEE-OPS','IEE1',202601,202601,202601,'Req Y','Plan Y','Exec Y',NULL,"
+        "'Nao Se Aplica')");
+    const ssa::infra::sqlite::SqliteSsaAnalyticsPort port(fixture.dbPath());
+    auto request = requestFor(AnalyticsMetric::Executed);
+    request.period = {{2026, 1}, {2026, 1}};
+    request.breakdown = Breakdown::DivisionSectorPerson;
+    request.personRole = PersonRole::Executor;
+    request.sectors = {"IEE1", "IEE3"};
+    request.people = {"Exec Y", "Exec Z"};
+
+    std::vector<std::string> areas;
+    for (const auto& area : port.personAreas(request)) {
+        areas.push_back(area.division + "|" + area.sector + "|" + area.person);
+    }
+    std::ranges::sort(areas);
+    request.breakdown = Breakdown::DivisionSector;
+
+    CHECK(areas == std::vector<std::string>{"SMIN|IEE1|Exec Y", "SMIN|IEE3|Exec Z"});
+    CHECK(port.personAreas(request).empty());
+}
+
+// Owner 2026-12-08 (questionnaire item 5, three check boxes): a dimension outside the breakdown
+// is not grouped and comes back empty; no box at all is the total (Claude recommendation, pending
+// owner questionnaire B-Q2).
+TEST_CASE("analytics sqlite port groups only by the checked dimensions") {
+    AnalyticsFixture fixture;
+    fixture.executeSql(kOnePersonInTwoDivisions);
+    const ssa::infra::sqlite::SqliteSsaAnalyticsPort port(fixture.dbPath());
+    auto request = requestFor(AnalyticsMetric::Executed);
+    request.period = {{2026, 1}, {2026, 2}};
+    request.personRole = PersonRole::Executor;
+
+    // Exec P has one SSA in IEE3 (SMIN) and one in MEL1 (SMME): one point with both.
+    request.breakdown = Breakdown::Person;
+    request.people = {"Exec P"};
+    const auto byPerson = port.series(request);
+    REQUIRE(byPerson.points.size() == 1);
+    CHECK(byPerson.points.front().division.empty());
+    CHECK(byPerson.points.front().sector.empty());
+    CHECK(byPerson.points.front().person == "Exec P");
+    CHECK(byPerson.points.front().count == 2);
+
+    request.breakdown = Breakdown::Sector;
+    request.people.clear();
+    const auto bySector = port.series(request);
+    REQUIRE(bySector.points.size() == 2);
+    for (const auto& point : bySector.points) {
+        CHECK(point.division.empty());
+        CHECK(point.person.empty());
+        CHECK(point.count == (point.sector == "IEE3" ? 2 : 1));
+    }
+
+    request.breakdown = Breakdown::Total;
+    request.grain = TimeGrain::IsoWeek;
+    const auto byWeek = port.series(request);
+    REQUIRE(byWeek.points.size() == 2);
+    for (const auto& point : byWeek.points) {
+        CHECK(point.division.empty());
+        CHECK(point.sector.empty());
+        CHECK(point.person.empty());
+    }
+    CHECK(total(byWeek, "202601") == 2);
+    CHECK(total(byWeek, "202602") == 1);
+}
+
+// Claude recommendation, pending owner questionnaire B-Q3: the three lists filter in any
+// breakdown, also by a dimension the chart is not split by.
+TEST_CASE("analytics sqlite port filters by a dimension outside the breakdown") {
+    AnalyticsFixture fixture;
+    fixture.executeSql(kOnePersonInTwoDivisions);
+    const ssa::infra::sqlite::SqliteSsaAnalyticsPort port(fixture.dbPath());
+    auto request = requestFor(AnalyticsMetric::Executed);
+    request.period = {{2026, 1}, {2026, 2}};
+    request.personRole = PersonRole::Executor;
+    request.breakdown = Breakdown::Person;
+    request.people = {"Exec P", "Exec Q"};
+
+    request.sectors = {"MEL1"};
+    const auto oneSector = port.series(request);
+    REQUIRE(oneSector.points.size() == 1);
+    CHECK(oneSector.points.front().person == "Exec P");
+    CHECK(oneSector.points.front().count == 1);
+
+    request.sectors.clear();
+    request.divisions = {"SMIN"};
+    CHECK(total(port.series(request)) == 2);
+
+    request.breakdown = Breakdown::Division;
+    request.divisions.clear();
+    request.people = {"Exec Q"};
+    const auto onePerson = port.series(request);
+    REQUIRE(onePerson.points.size() == 1);
+    CHECK(onePerson.points.front().division == "SMIN");
+    CHECK(onePerson.points.front().count == 1);
+}
+
+// Owner 2026-12-08 (questionnaire item 24): the lists and the person areas follow the current
+// states of the chart; before, they listed every state of the period.
+TEST_CASE("analytics sqlite port narrows the lists and the person areas by the chart states") {
+    AnalyticsFixture fixture;
+    fixture.executeSql(
+        "INSERT INTO ssa_table VALUES"
+        "('050','STE','EEE-OPS','IEE3',202601,202601,202601,'Req S','Plan S','Exec S',NULL,"
+        "'Nao Se Aplica'),"
+        "('051','SES','EEE-OPS','MEL1',202601,202601,202601,'Req T','Plan T','Exec T',NULL,"
+        "'Nao Se Aplica')");
+    const ssa::infra::sqlite::SqliteSsaAnalyticsPort port(fixture.dbPath());
+    auto request = requestFor(AnalyticsMetric::Executed);
+    request.period = {{2026, 1}, {2026, 1}};
+    request.breakdown = Breakdown::SectorPerson;
+    request.personRole = PersonRole::Executor;
+    request.people = {"Exec S", "Exec T"};
+
+    const auto everyState = port.dimensionValues(request);
+    CHECK(everyState.people == std::vector<std::string>{"Exec S", "Exec T"});
+    CHECK(port.personAreas(request).size() == 2);
+
+    request.states = {"ste"};
+    const auto values = port.dimensionValues(request);
+    CHECK(values.divisions == std::vector<std::string>{"SMIN"});
+    CHECK(values.sectors == std::vector<std::string>{"IEE3"});
+    CHECK(values.people == std::vector<std::string>{"Exec S"});
+    const auto areas = port.personAreas(request);
+    REQUIRE(areas.size() == 1);
+    CHECK(areas.front().division == "SMIN");
+    CHECK(areas.front().sector == "IEE3");
+    CHECK(areas.front().person == "Exec S");
+    // The chart of the same request counts that person and no other.
+    const auto chart = port.series(request);
+    REQUIRE(chart.points.size() == 1);
+    CHECK(chart.points.front().sector == "IEE3");
+    CHECK(chart.points.front().person == "Exec S");
+}
+
+TEST_CASE("analytics sqlite port and the domain give a sector the same division") {
+    AnalyticsFixture fixture;
+    fixture.executeSql(
+        "INSERT INTO ssa_table VALUES"
+        "('060','ADM','EEE-OPS','IEE3',202601,NULL,NULL,'Req A','Plan A','Exec A',NULL,"
+        "'Nao Se Aplica'),"
+        "('061','ADM','EEE-OPS',' mel1 ',202601,NULL,NULL,'Req B','Plan B','Exec B',NULL,"
+        "'Nao Se Aplica'),"
+        "('062','ADM','EEE-OPS','IDE0',202601,NULL,NULL,'Req C','Plan C','Exec C',NULL,"
+        "'Nao Se Aplica'),"
+        "('063','ADM','EEE-OPS','',202601,NULL,NULL,'Req D','Plan D','Exec D',NULL,"
+        "'Nao Se Aplica')");
+    const ssa::infra::sqlite::SqliteSsaAnalyticsPort port(fixture.dbPath());
+    auto request = requestFor(AnalyticsMetric::Registered);
+    request.breakdown = Breakdown::DivisionSector;
+
+    const auto result = port.series(request);
+
+    // AAA-MECH and BBB-ELEC of the fixture, then IEE3, MEL1, IDE0 and the unassigned sector.
+    REQUIRE(result.points.size() == 6);
+    for (const auto& point : result.points) {
+        INFO(point.sector);
+        CHECK(point.division == ssa::domain::divisionOfSector(point.sector));
+    }
+}
+
 TEST_CASE("analytics sqlite port reports live and projected availability") {
     AnalyticsFixture fixture;
     fixture.captureHistory();
@@ -531,4 +711,22 @@ TEST_CASE("analytics sqlite settings require the database write lock") {
 
     CHECK_THROWS_AS(port.setWarningWindowDays(14), ssa::ports::OperationError);
     CHECK_FALSE(port.warningWindowDays().has_value());
+}
+
+// Owner 2026-12-09: analytics locked at startup, third time (same pattern). The warning window is
+// stored in the sidecar only; reserving the main database too made its COMMIT wait for every list
+// or count reading that file and fail after 3 s with "database is locked".
+TEST_CASE("analytics sqlite settings are saved while a reader holds the main database") {
+    const AnalyticsFixture fixture;
+    fixture.capture(202605, "2026-01-29", "r1");
+    sqlite3* mainReader = nullptr;
+    REQUIRE(sqlite3_open(fixture.dbPath().string().c_str(), &mainReader) == SQLITE_OK);
+    execute(mainReader, "BEGIN; SELECT COUNT(*) FROM ssa_table");
+
+    ssa::infra::sqlite::SqliteSsaAnalyticsPort port(fixture.dbPath());
+    REQUIRE_NOTHROW(port.setWarningWindowDays(14));
+
+    execute(mainReader, "COMMIT");
+    REQUIRE(sqlite3_close(mainReader) == SQLITE_OK);
+    CHECK(port.warningWindowDays() == std::optional<int>{14});
 }

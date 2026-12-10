@@ -5,7 +5,10 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <map>
 #include <set>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -92,9 +95,55 @@ TEST_CASE("a report without a page address is not ready") {
             ready.insert(report.key);
         }
     }
-    CHECK(ready == std::set<std::string_view>{"pendentes", "executadas", "pendentes_execucao",
-                                              "aprovacao_emissao", "aprovacao_cancelamento",
-                                              "derivadas_relacionadas", "reprogramacoes"});
+    // Owner 2026-12-09: the list of the SAM reports page gave every report but the SSA query its
+    // page (this set had the first seven only).
+    CHECK(ready == std::set<std::string_view>{
+                       "pendentes", "executadas", "pendentes_execucao", "aprovacao_emissao",
+                       "aprovacao_cancelamento", "derivadas_relacionadas", "reprogramacoes",
+                       "pendentes_planejamento", "nao_planejadas_espera", "pendentes_programacao",
+                       "em_desvio_programacao", "com_desvio_programacao", "em_execucao",
+                       "execucao_parcial", "aprovacao_execucao"});
+}
+
+// Owner 2026-12-09: the pages of the owner's list, one report each, and his notes on the four
+// reports that need care on the SAM page.
+TEST_CASE("each report page is the one of the owner's list and the slow reports carry a note") {
+    const std::map<std::string_view, std::string_view> pages{
+        {"aprovacao_emissao", "SSAsPendingOfApprovalOnEmission"},
+        {"pendentes_planejamento", "PendingForPlanning"},
+        {"nao_planejadas_espera", "NoPlannedInAwaiting"},
+        {"pendentes_programacao", "PendingForProgramming"},
+        {"em_desvio_programacao", "InDeviationInProgramming"},
+        {"com_desvio_programacao", "WithDeviationInProgramming"},
+        {"reprogramacoes", "SSAsRescheduled"},
+        {"pendentes_execucao", "PendingToExecution"},
+        {"em_execucao", "SSAInExecution"},
+        {"execucao_parcial", "SSAsPendingWithPartialExecution"},
+        {"aprovacao_execucao", "SSAsPendingOfApprovalOnExecution"},
+        {"executadas", "SSAsExecuted"},
+        {"aprovacao_cancelamento", "SSAsPendingOfApprovalForCancel"},
+        {"pendentes", "PendingGeneralSSAs"},
+        {"derivadas_relacionadas", "SSAsDerivatedAndRelated"}};
+    std::set<std::string_view> noted;
+    for (const auto& report : ssa::domain::kSamReports) {
+        const auto page = pages.find(report.key);
+        CHECK(report.page == (page == pages.end()
+                                  ? std::string{}
+                                  : "/SAM_SMA_Reports/" + std::string{page->second} + ".aspx"));
+        if (!report.note.empty()) {
+            noted.insert(report.key);
+        }
+    }
+    CHECK(noted == std::set<std::string_view>{"com_desvio_programacao", "reprogramacoes",
+                                              "executadas", "derivadas_relacionadas"});
+    const auto split =
+        std::ranges::find(ssa::domain::kSamReports, std::string_view{"com_desvio_programacao"},
+                          &ssa::domain::SamReport::key);
+    CHECK(split->note.find("201001 a 202301 e 202301 a semana atual") != std::string_view::npos);
+    const auto derived =
+        std::ranges::find(ssa::domain::kSamReports, std::string_view{"derivadas_relacionadas"},
+                          &ssa::domain::SamReport::key);
+    CHECK(derived->note.find("visualiza\xC3\xA7\xC3\xA3o expandida") != std::string_view::npos);
 }
 
 // Plan section 4: only these file names have an import profile; the others fall into Geral.

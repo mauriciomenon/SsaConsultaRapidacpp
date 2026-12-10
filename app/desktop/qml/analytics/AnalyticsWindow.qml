@@ -1,5 +1,5 @@
 // Analytics window: tabs for the report panel and the custom analysis, with the loading
-// indicator, cancel button and error message.
+// indicator, cancel button and error message. Its choices are kept in Preferencias.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -13,14 +13,30 @@ ApplicationWindow {
     objectName: "analyticsWindow"
 
     required property var analyticsViewModel
+    // Owner 2026-12-08 (items 18, 19): the choices kept in Preferencias (UiSettingsViewModel). The
+    // tests of the window alone give none, and the window keeps its own defaults.
+    property var ui: null
+    readonly property var options: root.ui === null ? ({}) : root.ui.analyticsOptions
     readonly property int currentTabIndex: analyticsTabs.currentIndex
 
-    title: qsTr("Analises de SSA")
+    function editOption(key, value) {
+        if (root.ui !== null)
+            root.ui.setAnalyticsOption(key, value);
+    }
+
+    Component.onCompleted: {
+        if (root.options.tab !== undefined)
+            analyticsTabs.currentIndex = root.options.tab;
+    }
+
+    title: qsTr("Análises de SSA")
     width: Math.min(1180, Screen.desktopAvailableWidth)
     height: Math.min(760, Screen.desktopAvailableHeight)
     minimumWidth: Math.min(760, Screen.desktopAvailableWidth)
     minimumHeight: Math.min(600, Screen.desktopAvailableHeight)
     visible: false
+    // Not a transient of the main window: the main window must come in front of it and stay usable.
+    transientParent: null
     color: Theme.window
     font.family: Theme.fontFamily
 
@@ -28,10 +44,11 @@ ApplicationWindow {
     palette.toolTipText: Theme.text
 
     // The window lives for the whole session; a month can turn while it is open, so the last
-    // complete month is read again each time it is shown or activated.
+    // complete month is read again each time it is shown or activated. The custom form reads the
+    // running month when a month box changes (2026-12-09: "Mes inicial" / "Mes final" in place
+    // of the month arrows), so it keeps no copy.
     function refreshCurrentPeriods() {
         dashboard.lastCompletePeriod = root.analyticsViewModel.currentMonthSelection();
-        custom.lastCompleteIsoPeriod = root.analyticsViewModel.currentIsoMonthSelection();
     }
 
     function open() {
@@ -72,24 +89,17 @@ ApplicationWindow {
             Layout.fillWidth: true
             spacing: Theme.gap
 
-            TabBar {
+            // The tabs of the search and of the details (owner 2026-12-08, item 10); with no close
+            // mark (Claude reading).
+            BrowserTabBar {
                 id: analyticsTabs
 
-                Layout.preferredWidth: 420
-                Layout.preferredHeight: Theme.controlHeight
-
-                TabButton {
-                    text: qsTr("Painel do relatorio")
-                    font.family: Theme.fontFamily
-                }
-                TabButton {
-                    text: qsTr("Analise customizada")
-                    font.family: Theme.fontFamily
-                }
-            }
-
-            Item {
+                objectName: "analyticsTabs"
                 Layout.fillWidth: true
+                Layout.preferredHeight: Theme.controlHeight
+                titles: [qsTr("Painel do relatório"), qsTr("Análise customizada")]
+                tabObjectNames: ["analyticsDashboardTab", "analyticsCustomTab"]
+                onCurrentIndexChanged: root.editOption("tab", currentIndex)
             }
 
             BusyIndicator {
@@ -97,7 +107,7 @@ ApplicationWindow {
                 visible: running
                 implicitWidth: Theme.controlHeight
                 implicitHeight: Theme.controlHeight
-                Accessible.name: qsTr("Carregando analises")
+                Accessible.name: qsTr("Carregando análises")
             }
 
             ActionButton {
@@ -117,7 +127,7 @@ ApplicationWindow {
             textFormat: Text.PlainText
             color: Theme.dangerStrong
             wrapMode: Text.Wrap
-            Accessible.name: qsTr("Falha na analise: ") + text
+            Accessible.name: qsTr("Falha na análise: ") + text
         }
 
         StackLayout {
@@ -129,13 +139,16 @@ ApplicationWindow {
                 id: dashboard
 
                 analyticsViewModel: root.analyticsViewModel
+                options: root.options
             }
 
             AnalyticsCustomAnalysis {
                 id: custom
 
                 analyticsViewModel: root.analyticsViewModel
+                options: root.options
                 active: analyticsTabs.currentIndex === 1
+                onOptionEdited: (key, value) => root.editOption(key, value)
             }
         }
     }

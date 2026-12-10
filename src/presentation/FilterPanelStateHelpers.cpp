@@ -184,14 +184,15 @@ namespace ssa::presentation::filterpanel {
                                .key = {}});
         }
         if (advanced.issueYear.has_value()) {
-            entries.push_back({.text = "ano emissao:" + std::to_string(*advanced.issueYear),
+            entries.push_back({.text = "ano emiss\xC3\xA3o:" + std::to_string(*advanced.issueYear),
                                .kind = "advanced_issue_year",
                                .key = {}});
         }
         if (advanced.executionYear.has_value()) {
-            entries.push_back({.text = "ano execucao:" + std::to_string(*advanced.executionYear),
-                               .kind = "advanced_execution_year",
-                               .key = {}});
+            entries.push_back(
+                {.text = "ano execu\xC3\xA7\xC3\xA3o:" + std::to_string(*advanced.executionYear),
+                 .kind = "advanced_execution_year",
+                 .key = {}});
         }
         if (!advanced.reprogrammingValues.empty()) {
             std::string summary;
@@ -217,11 +218,11 @@ namespace ssa::presentation::filterpanel {
             entries.push_back(
                 {.text = std::move(summary), .kind = "advanced_reprogramming", .key = {}});
         }
-        appendRangeSummary(entries, {.label = "emissao",
+        appendRangeSummary(entries, {.label = "emiss\xC3\xA3o",
                                      .kind = "advanced_issue_week_range",
                                      .start = advanced.issueWeekStart,
                                      .end = advanced.issueWeekEnd});
-        appendRangeSummary(entries, {.label = "execucao",
+        appendRangeSummary(entries, {.label = "execu\xC3\xA7\xC3\xA3o",
                                      .kind = "advanced_execution_week_range",
                                      .start = advanced.executionWeekStart,
                                      .end = advanced.executionWeekEnd});

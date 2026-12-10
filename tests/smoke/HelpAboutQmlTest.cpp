@@ -80,6 +80,25 @@ namespace {
         return nullptr;
     }
 
+    // Stands in for SamArea.qml, which needs Qt WebEngine: it records the tabs asked for and
+    // stays behind "Consulta" (no tab in front), so the layout does not change.
+    constexpr const char* kRecordingSamAreaQml = R"QML(
+                import QtQuick
+                import QtQml.Models
+                Item {
+                    property int count: 0
+                    property int currentIndex: -1
+                    property var tabModel: ListModel {}
+                    property int openCount: 0
+                    property string lastOpened: ""
+                    function openTab(url, request) {
+                        lastOpened = url.toString();
+                        openCount += 1;
+                    }
+                    function closeTab(index) {}
+                }
+            )QML";
+
     QWindow* waitForVisibleWindow(const QString& title) {
         QElapsedTimer timer;
         timer.start();
@@ -161,6 +180,11 @@ namespace {
 
         ssa::domain::AnalyticsDimensionValues dimensionValues(const ssa::domain::AnalyticsRequest&,
                                                               std::stop_token) const override {
+            return {};
+        }
+
+        std::vector<ssa::domain::AnalyticsPoint> personAreas(const ssa::domain::AnalyticsRequest&,
+                                                             std::stop_token) const override {
             return {};
         }
 
@@ -654,7 +678,7 @@ namespace {
             QVERIFY(maintenanceMenu != nullptr);
             QVERIFY(helpMenu != nullptr);
             QCOMPARE(logHistory->property("text").toString(),
-                     QStringLiteral("Historico de logs e erros"));
+                     QStringLiteral("Hist\u00F3rico de logs e erros"));
 
             const auto menuHolds = [](QObject& menu, const QQuickItem& wanted) {
                 for (int index = 0; index < menu.property("count").toInt(); ++index) {
@@ -667,7 +691,8 @@ namespace {
                 }
                 return false;
             };
-            QCOMPARE(maintenanceMenu->property("title").toString(), QStringLiteral("Manutencao"));
+            QCOMPARE(maintenanceMenu->property("title").toString(),
+                     QStringLiteral("Manuten\u00E7\u00E3o"));
             QCOMPARE(helpMenu->property("title").toString(), QStringLiteral("Ajuda"));
             QVERIFY(menuHolds(*maintenanceMenu, *logHistory));
             QVERIFY(!menuHolds(*helpMenu, *logHistory));
@@ -721,7 +746,7 @@ namespace {
             // Owner 2026-12-03 (AreasLab section 6): browser-style tabs, as the search tabs.
             QCOMPARE(tabs->property("titles").value<QJSValue>().toVariant().toStringList(),
                      QStringList({QStringLiteral("Detalhes"), QStringLiteral("Linha do tempo"),
-                                  QStringLiteral("Transicoes")}));
+                                  QStringLiteral("Transi\u00E7\u00F5es")}));
             QVERIFY(findVisualChild(*tabs, QStringLiteral("detailsWindowTimelineTab")) != nullptr);
             QVERIFY(findVisualChild(*tabs, QStringLiteral("detailsWindowTransitionsTab")) !=
                     nullptr);
@@ -735,7 +760,7 @@ namespace {
             QVERIFY(tabs->setProperty("currentIndex", 2));
             QTRY_COMPARE_WITH_TIMEOUT(timeline->transitions().size(), 2, 3000);
             QCOMPARE(timeline->entries().value(0).toMap().value("title").toString(),
-                     QStringLiteral("Situacao STE"));
+                     QStringLiteral("Situa\u00E7\u00E3o STE"));
             const auto transitionRows = [detailsWindow] {
                 int count = 0;
                 QList<QQuickItem*> pending{detailsWindow->contentItem()};
@@ -881,17 +906,33 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(firstKey(panelFields), QStringLiteral("situacao"), 1000);
             QTRY_COMPARE_WITH_TIMEOUT(firstKey(windowFields), QStringLiteral("situacao"), 1000);
 
-            // "Restaurar padrao" brings back the order the views always had, and saves it.
+            // "Restaurar padrao" brings back the order the views always had; Preferencias persists
+            // the change only when "Aplicar" is clicked (not while open).
             auto* resetButton =
                 findVisualChild(*orderPane, QStringLiteral("detailsFieldOrderResetButton"));
             QVERIFY(resetButton != nullptr);
             QVERIFY(QMetaObject::invokeMethod(resetButton, "clicked"));
+            // Owner 2026-12-08 (questionnaire 21): the reset asks first; nothing changes until
+            // "Restaurar" is clicked.
+            auto* resetConfirm =
+                orderPane->findChild<QObject*>(QStringLiteral("detailsFieldOrderResetConfirm"));
+            QVERIFY(resetConfirm != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(resetConfirm->property("opened").toBool(), 1000);
+            QCOMPARE(firstKey(panelFields), QStringLiteral("situacao"));
+            auto* resetAccept =
+                resetConfirm->findChild<QObject*>(QStringLiteral("restoreListAccept"));
+            QVERIFY(resetAccept != nullptr);
+            QVERIFY(QMetaObject::invokeMethod(resetAccept, "clicked"));
             const auto defaults = ssa::domain::ColumnCatalog::defaultDetailsFieldKeys();
             QCOMPARE(order->order(), defaults);
             QTRY_COMPARE_WITH_TIMEOUT(firstKey(panelFields), QStringLiteral("numero_ssa"), 1000);
             QTRY_COMPARE_WITH_TIMEOUT(firstKey(windowFields), QStringLiteral("numero_ssa"), 1000);
+            auto* applyButton =
+                findVisualChild(*orderDialog->contentItem(), QStringLiteral("preferencesApply"));
+            QVERIFY(applyButton != nullptr);
+            QVERIFY(QMetaObject::invokeMethod(applyButton, "clicked"));
+            QTRY_VERIFY_WITH_TIMEOUT(!orderDialog->isVisible(), 1000);
             QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().detailsFieldOrder, defaults, 2000);
-            QVERIFY(QMetaObject::invokeMethod(orderDialog, "close"));
             detailsWindow->close();
         }
 
@@ -1004,6 +1045,82 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(
                 cutLabels(detailsWindow->contentItem(), "detailsWindowFieldLabel"), QString{},
                 1000);
+            detailsWindow->close();
+        }
+
+        // Owner 2026-12-08 (questionnaire 13 and 15): in the compact grid of the real panel, at
+        // the owner's panel width, every label stays whole on one line and all share one width.
+        // Claude reading of item 15: a field hidden in the compact list leaves the panel and
+        // "copiar tudo", while the details window follows the standard list.
+        void compact_details_keep_every_label_whole_and_drop_the_hidden_fields() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            ssa::ports::UserPreferencesSnapshot initial;
+            initial.detailsCompactFields = true;
+            initial.detailsPanelWidth = 790;
+            initial.detailsCompactHiddenFields = {"situacao"};
+            auto preferences =
+                std::make_shared<ssa::tests::presentation_smoke::FakePreferences>(initial);
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* window = harness.show({1600, 900});
+            QVERIFY(window != nullptr);
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.browse()->totalRows(), 1, 1000);
+            const ssa::domain::SsaRecord record{{{"numero_ssa", "202500003"},
+                                                 {"situacao", "APV"},
+                                                 {"derivada_de", "202500001"},
+                                                 {"responsavel_programacao", "DANILO NADAL"},
+                                                 {"responsavel_execucao", "DANILO NADAL"},
+                                                 {"descricao_execucao", "REALIZADO"}}};
+            auto* panelFields = viewModel.browse()->details()->fields();
+            viewModel.browse()->details()->setRecord(record);
+            QTRY_COMPARE_WITH_TIMEOUT(panelFields->rowCount(), 5, 1000);
+            QVERIFY(!panelFields->keys().contains(QStringLiteral("situacao")));
+            QVERIFY(!panelFields->allText().contains(QStringLiteral("Situacao")));
+
+            // The five labels on screen ("Derivada da SSA" and "Resp. Programacao" wrapped at this
+            // width under the 40% cap): the faulty ones, or how many were seen when not five.
+            const auto labelFaults = [window] {
+                QStringList faults;
+                QList<qreal> widths;
+                QList<QQuickItem*> pending{window->contentItem()};
+                while (!pending.isEmpty()) {
+                    auto* item = pending.takeFirst();
+                    pending.append(item->childItems());
+                    if (item->objectName() != QStringLiteral("detailsFieldLabel") ||
+                        !item->isVisible()) {
+                        continue;
+                    }
+                    widths.push_back(item->width());
+                    if (item->property("lineCount").toInt() != 1 ||
+                        item->property("implicitWidth").toReal() > item->width() + 0.5 ||
+                        item->width() != widths.front()) {
+                        faults.push_back(item->property("text").toString());
+                    }
+                }
+                return widths.size() == 5 ? faults.join(u'|')
+                                          : QStringLiteral("seen %1").arg(widths.size());
+            };
+            QTRY_COMPARE_WITH_TIMEOUT(labelFaults(), QString{}, 1000);
+
+            // The details window follows the standard list: it keeps the field hidden in the
+            // compact one and drops a field hidden in its own list, which the panel keeps.
+            QVERIFY(QMetaObject::invokeMethod(window, "openDetailsWindow"));
+            auto* detailsWindow = waitForVisibleWindow(QStringLiteral("Detalhes da SSA"));
+            QVERIFY(detailsWindow != nullptr);
+            auto* windowDetails = qobject_cast<ssa::presentation::DetailsViewModel*>(
+                detailsWindow->property("detailsViewModel").value<QObject*>());
+            QVERIFY(windowDetails != nullptr);
+            windowDetails->setRecord(record);
+            QTRY_COMPARE_WITH_TIMEOUT(windowDetails->fields()->rowCount(), 6, 1000);
+            QVERIFY(windowDetails->fields()->keys().contains(QStringLiteral("situacao")));
+            viewModel.ui()->setDetailsFieldShown(QStringLiteral("derivada_de"), false);
+            QTRY_COMPARE_WITH_TIMEOUT(windowDetails->fields()->rowCount(), 5, 1000);
+            QVERIFY(!windowDetails->fields()->keys().contains(QStringLiteral("derivada_de")));
+            QCOMPARE(panelFields->rowCount(), 5);
+            QVERIFY(panelFields->keys().contains(QStringLiteral("derivada_de")));
             detailsWindow->close();
         }
 
@@ -1229,8 +1346,14 @@ namespace {
                 qInfo() << "card selector" << size << "free with text"
                         << button->property("freeWithText").toReal() << "icon" << iconOnly;
                 QCOMPARE(iconOnly, button->property("freeWithText").toReal() < tabs->height());
+                // Owner 2026-12-09: "Campos" without the "...".
                 QCOMPARE(button->property("text").toString(),
-                         iconOnly ? QStringLiteral("☰") : QStringLiteral("Campos..."));
+                         iconOnly ? QStringLiteral("☰") : QStringLiteral("Campos"));
+                if (!iconOnly) {
+                    const auto* label = button->property("contentItem").value<QQuickItem*>();
+                    QVERIFY(label != nullptr);
+                    QVERIFY(!label->property("truncated").toBool());
+                }
                 qreal previousRight = 0;
                 for (const auto* control : header->childItems()) {
                     if (control->isVisible() && control->width() > 0) {
@@ -1315,12 +1438,17 @@ namespace {
                     QCOMPARE(popupRect.bottom(), origin.y() - gap);
                     QCOMPARE(popupRect.height(), std::min(contentHeight, roomAbove));
                 }
-                auto* showAllButton =
+                // Owner 2026-12-09: "Todos" is the first box of the list (was the "Mostrar
+                // todos" button under it); it starts inside the popup.
+                auto* allBox = findVisualChild(*popup->property("contentItem").value<QQuickItem*>(),
+                                               QStringLiteral("advancedCardChoiceAll"));
+                QVERIFY(allBox != nullptr && allBox->isVisible());
+                const auto* textButton =
                     findVisualChild(*popup->property("contentItem").value<QQuickItem*>(),
                                     QStringLiteral("advancedCardShowAllButton"));
-                QVERIFY(showAllButton != nullptr);
-                QVERIFY(showAllButton->mapToScene(QPointF{0, showAllButton->height()}).y() <=
-                        popupRect.bottom());
+                QVERIFY(textButton == nullptr || !textButton->isVisible());
+                QVERIFY(allBox->mapToScene(QPointF{}).y() >= popupRect.top());
+                QVERIFY(allBox->mapToScene(QPointF{0, allBox->height()}).y() <= popupRect.bottom());
                 QTest::keyClick(window, Qt::Key_Escape);
                 QTRY_VERIFY_WITH_TIMEOUT(!popup->property("visible").toBool(), 1000);
             }
@@ -1370,10 +1498,9 @@ namespace {
                                               Q_ARG(QString, QString())));
             QTRY_VERIFY_WITH_TIMEOUT(!anomaliaCard->isVisible(), 1000);
 
-            // "Mostrar todos" brings every card back.
-            auto* showAll =
-                findVisualChild(*popupContent, QStringLiteral("advancedCardShowAllButton"));
-            QVERIFY(showAll != nullptr);
+            // "Todos" brings every card back (owner 2026-12-09: the box, was "Mostrar todos").
+            auto* showAll = findVisualChild(*popupContent, QStringLiteral("advancedCardChoiceAll"));
+            QVERIFY(showAll != nullptr && showAll->isEnabled());
             click(*showAll);
             QTRY_VERIFY_WITH_TIMEOUT(viewModel.ui()->advancedFilterHiddenCards().isEmpty(), 1000);
             QTRY_VERIFY_WITH_TIMEOUT(anomaliaCard->isVisible(), 1000);
@@ -1381,9 +1508,79 @@ namespace {
             QTest::keyClick(window, Qt::Key_Escape);
             QTRY_VERIFY_WITH_TIMEOUT(!popup->property("visible").toBool(), 1000);
 
-            // The button belongs to the advanced tab only.
+            // Owner 2026-12-06: the button also stays on the per-column tab (was: advanced only);
+            // its list there is checked in column_filter_selector_hides_a_line_and_saves_it.
             QVERIFY(QMetaObject::invokeMethod(popup->parent(), "showColumnFilters"));
-            QTRY_VERIFY_WITH_TIMEOUT(!button->isVisible(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(button->isVisible() && button->width() > 0, 1000);
+        }
+
+        // Owner 2026-12-06: "Campos..." on the per-column tab too, with the same list.
+        void column_filter_selector_hides_a_line_and_saves_it() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* window = harness.show({1180, 760});
+            QVERIFY(window != nullptr);
+            auto* button =
+                window->findChild<QQuickItem*>(QStringLiteral("advancedCardSelectorButton"));
+            auto* popup = window->findChild<QObject*>(QStringLiteral("advancedCardSelectorPopup"));
+            QVERIFY(button != nullptr && popup != nullptr);
+            QVERIFY(QMetaObject::invokeMethod(popup->parent(), "showColumnFilters"));
+            QTRY_VERIFY_WITH_TIMEOUT(button->isVisible() && button->width() > 0, 1000);
+            const auto click = [window](const QQuickItem& item) {
+                QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                                  item.mapToScene(item.boundingRect().center()).toPoint());
+            };
+
+            // One check box per column line, all checked; the list stays inside the window.
+            click(*button);
+            QTRY_VERIFY_WITH_TIMEOUT(popup->property("opened").toBool(), 1000);
+            QVERIFY(popup->property("columnFilters").toBool());
+            auto* content = popup->property("contentItem").value<QQuickItem*>();
+            QVERIFY(content != nullptr);
+            for (const auto& key : ssa::domain::ColumnCatalog::orderedFilterColumnKeys()) {
+                const auto name =
+                    QStringLiteral("columnFilterChoice-") + QString::fromStdString(key);
+                auto* choice = findVisualChild(*content, name);
+                QVERIFY2(choice != nullptr, qPrintable(name));
+                QVERIFY2(choice->property("checked").toBool(), qPrintable(name));
+            }
+            QVERIFY(findVisualChild(*content, QStringLiteral("advancedCardChoice-anomalia")) ==
+                    nullptr);
+            const auto margin = 8.0;
+            QVERIFY(popup->property("y").toReal() >= margin);
+            QVERIFY(popup->property("y").toReal() + popup->property("height").toReal() <=
+                    window->height() - margin);
+
+            // Unchecking "Situacao" hides its line at once and saves it; the cards stay.
+            auto* situacaoChoice =
+                findVisualChild(*content, QStringLiteral("columnFilterChoice-situacao"));
+            auto* lines = window->findChild<QObject*>(QStringLiteral("columnFilterLines"));
+            QVERIFY(situacaoChoice != nullptr && lines != nullptr);
+            QQuickItem* situacaoLine = nullptr;
+            QVERIFY(QMetaObject::invokeMethod(
+                lines, "itemAt", Q_RETURN_ARG(QQuickItem*, situacaoLine), Q_ARG(int, 0)));
+            QVERIFY(situacaoLine != nullptr && situacaoLine->isVisible());
+            click(*situacaoChoice);
+            const QStringList hidden{QStringLiteral("situacao")};
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.ui()->columnFilterHiddenColumns(), hidden, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(!situacaoLine->isVisible(), 1000);
+            QVERIFY(viewModel.ui()->advancedFilterHiddenCards().isEmpty());
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().columnFilterHiddenColumns,
+                                      std::vector<std::string>{"situacao"}, 2000);
+
+            // "Todos" brings the line back (owner 2026-12-09: the box, was "Mostrar todos").
+            auto* showAll = findVisualChild(*content, QStringLiteral("columnFilterChoiceAll"));
+            QVERIFY(showAll != nullptr && showAll->isEnabled());
+            click(*showAll);
+            QTRY_VERIFY_WITH_TIMEOUT(viewModel.ui()->columnFilterHiddenColumns().isEmpty(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(situacaoLine->isVisible(), 1000);
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY_WITH_TIMEOUT(!popup->property("visible").toBool(), 1000);
         }
 
         void preferences_tabs_include_the_advanced_filter_cards() {
@@ -1403,8 +1600,11 @@ namespace {
             QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
             QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
 
-            // Every option sits in one of seven tabs (2026-12-03, owner A33: "Padroes globais"
-            // joined the six); the advanced cards have their own.
+            // Every option sits in one of eight tabs (2026-12-03, owner A33: "Padroes globais"
+            // joined the six; owner 2026-12-08, item 17: "Navegador do SAM" is the eighth); the
+            // advanced cards have their own. Owner 2026-12-09: six tabs, "SAM" (browser and
+            // refresh) and "Outros" (import and global defaults) in place of the last four; seven
+            // since noon, with "Analises" (owner item 18).
             auto* tabs = findVisualChild(*dialog->contentItem(), QStringLiteral("preferencesTabs"));
             QVERIFY(tabs != nullptr);
             QCOMPARE(tabs->property("count").toInt(), 7);
@@ -1425,7 +1625,8 @@ namespace {
                                   item.mapToScene(item.boundingRect().center()).toPoint());
             };
 
-            // Unchecking a card here hides it in the filter panel and saves it, as the popup does.
+            // Unchecking a card here hides it in the filter panel; Preferencias persists the change
+            // only when "Aplicar" is clicked (not while open).
             auto* anomaliaChoice =
                 findVisualChild(*list, QStringLiteral("advancedCardChoice-anomalia"));
             auto* anomaliaCard = findVisualChild(*window->contentItem(),
@@ -1436,17 +1637,29 @@ namespace {
             const QStringList hidden{QStringLiteral("anomalia")};
             QTRY_COMPARE_WITH_TIMEOUT(viewModel.ui()->advancedFilterHiddenCards(), hidden, 1000);
             QTRY_VERIFY_WITH_TIMEOUT(!anomaliaCard->isVisible(), 1000);
+            auto* applyButton =
+                findVisualChild(*dialog->contentItem(), QStringLiteral("preferencesApply"));
+            QVERIFY(applyButton != nullptr);
+            QVERIFY(QMetaObject::invokeMethod(applyButton, "clicked"));
+            QTRY_VERIFY_WITH_TIMEOUT(!dialog->isVisible(), 1000);
             QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().advancedFilterHiddenCards,
                                       std::vector<std::string>{"anomalia"}, 2000);
 
             // 2026-12-03 (owner A29): in Preferences a "Todos" box replaces "Mostrar todos".
+            QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(list->isVisible() && list->height() > 0, 1000);
             auto* showAll = findVisualChild(*list, QStringLiteral("advancedCardChoiceAll"));
             QVERIFY(showAll != nullptr);
             click(*showAll);
-            QTRY_VERIFY_WITH_TIMEOUT(viewModel.ui()->advancedFilterHiddenCards().isEmpty(), 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.ui()->advancedFilterHiddenCards().isEmpty(), true,
+                                      1000);
             QTRY_VERIFY_WITH_TIMEOUT(anomaliaCard->isVisible(), 1000);
             QVERIFY(anomaliaChoice->property("checked").toBool());
-            QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+            QVERIFY(QMetaObject::invokeMethod(applyButton, "clicked"));
+            QTRY_VERIFY_WITH_TIMEOUT(!dialog->isVisible(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(preferences->snapshot().advancedFilterHiddenCards.empty(),
+                                     2000);
         }
 
         void preferences_hold_the_rows_per_page_and_the_sam_refresh_options() {
@@ -1490,8 +1703,9 @@ namespace {
             browse->setPageSize(100);
             QTRY_COMPARE_WITH_TIMEOUT(pageSize->property("value").toInt(), 100, 1000);
 
-            // Atualizacao SAM: the same options as the SAM dialog, on the same model.
-            QVERIFY(tabs->setProperty("currentIndex", 5));
+            // Atualizacao SAM: the same options as the SAM dialog, on the same model. Tab 4, "SAM",
+            // since 2026-12-09 (owner: "Navegador do SAM" above it in one tab).
+            QVERIFY(tabs->setProperty("currentIndex", 4));
             auto* sam = findVisualChild(*dialog->contentItem(),
                                         QStringLiteral("preferencesSamRefreshSettings"));
             QVERIFY(sam != nullptr);
@@ -1524,7 +1738,8 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
             auto* tabs = findVisualChild(*dialog->contentItem(), QStringLiteral("preferencesTabs"));
             QVERIFY(tabs != nullptr);
-            QVERIFY(tabs->setProperty("currentIndex", 5));
+            // Tab 4, "SAM", since 2026-12-09.
+            QVERIFY(tabs->setProperty("currentIndex", 4));
 
             // "Atualizar agora" sits in the tab, as in the SAM dialog, and follows the same switch.
             auto* refreshNow = findVisualChild(*dialog->contentItem(),
@@ -1569,6 +1784,10 @@ namespace {
             // titles are compared, not the tabs: the style overlaps the tab frames by one pixel.
             auto* tabs = findVisualChild(*dialog->contentItem(), QStringLiteral("preferencesTabs"));
             QVERIFY(tabs != nullptr);
+            // 2026-12-09: seven tabs since "Analises" came in. When the screen is narrower than
+            // the bar of whole titles (the 800 px offscreen screen) the window stops at the
+            // screen and a title ends in "...", never over the next one (as tst_PreferencesWindow).
+            const bool barFits = dialog->property("tabBarWidth").toReal() <= tabs->width();
             qreal previousRight = 0;
             qreal barEnd = 0;
             for (int index = 0; index < tabs->property("count").toInt(); ++index) {
@@ -1579,8 +1798,12 @@ namespace {
                 const auto title = tab->property("text").toString();
                 const auto* label = tab->property("contentItem").value<QQuickItem*>();
                 QVERIFY2(label != nullptr, qPrintable(title));
-                QTRY_VERIFY2_WITH_TIMEOUT(label->width() >= label->implicitWidth(),
-                                          qPrintable(title), 1000);
+                if (barFits) {
+                    QTRY_VERIFY2_WITH_TIMEOUT(label->width() >= label->implicitWidth(),
+                                              qPrintable(title), 1000);
+                } else {
+                    QCOMPARE(label->property("elide").toInt(), int{Qt::ElideRight});
+                }
                 const qreal left = label->mapToItem(tabs, QPointF{}).x();
                 QVERIFY2(left >= previousRight, qPrintable(title));
                 previousRight = left + label->width();
@@ -1614,7 +1837,10 @@ namespace {
             auto* density =
                 findVisualChild(*dialog->contentItem(), QStringLiteral("preferencesDensityCombo"));
             QVERIFY(density->setProperty("currentIndex", 2));
-            QCOMPARE(density->property("displayText").toString(), QStringLiteral("Confortavel"));
+            // With its accent since 2026-12-09 (owner: accents in every text on screen); UTF-8
+            // escapes, MSVC reads the source without /utf-8.
+            QCOMPARE(density->property("displayText").toString(),
+                     QString::fromUtf8("Confort\xC3\xA1vel"));
 
             // Tabela: the width box of a column shows the widest width it accepts.
             QVERIFY(tabs->setProperty("currentIndex", 2));
@@ -1923,7 +2149,7 @@ namespace {
             auto* selectorWindow = qobject_cast<QQuickWindow*>(popup);
             QVERIFY(selectorWindow != nullptr);
             QVERIFY(selectorWindow->transientParent() == window);
-            QCOMPARE(selectorWindow->title(), QStringLiteral("Alterar colunas visiveis"));
+            QCOMPARE(selectorWindow->title(), QStringLiteral("Alterar colunas vis\u00EDveis"));
             QVERIFY(selectorWindow->flags().testFlag(Qt::Dialog));
             QVERIFY(selectorWindow->flags().testFlag(Qt::WindowCloseButtonHint));
             QCOMPARE(selectorWindow->modality(), Qt::NonModal);
@@ -1937,8 +2163,10 @@ namespace {
             window->hide();
         }
 
-        // Owner 2026-12-02: in a build with the SAM tabs a click on the SSA number copies it, a
-        // double click opens the SSA in a SAM tab, and the browser is a second cell menu item.
+        // The owner asked for table gestures on 2026-12-02 (P145); which click does what is a
+        // Claude choice 2026-12-03, not asked to the owner: in a build with the SAM tabs a click
+        // on the SSA number copies it, a double click opens the SSA in a SAM tab, and the browser
+        // is a second cell menu item.
         void ssa_number_click_copies_and_double_click_opens_a_sam_tab() {
             auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
@@ -1956,25 +2184,8 @@ namespace {
             QVERIFY(window != nullptr);
             QTRY_COMPARE_WITH_TIMEOUT(viewModel.browse()->totalRows(), 1, 1000);
 
-            // Stands in for SamArea.qml, which needs Qt WebEngine: it records the tabs asked for
-            // and stays behind "Consulta" (no tab in front), so the layout does not change.
             QQmlComponent recordingSamArea(&harness.engine);
-            recordingSamArea.setData(R"QML(
-                import QtQuick
-                import QtQml.Models
-                Item {
-                    property int count: 0
-                    property int currentIndex: -1
-                    property var tabModel: ListModel {}
-                    property int openCount: 0
-                    property string lastOpened: ""
-                    function openTab(url, request) {
-                        lastOpened = url.toString();
-                        openCount += 1;
-                    }
-                    function closeTab(index) {}
-                }
-            )QML",
+            recordingSamArea.setData(kRecordingSamAreaQml,
                                      QUrl(QStringLiteral("inmemory:/RecordingSamArea.qml")));
             QTRY_VERIFY_WITH_TIMEOUT(recordingSamArea.status() != QQmlComponent::Loading, 1000);
             QVERIFY2(recordingSamArea.isReady(), qPrintable(recordingSamArea.errorString()));
@@ -2035,6 +2246,54 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(samArea->property("openCount").toInt(), 2, 1000);
             QCOMPARE(samArea->property("lastOpened").toString(), ssaPage);
             QCOMPARE(commands->commands().size(), commandCount + 1);
+
+            samAreaLoader->setProperty("sourceComponent", QVariant{});
+            window->hide();
+        }
+
+        // P153: the first SAM menu entry (owner 2026-12-07) opens the SAM home in a tab of the
+        // program and does not go to the system browser. Owner 2026-12-08 (item 26): the
+        // Ctrl+Shift+S shortcut is gone, and so is its part of this test; the slot keeps its name.
+        void sam_menu_first_entry_and_shortcut_open_the_sam_home_in_a_tab() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences, nullptr,
+                                                       nullptr, nullptr, nullptr, nullptr, nullptr,
+                                                       nullptr, nullptr, {}, true, nullptr, nullptr,
+                                                       std::make_shared<const EverySsaSamSite>(),
+                                                       std::make_shared<DiscardingSamSavedFiles>());
+            QVERIFY(viewModel.actions()->samPage()->available());
+            MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* window = harness.show({1180, 760});
+            QVERIFY(window != nullptr);
+
+            QQmlComponent recordingSamArea(&harness.engine);
+            recordingSamArea.setData(kRecordingSamAreaQml,
+                                     QUrl(QStringLiteral("inmemory:/RecordingSamArea.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(recordingSamArea.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(recordingSamArea.isReady(), qPrintable(recordingSamArea.errorString()));
+            auto* samAreaLoader = window->findChild<QObject*>(QStringLiteral("samAreaLoader"));
+            QVERIFY(samAreaLoader != nullptr);
+            samAreaLoader->setProperty("sourceComponent", QVariant::fromValue(&recordingSamArea));
+            QTRY_VERIFY_WITH_TIMEOUT(
+                qvariant_cast<QObject*>(window->property("samArea")) != nullptr, 1000);
+            QPointer<QObject> samArea = qvariant_cast<QObject*>(window->property("samArea"));
+            const QString home = viewModel.actions()->samPage()->homeUrl().toString();
+            QVERIFY(!home.isEmpty());
+            const auto commandCount = commands->commands().size();
+
+            auto* firstEntry =
+                window->findChild<QQuickItem*>(QStringLiteral("openSamProgramMenuItem"));
+            QVERIFY(firstEntry != nullptr);
+            QCOMPARE(firstEntry->property("text").toString(),
+                     QStringLiteral("Abrir SAM no programa"));
+            QVERIFY(QMetaObject::invokeMethod(firstEntry, "triggered"));
+            QTRY_COMPARE_WITH_TIMEOUT(samArea->property("openCount").toInt(), 1, 1000);
+            QCOMPARE(samArea->property("lastOpened").toString(), home);
+            QCOMPARE(commands->commands().size(), commandCount);
 
             samAreaLoader->setProperty("sourceComponent", QVariant{});
             window->hide();
@@ -2155,7 +2414,8 @@ namespace {
             QTest::mouseClick(quickWindow, Qt::LeftButton, Qt::NoModifier,
                               logActionCenter.toPoint());
 
-            auto* logWindow = waitForVisibleWindow(QStringLiteral("Historico de logs e erros"));
+            auto* logWindow =
+                waitForVisibleWindow(QStringLiteral("Hist\u00F3rico de logs e erros"));
             QVERIFY(logWindow != nullptr);
             auto* logDetail = logWindow->findChild<QQuickItem*>(QStringLiteral("logHistoryDetail"));
             auto* copySelected =
@@ -2189,7 +2449,7 @@ namespace {
             QVERIFY(dialogCanOpenCloseAndReopen(*mainWindow, "openAboutDialog",
                                                 QStringLiteral("Sobre")));
             QVERIFY(dialogCanOpenCloseAndReopen(*mainWindow, "openSamRefreshDialog",
-                                                QStringLiteral("Atualizacao SAM")));
+                                                QStringLiteral("Atualiza\u00E7\u00E3o SAM")));
 
             auto* openDatabase =
                 mainWindow->findChild<QQuickItem*>(QStringLiteral("openDatabaseMenuItem"));
@@ -2209,7 +2469,7 @@ namespace {
             auto* openImportData =
                 mainWindow->findChild<QQuickItem*>(QStringLiteral("openImportDataMenuItem"));
             QVERIFY(openImportData != nullptr);
-            auto* importMenuBarItem = menuBarItemFor(QStringLiteral("Importacao"));
+            auto* importMenuBarItem = menuBarItemFor(QStringLiteral("Importa\u00E7\u00E3o"));
             QVERIFY(importMenuBarItem != nullptr);
             clickItem(*importMenuBarItem);
             QTRY_VERIFY_WITH_TIMEOUT(openImportData->isVisible(), 1000);
@@ -2308,7 +2568,7 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(
                 !viewModel.actions()->workflows()->property("running").toBool(), 1000);
 
-            auto* maintenanceMenuBarItem = menuBarItemFor(QStringLiteral("Manutencao"));
+            auto* maintenanceMenuBarItem = menuBarItemFor(QStringLiteral("Manuten\u00E7\u00E3o"));
             QVERIFY(maintenanceMenuBarItem != nullptr);
             clickItem(*maintenanceMenuBarItem);
             QTRY_VERIFY_WITH_TIMEOUT(compactDatabase->isVisible(), 1000);
@@ -2371,7 +2631,7 @@ namespace {
                 mainWindow->findChild<QObject*>(QStringLiteral("legacyDerivadasUnavailableDialog"));
             QVERIFY(legacyUnavailable != nullptr);
             QCOMPARE(legacyUnavailable->property("title").toString(),
-                     QStringLiteral("LibreOffice nao encontrado"));
+                     QStringLiteral("LibreOffice n\u00E3o encontrado"));
             QVERIFY(legacyUnavailable->property("text").toString().contains(
                 QStringLiteral("LibreOffice")));
             QTRY_VERIFY_WITH_TIMEOUT(legacyUnavailable->property("visible").toBool(), 1000);
@@ -2446,8 +2706,9 @@ namespace {
             QObject* openAdvancedMenu = nullptr;
             QObject* filterPanel = nullptr;
             for (auto* child : window->findChildren<QObject*>()) {
-                if (openAdvancedMenu == nullptr && child->property("text").toString() ==
-                                                       QStringLiteral("Abrir filtros avancados")) {
+                if (openAdvancedMenu == nullptr &&
+                    child->property("text").toString() ==
+                        QStringLiteral("Abrir filtros avan\u00E7ados")) {
                     openAdvancedMenu = child;
                 }
                 if (filterPanel == nullptr &&
@@ -2686,7 +2947,7 @@ namespace {
             QObject* openAdvancedMenu = nullptr;
             for (auto* child : window->findChildren<QObject*>()) {
                 if (child->property("text").toString() ==
-                    QStringLiteral("Abrir filtros avancados")) {
+                    QStringLiteral("Abrir filtros avan\u00E7ados")) {
                     openAdvancedMenu = child;
                     break;
                 }
@@ -2849,9 +3110,9 @@ namespace {
                     expectedNames.insert(4, QStringLiteral("openSamPageMenuItem"));
                 }
                 QCOMPARE(viewNames, expectedNames);
-                QCOMPARE(texts(*viewMenu).at(2), QStringLiteral("Divisao da tela"));
+                QCOMPARE(texts(*viewMenu).at(2), QStringLiteral("Divis\u00E3o da tela"));
                 QCOMPARE(texts(*viewMenu).at(3), QStringLiteral("Janela de detalhes (grafo)"));
-                QVERIFY(!texts(*viewMenu).contains(QStringLiteral("Preferencias")));
+                QVERIFY(!texts(*viewMenu).contains(QStringLiteral("Prefer\u00EAncias")));
                 if (samTabs) {
                     QCOMPARE(texts(*viewMenu).at(4), QStringLiteral("Abrir SAM no programa"));
                 }
@@ -2861,10 +3122,18 @@ namespace {
                                         QStringLiteral("Abrir SSA selecionada"),
                                         QString(),
                                         QStringLiteral("Atualizar agora"),
-                                        QStringLiteral("Atualizacao automatica"),
-                                        QStringLiteral("Configurar atualizacao")};
+                                        QStringLiteral("Atualiza\u00E7\u00E3o autom\u00E1tica"),
+                                        QStringLiteral("Configurar atualiza\u00E7\u00E3o")};
                 if (samTabs) {
-                    expectedSam.insert(2, QStringLiteral("Abrir SSA selecionada no programa"));
+                    // Owner 2026-12-07 (P153): the program first, the system browser named.
+                    expectedSam = {QStringLiteral("Abrir SAM no programa"),
+                                   QStringLiteral("Abrir SAM no navegador externo"),
+                                   QStringLiteral("Abrir SSA selecionada no programa"),
+                                   QStringLiteral("Abrir SSA selecionada no navegador externo"),
+                                   QString(),
+                                   QStringLiteral("Atualizar agora"),
+                                   QStringLiteral("Atualiza\u00E7\u00E3o autom\u00E1tica"),
+                                   QStringLiteral("Configurar atualiza\u00E7\u00E3o")};
                 }
                 QCOMPARE(texts(*samMenu), expectedSam);
                 QVERIFY(!texts(*fileMenu).contains(QStringLiteral("Abrir pesquisa em nova aba")));
@@ -3265,7 +3534,8 @@ namespace {
             auto* splitMenu =
                 harness.mainWindow->findChild<QObject*>(QStringLiteral("mainLayoutMenu"));
             QVERIFY(viewMenu != nullptr && splitMenu != nullptr);
-            QCOMPARE(splitMenu->property("title").toString(), QStringLiteral("Divisao da tela"));
+            QCOMPARE(splitMenu->property("title").toString(),
+                     QStringLiteral("Divis\u00E3o da tela"));
             const auto itemAt = [](QObject& menu, const int index) {
                 QQuickItem* item = nullptr;
                 QMetaObject::invokeMethod(&menu, "itemAt", Q_RETURN_ARG(QQuickItem*, item),
@@ -3282,7 +3552,7 @@ namespace {
                 QStringLiteral("mainLayoutTodayItem"), QStringLiteral("mainLayoutAItem"),
                 QStringLiteral("mainLayoutBItem"), QStringLiteral("mainLayoutB2Item")};
             const QStringList texts{QStringLiteral("Detalhes e filtros embaixo"),
-                                    QStringLiteral("Faixa de baixo menor (padrao)"),
+                                    QStringLiteral("Faixa de baixo menor (padr\u00E3o)"),
                                     QStringLiteral("Detalhes na lateral direita"),
                                     QStringLiteral("Detalhes e filtros na lateral direita")};
             const QStringList values{QStringLiteral("today"), QStringLiteral("a"),

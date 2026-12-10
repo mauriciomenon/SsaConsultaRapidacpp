@@ -473,6 +473,50 @@ namespace ssa::infra::preferences {
             return savedFilters;
         }
 
+        // Owner 2026-12-09: the themes of the user, by name. A theme whose name or base is not
+        // accepted is left out, and so is a color that is not "#rrggbb" of a palette key: the
+        // program keeps its own themes. An object by name, so two windows merge by theme.
+        std::map<std::string, ports::UserThemeSnapshot> readUserThemes(const QJsonObject& root) {
+            std::map<std::string, ports::UserThemeSnapshot> themes;
+            const auto saved = root.value("user_themes").toObject();
+            for (auto entry = saved.begin();
+                 entry != saved.end() && themes.size() < ports::kMaxUserThemes; ++entry) {
+                const auto name = entry.key().toStdString();
+                const auto object = entry->toObject();
+                ports::UserThemeSnapshot theme;
+                theme.base = object.value("base").toString().toStdString();
+                if (!ports::isUserThemeNameValid(name) ||
+                    !ports::isUserThemeBaseValid(theme.base)) {
+                    continue;
+                }
+                const auto colors = object.value("colors").toObject();
+                for (auto color = colors.begin(); color != colors.end(); ++color) {
+                    const auto key = color.key().toStdString();
+                    const auto value = color->toString().toStdString();
+                    if (ports::isThemeColorKey(key) && ports::isHexColor(value)) {
+                        theme.colors.emplace(key, value);
+                    }
+                }
+                themes.emplace(name, std::move(theme));
+            }
+            return themes;
+        }
+
+        QJsonObject
+        userThemesToJson(const std::map<std::string, ports::UserThemeSnapshot>& themes) {
+            QJsonObject object;
+            for (const auto& [name, theme] : themes) {
+                QJsonObject colors;
+                for (const auto& [key, value] : theme.colors) {
+                    colors.insert(QString::fromStdString(key), QString::fromStdString(value));
+                }
+                object.insert(
+                    QString::fromStdString(name),
+                    QJsonObject{{"base", QString::fromStdString(theme.base)}, {"colors", colors}});
+            }
+            return object;
+        }
+
         ports::SamRefreshPreferencesSnapshot readSamRefreshPreferences(const QJsonObject& root) {
             ports::SamRefreshPreferencesSnapshot preferences;
             const auto object = root.value("sam_refresh").toObject();
@@ -542,6 +586,10 @@ namespace ssa::infra::preferences {
             return {{"rows_per_chunk", rowsPerChunk}, {"sqlite_busy_wait_ms", busyWait}};
         }
 
+        QString jsonKey(const std::string_view key) {
+            return QString::fromLatin1(key.data(), static_cast<qsizetype>(key.size()));
+        }
+
         void writeWindowPreferences(QJsonObject& root,
                                     const ports::UserPreferencesSnapshot& snapshot) {
             root.insert("schema_version", ports::kCurrentUserPreferencesSchemaVersion);
@@ -558,13 +606,30 @@ namespace ssa::infra::preferences {
                         ports::clampDetailsPanelWidth(snapshot.detailsPanelWidth));
             root.insert("details_panel_width_percent",
                         ports::clampDetailsPanelWidthPercent(snapshot.detailsPanelWidthPercent));
+            root.insert("details_compact_columns",
+                        ports::normalizedDetailsCompactColumns(snapshot.detailsCompactColumns));
             root.insert("bottom_pane_height",
                         ports::clampBottomPaneHeight(snapshot.bottomPaneHeight));
             root.insert("filters_visible", snapshot.filtersVisible);
+            root.insert("sam_page_mode", QString::fromStdString(snapshot.samPageMode));
+            root.insert("sam_zoom_percent", ports::clampSamZoomPercent(snapshot.samZoomPercent));
+            root.insert("sam_column_width", ports::clampSamColumnWidth(snapshot.samColumnWidth));
+            QJsonObject analytics;
+            for (const auto& option : ports::kAnalyticsOptions) {
+                const auto value = snapshot.analyticsOptions.find(std::string{option.key});
+                analytics.insert(jsonKey(option.key),
+                                 value == snapshot.analyticsOptions.end()
+                                     ? option.defaultValue
+                                     : ports::analyticsOptionValue(option, value->second));
+            }
+            root.insert("analytics_options", analytics);
             root.insert(
                 "advanced_filter_hidden_cards",
                 visibleColumnsToJson(domain::ColumnCatalog::normalizedHiddenAdvancedFilterCards(
                     snapshot.advancedFilterHiddenCards)));
+            root.insert("column_filter_hidden_columns",
+                        visibleColumnsToJson(domain::ColumnCatalog::normalizedHiddenColumnFilters(
+                            snapshot.columnFilterHiddenColumns)));
         }
 
         void writeColumnPreferences(QJsonObject& root,
@@ -579,7 +644,14 @@ namespace ssa::infra::preferences {
             root.insert("details_compact_field_order",
                         visibleColumnsToJson(domain::ColumnCatalog::normalizedDetailsFieldKeys(
                             snapshot.detailsCompactFieldOrder)));
+            root.insert("details_hidden_fields",
+                        visibleColumnsToJson(domain::ColumnCatalog::normalizedHiddenDetailsFields(
+                            snapshot.detailsHiddenFields)));
+            root.insert("details_compact_hidden_fields",
+                        visibleColumnsToJson(domain::ColumnCatalog::normalizedHiddenDetailsFields(
+                            snapshot.detailsCompactHiddenFields)));
             root.insert("saved_filters", savedFiltersToJson(snapshot.savedFilters));
+            root.insert("user_themes", userThemesToJson(snapshot.userThemes));
         }
 
         // Every key of a snapshot, without the option sections saved apart.
@@ -592,10 +664,6 @@ namespace ssa::infra::preferences {
                         importExecutionPreferencesToJson(snapshot.importExecution));
             FilterPreferencesJsonCodec{}.writeFilters(root, snapshot.filters);
             return root;
-        }
-
-        QString jsonKey(const std::string_view key) {
-            return QString::fromLatin1(key.data(), static_cast<qsizetype>(key.size()));
         }
 
         // The keys of one section found in a document; a key the document lacks stays out.
@@ -634,7 +702,8 @@ namespace ssa::infra::preferences {
 
         // P114 (owner 2026-11-25): a value of another type than the one written for the defaults
         // fell back to the default; name it instead of hiding it. Null in the defaults means the
-        // key takes more than one shape and is not checked. Owner 2026-11-30: the entries of an
+        // key takes more than one shape and is not checked. agy audit 2026-11-30, item 15 (AI
+        // reviewer), fixed by Claude under the owner's go-ahead of 2026-11-30: the entries of an
         // object key are checked too ("sam_refresh.interval_minutes"), and a fraction where a
         // number is expected ("page_size": 12.5) also fell back to the default.
         void appendWrongTypeKeys(const QJsonObject& expected, const QJsonObject& actual,
@@ -693,9 +762,27 @@ namespace ssa::infra::preferences {
             root.value("details_panel_width").toInt(snapshot.detailsPanelWidth));
         snapshot.detailsPanelWidthPercent = ports::clampDetailsPanelWidthPercent(
             root.value("details_panel_width_percent").toInt(snapshot.detailsPanelWidthPercent));
+        snapshot.detailsCompactColumns = ports::normalizedDetailsCompactColumns(
+            root.value("details_compact_columns").toInt(snapshot.detailsCompactColumns));
         snapshot.bottomPaneHeight = ports::clampBottomPaneHeight(
             root.value("bottom_pane_height").toInt(snapshot.bottomPaneHeight));
         snapshot.filtersVisible = root.value("filters_visible").toBool(snapshot.filtersVisible);
+        // A missing, unknown or wrong-typed page mode of the SAM browser reads as the default.
+        if (const auto mode = root.value("sam_page_mode").toString().toStdString();
+            ports::isSamPageModeValid(mode)) {
+            snapshot.samPageMode = mode;
+        }
+        snapshot.samZoomPercent = ports::clampSamZoomPercent(
+            root.value("sam_zoom_percent").toInt(snapshot.samZoomPercent));
+        snapshot.samColumnWidth = ports::clampSamColumnWidth(
+            root.value("sam_column_width").toInt(snapshot.samColumnWidth));
+        // A missing, wrong-typed or out-of-range Analises choice reads as its default; the type
+        // check below names a wrong-typed one.
+        const auto analytics = root.value("analytics_options").toObject();
+        for (const auto& option : ports::kAnalyticsOptions) {
+            snapshot.analyticsOptions[std::string{option.key}] = ports::analyticsOptionValue(
+                option, analytics.value(jsonKey(option.key)).toInt(option.defaultValue));
+        }
         populateSortPreferences(root, snapshot);
         snapshot.filters = FilterPreferencesJsonCodec{}.filtersFromObject(root, snapshot.filters);
         snapshot.visibleColumns = readVisibleColumns(
@@ -706,11 +793,18 @@ namespace ssa::infra::preferences {
         snapshot.detailsFieldOrder = readDetailsFieldOrder(root);
         snapshot.detailsCompactFieldOrder = domain::ColumnCatalog::normalizedDetailsFieldKeys(
             readKeyList(root, QLatin1StringView{"details_compact_field_order"}));
+        snapshot.detailsHiddenFields = domain::ColumnCatalog::normalizedHiddenDetailsFields(
+            readKeyList(root, QLatin1StringView{"details_hidden_fields"}));
+        snapshot.detailsCompactHiddenFields = domain::ColumnCatalog::normalizedHiddenDetailsFields(
+            readKeyList(root, QLatin1StringView{"details_compact_hidden_fields"}));
         snapshot.userDefaults = readUserDefaults(root);
         snapshot.advancedFilterHiddenCards =
             domain::ColumnCatalog::normalizedHiddenAdvancedFilterCards(
                 readKeyList(root, QLatin1StringView{"advanced_filter_hidden_cards"}));
+        snapshot.columnFilterHiddenColumns = domain::ColumnCatalog::normalizedHiddenColumnFilters(
+            readKeyList(root, QLatin1StringView{"column_filter_hidden_columns"}));
         snapshot.savedFilters = readSavedFilters(root);
+        snapshot.userThemes = readUserThemes(root);
         snapshot.samRefresh = readSamRefreshPreferences(root);
         snapshot.importExecution = readImportExecutionPreferences(root);
         migrateDefaultColumnWidths(snapshot);

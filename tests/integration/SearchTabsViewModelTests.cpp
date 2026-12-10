@@ -814,9 +814,9 @@ class SearchTabsViewModelTests final : public QObject {
         QTRY_VERIFY(!exports->running());
 
         QVERIFY(tabMessages.contains(QStringLiteral("Exportando dados...")));
-        QCOMPARE(tabStatus->message(), QStringLiteral("Exportacao concluida"));
+        QCOMPARE(tabStatus->message(), QStringLiteral("Exporta\u00E7\u00E3o conclu\u00EDda"));
         QVERIFY(!liveMessages.contains(QStringLiteral("Exportando dados...")));
-        QVERIFY(!liveMessages.contains(QStringLiteral("Exportacao concluida")));
+        QVERIFY(!liveMessages.contains(QStringLiteral("Exporta\u00E7\u00E3o conclu\u00EDda")));
     }
 };
 

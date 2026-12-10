@@ -415,7 +415,7 @@ namespace {
             QVERIFY(!repository->firstFinished());
             QTRY_VERIFY_WITH_TIMEOUT(!macro->reportLoading(), 1000);
             QCOMPARE(macro->reportError(), QString());
-            QCOMPARE(macro->reportTitle(), QString("SSA Executadas Divisao"));
+            QCOMPARE(macro->reportTitle(), QString("SSA Executadas Divis\xC3\xA3o"));
             QCOMPARE(macro->reportRows().size(), 1);
             QCOMPARE(macro->reportRows().front().toMap().value("group").toString(), QString("MEG"));
             QCOMPARE(filterStateSpy.size(), 0);
@@ -522,8 +522,8 @@ namespace {
             run();
             QCOMPARE(port->lastFilters().executionWeekStart, std::optional<int>{202627});
             QCOMPARE(port->lastFilters().executionWeekEnd, std::optional<int>{202631});
-            QCOMPARE(macro.reportText(), QStringLiteral("Mes atual"));
-            QCOMPARE(subtitle(), QStringLiteral("Mes atual"));
+            QCOMPARE(macro.reportText(), QStringLiteral("M\u00EAs atual"));
+            QCOMPARE(subtitle(), QStringLiteral("M\u00EAs atual"));
 
             // M3: the range typed in the panel replaces the month, and the texts name it.
             QVERIFY(state.advanced().setExecutionWeekStart(QStringLiteral("202640")));
@@ -531,15 +531,15 @@ namespace {
             run();
             QCOMPARE(port->lastFilters().executionWeekStart, std::optional<int>{202640});
             QCOMPARE(port->lastFilters().executionWeekEnd, std::optional<int>{202645});
-            QCOMPARE(macro.reportText(), QStringLiteral("Execucao 202640-202645"));
-            QCOMPARE(subtitle(), QStringLiteral("Execucao 202640-202645"));
+            QCOMPARE(macro.reportText(), QStringLiteral("Execu\u00E7\u00E3o 202640-202645"));
+            QCOMPARE(subtitle(), QStringLiteral("Execu\u00E7\u00E3o 202640-202645"));
 
             // An open end stays open, as in the grid.
             QVERIFY(state.advanced().setExecutionWeekEnd(QString()));
             run();
             QCOMPARE(port->lastFilters().executionWeekStart, std::optional<int>{202640});
             QCOMPARE(port->lastFilters().executionWeekEnd, std::optional<int>{});
-            QCOMPARE(macro.reportText(), QStringLiteral("Execucao desde 202640"));
+            QCOMPARE(macro.reportText(), QStringLiteral("Execu\u00E7\u00E3o desde 202640"));
         }
 
         void macro_report_period_buttons_rerun_the_report_without_touching_the_panel() {
@@ -596,7 +596,7 @@ namespace {
             period(QStringLiteral("mes"));
             QCOMPARE(port->last().first.executionWeekStart, std::optional<int>{202627});
             QCOMPARE(port->last().first.executionWeekEnd, std::optional<int>{202631});
-            QCOMPARE(macro.reportText(), QStringLiteral("Mes atual"));
+            QCOMPARE(macro.reportText(), QStringLiteral("M\u00EAs atual"));
 
             // ISO 2026 starts on a Thursday, so it has 53 weeks.
             period(QStringLiteral("ano"));
@@ -615,7 +615,7 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(!macro.reportLoading(), 1000);
             QCOMPARE(port->last().first.executionWeekStart, std::optional<int>{202640});
             QVERIFY(!port->last().second);
-            QCOMPARE(macro.reportText(), QStringLiteral("Execucao 202640-202645"));
+            QCOMPARE(macro.reportText(), QStringLiteral("Execu\u00E7\u00E3o 202640-202645"));
 
             // An unknown period changes nothing.
             const auto calls = port->count();
@@ -653,7 +653,7 @@ namespace {
             macro.setSelectedMacro(QStringLiteral("ssas_executadas_setor"));
             QTRY_VERIFY_WITH_TIMEOUT(!macro.reportLoading(), 1000);
             QCOMPARE(port->weeks(), (Weeks{202645, 202646}));
-            QCOMPARE(macro.reportText(), QStringLiteral("Mes atual"));
+            QCOMPARE(macro.reportText(), QStringLiteral("M\u00EAs atual"));
 
             // The "Mes" button of the chart window uses the same period.
             macro.showReportPeriod(QStringLiteral("mes"));
@@ -719,7 +719,7 @@ namespace {
             runReport();
             QCOMPARE(port->seen(), std::vector<std::string>{"TRAFO"});
             QVERIFY(!macro.reportStale());
-            QCOMPARE(macro.reportText(), QStringLiteral("Mes atual"));
+            QCOMPARE(macro.reportText(), QStringLiteral("M\u00EAs atual"));
 
             // M8: once the grid shows another search the report says it is out of date.
             const auto shownRequests = repository->requests().size();
@@ -1315,6 +1315,34 @@ namespace {
             QCOMPARE(applied.size(), 2);
             QTest::qWait(2500);
             QCOMPARE(applied.size(), 2);
+        }
+
+        void filter_applied_during_the_typing_pause_is_not_applied_again() {
+            // P151 (6): a filter applied during the typing pause already takes the typed text.
+            // The pending typed apply must not apply it again 2 s later: the page cache answers
+            // without the database, but the table is published again and the row the user
+            // selected in the meantime is lost.
+            auto repository = std::make_shared<FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            ssa::presentation::BrowseViewModel browse(service);
+            auto* columns = qobject_cast<ssa::presentation::ColumnFilterViewModel*>(
+                browse.filters()->columns());
+            QVERIFY(columns != nullptr);
+            QSignalSpy saves(&browse,
+                             &ssa::presentation::BrowseViewModel::preferencesSaveRequested);
+
+            browse.search()->edit(QStringLiteral("bomba"));
+            QVERIFY(columns->filterByCellValue("situacao", "APV", false));
+            QTRY_COMPARE_WITH_TIMEOUT(repository->requests().size(), std::size_t{1}, 1000);
+            QCOMPARE(repository->requests().back().searchText, std::string{"bomba"});
+            QTRY_VERIFY_WITH_TIMEOUT(browse.tableModel()->recordAt(0) != nullptr, 1000);
+            browse.selectRow(0);
+            QCOMPARE(browse.currentRow(), 0);
+
+            QTest::qWait(ssa::presentation::SearchViewModel::kTypingApplyDelayMs + 500);
+            QCOMPARE(browse.currentRow(), 0);
+            QCOMPARE(saves.size(), 1);
+            QCOMPARE(repository->startedRequests().size(), std::size_t{1});
         }
 
         // Control list item 17 (owner decisions Q2=A, Q3=A, Q4=A).

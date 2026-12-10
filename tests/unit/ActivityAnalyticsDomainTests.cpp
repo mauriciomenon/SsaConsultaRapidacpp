@@ -78,6 +78,38 @@ TEST_CASE("activity analytics accepts a state filter only for event metrics") {
     }
 }
 
+// Owner 2026-12-08 (questionnaire item 5): the breakdown is three check boxes. Claude choice
+// 2026-12-08, not asked to the owner: only the person box asks for chosen people. No box at all
+// is valid (Claude recommendation, pending owner questionnaire B-Q2).
+TEST_CASE("activity analytics asks for chosen people only when the person box is checked") {
+    AnalyticsRequest request;
+    request.period = {{2026, 1}, {2026, 9}};
+    for (const bool division : {false, true}) {
+        for (const bool sector : {false, true}) {
+            request.breakdown = ssa::domain::breakdownFromFlags(division, sector, false);
+            request.people.clear();
+            CHECK_FALSE(ssa::domain::validateAnalyticsRequest(request).has_value());
+
+            request.breakdown = ssa::domain::breakdownFromFlags(division, sector, true);
+            CHECK(ssa::domain::validateAnalyticsRequest(request) ==
+                  "person breakdown requires an explicit selection");
+            request.people = {"Ana"};
+            CHECK_FALSE(ssa::domain::validateAnalyticsRequest(request).has_value());
+        }
+    }
+    CHECK(ssa::domain::breakdownFromFlags(false, false, false) == Breakdown::Total);
+    CHECK(ssa::domain::breakdownFromFlags(true, true, true) == Breakdown::DivisionSectorPerson);
+}
+
+TEST_CASE("activity analytics names the division of a sector by its prefix") {
+    CHECK(ssa::domain::divisionOfSector("IEE3") == "SMIN");
+    CHECK(ssa::domain::divisionOfSector(" mel1 ") == "SMME");
+    // Outside the table (department and superintendence sectors): the prefix itself.
+    CHECK(ssa::domain::divisionOfSector("IDE0") == "IDE");
+    CHECK(ssa::domain::divisionOfSector("") == "Nao atribuido");
+    CHECK(ssa::domain::divisionOfSector("Nao atribuido") == "Nao atribuido");
+}
+
 TEST_CASE("activity analytics classifies pending deadlines") {
     using ssa::domain::DeadlineClass;
 

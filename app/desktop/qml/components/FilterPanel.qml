@@ -1,5 +1,6 @@
 // Filter pane of the main window: per-column and advanced tabs, the status exclusion check box
-// and the button that chooses which advanced cards are shown.
+// and the button that chooses which advanced cards are shown (on the per-column tab, which
+// column lines).
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -15,10 +16,12 @@ Rectangle {
     property int focusColumnRequest: filterViewModel.focusColumnRequest
     readonly property var advanced: filterViewModel.advanced
     readonly property string columnTabText: "Por coluna"
-    readonly property string advancedTabText: "Avancados"
+    readonly property string advancedTabText: "Avançados"
     // For the Filtros tab of Preferencias.
     readonly property alias advancedCardChoices: advancedPanel.cardChoices
     readonly property alias advancedShownKeys: advancedPanel.shownKeys
+    readonly property alias columnFilterChoices: columnPanel.columnChoices
+    readonly property alias columnFilterShownKeys: columnPanel.shownKeys
     signal applyRequested
 
     function showAdvancedFilters() {
@@ -54,24 +57,19 @@ Rectangle {
             spacing: Theme.gap
 
             // Up to 330 px; shrinks to its natural width before the header overflows the panel.
-            TabBar {
+            // Owner 2026-12-09 ("voltou a ser botao em vez de aba"; rule of 2026-11-29, real tabs,
+            // not buttons): the browser-style tabs of the search, as the same two sub-tabs of
+            // Preferencias > Filtros avancados.
+            BrowserTabBar {
                 id: filterTabs
                 Layout.fillWidth: true
                 Layout.preferredWidth: 330
                 Layout.maximumWidth: 330
                 Layout.minimumWidth: implicitWidth
                 Layout.preferredHeight: Theme.controlHeight
+                titles: [root.columnTabText, root.advancedTabText]
                 currentIndex: root.selectedTabIndex
                 onCurrentIndexChanged: root.selectedTabIndex = currentIndex
-
-                FilterTabButton {
-                    id: columnTab
-                    text: root.columnTabText
-                }
-                FilterTabButton {
-                    id: advancedTab
-                    text: root.advancedTabText
-                }
             }
 
             // Owner 2026-12-04: no "Excluir SCA, SES, STE" box here any more; the exclusion stays
@@ -86,28 +84,33 @@ Rectangle {
             ActionButton {
                 id: cardSelectorButton
                 objectName: "advancedCardSelectorButton"
-                readonly property real textWidth: Math.ceil(cardSelectorText.advanceWidth + 2 * Theme.gap)
+                readonly property real textWidth: Math.ceil(cardSelectorText.implicitWidth + 2 * Theme.gap)
                 // Room of the panel (not of the header, which a layout can push past it).
                 readonly property real freeWithText: root.width - 16 - filterTabs.Layout.preferredWidth - textWidth - 2 * filterHeader.spacing
                 readonly property bool iconOnly: freeWithText < Theme.controlHeight
-                visible: root.selectedTabIndex === 1
+                // Owner 2026-12-06: on both tabs; each one chooses its own fields.
                 secondary: true
-                text: iconOnly ? String.fromCharCode(0x2630) : "Campos..." // trigram for heaven (menu)
+                // Owner 2026-12-09: "Campos", without the "..." ("nao precisa da merda dos ...").
+                text: iconOnly ? String.fromCharCode(0x2630) : "Campos" // trigram for heaven (menu)
                 padding: iconOnly ? 0 : Theme.gap
                 font.pixelSize: Theme.fontSizeMicro
                 implicitWidth: iconOnly ? Theme.statusShortcutHeight : textWidth
                 Layout.preferredHeight: Theme.statusShortcutHeight
                 Layout.alignment: Qt.AlignVCenter
                 ToolTip.visible: hovered
-                ToolTip.text: "Campos: escolher os filtros avancados exibidos"
+                ToolTip.text: root.selectedTabIndex === 0 ? "Campos: escolher os filtros por coluna exibidos" : "Campos: escolher os filtros avançados exibidos"
                 ToolTip.delay: 0
-                Accessible.name: "Campos..."
+                Accessible.name: "Campos"
                 onClicked: cardSelectorPopup.open()
 
-                TextMetrics {
+                // P155: a hidden Text lays the label out as the button draws it (same font and
+                // render type); TextMetrics can measure a pixel short of the drawn Text and elide.
+                Text {
                     id: cardSelectorText
+                    visible: false
+                    textFormat: Text.PlainText
                     font: cardSelectorButton.font
-                    text: "Campos..."
+                    text: "Campos"
                 }
             }
         }
@@ -118,8 +121,10 @@ Rectangle {
             currentIndex: root.selectedTabIndex
 
             ColumnFilterPanel {
+                id: columnPanel
                 filterViewModel: root.filterViewModel
                 columnViewModel: root.filterViewModel.columns
+                hiddenColumns: root.ui.columnFilterHiddenColumns
             }
 
             AdvancedFilterPanel {
@@ -136,8 +141,9 @@ Rectangle {
         id: cardSelectorPopup
         ui: root.ui
         trigger: cardSelectorButton
-        cards: advancedPanel.cardChoices
-        shownKeys: advancedPanel.shownKeys
+        columnFilters: root.selectedTabIndex === 0
+        cards: cardSelectorPopup.columnFilters ? columnPanel.columnChoices : advancedPanel.cardChoices
+        shownKeys: cardSelectorPopup.columnFilters ? columnPanel.shownKeys : advancedPanel.shownKeys
     }
 
     onFocusColumnRequestChanged: {

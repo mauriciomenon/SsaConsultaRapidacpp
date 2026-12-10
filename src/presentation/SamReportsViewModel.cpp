@@ -43,6 +43,7 @@ namespace ssa::presentation {
                             {QStringLiteral("main"), report.main},
                             {QStringLiteral("ready"), domain::isReady(report)},
                             {QStringLiteral("importable"), domain::hasImportProfile(report)},
+                            {QStringLiteral("note"), utf8Text(report.note)},
                             {QStringLiteral("lastDownload"), lastDownloads_.value(key)}});
             // The catalog keeps the reports of one family together.
             if (index + 1 == catalog.size() || catalog[index + 1].family != report.family) {
@@ -63,7 +64,7 @@ namespace ssa::presentation {
         const auto report = std::ranges::find(domain::kSamReports, std::string_view{wanted},
                                               &domain::SamReport::key);
         if (site_ == nullptr || report == domain::kSamReports.end() || !domain::isReady(*report)) {
-            setStatus(QStringLiteral("Relatorio sem endereco conhecido"));
+            setStatus(QStringLiteral("Relat\u00F3rio sem endere\u00E7o conhecido"));
             return;
         }
         setStatus({});

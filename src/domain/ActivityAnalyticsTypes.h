@@ -45,12 +45,48 @@ namespace ssa::domain {
         IsoReferenceMonth,
     };
 
+    // Owner 2026-12-08 (questionnaire item 5): the custom analysis is split by three independent
+    // check boxes. One bit per box: division 1, sector 2, person 4. A value names its boxes in
+    // that order, and a series or bar is named by the same parts joined by " / " (the name:
+    // Claude recommendation, pending owner questionnaire B-Q1).
+    // Claude recommendation, pending owner questionnaire B-Q2: no box checked is allowed and is
+    // the total.
     enum class Breakdown : std::uint8_t {
-        Division,
-        DivisionSector,
-        DivisionPerson,
-        DivisionSectorPerson,
+        Total = 0,
+        Division = 1,
+        Sector = 2,
+        DivisionSector = 3,
+        Person = 4,
+        DivisionPerson = 5,
+        SectorPerson = 6,
+        DivisionSectorPerson = 7,
     };
+
+    [[nodiscard]] constexpr bool breakdownHasDivision(const Breakdown breakdown) noexcept {
+        return (static_cast<unsigned>(breakdown) & static_cast<unsigned>(Breakdown::Division)) !=
+               0U;
+    }
+
+    [[nodiscard]] constexpr bool breakdownHasSector(const Breakdown breakdown) noexcept {
+        return (static_cast<unsigned>(breakdown) & static_cast<unsigned>(Breakdown::Sector)) != 0U;
+    }
+
+    [[nodiscard]] constexpr bool breakdownHasPerson(const Breakdown breakdown) noexcept {
+        return (static_cast<unsigned>(breakdown) & static_cast<unsigned>(Breakdown::Person)) != 0U;
+    }
+
+    // The breakdown of the three check boxes.
+    [[nodiscard]] constexpr Breakdown breakdownFromFlags(const bool division, const bool sector,
+                                                         const bool person) noexcept {
+        return static_cast<Breakdown>((division ? static_cast<unsigned>(Breakdown::Division) : 0U) |
+                                      (sector ? static_cast<unsigned>(Breakdown::Sector) : 0U) |
+                                      (person ? static_cast<unsigned>(Breakdown::Person) : 0U));
+    }
+    static_assert(breakdownFromFlags(false, false, false) == Breakdown::Total);
+    static_assert(breakdownFromFlags(true, true, false) == Breakdown::DivisionSector);
+    static_assert(breakdownFromFlags(true, false, true) == Breakdown::DivisionPerson);
+    static_assert(breakdownFromFlags(false, true, true) == Breakdown::SectorPerson);
+    static_assert(breakdownFromFlags(true, true, true) == Breakdown::DivisionSectorPerson);
 
     enum class PersonRole : std::uint8_t {
         Requester,
@@ -76,6 +112,14 @@ namespace ssa::domain {
         DivisionPrefix{"OSH", "OPSH"}, DivisionPrefix{"OSO", "OPSO"}, DivisionPrefix{"OUE", "OPUE"},
         DivisionPrefix{"OUO", "OPUO"}, DivisionPrefix{"SOA", "OP"},
     };
+
+    // What an empty division, sector or person is called in the lists, the SQL and the charts.
+    inline constexpr std::string_view kUnassignedDimension{"Nao atribuido"};
+
+    // Division of a sector, for a name built outside SQL; the rule of query::analyticsDivisionSql:
+    // an empty or unassigned sector is unassigned, a prefix of kDivisionPrefixes is its division,
+    // any other prefix is itself. Trimmed and without ASCII case.
+    [[nodiscard]] std::string divisionOfSector(std::string_view sector);
 
     // Owner 2026-12-01 (P141 b): a quick report asked with no division and no sector chosen starts
     // on these ("SMIN.DT / IEE3") when the data has both; otherwise it takes every sector.

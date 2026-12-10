@@ -10,6 +10,17 @@ TabBar {
     required property var titles
     // objectName of the tab at the same index; a missing entry leaves the tab without one.
     property var tabObjectNames: []
+    // Owner 2026-12-09 ("DE NOVO VOCE CRIOU ABAS COM TAMANHOS DIFERENTES", Juntos / Por
+    // periodo): every tab of a bar has the width of its widest title.
+    readonly property real tabWidth: {
+        let widest = 0;
+        for (let index = 0; index < count; ++index) {
+            const tab = itemAt(index);
+            if (tab)
+                widest = Math.max(widest, tab.implicitWidth);
+        }
+        return Math.ceil(widest);
+    }
     spacing: Theme.tabSpacing
     implicitHeight: Theme.tabHeight
 
@@ -33,7 +44,7 @@ TabBar {
             required property var modelData
             objectName: tab.index < root.tabObjectNames.length ? root.tabObjectNames[tab.index] : ""
             text: tab.modelData
-            width: implicitWidth
+            width: root.tabWidth
             implicitHeight: Theme.tabHeight
             focusPolicy: Qt.NoFocus
             leftPadding: Theme.cardPadding
@@ -45,6 +56,7 @@ TabBar {
                 color: Theme.text
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontSizeBody
+                horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
             }
             background: TabFace {

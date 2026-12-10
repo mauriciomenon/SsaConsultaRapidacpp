@@ -57,7 +57,7 @@ Window {
             Label {
                 Layout.alignment: Qt.AlignHCenter
                 visible: root.buildInformation.length === 0
-                text: "Versao " + root.productVersion
+                text: "Versão " + root.productVersion
                 color: Theme.readableText(Theme.panel, Theme.accent)
                 font.pixelSize: Theme.fontSizeBody
             }

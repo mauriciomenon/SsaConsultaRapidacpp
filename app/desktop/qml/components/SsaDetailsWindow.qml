@@ -17,8 +17,14 @@ ApplicationWindow {
     property string graphStatusMessage: ""
     // Field keys in display order (user preference); null keeps the model default.
     property var fieldOrder: null
+    // Field keys the user chose not to show (user preference); null keeps the model's list.
+    property var hiddenFields: null
     readonly property int splitHandleSize: 7
     signal copyTextRequested(string text)
+    // Owner 2026-12-09: a right click on a field or on a node of the graph opens the SSA in the SAM.
+    property bool internalBrowserAvailable: false
+    signal openSsaRequested(string ssaNumber)
+    signal openSsaExternalRequested(string ssaNumber)
     title: detailsViewModel && detailsViewModel.selectedSsaNumber.length > 0 ? "Detalhes da SSA " + detailsViewModel.selectedSsaNumber : "Detalhes da SSA"
     width: Theme.clampedWindowDimension(Screen.desktopAvailableWidth, Theme.detailsWindowPreferredWidth, Theme.detailsWindowMinWidth)
     height: Theme.clampedWindowDimension(Screen.desktopAvailableHeight, Theme.detailsWindowPreferredHeight, Theme.detailsWindowMinHeight)
@@ -40,6 +46,14 @@ ApplicationWindow {
         restoreMode: Binding.RestoreNone
     }
 
+    Binding {
+        target: root.detailsViewModel ? root.detailsViewModel.fields : null
+        property: "hiddenFields"
+        value: root.hiddenFields
+        when: root.detailsViewModel !== null && root.hiddenFields !== null
+        restoreMode: Binding.RestoreNone
+    }
+
     function currentSsaNumber() {
         return root.detailsViewModel ? root.detailsViewModel.selectedSsaNumber : "";
     }
@@ -49,7 +63,7 @@ ApplicationWindow {
             return;
         // Always through the view model: for the SSA already shown it drops a pending load of
         // another SSA instead of querying again.
-        root.graphStatusMessage = ssaNumber === root.currentSsaNumber() ? "SSA ja aberta" : "";
+        root.graphStatusMessage = ssaNumber === root.currentSsaNumber() ? "SSA já aberta" : "";
         root.detailsViewModel.requestLoadBySsaNumber(ssaNumber);
     }
 
@@ -120,7 +134,7 @@ ApplicationWindow {
                         visible: root.detailsViewModel && root.detailsViewModel.graphModel.nodeCount === 0
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        text: root.detailsViewModel && root.detailsViewModel.relationError.length > 0 ? root.detailsViewModel.relationError : root.detailsViewModel && root.detailsViewModel.relationLoading ? "Carregando detalhes" : "Sem relacoes de derivacao para esta SSA"
+                        text: root.detailsViewModel && root.detailsViewModel.relationError.length > 0 ? root.detailsViewModel.relationError : root.detailsViewModel && root.detailsViewModel.relationLoading ? "Carregando detalhes" : "Sem relações de derivação para esta SSA"
                         textFormat: Text.PlainText
                         color: root.detailsViewModel && root.detailsViewModel.relationError.length > 0 ? Theme.danger : Theme.mutedText
                         horizontalAlignment: Text.AlignHCenter
@@ -136,7 +150,35 @@ ApplicationWindow {
                         graphModel: root.detailsViewModel ? root.detailsViewModel.graphModel : null
                         imageWriter: (item, image, path, done) => ChartImageExport.writePng(item, image, path, done)
                         onNodeClicked: ssaNumber => root.navigateToSsa(ssaNumber)
+                        onNodeContextRequested: (ssaNumber, x, y) => {
+                            nodeMenu.ssaNumber = ssaNumber;
+                            Theme.openPopupAt(nodeMenu, Overlay.overlay, derivadasGraph, x, y);
+                        }
                         onExportFinished: succeeded => root.graphStatusMessage = succeeded ? "Grafo exportado" : "Falha ao exportar grafo"
+                    }
+
+                    // Owner 2026-12-09: the open menu of a node of the graph, as the table one.
+                    Menu {
+                        id: nodeMenu
+                        objectName: "detailsGraphNodeMenu"
+                        property string ssaNumber: ""
+
+                        Component.onCompleted: {
+                            if (!root.internalBrowserAvailable)
+                                nodeMenu.removeItem(nodeOpenExternalItem);
+                        }
+
+                        MenuItem {
+                            objectName: "detailsGraphOpenSsaAction"
+                            text: root.internalBrowserAvailable ? "Abrir SSA " + nodeMenu.ssaNumber + " no programa" : "Abrir SSA " + nodeMenu.ssaNumber + " no SAM"
+                            onTriggered: root.internalBrowserAvailable ? root.openSsaRequested(nodeMenu.ssaNumber) : root.openSsaExternalRequested(nodeMenu.ssaNumber)
+                        }
+                        MenuItem {
+                            id: nodeOpenExternalItem
+                            objectName: "detailsGraphOpenSsaExternalAction"
+                            text: "Abrir SSA " + nodeMenu.ssaNumber + " no navegador externo"
+                            onTriggered: root.openSsaExternalRequested(nodeMenu.ssaNumber)
+                        }
                     }
 
                     Label {
@@ -171,7 +213,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.preferredHeight: Theme.controlHeight
                         visible: root.timelineViewModel !== null
-                        titles: ["Detalhes", "Linha do tempo", "Transicoes"]
+                        titles: ["Detalhes", "Linha do tempo", "Transições"]
                         tabObjectNames: ["", "detailsWindowTimelineTab", "detailsWindowTransitionsTab"]
                     }
 
@@ -190,7 +232,11 @@ ApplicationWindow {
                             DetailsFieldMenu {
                                 id: windowFieldMenu
                                 fieldsModel: root.detailsViewModel ? root.detailsViewModel.fields : null
+                                ssaNumber: root.detailsViewModel ? root.detailsViewModel.selectedSsaNumber : ""
+                                internalBrowserAvailable: root.internalBrowserAvailable
                                 onCopyTextRequested: text => root.copyTextRequested(text)
+                                onOpenSsaRequested: ssaNumber => root.openSsaRequested(ssaNumber)
+                                onOpenSsaExternalRequested: ssaNumber => root.openSsaExternalRequested(ssaNumber)
                             }
 
                             ListView {

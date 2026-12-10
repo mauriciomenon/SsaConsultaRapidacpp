@@ -122,7 +122,7 @@ Item {
                 }
                 MenuSeparator {}
                 MenuItem {
-                    text: "Salvar Preferencias"
+                    text: "Salvar Preferências"
                     onTriggered: root.saveFiltersRequested()
                 }
                 MenuItem {

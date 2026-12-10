@@ -85,8 +85,18 @@ namespace {
             QCOMPARE(inExecution.value(QStringLiteral("title")).toString(),
                      QString::fromUtf8("Em Execu\xC3\xA7\xC3\xA3o"));
             QVERIFY(inExecution.value(QStringLiteral("main")).toBool());
-            QVERIFY(!inExecution.value(QStringLiteral("ready")).toBool());
+            // Owner 2026-12-09: the list of the SAM reports page gave it a page (it had none).
+            QVERIFY(inExecution.value(QStringLiteral("ready")).toBool());
             QVERIFY(!inExecution.value(QStringLiteral("importable")).toBool());
+            QVERIFY(inExecution.value(QStringLiteral("note")).toString().isEmpty());
+
+            // Owner 2026-12-09: his note on running the report goes with the row.
+            QVERIFY(executed.value(QStringLiteral("note"))
+                        .toString()
+                        .contains(QStringLiteral("semana atual")));
+            QVERIFY(!reportRow(model, QStringLiteral("consulta_ssa"))
+                         .value(QStringLiteral("ready"))
+                         .toBool());
         }
 
         void a_report_with_a_page_opens_on_the_sam_host() {
@@ -103,10 +113,11 @@ namespace {
             SamReportsViewModel model{std::make_shared<const FakeSamSite>()};
             QSignalSpy opened{&model, &SamReportsViewModel::openReportRequested};
             QSignalSpy statusChanged{&model, &SamReportsViewModel::statusChanged};
-            model.openReport(QStringLiteral("em_execucao"));
+            // The SSA query: em_execucao, used here before, got its page on 2026-12-09.
+            model.openReport(QStringLiteral("consulta_ssa"));
             model.openReport(QStringLiteral("nao_existe"));
             QCOMPARE(opened.count(), 0);
-            QCOMPARE(model.status(), QStringLiteral("Relatorio sem endereco conhecido"));
+            QCOMPARE(model.status(), QStringLiteral("Relat\u00F3rio sem endere\u00E7o conhecido"));
             QCOMPARE(statusChanged.count(), 1);
 
             model.openReport(QStringLiteral("executadas"));

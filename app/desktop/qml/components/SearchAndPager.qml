@@ -183,7 +183,8 @@ Rectangle {
                 id: importButton
                 objectName: "mainImportXlsxButton"
                 Layout.leftMargin: Theme.spacingLg
-                symbol: "download"
+                // Owner 2026-12-09: the arrow of the import points up ("a seta e PARA CIMA").
+                symbol: "upload"
                 hint: "Importar XLSX"
                 density: root.density
                 enabled: root.importEnabled
@@ -193,7 +194,7 @@ Rectangle {
                 objectName: "mainPreferencesButton"
                 Layout.leftMargin: Theme.gap
                 symbol: "settings"
-                hint: "Preferencias"
+                hint: "Preferências"
                 density: root.density
                 enabled: root.preferencesEnabled
                 onClicked: root.preferencesRequested()

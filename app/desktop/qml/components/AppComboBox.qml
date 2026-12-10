@@ -8,6 +8,10 @@ import SsaConsultaRapida
 ComboBox {
     id: root
 
+    // The width the box had while its text item repeated both paddings: the text and twice the
+    // paddings. The text item lost them on 2026-12-08 (questionnaire item 7) and no combo changed
+    // size. The text items of this box and of FilterNameBox have no paddings of their own.
+    implicitWidth: contentItem.implicitWidth + 2 * (leftPadding + rightPadding)
     implicitHeight: Math.max(Theme.controlHeight, implicitContentHeight + topPadding + bottomPadding)
     leftPadding: 10
     rightPadding: 22
@@ -92,9 +96,9 @@ ComboBox {
         }
     }
 
+    // The control already keeps the text item inside its paddings: the text has none of its own
+    // and is centered in the room between the left padding and the arrow.
     contentItem: Text {
-        leftPadding: root.leftPadding
-        rightPadding: root.rightPadding
         text: root.displayText
         textFormat: Text.PlainText
         color: root.enabled ? Theme.text : Theme.mutedText

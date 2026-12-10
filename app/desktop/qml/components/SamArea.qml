@@ -16,6 +16,9 @@ Item {
 
     required property var viewModel
     required property var commands
+    // UiSettingsViewModel: the saved page mode and zoom of the SAM browser (owner 2026-12-08,
+    // items 17 and 19).
+    required property var ui
     // SamReportsViewModel (activity B); without it the SAM bar has no reports button.
     property var reportsViewModel: null
     // -1 shows the search; 0 or more shows that SAM tab.
@@ -28,8 +31,14 @@ Item {
     // Null while another window of this program holds the SAM profile folder; tried again on the
     // next tab, so closing that window is enough.
     property var profile: null
-    // Zoom of every SAM tab, 25% to 500% (the WebEngineView range); not kept after the session.
-    property real zoomFactor: 1.0
+    // Zoom of every SAM tab, 25% to 500% (the WebEngineView range), saved as a whole percent.
+    readonly property real zoomFactor: root.ui.samZoomPercent / 100
+    // Owner 2026-12-07 (P153): the pages are dark under a dark theme and light under a light one
+    // (the theme's own isDark). Owner 2026-12-08 (items 17 and 19): that is the saved page mode
+    // "theme"; "light" and "dark" keep the pages so under any theme. Claude recommendation, no
+    // owner answer on it: the bar switch saves the opposite of what shows ("light" or "dark"),
+    // and "theme" comes back in Preferencias.
+    readonly property bool pageDark: root.ui.samPageMode === "theme" ? Theme.dark : root.ui.samPageMode === "dark"
     // This session's downloads and saved PDFs, oldest first, as {id, download, name, folder,
     // path, done, ok, stateText, openable}. The list only offers to open them; nothing opens by
     // itself.
@@ -56,7 +65,7 @@ Item {
         if (root.profile === null)
             root.profile = profilePrototype.instance();
         tabList.append({
-            "title": "Pagina do SAM"
+            "title": "Página do SAM"
         });
         const index = tabList.count - 1;
         const page = root.pageAt(index);
@@ -82,9 +91,10 @@ Item {
             root.currentIndex -= 1;
     }
 
-    // Two decimals, so ten steps up and ten down come back to 100%.
+    // A whole percent, so steps of 5% up and down come back to the start (owner 2026-12-09: steps of 5%); the view model keeps it
+    // inside the range and saves it.
     function setZoom(factor) {
-        root.zoomFactor = Math.round(Math.min(5, Math.max(0.25, factor)) * 100) / 100;
+        root.ui.samZoomPercent = Math.round(factor * 100);
     }
 
     // A saved file or its folder, through the OpenPath command; a refusal shows in the bar.
@@ -93,8 +103,10 @@ Item {
         root.commands.openPath(path);
     }
 
-    // Owner 2026-11-30 (audit): the list keeps the last 100. Only finished entries leave it: a
-    // running one must be found again when it ends, or its transfer would never stop counting.
+    // External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from the audit, not
+    // asked to the owner (the number 100 too): the list keeps the last 100. Only finished entries
+    // leave it: a running one must be found again when it ends, or its transfer would never stop
+    // counting.
     // Whether a finished file opens here is checked once, when it is listed or ends, not by every
     // row each time the list is built (audit 2026-12-01 night, N5).
     function withOpenable(entry) {
@@ -122,6 +134,10 @@ Item {
     WebEngineProfilePrototype {
         id: profilePrototype
         storageName: root.profileName
+        // Owner 2026-12-09 ("abrir sam no programa e fechar ele e voltar segundos depois reseta o
+        // login, nao tem cookie nao?"; then "d) sim"): the session cookies of the SAM are kept
+        // on disk too, so the login survives closing the SAM area and the program.
+        persistentCookiesPolicy: WebEngineProfile.ForcePersistentCookies
     }
 
     ListModel {
@@ -132,17 +148,17 @@ Item {
     Shortcut {
         sequences: ["Ctrl++", "Ctrl+="]
         enabled: root.visible && root.currentIndex >= 0
-        onActivated: root.setZoom(root.zoomFactor + 0.1)
+        onActivated: root.setZoom(root.zoomFactor + 0.05)
     }
     Shortcut {
         sequence: "Ctrl+-"
         enabled: root.visible && root.currentIndex >= 0
-        onActivated: root.setZoom(root.zoomFactor - 0.1)
+        onActivated: root.setZoom(root.zoomFactor - 0.05)
     }
     Shortcut {
         sequence: "Ctrl+0"
         enabled: root.visible && root.currentIndex >= 0
-        onActivated: root.setZoom(1)
+        onActivated: root.setZoom(root.ui.samDefaultZoomPercent / 100)
     }
 
     // The file is on disk even when its line in the saved files list is not: the failure joins
@@ -196,7 +212,7 @@ Item {
                 // notice when it arrives (onSavedFileRecorded).
                 root.notice = "Baixado: " + path;
             } else if (download.state !== WebEngineDownloadRequest.DownloadCancelled) {
-                root.notice = "Download nao concluido: " + download.downloadFileName + " (" + download.interruptReasonString + ")";
+                root.notice = "Download não concluído: " + download.downloadFileName + " (" + download.interruptReasonString + ")";
             }
             root.replaceSaved(index, {
                 "id": entry.id,
@@ -206,7 +222,7 @@ Item {
                 "path": path,
                 "done": true,
                 "ok": completed,
-                "stateText": completed ? "Concluido" : download.state === WebEngineDownloadRequest.DownloadCancelled ? "Cancelado" : "Nao concluido: " + download.interruptReasonString
+                "stateText": completed ? "Concluído" : download.state === WebEngineDownloadRequest.DownloadCancelled ? "Cancelado" : "Não concluído: " + download.interruptReasonString
             });
         }
     }
@@ -218,7 +234,7 @@ Item {
                 return;
             root.openPending = false;
             if (!root.commands.lastSucceeded)
-                root.notice = root.commands.lastStatus === "rejected" ? "Nao abriu: tipo de arquivo que o programa nao abre, ou pasta fora das permitidas" : "Nao abriu: o sistema nao abriu o arquivo";
+                root.notice = root.commands.lastStatus === "rejected" ? "Não abriu: tipo de arquivo que o programa não abre, ou pasta fora das permitidas" : "Não abriu: o sistema não abriu o arquivo";
         }
     }
 
@@ -238,6 +254,8 @@ Item {
                 profile: root.profile
                 areaNotice: root.notice
                 zoomFactor: root.zoomFactor
+                defaultZoomFactor: root.ui.samDefaultZoomPercent / 100
+                dark: root.pageDark
                 downloadCount: root.downloads.length
                 reportsEnabled: root.reportsViewModel !== null
                 // A closing tab changes its title too; only a live row is renamed.
@@ -253,6 +271,7 @@ Item {
                 onZoomRequested: function (factor) {
                     root.setZoom(factor);
                 }
+                onDarkToggleRequested: root.ui.samPageMode = root.pageDark ? "light" : "dark"
                 onDownloadsRequested: function (trigger) {
                     downloadsPopup.openFor(trigger);
                 }
@@ -358,8 +377,10 @@ Item {
         contentItem: ScrollView {
             id: downloadsScroll
             clip: true
-            // Owner 2026-11-30 (audit): the rows take the popup width (the popup is as wide as
-            // its content, clamped to the window), so a long name is cut, never scrolled sideways.
+            // External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from the
+            // audit, not asked to the owner: the rows take the popup width (the popup is as wide
+            // as its content, clamped to the window), so a long name is cut, never scrolled
+            // sideways.
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
             ColumnLayout {
@@ -368,7 +389,7 @@ Item {
 
                 Label {
                     visible: root.downloads.length === 0
-                    text: "Nenhum download nesta sessao"
+                    text: "Nenhum download nesta sessão"
                     color: Theme.mutedText
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontSizeBody
@@ -400,7 +421,7 @@ Item {
                         }
                         Label {
                             objectName: "samDownloadState_" + row.index
-                            text: !row.modelData.done ? (row.modelData.download.totalBytes > 0 ? "Baixando " + Math.round(100 * row.modelData.download.receivedBytes / row.modelData.download.totalBytes) + "%" : "Baixando") : row.modelData.ok && !row.openable ? row.modelData.stateText + " (tipo que o programa nao abre: so a pasta)" : row.modelData.stateText
+                            text: !row.modelData.done ? (row.modelData.download.totalBytes > 0 ? "Baixando " + Math.round(100 * row.modelData.download.receivedBytes / row.modelData.download.totalBytes) + "%" : "Baixando") : row.modelData.ok && !row.openable ? row.modelData.stateText + " (tipo que o programa não abre: só a pasta)" : row.modelData.stateText
                             textFormat: Text.PlainText
                             color: Theme.mutedText
                             font.family: Theme.fontFamily

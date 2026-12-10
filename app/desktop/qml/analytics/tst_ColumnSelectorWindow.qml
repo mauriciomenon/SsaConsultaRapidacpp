@@ -23,8 +23,12 @@ Item {
     QtObject {
         id: flowStub
         property int discarded: 0
+        property int restored: 0
         function discardColumnSettings() {
             discarded += 1;
+        }
+        function resetColumnSettings() {
+            restored += 1;
         }
     }
 
@@ -95,7 +99,7 @@ Item {
 
         function test_root_is_a_dialog_window_with_the_title() {
             verify(selector instanceof Window);
-            compare(selector.title, "Alterar colunas visiveis");
+            compare(selector.title, "Alterar colunas visíveis");
             compare(selector.flags & Qt.Dialog, Qt.Dialog);
             verify((selector.flags & Qt.WindowCloseButtonHint) !== 0);
             // The popup it replaces was not modal either.
@@ -111,7 +115,7 @@ Item {
             // a button is what has the clicked signal and the checkable property.
             const buttons = items.filter(item => item.clicked !== undefined && item.checkable !== undefined);
             const iconButtons = buttons.filter(button => button.symbol !== undefined);
-            compare(iconButtons.map(button => button.hint), ["Restaurar padrao", "Reverter"]);
+            compare(iconButtons.map(button => button.hint), ["Restaurar padrão", "Reverter"]);
             compare(iconButtons.map(button => button.symbol), ["reload", "undo"]);
             verify(iconButtons.every(button => button.text === ""));
             // "Selecionar tudo" keeps its text: no drawing in icons/ reads as "select all".
@@ -168,6 +172,33 @@ Item {
             keyClick(Qt.Key_Escape);
             tryVerify(() => !selector.visible);
             compare(flowStub.discarded, 1);
+        }
+
+        // Owner 2026-12-08 (item 21): "Restaurar padrao" asks first; "Cancelar" changes nothing.
+        function test_restore_default_asks_first() {
+            selector.open();
+            tryVerify(() => selector.visible);
+            const button = findChild(selector.contentItem, "columnSelectorRestoreDefault");
+            const confirm = findChild(selector, "columnSelectorRestoreConfirm");
+            verify(button !== null && confirm !== null);
+            const restored = flowStub.restored;
+            button.clicked();
+            tryVerify(() => confirm.opened);
+            compare(flowStub.restored, restored);
+            verify(descendants(confirm.contentItem).some(item => item.text === "Restaurar o padrão desta lista?"));
+            // Inside the window.
+            verify(confirm.x >= 0 && confirm.x + confirm.width <= selector.width, "x " + confirm.x);
+            verify(confirm.y >= 0 && confirm.y + confirm.height <= selector.height, "y " + confirm.y);
+            findChild(confirm, "restoreListCancel").clicked();
+            tryVerify(() => !confirm.visible);
+            compare(flowStub.restored, restored);
+
+            button.clicked();
+            tryVerify(() => confirm.opened);
+            findChild(confirm, "restoreListAccept").clicked();
+            tryVerify(() => !confirm.visible);
+            compare(flowStub.restored, restored + 1);
+            verify(selector.visible, "the window stays open");
         }
     }
 }

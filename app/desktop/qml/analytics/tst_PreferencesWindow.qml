@@ -1,9 +1,16 @@
 // Qt Quick Test of the Preferences window (owner 2026-12-03, lot P1, items A22-A34): the seven
 // tabs, the default buttons of each section, the global restore behind a confirmation, the field
 // order of the standard and the compact fields in the Detalhes tab, the font size choice, and
-// every opening centered on the work area of the main window's screen.
+// every opening centered on the work area of the main window's screen. Owner 2026-12-07
+// (questionnaire 4): user default, Aplicar, Descartar; one footer for them that replaced the
+// buttons of each section is a Claude choice 2026-12-07, not asked to the owner. Owner 2026-12-08
+// (items 16, 17 and 21): an eighth tab, "Navegador do SAM", the two sub-tabs of "Filtros
+// avancados" and the question before "Restaurar padrao" of the Tabela tab. Owner 2026-12-09: six
+// tabs of one width ("SAM" holds the browser and the refresh, "Outros" the import and the global
+// defaults) and the window as wide as their bar; then seven, with "Analises" (item 18).
 import QtQuick
 import QtTest
+import SsaConsultaRapida
 import "../components" as Components
 
 Item {
@@ -27,10 +34,15 @@ Item {
         property string theme: "ssa-dark"
         property string density: "normal"
         property string fontSize: "normal"
+        property string mainLayout: "a"
+        property bool filtersVisible: true
         property bool detailsVisible: true
         property bool detailsRelationsShown: true
         property bool detailsRelationsBelow: false
         property bool detailsCompactFields: false
+        property int detailsCompactColumns: 0
+        property var detailsHiddenFields: []
+        property var detailsCompactHiddenFields: []
         property bool detailsWidthFollowsWindow: false
         property int detailsPreferredWidth: 560
         property int detailsPanelWidth: 560
@@ -46,9 +58,54 @@ Item {
         }
         function showAllAdvancedFilterCards() {
         }
+        // The lines of the per-column filters, each change recorded as "<key>:<shown>".
+        property var columnFilterHiddenColumns: []
+        property var columnFilterCalls: []
+        function setColumnFilterShown(key, shown) {
+            columnFilterCalls = columnFilterCalls.concat([key + ":" + shown]);
+        }
+        function showAllColumnFilters() {
+        }
+        // The SAM browser options; the limits are constants of the real model.
+        property string samPageMode: "theme"
+        property int samZoomPercent: 100
+        property int samColumnWidth: 0
+        readonly property int samMinimumZoomPercent: 25
+        readonly property int samMaximumZoomPercent: 500
+        readonly property int samMinimumColumnWidth: 480
+        readonly property int samMaximumColumnWidth: 3840
+        // The Analises choices (owner 2026-12-08, item 18), each change recorded as "<key>:<value>".
+        property var analyticsOptions: ({
+                "tab": 0,
+                "dashboard_period": 0,
+                "custom_period": 0,
+                "calendar_visible": 0,
+                "metric": 1,
+                "grain": 0,
+                "breakdown_division": 1,
+                "breakdown_sector": 0,
+                "breakdown_person": 0,
+                "person_role": 2,
+                "category_sort": 0,
+                "legend": 0,
+                "quick_reports": 0,
+                "hide_zero_categories": 0,
+                "hide_zero_series": 0,
+                "include_empty_people": 0,
+                "list_zero_values": 0,
+                "chart_table": 0
+            })
+        property var analyticsCalls: []
+        function setAnalyticsOption(key, value) {
+            analyticsCalls = analyticsCalls.concat([key + ":" + value]);
+            const next = Object.assign({}, analyticsOptions);
+            next[key] = value;
+            analyticsOptions = next;
+        }
     }
 
-    // Records each call of the default buttons as "<kind>:<section>".
+    // Records each call of the footer buttons as "<kind>". Owner 2026-12-08 (item 25): the calls
+    // for one section alone are gone from the real flow, and from this stand-in.
     QtObject {
         id: flowStub
         signal userDefaultsChanged
@@ -57,17 +114,25 @@ Item {
         property int restoreCount: 0
         property var importedFrom: []
         property string defaultsMessage: ""
-        function saveSectionAsUserDefault(section) {
-            calls = calls.concat(["save:" + section]);
+        // The footer calls, recorded as "<kind>" (one footer: Claude choice 2026-12-07, not
+        // asked to the owner).
+        function hasAnyUserDefault() {
+            return Object.keys(savedSections).length > 0;
         }
-        function restoreSectionUserDefault(section) {
-            calls = calls.concat(["user:" + section]);
+        function saveAllAsUserDefault() {
+            calls = calls.concat(["saveAll"]);
         }
-        function restoreSectionFactoryDefault(section) {
-            calls = calls.concat(["factory:" + section]);
+        function restoreAllUserDefaults() {
+            calls = calls.concat(["loadAll"]);
         }
-        function hasUserDefault(section) {
-            return savedSections[section] === true;
+        function beginOptionsEdit() {
+            calls = calls.concat(["begin"]);
+        }
+        function applyOptionsEdit() {
+            calls = calls.concat(["apply"]);
+        }
+        function discardOptionsEdit() {
+            calls = calls.concat(["discard"]);
         }
         function restoreEverything() {
             restoreCount += 1;
@@ -88,13 +153,29 @@ Item {
         }
     }
 
+    // Column flow of the tab in front, the one the Tabela tab edits.
     QtObject {
         id: columnFlowStub
+        property int discardCount: 0
+        property int applyCount: 0
+        property int resetCount: 0
         function applyColumnSettings() {
+            applyCount += 1;
         }
         function discardColumnSettings() {
+            discardCount += 1;
         }
         function resetColumnSettings() {
+            resetCount += 1;
+        }
+    }
+
+    // Column flow of the live search: differs from the one in front when a frozen tab is shown.
+    QtObject {
+        id: liveColumnFlowStub
+        property int discardCount: 0
+        function discardColumnSettings() {
+            discardCount += 1;
         }
     }
 
@@ -127,7 +208,7 @@ Item {
         property var ui: uiStub
         property var preferenceFlow: flowStub
         property var columns: columnsStub
-        property var columnFlow: columnFlowStub
+        property var columnFlow: liveColumnFlowStub
         property var actions: ({
                 "workflows": workflowsStub
             })
@@ -161,6 +242,13 @@ Item {
             }
         ]
         advancedShownKeys: ["anomalia"]
+        columnFilterChoices: [
+            {
+                "key": "numero_ssa",
+                "label": "Numero da SSA"
+            }
+        ]
+        columnFilterShownKeys: ["numero_ssa"]
     }
 
     TestCase {
@@ -203,17 +291,135 @@ Item {
             tryVerify(() => !dialog.visible);
         }
 
+        // Owner 2026-12-08 (item 17): eight then, with "Navegador do SAM". Owner 2026-12-09: six,
+        // "SAM" and "Outros" in place of the four last ones; the function keeps its name. Seven
+        // again since 2026-12-09 noon: "Analises" (owner item 18) before "Outros" (Claude choice).
         function test_seven_tabs_in_order() {
             const tabs = named("preferencesTabs");
             let titles = [];
             for (let index = 0; index < tabs.count; ++index)
                 titles.push(tabs.itemAt(index).text);
-            compare(titles, ["Aparencia", "Detalhes", "Tabela", "Filtros avancados", "Importar planilhas", "Atualizacao SAM", "Padroes globais"]);
+            compare(titles, ["Aparência", "Detalhes", "Tabela", "Filtros avançados", "SAM", "Análises", "Outros"]);
+        }
+
+        // Owner 2026-12-08 (items 18, 19): the Analises tab shows the kept choices and changes
+        // them; the window reads the same ones (tst_CustomAnalysisForm.qml).
+        function test_analytics_tab_shows_and_changes_the_kept_choices() {
+            showTab(5);
+            const metric = named("preferencesAnalyticsMetric");
+            const role = named("preferencesAnalyticsPersonRole");
+            const division = named("preferencesAnalyticsBreakdownDivision");
+            const table = named("preferencesAnalyticsChartTable");
+            tryVerify(() => metric.visible && metric.width > 0);
+            compare(metric.displayText, "Executadas");
+            // With their accents since 2026-12-09 (owner: accents in every text on screen).
+            compare(role.displayText, "Execução");
+            compare(named("preferencesAnalyticsCustomPeriod").displayText, "Último mês");
+            compare(named("preferencesAnalyticsDashboardPeriod").displayText, "Último mês civil completo");
+            // Owner 2026-12-09: every choice of Analises is a selection box; yes/no uses Nao/Sim
+            // so the index matches the stored 0/1 value.
+            compare(division.currentIndex, 1);
+            compare(division.displayText, "Sim");
+            compare(table.currentIndex, 0);
+            compare(table.displayText, "Não");
+            uiStub.analyticsCalls = [];
+            metric.activated(8);
+            division.activated(0);
+            table.activated(1);
+            compare(uiStub.analyticsCalls, ["metric:8", "breakdown_division:0", "chart_table:1"]);
+            compare(metric.displayText, "Prazo das pendentes");
+            compare(division.displayText, "Não");
+            compare(table.displayText, "Sim");
+            // A change made in the window shows here.
+            uiStub.setAnalyticsOption("person_role", 0);
+            compare(role.displayText, "Solicitante");
+            uiStub.setAnalyticsOption("metric", 1);
+            uiStub.setAnalyticsOption("person_role", 2);
+            uiStub.setAnalyticsOption("breakdown_division", 1);
+            uiStub.setAnalyticsOption("chart_table", 0);
+            compare(division.currentIndex, 1);
+            compare(division.displayText, "Sim");
+            compare(table.currentIndex, 0);
+            compare(table.displayText, "Não");
+            showTab(0);
+        }
+
+        // The tabs of the bar have one width (the last one takes the rounding rest) and the bar
+        // ends at the end of the area.
+        function verifyOneTabWidth(tabs, label) {
+            const first = tabs.itemAt(0).width;
+            for (let index = 1; index < tabs.count - 1; ++index)
+                compare(tabs.itemAt(index).width, first, label + " " + tabs.itemAt(index).text);
+            const last = tabs.itemAt(tabs.count - 1);
+            verify(last.width >= first && last.width - first < tabs.count, label + " last " + last.width + " first " + first);
+            // On screen: the list of the bar may hold its tabs left of its start after a resize.
+            compare(tabs.itemAt(0).mapToItem(tabs, 0, 0).x, 0, label);
+            compare(last.mapToItem(tabs, last.width, 0).x, tabs.width, label);
+            return first;
+        }
+
+        // Owner 2026-12-09: "devem ter sempre o mesmo tamanho" and "porque a janela tao larga?".
+        // Every tab of one width on every tab in front and at every font size; the window as wide
+        // as a bar of tabs of the widest title, or as the screen when that is narrower (the
+        // offscreen screen of the test runner is 800 px wide); a wider window shares its width.
+        function test_tabs_share_one_width_and_set_the_window_width() {
+            const tabs = named("preferencesTabs");
+            const chrome = tabs.leftPadding + tabs.rightPadding + 2 * (Theme.cardGap + Theme.cardPadding);
+            for (const size of ["normal", "larger", "normal"]) {
+                Theme.fontSize = size;
+                const need = dialog.tabBarWidth + chrome;
+                tryVerify(() => dialog.width === Math.min(dialog.availableScreenWidth, need) && !isPolishScheduled(tabs), 5000, size + " need " + need + " width " + dialog.width);
+                compare(dialog.minimumWidth, dialog.width, size);
+                let widest = 0;
+                for (let index = 0; index < tabs.count; ++index)
+                    widest = Math.max(widest, tabs.itemAt(index).implicitWidth);
+                verify(dialog.tabWidth >= widest && dialog.tabWidth - widest < 1, size + " " + dialog.tabWidth + " for " + widest);
+                for (let page = 0; page < tabs.count; ++page) {
+                    showTab(page);
+                    const width = verifyOneTabWidth(tabs, size + " on tab " + page);
+                    if (need <= dialog.availableScreenWidth)
+                        compare(width, dialog.tabWidth, size + " on tab " + page);
+                }
+            }
+            // Wider by hand. Since the seventh tab (2026-12-09, item 18) the window already takes
+            // the 800 px of the offscreen screen and its tabs are narrower than the widest title:
+            // wider, they widen from where they were.
+            const startWidth = dialog.width;
+            const startTab = tabs.itemAt(0).width;
+            dialog.width = startWidth + 31;
+            // The resize reaches the window content as an event, after the width reads the new value.
+            tryVerify(() => tabs.itemAt(0).width > startTab && !isPolishScheduled(tabs), 5000, "tab " + tabs.itemAt(0).width + " of " + startTab + " in " + dialog.width);
+            verifyOneTabWidth(tabs, "wider");
+            dialog.width = Qt.binding(() => dialog.minimumWidth);
+            tryCompare(dialog, "width", startWidth);
+            showTab(0);
+        }
+
+        // Owner 2026-12-09: "Navegador do SAM" above "Atualizacao do SAM" in "SAM"; "Importar
+        // planilhas" above "Padroes globais" in "Outros"; their boxes line up across the parts.
+        function test_sam_and_other_tabs_hold_both_parts() {
+            // "Outros" 6 since 2026-12-09 noon, after "Analises" (owner item 18).
+            const parts = [[4, ["preferencesSamPageMode", "preferencesSamZoom", "preferencesSamRefreshSettings", "preferencesSamRefreshNowButton"]], [6, ["preferencesImportRowsPerChunk", "preferencesImportBusyWait", "preferencesRestoreEverything", "preferencesImportFrom"]]];
+            for (const [page, names] of parts) {
+                showTab(page);
+                for (const name of names) {
+                    const item = named(name);
+                    tryVerify(() => item.visible && item.width > 0, 5000, name);
+                }
+            }
+            showTab(4);
+            const zoom = named("preferencesSamZoom");
+            const interval = named("samIntervalSpinBox");
+            tryVerify(() => !isPolishScheduled(interval.parent));
+            compare(zoom.mapToItem(null, 0, 0).x, interval.mapToItem(null, 0, 0).x);
+            const zoomTop = zoom.mapToItem(null, 0, 0).y;
+            verify(zoomTop < named("preferencesSamRefreshSettings").mapToItem(null, 0, 0).y);
+            showTab(0);
         }
 
         function test_advanced_filters_sentence_is_gone() {
             const texts = descendants(dialog.contentItem).filter(item => typeof item.text === "string").map(item => item.text);
-            verify(texts.indexOf("Aparencia") >= 0);
+            verify(texts.indexOf("Aparência") >= 0);
             verify(!texts.some(text => text.indexOf("o mesmo que o botao Campos") >= 0));
         }
 
@@ -225,28 +431,233 @@ Item {
             verify(!descendants(list).some(item => item.visible && item.text === "Mostrar todos"));
         }
 
-        function test_each_section_row_calls_its_own_section() {
-            let expected = [];
-            for (const section of sections) {
-                for (const kind of ["Save", "User", "Factory"])
-                    named(section + "Defaults" + kind).clicked();
-                expected = expected.concat(["save:" + section, "user:" + section, "factory:" + section]);
-            }
-            compare(flowStub.calls, expected);
+        // Owner 2026-12-08 (item 16): "Filtros avancados" has the two sub-tabs of the filter panel.
+        // Claude recommendation (report X6, no owner answer on it): "Avancados" in front; "Por
+        // coluna" has "Todos" and one box per line.
+        function test_filters_tab_has_the_two_sub_tabs_of_the_filter_panel() {
+            showTab(3);
+            const kind = named("preferencesFilterKind");
+            compare(kind.count, 2);
+            compare(kind.itemAt(0).text, "Por coluna");
+            compare(kind.itemAt(1).text, "Avançados");
+            compare(kind.currentIndex, 1);
+            const columnList = named("preferencesColumnFilterChoices");
+            verify(!columnList.visible);
+            kind.currentIndex = 0;
+            tryVerify(() => columnList.visible && columnList.height > 0);
+            verify(!named("preferencesAdvancedCardChoices").visible);
+            compare(columnList.columnFilters, true);
+            const all = findChild(columnList, "columnFilterChoiceAll");
+            verify(all !== null && all.visible);
+            compare(all.text, "Todos");
+            const line = findChild(columnList, "columnFilterChoice-numero_ssa");
+            verify(line !== null && line.visible, "one box per line");
+            compare(line.text, "Numero da SSA");
+            verify(line.checked);
+            uiStub.columnFilterCalls = [];
+            line.toggle();
+            line.toggled();
+            compare(uiStub.columnFilterCalls, ["numero_ssa:false"]);
+            kind.currentIndex = 1;
         }
 
-        function test_user_default_button_follows_the_saved_default() {
-            for (const section of sections)
-                verify(!named(section + "DefaultsUser").enabled, section);
+        // Owner 2026-12-08 (item 17): the "Navegador do SAM" tab writes the page mode, the zoom and
+        // the width of the SAM column.
+        function test_sam_browser_tab_writes_the_three_options() {
+            // 4 since 2026-12-09: the browser options are the top part of "SAM".
+            showTab(4);
+            const mode = named("preferencesSamPageMode");
+            tryVerify(() => mode.visible && mode.width > 0);
+            compare(mode.count, 3);
+            compare(mode.displayText, "Seguir o tema");
+            mode.activated(2);
+            compare(uiStub.samPageMode, "dark");
+            compare(mode.displayText, "Sempre escura");
+            mode.activated(1);
+            compare(uiStub.samPageMode, "light");
+            compare(mode.displayText, "Sempre clara");
+
+            const zoom = named("preferencesSamZoom");
+            compare(zoom.from, uiStub.samMinimumZoomPercent);
+            compare(zoom.to, uiStub.samMaximumZoomPercent);
+            compare(zoom.value, 100);
+            zoom.increase();
+            zoom.valueModified();
+            // Owner 2026-12-09: one step is 5% (was 10%).
+            compare(uiStub.samZoomPercent, 105);
+
+            const width = named("preferencesSamColumnWidth");
+            compare(width.from, 0);
+            compare(width.to, uiStub.samMaximumColumnWidth);
+            uiStub.samColumnWidth = 800;
+            compare(width.value, 800);
+            width.increase();
+            width.valueModified();
+            compare(uiStub.samColumnWidth, 820);
+
+            uiStub.samPageMode = "theme";
+            uiStub.samZoomPercent = 100;
+            uiStub.samColumnWidth = 0;
+        }
+
+        // Owner 2026-12-08 (item 21): "Restaurar padrao" of the Tabela tab asks first; "Cancelar"
+        // changes nothing.
+        function test_table_restore_default_asks_first() {
+            showTab(2);
+            const button = named("preferencesColumnsRestoreDefault");
+            const confirm = named("preferencesColumnsRestoreConfirm");
+            tryVerify(() => button.visible && button.width > 0);
+            const resets = columnFlowStub.resetCount;
+            button.clicked();
+            tryVerify(() => confirm.opened);
+            compare(columnFlowStub.resetCount, resets);
+            verify(descendants(confirm.contentItem).some(item => item.text === "Restaurar o padrão desta lista?"));
+            findChild(confirm, "restoreListCancel").clicked();
+            tryVerify(() => !confirm.visible);
+            compare(columnFlowStub.resetCount, resets);
+
+            button.clicked();
+            tryVerify(() => confirm.opened);
+            findChild(confirm, "restoreListAccept").clicked();
+            tryVerify(() => !confirm.visible);
+            compare(columnFlowStub.resetCount, resets + 1);
+        }
+
+        // Review R3 2026-12-09 (A11): the window closed by its title bar while the question is
+        // open answers "Cancelar"; opened again it shows no question and nothing was restored.
+        function test_closing_the_window_closes_the_restore_question() {
+            showTab(2);
+            const button = named("preferencesColumnsRestoreDefault");
+            const confirm = named("preferencesColumnsRestoreConfirm");
+            tryVerify(() => button.visible && button.width > 0);
+            const resets = columnFlowStub.resetCount;
+            button.clicked();
+            tryVerify(() => confirm.opened);
+            dialog.close();
+            tryVerify(() => !dialog.visible);
+            dialog.open();
+            tryVerify(() => dialog.visible);
+            showTab(2);
+            wait(50);
+            verify(!confirm.visible);
+            compare(columnFlowStub.resetCount, resets);
+        }
+
+        // Owner 2026-12-07 (questionnaire 4): save and load the user's default. One footer for
+        // every tab that replaced the three buttons of each section is a Claude choice 2026-12-07,
+        // not asked to the owner (test_each_section_row_calls_its_own_section before).
+        function test_footer_saves_and_loads_the_user_default_of_every_section() {
+            for (const name of sections)
+                verify(findChild(dialog, name + "DefaultsSave") === null, name);
+            named("preferencesSaveUserDefault").clicked();
+            named("preferencesLoadUserDefault").clicked();
+            compare(flowStub.calls, ["begin", "saveAll", "loadAll"]);
+            verify(!descendants(dialog.contentItem).some(item => item.visible && item.text === "Fechar"));
+        }
+
+        // The load button follows the saved default (per section before:
+        // test_user_default_button_follows_the_saved_default).
+        function test_load_button_follows_the_saved_default() {
+            const load = named("preferencesLoadUserDefault");
+            verify(!load.enabled);
             flowStub.savedSections = {
                 "details": true
             };
             flowStub.userDefaultsChanged();
-            for (const section of sections)
-                compare(named(section + "DefaultsUser").enabled, section === "details", section);
+            verify(load.enabled);
             flowStub.savedSections = ({});
             flowStub.userDefaultsChanged();
-            verify(!named("detailsDefaultsUser").enabled);
+            verify(!load.enabled);
+        }
+
+        // Owner 2026-12-07 (questionnaire 4): "Aplicar" keeps the draft and the column list;
+        // "Descartar" puts the options back. That the window close does it too is a Claude choice
+        // 2026-12-07; the owner kept it for the loaded default on 2026-12-08 (item 23).
+        function test_apply_keeps_and_discard_puts_back() {
+            const applied = columnFlowStub.applyCount;
+            named("preferencesApply").clicked();
+            tryVerify(() => !dialog.visible);
+            compare(flowStub.calls, ["begin", "apply", "discard"]);
+            compare(columnFlowStub.applyCount, applied + 1);
+
+            flowStub.calls = [];
+            dialog.open();
+            tryVerify(() => dialog.visible);
+            named("preferencesDiscard").clicked();
+            tryVerify(() => !dialog.visible);
+            compare(flowStub.calls, ["begin", "discard"]);
+            compare(columnFlowStub.applyCount, applied + 1);
+        }
+
+        // Owner 2026-12-09: "porque filtros avancados e por coluna estao em uma coluna infinita e
+        // nao ocupa pelo menos uma segunda coluna na mesma area?". Both lists in two columns,
+        // filled top to bottom in the order of the filter panel.
+        function test_filter_lists_take_two_columns() {
+            const before = dialog.advancedCardChoices;
+            const cards = [];
+            for (let index = 0; index < 6; ++index)
+                cards.push({
+                    "key": "card" + index,
+                    "label": "Cartao " + index
+                });
+            dialog.advancedCardChoices = cards;
+            showTab(3);
+            named("preferencesFilterKind").currentIndex = 1;
+            // The check boxes are in the scroll view: children of its content, not of the window.
+            const inList = (list, name) => descendants(named(list)).find(item => item.objectName === name);
+            tryVerify(() => inList("preferencesAdvancedCardChoices", "advancedCardChoice-card3") !== undefined, 5000);
+            const first = inList("preferencesAdvancedCardChoices", "advancedCardChoice-card0");
+            const fourth = inList("preferencesAdvancedCardChoices", "advancedCardChoice-card3");
+            tryVerify(() => first.visible && fourth.visible && fourth.x > 0, 5000);
+            compare(fourth.y, first.y);
+            verify(fourth.x >= first.x + first.width);
+            verify(inList("preferencesAdvancedCardChoices", "advancedCardChoice-card1").y > first.y);
+            compare(inList("preferencesAdvancedCardChoices", "advancedCardChoiceGrid").columns, 2);
+            // Owner 2026-12-09 23h53: "Por coluna", and only it, has three columns (it was 2 here).
+            compare(inList("preferencesColumnFilterChoices", "columnFilterChoiceGrid").columns, 3);
+            dialog.advancedCardChoices = before;
+            showTab(0);
+        }
+
+        // Owner 2026-12-07 (questionnaire 3): the tabs reach the end of the bar, whole titles.
+        // Since the seventh tab (2026-12-09, item 18) the bar needs more than the 800 px of the
+        // offscreen screen: whole titles where the screen holds the bar, and a title cut with
+        // "..." inside its own tab where it does not.
+        function test_tabs_fill_the_bar() {
+            const tabs = named("preferencesTabs");
+            tryVerify(() => tabs.width > 0);
+            const last = tabs.itemAt(tabs.count - 1);
+            tryCompare(last, "x", tabs.availableWidth - last.width);
+            verify(tabs.itemAt(0).width > tabs.itemAt(0).implicitWidth);
+            const fits = dialog.tabBarWidth + tabs.leftPadding + tabs.rightPadding + 2 * (Theme.cardGap + Theme.cardPadding) <= dialog.availableScreenWidth;
+            for (let index = 0; index < tabs.count; ++index) {
+                const tab = tabs.itemAt(index);
+                if (fits)
+                    verify(tab.width >= tab.implicitWidth, index);
+                else
+                    verify(tab.contentItem.elide === Text.ElideRight && tab.contentItem.width <= tab.width, index);
+            }
+        }
+
+        // Owner 2026-12-07 (questionnaires 3 and 4): the split and the filters are in Aparencia;
+        // the theme is chosen in its box only.
+        function test_appearance_has_the_split_and_the_filters_and_one_theme_choice() {
+            const split = named("preferencesMainLayout");
+            compare(split.count, 4);
+            compare(split.currentIndex, 1);
+            split.activated(2);
+            compare(uiStub.mainLayout, "b");
+            // Owner 2026-12-09: "Filtros" is a box like the others (was a check box "Exibir").
+            const filters = named("preferencesFiltersVisible");
+            compare(filters.currentIndex, 0);
+            compare(filters.currentText, "Exibir");
+            filters.activated(1);
+            verify(!uiStub.filtersVisible);
+            compare(filters.currentText, "Ocultar");
+            uiStub.mainLayout = "a";
+            uiStub.filtersVisible = true;
+            // "classico" is a theme of the list, never a label of this tab.
+            verify(!descendants(dialog.contentItem).some(item => item.visible && item.text === "classico"));
         }
 
         function test_defaults_message_shows_under_the_buttons() {
@@ -259,6 +670,9 @@ Item {
         }
 
         function test_restore_everything_asks_first() {
+            // 7 since 2026-12-08: "Navegador do SAM" came in before "Padroes globais". 5 since
+            // 2026-12-09: the global defaults are the bottom part of "Outros". 6 since 2026-12-09
+            // noon: "Analises" (owner item 18) came in before "Outros".
             showTab(6);
             const button = named("preferencesRestoreEverything");
             const confirm = named("preferencesRestoreConfirm");
@@ -305,7 +719,7 @@ Item {
             const kind = named("preferencesFieldOrderKind");
             const list = named("preferencesFieldOrderList");
             compare(kind.count, 2);
-            compare(kind.itemAt(0).text, "Campos padrao");
+            compare(kind.itemAt(0).text, "Campos padrão");
             compare(kind.itemAt(1).text, "Campos compactos");
             compare(list.compact, false);
             kind.currentIndex = 1;
@@ -322,6 +736,101 @@ Item {
             combo.activated(2);
             compare(uiStub.fontSize, "large");
             compare(combo.displayText, "Grande");
+        }
+
+        // Owner 2026-12-08 (questionnaire 11): the columns of the compact fields, automatic, 2 or
+        // 3, only for the compact fields. Claude choice, not asked to the owner: the box beside
+        // their switch, open only while the compact fields are on.
+        function test_compact_columns_choice_writes_the_stored_value() {
+            showTab(1);
+            const combo = named("detailsCompactColumnsCombo");
+            uiStub.detailsCompactFields = false;
+            uiStub.detailsCompactColumns = 0;
+            compare(named("detailsCompactFieldsCheck").text, "Campos compactos");
+            compare(combo.count, 3);
+            compare(combo.textAt(1), "2");
+            compare(combo.textAt(2), "3");
+            compare(combo.displayText, "Automático");
+            verify(!combo.enabled);
+            uiStub.detailsCompactFields = true;
+            verify(combo.enabled);
+            tryVerify(() => combo.width > 0);
+            const width = combo.width;
+            combo.activated(2);
+            compare(uiStub.detailsCompactColumns, 3);
+            compare(combo.displayText, "3");
+            combo.activated(1);
+            compare(uiStub.detailsCompactColumns, 2);
+            compare(combo.displayText, "2");
+            // The box keeps its size on a new choice.
+            compare(combo.width, width);
+            combo.activated(0);
+            compare(uiStub.detailsCompactColumns, 0);
+            compare(combo.displayText, "Automático");
+            uiStub.detailsCompactFields = false;
+        }
+
+        // P150 (n): closing dropped the draft of the live search, while the Tabela tab edits the
+        // tab in front; with a frozen tab in front its draft stayed pending.
+        function test_closing_discards_the_columns_of_the_tab_in_front() {
+            const front = columnFlowStub.discardCount;
+            const live = liveColumnFlowStub.discardCount;
+            dialog.close();
+            tryVerify(() => !dialog.visible);
+            compare(columnFlowStub.discardCount, front + 1);
+            compare(liveColumnFlowStub.discardCount, live);
+        }
+
+        // Owner 2026-12-09 (rule 87, "Esc sai de qualquer caixa sem escolher nada"): Esc closes
+        // the window as "Descartar" does.
+        function test_escape_closes_the_window_and_discards() {
+            tryVerify(() => dialog.active, 5000, "window active");
+            const discards = columnFlowStub.discardCount;
+            keyClick(Qt.Key_Escape);
+            tryVerify(() => !dialog.visible, 5000, "window closed");
+            compare(flowStub.calls, ["begin", "discard"]);
+            compare(columnFlowStub.discardCount, discards + 1);
+        }
+
+        // Owner 2026-12-09 (rule 87): with a question or a list open, Esc closes only that one,
+        // chooses nothing and leaves the window open.
+        function test_escape_closes_an_open_question_or_list_first() {
+            tryVerify(() => dialog.active, 5000, "window active");
+            showTab(2);
+            const restoreList = named("preferencesColumnsRestoreDefault");
+            const listConfirm = named("preferencesColumnsRestoreConfirm");
+            tryVerify(() => restoreList.visible && restoreList.width > 0, 5000, "list button");
+            const resets = columnFlowStub.resetCount;
+            // Opened as the user does, by a click: the question then holds the keyboard.
+            mouseClick(restoreList);
+            tryVerify(() => listConfirm.opened && listConfirm.activeFocus, 5000, "list question open");
+            keyClick(Qt.Key_Escape);
+            tryVerify(() => !listConfirm.visible, 5000, "list question closed by Esc");
+            compare(columnFlowStub.resetCount, resets);
+            verify(dialog.visible);
+
+            showTab(6);
+            const restoreAll = named("preferencesRestoreEverything");
+            const allConfirm = named("preferencesRestoreConfirm");
+            tryVerify(() => restoreAll.visible && restoreAll.width > 0, 5000, "restore everything button");
+            mouseClick(restoreAll);
+            tryVerify(() => allConfirm.opened && allConfirm.activeFocus, 5000, "restore everything question open");
+            keyClick(Qt.Key_Escape);
+            tryVerify(() => !allConfirm.visible, 5000, "restore everything question closed by Esc");
+            compare(flowStub.restoreCount, 0);
+            verify(dialog.visible);
+
+            showTab(0);
+            const split = named("preferencesMainLayout");
+            tryVerify(() => split.visible && split.width > 0, 5000, "split box");
+            const index = split.currentIndex;
+            mouseClick(split);
+            tryVerify(() => split.popup.opened, 5000, "split list open");
+            keyClick(Qt.Key_Escape);
+            tryVerify(() => !split.popup.visible, 5000, "split list closed by Esc");
+            compare(split.currentIndex, index);
+            verify(dialog.visible);
+            compare(flowStub.calls, ["begin"]);
         }
 
         function test_every_opening_centers_on_the_main_window_screen() {

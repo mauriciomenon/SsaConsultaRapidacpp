@@ -1,5 +1,5 @@
 // One SAM tab (P126): the SAM site in a WebEngineView under a browser-style bar (back, forward,
-// reload, address, zoom, the downloads list, hand-off to the system browser). A page outside the
+// reload, address, zoom, dark or light page, the downloads list, hand-off to the system browser). A page outside the
 // SAM site is refused before it loads and offered to the browser; printing saves a PDF to the
 // downloads folder.
 pragma ComponentBehavior: Bound
@@ -23,12 +23,22 @@ Item {
     property string pageNotice: ""
     // One zoom for all SAM tabs, kept by the SAM area.
     property real zoomFactor: 1.0
+    // Owner 2026-12-09: the zoom a reset goes back to, the default of the SAM area (90%).
+    property real defaultZoomFactor: 1.0
     // How many files the SAM area lists in its downloads popup.
     property int downloadCount: 0
     // The SAM area has the SAM reports list (activity B): the bar shows its button.
     property bool reportsEnabled: false
+    // Owner 2026-12-07 (P153): the page drawn dark by the native dark mode of Qt WebEngine; the
+    // SAM area chooses it for all its tabs.
+    property bool dark: false
     property url requestedUrl
     property url lastSamUrl
+    // Owner 2026-12-09 (P157 item 5, "o navegador interno demorou muito para abrir"): how long
+    // the last page took to load, also written to the log; -1 before the first one.
+    property int lastLoadMs: -1
+    property double loadStartedAt: 0
+    readonly property double openedAt: Date.now()
     property url printedUrl
     property string blockedUrl: ""
     property string errorText: ""
@@ -36,12 +46,12 @@ Item {
     // One print at a time per tab: a second window.print waits for the first PDF.
     property bool printing: false
     readonly property WebEngineView view: pageLoader.item as WebEngineView
-    readonly property string title: root.view !== null && root.view.title.length > 0 ? root.view.title : "Pagina do SAM"
+    readonly property string title: root.view !== null && root.view.title.length > 0 ? root.view.title : "Página do SAM"
     readonly property string notice: root.pageNotice.length > 0 ? root.pageNotice : root.areaNotice
     // 2026-11-30 (owner, item 7): a failed saved files list shows as a notice of the tab that
     // saved, not as a failed state of every tab.
     readonly property bool failed: root.profile === null || root.blockedUrl.length > 0 || root.errorText.length > 0
-    readonly property string statusText: root.profile === null ? "O SAM ja esta aberto em outra janela deste programa: feche-a e abra a aba de novo" : root.blockedUrl.length > 0 ? "Fora do SAM, nao aberto aqui: " + root.blockedUrl + " - use Abrir no navegador" : root.errorText.length > 0 ? root.errorText : root.view === null ? "" : root.view.loading ? "Carregando " + root.view.loadProgress + "%" : root.notice.length > 0 ? root.notice : root.view.url.toString()
+    readonly property string statusText: root.profile === null ? "O SAM já está aberto em outra janela deste programa: feche-a e abra a aba de novo" : root.blockedUrl.length > 0 ? "Fora do SAM, não aberto aqui: " + root.blockedUrl + " - use Abrir no navegador" : root.errorText.length > 0 ? root.errorText : root.view === null ? "" : root.view.loading ? "Carregando " + root.view.loadProgress + "%" : root.notice.length > 0 ? root.notice : root.view.url.toString()
 
     signal newTabRequested(var request)
     signal closeRequested
@@ -49,6 +59,7 @@ Item {
     signal zoomRequested(real factor)
     signal downloadsRequested(Item trigger)
     signal reportsRequested(Item trigger)
+    signal darkToggleRequested
     signal pdfSaved(string filePath)
 
     function load(url) {
@@ -103,7 +114,7 @@ Item {
                 return;
             root.handOffPending = false;
             if (!root.commands.lastSucceeded)
-                root.errorText = root.commands.lastStatus === "rejected" ? "Nao abriu no navegador: so abre endereco http ou https" : "Nao abriu no navegador: o sistema nao abriu o endereco";
+                root.errorText = root.commands.lastStatus === "rejected" ? "Não abriu no navegador: só abre endereço http ou https" : "Não abriu no navegador: o sistema não abriu o endereço";
         }
     }
 
@@ -130,7 +141,7 @@ Item {
             IconButton {
                 objectName: "samPageForwardButton"
                 symbol: "arrow-right"
-                hint: "Avancar"
+                hint: "Avançar"
                 enabled: root.view !== null && root.view.canGoForward
                 onClicked: root.view.goForward()
             }
@@ -156,7 +167,7 @@ Item {
                 objectName: "samPageZoomOutButton"
                 symbol: "minus"
                 hint: "Diminuir zoom"
-                onClicked: root.zoomRequested(root.zoomFactor - 0.1)
+                onClicked: root.zoomRequested(root.zoomFactor - 0.05)
             }
             // The percent is a label; a click on it still puts the zoom back to 100%.
             Label {
@@ -168,20 +179,28 @@ Item {
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontSizeBody
                 ToolTip.visible: zoomHover.hovered
-                ToolTip.text: "Voltar a 100% (Ctrl+0)"
+                ToolTip.text: "Voltar a " + Math.round(root.defaultZoomFactor * 100) + "% (Ctrl+0)"
 
                 HoverHandler {
                     id: zoomHover
                 }
                 TapHandler {
-                    onTapped: root.zoomRequested(1.0)
+                    onTapped: root.zoomRequested(root.defaultZoomFactor)
                 }
             }
             IconButton {
                 objectName: "samPageZoomInButton"
                 symbol: "plus"
                 hint: "Aumentar zoom"
-                onClicked: root.zoomRequested(root.zoomFactor + 0.1)
+                onClicked: root.zoomRequested(root.zoomFactor + 0.05)
+            }
+            // The hint names what a click does: the page in the other look.
+            IconButton {
+                objectName: "samPageDarkButton"
+                Layout.leftMargin: Theme.gap
+                symbol: "contrast"
+                hint: root.dark ? "Página clara" : "Página escura"
+                onClicked: root.darkToggleRequested()
             }
             IconButton {
                 id: reportsButton
@@ -189,7 +208,7 @@ Item {
                 Layout.leftMargin: Theme.gap
                 visible: root.reportsEnabled
                 symbol: "list"
-                hint: "Relatorios do SAM"
+                hint: "Relatórios do SAM"
                 onClicked: root.reportsRequested(reportsButton)
             }
             IconButton {
@@ -236,6 +255,7 @@ Item {
                 zoomFactor: root.zoomFactor
                 // Attachments go to the downloads folder; a PDF does not open in a viewer here.
                 settings.pdfViewerEnabled: false
+                settings.forceDarkMode: root.dark
 
                 // 2026-11-30 (owner, item 9b): iframes are not checked; only the main frame.
                 onNavigationRequested: function (request) {
@@ -249,7 +269,8 @@ Item {
                     root.blockedUrl = request.url.toString();
                 }
                 // A new window off the SAM opens no tab: this page names it for the browser
-                // (owner 2026-11-30, item 5: the page that asked, whichever tab is in front).
+                // (agy audit 2026-11-30, item 5, AI reviewer, fixed by Claude under the owner's
+                // go-ahead of 2026-11-30: the page that asked, whichever tab is in front).
                 onNewWindowRequested: function (request) {
                     if (!root.viewModel.isSamPage(request.requestedUrl)) {
                         root.blockedUrl = request.requestedUrl.toString();
@@ -265,8 +286,17 @@ Item {
                     if (info.status === WebEngineView.LoadStartedStatus) {
                         root.errorText = "";
                         root.pageNotice = "";
+                        root.loadStartedAt = Date.now();
                         root.navigationStarted();
-                    } else if (info.status === WebEngineView.LoadFailedStatus && root.blockedUrl.length === 0 && root.errorText.length === 0) {
+                        return;
+                    }
+                    if (root.loadStartedAt > 0) {
+                        // The address without its query, which may carry the session.
+                        const first = root.lastLoadMs < 0;
+                        root.lastLoadMs = Date.now() - root.loadStartedAt;
+                        console.info("SAM tab: " + (info.status === WebEngineView.LoadSucceededStatus ? "loaded" : "not loaded") + " in " + root.lastLoadMs + " ms" + (first ? " (" + (Date.now() - root.openedAt) + " ms after the tab opened)" : "") + ": " + info.url.toString().split("?")[0]);
+                    }
+                    if (info.status === WebEngineView.LoadFailedStatus && root.blockedUrl.length === 0 && root.errorText.length === 0) {
                         root.errorText = "Erro ao carregar: " + info.errorString;
                     } else if (info.status === WebEngineView.LoadSucceededStatus && root.viewModel.isSamPage(info.url) && info.url.toString() !== "about:blank") {
                         root.lastSamUrl = info.url;
@@ -289,9 +319,10 @@ Item {
                     root.errorText = "Pedido de senha do site recusado: " + request.url + " - use Abrir no navegador";
                 }
                 onPrintRequested: {
-                    // Owner 2026-11-30 (audit): a second request says why nothing happens.
+                    // External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from
+                    // the audit, not asked to the owner: a second request says why nothing happens.
                     if (root.printing) {
-                        root.pageNotice = "Ja ha um PDF sendo gerado nesta aba: aguarde ele terminar";
+                        root.pageNotice = "Já há um PDF sendo gerado nesta aba: aguarde ele terminar";
                         return;
                     }
                     root.printing = true;
@@ -303,7 +334,7 @@ Item {
                     root.printing = false;
                     root.viewModel.transferFinished();
                     if (!success) {
-                        root.errorText = "PDF nao gravado: " + filePath;
+                        root.errorText = "PDF não gravado: " + filePath;
                         return;
                     }
                     root.viewModel.recordSavedFile("pdf", root.printedUrl, filePath);

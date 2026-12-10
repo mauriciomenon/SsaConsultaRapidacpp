@@ -1,6 +1,8 @@
 // Themed spin box bound to a model value: what the model does not keep snaps back.
 import QtQuick
 import QtQuick.Controls
+// IconImage: the item the Controls styles draw a tinted icon with, here for the two arrows.
+import QtQuick.Controls.impl
 import SsaConsultaRapida
 
 SpinBox {
@@ -67,11 +69,12 @@ SpinBox {
         color: root.up.pressed ? Theme.accentSoft : root.up.hovered ? Theme.surface : Theme.panelRaised
         border.color: Theme.border
 
-        Text {
+        IconImage {
+            objectName: "spinUpArrow"
             anchors.centerIn: parent
-            text: "^"
+            source: Qt.resolvedUrl("../icons/chevron-up.svg")
+            sourceSize: Qt.size(Theme.iconSize, Theme.iconSize)
             color: Theme.mutedText
-            font.bold: false
         }
     }
 
@@ -83,11 +86,12 @@ SpinBox {
         color: root.down.pressed ? Theme.accentSoft : root.down.hovered ? Theme.surface : Theme.panelRaised
         border.color: Theme.border
 
-        Text {
+        IconImage {
+            objectName: "spinDownArrow"
             anchors.centerIn: parent
-            text: "v"
+            source: Qt.resolvedUrl("../icons/chevron-down.svg")
+            sourceSize: Qt.size(Theme.iconSize, Theme.iconSize)
             color: Theme.mutedText
-            font.bold: false
         }
     }
 

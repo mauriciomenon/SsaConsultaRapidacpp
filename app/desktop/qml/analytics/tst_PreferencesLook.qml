@@ -1,0 +1,1009 @@
+// Qt Quick Test of the look of the Preferences window (review 2026-12-08, defects measured in
+// pixels, F2-13 to F2-16, F2-22, N07, N08 and N11): the tabs and sub-tabs are the standard tabs
+// (Claude reading of owner rule 2026-12-08, questionnaire item 10, asked for the Analyses window;
+// applying it to Preferences is a Claude choice, not asked to the owner), the field and column
+// lists draw one soft line between rows and end on a whole row, the field rows take the whole
+// width, the number boxes take the theme width, and the import defaults use the format of their
+// boxes.
+import QtQuick
+import QtQuick.Controls
+import QtTest
+import SsaConsultaRapida
+import "../components" as Components
+
+Item {
+    id: scene
+    width: 200
+    height: 120
+
+    // Measures a choice of a box in the letter of the box.
+    TextMetrics {
+        id: choiceText
+    }
+
+    // Enough rows for every list to scroll; the last two fields are outside the order (gray).
+    ListModel {
+        id: fieldOrderStub
+        property int orderedCount: 18
+    }
+
+    ListModel {
+        id: compactFieldOrderStub
+        property int orderedCount: 18
+    }
+
+    QtObject {
+        id: uiStub
+        property string theme: "ssa-dark"
+        property string density: "normal"
+        property string fontSize: "normal"
+        property string mainLayout: "a"
+        property bool filtersVisible: true
+        property bool detailsVisible: true
+        property bool detailsRelationsShown: true
+        property bool detailsRelationsBelow: false
+        property bool detailsCompactFields: false
+        property int detailsCompactColumns: 0
+        property var detailsHiddenFields: []
+        property var detailsCompactHiddenFields: []
+        property bool detailsWidthFollowsWindow: false
+        property int detailsPreferredWidth: 560
+        property int detailsPanelWidth: 560
+        property int detailsMinimumWidth: 300
+        property int detailsMaximumWidth: 900
+        property int detailsMaximumWidthPercent: 50
+        property int detailsWidthShare: 40
+        property int detailsPanelWidthPercent: 0
+        property var advancedFilterHiddenCards: []
+        property var columnFilterHiddenColumns: []
+        property var detailsFieldOrder: fieldOrderStub
+        property var detailsCompactFieldOrder: compactFieldOrderStub
+        property string samPageMode: "theme"
+        property int samZoomPercent: 100
+        property int samColumnWidth: 0
+        readonly property int samMinimumZoomPercent: 25
+        readonly property int samMaximumZoomPercent: 500
+        readonly property int samMinimumColumnWidth: 480
+        readonly property int samMaximumColumnWidth: 3840
+        // The Analises choices (owner 2026-12-08, item 18); not under test here.
+        property var analyticsOptions: ({
+                "tab": 0,
+                "dashboard_period": 0,
+                "custom_period": 0,
+                "calendar_visible": 0,
+                "metric": 1,
+                "grain": 0,
+                "breakdown_division": 1,
+                "breakdown_sector": 0,
+                "breakdown_person": 0,
+                "person_role": 2,
+                "category_sort": 0,
+                "legend": 0,
+                "quick_reports": 0,
+                "hide_zero_categories": 0,
+                "hide_zero_series": 0,
+                "include_empty_people": 0,
+                "list_zero_values": 0,
+                "chart_table": 0
+            })
+        function setAnalyticsOption(key, value) {
+        }
+        // The themes of the user: each save is recorded; a refusal set by a test is returned.
+        property var userThemes: ({})
+        property var savedThemes: []
+        property string saveRefusal: ""
+        function saveUserTheme(name, base, colors) {
+            savedThemes = savedThemes.concat([
+                {
+                    "name": name,
+                    "base": base,
+                    "colors": colors
+                }
+            ]);
+            return saveRefusal;
+        }
+        function setAdvancedFilterCardShown(key, shown) {
+        }
+        function showAllAdvancedFilterCards() {
+        }
+        function setColumnFilterShown(key, shown) {
+        }
+        function showAllColumnFilters() {
+        }
+        function setDetailsFieldShown(key, shown) {
+        }
+        function setDetailsCompactFieldShown(key, shown) {
+        }
+        function showAllDetailsFields() {
+        }
+        function showAllDetailsCompactFields() {
+        }
+        function includeDetailsField(index) {
+        }
+        function moveDetailsField(from, to) {
+        }
+        function resetDetailsFieldOrder() {
+        }
+        function includeDetailsCompactField(index) {
+        }
+        function moveDetailsCompactField(from, to) {
+        }
+        function resetDetailsCompactFieldOrder() {
+        }
+    }
+
+    QtObject {
+        id: flowStub
+        signal userDefaultsChanged
+        property string defaultsMessage: ""
+        function hasAnyUserDefault() {
+            return false;
+        }
+        function saveAllAsUserDefault() {
+        }
+        function restoreAllUserDefaults() {
+        }
+        function beginOptionsEdit() {
+        }
+        function applyOptionsEdit() {
+        }
+        function discardOptionsEdit() {
+        }
+        function restoreEverything() {
+        }
+        function importFrom(fileUrl) {
+        }
+    }
+
+    ListModel {
+        id: columnsStub
+        property int minColumnWidth: 40
+        property int maxColumnWidth: 1000
+        function setFilterText(text) {
+        }
+        function selectAll() {
+        }
+        function moveColumn(from, to) {
+        }
+        function setColumnVisibleByKey(key, shown) {
+        }
+        function setColumnWidth(key, width) {
+        }
+    }
+
+    QtObject {
+        id: columnFlowStub
+        function applyColumnSettings() {
+        }
+        function discardColumnSettings() {
+        }
+        function resetColumnSettings() {
+        }
+    }
+
+    // The import values are the defaults, so each box shows its default.
+    QtObject {
+        id: workflowsStub
+        property int importRowsPerChunk: 1000
+        property int importSqliteBusyWaitMs: 3000
+        property bool samRefreshEnabled: false
+        property bool samAutoRefreshEnabled: false
+        property string samScrapReportRoot: ""
+        property string samCaFile: ""
+        property string samBaseUrl: ""
+        property string samExecutorSectors: ""
+        property string samScope: ""
+        property int samIntervalMinutes: 30
+        property bool running: false
+        function availableWindowGeometry(window) {
+            return Qt.rect(0, 0, 1600, 1000);
+        }
+        function refreshSamNow() {
+        }
+    }
+
+    QtObject {
+        id: viewModelStub
+        property var ui: uiStub
+        property var preferenceFlow: flowStub
+        property var columns: columnsStub
+        property var columnFlow: columnFlowStub
+        property var actions: ({
+                "workflows": workflowsStub
+            })
+        property string copied: ""
+        function copyTextToClipboard(text) {
+            copied = text;
+        }
+    }
+
+    QtObject {
+        id: browseStub
+        property int pageSize: 50
+    }
+
+    Window {
+        id: mainWindow
+        width: 900
+        height: 700
+        visible: true
+    }
+
+    Components.PreferencesDialog {
+        id: dialog
+        viewModel: viewModelStub
+        browse: browseStub
+        columns: columnsStub
+        columnFlow: columnFlowStub
+        transientParent: mainWindow
+        advancedCardChoices: [
+            {
+                "key": "anomalia",
+                "label": "Anomalia"
+            }
+        ]
+        advancedShownKeys: ["anomalia"]
+        columnFilterChoices: [
+            {
+                "key": "numero_ssa",
+                "label": "Numero da SSA"
+            }
+        ]
+        columnFilterShownKeys: ["numero_ssa"]
+    }
+
+    TestCase {
+        name: "PreferencesLook"
+        when: windowShown
+
+        function named(name) {
+            const found = findChild(dialog, name);
+            verify(found !== null, name);
+            return found;
+        }
+
+        function showTab(index) {
+            named("preferencesTabs").currentIndex = index;
+        }
+
+        // The line under a tab bar is the theme border at the bottom of the bar, not the line of
+        // the style, which follows the system palette.
+        function verifyThemedBarLine(bar, name) {
+            const lines = bar.background.children;
+            compare(lines.length, 1, name);
+            compare(lines[0].height, 1, name);
+            compare(lines[0].y + 1, bar.height, name);
+            compare(lines[0].width, bar.width, name);
+            compare(String(lines[0].color), String(Theme.border), name);
+        }
+
+        // The rows of a list on screen now, top first (the delegates: the only children with an
+        // index; the content item holds a plain item of the view as well).
+        function rowsOnScreen(view) {
+            return view.contentItem.children.filter(item => item.visible && item.index !== undefined && item.y + item.height > view.contentY + 1 && item.y < view.contentY + view.height - 1).sort((first, second) => first.y - second.y);
+        }
+
+        function initTestCase() {
+            for (let index = 0; index < 20; ++index) {
+                const row = {
+                    "fieldKey": "field_" + index,
+                    "fieldLabel": "Campo " + index,
+                    "fieldOrdered": index < 18
+                };
+                fieldOrderStub.append(row);
+                compactFieldOrderStub.append(row);
+                columnsStub.append({
+                    "columnKey": "column_" + index,
+                    "columnLabel": "Coluna " + index,
+                    "columnVisible": true,
+                    "columnVisibilityChangeEnabled": true,
+                    "columnWidth": 100
+                });
+            }
+            dialog.open();
+            tryVerify(() => dialog.visible);
+        }
+
+        function cleanupTestCase() {
+            dialog.close();
+        }
+
+        // F2-13: the tabs were 21 px in a bar of 30 with a line of the system palette 8 px under
+        // them; now each tab is as tall as the bar, with the face of the search and details tabs.
+        function test_main_tabs_have_the_face_and_height_of_the_standard_tabs() {
+            const tabs = named("preferencesTabs");
+            showTab(2);
+            tryVerify(() => tabs.width > 0 && !isPolishScheduled(tabs));
+            compare(tabs.height, Theme.tabHeight);
+            compare(tabs.spacing, Theme.tabSpacing);
+            for (let index = 0; index < tabs.count; ++index) {
+                const tab = tabs.itemAt(index);
+                compare(tab.y, 0, tab.text);
+                compare(tab.height, Theme.tabHeight, tab.text);
+                // TabFace: active only on the tab in front, in the window color.
+                compare(tab.background.active, index === 2, tab.text);
+                compare(typeof tab.background.hot, "boolean", tab.text);
+            }
+            compare(String(tabs.itemAt(2).background.color), String(Theme.window));
+            verifyThemedBarLine(tabs, "preferencesTabs");
+            showTab(0);
+        }
+
+        // F2-14 and the sub-tabs of item 16: the browser tabs of the details panel, the one in
+        // front checked from the start.
+        function test_sub_tabs_are_the_browser_tabs_of_the_details_panel() {
+            const bars = [[1, "preferencesFieldOrderKind", ["Campos padrão", "Campos compactos"], 0], [3, "preferencesFilterKind", ["Por coluna", "Avançados"], 1]];
+            for (const [tabIndex, name, titles, current] of bars) {
+                showTab(tabIndex);
+                const bar = named(name);
+                tryVerify(() => bar.visible && bar.width > 0 && !isPolishScheduled(bar), 5000, name);
+                // Only a BrowserTabBar has titles.
+                compare(bar.titles, titles, name);
+                compare(bar.height, Theme.tabHeight, name);
+                compare(bar.currentIndex, current, name);
+                for (let index = 0; index < bar.count; ++index) {
+                    const tab = bar.itemAt(index);
+                    compare(tab.height, Theme.tabHeight, tab.text);
+                    compare(tab.checked, index === current, tab.text);
+                    compare(tab.background.active, index === current, tab.text);
+                }
+                verifyThemedBarLine(bar, name);
+            }
+            showTab(0);
+        }
+
+        // F2-15: one soft line between two rows (each row had a border of its own: 2 px between
+        // rows and against the frame); the row at the top of the view has none, so no line meets
+        // the frame, also at the end of the list.
+        function test_list_rows_have_one_soft_line_between_them() {
+            const lists = [[1, "detailsFieldOrderList", "fieldOrderRowLine"], [2, "columnConfigRows", "columnRowLine"]];
+            for (const [tabIndex, viewName, lineName] of lists) {
+                showTab(tabIndex);
+                const view = named(viewName);
+                tryVerify(() => view.visible && view.height > Theme.listRowHeight && view.count === 20, 5000, viewName);
+                for (const atEnd of [false, true]) {
+                    if (atEnd)
+                        view.positionViewAtEnd();
+                    else
+                        view.positionViewAtBeginning();
+                    const rows = rowsOnScreen(view);
+                    verify(rows.length >= 2, viewName + " rows " + rows.length);
+                    for (const row of rows) {
+                        const line = findChild(row, lineName);
+                        verify(line !== null, lineName + " in " + row + " at " + row.y);
+                        const top = row.y - view.contentY;
+                        if (top < 1) {
+                            verify(!line.visible, viewName + " top row at " + top);
+                            continue;
+                        }
+                        verify(line.visible, viewName + " row at " + top);
+                        compare(line.y, 0, viewName);
+                        compare(line.height, 1, viewName);
+                        compare(line.width, row.width, viewName);
+                        compare(String(line.color), String(Theme.borderSoft), viewName);
+                    }
+                }
+                view.positionViewAtBeginning();
+            }
+            showTab(0);
+        }
+
+        // F2-16 and N08: the frame of each list takes only whole rows of the room it has, at any
+        // window height; the rest of the room, less than a row, stays under it.
+        function test_list_frames_end_on_a_whole_row() {
+            const lists = [[1, "detailsFieldOrderFrame"], [2, "columnConfigFrame"]];
+            const startHeight = dialog.height;
+            for (const [tabIndex, frameName] of lists) {
+                showTab(tabIndex);
+                const frame = named(frameName);
+                for (const height of [620, 655, 700, 737]) {
+                    dialog.height = height;
+                    tryCompare(dialog, "height", height);
+                    tryVerify(() => !isPolishScheduled(frame.parent.parent), 5000, frameName);
+                    const room = frame.parent.height;
+                    const rows = (frame.height - 2) / Theme.listRowHeight;
+                    verify(rows >= 1 && rows === Math.floor(rows), frameName + " " + frame.height + " in " + room);
+                    verify(frame.height <= room && room - frame.height < Theme.listRowHeight, frameName + " " + frame.height + " in " + room);
+                }
+            }
+            dialog.height = startHeight;
+            tryCompare(dialog, "height", startHeight);
+            showTab(0);
+        }
+
+        // N07: the field rows take the whole width (a strip of 10 px stood where the bar rests);
+        // the bar, shown while it is active, passes over the margin and never over a button.
+        function test_field_rows_take_the_whole_width_and_the_bar_misses_the_buttons() {
+            showTab(1);
+            const view = named("detailsFieldOrderList");
+            tryVerify(() => view.visible && view.width > 0 && view.count === 20);
+            const bar = view.ScrollBar.vertical;
+            verify(bar !== null && bar.width > 0);
+            for (const atEnd of [false, true]) {
+                if (atEnd)
+                    view.positionViewAtEnd();
+                else
+                    view.positionViewAtBeginning();
+                for (const row of rowsOnScreen(view)) {
+                    compare(row.x, 0);
+                    compare(row.width, view.width);
+                    for (const name of ["detailsFieldDownButton", "detailsFieldIncludeButton"]) {
+                        const button = findChild(row, name);
+                        if (button === null || !button.visible)
+                            continue;
+                        const right = button.mapToItem(view, button.width, 0).x;
+                        verify(right <= view.width - bar.width, name + " ends at " + right);
+                    }
+                }
+            }
+            view.positionViewAtBeginning();
+            showTab(0);
+        }
+
+        // F2-22: the number boxes of the Detalhes tab take the theme width, not a number of their own.
+        function test_details_number_boxes_take_the_settings_width() {
+            showTab(1);
+            for (const name of ["detailsWidthInput", "detailsWidthPercentInput"]) {
+                const input = named(name);
+                tryVerify(() => input.visible && !isPolishScheduled(input.parent), 5000, name);
+                compare(input.width, Theme.settingsNumberWidth, name);
+            }
+            showTab(0);
+        }
+
+        function descendants(item) {
+            let found = [];
+            for (const child of item.children)
+                found = found.concat([child], descendants(child));
+            return found;
+        }
+
+        // A cell of the colors box: Repeater delegates are out of reach of findChild.
+        function colorItem(name) {
+            const found = descendants(named("themeColorsGrid")).find(item => item.objectName === name);
+            verify(found !== undefined, name);
+            return found;
+        }
+
+        function visibleTexts() {
+            return descendants(dialog.contentItem).filter(item => item.visible && typeof item.text === "string" && item.text.length > 0 && item.font !== undefined);
+        }
+
+        // Owner 2026-12-09: "Esses textos de destaque em negrito dentro das abas qual a necessidade
+        // disso para tema densidade etc?" and, in Detalhes, "muda a formatacao de largura de
+        // detalhes e proporcao de detalhes para uma fonte maior". The name of each option is in
+        // the letter of the check box texts; nothing in the tabs is bold but the "..." of the
+        // drag handle of the column rows.
+        function test_option_names_are_plain_text_in_the_check_box_letter() {
+            // "Outros" 6 since 2026-12-09 noon, after "Analises" (owner item 18), whose names are
+            // checked too.
+            // "Divisão da tela" with its accent since 2026-12-09 (owner: accents in every text on
+            // screen).
+            const pages = [[0, ["Tema", "Densidade", "Tamanho da fonte", "Divisão da tela", "Filtros"]], [1, ["Largura detalhes", "Proporção detalhes"]], [2, ["Linhas por página"]], [4, ["Página", "Zoom (%)", "Largura da coluna (px)", "Pasta do coletor SAM", "Intervalo (minutos)"]], [5, ["Aba ao abrir", "Período ao abrir", "Métrica", "Granularidade no tempo", "Granularidade do gráfico", "Papel da pessoa", "Legenda", "Gráfico"]], [6, ["Linhas por lote", "Espera SQLite (ms)"]]];
+            for (const [page, names] of pages) {
+                showTab(page);
+                wait(50);
+                const texts = visibleTexts();
+                for (const name of names) {
+                    const label = texts.find(item => item.text === name);
+                    verify(label !== undefined, name);
+                    verify(!label.font.bold, name);
+                    compare(label.font.pixelSize, Theme.fontSizeBody, name);
+                }
+                // Owner 2026-12-09, later: the titles of the parts of a tab are bold.
+                // "Cores do tema" since 2026-12-09: the colors box has its buttons at the top.
+                const titles = ["Navegador do SAM", "Atualização do SAM", "Importar planilhas", "Padrões globais", "Painel do relatório", "Análise customizada", "Cores do tema"];
+                const bold = texts.filter(item => item.font.bold && item.text !== "..." && titles.indexOf(item.text) < 0).map(item => item.text);
+                compare(bold, [], "page " + page);
+            }
+            showTab(0);
+        }
+
+        // Owner 2026-12-09: "deixar tudo desalinhado entre as linhas com as caixas de selecao ao
+        // lado de campos compactos, de largura e proporcao"; then, the same day, the width and
+        // the share in a column at the right of the check boxes ("na coluna da direita mantendo
+        // mostrar detalhes diagrama na esquerda"). The check boxes begin at one x; at the right,
+        // the names at one x, the two boxes and the switch at another, both columns at one top.
+        function test_details_value_lines_line_up() {
+            showTab(1);
+            const check = named("detailsCompactFieldsCheck");
+            const column = named("detailsWidthColumn");
+            const boxes = ["detailsWidthInput", "detailsWidthPercentInput", "detailsWidthFollowsWindowCheck"].map(name => named(name));
+            tryVerify(() => boxes.every(box => box.visible && box.width > 0) && !isPolishScheduled(column), 5000);
+            const checkX = check.mapToItem(null, 0, 0).x;
+            for (const name of ["detailsRelationsShownCheck", "detailsRelationsBelowCheck"])
+                compare(named(name).mapToItem(null, 0, 0).x, checkX, name);
+            const comboRight = named("detailsCompactColumnsCombo").mapToItem(null, named("detailsCompactColumnsCombo").width, 0).x;
+            verify(column.mapToItem(null, 0, 0).x > comboRight);
+            compare(column.mapToItem(null, 0, 0).y, named("detailsRelationsShownCheck").parent.mapToItem(null, 0, 0).y);
+            const boxX = boxes[0].mapToItem(null, 0, 0).x;
+            for (const box of boxes)
+                compare(box.mapToItem(null, 0, 0).x, boxX, box.objectName);
+            const labelX = named("detailsWidthLabel").mapToItem(null, 0, 0).x;
+            for (const name of ["detailsWidthLabel", "detailsWidthShareLabel"]) {
+                const label = named(name);
+                compare(label.mapToItem(null, 0, 0).x, labelX, name);
+                compare(label.font.pixelSize, check.font.pixelSize, name);
+            }
+            showTab(0);
+        }
+
+        // Owner 2026-12-09: "quando dividir uma mesma aba coloque a porra do negrito no titulo ...
+        // e deixe um espaco 50% maior para a proxima linha". Each part title is bold, in the
+        // size of the option names, and the line under it is 1.5 times the gap of its part.
+        function test_part_titles_are_bold_with_a_wider_gap_below() {
+            const parts = [[4, "preferencesSamBrowserTitle", Theme.cardGap], [4, "preferencesSamRefreshTitle", Theme.cardGap], [5, "preferencesAnalyticsDashboardTitle", Theme.gap], [5, "preferencesAnalyticsCustomTitle", Theme.gap], [6, "preferencesImportTitle", Theme.cardGap], [6, "preferencesGlobalDefaultsTitle", Theme.cardGap]];
+            for (const [page, name, lineGap] of parts) {
+                showTab(page);
+                const title = named(name);
+                tryVerify(() => title.visible && title.height > 0 && !isPolishScheduled(title.parent), 5000, name);
+                verify(title.font.bold, name);
+                compare(title.font.pixelSize, Theme.fontSizeBody, name);
+                // The first item laid out below the title.
+                const top = title.mapToItem(null, 0, title.height).y;
+                let next = null;
+                for (const item of title.parent.children)
+                    if (item.visible && item.height > 0 && item.mapToItem(null, 0, 0).y >= top && (next === null || item.mapToItem(null, 0, 0).y < next.mapToItem(null, 0, 0).y))
+                        next = item;
+                verify(next !== null, name);
+                compare(next.mapToItem(null, 0, 0).y - top, lineGap + Math.round(lineGap / 2), name);
+            }
+            showTab(0);
+        }
+
+        // Owner 2026-12-09: "as caixas de catpuccin normal normal e faixa de baixa todas com
+        // tamanhos diferentes sendo que seria aceitavel somente na ultima". Tema, Densidade and
+        // Tamanho da fonte share one width and one x.
+        // Then, the same day: "temos varias caixas de selecao com o tamanho variado que ja
+        // reclamei", "porque nao padronizou tudo com caixa de selecao" and "espero que tenha
+        // utilizado melhor colunas em aparencia". Every box of the tab has one width, the
+        // choices are in two columns (Tema, Densidade, Tamanho da fonte; Divisão da tela,
+        // Filtros) and "Filtros" is a box, not a check box.
+        function test_appearance_choices_share_one_width() {
+            showTab(0);
+            const left = ["preferencesThemeCombo", "preferencesDensityCombo", "preferencesFontSize"].map(name => named(name));
+            const right = ["preferencesMainLayout", "preferencesFiltersVisible"].map(name => named(name));
+            const combos = left.concat(right);
+            tryVerify(() => combos.every(combo => combo.width > 0) && !isPolishScheduled(combos[0].parent), 5000);
+            const x = combo => combo.mapToItem(null, 0, 0).x;
+            const y = combo => combo.mapToItem(null, 0, 0).y;
+            for (const combo of combos) {
+                verify(typeof combo.textAt === "function", combo.objectName);
+                compare(combo.width, combos[0].width, combo.objectName);
+                choiceText.font = combo.contentItem.font;
+                for (let choice = 0; choice < combo.count; ++choice) {
+                    choiceText.text = combo.textAt(choice);
+                    verify(combo.contentItem.width >= Math.ceil(choiceText.advanceWidth), combo.objectName + " " + choiceText.text);
+                }
+            }
+            for (const column of [left, right])
+                for (const combo of column)
+                    compare(x(combo), x(column[0]), combo.objectName);
+            verify(x(right[0]) >= x(left[0]) + left[0].width + 2 * Theme.cardPadding);
+            compare(y(right[0]), y(left[0]));
+            compare(y(right[1]), y(left[1]));
+            // Inside the tab: no further right than the colors box, which spans it.
+            const colors = named("themeColorsBox");
+            tryVerify(() => colors.width > 0, 5000);
+            const boxEnd = x(right[0]) + right[0].width;
+            const tabEnd = colors.mapToItem(null, 0, 0).x + colors.width;
+            verify(boxEnd <= tabEnd, "boxes end at " + boxEnd + ", the tab at " + tabEnd);
+        }
+
+        // Owner 2026-12-09: "porque tem tanto espaco entre as linhas em aparencia na parte das
+        // cores?" and "a caixa da cor [e] caixa do tamanho para caber o codigo HEXA novo". Every
+        // color of the palette is a square, its hex in a box as wide as a hex, and its name, in
+        // tight rows and as many columns as fit.
+        function test_theme_colors_show_their_hex_in_tight_rows() {
+            showTab(0);
+            const grid = named("themeColorsGrid");
+            const keys = ["window", "surface", "panel", "panelRaised", "header", "tableHeader", "border", "borderSoft", "text", "mutedText", "accent", "accentText", "accentSoft", "accentStrong", "link", "danger", "dangerSoft", "dangerStrong", "rowAlt", "rowSelected"];
+            tryVerify(() => grid.width > 0 && !isPolishScheduled(grid), 5000);
+            verify(grid.rowSpacing <= Theme.gap / 2);
+            verify(grid.columns >= 2);
+            const box = named("themeColorsBox");
+            for (const key of keys) {
+                const swatch = colorItem("themeColorSwatch_" + key);
+                const hex = colorItem("themeColorHex_" + key);
+                compare(String(swatch.color), String(Theme[key]), key);
+                compare(hex.text, String(Theme[key]), key);
+                compare(swatch.height, hex.height, key);
+                verify(hex.contentWidth <= hex.width - hex.leftPadding - hex.rightPadding, key);
+                const right = colorItem("themeColor_" + key).mapToItem(box, 0, 0).x + colorItem("themeColor_" + key).width;
+                verify(right <= box.width - Theme.cardPadding, key);
+            }
+            // One row of cells is a hex box high, plus the gap between rows.
+            const first = colorItem("themeColor_" + keys[0]);
+            const below = colorItem("themeColor_" + keys[grid.columns]);
+            compare(below.mapToItem(grid, 0, 0).y - first.mapToItem(grid, 0, 0).y, first.height + grid.rowSpacing);
+        }
+
+        // Owner 2026-12-09: "qual vai ser a politica de aplicacao da cor apos mudar o Hexa? deve
+        // ter uma funcionalidade de testar desfazer e salvar dentro da caixa interna das cores na
+        // parte superior". A typed hex changes its square only; Testar puts it on the screen,
+        // Desfazer drops it, closing Preferencias drops a test.
+        function test_theme_colors_test_and_undo_a_typed_hex() {
+            showTab(0);
+            const accentBefore = String(Theme.accent);
+            const hex = colorItem("themeColorHex_accent");
+            const testButton = named("themeColorsTest");
+            const undoButton = named("themeColorsUndo");
+            verify(!testButton.enabled && !undoButton.enabled && !named("themeColorsSave").enabled);
+            // Not a hex: the box shows the color again.
+            hex.text = "#12";
+            hex.editingFinished();
+            compare(hex.text, accentBefore);
+            verify(!testButton.enabled);
+            hex.text = "AA1122";
+            hex.editingFinished();
+            compare(String(colorItem("themeColorSwatch_accent").color), "#aa1122");
+            compare(hex.text, "#aa1122");
+            compare(String(Theme.accent), accentBefore);
+            verify(testButton.enabled && undoButton.enabled);
+            compare(named("themeColorsMessage").text, "Cores alteradas e não salvas");
+            mouseClick(testButton);
+            compare(String(Theme.accent), "#aa1122");
+            mouseClick(undoButton);
+            compare(String(Theme.accent), accentBefore);
+            compare(hex.text, accentBefore);
+            verify(!testButton.enabled && !undoButton.enabled);
+            // A test not saved goes with the window.
+            hex.text = "#aa1122";
+            hex.editingFinished();
+            mouseClick(testButton);
+            compare(String(Theme.accent), "#aa1122");
+            dialog.close();
+            tryVerify(() => !dialog.visible);
+            compare(String(Theme.accent), accentBefore);
+            dialog.open();
+            tryVerify(() => dialog.visible);
+            showTab(0);
+            compare(colorItem("themeColorHex_accent").text, accentBefore);
+        }
+
+        // Owner 2026-12-09: "os temas hardcoded nao podem ser sobrescritos se alterar as cores deve
+        // sempre oferecer para salvar". Salvar sends the name, the theme on screen and the typed
+        // colors; a refusal is shown and keeps the colors; a saved theme drops the drafts.
+        function test_theme_colors_save_under_a_name_of_the_user() {
+            showTab(0);
+            const hex = colorItem("themeColorHex_text");
+            const name = named("themeColorsName");
+            const save = named("themeColorsSave");
+            hex.text = "#010203";
+            hex.editingFinished();
+            name.text = "";
+            verify(!save.enabled);
+            name.text = "catppuccin";
+            verify(save.enabled);
+            uiStub.saveRefusal = "Esse nome é de um tema do programa: escolha outro.";
+            mouseClick(save);
+            compare(named("themeColorsMessage").text, uiStub.saveRefusal);
+            compare(String(colorItem("themeColorSwatch_text").color), "#010203");
+            uiStub.saveRefusal = "";
+            name.text = "Meu tema";
+            mouseClick(save);
+            compare(uiStub.savedThemes.length, 2);
+            compare(uiStub.savedThemes[1].name, "Meu tema");
+            compare(uiStub.savedThemes[1].base, Theme.themeName);
+            compare(JSON.stringify(uiStub.savedThemes[1].colors), JSON.stringify({
+                "text": "#010203"
+            }));
+            compare(named("themeColorsMessage").text, "Tema salvo: Meu tema");
+            // The saved theme is picked (the view model puts it on screen).
+            compare(uiStub.theme, "Meu tema");
+            compare(hex.text, String(Theme.text));
+            verify(!save.enabled);
+            uiStub.savedThemes = [];
+            uiStub.theme = "ssa-dark";
+        }
+
+        // Owner 2026-12-09: "ao passar o mouse por cima exibir o codigo hexa do que esta placiado
+        // e com o botao direito copiar ele".
+        function test_theme_colors_hover_shows_and_right_click_copies_the_hex() {
+            showTab(0);
+            const swatch = colorItem("themeColorSwatch_border");
+            mouseMove(swatch, swatch.width / 2, swatch.height / 2);
+            tryVerify(() => swatch.ToolTip.visible, 2000);
+            compare(swatch.ToolTip.text, String(Theme.border));
+            mouseClick(swatch, swatch.width / 2, swatch.height / 2, Qt.RightButton);
+            compare(viewModelStub.copied, String(Theme.border));
+            compare(named("themeColorsMessage").text, "Copiado: " + String(Theme.border));
+            mouseMove(dialog.contentItem, 1, 1);
+        }
+
+        // Owner 2026-12-09: "texto que deveriam estar em tooltip", with two of them named. The
+        // sentences that stood in the tabs are tips of the boxes they explain.
+        function test_help_sentences_are_tips() {
+            const gone = ["Campos em cinza ficam no fim", "Colunas visiveis e largura da tabela", "Consulta REST por setor", "não armazena senha", "Restaurar tudo volta"];
+            for (let page = 0; page < named("preferencesTabs").count; ++page) {
+                showTab(page);
+                wait(50);
+                for (const item of visibleTexts())
+                    for (const sentence of gone)
+                        verify(item.text.indexOf(sentence) < 0, sentence + " on tab " + page);
+            }
+
+            showTab(1);
+            const fieldView = named("detailsFieldOrderList");
+            tryVerify(() => fieldView.visible && fieldView.count === 20);
+            fieldView.positionViewAtEnd();
+            const grayRow = rowsOnScreen(fieldView).find(row => !row.fieldOrdered);
+            verify(grayRow !== undefined);
+            verify(findChild(grayRow, "detailsFieldName").ToolTip.text.indexOf("na ordem do registro") >= 0);
+            fieldView.positionViewAtBeginning();
+
+            showTab(2);
+            const columnView = named("columnConfigRows");
+            tryVerify(() => columnView.visible && columnView.count === 20);
+            const columnRow = rowsOnScreen(columnView)[0];
+            compare(findChild(columnRow, "columnVisibleBox").ToolTip.text, "Coluna visível na tabela");
+            compare(findChild(columnRow, "columnWidthSpin").ToolTip.text, "Largura da coluna na tabela (px)");
+
+            showTab(4);
+            verify(named("samRefreshEnabledCheck").ToolTip.text.indexOf("não armazena senha, token ou segredo") >= 0);
+            // 6 since 2026-12-09 noon: "Analises" (owner item 18) came in before "Outros".
+            showTab(6);
+            verify(named("preferencesRestoreEverything").ToolTip.text.indexOf("padrão do programa") >= 0);
+            showTab(0);
+        }
+
+        // N11: the box showed "1.000" and the text beside it "Padrao: 1000"; the default is now
+        // written as its box writes the value, also in the hint.
+        function test_import_defaults_use_the_format_of_their_boxes() {
+            // 5 since 2026-12-09: the import options are the top part of "Outros"; 6 since noon,
+            // after "Analises" (owner item 18).
+            showTab(6);
+            const pairs = [["preferencesImportRowsPerChunk", "preferencesImportRowsPerChunkDefault", 1000], ["preferencesImportBusyWait", "preferencesImportBusyWaitDefault", 3000]];
+            for (const [boxName, labelName, value] of pairs) {
+                const input = named(boxName);
+                tryVerify(() => input.visible, 5000, boxName);
+                compare(input.value, value, boxName);
+                compare(named(labelName).text, "Padrão: " + input.displayText, labelName);
+                verify(input.ToolTip.text.indexOf("Padrão: " + input.displayText) >= 0, input.ToolTip.text);
+            }
+            showTab(0);
+        }
+
+        // Owner 2026-12-09: every button of a group (footer, colors bar, table actions, global
+        // defaults) shares one width, the widest implicitWidth of the group.
+        function test_button_groups_share_one_width() {
+            const footer = ["preferencesSaveUserDefault", "preferencesLoadUserDefault", "preferencesDiscard", "preferencesApply"].map(name => named(name));
+            for (const message of ["", "C:/caminho/muito/longo/para/o/arquivo/de/preferencias/salvo/backup-2026-12-09.json"]) {
+                flowStub.defaultsMessage = message;
+                tryVerify(() => footer.every(button => button.width > 0) && !isPolishScheduled(footer[0].parent), 5000);
+                const expectedFooter = Math.ceil(Math.max(...footer.map(button => button.implicitWidth)));
+                for (const button of footer)
+                    compare(button.width, expectedFooter, button.objectName + " " + message);
+            }
+            flowStub.defaultsMessage = "";
+
+            showTab(0);
+            const colors = ["themeColorsTest", "themeColorsUndo", "themeColorsSave"].map(name => named(name));
+            tryVerify(() => colors.every(button => button.visible && button.width > 0) && !isPolishScheduled(colors[0].parent), 5000);
+            const expectedColors = Math.ceil(Math.max(...colors.map(button => button.implicitWidth)));
+            for (const button of colors)
+                compare(button.width, expectedColors, button.objectName);
+
+            showTab(2);
+            const restore = named("preferencesColumnsRestoreDefault");
+            tryVerify(() => restore.visible && restore.width > 0 && !isPolishScheduled(restore.parent), 5000);
+            const tableButtons = restore.parent.children.filter(item => item.visible && typeof item.text === "string");
+            compare(tableButtons.length, 2);
+            const expectedTable = Math.ceil(Math.max(...tableButtons.map(button => button.implicitWidth)));
+            for (const button of tableButtons)
+                compare(button.width, expectedTable, button.text);
+
+            showTab(6);
+            const globals = ["preferencesRestoreEverything", "preferencesImportFrom"].map(name => named(name));
+            tryVerify(() => globals.every(button => button.visible && button.width > 0) && !isPolishScheduled(globals[0].parent), 5000);
+            const expectedGlobals = Math.ceil(Math.max(...globals.map(button => button.implicitWidth)));
+            for (const button of globals)
+                compare(button.width, expectedGlobals, button.objectName);
+            showTab(0);
+        }
+
+        // Owner 2026-12-09: theme colors always stay in 2 columns, never 3, even when widened.
+        function test_theme_colors_grid_always_keeps_two_columns() {
+            showTab(0);
+            const grid = named("themeColorsGrid");
+            const startWidth = dialog.width;
+            tryVerify(() => grid.visible && grid.width > 0 && !isPolishScheduled(grid), 5000);
+            compare(grid.columns, 2);
+            dialog.width = 1200;
+            tryCompare(dialog, "width", 1200);
+            tryVerify(() => !isPolishScheduled(grid), 5000);
+            compare(grid.columns, 2);
+            dialog.width = Qt.binding(() => dialog.minimumWidth);
+            tryCompare(dialog, "width", startWidth);
+        }
+
+        // Owner 2026-12-09: Analises has no check boxes; every option is a selection box of one
+        // shared width, yes/no options use ["Nao", "Sim"] (accented on screen), and the three
+        // breakdown options sit on three lines.
+        function test_analytics_tab_uses_selection_boxes_of_one_width() {
+            showTab(5);
+            const allNames = ["preferencesAnalyticsTab", "preferencesAnalyticsDashboardPeriod", "preferencesAnalyticsCustomPeriod", "preferencesAnalyticsMetric", "preferencesAnalyticsGrain", "preferencesAnalyticsBreakdownDivision", "preferencesAnalyticsBreakdownSector", "preferencesAnalyticsBreakdownPerson", "preferencesAnalyticsPersonRole", "preferencesAnalyticsCategorySort", "preferencesAnalyticsLegend", "preferencesAnalyticsQuickReports", "preferencesAnalyticsHideZeroCategories", "preferencesAnalyticsHideZeroSeries", "preferencesAnalyticsIncludeEmptyPeople", "preferencesAnalyticsListZeroValues", "preferencesAnalyticsChartTable"];
+            const yesNoNames = ["preferencesAnalyticsBreakdownDivision", "preferencesAnalyticsBreakdownSector", "preferencesAnalyticsBreakdownPerson", "preferencesAnalyticsHideZeroCategories", "preferencesAnalyticsHideZeroSeries", "preferencesAnalyticsIncludeEmptyPeople", "preferencesAnalyticsListZeroValues", "preferencesAnalyticsChartTable"];
+            const combos = allNames.map(name => named(name));
+            tryVerify(() => combos.every(combo => combo.visible && combo.width > 0) && !isPolishScheduled(combos[0].parent), 5000);
+            const x = item => item.mapToItem(null, 0, 0).x;
+            const y = item => item.mapToItem(null, 0, 0).y;
+            for (const combo of combos) {
+                verify(typeof combo.textAt === "function", combo.objectName);
+                compare(combo.width, combos[0].width, combo.objectName);
+                compare(x(combo), x(combos[0]), combo.objectName);
+            }
+            for (const name of yesNoNames)
+                compare(named(name).model, ["Não", "Sim"], name);
+            verify(y(named("preferencesAnalyticsBreakdownDivision")) < y(named("preferencesAnalyticsBreakdownSector")));
+            verify(y(named("preferencesAnalyticsBreakdownSector")) < y(named("preferencesAnalyticsBreakdownPerson")));
+            compare(descendants(combos[0].parent.parent).filter(item => typeof item.checked === "boolean"), []);
+            showTab(0);
+        }
+
+        // Owner 2026-12-09: the two check box columns of Por coluna and Avancados stay far apart
+        // (at least Theme.spacingLg * 3), and the sub-tab bar matches the main tab bar height.
+        function test_filter_lists_columns_are_far_apart_and_sub_tabs_match_main_tab_height() {
+            const beforeCards = dialog.advancedCardChoices;
+            const beforeColumns = dialog.columnFilterChoices;
+            const items = [];
+            for (let index = 0; index < 6; ++index)
+                items.push({
+                    "key": "item" + index,
+                    "label": "Campo " + index
+                });
+            dialog.advancedCardChoices = items;
+            dialog.columnFilterChoices = items;
+            showTab(3);
+            const mainTabs = named("preferencesTabs");
+            const subTabs = named("preferencesFilterKind");
+            tryVerify(() => subTabs.visible && subTabs.width > 0 && !isPolishScheduled(subTabs), 5000);
+            compare(subTabs.height, mainTabs.height);
+            for (let index = 0; index < subTabs.count; ++index)
+                compare(subTabs.itemAt(index).height, mainTabs.itemAt(0).height, subTabs.itemAt(index).text);
+            // Owner 2026-12-09 23h53: "Por coluna" has three columns, so of its six items the
+            // first of the second column is item2 (it was item3, as in "Avancados", with two).
+            for (const [tabIndex, listName, prefix, secondColumnItem] of [[0, "preferencesColumnFilterChoices", "columnFilter", "item2"], [1, "preferencesAdvancedCardChoices", "advancedCard", "item3"]]) {
+                subTabs.currentIndex = tabIndex;
+                const list = named(listName);
+                const inList = name => descendants(list).find(item => item.objectName === name);
+                tryVerify(() => list.visible && inList(prefix + "Choice-item3") !== undefined, 5000, listName);
+                const first = inList(prefix + "Choice-item0");
+                const fourth = inList(prefix + "Choice-" + secondColumnItem);
+                const grid = inList(prefix + "ChoiceGrid");
+                tryVerify(() => first.visible && fourth.visible && fourth.x > 0, 5000, listName);
+                compare(fourth.y, first.y, listName);
+                verify(grid.columnSpacing >= Theme.spacingLg * 3, listName + " spacing " + grid.columnSpacing);
+                verify(fourth.x - (first.x + first.width) >= Theme.spacingLg * 3, listName + " gap " + (fourth.x - (first.x + first.width)));
+            }
+            dialog.advancedCardChoices = beforeCards;
+            dialog.columnFilterChoices = beforeColumns;
+            subTabs.currentIndex = 1;
+            showTab(0);
+        }
+
+        // Owner 2026-12-09 23h53: "em filtros por coluna em settings somente ali pode ser 3
+        // colunas". With the labels of the program (SsaColumnLabelCatalog.cpp and the advanced
+        // cards of SsaColumnDisplayCatalog.cpp): "Por coluna" in three columns and "Avancados" in
+        // its two, every box at the x of its column and the y of its row, the columns as far apart
+        // as the list sets, whole names, nothing past the list or the window edge.
+        function test_only_the_column_filter_list_has_three_columns() {
+            const beforeCards = dialog.advancedCardChoices;
+            const beforeColumns = dialog.columnFilterChoices;
+            const choices = labels => labels.map((label, index) => ({
+                            "key": "k" + index,
+                            "label": label
+                        }));
+            const columnLabels = ["ID", "No SSA", "Sit.", "Loc.", "Emis.", "Exec.", "Qtd Der.", "Descricao SSA", "Cadastro", "Der. de", "Sem. Cad.", "Desc. Loc.", "Equip.", "Descricao Execucao", "Solicitante", "Resp. Programacao", "Resp. Execucao", "Servico Origem", "Sistema Origem", "Arquivo Origem", "Data Planilha", "Prior. Emissao", "Prior. Planej.", "Exec. Simples", "Sem. Prog.", "Prazo Limite", "Status Prazo", "Tempo Disponivel", "Data Limite", "Tempo Excedido", "Desde", "Tempo Total", "Desde 1", "TPE Planejado", "TEX Planejado", "TPO Planejado", "Horas Programadas", "TPE Executada", "Sem. Exec.", "Reprogramacoes", "Exec. Parcial", "Anomalia", "Reg. Espera", "Reprobaciones", "Situacao Espera", "Desvios", "Ate", "Justificativa", "TEX Executada", "Parciais", "Situacao Parcial", "Ate 1", "Ate 2", "Desde 2", "TPO Executada", "Atividade Especial", "Equip. Retirado", "SN Retirado", "Destino", "Equip. Instalado", "SN Instalado", "SN Extra", "Origem", "Desativacao Local", "Instalacao Estimada", "Executado", "Concluido", "Inicio Programado", "Data Programacao", "Inicio Reprogramado", "Data Reprogramacao", "Situacao Reprog.", "Total Reprog.", "Situacao Desvio", "SSA Rel. 1", "SSA Rel. 2", "SSA Rel. 3", "Setor Em. Rel. 1", "Setor Em. Rel. 2", "Setor Ex. Rel. 1", "Setor Ex. Rel. 2", "Situacao Rel. 1", "Situacao Rel. 2", "Relacao", "Data Arq. Origem"];
+            const cardLabels = ["Setor emissor", "Setor executor", "Situação", "Solicitante", "Responsável programação", "Responsável execução", "Localização", "Status prazo", "Anomalia", "Situação espera", "Situação parcial"];
+            dialog.columnFilterChoices = choices(columnLabels);
+            dialog.advancedCardChoices = choices(cardLabels);
+            showTab(3);
+            const subTabs = named("preferencesFilterKind");
+            const right = item => item.mapToItem(null, item.width, 0).x;
+            for (const [tabIndex, listName, prefix, labels, columns] of [[0, "preferencesColumnFilterChoices", "columnFilter", columnLabels, 3], [1, "preferencesAdvancedCardChoices", "advancedCard", cardLabels, 2]]) {
+                subTabs.currentIndex = tabIndex;
+                const list = named(listName);
+                const inList = name => descendants(list).find(item => item.objectName === name);
+                tryVerify(() => list.visible && inList(prefix + "Choice-k" + (labels.length - 1)) !== undefined, 5000, listName);
+                const grid = inList(prefix + "ChoiceGrid");
+                const boxes = labels.map((label, index) => inList(prefix + "Choice-k" + index));
+                tryVerify(() => grid.width > 0 && boxes[boxes.length - 1].x > 0 && !isPolishScheduled(grid), 5000, listName);
+                compare(grid.columns, columns, listName);
+                const rows = Math.ceil(labels.length / columns);
+                const columnX = [];
+                const columnWidth = [];
+                for (let index = 0; index < boxes.length; ++index) {
+                    const box = boxes[index];
+                    const column = Math.floor(index / rows);
+                    if (index % rows === 0) {
+                        columnX.push(box.x);
+                        columnWidth.push(0);
+                    }
+                    compare(box.text, labels[index], listName);
+                    compare(box.x, columnX[column], listName + " x of " + box.text);
+                    compare(box.y, boxes[index % rows].y, listName + " y of " + box.text);
+                    verify(!box.contentItem.truncated && box.width >= box.implicitWidth, listName + " cut: " + box.text);
+                    columnWidth[column] = Math.max(columnWidth[column], box.width);
+                }
+                compare(columnX.length, columns, listName);
+                for (let column = 1; column < columns; ++column)
+                    compare(columnX[column] - (columnX[column - 1] + columnWidth[column - 1]), grid.columnSpacing, listName + " gap before column " + column);
+                verify(grid.columnSpacing >= Theme.spacingLg * 3, listName + " spacing " + grid.columnSpacing);
+                verify(right(grid) <= right(list), listName + ": grid ends at " + right(grid) + ", list at " + right(list));
+                verify(right(list) <= dialog.width, listName + ": list ends at " + right(list) + ", window " + dialog.width);
+            }
+            dialog.advancedCardChoices = beforeCards;
+            dialog.columnFilterChoices = beforeColumns;
+            subTabs.currentIndex = 1;
+            showTab(0);
+        }
+
+        // Owner 2026-12-09: main tabs match BrowserTabBar body font size so "Filtros avancados"
+        // is not truncated at 800 px while every tab keeps one width and the window stays compact.
+        function test_main_tabs_use_body_font_and_fit_without_truncation() {
+            const tabs = named("preferencesTabs");
+            Theme.fontSize = "normal";
+            tryVerify(() => tabs.width > 0 && !isPolishScheduled(tabs), 5000);
+            // CI 2026-12-10 (Linux): the window is as wide as the bar of whole titles unless the
+            // screen is narrower (PreferencesDialog.qml minimumWidth); the offscreen screen is
+            // 800 px and the DejaVu titles need more, so there the tabs share the bar and a title
+            // may end in "...", as designed. The old guard (minimumWidth <= width) did not see
+            // that cap. Not capped: no title is cut. Capped: every tab still one width.
+            const need = dialog.tabBarWidth + tabs.leftPadding + tabs.rightPadding + 2 * (Theme.cardGap + Theme.cardPadding);
+            const capped = need > dialog.availableScreenWidth;
+            const numbers = " (minimumWidth " + dialog.minimumWidth + ", width " + dialog.width + ", availableScreenWidth " + dialog.availableScreenWidth + ", tabBarWidth " + dialog.tabBarWidth + ", needed " + need + ")";
+            if (Qt.platform.os === "windows") {
+                verify(dialog.minimumWidth <= 800, "minimumWidth " + dialog.minimumWidth);
+                verify(!capped, "capped by the screen" + numbers);
+            }
+            verify(dialog.minimumWidth <= dialog.width, "window under its minimum" + numbers);
+            const first = tabs.itemAt(0).width;
+            for (let index = 0; index < tabs.count; ++index) {
+                const tab = tabs.itemAt(index);
+                const detail = tab.text + ": tab " + tab.width + ", title " + tab.contentItem.implicitWidth + numbers;
+                compare(tab.contentItem.font.pixelSize, Theme.fontSizeBody, tab.text);
+                compare(tab.horizontalPadding, Theme.spacingSm, tab.text);
+                if (!capped)
+                    verify(!tab.contentItem.truncated, "truncated " + detail);
+                else if (index < tabs.count - 1)
+                    compare(tab.width, first, "one width " + detail);
+                else
+                    verify(tab.width >= first && tab.width - first < tabs.count, "last tab takes only the rounding rest " + detail);
+            }
+        }
+
+        // Owner 2026-12-09 (agy review of the 22h04 capture): in Detalhes the check box lines at
+        // the left and the lines of the width column at the right sit at the same heights (they
+        // were 1 to 4 px apart: a check box was lower than a number box).
+        function test_details_two_columns_share_their_line_heights() {
+            showTab(1);
+            const shown = named("detailsRelationsShownCheck");
+            const first = shown.parent.children[0];
+            compare(first.text, "Mostrar detalhes");
+            const column = named("detailsWidthColumn");
+            tryVerify(() => shown.visible && shown.height > 0 && !isPolishScheduled(column) && !isPolishScheduled(shown.parent), 5000);
+            const middle = item => item.mapToItem(null, 0, item.height / 2).y;
+            compare(middle(first), middle(named("detailsWidthInput")));
+            compare(middle(shown), middle(named("detailsWidthPercentInput")));
+            compare(middle(named("detailsRelationsBelowCheck")), middle(named("detailsWidthFollowsWindowCheck")));
+            showTab(0);
+        }
+
+        // Owner 2026-12-09 (rule 20; agy and omp reviews): "Escopo" of the SAM refresh is only
+        // shown, so it is plain text at the x of the boxes, not a box that looks editable.
+        function test_sam_scope_is_plain_text() {
+            showTab(4);
+            const scope = named("samScopeValue");
+            tryVerify(() => scope.visible && scope.width > 0 && !isPolishScheduled(scope.parent), 5000);
+            verify(scope.readOnly === undefined && scope.cursorPosition === undefined, "a label, not a field");
+            compare(scope.font.pixelSize, Theme.fontSizeBody);
+            compare(scope.x, named("samIntervalSpinBox").x);
+            compare(scope.height, Theme.controlHeight);
+            workflowsStub.samScope = "consulta";
+            compare(scope.text, "consulta");
+            workflowsStub.samScope = "";
+            showTab(0);
+        }
+    }
+}

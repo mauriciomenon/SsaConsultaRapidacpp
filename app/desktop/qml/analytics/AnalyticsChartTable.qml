@@ -32,7 +32,7 @@ Rectangle {
     radius: Theme.radius
     clip: true
     Accessible.role: Accessible.Pane
-    Accessible.name: qsTr("Tabela textual dos dados do grafico")
+    Accessible.name: qsTr("Tabela textual dos dados do gráfico")
 
     FontMetrics {
         id: tableFontMetrics
