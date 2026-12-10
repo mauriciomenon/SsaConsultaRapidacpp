@@ -151,9 +151,12 @@ namespace {
     class FunctionalPreparationPort final : public ssa::ports::IActivityAnalyticsPreparationPort {
       public:
         std::function<void()> prepareFunction = [] {};
+        // False: the database was in use (stress test 2026-12-10).
+        std::function<bool()> finished = [] { return true; };
 
-        void prepare(const std::stop_token&) const override {
+        bool prepare(const std::stop_token&) const override {
             prepareFunction();
+            return finished();
         }
     };
 
@@ -1082,6 +1085,47 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(unavailableReady.count(), 1, 1000);
             QVERIFY(!unavailable.ready());
             QVERIFY(!unavailable.hasActiveOperations());
+        }
+
+        // Stress test 2026-12-10: a preparation that found the database in use keeps the
+        // analytics closed only until the Analises menu opens again; retryPreparation() then runs
+        // it once more on a worker. A failure stays final for the session, as before.
+        void preparationFoundInUseRunsAgainOnRetry() {
+            using ssa::presentation::ActivityAnalyticsViewModel;
+            const auto calls = std::make_shared<std::atomic_int>(0);
+            const auto inUseOnce = std::make_shared<FunctionalPreparationPort>();
+            inUseOnce->finished = [calls] { return ++*calls > 1; };
+            ActivityAnalyticsViewModel model(std::make_shared<ActivityAnalyticsService>(
+                std::make_shared<FunctionalAnalyticsPort>(), nullptr, inUseOnce));
+            QSignalSpy ready(&model, &ActivityAnalyticsViewModel::readyChanged);
+            QTRY_COMPARE_WITH_TIMEOUT(ready.count(), 1, 1000);
+            QVERIFY(!model.ready());
+
+            model.retryPreparation();
+            QTRY_COMPARE_WITH_TIMEOUT(ready.count(), 2, 1000);
+            QVERIFY(model.ready());
+            model.retryPreparation();
+            QTest::qWait(50);
+            QCOMPARE(calls->load(), 2);
+            QCOMPARE(ready.count(), 2);
+
+            const auto failures = std::make_shared<std::atomic_int>(0);
+            const auto failing = std::make_shared<FunctionalPreparationPort>();
+            failing->prepareFunction = [failures] {
+                ++*failures;
+                throw std::runtime_error("sidecar is partial");
+            };
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral(
+                                                   "Activity analytics unavailable:.*partial")));
+            ActivityAnalyticsViewModel unavailable(std::make_shared<ActivityAnalyticsService>(
+                std::make_shared<FunctionalAnalyticsPort>(), nullptr, failing));
+            QSignalSpy unavailableReady(&unavailable, &ActivityAnalyticsViewModel::readyChanged);
+            QTRY_COMPARE_WITH_TIMEOUT(unavailableReady.count(), 1, 1000);
+            unavailable.retryPreparation();
+            QTest::qWait(50);
+            QCOMPARE(failures->load(), 1);
+            QCOMPARE(unavailableReady.count(), 1);
+            QVERIFY(!unavailable.ready());
         }
     };
 

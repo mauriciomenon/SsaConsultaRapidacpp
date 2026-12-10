@@ -44,7 +44,8 @@ namespace ssa::application {
 
         // True when prepare() has work to do before the first read.
         [[nodiscard]] bool needsPreparation() const noexcept;
-        void prepare(const std::stop_token& stopToken = {}) const;
+        // False when a lock kept the preparation from finishing; it can run again.
+        [[nodiscard]] bool prepare(const std::stop_token& stopToken = {}) const;
 
         [[nodiscard]] domain::AnalyticsSeriesResult
         series(const domain::AnalyticsRequest& request,

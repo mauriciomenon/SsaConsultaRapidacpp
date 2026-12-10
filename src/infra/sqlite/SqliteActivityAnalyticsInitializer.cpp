@@ -11,9 +11,13 @@
 #include "ports/OperationError.h"
 #include "query/ActivityAnalyticsSqlBuilder.h"
 
+#include <QDebug>
+#include <QString>
+
 #include <chrono>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 
@@ -280,17 +284,44 @@ namespace ssa::infra::sqlite {
 
     // Worker only (P148 o7): at startup a writer of this same program (the derived count summary
     // of the first page) can hold the lock for a moment. Wait for it up to 5 s, as that summary
-    // retries after 1 s, instead of closing the analytics for the session; a lock that cannot be
-    // read (permission) still fails at once in initialize.
-    void SqliteActivityAnalyticsInitializer::prepare(const std::stop_token& stopToken) const {
-        for (int attempt = 0; attempt < 20 && !stopToken.stop_requested(); ++attempt) {
-            const SqliteDatabaseWriteLock probe(dbPath_);
-            if (probe.acquired() || probe.error() != QLockFile::LockFailedError) {
-                break;
-            }
+    // retries after 1 s, and keep the lock once taken; a lock that cannot be read (permission)
+    // still fails at once. Stress test 2026-12-10: a writer that holds the lock longer, or a
+    // reader that refuses the commit, no longer closes the analytics for the session: nothing is
+    // written and false lets the caller prepare again later.
+    bool SqliteActivityAnalyticsInitializer::prepare(const std::stop_token& stopToken) const {
+        throwIfCanceled(stopToken);
+        std::optional<SqliteDatabaseWriteLock> writeLock(std::in_place, dbPath_);
+        for (int attempt = 1; attempt < 20 && !writeLock->acquired() &&
+                              writeLock->error() == QLockFile::LockFailedError;
+             ++attempt) {
             std::this_thread::sleep_for(std::chrono::milliseconds{250});
+            throwIfCanceled(stopToken);
+            writeLock.emplace(dbPath_);
         }
-        static_cast<void>(initialize(dbPath_, observedIsoYearWeek_, observedDate_, stopToken));
+        const auto inUse = [](const std::string_view diagnostic) {
+            qWarning().noquote() << "Activity analytics not prepared, the database is in use; "
+                                    "opening the Analises menu tries again:"
+                                 << QString::fromUtf8(diagnostic.data(),
+                                                      static_cast<qsizetype>(diagnostic.size()));
+            return false;
+        };
+        if (!writeLock->acquired()) {
+            if (writeLock->error() == QLockFile::LockFailedError) {
+                return inUse(writeLock->diagnostic());
+            }
+            throw ports::OperationError("Falha ao inicializar analises",
+                                        std::string{writeLock->diagnostic()});
+        }
+        try {
+            static_cast<void>(
+                initializeLocked(dbPath_, observedIsoYearWeek_, observedDate_, stopToken));
+        } catch (const ports::OperationError& error) {
+            if (!isDatabaseLocked(error)) {
+                throw;
+            }
+            return inUse(error.diagnostic());
+        }
+        return true;
     }
 
     ActivityAnalyticsCaptureResult SqliteActivityAnalyticsInitializer::initialize(
@@ -303,7 +334,12 @@ namespace ssa::infra::sqlite {
             throw ports::OperationError("Falha ao inicializar analises",
                                         std::string{writeLock.diagnostic()});
         }
+        return initializeLocked(dbPath, observedIsoYearWeek, std::move(observedDate), stopToken);
+    }
 
+    ActivityAnalyticsCaptureResult SqliteActivityAnalyticsInitializer::initializeLocked(
+        const std::filesystem::path& dbPath, const int observedIsoYearWeek,
+        std::string observedDate, const std::stop_token& stopToken) {
         SqliteConnection connection(dbPath, SqliteOpenMode::ReadWrite);
         SqliteBusyHandler busy(connection.handle(), stopToken);
         SqliteProgressHandler progress(connection.handle(), stopToken);
@@ -347,6 +383,12 @@ namespace ssa::infra::sqlite {
                                        "thread=worker state=" + std::string{baselineName} +
                                            (pointsScanned ? " points=scanned" : ""));
         if (baseline.state == BaselineState::Ready) {
+            // Stress test 2026-12-10: the check row only spares the next start the point scan,
+            // so a reader that refuses its commit must not close valid analytics. A write made
+            // before it (tables moved out of main) still has to commit.
+            const bool checkRowOnly =
+                pointsScanned &&
+                sqlite3_txn_state(connection.handle(), nullptr) != SQLITE_TXN_WRITE;
             if (pointsScanned) {
                 SqliteStatement create(
                     connection.handle(),
@@ -365,7 +407,18 @@ namespace ssa::infra::sqlite {
             if (baseline.lastWeek != observedIsoYearWeek ||
                 SqliteActivityAnalyticsProjection::pendingRuleCurrent(
                     connection.handle(), busy.cancellationObserved())) {
-                transaction.commit();
+                try {
+                    transaction.commit();
+                } catch (const ports::OperationError& error) {
+                    if (!checkRowOnly || !isDatabaseLocked(error)) {
+                        throw;
+                    }
+                    transaction.rollback();
+                    qWarning().noquote()
+                        << "Activity analytics check not stored, the database is in use; the "
+                           "next start scans the points again:"
+                        << QString::fromStdString(error.diagnostic());
+                }
                 return {};
             }
             // P137 (owner 2026-12-01): the current week was captured with another pending rule

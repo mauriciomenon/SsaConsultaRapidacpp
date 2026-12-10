@@ -483,6 +483,11 @@ ApplicationWindow {
 
         Menu {
             title: "Análises"
+            // A preparation that found the database in use runs again (stress test 2026-12-10).
+            onAboutToShow: {
+                if (root.vm.analytics !== null)
+                    root.vm.analytics.retryPreparation();
+            }
 
             MenuItem {
                 objectName: "openAnalyticsMenuItem"

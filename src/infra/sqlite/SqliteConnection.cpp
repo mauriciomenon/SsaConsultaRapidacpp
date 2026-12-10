@@ -359,9 +359,9 @@ namespace ssa::infra::sqlite {
                                     "sqlite transaction canceled");
         }
         if (rc != SQLITE_OK) {
-            throw ports::OperationError("Falha ao iniciar a operacao no banco de dados",
-                                        sqliteErrorMessage(db_, "sqlite transaction begin", rc) +
-                                            " detail=" + detail);
+            throw ports::OperationError(
+                "Falha ao iniciar a operacao no banco de dados",
+                sqliteErrorMessage(db_, "sqlite transaction begin", rc) + " detail=" + detail, rc);
         }
         if (sqlite3_get_autocommit(db_) != 0) {
             throw ports::OperationError("Falha ao iniciar a operacao no banco de dados",
@@ -402,9 +402,9 @@ namespace ssa::infra::sqlite {
                                     "sqlite transaction commit canceled");
         }
         if (rc != SQLITE_OK) {
-            throw ports::OperationError("Falha ao confirmar a operacao no banco de dados",
-                                        sqliteErrorMessage(db_, "sqlite transaction commit", rc) +
-                                            " detail=" + detail);
+            throw ports::OperationError(
+                "Falha ao confirmar a operacao no banco de dados",
+                sqliteErrorMessage(db_, "sqlite transaction commit", rc) + " detail=" + detail, rc);
         }
         if (sqlite3_get_autocommit(db_) == 0) {
             throw ports::OperationError("Falha ao confirmar a operacao no banco de dados",
@@ -438,6 +438,11 @@ namespace ssa::infra::sqlite {
 
     bool SqliteWriteTransaction::active() const noexcept {
         return active_;
+    }
+
+    bool isDatabaseLocked(const ports::OperationError& error) noexcept {
+        const int primary = error.nativeCode() & 0xFF;
+        return primary == SQLITE_BUSY || primary == SQLITE_LOCKED;
     }
 
     void executeSqlScript(sqlite3* db, const std::string& script,
