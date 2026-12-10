@@ -49,7 +49,13 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - SAM: o login fica guardado; fechar as abas do SAM ou o programa e voltar nao pede o login de
   novo enquanto a sessao do SAM valer.
 - Preferencias > SAM: "Projeto scrap_report" passa a se chamar "Pasta do coletor SAM".
-
+- Analises, Analise customizada, caixa "Grafico": as caixas de marcar ficam todas em cima
+  (Divisao, Setor, Pessoa e as quatro opcoes) e as caixas de selecao (Legenda, Ordenacao,
+  Granularidade no tempo) embaixo; as colunas do calendario SOM/ISO ocupam a caixa inteira.
+- Preferencias: Esc fecha a janela como "Descartar" (com uma pergunta ou lista aberta, Esc fecha
+  so ela); na aba Detalhes as linhas das duas colunas ficam na mesma altura; na aba SAM o
+  "Escopo" aparece como texto, nao mais como campo que parecia editavel.
+- SAM: o log registra quanto tempo cada pagina das abas do SAM levou para abrir.
 - Analises, Analise customizada: o Periodo comeca por "Data inicial" e "Data final" (calendario do
   mes ao clicar; o botao Enter aplica os dias escolhidos), depois Ano, Mes (abreviado) e Semana,
   todos com a mesma largura; os quatro atalhos ficam na caixa "Atalhos" dentro do Periodo; o
