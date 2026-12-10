@@ -18,6 +18,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFont>
 #include <QGuiApplication>
 #include <QJSValue>
 #include <QObject>
@@ -30,6 +31,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 // 2026-12-03 (owner A21): the column selector window stays in the work area of the screen.
+#include <QScopeGuard>
 #include <QScreen>
 #include <QSignalSpy>
 #include <QTest>
@@ -359,6 +361,70 @@ namespace {
             QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
             QTRY_VERIFY_WITH_TIMEOUT(!dialog->property("visible").toBool(), 1000);
             QCOMPARE(viewModel.ui()->theme(), themeBefore);
+        }
+
+        // Owner 2026-12-10 ("a tela de mudanca de tema esta menor do que o necessario"): opened
+        // by its button in the main window, the theme window shows every color whole where the
+        // screen has room. Its picture is saved for the owner's check (theme-window-opened.png
+        // next to this test).
+        void theme_window_opens_with_every_color_whole() {
+            // The family main() sets and the 9 pt Windows gives it; restored for the next tests.
+            const auto restoreFont =
+                qScopeGuard([font = QGuiApplication::font()] { QGuiApplication::setFont(font); });
+            QFont applicationFont;
+            applicationFont.setFamilies({QStringLiteral("Segoe UI"), QStringLiteral("DejaVu Sans"),
+                                         QStringLiteral("Arial")});
+            applicationFont.setPointSize(9);
+            QGuiApplication::setFont(applicationFont);
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* window = harness.show({1180, 760});
+            QVERIFY(window != nullptr);
+            const auto* theme =
+                harness.engine.singletonInstance<QObject*>("SsaConsultaRapida", "Theme");
+            auto* button = window->findChild<QQuickItem*>(QStringLiteral("mainThemeButton"));
+            auto* dialog = qobject_cast<QQuickWindow*>(
+                harness.mainWindow->findChild<QObject*>(QStringLiteral("ssaSmokeThemeDialog")));
+            QVERIFY(theme != nullptr);
+            QVERIFY(button != nullptr);
+            QVERIFY(dialog != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(button->isVisible() && button->width() > 0, 1000);
+            const auto center = button->mapToItem(
+                window->contentItem(), QPointF{button->width() / 2.0, button->height() / 2.0});
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, center.toPoint());
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
+
+            // The column of the colors box: the title row and the grid of colors.
+            const auto* grid = dialog->findChild<QQuickItem*>(QStringLiteral("themeColorsGrid"));
+            QVERIFY(grid != nullptr);
+            const auto* column = grid->parentItem();
+            QTRY_VERIFY_WITH_TIMEOUT(column->width() > 0, 1000);
+            const int edge = theme->property("windowEdgeMargin").toInt();
+            const auto room =
+                dialog->screen()->availableGeometry().size() - QSize{2 * edge, 2 * edge};
+            const auto measured = QStringLiteral("window %1x%2, colors %3x%4 of %5x%6")
+                                      .arg(dialog->width())
+                                      .arg(dialog->height())
+                                      .arg(column->width())
+                                      .arg(column->height())
+                                      .arg(column->implicitWidth())
+                                      .arg(column->implicitHeight());
+            QVERIFY2(dialog->width() >= room.width() || column->width() >= column->implicitWidth(),
+                     qPrintable(measured));
+            QVERIFY2(dialog->height() >= room.height() ||
+                         column->height() >= column->implicitHeight(),
+                     qPrintable(measured));
+            const auto image = dialog->grabWindow();
+            QVERIFY(!image.isNull());
+            QVERIFY(image.save(QDir(QCoreApplication::applicationDirPath())
+                                   .filePath(QStringLiteral("theme-window-opened.png"))));
+            QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+            QTRY_VERIFY_WITH_TIMEOUT(!dialog->isVisible(), 1000);
         }
 
         void details_pane_width_follows_the_saved_width_and_the_split_handle() {

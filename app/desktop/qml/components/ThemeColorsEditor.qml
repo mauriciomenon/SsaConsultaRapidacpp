@@ -43,6 +43,17 @@ RowLayout {
     readonly property int actionButtonWidth: Math.ceil(Math.max(testButton.implicitWidth, undoButton.implicitWidth, saveButton.implicitWidth))
     signal themePicked(string theme)
 
+    // The size that shows the list and every color whole; the theme window opens at it (owner
+    // 2026-12-10). Not the implicit size, which stays 0: Preferencias lays the editor out in the
+    // room left in its tab, and a taller implicit size would squeeze the boxes above it. A hidden
+    // window does not lay out, so the column measures itself first; else a message shown before
+    // the window closed still counted (955 px for 810 on 2026-12-10).
+    function neededSize() {
+        colorsColumn.ensurePolished();
+        const margins = 2 * colorsColumn.anchors.margins;
+        return Qt.size((root.listVisible ? themeListBox.Layout.preferredWidth + root.spacing : 0) + colorsColumn.implicitWidth + margins, colorsColumn.implicitHeight + margins);
+    }
+
     // The hex shown for a color: the draft, else the color on screen.
     function hexOf(key) {
         return root.draftColors[key] !== undefined ? root.draftColors[key] : String(Theme[key]);
@@ -107,6 +118,7 @@ RowLayout {
     }
 
     Rectangle {
+        id: themeListBox
         visible: root.listVisible
         Layout.preferredWidth: 180
         Layout.fillHeight: true

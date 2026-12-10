@@ -22,12 +22,20 @@ Window {
     color: Theme.window
     minimumWidth: Theme.themeDialogMinWidth
     minimumHeight: Theme.themeDialogMinHeight
-    width: Theme.clampedWindowDimension(Screen.desktopAvailableWidth, Theme.themeDialogPreferredWidth, Theme.themeDialogMinWidth)
-    height: Theme.clampedWindowDimension(Screen.desktopAvailableHeight, Theme.themeDialogPreferredHeight, Theme.themeDialogMinHeight)
 
     function open() {
         root.originalTheme = root.viewModel.ui.theme;
         root.pendingTheme = root.originalTheme;
+        // Owner 2026-12-10: the window opens at the size its content needs ("menor do que o
+        // necessario"), never smaller than before, inside the screen. Set here and not bound: a
+        // message or a typed name never resizes the open window (UI rule 4). Measured again at
+        // each opening: the window is hidden until then and does not lay out.
+        dialogContent.ensurePolished();
+        const needed = colorsEditor.neededSize();
+        const frame = 2 * (dialogPanel.anchors.margins + dialogContent.anchors.margins);
+        root.width = Theme.clampedWindowDimension(Screen.desktopAvailableWidth, Math.max(Theme.themeDialogPreferredWidth, Math.ceil(Math.max(dialogContent.implicitWidth, needed.width) + frame)), Theme.themeDialogMinWidth);
+        // The column with the editor at its needed height in place of its implicit one.
+        root.height = Theme.clampedWindowDimension(Screen.desktopAvailableHeight, Math.max(Theme.themeDialogPreferredHeight, Math.ceil(dialogContent.implicitHeight - colorsEditor.implicitHeight + needed.height + frame)), Theme.themeDialogMinHeight);
         root.show();
         root.raise();
         root.requestActivate();
@@ -54,6 +62,7 @@ Window {
     }
 
     Rectangle {
+        id: dialogPanel
         anchors.fill: parent
         anchors.margins: 10
         color: Theme.panel
@@ -62,6 +71,7 @@ Window {
         radius: Theme.radius
 
         ColumnLayout {
+            id: dialogContent
             anchors.fill: parent
             anchors.margins: 14
             spacing: Theme.cardGap
