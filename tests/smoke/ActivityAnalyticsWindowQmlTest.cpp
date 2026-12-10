@@ -2150,7 +2150,9 @@ namespace {
                 if (custom->property("metricsPairsPerRow").toInt() == 2) {
                     QVERIFY(include.left() > hide.right());
                     QCOMPARE(include.top(), hide.top());
-                    QCOMPARE(include.left(), box("analyticsLegendMode").left() -
+                    // Owner 2026-12-09 23h: the check boxes sit above the selection boxes, so
+                    // the second pair of the first selection line is Ordenacao (was Legenda).
+                    QCOMPARE(include.left(), box("analyticsCategorySort").left() -
                                                  custom->property("metricsLabelWidth").toReal() -
                                                  8);
                 } else {

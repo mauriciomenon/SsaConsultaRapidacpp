@@ -1719,9 +1719,14 @@ Item {
                                     columnSpacing: Theme.spacingLg * 2
                                     uniformCellWidths: true
 
+                                    // Owner 2026-12-09 (agy review, seen in the 22h04 capture): the
+                                    // equal cells kept the width of the widest text and left the
+                                    // right half of the box empty; the headers take the room, so
+                                    // the three columns spread over the box.
                                     FormLabel {
                                         Layout.row: 0
                                         Layout.column: 0
+                                        Layout.fillWidth: true
                                         text: qsTr("Mês ISO")
                                         color: Theme.mutedText
                                         font.bold: true
@@ -1729,6 +1734,7 @@ Item {
                                     FormLabel {
                                         Layout.row: 0
                                         Layout.column: 1
+                                        Layout.fillWidth: true
                                         text: qsTr("Primeira semana")
                                         color: Theme.mutedText
                                         font.bold: true
@@ -1736,6 +1742,7 @@ Item {
                                     FormLabel {
                                         Layout.row: 0
                                         Layout.column: 2
+                                        Layout.fillWidth: true
                                         text: qsTr("Última semana")
                                         color: Theme.mutedText
                                         font.bold: true
@@ -2086,6 +2093,11 @@ Item {
 
                         // The pairs and the check boxes in one grid: every check box
                         // starts in the column of a label above it.
+                        // Owner 2026-12-09 23h ("deixar como esta mas reagrupar deixando sempre as
+                        // caixas de marcar na parte superior"): the check boxes first, the three
+                        // of "Granularidade do grafico" on their own line and the four options in
+                        // the columns of the labels; then the selection boxes (Legenda, Ordenacao,
+                        // Granularidade no tempo) in the pairs; the commands in the corner.
                         GridLayout {
                             id: chartChoicesGrid
 
@@ -2108,6 +2120,9 @@ Item {
                                 // A layout fills its cell by default; the fields keep one width.
                                 Layout.fillWidth: false
                                 Layout.preferredWidth: root.chartFieldWidth
+                                // Owner 2026-12-09 23h: alone on its line, so the four options
+                                // start a line of their own under it.
+                                Layout.columnSpan: chartChoicesGrid.columns - 1
                                 spacing: Theme.gap
 
                                 AppCheckBox {
@@ -2134,51 +2149,6 @@ Item {
                                     checked: root.breakdownPerson
                                     onToggled: root.setBreakdown(root.breakdownDivision, root.breakdownSector, checked)
                                 }
-                            }
-                            FormLabel {
-                                id: legendLabel
-
-                                Layout.preferredWidth: root.metricsLabelWidth
-                                Layout.leftMargin: root.metricsPairMargin(1)
-                                text: qsTr("Legenda")
-                            }
-                            AppComboBox {
-                                id: legendCombo
-
-                                objectName: "analyticsLegendMode"
-                                Layout.preferredWidth: root.chartFieldWidth
-                                model: [qsTr("No gráfico"), qsTr("Separada por setor"), qsTr("Separada por divisão"), qsTr("Separada geral (A-Z)")]
-                                Accessible.name: qsTr("Legenda no gráfico ou separada, em ordem alfabética")
-                            }
-                            FormLabel {
-                                id: sortLabel
-
-                                Layout.preferredWidth: root.metricsLabelWidth
-                                Layout.leftMargin: root.metricsPairMargin(2)
-                                text: qsTr("Ordenação")
-                            }
-                            AppComboBox {
-                                id: sortCombo
-
-                                objectName: "analyticsCategorySort"
-                                Layout.preferredWidth: root.chartFieldWidth
-                                model: [qsTr("Ordem padrão"), qsTr("Setor alfabético")]
-                                onActivated: root.invalidateCustomChart()
-                            }
-                            FormLabel {
-                                id: grainLabel
-
-                                Layout.preferredWidth: root.metricsLabelWidth
-                                Layout.leftMargin: root.metricsPairMargin(3)
-                                text: qsTr("Granularidade no tempo")
-                            }
-                            AppComboBox {
-                                id: grainCombo
-
-                                objectName: "analyticsGrain"
-                                Layout.preferredWidth: root.chartFieldWidth
-                                model: [qsTr("Acumulado no período"), qsTr("Separado por semana ISO"), qsTr("Separado por mês ISO")]
-                                onActivated: root.invalidateCustomAnalysis()
                             }
 
                             AppCheckBox {
@@ -2222,6 +2192,52 @@ Item {
                                 text: qsTr("Listar valores zero")
                                 checked: root.listZeroValues
                                 onToggled: root.listZeroValues = listZeroCheck.checked
+                            }
+
+                            // Owner 2026-12-09 23h: the selection boxes under every check box, in
+                            // the order they had (Legenda, Ordenacao, Granularidade no tempo).
+                            FormLabel {
+                                id: legendLabel
+
+                                Layout.preferredWidth: root.metricsLabelWidth
+                                text: qsTr("Legenda")
+                            }
+                            AppComboBox {
+                                id: legendCombo
+
+                                objectName: "analyticsLegendMode"
+                                Layout.preferredWidth: root.chartFieldWidth
+                                model: [qsTr("No gráfico"), qsTr("Separada por setor"), qsTr("Separada por divisão"), qsTr("Separada geral (A-Z)")]
+                                Accessible.name: qsTr("Legenda no gráfico ou separada, em ordem alfabética")
+                            }
+                            FormLabel {
+                                id: sortLabel
+
+                                Layout.preferredWidth: root.metricsLabelWidth
+                                Layout.leftMargin: root.metricsPairMargin(1)
+                                text: qsTr("Ordenação")
+                            }
+                            AppComboBox {
+                                id: sortCombo
+
+                                objectName: "analyticsCategorySort"
+                                Layout.preferredWidth: root.chartFieldWidth
+                                model: [qsTr("Ordem padrão"), qsTr("Setor alfabético")]
+                                onActivated: root.invalidateCustomChart()
+                            }
+                            FormLabel {
+                                id: grainLabel
+
+                                Layout.preferredWidth: root.metricsLabelWidth
+                                text: qsTr("Granularidade no tempo")
+                            }
+                            AppComboBox {
+                                id: grainCombo
+
+                                objectName: "analyticsGrain"
+                                Layout.preferredWidth: root.chartFieldWidth
+                                model: [qsTr("Acumulado no período"), qsTr("Separado por semana ISO"), qsTr("Separado por mês ISO")]
+                                onActivated: root.invalidateCustomAnalysis()
                             }
                         }
 

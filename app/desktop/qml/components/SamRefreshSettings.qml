@@ -93,10 +93,16 @@ ColumnLayout {
         RowName {
             text: "Escopo"
         }
-        AppTextField {
+        // Owner 2026-12-09 (rule 20, agy and omp reviews): the scope is shown, never typed, so it
+        // is plain text in the line of a box, not a box that looks like the editable ones.
+        SettingsLabel {
+            objectName: "samScopeValue"
             Layout.fillWidth: true
+            Layout.minimumHeight: Theme.controlHeight
+            verticalAlignment: Text.AlignVCenter
             text: root.workflowViewModel.samScope
-            readOnly: true
+            color: Theme.mutedText
+            elide: Text.ElideRight
         }
 
         RowName {
